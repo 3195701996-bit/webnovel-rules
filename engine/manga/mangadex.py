@@ -14,7 +14,12 @@ def _get(url, timeout=15):
     req = urllib.request.Request(url, headers=UA)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())
+            payload = r.read()
+            if payload.lstrip().startswith(b"<"):
+                raise MangaError("MangaDex 返回了网页，当前无法读取 API 数据。请稍后重试。")
+            return json.loads(payload)
+    except MangaError:
+        raise
     except Exception as e:
         raise MangaError(f"MangaDex 请求失败: {e}") from e
 

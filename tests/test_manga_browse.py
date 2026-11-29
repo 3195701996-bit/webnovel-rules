@@ -319,3 +319,17 @@ def test_categories_failure_does_not_poison_cache(jm, monkeypatch):
     _with(jm, monkeypatch, _Recorder())
     keys = [c["key"] for c in jm.categories()]
     assert "c:doujin" in keys
+
+
+def test_mangadex_html_response_reports_unavailable_api(monkeypatch):
+    from io import BytesIO
+    from engine.manga import mangadex
+    from engine.manga.base import MangaError
+    import pytest
+
+    def response(request, timeout):
+        return BytesIO(b"<!doctype html><title>Verification</title>")
+
+    monkeypatch.setattr(mangadex.urllib.request, "urlopen", response)
+    with pytest.raises(MangaError, match="返回了网页"):
+        mangadex.MangaDex().search("sample")

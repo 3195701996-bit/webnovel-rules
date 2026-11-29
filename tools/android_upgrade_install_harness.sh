@@ -41,6 +41,16 @@ apksigner_bin="${apksigner_bin:-apksigner}"
 package="com.webnovel.mobile"
 runner="com.webnovel.mobile.test/androidx.test.runner.AndroidJUnitRunner"
 test_class="com.webnovel.mobile.UpgradeConsistencyTest"
+scenario="${UPGRADE_SCENARIO:-live}"
+cleanup_evidence="UPGRADE_EVIDENCE 失败后夹具下载/小说/书目/收藏/历史及用户书源已清理或还原"
+case "$scenario" in
+  live) ;;
+  offline)
+    test_class="com.webnovel.mobile.OfflineEditionUpgradeTest"
+    cleanup_evidence="UPGRADE_EVIDENCE 离线夹具已清理"
+    ;;
+  *) echo "未知升级场景：$scenario" >&2; exit 2 ;;
+esac
 expected_avd="${UPGRADE_AVD_NAME:-ReleaseUpgrade_API35}"
 expected_old_name="${UPGRADE_OLD_VERSION_NAME:-1.6.4}"
 expected_old_code="${UPGRADE_OLD_VERSION_CODE:-154}"
@@ -63,7 +73,7 @@ on_exit() {
       "$runner" >"$tmp_dir/cleanup.log" 2>&1; then
       "${adb_cmd[@]}" logcat -d -s System.out:I >>"$tmp_dir/cleanup.log" 2>&1
     fi
-    if grep -Fq "UPGRADE_EVIDENCE 失败后夹具下载/小说/书目/收藏/历史及用户书源已清理或还原" \
+    if grep -Fq "$cleanup_evidence" \
       "$tmp_dir/cleanup.log"; then
       echo "失败后的夹具清理与源文件恢复完成。" >&2
     else
@@ -204,7 +214,7 @@ sleep 5
 installed_old="$("${adb_cmd[@]}" shell dumpsys package "$package" | awk 'match($0, /versionCode=[0-9]+/) && !found { print substr($0, RSTART + 12, RLENGTH - 12); found = 1 }' | tr -d '\r')"
 [[ "$installed_old" == "$old_code" ]] || { echo "旧版启动后版本不符：$installed_old" >&2; exit 1; }
 
-echo "[2/5] 在旧版本运行期间建立书架、阅读进度、部分下载与用户源修改证据"
+echo "[2/5] 在旧版本运行期间建立升级前对照数据（$scenario）"
 "${adb_cmd[@]}" install -r "$test_apk"
 phase1_started=1
 "${adb_cmd[@]}" logcat -c
