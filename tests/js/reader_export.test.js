@@ -16,8 +16,9 @@ class Element {
   const context = {window: root, document: {body, createElement: tag => new Element(tag)},
     AbortController, setTimeout: () => 1, clearTimeout: () => {}};
   vm.runInNewContext(fs.readFileSync('static/js/reader_export.js', 'utf8'), context);
-  const button = new Element('button'); let requests = 0;
-  root.mountReaderExport({button, key: '书/1', name: () => '书名', request: async () => {
+  const button = new Element('button'); let requests = 0, previewPath;
+  root.mountReaderExport({button, key: '书/1', name: () => '书名', request: async (path) => {
+    previewPath = path;
     requests++;
     return {ok: true, revision: 'a'.repeat(64), clean: true, omit_promotions: false,
       exported_count: 1, omitted_count: 0, missing_count: 0, omitted: [], missing: [],
@@ -34,7 +35,21 @@ class Element {
   assert(status.textContent.includes('409'));
   await preview.onclick();
   root.fetch = async () => ({ok: true, headers: {get: () => 'text/html'}});
-  await save.onclick(); assert(writableCalls === 0 && status.textContent.includes('不是TXT'));
+  await save.onclick(); assert(writableCalls === 0 && status.textContent.includes('格式与预览不符'));
+  const format = controls.children[2].children[0];
+  format.value = 'epub'; format.onchange(); assert(save.disabled);
+  await preview.onclick(); assert(previewPath.includes('/epub/preview?'));
+  root.showSaveFilePicker = async options => {
+    assert.equal(options.suggestedName, '书名-阅读版.epub');
+    assert(options.types[0].accept['application/epub+zip']);
+    return {createWritable: async () => { writableCalls++; return {}; }};
+  };
+  let piped = false;
+  root.fetch = async path => {
+    assert(path.includes('/epub?'));
+    return {ok: true, headers: {get: () => 'application/epub+zip'}, body: {pipeTo: async () => { piped = true; }}};
+  };
+  await save.onclick(); assert(writableCalls === 1 && piped);
   controls.children[0].children[0].checked = false;
   controls.children[0].children[0].onchange(); assert(save.disabled);
   console.log('reader export: preview/cancel/options invalidation/stale409/no target truncation/content-type guard passed');

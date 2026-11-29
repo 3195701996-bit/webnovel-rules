@@ -27,7 +27,7 @@ READER = (ROOT / "templates" / "reader.html").read_text(encoding="utf-8")
 
 def _goto_body():
     m = re.search(
-        r"async function goto\(idx\) \{(?P<body>.*?)\n\}\n\n// 渲染章节",
+        r"async function goto\(idx, expectedUrl\) \{(?P<body>.*?)\n\}\n\n// 渲染章节",
         READER, re.S,
     )
     assert m, "goto() 未找到"

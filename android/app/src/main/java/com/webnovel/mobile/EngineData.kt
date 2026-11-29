@@ -20,6 +20,7 @@ data class NovelItem(
     val updatedAt: String = "",
     /** 失败章节数（服务端 /api/books 的 `failed` 键；书架状态徽标用） */
     val failed: Int = 0,
+    val readNote: String = "",
 ) {
     val started: Boolean get() = readIdx > 0 || lastReadTs > 0
     val downloadComplete: Boolean get() = total > 0 && done >= total
@@ -30,7 +31,7 @@ data class NovelItem(
         else -> "未下载"
     }
     val progressLabel: String
-        get() = if (started) {
+        get() = if (readNote.isNotBlank()) readNote else if (started) {
             val where = readName.ifBlank { "第 $readIdx 章" }
             "读到 $where" + if (readPct > 0) " · 本章 $readPct%" else ""
         } else if (downloadComplete) "已下载 · $done/$total 章" else "已下载 $done/$total 章"
@@ -87,6 +88,9 @@ data class MangaFavorite(
     val ts: Double, val unreadCount: Int, val latestLabel: String,
     val updateTime: String = "",
     val identitySource: String = source,
+    val firstUnreadId: String = "",
+    val firstUnreadLabel: String = "",
+    val lastCheckError: String = "",
 )
 
 fun sameMangaIdentitySource(first: String, second: String): Boolean {
@@ -272,6 +276,7 @@ data class MangaLibraryUpdate(
     val done: Int,
     val total: Int,
     val items: List<Pair<String, MangaUpdateCheck>>,
+    val batchId: String = "",
 ) {
     val withUpdate: List<Pair<String, MangaUpdateCheck>>
         get() = items.filter { it.second.ok && (it.second.hasUpdate || it.second.missingCount > 0) }
@@ -386,6 +391,7 @@ data class ChapterItem(
     val downloaded: Boolean,
     val failed: Boolean,
     val failedReason: String,
+    val url: String = "",
 ) {
     val label: String get() = name.ifBlank { "第 $index 章" }
 }
@@ -409,6 +415,8 @@ data class BookDetail(
     val crawlCompleted: Int,
     val crawlTotal: Int,
     val chapters: List<ChapterItem>,
+    val localImport: Boolean = false,
+    val originalFormat: String? = null,
 ) {
     /**
      * 继续阅读的落点：有阅读进度就回进度章，否则第一**已下载**章，再否则第 1 章。
@@ -636,7 +644,15 @@ data class MangaChapterPages(
      * 旧 /chapter 端点不含此信息时为空列表，调用方回退到 img/N 端点。
      */
     val entries: List<MangaPageEntry> = emptyList(),
+    val rightToLeft: Boolean = false,
+    val doublePages: Set<Int> = emptySet(),
+    val pageNumbers: List<Int> = emptyList(),
 ) {
+    fun originalPage(slot: Int): Int = pageNumbers.getOrNull(slot - 1) ?: slot
+
+    fun slotForPage(original: Int): Int? = if (pageNumbers.isEmpty()) original.takeIf { it in 1..count }
+        else pageNumbers.binarySearch(original).takeIf { it >= 0 }?.plus(1)
+
     /** 图片字节统一走本机 img 端点（本地已下载直接读盘，未下载才回源） */
     fun imageUrl(port: Int, source: String, comicId: String, chapterId: String, index: Int): String =
         "http://127.0.0.1:$port/api/manga/${Uri.encode(source)}/${Uri.encode(comicId)}" +
@@ -651,7 +667,7 @@ data class MangaPageEntry(
 )
 
 /** 阅读位置（GET/POST /api/books/<key>/progress，全局 book_progress.json） */
-data class ReadProgress(val idx: Int, val pct: Int, val name: String) {
+data class ReadProgress(val idx: Int, val pct: Int, val name: String, val url: String = "", val note: String = "") {
     val started: Boolean get() = idx >= 1
 }
 
@@ -673,6 +689,10 @@ data class ChapterContent(
      *     磁盘上却没有，此时"在线获取本章"/"继续下载"能把它补回来。
      */
     val reason: String = "",
+    val images: Map<String, NovelIllustration> = emptyMap(),
+    val url: String = "",
+    val revision: String = "",
+    val skipTitle: Boolean? = null,
 ) {
     /**
      * 正文段落：后端按 "\n" 存纯文本。
@@ -683,9 +703,9 @@ data class ChapterContent(
      */
     val paragraphs: List<String>
         get() {
-            val all = content.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            val all = content.split('\n').map { line -> line.trim { it.isWhitespace() || it == '\u0085' } }.filter { it.isNotEmpty() }
             val head = name.trim()
-            return if (head.isNotEmpty() && all.isNotEmpty() && all.first() == head) {
+            return if (skipTitle ?: (head.isNotEmpty() && all.firstOrNull() == head)) {
                 all.drop(1)
             } else all
         }
@@ -815,6 +835,7 @@ object EngineData {
                 readIdx = o.optInt("read_idx"),
                 readPct = o.optInt("read_pct"),
                 readName = o.optString("read_name"),
+                readNote = o.optString("read_note"),
                 readRatio = o.optInt("read_ratio"),
                 lastReadTs = o.optDouble("last_read_ts", 0.0),
                 updatedAt = o.optString("updated_at"),
@@ -870,7 +891,9 @@ object EngineData {
                 x.optString("title"), x.optString("cover"), x.optDouble("ts"),
                 x.optInt("unread_count"), x.optString("latest_chapter_label"),
                 x.optString("update_time"),
-                x.optString("identity_source").ifBlank { source })
+                x.optString("identity_source").ifBlank { source },
+                x.optString("first_unread_id"), x.optString("first_unread_label"),
+                x.optString("last_check_error"))
         }
         return parsed
     }
@@ -973,7 +996,7 @@ object EngineData {
                 name = c.optString("name"),
                 downloaded = c.optBoolean("downloaded"),
                 failed = c.optBoolean("failed"),
-                failedReason = c.optString("failed_reason"),
+                failedReason = c.optString("failed_reason"), url = c.optString("url"),
             )
         }
         val p = o.optJSONObject("progress") ?: JSONObject()
@@ -988,6 +1011,8 @@ object EngineData {
             crawlStatus = p.optString("status"),
             crawlCompleted = p.optInt("completed"),
             crawlTotal = p.optInt("total"),
+            localImport = o.optBoolean("local_import"),
+            originalFormat = o.optString("original_format").takeIf { it == "epub" || it == "txt" },
             chapters = chapters,
         )
     }
@@ -996,7 +1021,8 @@ object EngineData {
     fun readProgress(body: String): ReadProgress? {
         val o = runCatching { JSONObject(body) }.getOrNull() ?: return null
         if (o.optBoolean("ok") == false) return null
-        return ReadProgress(o.optInt("idx"), o.optInt("pct"), o.optString("name"))
+        return ReadProgress(o.optInt("idx"), o.optInt("pct"), o.optString("name"), o.optString("chapter_url"),
+            if (o.optBoolean("needs_selection")) o.optString("note", "请从目录选择章节") else "")
     }
 
     /** 章节正文；下载未完成时 downloaded=false 且 content 为空（照实呈现，不假装有内容） */
@@ -1012,6 +1038,9 @@ object EngineData {
             next = if (o.isNull("next")) null else o.optInt("next"),
             total = o.optInt("total"),
             reason = o.optString("reason"),
+            images = novelIllustrations(o.optJSONObject("images")),
+            url = o.optString("url"), revision = o.optString("revision"),
+            skipTitle = if (o.has("skip_title")) o.getBoolean("skip_title") else null,
         )
     }
 
@@ -1148,8 +1177,19 @@ object EngineData {
                 lazy = e.optBoolean("lazy"),
             )
         }
-        if (entries.isEmpty()) return null
+        if (entries.isEmpty() || entries.size != o.optInt("count")) return null
+        val numbers = ArrayList<Int>()
+        if (o.has("page_numbers")) {
+            val values = o.optJSONArray("page_numbers") ?: return null
+            if (values.length() != entries.size) return null
+            for (i in 0 until values.length()) {
+                val number = values.opt(i) as? Int ?: return null
+                if (number <= (numbers.lastOrNull() ?: 0)) return null
+                numbers.add(number)
+            }
+        }
         return MangaChapterPages(
+            pageNumbers = numbers,
             count = o.optInt("count"),
             local = o.optBoolean("local_only"),
             images = entries.map { it.url },
@@ -1157,6 +1197,11 @@ object EngineData {
             staleReason = o.optString("stale_reason"),
             chapterId = o.optString("chapter_id"),
             entries = entries,
+            rightToLeft = o.optString("page_direction") == "rtl",
+            doublePages = o.optJSONArray("double_pages")?.let { marked ->
+                (0 until marked.length()).map { marked.optInt(it, -1) }
+                    .filter { it in entries.indices }.toSet()
+            }.orEmpty(),
         )
     }
 
@@ -1632,7 +1677,7 @@ object EngineData {
             running = o.optBoolean("running"),
             done = o.optInt("done", items.size),
             total = o.optInt("total", items.size),
-            items = items,
+            items = items, batchId = o.optString("batch_id"),
         )
     }
 
@@ -1643,13 +1688,14 @@ object EngineData {
         val err = o.optString("error")
         val ok = o.optBoolean("ok", err.isBlank())
         val arr = o.optJSONArray("missing")
-        val ids = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
-            val it = arr!!.optJSONObject(i) ?: run {
-                val s = arr.optString(i); if (s.isBlank()) null else s
-            }
-            if (it is JSONObject) (it.optString("id").ifBlank { it.optString("chapter_id") })
-            else it as? String
-        }.filter { it.isNotBlank() }
+        val selected = o.optJSONArray("missing_ids") ?: arr
+        val ids = (0 until (selected?.length() ?: 0)).mapNotNull { i ->
+            when (val row = selected?.opt(i)) {
+                is String -> row
+                is JSONObject -> row.optString("id").ifBlank { row.optString("chapter_id") }
+                else -> null
+            }?.takeIf { it.isNotBlank() }
+        }.distinct()
         val diff = o.optJSONObject("catalog_diff")
         val summary = if (diff?.optBoolean("baseline_available") == true)
             "目录新增 ${diff.optInt("added_missing_count")} 项，原目录待补 ${diff.optInt("existing_missing_count")} 项"

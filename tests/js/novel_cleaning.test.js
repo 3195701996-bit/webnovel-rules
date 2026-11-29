@@ -23,13 +23,13 @@ class Element {
   const [, content, status, actions] = dialog.children;
   const [cancel, confirm] = actions.children;
   response = {ok: true, scanned: 2, changed: 1, removed_lines: 1, removed_chars: 20,
-    samples: ['<img onerror=attack()>'], review_count: 1,
+    revision:'v1', candidates:[{id:'ch', index:1, name:'第一章', changed:true, kept:false}], samples: ['<img onerror=attack()>'], review_count: 1,
     review_items: [{index: 2, name: '推书《测试》'}], failed: []};
   await button.onclick();
   assert(dialog.open && !confirm.disabled);
   assert(requests[0].path.includes('%E4%B9%A6%2F1/reclean?dry_run=1'));
   assert(content.children.some(p => p.textContent === '样例：<img onerror=attack()>'));
-  assert(content.children.some(p => p.textContent.includes('不会自动删除')));
+  assert(content.children.some(p => p.textContent?.includes('不会自动删除')));
   cancel.onclick();
   assert(!dialog.open && button.focused && requests.length === 1);
   fail = true; await button.onclick();
@@ -37,7 +37,7 @@ class Element {
   cancel.onclick(); fail = false; await button.onclick();
   response = {ok: true, changed: 1, txt_rebuilt: false, failed: [{reason: '全文重建失败'}]};
   await confirm.onclick();
-  assert(requests.at(-1).opts.body.dry_run === false);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(requests.at(-1).opts.body)), {dry_run:false,revision:'v1',keep:[]});
   assert(status.textContent.includes('TXT未重建'));
   assert(content.children.some(p => p.textContent.includes('全文重建失败')));
   assert(confirm.disabled && !cancel.disabled && reloads === 1);

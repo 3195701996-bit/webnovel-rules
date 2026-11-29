@@ -7,6 +7,20 @@ import org.junit.Test
 
 class MangaUpdatePreviewTest {
     @Test
+    fun fullSelectionAndFavoriteUnreadAreIndependentFromPreviewAndResume() {
+        val ids = (1..275).map { "ch-$it" }
+        val json = org.json.JSONObject().put("missing_ids", org.json.JSONArray(ids))
+            .put("missing", org.json.JSONArray().put(org.json.JSONObject().put("id", "ch-1").put("name", "第1话")))
+        val check = EngineData.mangaUpdateCheck(json.toString())
+        assertEquals(ids, check.missingIds)
+        assertEquals(listOf("第1话"), check.missingNames)
+        val favorite = EngineData.mangaFavorites("""{"favorites":[{"source":"demo","comic_id":"book",
+            "first_unread_id":"ch-14","latest_chapter_label":"第31话","unread_count":6}]}""").single()
+        assertEquals("ch-14", favorite.firstUnreadId)
+        assertEquals(6, favorite.unreadCount)
+    }
+
+    @Test
     fun librarySummaryDoesNotCallOldMissingChaptersNewOrFailuresCurrent() {
         val missing = EngineData.mangaUpdateCheck("""{"ok":true,"has_update":false,"missing_count":1,"missing":["old"]}""")
         val failed = EngineData.mangaUpdateCheck("""{"ok":false,"error":"离线"}""")

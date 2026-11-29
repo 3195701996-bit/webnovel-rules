@@ -587,8 +587,10 @@ def test_real_download_files_drive_full_and_local_catalog_status(
     assert local.status_code == 200, local.get_data(as_text=True)
     local_payload = local.get_json()
     assert local_payload["local_only"] is True
-    assert [row["id"] for row in local_payload["chapters"]] == ["chapter-1"]
+    assert [row["id"] for row in local_payload["chapters"]] == [
+        "chapter-1", "chapter-2", "chapter-3-legacy"]
     assert local_payload["downloaded"] == ["chapter-1"]
+    assert set(local_payload["partial_downloaded"]) == {"chapter-2", "chapter-3-legacy"}
 
     urls = client.get(
         f"/api/manga/{source}/{comic_id}/chapter/chapter-1/urls?catalog=local")

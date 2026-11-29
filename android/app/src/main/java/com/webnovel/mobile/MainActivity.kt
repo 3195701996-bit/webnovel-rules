@@ -80,6 +80,13 @@ import org.json.JSONObject
  *   loading / ready / error+重试（不再黑屏、不再打印运行对象）。
  */
 class MainActivity : ComponentActivity() {
+    private lateinit var gateway: EngineGateway
+
+    override fun onDestroy() {
+        super.onDestroy()
+        gateway.close()
+    }
+
 
     companion object { private const val TAG = "MobileServerUI" }
 
@@ -90,7 +97,7 @@ class MainActivity : ComponentActivity() {
         // engine instance is unchanged. Rotation/restoration carries saved state and
         // must not clear the per-launch guard or trigger another sweep.
         if (savedInstanceState == null) MangaFavoriteStartupCheck.beginAppLaunch()
-        val gateway = EngineGateway(applicationContext)
+        gateway = EngineGateway(applicationContext)
         // 前台服务先行：引擎不依赖界面是否成功渲染
         startEngineService()
         setContent {
@@ -262,7 +269,8 @@ private fun EngineError(st: EngineState.Failed, onRetry: () -> Unit,
  *  详情、阅读、浏览一律走原生目的地（方向基线 §6.3）。 */
 internal sealed interface Dest {
     data class Detail(val key: String) : Dest
-    data class Novel(val key: String, val index: Int, val pct: Int) : Dest
+    data class Novel(val key: String, val index: Int, val pct: Int, val url: String = "",
+                     val sessionId: String = UUID.randomUUID().toString()) : Dest
     data class MangaDetail(val source: String, val comicId: String,
                            val localCatalog: Boolean = false) : Dest
     data class Manga(val source: String, val comicId: String, val index: Int,
@@ -285,13 +293,16 @@ internal sealed interface Dest {
                      val localCatalog: Boolean = false,
                      /** A fresh identity for each explicit reader launch prevents stale
                       * SaveableStateHolder state from overriding the selected chapter. */
-                     val sessionId: String = UUID.randomUUID().toString()) : Dest
+                     val sessionId: String = UUID.randomUUID().toString(),
+                     val requireChapterId: Boolean = false) : Dest
     data object Explore : Dest
     data object MangaSources : Dest
     data object MangaDiagnostics : Dest
     data class MangaSource(val key: String, val name: String) : Dest
     data object ReaderPrefs : Dest
     data object History : Dest
+    data object MangaInbox : Dest
+    data class Shelves(val itemJson: String = "") : Dest
     data object NovelSearch : Dest
     /** 漫画搜索：可带预置源/排序（从单源页"在此源搜索"进来时用） */
     data class MangaSearch(val sourceKey: String = "", val order: String = "",
@@ -313,7 +324,7 @@ internal sealed interface Dest {
  */
 internal fun destKey(d: Dest): String = when (d) {
     is Dest.Detail -> "Detail:${d.key}"
-    is Dest.Novel -> "Novel:${d.key}"
+    is Dest.Novel -> "Novel:${d.key}:${d.sessionId}"
     is Dest.MangaDetail -> "MangaDetail:${d.source}:${d.comicId}:${d.localCatalog}"
     // 每次明确选章都是一个新的导航意图；若共享 reader key，SaveableStateHolder
     // 会把上次章节恢复回来，覆盖用户刚从目录点选的章节。
@@ -324,6 +335,8 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.MangaSource -> "MangaSource:${d.key}"
     Dest.ReaderPrefs -> "ReaderPrefs"
     Dest.History -> "History"
+    Dest.MangaInbox -> "MangaInbox"
+    is Dest.Shelves -> "Shelves:" + d.itemJson
     Dest.NovelSearch -> "NovelSearch"
     is Dest.MangaSearch -> "MangaSearch:${d.sourceKey}:${d.order}:${d.presetKeyword}"
     is Dest.OfflineNovel -> "OfflineNovel:${d.key}"
@@ -340,7 +353,7 @@ internal fun encodeDest(dest: Dest): String {
     when (dest) {
         is Dest.Detail -> value.put("type", "detail").put("key", dest.key)
         is Dest.Novel -> value.put("type", "novel").put("key", dest.key)
-            .put("index", dest.index).put("pct", dest.pct)
+            .put("index", dest.index).put("pct", dest.pct).put("url", dest.url).put("session_id", dest.sessionId)
         is Dest.MangaDetail -> value.put("type", "manga_detail").put("source", dest.source)
             .put("comic", dest.comicId).put("local", dest.localCatalog)
         is Dest.Manga -> value.put("type", "manga").put("source", dest.source)
@@ -348,6 +361,7 @@ internal fun encodeDest(dest: Dest): String {
             .put("trusted", dest.trusted).put("note", dest.note)
             .put("chapter_id", dest.startChapterId).put("label", dest.startLabel)
             .put("local", dest.localCatalog).put("session_id", dest.sessionId)
+            .put("require_chapter_id", dest.requireChapterId)
         Dest.Explore -> value.put("type", "explore")
         Dest.MangaSources -> value.put("type", "manga_sources")
         Dest.MangaDiagnostics -> value.put("type", "manga_diagnostics")
@@ -355,6 +369,8 @@ internal fun encodeDest(dest: Dest): String {
             .put("name", dest.name)
         Dest.ReaderPrefs -> value.put("type", "reader_prefs")
         Dest.History -> value.put("type", "history")
+        Dest.MangaInbox -> value.put("type", "manga_inbox")
+        is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson)
         Dest.NovelSearch -> value.put("type", "novel_search")
         is Dest.MangaSearch -> value.put("type", "manga_search").put("source", dest.sourceKey)
             .put("order", dest.order).put("keyword", dest.presetKeyword)
@@ -374,20 +390,24 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
     val value = JSONObject(encoded)
     when (value.getString("type")) {
         "detail" -> Dest.Detail(value.getString("key"))
-        "novel" -> Dest.Novel(value.getString("key"), value.getInt("index"), value.getInt("pct"))
+        "novel" -> Dest.Novel(value.getString("key"), value.getInt("index"), value.getInt("pct"),
+            value.optString("url"), value.optString("session_id", UUID.randomUUID().toString()))
         "manga_detail" -> Dest.MangaDetail(value.getString("source"), value.getString("comic"),
             value.optBoolean("local"))
         "manga" -> Dest.Manga(value.getString("source"), value.getString("comic"),
             value.getInt("index"), value.getInt("page"), value.optBoolean("trusted", true),
             value.optString("note"), value.optString("chapter_id"), value.optString("label"),
             value.optBoolean("local"),
-            value.optString("session_id").ifBlank { UUID.randomUUID().toString() })
+            value.optString("session_id").ifBlank { UUID.randomUUID().toString() },
+            value.optBoolean("require_chapter_id"))
         "explore" -> Dest.Explore
         "manga_sources" -> Dest.MangaSources
         "manga_diagnostics" -> Dest.MangaDiagnostics
         "manga_source" -> Dest.MangaSource(value.getString("key"), value.getString("name"))
         "reader_prefs" -> Dest.ReaderPrefs
         "history" -> Dest.History
+        "manga_inbox" -> Dest.MangaInbox
+        "shelves" -> Dest.Shelves(value.optString("item"))
         "novel_search" -> Dest.NovelSearch
         "manga_search" -> Dest.MangaSearch(value.optString("source"), value.optString("order"),
             value.optString("keyword"))
@@ -428,7 +448,13 @@ private fun HomeScaffold(
         onDispose { releaseEngineImageLoader(loader) }
     }
     val push: (Dest) -> Unit = { d -> stack.add(d) }
-    val pop: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+    val stateHolder = rememberSaveableStateHolder()
+    val pop: () -> Unit = {
+        if (stack.isNotEmpty()) {
+            val closed = stack.removeAt(stack.lastIndex)
+            if (closed is Dest.Novel || closed is Dest.Manga) stateHolder.removeState(destKey(closed))
+        }
+    }
 
     // 覆盖层：全部原生页面（网页只作为设置里的诊断入口）。返回手势与返回键都按栈回退。
     //
@@ -437,7 +463,6 @@ private fun HomeScaffold(
     // 分类结果/查询词/已加载页/滚动位置都没了"的根因。SaveableStateHolder 会在页面
     // 离开组合时保存其 rememberSaveable 状态（含 rememberLazyListState 的滚动位置），
     // 同 key 再进入时原样恢复。
-    val stateHolder = rememberSaveableStateHolder()
     if (stack.isNotEmpty()) {
         BackHandler { pop() }
         stateHolder.SaveableStateProvider(destKey(stack.last())) {
@@ -466,9 +491,10 @@ private fun HomeScaffold(
                 }
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
-                        onRead = { idx -> push(Dest.Novel(top.key, idx, 0)) })
+                        onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url)) },
+                        onShelves = { push(Dest.Shelves(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
-                        top.pct, onBack = pop)
+                        top.pct, onBack = pop, startUrl = top.url)
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
                         top.comicId, loader, onBack = pop,
                         onRead = { idx, page, exact, note, chId, chLabel ->
@@ -479,18 +505,20 @@ private fun HomeScaffold(
                         },
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))
-                        }, localCatalog = top.localCatalog)
+                        }, localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) })
                     is Dest.Manga -> MangaReaderScreen(gateway, ready, top.source, top.comicId,
                         top.index, top.page, loader, onBack = pop,
                         startTrusted = top.trusted, resumeNote = top.note,
                         startChapterId = top.startChapterId, startLabel = top.startLabel,
-                        localCatalog = top.localCatalog)
+                        localCatalog = top.localCatalog, requireChapterId = top.requireChapterId)
                     is Dest.Explore -> ExploreScreen(gateway, ready, loader, push, onBack = pop)
                     is Dest.MangaSources -> MangaSourceListScreen(gateway, ready, push, onBack = pop)
                     Dest.MangaDiagnostics -> MangaDiagnosticsScreen(gateway, ready, push, pop)
                     is Dest.MangaSource -> MangaSourceScreen(gateway, ready, loader, top.key,
                         top.name, push, onBack = pop)
                     is Dest.History -> HistoryScreen(gateway, ready, push, onBack = pop)
+                    Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
+                    is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop)
                     is Dest.NovelSearch -> NovelSearchScreen(gateway, ready, push, onBack = pop)
                     is Dest.MangaSearch -> MangaSearchScreen(gateway, ready, loader, push,
                         onBack = pop,
@@ -527,6 +555,10 @@ private fun HomeScaffold(
                     navigationIconContentColor = WnColors.ink,
                     actionIconContentColor = WnColors.accent,
                 ),
+                actions = {
+                    if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },
+                        modifier = Modifier.testTag("open_personal_shelves")) { Text("书架分组") }
+                },
                 // 「最近阅读」已并入书架作为独立页签（书架内双页：最近阅读/已缓存），
                 // 顶栏不再单设历史入口。Dest.History 保留供兼容性跳转。
             )
@@ -570,8 +602,7 @@ private fun HomeScaffold(
                     when (tab) {
                         0 -> if (ep == null) {
                             // 引擎不可用 → 本地只读索引（已下载的小说/漫画）
-                            OfflineShelfContent(
-                                data = rememberOfflineShelf(),
+                            OfflineShelf(
                                 onOpenNovel = { key, idx -> stack.add(Dest.OfflineNovel(key, idx)) },
                                 onOpenManga = { src, cid ->
                                     stack.add(Dest.OfflineManga(src, cid))
@@ -793,8 +824,11 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
     var favorites by remember { mutableStateOf<List<MangaFavorite>>(emptyList()) }
     var favoriteQuery by rememberSaveable { mutableStateOf("") }
     var favoriteUnreadOnly by rememberSaveable { mutableStateOf(false) }
-    val visibleFavorites = remember(favorites, favoriteQuery, favoriteUnreadOnly) {
-        filterMangaFavorites(favorites, favoriteQuery, favoriteUnreadOnly)
+    var failedChecksOnly by rememberSaveable { mutableStateOf(false) }
+    val visibleFavorites = remember(favorites, favoriteQuery, favoriteUnreadOnly, failedChecksOnly) {
+        filterMangaFavorites(favorites, favoriteQuery, favoriteUnreadOnly).filter {
+            !failedChecksOnly || it.lastCheckError.isNotBlank()
+        }
     }
     var favoriteUpdateMessage by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -893,7 +927,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 // 四个读接口互相独立：并行发出（回环本机引擎，省 3 次串行往返）
                 val nbD = async { gateway.httpText(ep.port, "/api/books") }
                 val mbD = async { gateway.httpText(ep.port, "/api/manga/library") }
-                val hrD = async { gateway.httpText(ep.port, "/api/manga/history") }
+                val hrD = async { gateway.httpText(ep.port, "/api/manga/history?view=timeline") }
                 val upD = async {
                     gateway.httpText(ep.port, "/api/manga/library/check-updates/status")
                 }
@@ -956,6 +990,17 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
             mangaHist.map { ShelfHistoryEntry.MangaHistEntry(it) })
             .sortedByDescending { it.ts }
     }
+    var historyQuery by rememberSaveable { mutableStateOf("") }
+    val matchingHistory = remember(history, historyQuery) {
+        val query = historyQuery.trim()
+        if (query.isEmpty()) history else history.filter {
+            val title = when (it) {
+                is ShelfHistoryEntry.NovelEntry -> it.item.name
+                is ShelfHistoryEntry.MangaHistEntry -> it.item.title.ifBlank { it.item.comicId }
+            }
+            title.contains(query, ignoreCase = true)
+        }
+    }
     // 已缓存排序：最近下载 = updated_at/downloaded_at 字典序降序（空串垫底）；
     // 最近阅读 = lastReadTs 降序（0 垫底）
     val sortedNovels = remember(novels, bookSort) {
@@ -987,6 +1032,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onSearchManga = { onOpen(Dest.MangaSearch()) },
                 onBrowseMangaSources = { onOpen(Dest.MangaSources) },
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
+                importBook = { LocalBookImportButton(ep, gateway, onOpen) },
             )
             else -> {
                 // 书架双页：「最近阅读」在前、「已缓存」在后，两个平行且独立的页面；
@@ -1021,7 +1067,13 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                         }
                                     }
                                 } else {
-                                    items(history, key = { entry ->
+                                    item(key = "history-search") {
+                                        OutlinedTextField(value = historyQuery, onValueChange = { historyQuery = it },
+                                            label = { Text("在阅读历史中查找书名") }, singleLine = true,
+                                            modifier = Modifier.fillMaxWidth().testTag("history_search"))
+                                    }
+                                    if (matchingHistory.isEmpty()) item { Text("没有匹配的阅读记录") }
+                                    items(matchingHistory, key = { entry ->
                                         when (entry) {
                                             is ShelfHistoryEntry.NovelEntry -> "novel:${entry.item.key}"
                                             is ShelfHistoryEntry.MangaHistEntry ->
@@ -1060,6 +1112,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             LazyColumn(Modifier.fillMaxSize(),
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                                item { LocalBookImportButton(ep, gateway, onOpen) }
                                 if (sortedNovels.isNotEmpty()) {
                                     item {
                                         WnSectionHeader("小说", count = sortedNovels.size,
@@ -1114,19 +1167,27 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                 verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Column(verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                                        OutlinedButton(onClick = { onOpen(Dest.MangaInbox) },
+                                            modifier = Modifier.testTag("open_manga_inbox")) { Text("追更收件箱") }
                                         OutlinedTextField(value = favoriteQuery,
                                             onValueChange = { favoriteQuery = it },
                                             label = { Text("查找收藏（作品名或源）") },
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth().testTag("favorite_filter_query"))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                            FilterChip(selected = !favoriteUnreadOnly,
-                                                onClick = { favoriteUnreadOnly = false },
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                                            FilterChip(selected = !favoriteUnreadOnly && !failedChecksOnly,
+                                                onClick = { favoriteUnreadOnly = false; failedChecksOnly = false },
                                                 label = { Text("全部 ${favorites.size}") })
                                             FilterChip(selected = favoriteUnreadOnly,
-                                                onClick = { favoriteUnreadOnly = true },
+                                                onClick = { favoriteUnreadOnly = true; failedChecksOnly = false },
                                                 label = { Text("有未读 ${favorites.count { it.unreadCount > 0 }}") },
                                                 modifier = Modifier.testTag("favorite_filter_unread"))
+                                            if (failedChecksOnly || favorites.any { it.lastCheckError.isNotBlank() }) {
+                                                FilterChip(selected = failedChecksOnly,
+                                                    onClick = { failedChecksOnly = true; favoriteUnreadOnly = false },
+                                                    label = { Text("检查失败") })
+                                            }
                                         }
                                         Text("未读数以最近检查和实际阅读记录为准",
                                             style = MaterialTheme.typography.labelSmall,
@@ -1162,7 +1223,20 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                     "${visibleFavorites[i].source}:${visibleFavorites[i].comicId}"
                                 }) { i ->
                                     val f = visibleFavorites[i]
-                                    FavoriteCard(f, ep, loader) {
+                                    FavoriteCard(f, loader, onRetry = {
+                                        scope.launch {
+                                            val path = "/api/manga/favorites/check-updates/" +
+                                                Uri.encode(f.source) + "/" + Uri.encode(f.comicId)
+                                            val r = gateway.httpPost(ep.port, path)
+                                            if (r.ok) refreshFavoritesAfterCheck()
+                                            else favoriteUpdateMessage = EngineData.httpErrorMessage(r.body,
+                                                fallback = "检查未启动（HTTP ${r.code}）")
+                                        }
+                                    }, onUnread = {
+                                        onOpen(Dest.Manga(f.source, f.comicId, 0, 1,
+                                            startChapterId = f.firstUnreadId, startLabel = f.firstUnreadLabel,
+                                            requireChapterId = true))
+                                    }) {
                                         onOpen(Dest.MangaDetail(f.source, f.comicId))
                                     }
                                 }
@@ -1185,6 +1259,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                             TextButton(onClick = {
                                                 favoriteQuery = ""
                                                 favoriteUnreadOnly = false
+                                                failedChecksOnly = false
                                             }) { Text("清除筛选") }
                                         }
                                     }
@@ -1309,12 +1384,13 @@ private fun ShelfBar(ratio: Int, color: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Unit,
-                       onSearchNovel: () -> Unit) =
+                       onSearchNovel: () -> Unit, importBook: @Composable () -> Unit) =
     WnEmptyState(
         icon = Icons.AutoMirrored.Filled.MenuBook,
         title = "书架还是空的",
         body = "内置漫画源与书源已随应用提供，无需导入规则，也不用连接电脑。",
     ) {
+        importBook()
         Button(onClick = onSearchManga, modifier = Modifier.testTag("empty_shelf_search_manga")) {
             Text("搜漫画")
         }
@@ -1375,8 +1451,8 @@ internal fun mangaFavoriteUnreadBadgeLabel(unreadCount: Int): String? =
     unreadCount.takeIf { it > 0 }?.let { "未读 $it" }
 
 @Composable
-private fun FavoriteCard(f: MangaFavorite, ep: EngineEndpoint,
-                         loader: ImageLoader, onClick: () -> Unit) {
+private fun FavoriteCard(f: MangaFavorite, loader: ImageLoader, onRetry: () -> Unit,
+                         onUnread: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.clickable { onClick() }) {
         Box(Modifier.clip(RoundedCornerShape(6.dp))) {
             if (f.cover.isBlank()) {
@@ -1396,6 +1472,22 @@ private fun FavoriteCard(f: MangaFavorite, ep: EngineEndpoint,
         }
         Text(f.title, style = MaterialTheme.typography.bodySmall, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = WnSpace.sm))
+        if (f.latestLabel.isNotBlank()) {
+            Text("最新 · ${f.latestLabel}", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        if (f.lastCheckError.isNotBlank()) {
+            Text(f.lastCheckError, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onRetry) { Text("重试这部") }
+        }
+        if (f.firstUnreadId.isNotBlank()) {
+            TextButton(onClick = onUnread) {
+                Text("读首个未读 · ${f.firstUnreadLabel.ifBlank { "未命名章节" }}",
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

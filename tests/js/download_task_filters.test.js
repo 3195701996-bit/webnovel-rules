@@ -17,5 +17,12 @@ assert.equal(filter(tasks, 'opaque-id', 'all').length, 0);
 assert.equal(filter(tasks, '', 'all').length, 4);
 assert.equal(filter([{status:'running',title:'running'}], '', 'active').length, 1);
 assert.equal(before, JSON.stringify(tasks));
+const failures = [
+  {type:'manga', manga_key:'m:one', status:'error', title:'A'},
+  {type:'manga', manga_key:'m:two', status:'error', title:'B'},
+  {type:'novel', status:'error', title:'A'},
+  {type:'manga', manga_key:'m:three', status:'error', title:'A', running:true},
+];
+assert.deepEqual(Array.from(context.window.failedMangaTaskKeys(filter(failures, 'A', 'failed'))), ['m:one']);
 assert.equal(filter([{type:'novel',title:'旧名',book_key:'key',progress:{book_name:'实际书名'}}], '实际书名', 'all').length, 1);
 console.log('download filters: display-only, identity/order, NFKC, source/name search and active precedence passed');

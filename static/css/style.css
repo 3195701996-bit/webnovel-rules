@@ -198,6 +198,7 @@ html:has(body.manga-page), body.manga-page { overflow-x: clip; }
 .task-action-row .btn:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; }
 .task-feedback { margin: 0 0 12px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--green) 35%, transparent); border-radius: 10px; color: var(--green); background: var(--green-soft); font-size: .84rem; line-height: 1.5; }
 .task-feedback[hidden] { display: none; }
+.task-toolbar .btn[hidden], #retry-selected-btn[hidden] { display: none; }
 .task-feedback-error { border-color: rgba(255, 173, 117, .4); background: rgba(255, 173, 117, .06); color: #ffad75; }
 .task-action-row .btn:disabled { opacity: .55; cursor: wait; }
 .field { margin-bottom: 14px; }
@@ -1711,3 +1712,4 @@ body.sources-page .source-row .ops .btn { min-height: 40px; }
 #browse-status { margin:16px 0; color:var(--text-dim); }
 #browse-more { margin:20px 0; }
 #browse-more[hidden] { display:none !important; }
+#hist-list button[hidden], #original-file[hidden] { display:none !important; }

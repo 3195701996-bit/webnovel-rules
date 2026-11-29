@@ -114,10 +114,11 @@ object OfflineStore {
         val lastChapterName: String,
         /** 已下载的章节序号（升序）：离线阅读只在这些章之间跳 */
         val downloadedIndices: List<Int> = emptyList(),
+        val needsSelection: Boolean = false,
     ) {
         /** 打开时从哪一章开始：优先上次读到且已下载，否则第一章已下载 */
         val startIndex: Int
-            get() = if (lastIndex in downloadedIndices) lastIndex
+            get() = if (needsSelection) 0 else if (lastIndex in downloadedIndices) lastIndex
                     else (downloadedIndices.firstOrNull() ?: 1)
 
         val label: String
@@ -196,25 +197,25 @@ object OfflineStore {
                 }
             }
             val chapters = state.optJSONArray("chapters") ?: JSONArray()
-            val urls = (0 until chapters.length()).mapNotNull {
-                chapters.optJSONObject(it)?.optString("url")?.takeIf { u -> u.isNotBlank() }
-            }
-            val downloadedIdx = urls.mapIndexedNotNull { i, u ->
-                val f = File(dir, cacheKeyOf(u) + ".cache")
-                if (f.isFile && f.length() > 0) i + 1 else null
-            }
-            if (downloadedIdx.isEmpty()) continue   // 一章正文都没有 → 离线不可读，不进离线书架
-            var lastIndex = 0
-            var lastNameRecord = ""
-            runCatching {
-                val p = progress?.optJSONObject(dir.name)
-                if (p != null) {
-                    // 当前契约是 `idx`；历史文档写 `index`。只认一个就会永远读到 0
-                    // （离线书架显示不出"读到哪"、点开总从第一章开始）——两个都读。
-                    lastIndex = if (p.has("idx")) p.optInt("idx", 0)
-                                else p.optInt("index", 0)
-                    lastNameRecord = p.optString("name").trim()
+            val downloadedIdx = downloadedChapterIndices(dir, chapters)
+            if (downloadedIdx.isEmpty()) continue
+            val record = progress?.optJSONObject(dir.name)
+            val oldIndex = record?.optInt("idx", record.optInt("index", 0)) ?: 0
+            val url = record?.opt("chapter_url") as? String ?: ""
+            val lastNameRecord = (record?.opt("name") as? String).orEmpty().trim().take(100)
+            val positions = 0 until chapters.length()
+            fun name(i: Int) = chapters.optJSONObject(i)?.optString("name").orEmpty().trim().take(100)
+            val byIdentity = url.isNotEmpty() || (lastNameRecord.isNotEmpty() && positions.any { name(it).isNotEmpty() })
+            val lastIndex = when {
+                url.isNotEmpty() -> positions.singleOrNull { chapters.optJSONObject(it)?.optString("url") == url }?.plus(1) ?: 0
+                byIdentity -> {
+                    val matches = positions.filter { name(it) == lastNameRecord }
+                    val heading = Regex("""(第[0-9]+章)\s+.+""").matchEntire(lastNameRecord)?.groupValues?.get(1)
+                    val match = if (matches.isEmpty() && heading != null) positions.singleOrNull { name(it) == heading }
+                                else matches.singleOrNull()
+                    match?.plus(1) ?: 0
                 }
+                else -> oldIndex
             }
             // 章名优先用进度记录里的原话（它就是用户上次看到的那一章），
             // 记录里没有才回退到目录里对应序号的章名
@@ -230,7 +231,8 @@ object OfflineStore {
                 chapterCount = chapters.length(),
                 downloadedCount = downloadedIdx.size,
                 lastIndex = lastIndex,
-                lastChapterName = lastName,
+                lastChapterName = if (url.isNotEmpty() && lastIndex > 0) name(lastIndex - 1) else lastName,
+                needsSelection = byIdentity && lastIndex == 0,
                 downloadedIndices = downloadedIdx,
             ))
         }
@@ -241,7 +243,13 @@ object OfflineStore {
     fun readNovelChapter(ctx: Context, key: String, index: Int): Pair<String, String>? =
         readNovelChapterFrom(runtimeDir(ctx), key, index)
 
-    internal fun readNovelChapterFrom(root: File, key: String, index: Int): Pair<String, String>? {
+    internal fun readNovelChapterFrom(root: File, key: String, index: Int): Pair<String, String>? =
+        readNovelContentFrom(root, key, index)?.let { it.name to it.content }
+
+    fun readNovelContent(ctx: Context, key: String, index: Int): ChapterContent? =
+        readNovelContentFrom(runtimeDir(ctx), key, index)
+
+    internal fun readNovelContentFrom(root: File, key: String, index: Int): ChapterContent? {
         val dir = File(File(root, "books"), key)
         val state = readJson(File(dir, "_state.json")) ?: return null
         val chapters = state.optJSONArray("chapters") ?: return null
@@ -252,9 +260,10 @@ object OfflineStore {
         val f = File(dir, cacheKeyOf(url) + ".cache")
         if (!f.isFile || f.length() == 0L) return null
         val raw = runCatching { f.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        // 缓存文件格式："章节名\n\n正文"；按第一个空行切掉重复的标题
-        val body = raw.split("\n\n", limit = 2).let { if (it.size == 2) it[1] else raw }
-        return name to body
+        val body = raw.removePrefix(name + "\n\n")
+        return ChapterContent(index, name, true, body, index.takeIf { it > 1 }?.minus(1),
+            index.takeIf { it < chapters.length() }?.plus(1), chapters.length(),
+            images = novelIllustrations(entry.optJSONObject("images")))
     }
 
     fun novelChapterCount(ctx: Context, key: String): Int =
@@ -274,9 +283,14 @@ object OfflineStore {
         val dir = File(File(root, "books"), key)
         val state = readJson(File(dir, "_state.json")) ?: return emptyList()
         val chapters = state.optJSONArray("chapters") ?: return emptyList()
+        return downloadedChapterIndices(dir, chapters)
+    }
+
+    private fun downloadedChapterIndices(dir: File, chapters: JSONArray): List<Int> {
         val out = ArrayList<Int>()
         for (i in 0 until chapters.length()) {
             val url = chapters.optJSONObject(i)?.optString("url") ?: continue
+            if (url.isBlank()) continue
             val f = File(dir, cacheKeyOf(url) + ".cache")
             if (f.isFile && f.length() > 0) out.add(i + 1)
         }
@@ -418,6 +432,12 @@ object OfflineStore {
             stableId to bestPages.second
         }
 
+        if (source == "local_cbz") {
+            return deduplicated.sortedWith(compareBy(
+                { if (metadata[it.first]?.isVolume == true) 0 else 1 },
+                { metadata[it.first]?.ordinal ?: Int.MAX_VALUE },
+            ))
+        }
         return deduplicated.sortedWith(compareBy<Pair<String, List<File>>>(
             { metadata[it.first]?.let { row -> if (row.isVolume) 0 else 1 } ?: 1 },
             { metadata[it.first]?.sortCategory ?: Int.MAX_VALUE },
@@ -462,7 +482,7 @@ object OfflineStore {
                     val count = row.optInt("download_page_count", 0).takeIf { it > 0 }
                     put(id, MangaChapterMetadata(
                         ordinal = i,
-                        isVolume = isVolumeOnlyTitle(name),
+                        isVolume = isVolumeOnlyTitle(if (comicDir.parentFile?.name == "local_cbz") name.substringAfterLast('/') else name),
                         expectedPageCount = count,
                         sortCategory = sort.first,
                         sortNumber = sort.second,

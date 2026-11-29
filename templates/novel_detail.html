@@ -101,6 +101,8 @@
       <div class="title" id="title">加载中…</div>
       <div class="sub" id="sub"></div>
       <div class="info-sec" id="info-sec"></div>
+      <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
+      <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     </div>
   </div>
 
@@ -119,7 +121,8 @@
       <summary class="op-btn">更多工具</summary>
       <div class="novel-tools-actions">
         <button class="op-btn" id="recovery-btn" type="button">恢复清洗前原文</button>
-        <button class="op-btn" id="reader-export-btn" type="button">导出阅读版 TXT</button>
+        <a class="op-btn" id="original-file" hidden download>保存导入原文件</a>
+        <button class="op-btn" id="reader-export-btn" type="button">导出电子书</button>
         <button class="op-btn" id="metadata-btn" type="button">刷新书名与作者</button>
       </div>
     </details>
@@ -158,6 +161,10 @@ const SRC_UID = params.get('source_uid') || '';
 const BOOK_URL = params.get('book_url') || '';
 // URLSearchParams.get() 已解码一次；二次解码会破坏书名中的字面百分号和编码文本。
 const NAME = params.get('name') || '';
+function showShelfLink(item) {
+  const a = document.getElementById('shelf-picker');
+  a.href = '/shelves?' + new URLSearchParams({kind:'novel', ...item}); a.hidden = false;
+}
 function fmtWords(w) { if (!w) return ''; const n = parseInt(w); if (!n) return w; return n >= 10000 ? Math.round(n/10000) + '万字' : n + '字'; }
 $('#chap-state-filters').hidden = !KEY;
 
@@ -226,7 +233,10 @@ async function loadLibraryMode() {
   try {
     const d = await requestJSON('/api/books/' + encodeURIComponent(KEY));
     $('#title').textContent = d.name || NAME;
-    $('#sub').textContent = [d.author, '来源：' + (d.source_uid || '')].filter(Boolean).join(' · ');
+    $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'novel',key:KEY});
+    $('#book-transfer').hidden = false;
+    showShelfLink({key:KEY,title:d.name || NAME || KEY});
+    $('#sub').textContent = [d.author, d.local_import ? '本地导入' : ('来源：' + (d.source_uid || ''))].filter(Boolean).join(' · ');
     $('#book-progress').textContent = d.done + '/' + d.total + ' 章（' + d.percent + '%）';
     if (d.intro) { $('#intro').textContent = d.intro; $('#intro').style.display = ''; }
     const info = [];
@@ -240,6 +250,12 @@ async function loadLibraryMode() {
     $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
     // 操作区
     $('#ops-row').style.display = '';
+    for (const id of ['check-btn', 'missing-btn', 'metadata-btn']) {
+      document.getElementById(id).style.display = d.local_import ? 'none' : '';
+    }
+    const originalFile = $('#original-file');
+    originalFile.hidden = !d.original_format;
+    if (d.original_format) originalFile.href = '/api/books/' + encodeURIComponent(KEY) + '/original';
     $('#check-btn').onclick = () => checkUpdate(KEY);
     $('#missing-btn').onclick = async (ev) => {
       // C01: 服务端拒绝/断网/错误页如实提示，不假成功；按钮 finally 恢复
@@ -281,7 +297,7 @@ async function loadLibraryMode() {
           it.className = 'chap-item' + (c.downloaded ? ' dl' : '') + (c.failed ? ' failed' : '');
           it.textContent = (c.downloaded ? '↓ ' : '') + c.index + '. ' + c.name + (c.failed ? ' ⚠' : '');
           // C03: 点已下载章节携带章节参数，阅读器直接打开该章（而非一律续读）
-          it.onclick = () => { if (c.downloaded) location.href = '/reader/' + encodeURIComponent(KEY) + '?ch=' + c.index; };
+          it.onclick = () => { if (c.downloaded) location.href = '/reader/' + encodeURIComponent(KEY) + '?ch=' + c.index + '&chapter_url=' + encodeURIComponent(c.url || ''); };
           return it;
         },
       });
@@ -290,6 +306,9 @@ async function loadLibraryMode() {
       // 定位当前阅读章：异步取服务器进度（不阻塞首屏核心信息），到达后切到该章所在段
       fetch('/api/books/' + encodeURIComponent(KEY) + '/progress')
         .then(r => r.json()).then(pd => {
+          if (pd?.ok) {
+            $('#read-btn').textContent = pd.needs_selection ? '选择章节' : (pd.idx > 0 ? '▶ 继续阅读' : '▶ 开始阅读');
+          }
           const idx = (pd && pd.ok) ? (parseInt(pd.idx, 10) || 0) : 0;
           if (idx < 1 || idx > chs.length || !detailToc || detailTocInteracted) return;
           if (detailToc.locate(idx)) {
@@ -365,7 +384,7 @@ async function loadSearchMode() {
     SEARCH_SOURCES = JSON.parse(sessionStorage.getItem('novel_detail_sources') || '[]') || [];
   } catch (e) { SEARCH_SOURCES = []; }
   const curSrc = {source_uid: SRC_UID, book_url: BOOK_URL, source_name: '当前书源', chapter_count: 0};
-  if (!SEARCH_SOURCES.length) SEARCH_SOURCES = [curSrc];
+  if (!Array.isArray(SEARCH_SOURCES) || !SEARCH_SOURCES.some(s => s.source_uid === SRC_UID && s.book_url === BOOK_URL)) SEARCH_SOURCES = [curSrc];
   // 换源下拉（多个源时）
   const sel = $('#src-select');
   if (SEARCH_SOURCES.length > 1) {
@@ -383,7 +402,9 @@ async function loadSearchMode() {
   // 目录区（搜索模式也显示）
   $('#chap-sec').style.display = '';
   $('#chap-count').textContent = '';
-  selectSource(SEARCH_SOURCES[0]);
+  const selected = SEARCH_SOURCES.findIndex(s => s.source_uid === SRC_UID && s.book_url === BOOK_URL);
+  sel.selectedIndex = Math.max(0, selected);
+  selectSource(SEARCH_SOURCES[Math.max(0, selected)]);
 }
 
 // A04: 换源竞态防护——每次切源生成统一序号（generation），并取消旧请求；
@@ -393,6 +414,7 @@ let _srcGen = 0;
 let _srcAbort = null;
 function selectSource(src) {
   if (!src) return;
+  showShelfLink({source:src.source_uid,url:src.book_url,title:NAME || src.book_url});
   const gen = ++_srcGen;
   if (_srcAbort) _srcAbort.abort();
   _srcAbort = new AbortController();

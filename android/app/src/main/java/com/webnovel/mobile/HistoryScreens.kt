@@ -69,7 +69,7 @@ internal fun HistoryScreen(
     suspend fun reload() {
         loading = true; error = null
         val nb = gateway.httpText(ep.port, "/api/books")
-        val hr = gateway.httpText(ep.port, "/api/manga/history")
+        val hr = gateway.httpText(ep.port, "/api/manga/history?view=timeline")
         if (!nb.ok && !hr.ok) {
             error = "读取历史失败：HTTP ${nb.code}/${hr.code}"
             loading = false
@@ -224,7 +224,7 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(WnSpace.xl))
             WnSectionHeader("漫画阅读方向")
             Text(
-                if (prefs.horizontalPaging) "当前：横向翻页（一屏一页）" else "当前：纵向连续（上下滚动）",
+                if (prefs.horizontalPaging) "当前：横向翻页" else "当前：纵向连续（上下滚动）",
                 style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim,
             )
             Spacer(Modifier.height(WnSpace.sm))
@@ -248,6 +248,12 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
                         saved = "已设为横向翻页"
                     }, shape = WnPillShape) { Text("横向翻页") }
                 }
+            }
+            if (prefs.horizontalPaging) {
+                TextButton(onClick = {
+                    prefs = prefs.copy(wideSpreads = !prefs.wideSpreads)
+                    ReaderPrefs.save(ctx, prefs)
+                }) { Text(if (prefs.wideSpreads) "宽屏双页：开" else "宽屏双页：关") }
             }
             saved?.let {
                 Spacer(Modifier.height(WnSpace.sm))

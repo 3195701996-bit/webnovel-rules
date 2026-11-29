@@ -245,6 +245,38 @@ def test_reader_txt_stale_preview_or_changed_options_are_rejected(client, book):
     assert client.get(f'/api/books/{key}/txt/preview?omit_promotions=maybe').status_code == 400
 
 
+def test_epub_export_has_readable_navigation_and_format_bound_preview(client, book):
+    import io
+    from xml.etree import ElementTree as ET
+    from zipfile import ZIP_STORED, ZipFile
+    from engine.app_utils import cache_key_of
+
+    key, directory, chapters, _ = book
+    url = f'/api/books/{key}'
+    path = directory / (cache_key_of(chapters[0]['url']) + '.cache')
+    path.write_text('剧情 <甲> & 乙\x02。', encoding='utf-8')
+    txt = client.get(f'{url}/txt/preview').get_json()
+    assert client.get(f'{url}/epub?revision={txt["revision"]}').status_code == 409
+    report = client.get(f'{url}/epub/preview').get_json()
+    with client.get(f'{url}/epub?revision={report["revision"]}') as response:
+        assert response.mimetype == 'application/epub+zip'
+        with ZipFile(io.BytesIO(response.get_data())) as archive:
+            first = archive.infolist()[0]
+            assert first.filename == 'mimetype' and first.compress_type == ZIP_STORED
+            assert archive.read(first) == b'application/epub+zip'
+            rootfile = ET.fromstring(archive.read('META-INF/container.xml')).find('.//{*}rootfile')
+            package = ET.fromstring(archive.read(rootfile.attrib['full-path']))
+            manifest = {item.get('id'): item.get('href') for item in package.findall('.//{*}item')}
+            spine = [manifest[item.get('idref')] for item in package.findall('.//{*}itemref')]
+            navigation = ET.fromstring(archive.read('EPUB/' + manifest['nav'])).findall('.//{*}a')
+            assert [link.get('href') for link in navigation] == spine
+            assert [link.text for link in navigation] == [ch['heading'] for ch in report['chapters']]
+            documents = [ET.fromstring(archive.read('EPUB/' + href)) for href in spine]
+            assert '剧情 <甲> & 乙' in ''.join(documents[0].itertext())
+    path.write_text('章节已更新。', encoding='utf-8')
+    assert client.get(f'{url}/epub?revision={report["revision"]}').status_code == 409
+
+
 def test_reclean_original_recovery_preview_and_explicit_restore(client, book):
     from engine.app_utils import cache_key_of
     key, d, chapters, bodies = book
@@ -515,3 +547,237 @@ def test_reclean_on_measured_junk_is_idempotent(client, junk_book):
     second = client.post(f"/api/books/{key}/reclean", json={"dry_run": False}).get_json()
     assert second["changed"] == 0, f"不幂等：第二遍仍在改 {second}"
     assert second["already_clean"] == 3, second
+
+
+def test_preview_rejects_changed_text_before_writing_any_chapter(client, book):
+    from engine.app_utils import cache_key_of
+    key, directory, chapters, _ = book
+    path = f"/api/books/{key}/reclean"
+    original = directory / (cache_key_of(chapters[1]["url"]) + ".cache")
+    later = directory / (cache_key_of(chapters[-1]["url"]) + ".cache")
+    old = original.read_bytes()
+    edition = client.post(path).json
+    assert len(edition["revision"]) == 64
+    later.write_bytes(later.read_bytes().replace("他".encode(), "她".encode()))
+    res = client.post(path, json={"dry_run": False, "revision": edition["revision"], "keep":[]})
+    assert res.status_code == 409
+    assert original.read_bytes() == old and not (directory / ".reclean-originals").exists()
+    edition = client.post(path).json
+    for bad in ({"keep":[True]}, {"keep":["other"]}, {"dry_run":[]}, {"dry_run":"false"}):
+        assert client.post(path, json={"dry_run":False, "revision":edition["revision"], **bad}).status_code == 400
+    assert original.read_bytes() == old
+
+
+def test_protected_promo_survives_reorder_and_both_reader_exports(client, book):
+    from engine.app_utils import cache_key_of
+    from server.state import invalidate_book_state
+    from io import BytesIO
+    from zipfile import ZipFile
+    key, directory, chapters, _ = book
+    path = f"/api/books/{key}"
+    statefile = directory / "_state.json"
+    state = json.loads(statefile.read_text())
+    state["chapters"][1]["name"] = "推书《测试作品》"
+    statefile.write_text(json.dumps(state))
+    invalidate_book_state(str(statefile))
+    file = directory / (cache_key_of(chapters[1]["url"]) + ".cache")
+    original = "推书《测试作品》\n\n《测试作品》\n求帮忙追读！\n小书亭app"
+    file.write_text(original)
+    edition = client.post(path + "/reclean").json
+    item = next(r for r in edition["candidates"] if r["index"] == 2)
+    opts = dict(dry_run=False, revision=edition["revision"], keep=[item["id"]])
+    assert client.post(path + "/reclean", json=opts).json["kept_count"] == 1
+    state["chapters"].reverse()
+    state["chapters"][0], state["chapters"][1] = state["chapters"][1], state["chapters"][0]
+    statefile.write_text(json.dumps(state)); invalidate_book_state(str(statefile))
+    assert client.post(path + "/reclean", json=opts).status_code == 409
+    new = client.post(path + "/reclean").json
+    first = new["candidates"][0]
+    assert (first["index"], first["id"], first["kept"]) == (1, item["id"], True)
+    assert file.read_text() == original
+    for fmt in ("txt", "epub"):
+        query = dict(clean=1, omit_promotions=1)
+        report = client.get(path + f"/{fmt}/preview", query_string=query).json
+        assert report["omitted_count"] == 0 and report["kept_count"] == 1
+        artifact = client.get(path + "/" + fmt, query_string=dict(query, revision=report["revision"], layout="reader"))
+        if fmt == "epub":
+            with ZipFile(BytesIO(artifact.data)) as archive:
+                data = b"".join(archive.read(n) for n in archive.namelist() if n.endswith(".xhtml"))
+        else:
+            data = artifact.data
+        assert "小书亭app".encode() in data
+    cleared = client.post(path + "/reclean", json=dict(dry_run=False, revision=new["revision"], keep=[])).json
+    assert cleared["changed"] == 1 and cleared["kept_count"] == 0 and "小书亭app" not in file.read_text()
+    assert client.get(path + "/txt/preview?omit_promotions=1").json["omitted_count"] == 1
+
+
+def test_chrome_compares_inline_edit_and_preserves_selected_chapter(client, book, reader_browser):
+    from playwright.sync_api import expect
+    from engine.app_utils import cache_key_of
+    key, directory, chapters, _ = book
+    base, page = reader_browser
+    first, second = [directory / (cache_key_of(ch["url"]) + ".cache") for ch in chapters[:2]]
+    first.write_text("他笑着说：“我在给朋友推书。”\n桥边🌧️ www.example.com 雨停了。")
+    original = second.read_bytes()
+    page.goto(base + f"/novel_detail?key={key}")
+    page.locator("#clean-btn").click()
+    dialog = page.get_by_role("dialog", name="清洗已下载正文")
+    one = dialog.locator("section").filter(has_text="目录第 1 项")
+    two = dialog.locator("section").filter(has_text="目录第 2 项")
+    one.get_by_text("查看差异").click()
+    expect(dialog.locator("pre").first.locator("mark")).to_contain_text("www.example.com")
+    expect(dialog.locator("pre").last).to_contain_text("雨停了")
+    expect(dialog.locator("pre").last).not_to_contain_text("www.example.com")
+    expect(dialog.get_by_text("本章生效规则", exact=False)).to_be_visible()
+    dialog.get_by_text("返回章节列表").click()
+    two.get_by_role("checkbox").check()
+    dialog.get_by_text("确认清洗（1 章）").click()
+    expect(dialog.get_by_role("status")).to_contain_text("已清洗 1 章，保留 1 章")
+    assert original == second.read_bytes() and "www.example.com" not in first.read_text()
+    assert "我在给朋友推书。" in first.read_text()
+    txt = client.get(f"/api/books/{key}/txt").data.decode("utf-8-sig")
+    assert "我在给朋友推书。" in txt and "www.example.com" not in txt and "小书亭app" in txt
+    dialog.get_by_text("关闭", exact=True).click()
+    page.locator("#clean-btn").click()
+    expect(two.get_by_role("checkbox")).to_be_checked()
+    two.get_by_role("checkbox").uncheck()
+    dialog.get_by_text("取消").click()
+    assert original == second.read_bytes()
+    assert client.post(f"/api/books/{key}/reclean").json["kept_count"] == 1
+
+
+def test_thousand_chapter_filter_preserves_identity_and_cancel(book, reader_browser):
+    from engine.app_utils import cache_key_of
+    from server.state import invalidate_book_state
+    key, directory, _, _ = book
+    state_path = directory / "_state.json"
+    state = json.loads(state_path.read_text())
+    chapters = [{"name":f"第{i}章 雨夜", "url":f"https://sample.invalid/series/{i}"} for i in range(1, 1001)]
+    state.update(chapters=chapters, completed=[c["url"] for c in chapters])
+    state_path.write_text(json.dumps(state)); invalidate_book_state(str(state_path))
+    for chapter in chapters:
+        (directory / (cache_key_of(chapter["url"]) + ".cache")).write_text("雨夜读书。\n小书亭app")
+    base, page = reader_browser
+    page.set_viewport_size({"width":390, "height":780})
+    page.goto(base + f"/novel_detail?key={key}")
+    page.locator("#clean-btn").click()
+    dialog = page.get_by_role("dialog", name="清洗已下载正文")
+    search = dialog.get_by_role("searchbox")
+    search.fill("1000")
+    assert dialog.locator(".clean-chapter").count() == 1
+    row = dialog.locator(".clean-chapter").filter(has_text="第1000章 雨夜")
+    row.get_by_role("checkbox").check()
+    row.get_by_text("查看差异").click()
+    from playwright.sync_api import expect
+    expect(dialog.locator("pre").first).to_contain_text("小书亭app")
+    dialog.get_by_text("返回章节列表").click()
+    expect(search).to_have_value("1000")
+    expect(row.get_by_role("checkbox")).to_be_checked()
+    expect(dialog.get_by_role("status")).to_contain_text("全书已选 999 章")
+    dialog.get_by_text("取消").click()
+    assert not (directory / ".reclean-originals").exists()
+    assert not (directory.parent.parent / "novel_cleaning_exceptions.json").exists()
+
+
+def test_large_diff_paging_and_keep_storage_corruption(client, book):
+    from engine.app_utils import cache_key_of
+    key, directory, chapters, _ = book
+    path = f"/api/books/{key}/reclean"
+    file = directory / (cache_key_of(chapters[0]["url"]) + ".cache")
+    long_line = "剧情开场" * 800 + " www.example.com " + "下半段" * 900
+    file.write_text(long_line)
+    row = next(r for r in client.post(path).json["candidates"] if r["index"] == 1)
+    diff_path = path + "/diff/" + row["id"]
+    query = dict(version=row["version"])
+    first = client.get(diff_path, query_string=query).json
+    from engine.cleaner import clean_text
+    assert first["total"] > 1 and "行内广告" in first["rules"]
+    chunks = [client.get(diff_path, query_string=dict(query,page=i)).json["change"] for i in range(first["total"])]
+    assert ''.join(chunk["before"] for chunk in chunks) == long_line
+    assert ''.join(chunk["after"] for chunk in chunks) == clean_text(long_line)
+    assert client.get(diff_path, query_string=dict(query,page=first["total"])).status_code == 400
+    file.write_text("后续更新。")
+    assert client.get(diff_path, query_string=query).status_code == 409
+    keep_file = directory.parent.parent / "novel_cleaning_exceptions.json"
+    keep_file.write_bytes(b'{damaged')
+    assert client.post(path, json={"dry_run":False}).status_code == 409
+    assert client.get(f"/api/books/{key}/epub/preview").status_code == 409
+    assert keep_file.read_bytes() == b'{damaged'
+
+
+def test_all_body_removed_is_retained_in_cache_and_reader_editions(client, book):
+    from io import BytesIO
+    from zipfile import ZipFile
+    from engine.app_utils import cache_key_of
+
+    key, directory, chapters, _ = book
+    first = chapters[0]
+    file = directory / (cache_key_of(first["url"]) + ".cache")
+    original = (first["name"] + "\n\n小书亭app").encode()
+    file.write_bytes(original)
+    path = f"/api/books/{key}"
+    preview = client.post(path + "/reclean").json
+    item = next(row for row in preview["candidates"] if row["index"] == 1)
+    assert not item["changed"] and "全部正文" in item["review_reason"]
+    result = client.post(path + "/reclean", json=dict(dry_run=False, revision=preview["revision"], keep=[]))
+    assert result.status_code == 200 and file.read_bytes() == original
+    for fmt in ("txt", "epub"):
+        report = client.get(path + "/" + fmt + "/preview").json
+        assert report["auto_retained"] == [dict(source_index=1, name=first["name"])]
+        response = client.get(path + "/" + fmt, query_string=dict(layout="reader", revision=report["revision"]))
+        assert response.status_code == 200
+        data = response.data
+        if fmt == "epub":
+            with ZipFile(BytesIO(data)) as archive:
+                data = b"".join(archive.read(n) for n in archive.namelist() if n.endswith(".xhtml"))
+        assert "小书亭app".encode() in data
+
+
+def test_malformed_directory_and_shared_legacy_cache_refuse_reviewed_write(book):
+    from engine.app_utils import cache_key_of
+    from engine.cleaning_review import ReviewError, reclean
+
+    _, directory, chapters, _ = book
+    suffix = "x" * 60
+    for prefix in ("one/", "two/"):
+        chapters.append(dict(name="旧版缓存", url=prefix + suffix))
+    path = directory / (cache_key_of(suffix) + ".cache")
+    path.write_text("小书亭app\n那天我们一起离开。", encoding="utf-8")
+    chapters.extend([None, {"url": ["invalid"]}])
+    before = {p: p.read_bytes() for p in directory.iterdir()}
+    preview = reclean(directory, chapters, dry=True)
+    assert [item["index"] for item in preview["failed"]] == [4, 5, 6, 7]
+    with pytest.raises(ReviewError, match="部分章节无法核对"):
+        reclean(directory, chapters, dry=False, revision=preview["revision"], keep=[])
+    assert all(path.read_bytes() == data for path, data in before.items())
+
+
+def test_concurrent_confirms_apply_only_the_reviewed_edition(book):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from engine.cleaning_review import ReviewError, reclean
+
+    _, directory, chapters, _ = book
+    preview = reclean(directory, chapters, dry=True)
+    start = Barrier(2)
+
+    def confirm():
+        start.wait(timeout=5)
+        try:
+            return reclean(directory, chapters, dry=False, revision=preview["revision"], keep=[])["changed"]
+        except ReviewError as exc:
+            return exc.status
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _: confirm(), range(2))) == [preview["changed"], 409]
+
+
+def test_numbered_references_at_start_of_prose_survive_next_to_real_headers():
+    paragraphs = [
+        "第1000章第1段，故事里的人继续寻找前面的路。",
+        "第三章的结尾，他写道：“走吧。”",
+        "番外篇里两个人重逢",
+        "后记里她写下了 new ideas，留待明日。",
+    ]
+    source = "\n".join(["第十一章 来信", *paragraphs, "小书亭app"])
+    assert clean_text(source).splitlines() == paragraphs

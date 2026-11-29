@@ -862,31 +862,62 @@ async function retryFavoriteUpdateCheck() {
   try { await checkFavoriteUpdates(true); }
   finally { button.disabled = false; button.textContent = previous; }
 }
+let historyRequest = 0;
+let historyQuery = '';
 async function loadHist() {
+  const ticket = ++historyRequest;
   const box = document.getElementById('hist-list');
   box.style.display = '';
   box.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-dim);">加载中…</div>';
   try {
-    const r = await fetch('/api/manga/history');
+    const r = await fetch('/api/manga/history?view=timeline');
     const d = await r.json();
+    if (ticket !== historyRequest) return;
     if (!r.ok || d.recoverable) throw new Error(d.error || '阅读历史暂不可读取，请稍后重试');
     const list = d.history || [];
     if (!list.length) { box.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-dim);">暂无阅读历史</div>'; return; }
-    box.innerHTML = list.map(h => `
-      <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bg-2,#fbf8f2);border-radius:10px;margin-bottom:8px;cursor:pointer;" class="hist-item" data-src="${esc(h.source)}" data-cid="${encodeURIComponent(h.comic_id)}" data-idx="${h.idx||0}" data-title="${encodeURIComponent(h.title||'')}">
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.placeholder = '在阅读历史中查找书名';
+    search.setAttribute('aria-label', search.placeholder);
+    search.value = historyQuery;
+    const results = document.createElement('div');
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    box.replaceChildren(search, status, results);
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'btn';
+    more.textContent = '显示更早的阅读记录';
+    box.appendChild(more);
+    let shown = 0;
+    let matches = list;
+    function appendPage() {
+      const cards = matches.slice(shown, shown + 50).map(h => `
+      <a class="hist-item" style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bg-2,#fbf8f2);border-radius:10px;margin-bottom:8px;color:inherit;text-decoration:none" href="/manga_reader?source=${encodeURIComponent(h.source)}&amp;cid=${encodeURIComponent(h.comic_id)}&amp;title=${encodeURIComponent(h.title||'')}">
         <div style="flex:1;">
           <div style="font-weight:600;font-size:.9rem;">${esc(h.title || h.comic_id)}</div>
           <div style="font-size:.75rem;color:var(--text-dim);margin-top:2px;">📖 ${esc(h.pos||'')} · ${esc(h.source)}</div>
         </div>
         <span style="font-size:.72rem;color:var(--text-dim);">▶ 继续阅读</span>
-      </div>`).join('');
-    box.querySelectorAll('.hist-item').forEach(el => {
-      // 历史项也是“继续阅读”：由详情 resume 按 chapter_id/章节名定位，
-      // 不能把旧 idx 变成显式 ch 参数，否则目录变化后会跳错或退回第一话。
-      el.onclick = () => location.href = '/manga_reader?source=' + encodeURIComponent(el.dataset.src)
-        + '&cid=' + el.dataset.cid + '&title=' + el.dataset.title;
-    });
-  } catch(e) { box.innerHTML = `<div role="alert" style="text-align:center;color:var(--red);">${esc(e.message || '历史加载失败')}<br><button class="btn" onclick="loadHist()">重试</button></div>`; }
+      </a>`).join('');
+      results.insertAdjacentHTML('beforeend', cards);
+      shown += 50;
+      more.hidden = shown >= matches.length;
+    }
+    function filterHistory() {
+      historyQuery = search.value;
+      const query = historyQuery.trim().toLocaleLowerCase();
+      matches = query ? list.filter(h => (h.title || h.comic_id).toLocaleLowerCase().includes(query)) : list;
+      shown = 0;
+      results.replaceChildren();
+      status.textContent = matches.length ? '共 ' + matches.length + ' 部' : '没有匹配的阅读记录';
+      appendPage();
+    }
+    more.onclick = appendPage;
+    search.oninput = filterHistory;
+    filterHistory();
+  } catch(e) { if (ticket !== historyRequest) return; box.innerHTML = `<div role="alert" style="text-align:center;color:var(--red);">${esc(e.message || '历史加载失败')}<br><button class="btn" onclick="loadHist()">重试</button></div>`; }
 }
 // 初始化：恢复上次标签页(搜索/收藏/历史)；仅搜索页执行搜索状态恢复
 let _initTab = 'search';

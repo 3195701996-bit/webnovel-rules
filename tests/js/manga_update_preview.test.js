@@ -58,5 +58,12 @@ class Node {
   await download.onclick();
   assert.deepEqual(submitted.at(-1).chapters,['new-43']);
   assert.equal(download.disabled,true);
+  const ids = Array.from({length: 275}, (_, i) => 'ch-' + i);
+  result = {ok:true, missing_count:275, missing_ids:ids,
+    missing:ids.slice(0,200).map(id => ({id, name:id}))};
+  await check.onclick();
+  assert.match(download.textContent, /275/);
+  await download.onclick();
+  assert.deepEqual(submitted.at(-1).chapters, ids);
   console.log('manga_update_preview: exact chapter submission/no whole-book fallback/error recovery passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>追更收件箱 · 我的书架</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<style>
+main.inbox { max-width:54rem; margin:auto; padding:1.2rem clamp(1rem,4vw,2.4rem) 3rem; }
+.inbox header,.inbox nav,.inbox .actions,.inbox footer {display:flex; align-items:center; flex-wrap:wrap; gap:.55rem;}
+.inbox header {justify-content:space-between; margin-block:.6rem 1rem;}
+.inbox h1 {font-size:1.55rem; margin:0;} .inbox h2 {font-size:1rem; margin:0;}
+.inbox input {width:100%; margin:1rem 0; padding:.65rem; border:1px solid var(--border); border-radius:8px; color:var(--text-primary);background:var(--bg-card);}
+.inbox button[aria-pressed="true"] {background:var(--accent);color:white;}
+.inbox article {border-block-end:1px solid var(--border); padding:.8rem 0;}
+.inbox article p,.inbox .status {color:var(--text-secondary);overflow-wrap:anywhere;margin:.35rem 0;}
+.inbox .actions {margin-top:.45rem;} .inbox footer {justify-content:center;margin-block:1rem;}
+.inbox [hidden] {display:none!important;}
+</style></head>
+<body><main class="inbox">
+<a href="/library">← 书架</a>
+<header><h1>追更收件箱</h1><button id="check" class="btn" type="button">检查收藏</button></header>
+<nav id="kinds" aria-label="追更类型"></nav>
+<input id="search" type="search" placeholder="查找作品或来源" aria-label="查找作品或来源">
+<p id="notice" class="status" role="status"></p><p id="summary" class="status" aria-live="polite"></p>
+<div id="results" aria-label="追更条目"></div>
+<footer id="pagination" hidden><button id="prev" class="btn">上一页</button><span id="page"></span><button id="next" class="btn">下一页</button></footer>
+</main><script src="/static/js/common.js"></script><script src="/static/js/manga_inbox.js"></script></body></html>

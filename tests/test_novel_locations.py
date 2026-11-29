@@ -1,0 +1,233 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from engine.app_utils import cache_key_of
+from engine import novel_locations as loc
+
+
+@pytest.fixture
+def book(tmp_path, monkeypatch):
+    import app
+    import server.novel_api as api
+    directory = tmp_path / 'books' / '测试书'
+    directory.mkdir(parents=True)
+    monkeypatch.setattr(api, 'BOOKS_DIR', str(directory.parent))
+    monkeypatch.setattr(api, 'DATA_DIR', str(tmp_path))
+    chapters = [dict(url=f'local://novel/{i}', name=f'第{i}章') for i in range(1, 5)]
+    chapters[0]['images'] = {'插图标记': {'file': 'f' * 64 + '.png'}}
+    def state(entries):
+        (directory / '_state.json').write_text(json.dumps({'book': {'name': '测试书'},
+            'chapters': entries, 'completed': [c['url'] for c in entries]}), encoding='utf-8')
+        api.invalidate_book_state(str(directory / '_state.json'))
+    def write(i, text):
+        path = directory / (cache_key_of(chapters[i - 1]['url']) + '.cache')
+        path.write_text(text, encoding='utf-8')
+        return path
+    state(chapters)
+    write(1, '第1章\n\n🙂起点 A.b A.b。\n插图标记\n尾声')
+    write(2, '第二处 A.B')
+    write(3, '').write_bytes(b'\xff')
+    return app.app.test_client(), '/api/books/测试书', directory, chapters, state, write
+
+
+def test_search_is_local_literal_and_complete(book):
+    c, root, d, _, _, _ = book
+    state = (d / '_state.json').read_bytes()
+    page = c.get(root + '/text-search', query_string={'q':'a.b'}).json
+    assert (page['searched'], page['missing'], page['next']) == (4, 2, None)
+    assert [(a['index'], a['paragraph'], a['start'], a['quote']) for a in page['items']] == [
+        (1, 0, 4, 'A.b'), (1, 0, 8, 'A.b'), (2, 0, 4, 'A.B')]
+    assert c.get(root + '/text-search?q=插图标记').json['items'] == []
+    assert c.get(root + '/text-search?q=第1章').json['items'] == []
+    assert c.get(root + '/text-search?q=').status_code == 400
+    assert (d / '_state.json').read_bytes() == state
+    assert not (d / '_progress.json').exists()
+
+
+def test_search_pagination_rare_common_and_stale(book, monkeypatch):
+    c, root, _, _, _, write = book
+    monkeypatch.setattr(loc, 'PAGE_HITS', 2)
+    monkeypatch.setattr(loc, 'PAGE_CHAPTERS', 1)
+    write(1, '哈' * 7)
+    def get(cursor=''):
+        return c.get(root + '/text-search', query_string={'q':'哈', 'cursor':cursor})
+    page = get().json
+    old = page['next']
+    hits, scanned, missing = [], 0, 0
+    while True:
+        hits += [a['start'] for a in page['items']]
+        scanned += page['searched']
+        missing += page['missing']
+        if not page['next']:
+            break
+        page = get(page['next']).json
+    assert hits == list(range(7)) and (scanned, missing) == (4, 2)
+    write(1, '改过的正文')
+    assert get(old).status_code == 409
+    assert c.get(root + '/text-search', query_string={'q':'他', 'cursor':old}).status_code == 409
+
+
+def test_reorder_reclean_missing_and_ambiguous(book):
+    c, root, _, chapters, state, write = book
+    write(1, '早上\n相同的句子\n中午\n相同的句子\n晚安')
+    a = c.get(root + '/text-search?q=相同的句子').json['items'][1]
+    assert c.post(root + '/bookmarks', json={'anchor':a}).json['ok']
+    state([chapters[1], dict(chapters[0], name='修正标题'), *chapters[2:]])
+    write(1, '新增加的引言\n早上\n相同的句子\n中午\n相同的句子\n晚安')
+    def resolve(anchor):
+        return c.post(root + '/locations/resolve', json={'anchor':anchor, 'read':True})
+    got = resolve(a).json
+    assert got['count'] == 1 and got['chapter']['name'] == '修正标题'
+    assert (got['items'][0]['index'], got['items'][0]['paragraph']) == (2, 4)
+    assert c.post(root + '/bookmarks', json={'anchor':got['items'][0]}).json['ok']
+    saved = c.get(root + '/bookmarks').json['items']
+    assert len(saved) == 1 and saved[0]['paragraph'] == 4
+    write(1, '统一\n相同的句子\n结束\n统一\n相同的句子\n结束')
+    got = resolve(a).json
+    assert got['count'] == 2 and 'chapter' not in got
+    assert resolve(got['items'][1]).json['items'][0]['paragraph'] == 4
+    write(1, '完全替换过的章节')
+    assert resolve(a).status_code == 409
+    state(chapters[1:])
+    assert resolve(a).status_code == 409
+    assert len(c.get(root + '/bookmarks').json['items']) == 1
+
+
+def test_concurrent_marks_survive_and_corruption_preserved(book):
+    import app
+    c, root, directory, _, _, _ = book
+    ch = c.get(root + '/chapter/1').json
+    assert ch['skip_title']
+    a = dict(url=ch['url'], revision=ch['revision'], paragraph=2)
+    b = c.get(root + '/text-search?q=A.b').json['items'][1]
+    def save(arg):
+        with app.app.test_client() as client:
+            return client.post(root + '/bookmarks', json={'anchor':arg}).status_code
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        assert list(pool.map(save, [a, b] * 3)) == [200] * 6
+    items = c.get(root + '/bookmarks').json['items']
+    assert len(items) == 2
+    assert c.delete(root + '/bookmarks/' + items[0]['id']).json['ok']
+    assert len(c.get(root + '/bookmarks').json['items']) == 1
+    store = directory.parent.parent / 'novel_bookmarks.json'
+    store.write_text('{')
+    assert c.get(root + '/bookmarks').status_code == 409
+    assert c.post(root + '/bookmarks', json={'anchor':b}).status_code == 409
+    assert store.read_bytes() == b'{'
+
+
+def test_notes_do_not_change_locations_and_toc_rename_invalidates_etag(book):
+    c, root, _, chapters, state, _ = book
+    chapter = c.get(root + '/chapter/1')
+    a = c.get(root + '/text-search?q=A.b').json['items'][1]
+    c.post(root + '/bookmarks', json={'anchor': a})
+    item = c.get(root + '/bookmarks').json['items'][0]
+    path = root + '/bookmarks/' + item['id']
+    assert c.post(path, json={'note':'🙂 再读'}).json['ok']
+    saved = c.get(root + '/bookmarks').json['items'][0]
+    assert saved == dict(item, note='🙂 再读')
+    assert c.post(path, json={'note':'太' * 501}).status_code == 400
+    state([dict(chapters[0], name='新标题'), *chapters[1:]])
+    changed = c.get(root + '/chapter/1', headers={'If-None-Match':chapter.headers['ETag']})
+    assert changed.status_code == 200 and changed.json['skip_title'] is False
+    c.delete(path)
+    assert c.post(path, json={'note':'滞后的修改'}).status_code == 404
+
+
+def test_browser_opens_exact_match_after_modal_close_and_reorder(book, monkeypatch, tmp_path):
+    """A restored dialog trigger used to scroll the highlighted word back off screen."""
+    import threading
+    import app
+    import server.novel_api as api
+    from werkzeug.serving import make_server
+    playwright = pytest.importorskip('playwright.sync_api')
+    monkeypatch.setattr(api, 'BOOK_PROGRESS_FILE', str(tmp_path / 'progress.json'))
+    _, root, _, chapters, state, write = book
+    lines = [f'段落{i}，' + '正文。' * 18 for i in range(90)]
+    lines[60] = '🙂第一处再遇。' + '走过河岸。' * 100 + '🙂第二处再遇。'
+    write(2, '第2章\n' + '\n'.join(lines))
+    server = make_server('127.0.0.1', 0, app.app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with playwright.sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(channel='chrome', headless=True)
+            except playwright.Error as error:
+                if 'not found' in str(error).lower() or "doesn't exist" in str(error):
+                    pytest.skip('未安装 Chrome')
+                raise
+            with browser:
+                base = f'http://127.0.0.1:{server.server_port}'
+                page = browser.new_page(viewport={'width':1100, 'height':780})
+                page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base + '/')
+                           else route.abort())
+                expect = playwright.expect
+                page.goto(base + '/reader/测试书?ch=1')
+                expect(page.locator('#paper h1')).to_have_text('第1章')
+                dialog = page.locator('#novel-locations')
+                page.locator('#locations-open').click()
+                dialog.get_by_label('查找已下载正文').fill('再遇')
+                dialog.get_by_role('button', name='查找', exact=True).click()
+                expect(dialog.locator('li')).to_have_count(2)
+                dialog.locator('li').nth(1).get_by_text('保存书签').click()
+                expect(dialog.locator('[role=status]')).to_contain_text('1 枚书签')
+                assert page.request.get(base + root + '/progress').json()['idx'] == 1
+
+                def open_and_verify():
+                    dialog.get_by_text('从这里阅读').click()
+                    mark = page.locator('#paper mark')
+                    expect(mark).to_have_text('再遇')
+                    assert mark.evaluate('m => m.previousSibling.textContent.endsWith("🙂第二处")')
+                    assert mark.evaluate('m => Math.abs(m.getBoundingClientRect().top - innerHeight / 2) < 70')
+
+                open_and_verify()
+                page.reload()
+                expect(page.locator('#paper h1')).to_have_text('第1章')
+                page.set_viewport_size({'width':390, 'height':844})
+                page.locator('#toc-toggle').click()
+                page.locator('#locations-open').click()
+                expect(dialog.locator('li')).to_have_count(1)
+                state([chapters[1], chapters[0], *chapters[2:]])
+                write(2, '第2章\n新段落\n' + '\n'.join(lines))
+                open_and_verify()
+                assert page.locator('#toc-toggle').get_attribute('aria-expanded') == 'false'
+
+                write(2, '\n'.join(['相同开头，再遇，然后离开。'] * 35))
+                page.locator('#toc-toggle').click()
+                page.locator('#locations-open').click()
+                dialog.get_by_text('从这里阅读').click()
+                expect(dialog.locator('li')).to_have_count(30)
+                dialog.get_by_text('更多候选位置').click()
+                expect(dialog.locator('li')).to_have_count(35)
+                dialog.locator('li').last.get_by_text('从这里阅读').click()
+                expect(page.locator('#paper .body > p').last.locator('mark')).to_have_text('再遇')
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def test_each_ambiguous_candidate_can_be_selected(book, monkeypatch):
+    c, root, _, _, _, write = book
+    monkeypatch.setattr(loc, 'PAGE_HITS', 1)
+    write(1, '原来\n引文\n结束')
+    anchor = c.get(root + '/text-search?q=引文').json['items'][0]
+    write(1, '\n'.join(['相同\n引文\n语境'] * 3))
+    path = root + '/locations/resolve'
+    def choose(cursor=''):
+        return c.post(path, json={'anchor':anchor, 'cursor':cursor, 'read':True})
+    first = choose().json
+    second = choose(first['next']).json
+    last = choose(second['next']).json
+    assert last['next'] is None
+    for n, page in enumerate([first, second, last]):
+        assert page['count'] == 3 and 'chapter' not in page
+        point = page['items'][0]
+        assert point['paragraph'] == n * 3 + 1
+        chosen = c.post(path, json={'anchor':point, 'read':True}).json
+        assert chosen['count'] == 1 and chosen['items'] == [point]
+    write(1, '又一次编辑')
+    assert choose(first['next']).status_code == 409

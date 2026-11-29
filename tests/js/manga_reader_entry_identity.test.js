@@ -25,6 +25,7 @@ assert.equal(args.get('cid'),'comic%2Fid');
 assert.equal(args.get('chapter_id'),'chapter%2F42');
 assert.equal(args.get('catalog'),'local','in-reader chapter changes must preserve offline policy on reload');
 assert.equal(args.get('pg'),'1');
+assert.equal(new URL(links.href(0, 7),'http://reader.local').searchParams.get('pg'),'7');
 assert.equal(args.get('title'),'100%漫画');
 links.LOCAL_CATALOG=false;
 args=new URL(links.href(0),'http://reader.local').searchParams;

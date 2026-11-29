@@ -76,21 +76,50 @@ class EngineGateway(private val appContext: Context) : MangaSearchGateway {
 
     private val gen = AtomicInteger(0)
     @Volatile private var binder: LocalServerService.LocalBinder? = null
-    @Volatile private var binding = false
+    private val connectionLock = Any()
+    private var registered = false
+    private var closed = false
     @Volatile private var endpoint: EngineEndpoint? = null
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            binder = service as? LocalServerService.LocalBinder
-            binding = false
+            synchronized(connectionLock) {
+                if (!registered || closed) return
+                binder = service as? LocalServerService.LocalBinder
+            }
             Log.i(TAG, "已连接本机服务进程")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            binder = null
-            binding = false
-            endpoint = null          // 断开即清理运行描述，避免重载打到旧地址
+            synchronized(connectionLock) {
+                binder = null
+                endpoint = null
+            }
             Log.w(TAG, "服务进程断开")
+        }
+
+        override fun onBindingDied(name: ComponentName?) { releaseConnection() }
+        override fun onNullBinding(name: ComponentName?) { releaseConnection() }
+    }
+
+    private fun releaseConnection() {
+        synchronized(connectionLock) {
+            if (registered) {
+                appContext.unbindService(conn)
+                registered = false
+            }
+            binder = null
+            endpoint = null
+        }
+    }
+
+    /** End this client's binding while the foreground service continues running downloads. */
+    fun close() {
+        synchronized(connectionLock) {
+            if (closed) return
+            closed = true
+            gen.incrementAndGet()
+            releaseConnection()
         }
     }
 
@@ -139,7 +168,10 @@ class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             // 图片流量独立端口（双实例隔离；旧包没有该字段时回退主端口）
             val imagePort = (started["image_port"] as? Number)?.toInt() ?: port
             val ep = EngineEndpoint(instanceId, port, token, imagePort)
-            endpoint = ep
+            synchronized(connectionLock) {
+                if (closed || gen.get() != mine || binder !== b) return EngineState.Idle
+                endpoint = ep
+            }
             Log.i(TAG, "引擎就绪 port=$port instance=${instanceId.take(8)}")
             EngineState.Ready(ep)
         } catch (c: kotlinx.coroutines.CancellationException) {
@@ -157,19 +189,14 @@ class EngineGateway(private val appContext: Context) : MangaSearchGateway {
     }
 
     private suspend fun ensureBound(mine: Int): LocalServerService.LocalBinder? {
-        binder?.let { return it }
-        suspendCancellableCoroutine<Unit> { cont ->
-            binding = true
-            val ok = appContext.bindService(
-                Intent(appContext, LocalServerService::class.java),
-                conn, Context.BIND_AUTO_CREATE)
-            if (!ok) {
-                binding = false
-                cont.resume(Unit)
-            } else {
-                // 连接回调到来即继续；超时用上层重试兜底
-                cont.resume(Unit)
+        synchronized(connectionLock) {
+            if (closed || gen.get() != mine) return null
+            binder?.let { return it }
+            if (!registered) {
+                registered = appContext.bindService(Intent(appContext, LocalServerService::class.java),
+                    conn, Context.BIND_AUTO_CREATE)
             }
+            if (!registered) return null
         }
         // 等服务进程回调就绪（最多 ~8s；首次启动 Python 由 ensureStarted 自己等）
         repeat(160) {

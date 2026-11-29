@@ -36,7 +36,8 @@
     </label>
     <button class="btn" id="task-filter-reset" type="button">清除筛选</button>
   </div>
-  <p id="task-filter-summary" role="status" style="color:var(--text-dim);">筛选不改变队列，批量操作仍作用于全部漫画。</p>
+  <p id="task-filter-summary" role="status" style="color:var(--text-dim);"></p>
+  <button class="btn" id="retry-selected-btn" type="button" hidden>重试筛选中的失败漫画</button>
   <div class="task-toolbar" role="group" aria-label="漫画批量下载操作" style="display:flex;gap:8px;margin-bottom:12px;">
     <button class="btn" id="pause-all-btn" onclick="pauseAll()">⏸ 全部暂停（漫画）</button>
     <button class="btn primary" id="resume-all-btn" onclick="resumeAll()">▶ 全部开始（漫画）</button>
@@ -339,17 +340,42 @@ function bindTaskButtons(box) {
 // C02: 加载态用 aria-busy 表达（不再整表 innerHTML 替换）；已有表格时单次
 // 失败仅 toast 提示、保留现有行与焦点；首屏/无表格时才显示错误占位。
 let cachedTaskRecords = null;
+let visibleFailedKeys = [], retryingSelection = false;
 function applyTaskFilters() {
   if (cachedTaskRecords === null) return;
   const box = $('#tasks');
   const tasks = filterDownloadTasks(cachedTaskRecords, $('#task-query').value, $('#task-state-filter').value);
-  $('#task-filter-summary').textContent = `显示 ${tasks.length} / ${cachedTaskRecords.length} 项；筛选不改变队列，批量操作仍作用于全部漫画。`;
+  const filtering = $('#task-query').value.trim() !== '' || $('#task-state-filter').value !== 'all';
+  $('#pause-all-btn').hidden = filtering;
+  $('#resume-all-btn').hidden = filtering;
+  $('#task-filter-summary').textContent = `显示 ${tasks.length} / ${cachedTaskRecords.length} 项`;
+  visibleFailedKeys = failedMangaTaskKeys(tasks);
+  const retry = $('#retry-selected-btn');
+  retry.hidden = visibleFailedKeys.length === 0;
+  retry.disabled = retryingSelection;
+  retry.textContent = `重试筛选中的失败漫画（${visibleFailedKeys.length}）`;
   if (cachedTaskRecords.length && !tasks.length) {
     box.dataset.view = 'filtered-empty';
     box.innerHTML = '<div class="empty"><strong>没有匹配的任务</strong><p>可更换关键词或状态，已有下载不会被删除。</p></div>';
   } else if (tasks.length) renderTasks(box, tasks);
 }
 $('#task-query').addEventListener('input', applyTaskFilters);
+$('#retry-selected-btn').onclick = async () => {
+  if (retryingSelection || !visibleFailedKeys.length) return;
+  const keys = visibleFailedKeys.slice();
+  retryingSelection = true;
+  $('#retry-selected-btn').disabled = true;
+  try {
+    const result = await requestJSON('/api/manga/download/retry-selected', {method: 'POST', body: {keys}});
+    $('#batch-msg').textContent = `已提交重试 ${result.resumed} 项，跳过 ${result.skipped} 项。`;
+    await loadTasks();
+  } catch (error) {
+    $('#batch-msg').textContent = '重试失败：' + error.message;
+  } finally {
+    retryingSelection = false;
+    $('#retry-selected-btn').disabled = false;
+  }
+};
 $('#task-state-filter').addEventListener('change', applyTaskFilters);
 $('#task-filter-reset').onclick = () => {
   $('#task-query').value = ''; $('#task-state-filter').value = 'all'; applyTaskFilters();

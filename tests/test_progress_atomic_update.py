@@ -290,3 +290,48 @@ def test_manga_history_concurrent_chapter_saves_same_comic_keep_read_set(
     assert set(saved["read_chapter_ids"]) == {"chapter-1", "chapter-2"}
     assert {row["id"] for row in saved["read_chapters"]} == {
         "chapter-1", "chapter-2"}
+
+
+def test_large_library_keeps_old_positions_and_hydrates_only_open_work(client, tmp_path, monkeypatch):
+    import server.novel_api as novel
+    import server.manga_api as manga
+    novel_file = tmp_path / 'novels.json'
+    history = tmp_path / 'history.json'
+    monkeypatch.setattr(novel, 'BOOK_PROGRESS_FILE', str(novel_file))
+    monkeypatch.setattr(manga, 'MANGA_HISTORY_FILE', str(history))
+    novel_file.write_text(json.dumps({str(i): {'idx': 12, 'pct': 41, 'ts': i} for i in range(500)}))
+    history.write_text(json.dumps({f'demo:{i}': {
+        'idx': 11, 'pos': '第12话 P7', 'ts': i, 'chapter_id': 'twelve',
+        'read_chapter_ids': ['one', 'twelve']} for i in range(200)}))
+    assert client.post('/api/books/new/progress', json={'idx': 3, 'pct': 88}).status_code == 200
+    assert client.get('/api/books/0/progress').get_json()['pct'] == 41
+    assert len(json.loads(novel_file.read_text())) == 501
+    assert client.post('/api/manga/history', json={'source': 'demo', 'comic_id': 'new',
+                       'chapter_id': 'first', 'idx': 0, 'pos': 'P1'}).status_code == 200
+    visited = []
+    def chapters(source, comic_id):
+        visited.append(comic_id)
+        return [{'id': 'one'}, {'id': 'twelve'}]
+    monkeypatch.setattr(manga, '_manga_cached_chapters', chapters)
+    recent = client.get('/api/manga/history').get_json()
+    assert len(recent['history']) == len(visited) == 50
+    assert recent['total'] == 201
+    visited.clear()
+    timeline = client.get('/api/manga/history?view=timeline').get_json()['history']
+    assert len(timeline) == 201 and timeline[-1]['comic_id'] == '0' and visited == []
+    assert all('read_chapter_ids' not in row for row in timeline)
+    row, = client.get('/api/manga/history?source=demo&comic_id=0').get_json()['history']
+    assert row['read_chapter_ids'] == ['one', 'twelve'] and row['pos'] == '第12话 P7'
+    assert visited == ['0']
+
+
+@pytest.mark.parametrize('original', [b'{truncated', b'null', b'[]', b'{"prior": 5}'])
+def test_novel_progress_unreadable_store_is_not_reset(client, tmp_path, monkeypatch, original):
+    import server.novel_api as novel
+    path = tmp_path / 'progress.json'
+    path.write_bytes(original)
+    monkeypatch.setattr(novel, 'BOOK_PROGRESS_FILE', str(path))
+    url = '/api/books/prior/progress'
+    assert client.get(url).status_code == 503
+    assert client.post(url, json={'idx': 1, 'pct': 0}).status_code == 503
+    assert path.read_bytes() == original

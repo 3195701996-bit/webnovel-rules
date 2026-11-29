@@ -227,6 +227,28 @@ def test_save_concurrent_threads_no_corruption(tmp_path, monkeypatch):
     assert [f for f in os.listdir(tmp_path) if f.endswith(".tmp")] == []
 
 
+def test_filtered_retry_uses_only_submitted_keys_and_current_error_state(client, monkeypatch):
+    from engine.manga.download_manager import DownloadManager
+    import server.manga_api as mapi
+    dm = DownloadManager()
+    monkeypatch.setattr(mapi, "_manga_dl", dm)
+    monkeypatch.setattr(dm, "_kick_workers", lambda: None)
+    monkeypatch.setattr(mapi, "_invalidate_manga_download_scan", lambda *args: None)
+    dm._tasks.update({"x:retry": {"status": "error", "chapters": ["only-this"]},
+                      "x:hidden": {"status": "error"}, "x:changed": {"status": "paused"}})
+    api = '/api/manga/download/retry-selected'
+    keys = {"keys": ["x:retry", "x:retry", "x:changed", "x:removed"]}
+    assert client.post(api, json=keys, headers={"X-Device-Net": "offline_confirmed"}).status_code == 409
+    assert client.post(api, json={"keys": ["x:retry", "bad"]}).status_code == 400
+    assert dm._tasks["x:retry"]["status"] == "error"
+    result = client.post(api, json=keys).get_json()
+    assert result == {"ok": True, "resumed": 1, "skipped": 2, "results": {
+        "x:retry": "resumed", "x:changed": "status_changed", "x:removed": "no_task"}}
+    assert dm._tasks["x:retry"]["chapters"] == ["only-this"]
+    assert dm._tasks["x:hidden"]["status"] == "error" and dm._tasks["x:changed"]["status"] == "paused"
+    assert client.post(api, json=keys).get_json()["resumed"] == 0
+
+
 def test_media_delete_reservation_blocks_download_start_and_resume():
     from engine.manga.download_manager import DownloadManager
 
@@ -462,6 +484,44 @@ def test_manga_check_worker_mcache_keyed_by_source_comic(monkeypatch):
     assert st._mcache[("srcB", "123")]["source"] == "srcB"
 
 
+def test_batch_download_only_claims_latest_missing_ids(monkeypatch, client):
+    import server.state as st
+    import server.manga_api as api
+    ids = [f"chapter-{i}" for i in range(275)]
+    cache = {}
+    status = {"running": False, "results": [], "batch_id": "current"}
+    for module in (st, api):
+        monkeypatch.setattr(module, "_mcache", cache)
+        monkeypatch.setattr(module, "_manga_check_state", status)
+    def check(src, cid, **kwargs):
+        return {"has_update": cid == "b", "missing_count": len(ids) if cid == "b" else 0,
+                "missing_ids": ids if cid == "b" else [],
+                "missing": [{"id": i} for i in ids[:200]] if cid == "b" else []}
+    monkeypatch.setattr(st, "_manga_check_one", check)
+    cache[("demo", "a")] = {"source": "demo", "missing": ["obsolete"], "ts": time.time()}
+    st._manga_check_worker([("demo", "a", "A"), ("demo", "b", "B")])
+    assert set(cache) == {("demo", "b")}
+    polled = client.get("/api/manga/library/check-updates/status").get_json()
+    assert all("_ids" not in row and len(row["missing"]) <= 200 for row in polled["results"])
+    calls = []
+    monkeypatch.setattr(api._manga_dl, "start", lambda *a, chapters:
+                        (calls.append(chapters), "queued"))
+    monkeypatch.setattr(api, "_manga_auto_favorite", lambda *a: None)
+    url = "/api/manga/check-updates-download?batch_id="
+    assert client.post(url + "old").status_code == 409
+    assert client.post(url + "current").get_json()["started"] == 1
+    assert client.post(url + "current").get_json()["started"] == 0
+    assert calls == [ids]
+
+
+def test_latest_main_chapter_prefers_episode_then_volume():
+    from engine.manga.download_manager import latest_main_chapter, _sort_chapters
+    rows = [{"id": name, "name": name} for name in ("第十卷", "第十一卷", "第九话", "第10-11話", "番外 第999話")]
+    assert latest_main_chapter(_sort_chapters(rows))["id"] == "第10-11話"
+    assert latest_main_chapter(_sort_chapters(rows[:2] + rows[-1:]))["id"] == "第十一卷"
+    assert latest_main_chapter([]) == {}
+
+
 def test_check_updates_download_uses_tuple_key(monkeypatch, client):
     import server.manga_api as mapi
     import server.state as st
@@ -650,6 +710,7 @@ def test_forced_copy_update_bypasses_short_catalog_cache(monkeypatch, client, tm
     checked = state._manga_check_one("copymanga", "fixture-series", force_refresh=True)
     assert checked["ok"]
     assert checked["latest"] == "第42话"
+    assert checked["missing_ids"] == ["new-42"]
     assert checked["missing_count"] == 1
     assert checked["catalog_diff"]["baseline_available"]
     assert checked["catalog_diff"]["added_missing_count"] == 1

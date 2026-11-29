@@ -177,6 +177,35 @@ _EXTRA_NAME_RE = _re.compile(
     r"动画化|動畫化|纪念|紀念|预告|預告|附錄|附录|單本|单本|OVA|SP\b", _re.I)
 
 
+_CHAPTER_NUMERAL = r"(?:\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
+_EPISODE_RE = _re.compile(r"第\s*(" + _CHAPTER_NUMERAL + r")(?:\s*[-–—－~～]\s*" + _CHAPTER_NUMERAL + r")?\s*(?:话|話|回|章|集|话数|話数)")
+
+def is_extra_chapter(chapter):
+    group = chapter.get("group") or ""
+    return bool(_EXTRA_NAME_RE.search(chapter.get("name") or "") or
+                _EXTRA_NAME_RE.search(group) or "其他系列" in group.replace("其它", "其他"))
+
+
+def latest_main_chapter(chapters):
+    """Pick a display chapter from a sorted catalog, keeping its ID and title together."""
+    volume = numbered = unnamed = None
+    for chapter in reversed(chapters):
+        name = chapter.get("name") or ""
+        if is_extra_chapter(chapter):
+            continue
+        if _is_volume_only(name):
+            if volume is None:
+                volume = chapter
+        elif _EPISODE_RE.search(name):
+            return chapter
+        elif _re.search(r"\d", name):
+            if numbered is None:
+                numbered = chapter
+        elif unnamed is None:
+            unnamed = chapter
+    return numbered or volume or unnamed or (chapters[-1] if chapters else {})
+
+
 def _sort_chapters(chapters):
     """按章节绝对顺序排序（第X话升序；卷X话按话号主、卷号次；
     附加类（带文字但无话号的休載公告/特別篇/贺图/番外等）排正片之后；
@@ -217,8 +246,8 @@ def _sort_chapters(chapters):
     def _num_key(ch):
         name = ch.get("name") or ""
         # 话号（第X话/話/回/章/集；繁简都要识别，否则"第01話"被误判为附加）
-        numeral = r"(?:\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
-        m = _re.search(r"第\s*(" + numeral + r")(?:\s*[-–—－~～]\s*" + numeral + r")?\s*(?:话|話|回|章|集|话数|話数)", name)
+        numeral = _CHAPTER_NUMERAL
+        m = _EPISODE_RE.search(name)
         ep = _number(m.group(1)) if m else None
         # 卷号（第X卷/Vol.X/卷X）
         m2 = _re.search(
@@ -724,7 +753,7 @@ class DownloadManager:
             self.save()
         return changed
 
-    def resume_result(self, key):
+    def resume_result(self, key, *, failed_only=False):
         """Resume atomically and classify refusal for the HTTP boundary.
 
         Return ``resumed``, ``deleting``, ``stopping``, ``no_task`` or ``not_resumable``. The
@@ -737,6 +766,8 @@ class DownloadManager:
             t = self._tasks.get(key)
             if not t:
                 return "no_task"
+            if failed_only and t.get("status") != "error":
+                return "status_changed"
             if key in self._worker_alive and (t.get("paused") or
                     t.get("status") in ("paused", "stopped", "cancel", "error")):
                 # 旧 worker 仍持有章节快照，不能提前清掉暂停并合并待补选择。

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performKeyInput
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import java.io.File
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -74,6 +77,39 @@ class MangaReaderControlsAutoHideTest {
     }
 
     @Test
+    fun sparseLocalPagesKeepOriginalPageAfterGapIsFilled() {
+        ReaderPrefs.save(rule.activity, ReaderPrefs.load(rule.activity).copy(horizontalPaging = true, wideSpreads = false))
+        val root = File(rule.activity.filesDir, "runtime/manga")
+        val directory = File(root, "downloads/${comic.sourceKey}/${comic.comicIdValue}/${SelfTestComic.CH1_ID}")
+        val middle = File(directory, "0001.jpg")
+        val third = File(directory, "0002.jpg")
+        assertTrue(middle.renameTo(third))
+        assertTrue(File(directory.parentFile, "${SelfTestComic.CH2_ID}/0000.jpg").delete())
+        val shelf = "manga_cached:${comic.sourceKey}:${comic.comicIdValue}"
+        rule.openCachedShelf()
+        waitFor { nodes(shelf) > 0 }
+        rule.onNodeWithTag(shelf).performClick()
+        waitFor { rule.onAllNodesWithText("开始阅读").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("开始阅读").performClick()
+        waitFor { nodes("manga_pager") > 0 }
+        rule.onNodeWithTag("manga_pager").performKeyInput { pressKey(Key.DirectionRight) }
+        fun recordedPage() = runCatching {
+            JSONObject(File(root, "_history.json").readText()).getJSONObject("${comic.sourceKey}:${comic.comicIdValue}")
+                .getString("pos").substringAfterLast(" P").toInt()
+        }.getOrNull()
+        waitFor { recordedPage() == 3 }
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        val resume = "继续阅读"
+        waitFor { rule.onAllNodesWithText(resume, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        File(directory, "0000.jpg").copyTo(middle)
+        rule.onNodeWithText(resume, substring = true).performClick()
+        waitFor { nodes("manga_pager") > 0 }
+        rule.onNodeWithTag("manga_pager").performTouchInput { click() }
+        waitFor { rule.onAllNodesWithText("3/3页", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(3, recordedPage())
+    }
+
+    @Test
     fun continuousReaderCenterTapSurvivesScrollableChild() {
         ReaderPrefs.save(rule.activity, ReaderPrefs.load(rule.activity).copy(horizontalPaging = false))
         rule.openCachedShelf()
@@ -106,6 +142,163 @@ class MangaReaderControlsAutoHideTest {
         }
         waitFor(timeoutMs = 10_000) {
             rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun pageMarkCanBeRestoredAndOpenTheSameImageAfterFillingAGap() {
+        val ctx = rule.activity.applicationContext
+        val prefs = ReaderPrefs.load(ctx)
+        val root = File(ctx.filesDir, "runtime/manga")
+        val store = File(root, "_bookmarks.json")
+        val previous = if (store.isFile) store.readBytes() else null
+        val archive = File.createTempFile("page-marks", ".zip", ctx.cacheDir)
+        val work = "${comic.sourceKey}:${comic.comicIdValue}"
+        fun clickText(text: String, partial: Boolean = false) {
+            waitFor { rule.onAllNodesWithText(text, substring = partial).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(text, substring = partial).performClick()
+        }
+        fun openMarks() {
+            rule.tapReaderCenterAndShowControls()
+            clickText("目录")
+            clickText("页书签")
+        }
+        fun actualPage() = runCatching {
+            JSONObject(File(root, "_history.json").readText()).getJSONObject(work)
+                .getString("pos").substringAfterLast(" P").toInt()
+        }.getOrNull()
+        try {
+            ReaderPrefs.save(ctx, prefs.copy(horizontalPaging = true, wideSpreads = false))
+            val directory = File(root, "downloads/${comic.sourceKey}/${comic.comicIdValue}/${SelfTestComic.CH1_ID}")
+            val middle = File(directory, "0001.jpg")
+            assertTrue(middle.renameTo(File(directory, "0002.jpg")))
+            assertTrue(File(directory.parentFile, "${SelfTestComic.CH2_ID}/0000.jpg").delete())
+            rule.openCachedShelf()
+            waitFor { nodes("manga_cached:$work") > 0 }
+            rule.onNodeWithTag("manga_cached:$work").performClick()
+            clickText("开始阅读")
+            waitFor { nodes("manga_pager") > 0 }
+            rule.onNodeWithTag("manga_pager").performKeyInput { pressKey(Key.DirectionRight) }
+            waitFor { actualPage() == 3 }
+            openMarks()
+            clickText("收藏第 3 页")
+            clickText("备注")
+            rule.onNodeWithText("书签备注").performTextInput("原第三页")
+            clickText("保存备注")
+            waitFor { rule.onAllNodesWithText("备注已保存").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(3, actualPage())
+            val expected = store.readBytes()
+            kotlinx.coroutines.runBlocking {
+                Backup.create(ctx, android.net.Uri.fromFile(archive), appVersion = "page-mark-test")
+                assertTrue(store.delete())
+                Backup.restore(ctx, android.net.Uri.fromFile(archive))
+            }
+            org.junit.Assert.assertArrayEquals(expected, store.readBytes())
+            clickText("关闭")
+            clickText("关闭")
+            rule.onNodeWithTag("manga_pager").performKeyInput { pressKey(Key.DirectionLeft) }
+            waitFor { actualPage() == 1 }
+            rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor { rule.onAllNodesWithText("继续阅读", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            File(directory, "0000.jpg").copyTo(middle)
+            clickText("继续阅读", partial = true)
+            waitFor { nodes("manga_pager") > 0 }
+            openMarks()
+            waitFor { rule.onAllNodesWithText("原第三页").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(1, actualPage())
+            clickText("从这里阅读")
+            waitFor { actualPage() == 3 }
+            rule.tapReaderCenterAndShowControls()
+            waitFor { rule.onAllNodesWithText("3/3页", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        } finally {
+            archive.delete()
+            if (previous == null) store.delete() else store.writeBytes(previous)
+            ReaderPrefs.save(ctx, prefs)
+        }
+    }
+
+    @Test
+    fun eitherImageCanBeMarkedInRightToLeftSpread() {
+        val ctx = rule.activity.applicationContext
+        val prefs = ReaderPrefs.load(ctx)
+        val root = File(ctx.filesDir, "runtime/manga")
+        val store = File(root, "_bookmarks.json")
+        val previous = store.takeIf { it.exists() }?.readBytes()
+        val key = "${comic.sourceKey}:${comic.comicIdValue}"
+        val direction = ReaderPrefs.bookDirection(ctx, comic.sourceKey, comic.comicIdValue)
+        fun has(value: String) = rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
+        fun clickText(value: String) {
+            waitFor { has(value) }
+            rule.onNodeWithText(value).performClick()
+        }
+        try {
+            ReaderPrefs.save(ctx, prefs.copy(horizontalPaging = true, wideSpreads = true))
+            ReaderPrefs.setBookDirection(ctx, comic.sourceKey, comic.comicIdValue, "rtl")
+            val directory = File(root, "downloads/${comic.sourceKey}/${comic.comicIdValue}/${SelfTestComic.CH1_ID}")
+            assertTrue(File(directory, "0001.jpg").renameTo(File(directory, "0002.jpg")))
+            assertTrue(File(directory.parentFile, "${SelfTestComic.CH2_ID}/0000.jpg").delete())
+            rule.openCachedShelf()
+            val tag = "manga_cached:$key"
+            waitFor { nodes(tag) > 0 }
+            rule.onNodeWithTag(tag).performClick()
+            clickText("开始阅读")
+            waitFor { nodes("manga_pager") > 0 }
+            rotateTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+            waitFor { nodes("manga_pager") > 0 }
+            rule.tapReaderCenterAndShowControls()
+            clickText("目录")
+            clickText("页书签")
+            waitFor { has("收藏第 1 页") && has("收藏第 3 页") }
+            clickText("收藏第 3 页")
+            waitFor { has("已保存第 3 页") }
+            val entry = JSONObject(store.readText()).getJSONObject(key)
+            assertEquals(1, entry.length())
+            assertEquals(3, entry.getJSONObject(entry.keys().next()).getInt("page"))
+            val pos = JSONObject(File(root, "_history.json").readText()).getJSONObject(key).getString("pos")
+            assertTrue(pos.endsWith(" P1"))
+            clickText("移除")
+            clickText("确认移除")
+            waitFor { has("书签已移除") }
+            assertFalse(JSONObject(store.readText()).has(key))
+        } finally {
+            ReaderPrefs.setBookDirection(ctx, comic.sourceKey, comic.comicIdValue, direction)
+            ReaderPrefs.save(ctx, prefs)
+            if (previous == null) store.delete() else store.writeBytes(previous)
+            rotateTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+        }
+    }
+
+    @Test
+    fun spreadRotationAndDirectionKeepTheSelectedPhysicalPage() {
+        val prefs = ReaderPrefs.load(rule.activity)
+        try {
+            ReaderPrefs.save(rule.activity, prefs.copy(horizontalPaging = true, wideSpreads = true))
+            rotateTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            rule.openCachedShelf()
+            val tag = "manga_cached:${comic.sourceKey}:${comic.comicIdValue}"
+            waitFor { nodes(tag) > 0 }
+            rule.onNodeWithTag(tag).performClick()
+            waitFor { rule.onAllNodesWithText("开始阅读").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText("开始阅读").performClick()
+            waitFor { nodes("manga_pager") > 0 }
+            rotateTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+            waitFor { nodes("manga_pager") > 0 }
+            rule.tapReaderCenterAndShowControls()
+            rule.onNodeWithText("本书页序 · 左开").performClick()
+            rule.onNodeWithText("从右向左").performClick()
+            assertEquals("rtl", ReaderPrefs.bookDirection(rule.activity, comic.sourceKey, comic.comicIdValue))
+            rule.onNodeWithTag("reader_progress_slider").performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(width * 0.96f, height / 2f))
+            }
+            waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rotateTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            waitFor { nodes("manga_pager") > 0 }
+            rule.tapReaderCenterAndShowControls()
+            waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(rule.onAllNodesWithText("本书页序 · 右开").fetchSemanticsNodes().isNotEmpty())
+        } finally {
+            ReaderPrefs.setBookDirection(rule.activity, comic.sourceKey, comic.comicIdValue, "auto")
+            ReaderPrefs.save(rule.activity, prefs)
         }
     }
 

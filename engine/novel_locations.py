@@ -1,0 +1,203 @@
+"""Locations in cached novel text. All offsets on disk are Unicode code points."""
+import hashlib
+import re
+from pathlib import Path
+
+from engine.app_utils import cache_key_of
+
+PAGE_HITS = 30
+PAGE_CHAPTERS = 120
+CONTEXT = 40
+
+
+class LocationError(ValueError):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def digest(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def resume_position(chapters, record):
+    """Project an existing position onto this TOC without changing the saved record."""
+    if not isinstance(record, dict) or not record:
+        return {}
+    url = record.get("chapter_url") or ""
+    title = record.get("name")
+    title = title.strip()[:100] if isinstance(title, str) else ""
+    field = "url" if url else "name"
+    if url or (title and any(c.get("name") for c in chapters)):
+        def identity(c):
+            return c.get("url") if url else (c.get("name") or "").strip()[:100]
+        wanted = url or title
+        matches = [i for i, c in enumerate(chapters) if identity(c) == wanted]
+        if not matches and not url:
+            # Some old clients appended a subtitle to a plain numbered TOC entry.
+            heading = re.fullmatch(r"(第[0-9]+章)\s+.+", title)
+            if heading:
+                matches = [i for i, c in enumerate(chapters) if identity(c) == heading[1]]
+        if len(matches) == 1:
+            i = matches[0]
+            return dict(record, idx=i + 1, chapter_url=chapters[i].get("url") or "",
+                        name=chapters[i].get("name") or title)
+        message = ("有多个同名章节，请从目录选择要读的章节" if len(matches) > 1 and field == "name"
+                   else "原章节已移除或无法唯一定位，请从目录选择")
+        return dict(record, idx=0, needs_selection=True, note=message)
+    # Old index-only records cannot identify a moved chapter.
+    idx = record.get("idx", record.get("index", 0))
+    if type(idx) is int and 1 <= idx <= len(chapters):
+        return dict(record, idx=idx, chapter_url=chapters[idx - 1].get("url") or "")
+    return dict(record, idx=0, needs_selection=True, note="原章节序号已失效，请从目录选择")
+
+
+def chapter_payload(chapters, index, content):
+    entry = chapters[index - 1]
+    name = (entry.get("name") or "").strip() or f"第{index}章"
+    content = content.strip()
+    first = content.partition("\n")[0].strip()
+
+    def norm(value):
+        return re.sub(r"\s+", "", re.sub(r"^[0-9]+[、.\s]*", "", value))
+
+    skip = first == name or (len(norm(first)) > 2 and norm(first) == norm(name))
+    return dict(index=index, name=name, url=entry.get("url", ""), downloaded=True,
+                revision=digest(name + "\0" + content), skip_title=skip, content=content,
+                images=entry.get("images") or {}, total=len(chapters),
+                prev=index - 1 if index > 1 else None, next=index + 1 if index < len(chapters) else None)
+
+
+def local_chapter(directory, chapters, index):
+    url = chapters[index - 1].get("url")
+    if not url:
+        return None
+    try:
+        body = (Path(directory) / (cache_key_of(url) + ".cache")).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    if not body.strip():
+        return None
+    ch = chapter_payload(chapters, index, body)
+    return ch, visible_lines(ch)
+
+
+def visible_lines(ch):
+    lines = (line.strip() for line in ch["content"].split("\n"))
+    return [line for line in lines if line][int(ch["skip_title"]):]
+
+
+def around(lines, p, start, end):
+    left = lines[p][max(0, start - CONTEXT):start]
+    right = lines[p][end:end + CONTEXT]
+    if p and len(left) < CONTEXT:
+        left = (lines[p - 1][-CONTEXT:] + "\n" + left)[-CONTEXT:]
+    if p + 1 < len(lines) and len(right) < CONTEXT:
+        right = (right + "\n" + lines[p + 1][:CONTEXT])[:CONTEXT]
+    return left, right
+
+
+def location(ch, lines, p, start, end):
+    before, after = around(lines, p, start, end)
+    return dict(url=ch["url"], title=ch["name"], index=ch["index"], revision=ch["revision"],
+                paragraph=p, start=start, quote=lines[p][start:end], before=before, after=after)
+
+
+def search(directory, chapters, query, cursor=""):
+    query = query.strip()
+    if not 1 <= len(query) <= 120:
+        raise LocationError("请输入 1 至 120 个字符")
+    edition = digest("\0".join([query] + [c.get("url", "") for c in chapters]))[:24]
+    idx, paragraph, start, revision = 1, 0, 0, "-"
+    if cursor:
+        match = re.fullmatch(r"([0-9a-f]{24}):(\d{1,8}):(\d{1,8}):(\d{1,10}):(-|[0-9a-f]{64})", cursor)
+        if not match or match[1] != edition:
+            raise LocationError("查找条件或目录已变化，请重新查找", 409)
+        idx, paragraph, start = map(int, match.group(2, 3, 4))
+        revision = match[5]
+        if not 1 <= idx <= len(chapters):
+            raise LocationError("翻页位置无效")
+    pattern = re.compile(re.escape(query), re.IGNORECASE)
+    hits, missing, scanned = [], 0, 0
+    next_cursor = None
+    for i in range(idx, min(len(chapters) + 1, idx + PAGE_CHAPTERS)):
+        page = local_chapter(directory, chapters, i)
+        if i == idx and revision != "-" and (not page or page[0]["revision"] != revision):
+            raise LocationError("查找中的正文已变化，请重新查找", 409)
+        if page:
+            ch, lines = page
+            first = paragraph if i == idx else 0
+            for p in range(first, len(lines)):
+                if lines[p] in ch["images"]:
+                    continue
+                offset = start if p == first and i == idx else 0
+                for m in pattern.finditer(lines[p], offset):
+                    if len(hits) == PAGE_HITS:
+                        next_cursor = f"{edition}:{i}:{p}:{m.start()}:{ch['revision']}"
+                        return dict(items=hits, next=next_cursor, searched=scanned, missing=missing, total=len(chapters))
+                    hits.append(location(ch, lines, p, m.start(), m.end()))
+        else:
+            missing += 1
+        scanned += 1
+    if idx + PAGE_CHAPTERS <= len(chapters):
+        next_cursor = f"{edition}:{idx + PAGE_CHAPTERS}:0:0:-"
+    return dict(items=hits, next=next_cursor, searched=scanned, missing=missing, total=len(chapters))
+
+
+def resolve(directory, chapters, anchor, cursor=""):
+    if not isinstance(anchor, dict) or not isinstance(anchor.get("url"), str) or not anchor["url"]:
+        raise LocationError("章节标识缺失")
+    indexes = [i for i, c in enumerate(chapters, 1) if c.get("url") == anchor["url"]]
+    if len(indexes) != 1:
+        raise LocationError("章节已移除或标识重复，请从目录重新选择", 409)
+    page = local_chapter(directory, chapters, indexes[0])
+    if not page:
+        raise LocationError("本章正文当前未保存在本机", 409)
+    offset = 0
+    if cursor:
+        match = re.fullmatch(r"([0-9a-f]{64}):(\d{1,10})", cursor) if isinstance(cursor, str) else None
+        if not match or match[1] != page[0]["revision"]:
+            raise LocationError("候选位置已变化，请重新打开书签", 409)
+        offset = int(match[2])
+    ch, choices, count = resolve_in_chapter(page, anchor, offset)
+    if offset and (offset >= count or not choices):
+        raise LocationError("候选位置无效，请重新打开书签", 409)
+    return ch, choices, count
+
+
+def resolve_in_chapter(page, anchor, offset=0):
+    ch, lines = page
+    p, start = anchor.get("paragraph"), anchor.get("start", 0)
+    if type(p) is not int or type(start) is not int or min(p, start) < 0:
+        raise LocationError("段落位置无效")
+    quote = anchor.get("quote")
+    if quote is not None and (not isinstance(quote, str) or not 1 <= len(quote) <= 120):
+        raise LocationError("摘录长度无效")
+    if anchor.get("revision") == ch["revision"] and p < len(lines) and lines[p] not in ch["images"]:
+        excerpt = quote or lines[p][start:start + 72]
+        if excerpt and lines[p].startswith(excerpt, start):
+            return ch, [location(ch, lines, p, start, start + len(excerpt))], 1
+    if not quote:
+        raise LocationError("当前段落已变化，请重新打开章节后保存", 409)
+    before, after = anchor.get("before", ""), anchor.get("after", "")
+    if not all(isinstance(s, str) and len(s) <= CONTEXT for s in (before, after)):
+        raise LocationError("摘录上下文无效")
+    best, candidates, count = -1, [], 0
+    for n, line in enumerate(lines):
+        if line in ch["images"]:
+            continue
+        at = line.find(quote)
+        while at >= 0:
+            end = at + len(quote)
+            left, right = around(lines, n, at, end)
+            score = int(bool(before) and left.endswith(before)) + int(bool(after) and right.startswith(after))
+            if score > best:
+                best, candidates, count = score, [], 0
+            if score == best:
+                count += 1
+                if count > offset and len(candidates) < PAGE_HITS:
+                    candidates.append(location(ch, lines, n, at, end))
+            at = line.find(quote, at + 1)
+    if not count:
+        raise LocationError("原摘录已变化，请重新查找正文", 409)
+    return ch, candidates, count

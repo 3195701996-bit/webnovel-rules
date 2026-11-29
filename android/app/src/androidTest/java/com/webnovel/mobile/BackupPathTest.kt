@@ -94,6 +94,11 @@ class BackupPathTest {
         val favoritesFile = File(dataDir, "manga/_favorites.json")
         val favoriteKey = "mangadex:selftest-favorite-${java.util.UUID.randomUUID()}"
         backupFavoriteKey = favoriteKey
+        val recordPath = "manga/_subscriptions/" + sha256(favoriteKey.toByteArray()) + ".json"
+        val record = File(dataDir, recordPath).also(ownedFiles::add)
+        record.parentFile?.mkdirs()
+        val recordData = """{"subscription":"test","chapters":[],"added":{}}"""
+        record.writeText(recordData)
         favoritesFile.parentFile?.mkdirs()
         val favorites = if (favoritesFile.isFile) JSONObject(favoritesFile.readText(Charsets.UTF_8)) else JSONObject()
         favorites.put(favoriteKey, JSONObject().put("title", "备份收藏自检")
@@ -147,6 +152,9 @@ class BackupPathTest {
         val progressSha = sha256(entries["book_progress.json"]!!)
         val favoritesSha = sha256(entries["manga/_favorites.json"]!!)
 
+        assertEquals(recordData, entries.getValue(recordPath).toString(Charsets.UTF_8))
+        assertTrue(record.delete())
+
         // 2) 改动现场：删掉书、改掉进度
         File(dataDir, "books/${book.bookKey}").deleteRecursively()
         assertFalse("先确认书目录已删", File(dataDir, "books/${book.bookKey}").isDirectory)
@@ -160,6 +168,7 @@ class BackupPathTest {
         // 3) 恢复
         val rr = kotlinx.coroutines.runBlocking { Backup.restore(ctx, Uri.fromFile(zip)) }
         assertTrue("恢复应至少写入 1 个文件", rr.restored > 0)
+        assertEquals(recordData, record.readText())
         assertEquals("恢复时间应来自清单", manifest.optString("created_at"), rr.createdAt)
         assertEquals("恢复后的进度内容应与备份一致", progressSha,
             sha256(progressFile.readBytes()))

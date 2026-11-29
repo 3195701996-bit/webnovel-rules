@@ -79,7 +79,7 @@ def test_novel_retries_on_online_and_foreground():
 
 def test_novel_explicit_chapter_allows_write():
     """显式点章进入是明确意图：应立即可写（否则点了章却不记进度）"""
-    m = re.search(r"if \(_chParamPending >= 1 && _chParamPending <= BOOK\.total\) \{.*?\n  \}",
+    m = re.search(r"if \(_chParamPending >= 1 && [^\n]*_chParamPending <= BOOK\.total[^\n]*\) \{.*?\n  \}",
                   READER, re.S)
     assert m and "_progressReady = true;" in m.group(0), \
         "显式点章进入应允许写回进度"

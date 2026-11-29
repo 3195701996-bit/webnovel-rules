@@ -33,8 +33,11 @@
         const result = await requestJSON(base + '/check-update', {method:'POST', timeout:60000});
         if (!result.ok) throw new Error(result.error || '检查未完成');
         const rows = Array.isArray(result.missing) ? result.missing : [];
-        ids = [...new Set(rows.map(row => typeof row === 'string' ? row :
-          row && (row.id || row.chapter_id)).filter(Boolean).map(String))];
+        const selected = Array.isArray(result.missing_ids) ? result.missing_ids :
+          rows.map(row => typeof row === 'string' ? row : row && (row.id || row.chapter_id));
+        ids = [...new Set(selected.filter(Boolean).map(String))];
+        summary.textContent = ids.length > rows.length ? '预览前 ' + rows.length +
+          ' 项，共 ' + ids.length + ' 项' : '查看待下载清单';
         const count = Math.max(Number(result.missing_count) || 0, ids.length);
         status.textContent = (count ? '有 ' + count + ' 个章节未下载' : '当前目录均已下载') +
           (result.latest ? '（最新：' + result.latest + '）' : '');

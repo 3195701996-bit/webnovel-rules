@@ -54,7 +54,7 @@ class NovelChapterFinderUiTest {
         }.apply { isDaemon = true; start() }
         val gateway = EngineGateway(rule.activity)
         rule.activityRule.scenario.onActivity { activity -> activity.setContent {
-            MaterialTheme { BookDetailScreen(gateway, EngineEndpoint("fixture", server.localPort, ""), "fixture", {}, { selected = it }) }
+            MaterialTheme { BookDetailScreen(gateway, EngineEndpoint("fixture", server.localPort, ""), "fixture", {}, { idx, _, _ -> selected = idx }) }
         } }
         rule.waitUntil(10_000) { texts("目录 500 章") > 0 }
         rule.onNodeWithTag("novel_chapter_query").performScrollTo().performTextReplacement("４１８")

@@ -11,11 +11,16 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,6 +99,68 @@ class ReaderUiAcceptanceTest {
     }
 
     @Test
+    fun longSingleParagraphResumesInsideTheParagraph() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(ctx.filesDir, "runtime/books/" + book.bookKey)
+        directory.listFiles().orEmpty().single { it.extension == "cache" }
+            .writeText("长段落里的实际阅读位置。".repeat(350))
+        rule.openCachedShelf()
+        clickText(SelfTestBook.BOOK_NAME)
+        clickText("开始阅读")
+        waitText("1 / 3")
+        fun position(): Int? {
+            val node = rule.onAllNodesWithText("1 / 3 · ", substring = true)
+                .fetchSemanticsNodes().firstOrNull() ?: return null
+            return node.config[SemanticsProperties.Text].first().text.substringAfter(" · ")
+                .removeSuffix("%").toIntOrNull()?.takeIf { it in 1..99 }
+        }
+        rule.onNodeWithTag("novel_chapter_body").performTouchInput { swipeUp() }
+        rule.waitUntil(10_000) { position() != null }
+        rule.waitForIdle()
+        val before = requireNotNull(position())
+        rule.onNodeWithContentDescription("返回").performClick()
+        clickText("继续阅读 第 1 章")
+        rule.waitUntil(10_000) { position()?.let { kotlin.math.abs(it - before) <= 2 } == true }
+    }
+
+    @Test
+    fun shelfResolvesStableChapterAfterCatalogReorder() {
+        val root = File(rule.activity.filesDir, "runtime")
+        val dir = File(root, "books/${book.bookKey}")
+        val file = File(dir, "_state.json")
+        val state = JSONObject(file.readText())
+        val old = state.getJSONArray("chapters")
+        val url = old.getJSONObject(0).getString("url")
+        val progress = File(root, "book_progress.json")
+        val records = if (progress.isFile) JSONObject(progress.readText()) else JSONObject()
+        records.put(book.bookKey, JSONObject().put("chapter_url", url).put("idx", 1).put("pct", 60))
+        progress.writeText(records.toString())
+        state.put("chapters", JSONArray().put(old.getJSONObject(1)).put(old.getJSONObject(0)).put(old.getJSONObject(2)))
+        file.writeText(state.toString())
+        dir.listFiles().orEmpty().single { it.extension == "cache" }.writeText("用于复验章内位置。".repeat(900))
+        rule.openCachedShelf()
+        clickText(SelfTestBook.BOOK_NAME)
+        clickText("继续阅读 第 2 章")
+        rule.waitUntil(15_000) {
+            val text = rule.onAllNodesWithText("2 / 3 · ", substring = true).fetchSemanticsNodes()
+                .firstOrNull()?.config?.get(SemanticsProperties.Text)?.firstOrNull()?.text.orEmpty()
+            text.substringAfter(" · ").removeSuffix("%").toIntOrNull() in 57..63
+        }
+    }
+
+    @Test
+    fun leavingMissingChapterKeepsLastReadableChapter() {
+        rule.openCachedShelf()
+        clickText(SelfTestBook.BOOK_NAME)
+        clickText("开始阅读")
+        waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
+        clickText("下一章")
+        waitText("第 2 章尚未下载")
+        rule.onNodeWithContentDescription("返回").performClick()
+        waitText("继续阅读 第 1 章", timeoutMs = 15_000)
+    }
+
+    @Test
     fun shelfToDetailToNativeReader() {
         assertChromeSystemBars()
         // 1) 冷启动落到书架，并列出合成书
@@ -138,6 +205,13 @@ class ReaderUiAcceptanceTest {
         rule.onNodeWithText("在线获取本章").assertIsDisplayed()
         rule.onNodeWithText(SelfTestBook.CHAPTER1_BODY_1, substring = true).assertDoesNotExist()
         ev("第 2 章：显示未下载分支与在线获取入口")
+        clickText("目录")
+        clickText("临时翻阅已下载章节")
+        clickText(SelfTestBook.CHAPTER1_NAME)
+        waitText("回到原处")
+        rule.onNodeWithText(SelfTestBook.CHAPTER1_BODY_1, substring = true).assertIsDisplayed()
+        clickText("回到原处")
+        waitText("第 2 章尚未下载")
         rule.onNodeWithText("上一章", substring = false).performClick()   // 回到第 1 章
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
 

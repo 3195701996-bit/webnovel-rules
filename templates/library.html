@@ -84,14 +84,16 @@
   overflow:hidden; color:var(--text-primary); font-size:.86rem; font-weight:650; line-height:1.4; }
 .favorite-manga-meta { margin-top:5px; color:var(--text-secondary); font-size:.7rem; line-height:1.45; }
 .favorite-manga-state { margin-top:6px; color:var(--accent-2); font-size:.7rem; }
-.favorite-manga-remove { width:100%; min-height:38px; border:0; border-top:1px solid var(--border);
+.favorite-manga-remove { width:100%; min-height:44px; border:0; border-top:1px solid var(--border);
   background:transparent; color:var(--text-secondary); font:inherit; font-size:.75rem; cursor:pointer; }
+.favorite-manga-card a.favorite-shortcut { display:flex; align-items:center; min-height:44px; box-sizing:border-box;
+  padding:8px 10px; overflow-wrap:anywhere; color:var(--accent); border-top:1px solid var(--border); }
 .favorite-manga-remove:hover { color:var(--red); background:rgba(255,127,120,.07); }
 #favorite-manga-check-status { flex:1 1 100%; color:var(--text-secondary); font-size:.78rem; line-height:1.4; }
 #favorite-manga-check-status[data-kind="success"] { color:var(--green); }
 #favorite-manga-check-status[data-kind="error"] { color:var(--red); }
 #favorite-manga-check-status[hidden] { display:none; }
-@media (max-width:520px) { .favorite-manga-grid { grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:10px; } }
+@media (max-width:520px) { .favorite-manga-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,144px),1fr)); gap:10px; } }
 </style>
 </head>
 <body>
@@ -111,6 +113,7 @@
 <div class="container">
   <div id="netip-bar" style="display:none;margin-bottom:12px;padding:8px 12px;border-radius:8px;background:var(--bg-2,#fbf8f2);border:1px solid var(--border);font-size:.8rem;color:var(--text-dim);"></div>
   <div class="section-title" style="display:flex;align-items:center;gap:10px;">📖 我的书架
+    <a class="btn small" href="/shelves">书架分组</a>
     <button class="btn small" id="btn-books-refresh" title="手动刷新" style="font-size:.78rem;">🔄</button>
     <select id="book-sort" class="sort-select" onchange="setBookSort(this.value)" title="排序方式"
       style="margin-left:auto;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-2,#fbf8f2);color:var(--text);font-size:.78rem;">
@@ -118,22 +121,26 @@
       <option value="read">📖 最近阅读</option>
     </select>
   </div>
-  <p class="page-sub">已爬取的小说，点击卡片进入阅读；可下载合并全文。</p>
+  <label class="page-sub">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <a class="btn small" href="/transfer">导入单书转移包</a>
+  <span id="local-book-import-status" role="status"></span>
   <div id="books"><div class="empty"><div class="big">📭</div>加载中…</div></div>
 
   <div class="section-title" style="margin-top:32px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
     <span>收藏的漫画</span>
+    <a href="/manga_inbox" class="btn small">追更收件箱</a>
     <button class="btn small" id="btn-favorite-manga-refresh" type="button" title="刷新收藏">刷新</button>
     <button class="btn small" id="btn-favorite-manga-check" type="button" title="检查收藏漫画更新">检查更新</button>
     <span id="favorite-manga-check-status" role="status" aria-live="polite" hidden></span>
   </div>
-  <p class="page-sub">按更新时间排列；封面标注未读话数。已下载作品进入本地目录，未下载收藏保留完整在线目录。</p>
+  <p class="page-sub">点封面查看完整目录。已缓存的作品也可单独打开本地目录。</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0;">
     <input id="favorite-filter-query" type="search" aria-label="查找收藏（作品名或源）"
       placeholder="查找收藏（作品名或源）" style="flex:1 1 220px;min-width:0;max-width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card);color:var(--text-primary);font:inherit;"
       oninput="applyFavoriteMangaFilters()">
     <label style="display:flex;gap:6px;align-items:center;"><input id="favorite-filter-unread"
       type="checkbox" onchange="applyFavoriteMangaFilters()">仅有未读</label>
+    <label><input id="favorite-filter-failed" type="checkbox" onchange="applyFavoriteMangaFilters()">检查失败</label>
     <button class="btn small" type="button" onclick="clearFavoriteMangaFilters()">清除筛选</button>
     <span id="favorite-filter-count" role="status" aria-live="polite"></span>
   </div>
@@ -184,10 +191,11 @@ function applyFavoriteMangaFilters() {
   const box = document.getElementById('favorite-manga-books');
   const query = document.getElementById('favorite-filter-query')?.value || '';
   const unreadOnly = !!document.getElementById('favorite-filter-unread')?.checked;
+  const failedOnly = !!document.getElementById('favorite-filter-failed')?.checked;
   const cards = Array.from(box?.querySelectorAll?.('.favorite-manga-card') || []);
   let visible = 0;
   cards.forEach(card => {
-    card.hidden = !favoriteMangaMatches(card._favoriteSnapshot || {}, query, unreadOnly);
+    card.hidden = (failedOnly && !card._favoriteSnapshot?.last_check_error) || !favoriteMangaMatches(card._favoriteSnapshot || {}, query, unreadOnly);
     if (!card.hidden) visible++;
   });
   const count = document.getElementById('favorite-filter-count');
@@ -197,6 +205,8 @@ function applyFavoriteMangaFilters() {
 }
 
 function clearFavoriteMangaFilters() {
+  const failed = document.getElementById('favorite-filter-failed');
+  if (failed) failed.checked = false;
   document.getElementById('favorite-filter-query').value = '';
   document.getElementById('favorite-filter-unread').checked = false;
   applyFavoriteMangaFilters();
@@ -221,7 +231,7 @@ function favoriteMangaCardHTML(comic, localState) {
     : (comic.cover_view || comic.cover || '');
   const unreadBadge = unread > 0
     ? `<span class="favorite-unread-badge">未读 ${unread} 话</span>` : '';
-  const state = localAvailable ? '已缓存 · 仅显示本地目录'
+  const state = localAvailable ? '含本地缓存'
     : localPending ? '正在核验本地内容，稍后刷新'
       : '仅收藏 · 查看完整在线目录';
   const content = `
@@ -234,14 +244,20 @@ function favoriteMangaCardHTML(comic, localState) {
     <div class="favorite-manga-info">
       <div class="favorite-manga-title">${esc(title)}</div>
       <div class="favorite-manga-meta">${esc(comic.source_name || comic.source || '漫画源')}${comic.update_time ? ` · ${esc(comic.update_time)}` : ''}</div>
-      <div class="favorite-manga-state">${state}</div>
+      <div class="favorite-manga-state">${state}${comic.latest_chapter_label ? " · 最新 " + esc(comic.latest_chapter_label) : ""}</div>
     </div>
   `;
-  const entry = localPending
-    ? `<div class="favorite-manga-pending" role="status" aria-label="《${esc(title)}》本地内容核验中">${content}</div>`
-    : `<a href="${esc(favoriteMangaDetailUrl(comic, localAvailable))}"
-      aria-label="打开《${esc(title)}》${localAvailable ? '本地目录' : '完整目录'}">${content}</a>`;
-  return `${entry}<button class="favorite-manga-remove" type="button">取消收藏</button>`;
+  const entry = `<a href="${esc(favoriteMangaDetailUrl(comic, false))}"
+    aria-label="打开《${esc(title)}》完整目录">${content}</a>`;
+  const local = localAvailable ? `<a class="favorite-shortcut"
+    href="${esc(favoriteMangaDetailUrl(comic, true))}">本地目录</a>` : '';
+  const params = new URLSearchParams({source: comic.source, cid: comic.comic_id,
+    title, chapter_id: comic.first_unread_id || '', ch: '0', pg: '1'});
+  const unreadLink = comic.first_unread_id ? `<a class="favorite-shortcut"
+    href="/manga_reader?${esc(params.toString())}">读首个未读 · ${esc(comic.first_unread_label || '未命名章节')}</a>` : '';
+  const retry = comic.last_check_error ? `<div class="favorite-manga-meta">${esc(comic.last_check_error)}</div>
+    <button type="button" class="btn small favorite-retry">重试这部</button>` : '';
+  return `${entry}${retry}${unreadLink}${local}<button class="favorite-manga-remove" type="button">取消收藏</button>`;
 }
 
 function favoriteMangaLocalStates(favorites) {
@@ -308,7 +324,8 @@ async function loadFavoriteManga(fromPendingRetry = false) {
     }
     const signature = JSON.stringify(favorites.map(comic => [comic.source, comic.comic_id,
       comic.title, comic.cover, comic.cover_view, comic.local_cover_view,
-      comic.update_time, comic.unread_count, comic.checked_at,
+      comic.update_time, comic.unread_count, comic.checked_at, comic.latest_chapter_label,
+      comic.first_unread_id, comic.first_unread_label, comic.last_check_error,
       comic.local_downloaded_chapters, comic.local_catalog_pending]));
     if (signature === _favoriteMangaSig) return favorites;
     _favoriteMangaSig = signature;
@@ -325,6 +342,19 @@ async function loadFavoriteManga(fromPendingRetry = false) {
       card.className = 'favorite-manga-card';
       card._favoriteSnapshot = comic;
       card.innerHTML = favoriteMangaCardHTML(comic, localState);
+      const retry = card.querySelector('.favorite-retry');
+      if (comic.last_check_error && retry) retry.onclick = async () => {
+        retry.disabled = true;
+        try {
+          const response = await fetch('/api/manga/favorites/check-updates/'
+            + encodeURIComponent(comic.source) + '/' + encodeURIComponent(comic.comic_id), {method:'POST'});
+          const result = await response.json();
+          if (!response.ok || result.started !== 1) throw new Error(result.error || '检查未启动');
+          await pollFavoriteMangaUpdateCheck();
+        } catch (error) {
+          toast(error.message || '检查中断，可重试', 'error');
+        } finally { retry.disabled = false; }
+      };
       const remove = card.querySelector('.favorite-manga-remove');
       remove.addEventListener('click', async event => {
         event.stopPropagation();
@@ -657,7 +687,7 @@ async function loadMangaLibrary() {
       updBtn.type = 'button';
       updBtn.className = 'manga-library-action';
       updBtn.textContent = '🔄 检查更新';
-      updBtn.onclick = async (e) => {
+      updBtn.onclick = async function checkUpdate(e) {
         e.stopPropagation();
         updBtn.textContent = '⏳ 检测中…（约10-30秒）';
         updBtn.disabled = true;
@@ -671,9 +701,11 @@ async function loadMangaLibrary() {
           } finally { clearTimeout(timer); }
           const d = await r.json();
           if (d.error) throw new Error(d.error);
-          if (d.has_update && d.missing_count) {
+          const ids = [...new Set((d.missing_ids || (d.missing || []).map(row => row.id)).filter(Boolean))];
+          if (d.has_update && !ids.length) throw new Error('未取得章节清单');
+          if (d.has_update && ids.length) {
             // R57: 不用系统 confirm(移动端弹窗不可靠)——按钮直接变为下载入口
-            updBtn.textContent = '↓ 补下 ' + d.missing_count + ' 章（点击下载）';
+            updBtn.textContent = '↓ 补下 ' + ids.length + ' 章（点击下载）';
             updBtn.classList.add('manga-library-action--download');
             updBtn.onclick = async (e2) => {
               e2.stopPropagation();
@@ -682,16 +714,16 @@ async function loadMangaLibrary() {
               try {
                 const r2 = await fetch('/api/manga/' + c.source + '/' + encodeURIComponent(c.comic_id) + '/download-new', {
                   method:'POST', headers:{'Content-Type':'application/json'},
-                  body: JSON.stringify({title: c.title, cover: c.cover || '', new_chapters: (d.missing||[]).map(x => x.id)})
+                  body: JSON.stringify({title: c.title, cover: c.cover || '', new_chapters: ids})
                 });
                 const d2 = await r2.json();
                 if (d2.ok) { updBtn.textContent = '🔄 已开始补下'; toast('🔄 已开始补充下载', 'ok'); }
                 else { updBtn.textContent = '⚠ ' + (d2.error || '启动失败'); }
               } catch (err) { updBtn.textContent = '⚠ 启动失败'; }
-              setTimeout(() => { updBtn.textContent = '🔄 检查更新'; updBtn.classList.remove('manga-library-action--download'); updBtn.disabled = false; }, 4000);
+              setTimeout(() => { updBtn.textContent = '🔄 检查更新'; updBtn.classList.remove('manga-library-action--download'); updBtn.onclick = checkUpdate; updBtn.disabled = false; }, 4000);
             };
           } else {
-            updBtn.textContent = '✅ 已是最新（' + (d.latest || '') + '）';
+            updBtn.textContent = d.downloading ? '已有下载任务' : '✅ 已是最新（' + (d.latest || '') + '）';
             setTimeout(() => { updBtn.textContent = '🔄 检查更新'; updBtn.disabled = false; }, 3000);
           }
         } catch (e) {
@@ -736,7 +768,7 @@ async function loadBooks() {
     b => tsOf(b.updated_at), b => b.last_read_ts || 0);
   // R50: 数据指纹无变化 → 跳过重绘（轮询不再打断滚动/按钮闪烁）
   const sig = JSON.stringify(books.map(b => [b.key, b.percent, b.failed,
-    b.has_update, b.has_txt, b.done, b.total, b.updated_at, b.last_read_ts]))
+    b.has_update, b.has_txt, b.done, b.total, b.updated_at, b.last_read_ts, b.read_idx, b.read_pct, b.read_name, b.read_note]))
     + '|' + [...checkingKeys].sort().join(',');
   if (sig === _booksSig) return books;
   _booksSig = sig;
@@ -771,7 +803,7 @@ async function loadBooks() {
         ${b.has_txt ? '<span class="tag done">全文已合并</span>' : ''}
       </div>
       <div class="read-line" title="阅读进度">
-        ${b.read_idx
+        ${b.read_note ? esc(b.read_note) : b.read_idx
           ? `📖 读到 <b>${esc(b.read_name || ('第 ' + b.read_idx + ' 章'))}</b>` +
             `${b.read_pct ? ` · 本章 ${b.read_pct}%` : ''}` +
             `<span class="read-sub">${b.read_ratio}%</span>`
@@ -780,21 +812,21 @@ async function loadBooks() {
       <div class="bar read" title="阅读进度 ${b.read_ratio}%"><i style="width:${b.read_ratio}%"></i></div>
       <div class="bar" title="下载进度 ${b.percent}%"><i style="width:${b.percent}%"></i></div>
       <div class="actions">
-        <button class="btn small primary read-btn" data-key="${b.key}">阅读</button>
-        <button class="btn small detail-btn" data-key="${b.key}" data-name="${esc(b.name)}">详情</button>
-        ${b.has_txt ? `<button class="btn small txt-btn" data-key="${b.key}" title="下载合并全文 TXT">${txtLabel}</button>` : ''}
-        <button class="btn small check-btn" data-key="${b.key}" title="检查站点是否有新章节并重试失败章节" ${checking ? 'disabled' : ''}>${checkLabel}</button>
-        <button class="btn small danger del-btn" data-key="${b.key}" data-name="${esc(b.name)}">${delLabel}</button>
+        <button class="btn small primary read-btn" data-key="${esc(b.key)}">阅读</button>
+        <button class="btn small detail-btn" data-key="${esc(b.key)}" data-name="${esc(b.name)}">详情</button>
+        ${b.has_txt ? `<button class="btn small txt-btn" data-key="${esc(b.key)}" title="下载合并全文 TXT">${txtLabel}</button>` : ''}
+        ${b.local_import ? '' : `<button class="btn small check-btn" data-key="${esc(b.key)}" title="检查站点是否有新章节并重试失败章节" ${checking ? 'disabled' : ''}>${checkLabel}</button>`}
+        <button class="btn small danger del-btn" data-key="${esc(b.key)}" data-name="${esc(b.name)}">${delLabel}</button>
       </div>`;
     grid.appendChild(card);
     // 点击卡片空白处(非按钮区)直接进入阅读——手机上更易点中
     card.onclick = (e) => {
       if (e.target.closest('.actions')) return;
-      location.href = '/reader/' + b.key;
+      location.href = '/reader/' + encodeURIComponent(b.key);
     };
   }
   box.appendChild(grid);
-  box.querySelectorAll('.read-btn').forEach(b => b.onclick = () => location.href = '/reader/' + b.dataset.key);
+  box.querySelectorAll('.read-btn').forEach(b => b.onclick = () => location.href = '/reader/' + encodeURIComponent(b.dataset.key));
   box.querySelectorAll('.detail-btn').forEach(b => b.onclick = () =>
     location.href = '/novel_detail?key=' + encodeURIComponent(b.dataset.key) + '&name=' + encodeURIComponent(b.dataset.name));
   box.querySelectorAll('.txt-btn').forEach(b => b.onclick = () => window.open('/api/books/' + b.dataset.key + '/txt', '_blank'));
@@ -874,6 +906,33 @@ const mangaPoller = createPoller(loadMangaLibrary, {
 });
 const bookPoller = createPoller(loadBooks, {baseMs: 12000});
 // 手动刷新入口（立即拉取并重排计时）
+$('#local-book-file').addEventListener('change', async event => {
+  const input = event.currentTarget;
+  const file = input.files[0];
+  if (!file) return;
+  const status = $('#local-book-import-status');
+  input.disabled = true;
+  status.textContent = '正在导入…';
+  try {
+    const isComic = /\.cbz$/i.test(file.name);
+    const route = isComic ? '/api/manga/import' : '/api/books/import';
+    const response = await fetch(route + '?filename=' + encodeURIComponent(file.name),
+      {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file});
+    const result = await response.json();
+    if (!response.ok || result.ok !== true) throw new Error(result.error || '无法导入文件');
+    status.textContent = result.created ? '已加入书架。' : '这本书已在书架中。';
+    const link = document.createElement('a');
+    link.href = isComic ? favoriteMangaDetailUrl(result, true) : '/novel_detail?key=' + encodeURIComponent(result.key);
+    link.textContent = '打开作品'; status.append(' ', link);
+    if (isComic) await Promise.all([loadMangaLibrary(), loadFavoriteManga()]);
+    else await loadBooks();
+  } catch (error) {
+    status.textContent = '导入失败：' + error.message;
+  } finally {
+    input.value = ''; input.disabled = false;
+  }
+});
+
 document.getElementById('btn-books-refresh').onclick = () => bookPoller.kick();
 document.getElementById('btn-manga-refresh').onclick = () => mangaPoller.kick();
 document.getElementById('btn-favorite-manga-refresh').onclick = () => loadFavoriteManga();
@@ -967,7 +1026,7 @@ function mangaShowResult(fd, quiet, pollFailed) {
       dbtn.disabled = true;
       dbtn.textContent = '⏳ 下载中…';
       try {
-        const dl = await fetch('/api/manga/check-updates-download', {method:'POST'});
+        const dl = await fetch('/api/manga/check-updates-download' + (fd.batch_id ? '?batch_id=' + encodeURIComponent(fd.batch_id) : ''), {method:'POST'});
         const dd = await dl.json().catch(() => ({}));
         if (dd.ok) {
           const warning = Number(dd.favorite_failures || 0);

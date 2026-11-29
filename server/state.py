@@ -13,6 +13,7 @@ import unicodedata
 
 from flask import jsonify, g, request, abort
 
+from engine.novel_locations import resume_position
 from engine.source_mgr import (get_by_uid, find_source)
 from engine.crawler import SourceCrawler, CrawlTask
 from engine.app_utils import (now_iso, _norm, _group_key, _parse_time,
@@ -939,6 +940,7 @@ def _scan_books():
             _pr = _book_progress.get(key) or {}
         except Exception:
             _pr = {}
+        _pr = resume_position(chapters, _pr) if isinstance(_pr, dict) else {}
         _lr = _pr.get("ts") or 0.0
         _ridx = int(_pr.get("idx") or 0)
         _rpct = int(_pr.get("pct") or 0)
@@ -957,9 +959,11 @@ def _scan_books():
             "read_idx": _ridx,          # 读到第几章（1 起，0=未读）
             "read_pct": _rpct,          # 该章章内滚动百分比
             "read_name": _pr.get("name") or "",
+            "read_note": _pr.get("note") or "",
             "read_ratio": (round(_ridx / total * 100)
                            if (total and _ridx) else 0),   # 章级进度 %
             "has_txt": os.path.exists(os.path.join(d, "book.txt")),
+            "local_import": bool(state.get("local_import")),
             # 自动追更标记：最近一次检查发现有缺失/新章节。
             # **只在书已下完时亮徽标**——未下完的书缺失章节是"还没下完"，
             # 不是"有更新"（第二轮报告：未下完书误亮 🔔 有更新）
@@ -1917,7 +1921,7 @@ def _local_cover_path(source, comic_id):
             for _ext in _COVER_EXTS:
                 _p = os.path.join(base, "cover" + _ext)
                 try:
-                    if os.path.getsize(_p) > 1000:   # 同图片缓存判定：过小视为坏文件
+                    if (source == "local_cbz" and _is_manga_image_file(_p)) or os.path.getsize(_p) > 1000:   # 同图片缓存判定：过小视为坏文件
                         return _p
                 except OSError:
                     continue
@@ -2046,6 +2050,10 @@ def _manga_cached_chapters(source, comic_id):
         chs = []
         try:
             snapshots = []
+            if source == "local_cbz":
+                path = os.path.join(MANGA_DOWNLOADS_DIR, source, str(comic_id), "_info.json")
+                with open(path, encoding="utf-8") as f:
+                    snapshots.append((0, 0, json.load(f)))
             aliases = manga_source_aliases(source)
             for alias_index, alias in enumerate(aliases):
                 alias_priority = len(aliases) - alias_index
@@ -2067,7 +2075,10 @@ def _manga_cached_chapters(source, comic_id):
                 # 续读、书库进度和未读计数必须共用阅读器目录顺序：整卷优先。
                 _volumes = list(_detail.get("volumes") or [])
                 _episodes = list(_detail.get("chapters") or [])
-                if not _volumes and _episodes:
+                if source == "local_cbz":
+                    from engine.manga.local_cbz import split_chapters
+                    _volumes, _episodes = split_chapters(_episodes)
+                elif not _volumes and _episodes:
                     try:
                         from engine.manga.base import Chapter
                         from server.manga_api import _sort_split_chapters
@@ -2418,6 +2429,12 @@ def _scan_downloaded_chapters_strict(source, comic_id, cache_key, fingerprint,
     return out
 
 
+def manga_local_media_revision(source, comic_id):
+    with _manga_download_scan_lock:
+        epoch = _manga_download_scan_epoch.get((source, str(comic_id)), 0)
+    return epoch, _manga_download_scan_fingerprint(source, comic_id)
+
+
 def _scan_partial_downloaded_chapters(source, comic_id):
     """返回磁盘上有可读页、且能证明不完整的持久下载章节目录 ID。
 
@@ -2489,6 +2506,8 @@ def _downloaded_ids_for_chapters(source, comic_id, chapters):
 def _partial_downloaded_ids_for_chapters(source, comic_id, chapters):
     """将可证实的部分下载目录映射到当前目录章节 ID（含 CopyManga 别名）。"""
     disk_ids = set(_scan_partial_downloaded_chapters(source, comic_id))
+    if not disk_ids:
+        return set()
     sources = [source]
     if source == "copymanga":
         sources.append("copymanga_web")
@@ -2622,13 +2641,14 @@ def _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=False)
     if downloaded_only:
         # 不把普通的在线阅读缓存伪装成书库/本地目录内容。旧版缓存根下载则只有
         # 经 _info.json 清单确认的章节 ID 才保留。
-        downloaded_ids = set(_scan_downloaded_chapters(source, comic_id))
         downloads_root = os.path.realpath(MANGA_DOWNLOADS_DIR) + os.sep
         cache_root = os.path.realpath(MANGA_CACHE_DIR) + os.sep
-        result = [path for path in result
-                  if (os.path.realpath(path) + os.sep).startswith(downloads_root)
-                  or ((os.path.realpath(path) + os.sep).startswith(cache_root)
-                      and os.path.basename(path) in downloaded_ids)]
+        # The manifest must belong to this cache directory. A partial download
+        # with the same ID in downloads/ cannot promote ordinary reading cache.
+        legacy = {os.path.join(os.path.realpath(base), str(row.get("id")))
+                  for base, rows in metadata if os.path.realpath(base).startswith(cache_root)
+                  for row in rows if isinstance(row, dict) and str(row.get("id")) in chapter_ids}
+        result = [path for path in result if path.startswith(downloads_root) or path in legacy]
     return result
 
 
@@ -2731,6 +2751,8 @@ def _manga_dl_key(source, comic_id):
 
 
 def _manga_adapter_name(source):
+    if source == "local_cbz":
+        return "本地漫画"
     ad = _manga_adapter_instances.get(source)
     if ad:
         return ad.name
@@ -3266,6 +3288,9 @@ def _manga_check_one(source, comic_id, force_refresh=False):
     force_refresh=True：跳过本地章节快照缓存，强制请求源站最新章节
     （供"一键检查书库更新"使用，真正发现连载新章）。
     返回 dict：ok/has_update/missing_count/latest/... 或 error"""
+    if source == "local_cbz":
+        return {"ok": True, "has_update": False, "missing_count": 0, "local_only": True,
+                "missing": [], "total": len(_manga_cached_chapters(source, comic_id))}
     # R57: copymanga/copymanga_web 检查统一走 copymanga_web(网页渲染)——
     # 与 APP 同库(cid 一致)但网页通道不受 APP 210 风控影响;
     # 检查不再请求 APP API, 从根源消除"检查触发 210 风控"
@@ -3356,14 +3381,9 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         _all_chapters_for_favorites = list(cur_chapters)
         # **统一按话号排序**：_info.json 存的是源站原始乱序（如"第44話"在首位），
         # 不排序则 latest 会取到"第01卷/第08卷"等错误章节
-        from engine.manga.download_manager import _sort_chapters as _sort_ch
+        from engine.manga.download_manager import _sort_chapters as _sort_ch, latest_main_chapter
         cur_chapters = _sort_ch(cur_chapters)
-        # latest 取**正片最新章节**（第X话升序最后一项）——附加章节
-        # （特别篇/番外/贺图/动画化决定等）是附带内容，不算"最新章节"
-        _ep_re = __import__("re").compile(r"第\s*\d+(?:\.\d+)?\s*(?:话|話|回|章|集|话数|話数)")
-        _latest = next((c["name"] for c in reversed(cur_chapters)
-                        if _ep_re.search(c.get("name") or "")), "")
-        latest = _latest or (cur_chapters[-1]["name"] if cur_chapters else "")
+        latest = latest_main_chapter(cur_chapters)
         # 本地已下载章节（含图片文件的目录）
         downloaded = set(_downloaded_ids_for_chapters(source, comic_id, cur_chapters))
         if source in ("copymanga", "copymanga_web"):
@@ -3414,6 +3434,7 @@ def _manga_check_one(source, comic_id, force_refresh=False):
             "new_total": len(cur_chapters),
             "missing_count": len(missing),
             "missing": missing[:200],
+            "missing_ids": list(dict.fromkeys(c["id"] for c in missing if c.get("id"))),
             "catalog_diff": catalog_diff,
             "catalog_warning": catalog_warning,
             # 收藏更新需要按“实际已读章节集合”计算未读，不能只返回本地缺失数。
@@ -3421,10 +3442,8 @@ def _manga_check_one(source, comic_id, force_refresh=False):
             # 长篇在 5000 话处静默截断收藏快照和未读计数。
             "all_chapters": _all_chapters_for_favorites[:5000],
             "_catalog_chapters": _all_chapters_for_favorites,
-            "latest": latest,
-            "latest_chapter_id": str(next((c.get("id") for c in reversed(cur_chapters)
-                                             if _ep_re.search(c.get("name") or "")),
-                                            cur_chapters[-1].get("id") if cur_chapters else "") or ""),
+            "latest": latest.get("name") or "",
+            "latest_chapter_id": str(latest.get("id") or ""),
             "update_time": _update_time,
             "integrity": _integrity,
         }
@@ -3440,7 +3459,7 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         return {"ok": False, "error": "检查更新失败（详细错误见服务端日志）"}
 
 
-_manga_check_state = {"running": False, "total": 0, "results": [],
+_manga_check_state = {"running": False, "batch_id": "", "total": 0, "results": [],
                       "started_at": 0.0, "finished_at": 0.0, "error": ""}
 
 
@@ -3505,6 +3524,8 @@ def _manga_check_worker(items):
                             "missing_count": r.get("missing_count", 0),
                             "latest": r.get("latest", ""),
                             "downloading": bool(r.get("downloading")),
+                            "_ids": r["missing_ids"] if "missing_ids" in r else
+                                    [m["id"] for m in (r.get("missing") or []) if m.get("id")],
                             "missing": r.get("missing") or [],
                             "error": ""}
                 # 失败: 非末次尝试则短暂等待后重试(渲染误伤自愈窗口)
@@ -3533,6 +3554,7 @@ def _manga_check_worker(items):
     # P3-3: executor 构建 / submit / wait / shutdown 全部纳入最外层 try——
     # 此前 ex/submit 在 try 之外，构建失败或 submit 抛错会直接跳过 finally，
     # running 永久 True，一键检查从此恒定 409。
+    fresh = {}
     ex = None
     _futs = []
     try:
@@ -3548,6 +3570,10 @@ def _manga_check_worker(items):
                         r = f.result()
                     except Exception:
                         continue
+                    ids = r.pop("_ids", [])
+                    if r.get("has_update") and ids:
+                        fresh[(r["source"], r["comic_id"])] = {
+                            "source": r["source"], "title": r["title"], "missing": ids}
                     with _manga_check_lock:
                         _manga_check_state["results"].append(r)
         finally:
@@ -3555,29 +3581,11 @@ def _manga_check_worker(items):
                 f.cancel()
             if ex is not None:
                 ex.shutdown(wait=False)
-        # R39: 检查结果缓存 10 分钟——"全部补充下载"直接复用缺失章节
-        try:
-            with _manga_check_lock:
-                results = list(_manga_check_state["results"])
-            _now = time.time()
-            _fresh = {}
-            for _r in results:
-                if _r.get("has_update") and _r.get("missing_count"):
-                    # P1-4: key 含 source，见模块级 _mcache 注释
-                    _fresh[(_r["source"], _r["comic_id"])] = {
-                        "ts": _now, "source": _r["source"], "title": _r["title"],
-                        "missing": [m.get("id") for m in
-                                    (_r.get("missing") or [])]}
-            # _mcache 增删与请求线程读取同锁（check-updates-download）
-            with _manga_check_lock:
-                _mcache.update(_fresh)
-                for _k in [k for k, v in _mcache.items()
-                           if _now - v["ts"] > 600]:
-                    _mcache.pop(_k, None)
-        except Exception:
-            pass
     finally:
         with _manga_check_lock:
+            now = time.time()
+            _mcache.clear()
+            _mcache.update({key: dict(row, ts=now) for key, row in fresh.items()})
             _manga_check_state["running"] = False
             _manga_check_state["finished_at"] = time.time()
 

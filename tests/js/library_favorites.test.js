@@ -169,17 +169,19 @@ vm.runInContext(`
 
 const localCard = sandbox.__card(comic, 'local');
 assert.match(localCard, /未读 6 话/, 'cover badge must show the actual unread chapter count');
-assert.match(localCard, /已缓存 · 仅显示本地目录/);
+assert.match(localCard, /aria-label="打开《作品 &lt;script&gt;》完整目录"/);
+assert.match(localCard, /catalog=local[^>]*>本地目录/);
+const unreadLink = sandbox.__card({...comic, first_unread_id: 'ch-14', first_unread_label: '第14话'}, 'local');
+assert.match(unreadLink, /chapter_id=ch-14.*读首个未读 · 第14话/);
 assert.match(localCard, /作品 &lt;script&gt;/, 'favorite title must be HTML escaped');
 assert.match(localCard, /favorite-unread-badge/);
 const onlineCard = sandbox.__card({...comic, unread_count: 0}, 'online');
 assert.doesNotMatch(onlineCard, /未读 0 话/, 'zero unread must not create a misleading alert badge');
 assert.match(onlineCard, /仅收藏 · 查看完整在线目录/);
 const pendingCard = sandbox.__card(comic, 'pending');
-assert.match(pendingCard, /role="status"[^>]*本地内容核验中/);
+assert.match(pendingCard, /完整目录/);
 assert.match(pendingCard, /正在核验本地内容/);
-assert.doesNotMatch(pendingCard, /<a href=/,
-  'pending local identity must not send users into an empty local or online catalog');
+assert.doesNotMatch(pendingCard, /catalog=local/, 'pending media must not open a local-only catalog');
 for (const item of unreadFixture.cases) {
   const card = sandbox.__card({
     source: item.source, comic_id: item.comic_id, title: item.name,
@@ -247,6 +249,25 @@ failureContext.load().then(async () => {
     'an incomplete local comic must not simultaneously carry the complete-download badge');
   assert.match(shelfRenderedCards[0].children[0].innerHTML, /本地图片缺失/,
     'the missing-page badge must agree with the card recovery message');
+
+  const update = shelfRenderedCards[0].children.at(-1).children.at(-1);
+  const event = {stopPropagation() {}};
+  const calls = [];
+  const ids = Array.from({length: 275}, (_, i) => String(i));
+  let restore;
+  shelfContext.setTimeout = (fn, delay) => { if (delay === 4000) restore = fn; };
+  shelfContext.fetch = async (url, options) => {
+    calls.push(url.split('/').at(-1));
+    if (options.body) assert.deepEqual(JSON.parse(options.body).new_chapters, ids);
+    return {ok:true, json:async () => url.endsWith('/check-update') ?
+      {ok:true, has_update:true, missing_count:275, missing_ids:ids, missing:[]} : {ok:true}};
+  };
+  await update.onclick(event);
+  assert.match(update.textContent, /补下 275/);
+  await update.onclick(event);
+  restore();
+  await update.onclick(event);
+  assert.deepEqual(calls, ['check-update','download-new','check-update']);
 
   assert.match(loadBox.innerHTML, /收藏暂不可读取/,
     'an unavailable favorites API must produce an actionable error');

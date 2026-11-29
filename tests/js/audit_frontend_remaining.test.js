@@ -345,7 +345,7 @@ const RC_CHAPTER = slice(READER,
 const RC_SHOWPAGE = slice(READER,
   'function showPage(view, imgs, per, gen, chId) {', '\nfunction preloadPaged');
 const RC_PAGEBOUNDARY = slice(READER,
-  'function readerLastPageStart(count, per) {', '\nfunction syncReaderProgress');
+  'function readerSpreadLayout(imgs, per) {', '\nfunction syncReaderProgress');
 const RC_GOTO = slice(READER,
   'async function gotoChapter(i, explicit) {', "\ndocument.addEventListener('visibilitychange'");
 

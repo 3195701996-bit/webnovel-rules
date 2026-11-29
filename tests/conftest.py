@@ -17,6 +17,7 @@
    自行 monkeypatch socket.getaddrinfo + urlsec._RESOLVE_DISABLED。
 """
 import os
+import pytest
 import shutil
 import tempfile
 
@@ -55,3 +56,33 @@ os.environ["PORT"] = "18931"
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_TMP, ignore_errors=True)
+
+
+@pytest.fixture
+def reader_browser():
+    """Real Chrome talking only to the isolated test library over loopback."""
+    import threading
+    import app
+    from werkzeug.serving import make_server
+    playwright = pytest.importorskip("playwright.sync_api")
+    server = make_server("127.0.0.1", 0, app.app, threaded=True)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with playwright.sync_playwright() as automation:
+            try:
+                browser = automation.chromium.launch(channel="chrome")
+            except playwright.Error as exc:
+                if "not found" in str(exc).lower() or "doesn't exist" in str(exc):
+                    pytest.skip("Chrome 未安装")
+                raise
+            with browser:
+                page = browser.new_page(viewport={"width":1180, "height":770})
+                page.route("**/*", lambda route: route.continue_()
+                           if route.request.url.startswith(base + "/") else route.abort())
+                yield base, page
+    finally:
+        server.shutdown()
+        worker.join()
+        server.server_close()

@@ -275,3 +275,61 @@ def test_shelf_removal_refuses_to_overwrite_corrupt_library(tmp_path, monkeypatc
     assert response.get_json()["recoverable"] is True
     assert primary.read_bytes() == original
     assert json.loads(backup.read_text(encoding="utf-8")) == valid_backup
+
+
+def test_favorite_retry_one_keeps_previous_catalog_and_skips_other_books(tmp_path, monkeypatch):
+    import app
+    import server.manga_api as api
+
+    fav = tmp_path / 'favorites.json'
+    untouched = {'title': '乙', 'unread_count': 8, 'last_check_error': '上次超时'}
+    fav.write_text(json.dumps({'copymanga_web:a': {'title': '甲', 'unread_count': 6,
+                                                 'latest_chapter_label': '第30话'},
+                               'copymanga:b': untouched}))
+    monkeypatch.setattr(api, 'MANGA_FAV_FILE', str(fav))
+    monkeypatch.setattr(api, 'MANGA_HISTORY_FILE', str(tmp_path / 'history'))
+    monkeypatch.setattr(api, 'MANGA_CACHE_DIR', str(tmp_path / 'cache'))
+    checks = []
+    def check(src, cid, force_refresh):
+        checks.append((src, cid))
+        if len(checks) == 1:
+            return {'ok': False, 'error': '目录超时'}
+        return {'ok': True, 'all_chapters': [{'id': '31', 'name': '第31话'}],
+                'latest_chapter_id': '31', 'latest': '第31话'}
+    monkeypatch.setattr(api, '_manga_check_one', check)
+    client = app.app.test_client()
+    base = '/api/manga/favorites/check-updates'
+    def retry():
+        response = client.post(base + '/copymanga_web/a')
+        assert response.get_json()['started'] == 1
+        deadline = time.monotonic() + 3
+        while client.get(base + '/status').get_json()['running']:
+            assert time.monotonic() < deadline
+            time.sleep(.01)
+        return json.loads(fav.read_text())
+    first = retry()
+    assert first['copymanga:a']['last_check_error'] == '目录超时'
+    assert first['copymanga:a']['unread_count'] == 6
+    assert first['copymanga:a']['latest_chapter_label'] == '第30话'
+    second = retry()
+    assert 'last_check_error' not in second['copymanga:a']
+    assert second['copymanga:a']['latest_chapter_id'] == '31'
+    assert second['copymanga:b'] == first['copymanga:b'] == untouched
+    assert client.post(base + '/copymanga/removed').status_code == 404
+    assert checks == [('copymanga', 'a')] * 2
+
+    with monkeypatch.context() as running:
+        running.setattr(api, '_manga_favorites_check_state', {'running': True})
+        assert client.post(base + '/copymanga/a').status_code == 409
+        assert checks == [('copymanga', 'a')] * 2
+
+    def lose_shelf_during_check(*args, **kwargs):
+        fav.write_bytes(b'{interrupted')
+        return {'ok': False, 'error': 'timeout'}
+    monkeypatch.setattr(api, '_manga_check_one', lose_shelf_during_check)
+    assert client.post(base + '/copymanga/a').get_json()['started'] == 1
+    deadline = time.monotonic() + 3
+    while client.get(base + '/status').get_json()['running']:
+        assert time.monotonic() < deadline
+        time.sleep(.01)
+    assert fav.read_bytes() == b'{interrupted'

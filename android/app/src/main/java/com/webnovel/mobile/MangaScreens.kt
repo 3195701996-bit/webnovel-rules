@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +37,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -276,6 +279,7 @@ fun MangaDetailScreen(
     onSearchTag: (String) -> Unit,
     /** 书架入口只显示本地实盘目录；搜索/历史/收藏使用完整源站目录。 */
     localCatalog: Boolean = false,
+    onShelves: ((String) -> Unit)? = null,
 ) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -297,13 +301,15 @@ fun MangaDetailScreen(
     var favoriteBusy by remember(source, comicId) { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var showDuplicatePages by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showLocalMedia by remember(source, comicId) { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     // 导出已下载话为 zip（服务端按本地图片打包并流式返回）
     val zipLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
+        ActivityResultContracts.CreateDocument(if (source == "local_cbz") "application/vnd.comicbook+zip" else "application/zip")
     ) { uri ->
         if (uri == null) {
             actionMsg = "已取消导出"
@@ -313,7 +319,7 @@ fun MangaDetailScreen(
             exporting = true; actionMsg = "正在打包导出…"
             actionMsg = try {
                 val r = Export.streamToUri(ctx, ep.port, ep.token,
-                    mangaPath(source, comicId, "/zip"), uri)
+                    mangaPath(source, comicId, if (source == "local_cbz") "/original" else "/zip"), uri)
                 "已导出 ${Export.human(r.bytes)}"
             } catch (t: kotlinx.coroutines.CancellationException) {
                 throw t
@@ -339,7 +345,7 @@ fun MangaDetailScreen(
                 // 首屏 3 页预载（缓存键与阅读器 pageRequest 一致 → 打开即命中）
                 for (i in 0..minOf(2, p.count - 1)) {
                     val u = resolveMangaPageUrl(ep.imagePort, d.source, d.comicId, ch.id,
-                        p.entries.getOrNull(i), i, 0, localCatalog)
+                        p.entries.getOrNull(i), p.originalPage(i + 1) - 1, 0, localCatalog)
                     if (u.isNotBlank()) {
                         loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(u)
                             .memoryCacheKey(u).diskCacheKey(u).build())
@@ -358,7 +364,7 @@ fun MangaDetailScreen(
             // 本地详情响应自身已携带服务端解析的 resume；不额外等完整历史接口，
             // 避免书架打开本地漫画被与图片无关的网络请求拖慢。
             val hD = if (localCatalog) null else
-                async { gateway.httpText(ep.port, "/api/manga/history") }
+                async { gateway.httpText(ep.port, "/api/manga/history?source=${android.net.Uri.encode(source)}&comic_id=${android.net.Uri.encode(comicId)}") }
             val favD = if (localCatalog) null else
                 async { gateway.httpText(ep.port, "/api/manga/favorites") }
             val t0 = System.currentTimeMillis()
@@ -613,6 +619,9 @@ fun MangaDetailScreen(
                         val res = d.resume
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                             horizontalArrangement = Arrangement.End) {
+                            onShelves?.let { open ->
+                                TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog)) }) { Text("书架分组") }
+                            }
                             TextButton(onClick = {
                                 scope.launch {
                                     val before = favoritedState == true
@@ -700,7 +709,7 @@ fun MangaDetailScreen(
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                         .testTag("manage_downloaded"),
                                 ) {
-                                    Text(if (manageMode) "完成管理" else "下载管理",
+                                    Text(if (manageMode) "完成管理" else if (source == "local_cbz") "管理本地章节" else "下载管理",
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -717,33 +726,38 @@ fun MangaDetailScreen(
                         Spacer(Modifier.height(6.dp))
                         FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                             horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                            if (source != "local_cbz") {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            checking = true
+                                            update = null
+                                            val revision = ++updateRevision
+                                            try {
+                                                val r = gateway.httpPost(ep.port,
+                                                    mangaPath(d.source, d.comicId, "/check-update"))
+                                                if (revision == updateRevision) {
+                                                    update = if (r.ok) EngineData.mangaUpdateCheck(r.body)
+                                                        else MangaUpdateCheck(false, false, 0, "", "HTTP ${r.code}", emptyList())
+                                                }
+                                            } finally { checking = false }
+                                        }
+                                    },
+                                    enabled = !checking && !deleting,
+                                    modifier = Modifier.testTag("check_update"),
+                                ) { Text(if (checking) "检查中…" else "检查更新") }
+                            }
                             TextButton(
                                 onClick = {
-                                    scope.launch {
-                                        checking = true
-                                        update = null
-                                        val revision = ++updateRevision
-                                        try {
-                                            val r = gateway.httpPost(ep.port,
-                                                mangaPath(d.source, d.comicId, "/check-update"))
-                                            if (revision == updateRevision) {
-                                                update = if (r.ok) EngineData.mangaUpdateCheck(r.body)
-                                                    else MangaUpdateCheck(false, false, 0, "", "HTTP ${r.code}", emptyList())
-                                            }
-                                        } finally { checking = false }
-                                    }
+                                    zipLauncher.launch(Export.safeFileName(d.title, comicId) + if (source == "local_cbz") ".cbz" else ".zip")
                                 },
-                                enabled = !checking && !deleting,
-                                modifier = Modifier.testTag("check_update"),
-                            ) { Text(if (checking) "检查中…" else "检查更新") }
-                            TextButton(
-                                onClick = {
-                                    zipLauncher.launch(Export.safeFileName(d.title, comicId) + ".zip")
-                                },
-                                enabled = !exporting && !deleting && d.downloadedCount > 0,
-                            ) { Text(if (exporting) "导出中…" else "导出 ZIP") }
+                                enabled = !exporting && !deleting && (source == "local_cbz" || d.downloadedCount > 0),
+                            ) { Text(if (exporting) "导出中…" else if (source == "local_cbz") "保存原 CBZ" else "导出 ZIP") }
                             MangaDetailMoreMenu(enabled = !deleting,
                                 onLocalMedia = { showLocalMedia = true },
+                                onDuplicates = { showDuplicatePages = true },
+                                onTransfer = if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())
+                                    ({ showTransfer = true }) else null,
                                 onRemove = { confirmRemove = true }, onCopyCatalog = {
                                 runCatching {
                                     val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
@@ -1207,6 +1221,8 @@ fun MangaDetailScreen(
         }
     }
     // 删除选中话/整卷的确认弹窗：写清删什么、不删什么
+    if (showTransfer) BookTransferButton(gateway, ep, "manga", comicId, source, onDismiss = { showTransfer = false })
+    if (showDuplicatePages) MangaDuplicatePages(gateway, ep, source, comicId, loader) { showDuplicatePages = false }
     if (showLocalMedia) {
         val identity = detail
         LocalMediaManagerDialog(gateway, ep, identity?.source ?: source, identity?.comicId ?: comicId,
@@ -1318,15 +1334,26 @@ internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Fl
 internal enum class MangaReaderKeyAction { PREVIOUS_PAGE, NEXT_PAGE, PREVIOUS_CHAPTER, NEXT_CHAPTER }
 
 /** Keep hardware-key behavior aligned with the web reader without changing touch hit zones. */
-internal fun mangaReaderKeyAction(keyCode: Int, paged: Boolean): MangaReaderKeyAction? = when (keyCode) {
+internal fun mangaSpreads(count: Int, pairPages: Boolean, widePages: Set<Int>): List<IntRange> {
+    val groups = mutableListOf<IntRange>()
+    var page = 0
+    while (page < count) {
+        val first = page++
+        if (pairPages && page < count && first !in widePages && page !in widePages) page++
+        groups.add(first until page)
+    }
+    return groups
+}
+
+internal fun mangaReaderKeyAction(keyCode: Int, paged: Boolean, rightToLeft: Boolean = false): MangaReaderKeyAction? = when (keyCode) {
     AndroidKeyEvent.KEYCODE_PAGE_UP -> MangaReaderKeyAction.PREVIOUS_PAGE
     AndroidKeyEvent.KEYCODE_PAGE_DOWN -> MangaReaderKeyAction.NEXT_PAGE
     AndroidKeyEvent.KEYCODE_MOVE_HOME -> MangaReaderKeyAction.PREVIOUS_CHAPTER
     AndroidKeyEvent.KEYCODE_MOVE_END -> MangaReaderKeyAction.NEXT_CHAPTER
     AndroidKeyEvent.KEYCODE_DPAD_LEFT ->
-        if (paged) MangaReaderKeyAction.PREVIOUS_PAGE else null
+        if (!paged) null else if (rightToLeft) MangaReaderKeyAction.NEXT_PAGE else MangaReaderKeyAction.PREVIOUS_PAGE
     AndroidKeyEvent.KEYCODE_DPAD_RIGHT ->
-        if (paged) MangaReaderKeyAction.NEXT_PAGE else null
+        if (!paged) null else if (rightToLeft) MangaReaderKeyAction.PREVIOUS_PAGE else MangaReaderKeyAction.NEXT_PAGE
     AndroidKeyEvent.KEYCODE_DPAD_UP ->
         if (!paged) MangaReaderKeyAction.PREVIOUS_PAGE else null
     AndroidKeyEvent.KEYCODE_DPAD_DOWN ->
@@ -1364,6 +1391,7 @@ fun MangaReaderScreen(
     startChapterId: String = "",
     startLabel: String = "",
     localCatalog: Boolean = false,
+    requireChapterId: Boolean = false,
 ) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1376,6 +1404,7 @@ fun MangaReaderScreen(
     var readerSessionStarted by rememberSaveable(source, comicId, localCatalog) {
         mutableStateOf(false)
     }
+    var entryUnavailable by remember { mutableStateOf(false) }
     var liveChapterId by rememberSaveable(source, comicId, localCatalog) {
         mutableStateOf(startChapterId)
     }
@@ -1407,11 +1436,19 @@ fun MangaReaderScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
+    var showPageMarks by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(false) }
     var readerSeekPage by remember { mutableIntStateOf(0) }
     var progressSliderDragging by remember { mutableStateOf(false) }
     var pageNo by rememberSaveable(source, comicId, localCatalog) {
         mutableIntStateOf(startPage.coerceAtLeast(1))
+    }
+    var liveOriginalPage by rememberSaveable(source, comicId, localCatalog) { mutableIntStateOf(startPage.coerceAtLeast(1)) }
+    var awaitingBookmarkedPage by rememberSaveable(source, comicId, localCatalog) { mutableStateOf(false) }
+    var missingOriginal by remember { mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.SideEffect {
+        if (!loading && error == null && missingOriginal == null)
+            pages?.let { liveOriginalPage = it.originalPage(pageNo) }
     }
     // 缩放：默认 1×（适应宽度）。只有放大后才接管拖动，否则保持正常滚动。
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -1419,14 +1456,19 @@ fun MangaReaderScreen(
     // 阅读方向：纵向连续 / 横向翻页（偏好落盘，下次进入沿用）
     var prefs by remember { mutableStateOf(ReaderPrefs.load(ctx)) }
     val paged = prefs.horizontalPaging
+    val showSpreads = paged && prefs.wideSpreads && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
+
+    var direction by remember(source, comicId) { mutableStateOf(ReaderPrefs.bookDirection(ctx, source, comicId)) }
+    var choosingDirection by remember { mutableStateOf(false) }
+    val rtl = if (direction == "auto") pages?.rightToLeft == true else direction == "rtl"
 
     // 阅读控件只在阅读画面内出现：触摸中心小热区后短暂显示，阅读继续/空闲后收起。
     // 打开目录、拖动进度条、章节/页码/缩放发生变化时重置计时；加载错误状态不抢用户操作。
     LaunchedEffect(
         controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
-        zoom, readerSeekPage, paged, loading, error, pages,
+        zoom, readerSeekPage, paged, loading, error, pages, choosingDirection,
     ) {
-        if (!controlsVisible || showToc || progressSliderDragging || loading || error != null || pages == null) {
+        if (!controlsVisible || showToc || choosingDirection || progressSliderDragging || loading || error != null || pages == null) {
             return@LaunchedEffect
         }
         delay(READER_CONTROLS_IDLE_HIDE_MS)
@@ -1442,7 +1484,7 @@ fun MangaReaderScreen(
                     p: MangaChapterPages?, i: Int): ImageRequest {
         val tick = retryTick["$chapterId:$i"] ?: 0
         val url = resolveMangaPageUrl(ep.imagePort, src, cid, chapterId,
-            p?.entries?.getOrNull(i), i, tick, localCatalog)
+            p?.entries?.getOrNull(i), (p?.originalPage(i + 1) ?: (i + 1)) - 1, tick, localCatalog)
         return ImageRequest.Builder(ctx)
             .data(url)
             .memoryCacheKey(url)
@@ -1481,7 +1523,7 @@ fun MangaReaderScreen(
         //     实测被 StaleImageBannerTest 抓出（详情页永远停在"开始阅读"）。
         //   · 为什么仍需门槛：切章过程中 chapterIndex 短暂指向别的话时，
         //     自动保存会把错误的一话写进记录（网页端就是这么把记录冲成"第1话 P1"的）。
-        if (loadedChapterId != ch.id) return false
+        if (loading || awaitingBookmarkedPage || missingOriginal != null || loadedChapterId != ch.id) return false
         // 近似落点 + 用户还没自己换过章 → 不覆盖用户的记录（并把原因显示出来）
         if (!userNavigated) {
             saveNote = resumeNote.ifBlank {
@@ -1494,19 +1536,29 @@ fun MangaReaderScreen(
             .put("idx", chIdx)
             .put("chapter_id", ch.id)
             .put("chapter_label", ch.label)
-            .put("pos", EngineData.mangaPos(ch.label, page))
+            .put("pos", EngineData.mangaPos(ch.label, pages?.originalPage(page) ?: liveOriginalPage))
             .put("title", d.title)
             .toString()
         val r = gateway.httpPost(ep.port, "/api/manga/history", body)
         return r.ok && !r.body.contains("\"ok\": false") && !r.body.contains("\"ok\":false")
     }
 
-    suspend fun loadChapter(idx: Int) {
+    var chapterLoadGeneration by remember(source, comicId, localCatalog) { mutableIntStateOf(0) }
+    suspend fun loadChapter(idx: Int, explicitPage: Int? = null) {
         val d = detail ?: return
         val ch = d.readingChapters.getOrNull(idx) ?: return
+        val generation = ++chapterLoadGeneration
         val preservePosition = readerSessionStarted && idx == chapterIndex
-        val requestedPage = if (preservePosition) pageNo
-            else if (idx == startResolved) startPageResolved else 1
+        val requestedPage = explicitPage ?: if (preservePosition) liveOriginalPage
+            else if (!readerSessionStarted && idx == startResolved) startPageResolved else 1
+        missingOriginal = null
+        liveOriginalPage = requestedPage
+        fun restorePage(list: MangaChapterPages) {
+            val slot = list.slotForPage(requestedPage)
+            awaitingBookmarkedPage = false
+            missingOriginal = if (slot == null) requestedPage else null
+            pageNo = slot ?: 1
+        }
         readerSessionStarted = true
         liveChapterId = ch.id
         liveChapterLabel = ch.label
@@ -1515,12 +1567,12 @@ fun MangaReaderScreen(
         loading = true; error = null; staleReason = ""
         val hit = cache[ch.id]?.takeIf { readerCacheMatchesCatalog(it, localCatalog) }
             ?: MangaReadCache.getUrls(d.source, d.comicId, ch.id, localCatalog)
-        if (hit != null) {
+        if (hit != null && hit.pageNumbers.isEmpty()) {
             cache[ch.id] = hit
             pages = hit
             staleReason = readerStaleProcessingReason(hit)
             chapterIndex = idx
-            pageNo = requestedPage.coerceIn(1, hit.count.coerceAtLeast(1))
+            restorePage(hit)
             loading = false
             return
         }
@@ -1531,11 +1583,14 @@ fun MangaReaderScreen(
         val localSuffix = if (localCatalog) "?catalog=local" else ""
         var r = gateway.httpText(ep.port,
             mangaPath(d.source, d.comicId, "/chapter/${Uri.encode(ch.id)}/urls") + localSuffix)
+        if (generation != chapterLoadGeneration) return
         var p = if (r.ok) EngineData.mangaChapterUrls(r.body) else null
         if (p == null || p.count <= 0) {
             delay(1500)
+            if (generation != chapterLoadGeneration) return
             r = gateway.httpText(ep.port,
                 mangaPath(d.source, d.comicId, "/chapter/${Uri.encode(ch.id)}/urls") + localSuffix)
+            if (generation != chapterLoadGeneration) return
             p = if (r.ok) EngineData.mangaChapterUrls(r.body) else null
         }
         if (p == null || p.count <= 0) {
@@ -1548,7 +1603,7 @@ fun MangaReaderScreen(
             pages = p
             staleReason = readerStaleProcessingReason(p)
             chapterIndex = idx
-            pageNo = requestedPage.coerceIn(1, p.count.coerceAtLeast(1))
+            restorePage(p)
         }
         loading = false
     }
@@ -1558,7 +1613,7 @@ fun MangaReaderScreen(
         // 详情缓存命中（详情页预载）→ 零往返直接开章节；否则联网取，失败自动重试 1 次
         var lastCode = 0
         val cached = MangaReadCache.getDetail(source, comicId, localCatalog)
-        if (cached != null) {
+        if (cached != null && (!requireChapterId || cached.readingChapters.any { it.id == startChapterId })) {
             detail = cached
         } else {
             // 失败重试同样只在快速失败时（<12s）；超时链路重试等于把等待翻倍
@@ -1585,6 +1640,12 @@ fun MangaReaderScreen(
         // 0.64.0：起始话**在本屏自己的列表里按身份重新定位**。详情页与阅读器
         // 各自取详情（一个可能来自下载缓存、一个是源站最新），只传下标会在两份
         // 列表不一致时打开别的一话——用户看到的就是"继续阅读打开的又不是记录里那一话"。
+        if (!readerSessionStarted && requireChapterId &&
+            d.readingChapters.none { it.id == startChapterId }) {
+            loading = false
+            entryUnavailable = true
+            return@LaunchedEffect
+        }
         val idx = if (readerSessionStarted) {
             MangaResumeResolver.resolve(
                 d.readingChapters, liveChapterId, liveChapterLabel, chapterIndex)
@@ -1670,7 +1731,10 @@ fun MangaReaderScreen(
                                 buildString {
                                     append(chapterIndex + 1).append(" / ")
                                         .append(detail?.readingChapters?.size ?: 0)
-                                    pages?.let { append(" · $pageNo/").append(it.count).append("页") }
+                                    pages?.let {
+                                        append(" · $pageNo/").append(it.count).append("页")
+                                        if (it.originalPage(pageNo) != pageNo) append(" · 原第${it.originalPage(pageNo)}页")
+                                    }
                                     if (zoom > 1f) {
                                         append(" · 缩放 ")
                                         append(String.format(java.util.Locale.US, "%.1f", zoom))
@@ -1689,6 +1753,22 @@ fun MangaReaderScreen(
                                 },
                                 enabled = chapterIndex + 1 < (detail?.readingChapters?.size ?: 0),
                             ) { Text("下一话") }
+                        }
+                        if (paged) {
+                            Box {
+                                TextButton(onClick = { choosingDirection = true }) {
+                                    Text("本书页序 · " + if (rtl) "右开" else "左开")
+                                }
+                                DropdownMenu(expanded = choosingDirection, onDismissRequest = { choosingDirection = false }) {
+                                    for ((value, label) in listOf("auto" to "按原书", "rtl" to "从右向左", "ltr" to "从左向右")) {
+                                        DropdownMenuItem(text = { Text(if (direction == value) "✓ $label" else label) }, onClick = {
+                                            direction = value
+                                            ReaderPrefs.setBookDirection(ctx, source, comicId, value)
+                                            choosingDirection = false
+                                        })
+                                    }
+                                }
+                            }
                         }
                         val pageCount = pages?.count ?: 0
                         if (pageCount > 1) {
@@ -1717,6 +1797,10 @@ fun MangaReaderScreen(
             val p = pages
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                entryUnavailable -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
+                    Text("目录已变化，找不到所选章节。请返回并刷新目录。")
+                    TextButton(onClick = onBack) { Text("返回") }
+                }
                 error != null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
                     Text(error!!, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(WnSpace.md))
@@ -1733,16 +1817,35 @@ fun MangaReaderScreen(
                              style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                d == null || p == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                missingOriginal != null && p != null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
+                    Text("原第 ${missingOriginal} 页当前不可读，已保留阅读记录。")
+                    Button(onClick = { scope.launch {
+                        userNavigated = true
+                        loadChapter(chapterIndex, p.originalPage(1))
+                    } }) { Text("从原第 ${p.originalPage(1)} 页阅读") }
+                }
+                d == null || p == null || p.count <= 0 -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text("没有可显示的内容", color = WnColors.inkDim)
                 }
-                else -> key(d.readingChapters[chapterIndex].id, paged) {
+                else -> key(d.readingChapters[chapterIndex].id, paged, showSpreads, chapterLoadGeneration) {
                     val ch = d.readingChapters[chapterIndex]
                     // 切换连续/翻页模式会重建视图状态，但阅读位置属于章节而不是
                     // 某种视图：必须从当前实时页码恢复，不能退回进入阅读器时的落点。
                     val initial = (pageNo - 1).coerceIn(0, (p.count - 1).coerceAtLeast(0))
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initial)
-                    val pagerState = rememberPagerState(initialPage = initial) { p.count }
+                    val spreads = remember(p.count, p.doublePages, showSpreads) {
+                        mangaSpreads(p.count, showSpreads, p.doublePages)
+                    }
+                    val screenForPage = remember(spreads) {
+                        IntArray(p.count).also { map ->
+                            spreads.forEachIndexed { screen, range -> range.forEach { map[it] = screen } }
+                        }
+                    }
+                    // Only pageNo survives recreation. A saved numeric spread can point at a
+                    // different image after a width change or a switch to single-page mode.
+                    val pagerState = remember(spreads) {
+                        PagerState(currentPage = screenForPage[initial]) { spreads.size }
+                    }
                     val readerFocusRequester = remember(ch.id) { FocusRequester() }
                     LaunchedEffect(readerFocusRequester) {
                         readerFocusRequester.requestFocus()
@@ -1750,10 +1853,11 @@ fun MangaReaderScreen(
                     LaunchedEffect(readerSeekPage, ch.id, paged) {
                         if (readerSeekPage <= 0) return@LaunchedEffect
                         val target = (readerSeekPage - 1).coerceIn(0, p.count - 1)
-                        if (paged) pagerState.animateScrollToPage(target)
+                        if (paged) pagerState.animateScrollToPage(screenForPage[target])
                         else listState.animateScrollToItem(target)
                         userNavigated = true
-                        saveProgress(chapterIndex, target + 1)
+                        pageNo = target + 1
+                        saveProgress(chapterIndex, pageNo)
                         readerSeekPage = 0
                     }
                     LaunchedEffect(ch.id, p.count, paged) {
@@ -1767,7 +1871,9 @@ fun MangaReaderScreen(
                         var lastAt = 0L
                         flow.collect { pos ->
                             if (!progressSliderDragging) {
-                                pageNo = (pos + 1).coerceIn(1, p.count)
+                                pageNo = if (!paged) pos + 1
+                                    else if (pageNo - 1 in spreads[pos]) pageNo
+                                    else spreads[pos].first + 1
                                 val now = System.currentTimeMillis()
                                 if (now - lastAt >= PROGRESS_MIN_GAP_MS) {
                                     lastAt = now
@@ -1851,7 +1957,7 @@ fun MangaReaderScreen(
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 val action = mangaReaderKeyAction(
-                                    event.nativeKeyEvent.keyCode, paged,
+                                    event.nativeKeyEvent.keyCode, paged, rtl,
                                 ) ?: return@onPreviewKeyEvent false
                                 userNavigated = true
                                 scope.launch {
@@ -1861,7 +1967,7 @@ fun MangaReaderScreen(
                                             val forward = action == MangaReaderKeyAction.NEXT_PAGE
                                             if (paged) {
                                                 val target = pagerState.currentPage + if (forward) 1 else -1
-                                                pagerState.animateScrollToPage(target.coerceIn(0, p.count - 1))
+                                                pagerState.animateScrollToPage(target.coerceIn(spreads.indices))
                                             } else {
                                                 val visibleCount = listState.layoutInfo.visibleItemsInfo.size
                                                     .coerceAtLeast(1)
@@ -1907,70 +2013,71 @@ fun MangaReaderScreen(
                     if (paged) {
                         // 横向翻页：一屏一页，整页可见（ContentScale.Fit），左右滑动翻页
                         HorizontalPager(
-                            state = pagerState,
+                            state = pagerState, reverseLayout = rtl,
                             modifier = Modifier.fillMaxSize().testTag("manga_pager"),
-                        ) { i ->
+                        ) { screen ->
                             Box(
-                                Modifier.fillMaxSize().pointerInput(ch.id, i) {
+                                Modifier.fillMaxSize().pointerInput(ch.id, screen, rtl) {
                                     detectTapGestures { offset ->
                                         val w = size.width
                                         when {
-                                            offset.x < w / 3f -> scope.launch {
-                                                pagerState.animateScrollToPage((i - 1).coerceAtLeast(0))
+                                            offset.x < w / 3f || offset.x > w * 2f / 3f -> scope.launch {
+                                                val forward = (offset.x > w / 2f) != rtl
+                                                val target = screen + if (forward) 1 else -1
+                                                pagerState.animateScrollToPage(target.coerceIn(spreads.indices))
                                             }
-                                            offset.x > w * 2f / 3f -> scope.launch {
-                                                pagerState.animateScrollToPage(
-                                                    (i + 1).coerceAtMost(p.count - 1))
-                                            }
-                                            else -> if (isReaderControlHotZone(
-                                                    offset.x, offset.y,
-                                                    size.width.toFloat(), size.height.toFloat())) {
-                                                controlsVisible = !controlsVisible
-                                            }
+                                            isReaderControlHotZone(offset.x, offset.y,
+                                                w.toFloat(), size.height.toFloat()) -> controlsVisible = !controlsVisible
                                         }
                                     }
                                 },
                             ) {
-SubcomposeAsyncImage(
-                                model = pageRequest(d.source, d.comicId, ch.id, p, i),
-                                imageLoader = loader,
-                                contentDescription = "第 ${i + 1} 页",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize().background(WnColors.bg),
-                                loading = {
-                                    Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                        CircularProgressIndicator(strokeWidth = 2.dp)
-                                    }
-                                },
-                                error = {
-                                    // 失败自愈：自动退避重试 2 次（3s/8s）——多数"失败"是源站
-                                    // 临时限速，自己缓过来比请求洪水有效；手动按钮保持可见。
-                                    val autoRetried = remember(ch.id, i) { mutableIntStateOf(0) }
-                                    if (autoRetried.intValue < 2) {
-                                        LaunchedEffect(autoRetried.intValue) {
-                                            delay(if (autoRetried.intValue == 0) 3000 else 8000)
-                                            autoRetried.intValue++
-                                            bumpRetry(ch.id, i)
-                                        }
-                                    }
-                                    Column(Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.Center,
-                                        horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            "第 ${i + 1} 页加载失败" +
-                                                if (autoRetried.intValue < 2) "，自动重试中…" else "",
-                                            color = WnColors.danger,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            textAlign = TextAlign.Center,
+                                Row(Modifier.fillMaxSize()) {
+                                    val range = spreads[screen]
+                                    val order = if (rtl) range.reversed() else range
+                                    for (i in order) key(i) {
+                                        SubcomposeAsyncImage(
+                                            model = pageRequest(d.source, d.comicId, ch.id, p, i),
+                                            imageLoader = loader,
+                                            contentDescription = "第 ${i + 1} 页",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.weight(1f).fillMaxHeight().background(WnColors.bg),
+                                            loading = {
+                                                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                                                    CircularProgressIndicator(strokeWidth = 2.dp)
+                                                }
+                                            },
+                                            error = {
+                                                // 失败自愈：自动退避重试 2 次（3s/8s）——多数"失败"是源站
+                                                // 临时限速，自己缓过来比请求洪水有效；手动按钮保持可见。
+                                                val autoRetried = remember(ch.id, i) { mutableIntStateOf(0) }
+                                                if (autoRetried.intValue < 2) {
+                                                    LaunchedEffect(autoRetried.intValue) {
+                                                        delay(if (autoRetried.intValue == 0) 3000 else 8000)
+                                                        autoRetried.intValue++
+                                                        bumpRetry(ch.id, i)
+                                                    }
+                                                }
+                                                Column(Modifier.fillMaxSize(),
+                                                    verticalArrangement = Arrangement.Center,
+                                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(
+                                                        "第 ${i + 1} 页加载失败" +
+                                                            if (autoRetried.intValue < 2) "，自动重试中…" else "",
+                                                        color = WnColors.danger,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        textAlign = TextAlign.Center,
+                                                    )
+                                                    Spacer(Modifier.height(6.dp))
+                                                    OutlinedButton(
+                                                        onClick = { bumpRetry(ch.id, i) },
+                                                        modifier = Modifier.testTag("manga_page_retry_$i"),
+                                                    ) { Text("重试这一页") }
+                                                }
+                                            },
                                         )
-                                        Spacer(Modifier.height(6.dp))
-                                        OutlinedButton(
-                                            onClick = { bumpRetry(ch.id, i) },
-                                            modifier = Modifier.testTag("manga_page_retry_$i"),
-                                        ) { Text("重试这一页") }
                                     }
-                                },
-                            )
+                                }
                             }   // 点按翻页 Box 结束
                         }
                     } else {
@@ -2118,6 +2225,32 @@ SubcomposeAsyncImage(
                 }
             }
 
+            if (showPageMarks && d != null) {
+                val current = d.readingChapters.getOrNull(chapterIndex)?.takeIf {
+                    it.id == loadedChapterId && !loading && error == null && missingOriginal == null && p != null
+                }
+                val visible = remember(p, pageNo, showSpreads) {
+                    if (p == null || pageNo !in 1..p.count) emptyList()
+                    else if (!showSpreads) listOf(p.originalPage(pageNo))
+                    else mangaSpreads(p.count, true, p.doublePages).first { pageNo - 1 in it }
+                        .map { p.originalPage(it + 1) }
+                }
+                MangaPageMarks(gateway, ep, source, comicId, current, visible, onRead = { id, page ->
+                    val target = d.readingChapters.indices.singleOrNull { d.readingChapters[it].id == id }
+                    when {
+                        loading -> "章节正在加载，请稍后再试"
+                        target == null -> "当前目录无法唯一定位这枚书签的章节"
+                        else -> {
+                            awaitingBookmarkedPage = true
+                            showPageMarks = false
+                            userNavigated = true
+                            controlsVisible = false
+                            scope.launch { loadChapter(target, explicitPage = page) }
+                            null
+                        }
+                    }
+                }, onDismiss = { showPageMarks = false; showToc = true })
+            }
             if (showToc && d != null) {
                 Surface(Modifier.fillMaxSize(), color = bg) {
                     Column(Modifier.fillMaxSize()) {
@@ -2127,6 +2260,7 @@ SubcomposeAsyncImage(
                             }) { Text("关闭") }
                             Text("目录（${d.readingChapters.size} 个单元）", color = WnColors.ink,
                                  style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { showToc = false; showPageMarks = true }) { Text("页书签") }
                         }
                         HorizontalDivider(color = WnColors.line)
                         // 重开目录时直接回到当前阅读单元附近，长目录无需反复从卷首找进度。
@@ -2163,7 +2297,7 @@ SubcomposeAsyncImage(
                                             userNavigated = true
                                             scope.launch {
                                                 saveProgress(chapterIndex, pageNo)
-                                                loadChapter(i)
+                                                loadChapter(i, explicitPage = 1)
                                             }
                                         }.padding(horizontal = WnSpace.lg, vertical = WnSpace.md)
                                             .then(if (i == chapterIndex)

@@ -448,7 +448,7 @@ assert.equal((androidMain.match(/LazyVerticalGrid\s*\(/g) || []).length, 1,
   'the cached manga section must not nest a full-height lazy grid inside the shelf LazyColumn');
 assert.match(androidMain, /items\(\(sortedManga\.size \+ 2\) \/ 3, key = \{ row ->[\s\S]*"manga-row:/,
   'cached manga cards must be emitted as stable-keyed rows by the outer lazy shelf');
-assert.match(androidMain, /items\(history, key = \{ entry ->[\s\S]*novel:\$\{entry\.item\.key\}[\s\S]*manga:\$\{entry\.item\.source\}/,
+assert.match(androidMain, /items\(matchingHistory, key = \{ entry ->[\s\S]*novel:\$\{entry\.item\.key\}[\s\S]*manga:\$\{entry\.item\.source\}/,
   'combined reading history rows must keep stable cross-content identities');
 assert.match(androidMain, /items\(visibleFavorites\.size, key = \{ i ->[\s\S]*visibleFavorites\[i\]\.source[\s\S]*visibleFavorites\[i\]\.comicId/,
   'favorite grid cards must retain source/comic identity when update counts reorder them');

@@ -15,16 +15,17 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 @Composable
-fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onClose: () -> Unit, onExport: (String) -> Unit) {
+fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onClose: () -> Unit, onExport: (String, String) -> Unit) {
     val scope = rememberCoroutineScope()
     // Preserve user options, but never persist a preview revision: recreating
     // the dialog must require a fresh read-only check before opening SAF.
     var clean by rememberSaveable(bookKey) { mutableStateOf(true) }
     var omit by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var format by rememberSaveable(bookKey) { mutableStateOf("txt") }
     var busy by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var status by remember { mutableStateOf("先预览，再保存；不会修改原文缓存或原始TXT。") }
-    val base = "/api/books/${Uri.encode(bookKey)}/txt"
+    val base = "/api/books/${Uri.encode(bookKey)}/$format"
     val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}"
     val preview = report
     val rows = buildList {
@@ -43,10 +44,21 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
     }
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text("导出阅读版 TXT") },
+        title = { Text("导出电子书") },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp).testTag("reader_edition_preview_list")) {
                 item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("txt" to "TXT", "epub" to "EPUB 章节目录").forEach { (value, label) ->
+                        FilterChip(selected = format == value, enabled = !busy, onClick = {
+                            if (format != value) {
+                                format = value
+                                report = null
+                                status = "格式已变更，请重新预览。"
+                            }
+                        }, label = { Text(label) }, modifier = Modifier.testTag("reader_edition_format_$value"))
+                    }
+                }
                 Text("使用连续章节编号及标准标题，原始目录和阅读记录不变。", style = MaterialTheme.typography.bodySmall)
                 Row {
                     Checkbox(clean, onCheckedChange = { clean = it; report = null; status = "选项已变更，请重新预览。" },
@@ -60,6 +72,14 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
                 }
                 Text(status, Modifier.testTag("reader_edition_status"), style = MaterialTheme.typography.bodySmall)
                 if (preview != null) {
+                    preview.optJSONArray("auto_retained")?.takeIf { it.length() > 0 }?.let { rows ->
+                        Text("有 ${rows.length()} 章清洗后会变空，已纳入原文。")
+                        for (i in 0 until minOf(rows.length(), 20)) {
+                            val item = rows.getJSONObject(i)
+                            Text("保留目录第${item.optInt("source_index")}项：${item.optString("name")}")
+                        }
+                    }
+                    if (preview.optInt("kept_count") > 0) Text("按保留设置纳入原文 ${preview.optInt("kept_count")} 章")
                     Text("将导出 ${preview.optInt("exported_count")} 章 · 排除 ${preview.optInt("omitted_count")} 项 · 本地缺失 ${preview.optInt("missing_count")} 章",
                         style = MaterialTheme.typography.bodySmall)
                     if (preview.optInt("missing_count") > 0) Text("这是部分导出，缺失章节不会补下载。", style = MaterialTheme.typography.labelSmall)
@@ -72,7 +92,7 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
         confirmButton = {
             TextButton(enabled = !busy, onClick = {
                 if (preview != null) {
-                    onExport("$base?layout=reader&$options&revision=${preview.getString("revision")}")
+                    onExport("$base?layout=reader&$options&revision=${preview.getString("revision")}", format)
                 } else scope.launch {
                     busy = true; status = "正在生成只读预览…"
                     try {

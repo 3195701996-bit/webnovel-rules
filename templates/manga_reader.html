@@ -115,7 +115,7 @@ body { padding-top:0; }
 .page-zone:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 /* 双页模式：两图并排（横屏/平板），窄屏自动退回单页 */
 .page-view.double { gap:4px; }
-.page-view.double .page-img { max-width:calc(50% - 4px); }
+.page-view.double:not(.solo) .page-img { max-width:calc(50% - 4px); }
 /* 翻页模式底部章节导航 */
 .page-nav { width:100%; display:flex; align-items:center; justify-content:center;
   gap:16px; padding:14px; }
@@ -124,6 +124,18 @@ body { padding-top:0; }
 .page-hint.show { opacity:1; }
 .page-ind { position:absolute; right:12px; bottom:10px; color:var(--text-dim); font-size:.7rem;
   z-index:4; background:rgba(0,0,0,.45); padding:2px 9px; border-radius:8px; pointer-events:none; }
+#manga-page-marks { width:min(30rem,92vw); max-height:80dvh; padding:1rem; border:1px solid var(--border);
+  border-radius:14px; background:var(--bg); color:var(--text); overflow:auto; }
+#manga-page-marks::backdrop { background:rgba(0,0,0,.55); }
+#manga-page-marks header, .mark-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+#manga-page-marks header { justify-content:space-between; }
+#manga-page-marks h2 { margin:0; font-size:1.16rem; }
+#manga-page-marks fieldset { border:0; margin:0; padding:0; min-width:0; }
+#manga-page-marks ol { padding:0; list-style:none; }
+#manga-page-marks li { padding:.75rem 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+#manga-page-marks li strong { display:block; margin-bottom:.4rem; }
+#manga-page-marks li p { white-space:pre-wrap; }
+#manga-page-marks textarea { width:100%; }
 </style>
 </head>
 <body>
@@ -142,6 +154,13 @@ body { padding-top:0; }
           <button class="st-btn" data-mode="scroll" onclick="setMode('scroll')">滚动</button>
           <button class="st-btn" data-mode="paged" onclick="setMode('paged')">单页</button>
           <button class="st-btn" data-mode="double" onclick="setMode('double')">双页</button>
+        </div>
+      </div>
+      <div class="st-row" id="book-direction-row"><span class="st-label">本书页序</span>
+        <div class="st-opt">
+          <button class="st-btn" data-direction="auto" onclick="setBookDirection('auto')">按原书</button>
+          <button class="st-btn" data-direction="rtl" onclick="setBookDirection('rtl')">右开</button>
+          <button class="st-btn" data-direction="ltr" onclick="setBookDirection('ltr')">左开</button>
         </div>
       </div>
       <div class="st-row"><span class="st-label">亮度</span>
@@ -184,7 +203,8 @@ body { padding-top:0; }
 <div id="toc-panel" class="toc-panel">
   <div class="toc-head">
     <span>📚 章节目录 <span id="toc-count" style="font-weight:400;color:var(--text-dim);font-size:.78rem;"></span></span>
-    <button class="close" onclick="toggleToc(false)">✕</button>
+    <button class="btn small" id="open-page-marks" type="button">页书签</button>
+    <button class="close" aria-label="关闭目录" onclick="toggleToc(false)">✕</button>
   </div>
   <div style="padding:8px 12px;border-bottom:1px solid var(--border);">
     <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;"
@@ -193,16 +213,27 @@ body { padding-top:0; }
   <div class="toc-list" id="toc-list"></div>
 </div>
 
+<dialog id="manga-page-marks" aria-labelledby="page-marks-title">
+  <header><h2 id="page-marks-title">页书签</h2><button class="btn small mark-close" type="button">关闭</button></header>
+  <fieldset>
+    <p role="status" aria-live="polite"></p><div class="mark-actions"></div>
+    <form hidden><label>书签备注<textarea maxlength="500" rows="2"></textarea></label>
+      <button class="btn small" type="submit">保存备注</button><button class="btn small mark-cancel" type="button">取消</button></form>
+    <ol></ol><button class="btn small mark-more" type="button" hidden>更多书签</button>
+    <button class="btn small mark-retry" type="button">刷新</button>
+  </fieldset>
+</dialog>
 <div id="stage" class="scroll-stage"></div>
 
 <script src="/static/js/common.js"></script>
+<script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const SOURCE = params.get('source');
 const IDENTITY_SOURCE = s => ['copymanga', 'copymanga_web'].includes(String(s || ''))
   ? 'copymanga' : String(s || '');
-const LOCAL_CATALOG = params.get('catalog') === 'local';
+const LOCAL_CATALOG = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
 // URLSearchParams.get() 已解码一次；二次 decode 会破坏标题里的字面 % 和 ID 中的 %2F。
 const CID = params.get('cid') || '';
 const TITLE = params.get('title') || '';
@@ -230,7 +261,7 @@ let _resume = null;
 let _resumeInexact = false;
 async function restoreProgress(attempt = 0) {
   try {
-    const r = await fetch('/api/manga/history');
+    const r = await fetch('/api/manga/history?source=' + encodeURIComponent(SOURCE) + '&comic_id=' + encodeURIComponent(CID));
     const d = await r.json();
     if (!r.ok || d.recoverable) {
       throw new Error(d.error || `HTTP ${r.status}`);
@@ -267,9 +298,8 @@ async function restoreProgress(attempt = 0) {
           const _tpg = (_resume && _resume.page > 0) ? _resume.page : _pg;
           if (_fallbackChIdx !== null && chIdx === _fallbackChIdx
               && _tgt !== chIdx && _tgt < chapters.length) {
-            if (_tpg > 1) pg0 = _tpg;
             _histReady = true;      // 必须先置"可写"：跳转分支会 return，别漏掉
-            jumpChapter(_tgt);
+            jumpChapter(_tgt, _tpg);
             return;
           }
         } else {
@@ -282,6 +312,13 @@ async function restoreProgress(attempt = 0) {
     }
     _histReady = true;
   } catch (e) {
+    // Detail and history are separate requests. A usable detail response already
+    // identifies where to display the book while all history writes stay paused.
+    if (_fallbackChIdx === null && _resume && _resume.index >= 0 && !_urlChExplicit) {
+      chIdx0 = _resume.index;
+      pg0 = _resume.page || 1;
+      _resumeInexact = !_resume.exact;
+    }
     if (attempt < 6) {                    // 退避重试：网络恢复后自动补上
       setTimeout(() => { if (!_histReady) restoreProgress(attempt + 1); },
                  1200 * (attempt + 1));
@@ -333,12 +370,26 @@ function readerProgressState() {
   const imgs = window._curImgs || [];
   if (!imgs.length) return {current: 1, total: 1};
   const per = settings.mode === 'double' && window.innerWidth >= 760 ? 2 : 1;
-  const total = settings.mode === 'scroll' ? imgs.length : Math.max(1, Math.ceil(imgs.length / per));
-  const current = settings.mode === 'scroll' ? currentPage() : Math.floor(_pageIdx / per) + 1;
+  if (settings.mode === 'scroll') return {current: currentPage(), total: imgs.length};
+  const layout = readerSpreadLayout(imgs, per);
+  const total = layout.starts.length;
+  const current = layout.screen[_pageIdx] + 1;
   return {current: Math.max(1, Math.min(total, current)), total};
 }
-function readerLastPageStart(count, per) {
-  return Math.max(0, Math.floor((count - 1) / per) * per);
+function readerSpreadLayout(imgs, per) {
+  if (imgs._layout && imgs._layout.per === per) return imgs._layout;
+  const wide = new Set(imgs.doublePages || []);
+  const starts = [], screen = [];
+  for (let page = 0; page < imgs.length;) {
+    const first = page;
+    starts.push(first);
+    screen[page++] = starts.length - 1;
+    if (per === 2 && page < imgs.length && !wide.has(first) && !wide.has(page)) {
+      screen[page++] = starts.length - 1;
+    }
+  }
+  imgs._layout = {per, starts, screen};
+  return imgs._layout;
 }
 function syncReaderProgress() {
   const slider = document.getElementById('reader-progress');
@@ -350,7 +401,11 @@ function syncReaderProgress() {
   const state = readerProgressState();
   slider.min = '1'; slider.max = String(state.total); slider.step = '1';
   slider.value = String(state.current);
-  pageLabel.textContent = state.current + ' / ' + state.total + ' 页';
+  const spread = settings.mode === 'double' && window.innerWidth >= 760;
+  const slot = settings.mode === 'scroll' ? state.current : _pageIdx + 1;
+  const original = window._curImgs?.pageNumbers?.[slot - 1] ?? slot;
+  pageLabel.textContent = state.current + ' / ' + state.total + (spread ? ' 屏' : ' 页') +
+    (spread || original !== slot ? ' · 原第 ' + original + ' 页' : '');
   if (chapterLabel) chapterLabel.textContent = chapters[chIdx]?.name || '';
   if (prev) prev.disabled = state.current <= 1;
   if (next) next.disabled = state.current >= state.total;
@@ -364,7 +419,7 @@ function seekReaderProgress(value) {
     scrollToPage(target);
   } else {
     const per = settings.mode === 'double' && window.innerWidth >= 760 ? 2 : 1;
-    _pageIdx = Math.min(readerLastPageStart(imgs.length, per), (target - 1) * per);
+    _pageIdx = readerSpreadLayout(imgs, per).starts[target - 1];
     const view = document.querySelector('.page-view');
     if (view) showPage(view, imgs, per, _curGen, _curChId);
     scheduleProgressSave();
@@ -429,6 +484,7 @@ function saveProgressBeacon() {
   try {
     if (!chapters.length || chIdx < 0 || chIdx >= chapters.length) return;
     if (!_histReady) return;
+    if (_resumeInexact) return;
   // 0.64.0（**关键**）：只允许写"**正在显示**的那一话"。
   // 之前只看 chIdx：进入阅读器时 chapters 已就绪、而目标话还在请求中（源站几秒），
   // 这段窗口里任何一次自动保存（滚动防抖/定时器/离开页面）都会把 chIdx 的初始值
@@ -445,7 +501,7 @@ function saveProgressBeacon() {
     const payload = {source: SOURCE, comic_id: CID, idx: chIdx,
       chapter_id: (chapters[chIdx].id || ''),
       chapter_label: (chapters[chIdx].name || ''),
-      pos: (chapters[chIdx].name || '') + ' P' + pg, title: TITLE};
+      pos: (chapters[chIdx].name || '') + ' P' + (window._curImgs?.pageNumbers?.[pg - 1] ?? pg), title: TITLE};
     const body = JSON.stringify(payload);
     const url = '/api/manga/history';
     if (navigator.sendBeacon) {
@@ -475,10 +531,11 @@ function saveProgress() {
   }
   // 服务器历史未读到 → 不写（防"读取失败回退"覆盖两端进度）；联网后重试读取
   if (!_histReady) return;
+  if (_resumeInexact) return;
   const payload = {source: SOURCE, comic_id: CID, idx: chIdx,
     chapter_id: (chapters[chIdx].id || ''),
     chapter_label: (chapters[chIdx].name || ''),
-    pos: (chapters[chIdx].name || '') + ' P' + pg, title: TITLE};
+    pos: (chapters[chIdx].name || '') + ' P' + (window._curImgs?.pageNumbers?.[pg - 1] ?? pg), title: TITLE};
   _histUnsynced = payload;
   _postHistory(payload, payload, false);
 }
@@ -593,7 +650,7 @@ window.addEventListener('resize', () => {
       seekReaderProgress(pageBeforeResize);
     } else if ((window._curImgs || []).length) {
       // 跨过双页断点时按实际图片位置重排，而不是仅改进度条的分母。
-      pg0 = _pageIdx + 1;
+      pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
       renderChapter(window._curImgs, chapters[chIdx]?.name || '');
     } else {
       syncReaderProgress();
@@ -726,6 +783,7 @@ async function gotoChapter(i, explicit) {
     window._nextChPrefetch = null;
   }
   loading = true;
+  _curChId = '';
   chIdx = i;
   _renderGen++;                 // 立即作废旧章的异步回调/定时器
   _disconnectScrollIO();        // 断开旧章懒加载观察者
@@ -740,7 +798,7 @@ async function gotoChapter(i, explicit) {
     // ——正是"加载时刷新/切章后，后续页面再也不加载"的成因之一。
     if (window._nextChImgs && window._nextChImgs.idx === i
         && (window._nextChImgs.images || []).length) {
-      d = {images: window._nextChImgs.images};
+      d = window._nextChImgs;
       window._nextChImgs = null;
     } else if (window._nextChImgs) {
       window._nextChImgs = null;  // 跳章/空预取：丢弃，按新章节重新拉取
@@ -772,27 +830,42 @@ async function gotoChapter(i, explicit) {
     // 服务端已经把"源站空列表"当作失败返回错误；这里再兜一层：拿到空列表
     // 绝不渲染成"空白章节"（用户会以为图片不加载），而是明确报错 + 可重试
     if (!imgs.length) throw new Error('本章未取到图片（源站限流或暂无内容），请重试');
+    imgs.pageNumbers = d.page_numbers;
+    if (imgs.pageNumbers && (imgs.pageNumbers.length !== imgs.length ||
+        imgs.pageNumbers.some((n, j, arr) => !Number.isSafeInteger(n) || n < 1 || (j > 0 && n <= arr[j-1])))) {
+      throw Error('本地页码清单无效，请刷新章节');
+    }
+    const original = pg0 || imgs.pageNumbers?.[0] || 1;
+    const slot = imgs.pageNumbers ? imgs.pageNumbers.indexOf(original) + 1 : original;
+    if (slot < 1 || slot > imgs.length) {
+      _curChId = ''; window._curImgs = []; loading = false;
+      const first = imgs.pageNumbers?.[0] || 1;
+      $('#stage').innerHTML = '<div class="chap-banner">原第 ' + original + ' 页当前不可读。<br><button class="ch-nav-btn" id="open-available-page">从原第 ' + first + ' 页阅读</button></div>';
+      $('#open-available-page').onclick = () => { _resumeInexact = false; pg0 = first; gotoChapter(i, true); };
+      return;
+    }
     // 打开章节时**只给显式打开**写记录：书库/详情点进某一话 = 用户选了这一话；
     // 自动续读打开则保持原记录不动（否则会把"第47话 P30"冲成"第1话 P1"）。
-    if (explicit && !_resumeInexact) {
-      fetch('/api/manga/history', {method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({source: SOURCE, comic_id: CID, idx: i,
-          chapter_id: (chapters[i].id || ''),
-          chapter_label: (chapters[i].name || ''),
-          pos: (chapters[i].name || '') + ' P1', title: TITLE})}).catch(()=>{});
+    if (explicit && !_resumeInexact && _histReady) {
+      const position = {source: SOURCE, comic_id: CID, idx: i, chapter_id: chapters[i].id || '',
+        chapter_label: chapters[i].name || '', pos: (chapters[i].name || '') + ' P' + original, title: TITLE};
+      _histUnsynced = position;
+      _postHistory(position, position, false);
     } else if (!explicit && _resumeInexact && chapters[i]) {
-      showResumeNote('未能精确定位上次读到的位置，已从「' + (chapters[i].name || '') +
-        '」开始；这次不会自动覆盖你的阅读记录');
+      showResumeNote('未能精确定位上次的章节，已保留原记录');
     }
     // 先发布本章图片列表，再渲染进度控件；renderChapter 会立即根据图片总数
     // 同步进度条。反过来会让初始 max 错留为 1，直到用户滚动才刷新。
+    imgs.doublePages = d.double_pages || [];
+    imgs.originalRtl = d.page_direction === 'rtl';
+    imgs.rtl = window._bookPageDirection ? window._bookPageDirection === 'rtl' : imgs.originalRtl;
     window._curImgs = imgs;  // 供进度状态、scrollToPage 和翻页模式使用
     renderChapter(imgs, chapters[i].name);
     // 定位：继续阅读恢复→指定页码（滚动模式 scrollToPage；翻页模式在 renderPaged 内按 pg0 定位）
-    if (i === chIdx0 && pg0 > 1 && settings.mode === 'scroll') {
+    if (slot > 1 && settings.mode === 'scroll') {
       // 同步定位（renderScroll 后同帧 scrollTo）：用户只看到目标页，
       // 不会先见第一页；前部图异步加载时 scrollToPage 内部自动校正
-      scrollToPage(pg0);
+      scrollToPage(slot);
     } else if (settings.mode === 'scroll') {
       // 瞬时回顶部（对齐整页重载体验）：style.css 全局 html{scroll-behavior:smooth}
       // 会让普通 scrollTo 变成慢速动画，切章时会从章尾"滑行"数秒才到章首
@@ -819,7 +892,7 @@ async function gotoChapter(i, explicit) {
           // Abort 是节省网络的优化；身份/代际校验才是正确性保障（响应可能已在途）。
           if (window._nextChPrefetch !== _prefetch || _renderGen !== _prefetch.generation
               || chIdx !== _prefetch.fromIdx) return;
-          window._nextChImgs = {idx: _pi, images: dd.images || []};
+          window._nextChImgs = {idx: _pi, images: dd.images || [], page_numbers: dd.page_numbers, double_pages: dd.double_pages, page_direction: dd.page_direction};
           window._nextChPrefetch = null;
         }).catch(()=>{
           if (window._nextChPrefetch === _prefetch) window._nextChPrefetch = null;
@@ -1015,7 +1088,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
 function readerControlOwnsKey(target) {
   return Boolean(target && (target.isContentEditable ||
     (typeof target.closest === 'function' && target.closest(
-      'input, textarea, select, button, a, [role="slider"], [role="textbox"], [contenteditable]:not([contenteditable="false"])'))));
+      'dialog, input, textarea, select, button, a, [role="slider"], [role="textbox"], [contenteditable]:not([contenteditable="false"])'))));
 }
 function handleReaderNavigationKey(e) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || readerControlOwnsKey(e.target)) return;
@@ -1025,8 +1098,11 @@ function handleReaderNavigationKey(e) {
   if (settings.mode !== 'scroll') {
     const view = document.querySelector('.page-view');
     const per = view && view.classList.contains('double') ? 2 : 1;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') { flipPage(per); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { flipPage(-per); }
+    const horizontal = (window._curImgs || []).rtl ? -per : per;
+    if (e.key === 'ArrowRight') flipPage(horizontal);
+    else if (e.key === 'ArrowLeft') flipPage(-horizontal);
+    else if (e.key === 'PageDown') flipPage(per);
+    else if (e.key === 'PageUp') flipPage(-per);
     else if (e.key === 'Home') { if (chIdx > 0) jumpChapter(chIdx - 1); }
     else if (e.key === 'End') { if (chIdx < chapters.length - 1) jumpChapter(chIdx + 1); }
     return;
@@ -1083,6 +1159,25 @@ const SETTINGS_KEY = 'manga_reader_settings';
 let settings = {mode:'scroll', bright:'day', brightVal:45, flip:'zone'};
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch(e) {}
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e) {} }
+const directionKey = 'manga_direction:' + JSON.stringify([SOURCE === 'copymanga_web' ? 'copymanga' : SOURCE, CID]);
+try { window._bookPageDirection = localStorage.getItem(directionKey) || ''; } catch (e) {}
+function setBookDirection(value) {
+  if (!['auto','rtl','ltr'].includes(value)) return;
+  window._bookPageDirection = value === 'auto' ? '' : value;
+  try {
+    if (value === 'auto') localStorage.removeItem(directionKey);
+    else localStorage.setItem(directionKey, value);
+  } catch (e) {}
+  const imgs = window._curImgs;
+  if (imgs && imgs.length) {
+    imgs.rtl = value === 'auto' ? imgs.originalRtl : value === 'rtl';
+    if (settings.mode !== 'scroll') {
+      pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
+      renderChapter(imgs, chapters[chIdx]?.name || '');
+    }
+  }
+  syncSettingsUI();
+}
 function toggleSettings() {
   const p = document.getElementById('settings-panel');
   p.classList.toggle('show');
@@ -1090,6 +1185,12 @@ function toggleSettings() {
   scheduleReaderControlsHide();
 }
 function syncSettingsUI() {
+  document.getElementById('book-direction-row').style.display = settings.mode === 'scroll' ? 'none' : '';
+  document.querySelectorAll('.st-btn[data-direction]').forEach(button => {
+    const active = button.dataset.direction === (window._bookPageDirection || 'auto');
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
   document.querySelectorAll('.st-btn[data-mode]').forEach(b =>
     b.classList.toggle('active', b.dataset.mode === settings.mode));
   document.querySelectorAll('.st-btn[data-bright]').forEach(b =>
@@ -1104,8 +1205,8 @@ function syncSettingsUI() {
 function setMode(m) {
   // B7: 切换模式前记录当前页码到 pg0——renderPaged/gotoChapter 重渲染按 pg0 定位，
   // 否则会用页面加载时的初始 pg0，切模式后跳回初始页
-  if (settings.mode !== 'scroll') pg0 = _pageIdx + 1;
-  else if (m !== 'scroll') pg0 = currentPage();
+  if (settings.mode !== 'scroll') pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
+  else if (m !== 'scroll') { const slot = currentPage(); pg0 = window._curImgs?.pageNumbers?.[slot - 1] ?? slot; }
   settings.mode = m; saveSettings(); syncSettingsUI();
   if (chapters.length && chIdx >= 0 && chIdx < chapters.length) gotoChapter(chIdx, false);
 }
@@ -1118,7 +1219,7 @@ function setBrightCustom(v) {
 }
 function setFlipMode(f) {
   // B7: 翻页方式切换也会重渲染翻页视图——先记录当前页码，避免回到初始页
-  if (settings.mode !== 'scroll') pg0 = _pageIdx + 1;
+  if (settings.mode !== 'scroll') pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
   settings.flip = f; saveSettings(); syncSettingsUI();
   if (settings.mode !== 'scroll' && chapters.length) gotoChapter(chIdx, false);
 }
@@ -1178,9 +1279,8 @@ function renderPaged(imgs, chName, gen, chId) {
       ' onclick="jumpChapter(chIdx+1)">下一话 →</button>';
   stage.appendChild(nav);
   const per = double ? 2 : 1;
-  const max = readerLastPageStart(imgs.length, per);
   // 恢复进度：目标页所在屏（首进章节或切换模式后重渲染）
-  _pageIdx = Math.min(max, Math.max(0, Math.floor((pg0 - 1) / per) * per));
+  _pageIdx = Math.min(imgs.length - 1, Math.max(0, imgs.pageNumbers ? imgs.pageNumbers.indexOf(pg0) : pg0 - 1));
   // 横滑翻页（touch 滑动，仅翻页模式）
   view.ontouchstart = e => { const t = e.touches[0]; _touchX = t.clientX; _touchY = t.clientY; };
   view.ontouchend = e => {
@@ -1189,7 +1289,7 @@ function renderPaged(imgs, chName, gen, chId) {
     const dx = t.clientX - _touchX, dy = t.clientY - _touchY;
     _touchX = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      flipPage(dx < 0 ? per : -per);
+      flipPage((dx < 0 ? per : -per) * (imgs.rtl ? -1 : 1));
     }
   };
   showPage(view, imgs, per, gen, chId);
@@ -1199,8 +1299,14 @@ function showPage(view, imgs, per, gen, chId) {
   // 冻结本屏所属渲染代/章节：切章后旧屏的 onload/onerror/延迟代理/滚动定时器一律失效
   const _gen = (gen === undefined ? _curGen : gen);
   const _chid = (chId === undefined ? _curChId : chId);
-  const idx = _pageIdx;
-  const slice = imgs.slice(idx, idx + per);
+  const anchor = _pageIdx;
+  const layout = readerSpreadLayout(imgs, per);
+  const group = layout.screen[anchor];
+  const idx = layout.starts[group];
+  const end = layout.starts[group + 1] ?? imgs.length;
+  const slice = imgs.slice(idx, end);
+  view.style.flexDirection = imgs.rtl ? 'row-reverse' : 'row';
+  view.className = 'page-view' + (per === 2 ? ' double' : '') + (slice.length === 1 ? ' solo' : '');
   view.innerHTML = '';
   slice.forEach((item, i) => {
     const u = item && typeof item === 'object' ? (item.url || '') : item;
@@ -1220,6 +1326,12 @@ function showPage(view, imgs, per, gen, chId) {
         const orig = (item && typeof item === 'object' ? item.url : u) || '';
         setTimeout(() => {
           if (_gen !== _curGen) return;  // 延迟降级前再核对：用所属章节 id，勿引用当前 chIdx
+          if (orig.startsWith('/api/')) {
+            const retry = new URL(orig, location.origin);
+            retry.searchParams.set('retry', '1');
+            img.src = retry.pathname + retry.search;
+            return;
+          }
           img.src = '/api/manga/' + SOURCE + '/' + encodeURIComponent(CID)
             + '/chapter/' + encodeURIComponent(_chid) + '/proxy?u=' + encodeURIComponent(orig);
         }, 400);
@@ -1232,20 +1344,20 @@ function showPage(view, imgs, per, gen, chId) {
     img.src = u;
   });
   // 每次换屏都会清空 view；点击区必须在这里重建，不能只在首次渲染前创建。
-  mountReaderPageZones(view, idx, imgs.length, per);
+  mountReaderPageZones(view, group, layout.starts.length, per, imgs.rtl);
   // 相邻屏预加载
-  preloadPaged(imgs, idx - per, per);
-  preloadPaged(imgs, idx + per, per);
+  if (group > 0) preloadPaged(imgs, layout.starts[group - 1], idx - layout.starts[group - 1]);
+  if (end < imgs.length) preloadPaged(imgs, end, per);
   // 页码角标
-  const totalScreens = Math.max(1, Math.ceil(imgs.length / per));
-  const screenNo = Math.floor(idx / per) + 1;
+  const totalScreens = layout.starts.length;
+  const screenNo = group + 1;
   let ind = view.querySelector('.page-ind');
   if (!ind) { ind = document.createElement('div'); ind.className = 'page-ind'; view.appendChild(ind); }
   ind.textContent = screenNo + ' / ' + totalScreens;
   // 本章末屏 → 展示章节导航（滚动到底部）
-  if (idx >= imgs.length - per && imgs.length > 0) {
+  if (end === imgs.length && imgs.length > 0) {
     setTimeout(() => {
-      if (_gen !== _curGen || idx !== _pageIdx || !view.isConnected) return;
+      if (_gen !== _curGen || anchor !== _pageIdx || !view.isConnected) return;
       window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
     }, 120);
   } else {
@@ -1254,17 +1366,17 @@ function showPage(view, imgs, per, gen, chId) {
   syncReaderProgress();
 }
 
-function mountReaderPageZones(view, index, count, per) {
+function mountReaderPageZones(view, index, count, per, rtl) {
   if (settings.flip !== 'zone') return;
   const previous = document.createElement('button');
-  previous.type = 'button'; previous.className = 'page-zone left';
+  previous.type = 'button'; previous.className = rtl ? 'page-zone right' : 'page-zone left';
   previous.setAttribute('aria-label', '上一页');
   previous.disabled = index <= 0;
   previous.onclick = () => flipPage(-per);
   const next = document.createElement('button');
-  next.type = 'button'; next.className = 'page-zone right';
+  next.type = 'button'; next.className = rtl ? 'page-zone left' : 'page-zone right';
   next.setAttribute('aria-label', '下一页');
-  next.disabled = index >= readerLastPageStart(count, per);
+  next.disabled = index >= count - 1;
   next.onclick = () => flipPage(per);
   view.appendChild(previous); view.appendChild(next);
 }
@@ -1291,10 +1403,10 @@ function flipPage(delta) {
   const imgs = window._curImgs || [];
   if (!imgs.length) return;
   const per = view.classList.contains('double') ? 2 : 1;
-  const max = readerLastPageStart(imgs.length, per);
-  const ni = Math.min(max, Math.max(0, _pageIdx + delta));
-  if (ni === _pageIdx) return;
-  _pageIdx = ni;
+  const layout = readerSpreadLayout(imgs, per);
+  const next = layout.screen[_pageIdx] + Math.sign(delta);
+  if (next < 0 || next >= layout.starts.length) return;
+  _pageIdx = layout.starts[next];
   showPage(view, imgs, per, _curGen, _curChId);
   scheduleProgressSave();     // 翻页模式同理：位置一变就写（实时）
 }
@@ -1306,20 +1418,21 @@ function flipPage(delta) {
 // 用 history.replaceState 同步地址栏章节参数（不压栈：返回键 history.back
 // 仍回到"进入阅读前的页面"，与原 location.replace 语义一致），
 // 保证刷新/分享链接指向当前话。
-function readerChapterUrl(i) {
+function readerChapterUrl(i, initialPage = 1) {
   const chapter = chapters[i];
   if (!chapter || !chapter.id) return null;
   return '/manga_reader?source=' + encodeURIComponent(SOURCE)
     + '&cid=' + encodeURIComponent(CID) + '&ch=' + i
-    + '&chapter_id=' + encodeURIComponent(chapter.id) + '&pg=1'
+    + '&chapter_id=' + encodeURIComponent(chapter.id) + '&pg=' + initialPage
     + '&title=' + encodeURIComponent(TITLE || chapter.name || '')
     + (LOCAL_CATALOG ? '&catalog=local' : '');
 }
-function jumpChapter(i) {
+function jumpChapter(i, initialPage = 1) {
   if (i < 0 || i >= chapters.length || loading) return;
-  const chapterUrl = readerChapterUrl(i);
+  const chapterUrl = readerChapterUrl(i, initialPage);
   if (!chapterUrl) { showResumeNote('章节缺少可用标识，请返回刷新目录；未打开其他章节。'); return; }
-  pg0 = 1;             // 新章从第 1 页开始：卷轴模式回顶部、翻页模式回第 1 屏，
+  _resumeInexact = false;
+  pg0 = initialPage;   // 新章从第 1 页开始：卷轴模式回顶部、翻页模式回第 1 屏，
                        // 与整页重载体验一致（避免命中 chIdx0/pg0 的"恢复进度"分支）
   _locateY = -1;       // 丢弃上一章的滚动定位锚点，避免旧校正逻辑干扰新章
   _userMoved = false;
@@ -1423,6 +1536,32 @@ function isReaderCenterTap(x, y, width, height) {
   });
 })();
 
+
+bindMangaPageMarks({
+  endpoint:'/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/bookmarks',
+  current() {
+    const imgs = window._curImgs;
+    const ch = chapters[chIdx];
+    if (loading || !ch || _curChId !== ch.id || !imgs?.length) return null;
+    const slot = settings.mode === 'scroll' ? currentPage() - 1 : _pageIdx;
+    const layout = readerSpreadLayout(imgs, settings.mode === 'double' && innerWidth >= 760 ? 2 : 1);
+    const first = layout.starts[layout.screen[slot]];
+    const end = layout.starts[layout.screen[slot] + 1] ?? imgs.length;
+    const pages = [];
+    for (let i = first; i < end; i++) pages.push(imgs.pageNumbers?.[i] ?? i + 1);
+    return {id:ch.id, label:ch.name, pages};
+  },
+  openPage(mark) {
+    if (loading) return '章节正在加载，请稍后再试';
+    const i = chapters.findIndex(ch => ch.id === mark.chapter_id);
+    if (i < 0 || chapters.some((ch, j) => j !== i && ch.id === mark.chapter_id))
+      return '当前目录无法唯一定位这枚书签的章节';
+    toggleToc(false);
+    jumpChapter(i, mark.page);
+    return '';
+  },
+  onClose() { window.scheduleReaderControlsHide(); }
+});
 </script>
 </body>
 </html>

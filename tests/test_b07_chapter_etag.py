@@ -112,7 +112,7 @@ def test_etag_format_and_unchanged_contract(client, book):
     st = os.stat(cp)
     r = client.get(url)
     assert r.status_code == 200
-    assert r.headers["ETag"] == f'"1:{st.st_mtime_ns}:{st.st_size}"'
+    assert r.headers["ETag"].startswith(f'"1:{st.st_mtime_ns}:{st.st_size}:')
     assert r.headers["ETag"].isascii()
     r.headers["ETag"].encode("latin-1")
     assert r.headers["Cache-Control"] == "private, max-age=3600"

@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>单书转移</title><link rel="stylesheet" href="/static/css/style.css"><link rel="icon" href="data:,">
+<style>
+.transfer {max-width:42rem;margin:0 auto;padding:1.3rem clamp(1rem,4vw,2rem);overflow-wrap:anywhere}
+.transfer h1{font-size:1.6rem;margin:1.2rem 0}.transfer label,.transfer .btn{display:inline-flex;align-items:center;min-height:44px;gap:.5rem}
+.transfer input[type=file]{max-width:100%;font:inherit}.transfer #summary{white-space:pre-line;line-height:1.65}
+.transfer [hidden]{display:none!important}.transfer .actions{display:flex;flex-wrap:wrap;gap:.6rem}
+</style></head><body><main class="transfer">
+<a class="btn" id="back" href="/library">← 书架</a>
+<h1 id="title">导入单书转移包</h1>
+<label id="orig-option" hidden><input id="orig" type="checkbox">包含清洗前的原文存档</label>
+<label id="upload-option">选择转移包 <input id="file" type="file" accept=".wnbook,.zip,application/octet-stream,application/zip"></label>
+<p id="summary" role="status" aria-live="polite"></p>
+<div class="actions"><a id="download" class="btn primary" hidden download>保存转移包</a>
+<button id="commit" class="btn primary" hidden>确认导入</button><button id="cancel" class="btn" hidden>取消导入</button>
+<button id="retry" class="btn" hidden>重新预览</button><a id="open" class="btn primary" hidden>打开作品</a></div>
+</main><script src="/static/js/book_transfer.js"></script></body></html>

@@ -65,3 +65,10 @@
   .info-sec { padding-bottom:20px; margin-top:8px; }
 }
 @media(prefers-reduced-motion:reduce) { .detail-wrap button { transition:none; } }
+
+#duplicate-pages { max-height: 85dvh; overflow-y: auto; }
+.duplicates-results img { display: block; max-width: 100%; height: 12rem; object-fit: contain; margin: .6rem auto; }
+.duplicates-results ul { padding-inline-start: 1.4rem; overflow-wrap: anywhere; }
+#duplicate-pages [hidden] { display: none; }
+.duplicates-results li button { overflow-wrap: anywhere; }
+.duplicates-results li button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }

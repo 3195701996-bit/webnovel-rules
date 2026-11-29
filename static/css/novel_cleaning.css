@@ -18,3 +18,8 @@
   .novel-recovery { width:calc(100% - 16px); padding:16px; }
   .novel-recovery h2 { margin-bottom:8px; }
 }
+.novel-cleaning .clean-chapter { display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; border-top:1px solid var(--border); padding:.65rem 0; }
+.clean-chapter strong { flex:1 1 12rem; }
+.clean-chapter label { display:inline-flex; gap:.3rem; align-items:center; min-height:44px; }
+.novel-cleaning-content button { color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:.4rem; padding:.4rem .7rem; min-height:44px; }
+.novel-cleaning-content pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; padding:.5rem; border-inline-start:2px solid var(--border); }

@@ -19,6 +19,7 @@ data class ReaderPrefs(
     val theme: ReaderTheme = ReaderTheme.Paper,
     /** 漫画阅读方向：false=纵向连续（默认），true=横向翻页 */
     val horizontalPaging: Boolean = false,
+    val wideSpreads: Boolean = false,
 ) {
     companion object {
         const val MIN_FONT = 14
@@ -27,6 +28,20 @@ data class ReaderPrefs(
         const val MAX_LINE = 2.6f
 
         private const val FILE = "reader_prefs"
+
+        private fun directionKey(source: String, comicId: String) =
+            "direction:${OfflineStore.canonicalMangaSource(source)}:$comicId"
+
+        fun bookDirection(ctx: Context, source: String, comicId: String): String =
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                .getString(directionKey(source, comicId), "auto") ?: "auto"
+
+        fun setBookDirection(ctx: Context, source: String, comicId: String, value: String) {
+            val edit = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            val key = directionKey(source, comicId)
+            if (value == "auto") edit.remove(key) else edit.putString(key, value)
+            edit.apply()
+        }
 
         fun load(ctx: Context): ReaderPrefs {
             val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -38,6 +53,7 @@ data class ReaderPrefs(
                 lineHeightMul = sp.getFloat("line", 1.9f).coerceIn(MIN_LINE, MAX_LINE),
                 theme = theme,
                 horizontalPaging = sp.getBoolean("manga_paged", false),
+                wideSpreads = sp.getBoolean("manga_wide_spreads", false),
             )
         }
 
@@ -47,6 +63,7 @@ data class ReaderPrefs(
                 .putFloat("line", p.lineHeightMul.coerceIn(MIN_LINE, MAX_LINE))
                 .putString("theme", p.theme.name)
                 .putBoolean("manga_paged", p.horizontalPaging)
+                .putBoolean("manga_wide_spreads", p.wideSpreads)
                 .apply()
         }
     }

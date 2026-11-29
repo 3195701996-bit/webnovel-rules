@@ -70,7 +70,7 @@ def library_comic(monkeypatch, tmp_path):
     monkeypatch.setattr(mapi, "_integrity_summary", lambda *args, **kwargs: None)
     monkeypatch.setattr(mapi, "_resume_payload", lambda *args, **kwargs: None)
     monkeypatch.setattr(mapi, "_downloaded_ids_for_chapters",
-                        lambda _source, _comic_id, chapters: list(chapters))
+                        lambda _source, _comic_id, chapters: [row["id"] for row in chapters])
     return mapi, root, dl, cache
 
 
@@ -511,6 +511,14 @@ def test_favorites_api_keeps_unread_count_after_chapter_ids_change_and_reread(
     favorite = next(row for row in rows if row["comic_id"] == comic_id)
     assert favorite["unread_count"] == 6  # 14–18 + newly added 31
     assert favorite["latest_chapter_id"] == "new-31"
+    assert favorite["first_unread_id"] == "new-14"
+
+
+def test_unread_skips_duplicate_ids_and_preserves_reading_order():
+    from server.manga_api import _favorite_unread
+    chapters = [{"id": "vol", "name": "第一卷"}, {"id": "ep", "name": "第13话"}]
+    count, first = _favorite_unread({}, [*chapters, chapters[0]])
+    assert (count, first) == (2, chapters[0])
 
 
 def test_reader_image_resolves_legacy_id_across_cache_and_source_alias(
@@ -550,8 +558,9 @@ def test_reader_image_resolves_legacy_id_across_cache_and_source_alias(
     assert payload["partial_local"] is True
     assert payload["images"] == [{
         "local": True,
-        "url": f"/api/manga/{SRC}/{CID}/chapter/current-id/img/1",
+        "url": f"/api/manga/{SRC}/{CID}/chapter/current-id/img/1?catalog=local",
     }]
+    assert client.get(payload["images"][0]["url"]).data == (chapter_dir / "0001.jpg").read_bytes()
 
 
 def test_reader_does_not_guess_between_duplicate_legacy_chapter_names(

@@ -1,0 +1,346 @@
+from io import BytesIO
+import json
+from zipfile import ZipFile
+
+import pytest
+
+from engine.app_utils import cache_key_of
+
+
+@pytest.fixture
+def libraries(tmp_path, monkeypatch):
+    from app import app
+    from server import manga_api, novel_api, state
+    from engine.manga import download_manager as dm
+
+    def use(label):
+        root = tmp_path / label
+        root.mkdir(exist_ok=True)
+        manga = root / "manga"
+        paths = dict(
+            DATA_DIR=root,
+            BOOKS_DIR=root / "books",
+            BOOK_PROGRESS_FILE=root / "book_progress.json",
+            MANGA_DIR=manga,
+            MANGA_DOWNLOADS_DIR=manga / "downloads",
+            MANGA_CACHE_DIR=manga / "_cache",
+            MANGA_LIBRARY_FILE=manga / "_library.json",
+            MANGA_FAV_FILE=manga / "_favorites.json",
+            MANGA_HISTORY_FILE=manga / "_history.json",
+        )
+        for module in (manga_api, novel_api, state):
+            for field, path in paths.items():
+                if hasattr(module, field):
+                    monkeypatch.setattr(module, field, str(path))
+        manager = dm.DownloadManager()
+        manager._library_file = str(paths["MANGA_LIBRARY_FILE"])
+        monkeypatch.setattr(manga_api, "_manga_dl", manager)
+        monkeypatch.setattr(dm, "library_change_hook", None)
+        return root
+
+    return app.test_client(), use
+
+
+def export(client, **query):
+    preview = client.get("/api/transfer/preview", query_string=query)
+    assert preview.status_code == 200, preview.data
+    response = client.get(
+        "/api/transfer/export",
+        query_string=dict(**query, revision=preview.json["revision"]),
+    )
+    assert response.status_code == 200, response.data
+    raw = response.data
+    response.close()
+    return raw
+
+
+def stage(client, raw):
+    preview = client.post("/api/transfer/import", data=raw)
+    assert preview.status_code == 200, preview.data
+    return preview.json
+
+
+def confirm(client, preview):
+    return client.post(
+        "/api/transfer/import/" + preview["token"],
+        json={"revision": preview["revision"]},
+    )
+
+
+def test_novel_roundtrip_two_editions_and_originals(libraries):
+    client, use = libraries
+    root = use("from")
+    raw = "第一章 起\n河水向西。\n第二章 承\n鸟儿向东。".encode()
+    key = client.post("/api/books/import?filename=同名.txt", data=raw).json["key"]
+    book = root / "books" / key
+    toc = json.loads((book / "_state.json").read_bytes())["chapters"]
+    chapter = toc[1]["url"]
+    assert client.post(
+        f"/api/books/{key}/progress", json=dict(idx=2, pct=63, chapter_url=chapter)
+    ).json["ok"]
+    marks = client.get(f"/api/books/{key}/text-search?q=鸟儿").json["items"]
+    assert client.post(f"/api/books/{key}/bookmarks", json=dict(anchor=marks[0])).json[
+        "ok"
+    ]
+    from engine.text_recovery import save_cleaned_cache
+
+    filename = cache_key_of(chapter) + ".cache"
+    text = (book / filename).read_text()
+    save_cleaned_cache(str(book), filename, text, text + "\n补记。")
+    keep = __import__("hashlib").sha256(chapter.encode()).hexdigest()
+    (root / "novel_cleaning_exceptions.json").write_text(
+        json.dumps({key: [keep], "another": ["NO OTHER BOOK"]})
+    )
+    work = dict(kind="novel", key=key, title="同名")
+    client.post("/api/shelves", json=dict(op="add", id="later", item=work))
+    short = export(client, kind="novel", key=key)
+    with ZipFile(BytesIO(short)) as archive:
+        assert ".reclean-originals" not in archive.read("manifest.json").decode()
+    package = export(client, kind="novel", key=key, originals="1")
+    assert b"NO OTHER BOOK" not in package
+    target = use("to")
+    other = client.post(
+        "/api/books/import?filename=同名.txt", data=b"another edition"
+    ).json["key"]
+    pending = stage(client, package)
+    assert pending["status"] == "new" and not (target / "books" / key).exists()
+    assert confirm(client, pending).status_code == 200
+    assert client.get(f"/api/books/{key}/original").data == raw
+    assert client.get(f"/api/books/{other}/original").data == b"another edition"
+    assert (target / "books" / key / filename).read_text() == text + "\n补记。"
+    assert client.get(f"/api/books/{key}/progress").json["pct"] == 63
+    assert len(client.get(f"/api/books/{key}/bookmarks").json["items"]) == 1
+    assert (
+        len(list((target / "books" / key / ".reclean-originals").glob("*.json"))) == 1
+    )
+    assert json.loads((target / "novel_cleaning_exceptions.json").read_bytes())[
+        key
+    ] == [keep]
+    assert client.get("/api/shelves/later").json["total"] == 1
+    repeat = stage(client, package)
+    assert repeat["status"] == "identical" and confirm(client, repeat).json["ok"]
+    assert client.get("/api/shelves/later").json["total"] == 1
+    (target / "books" / key / filename).write_text("新版")
+    conflict = stage(client, package)
+    assert (
+        conflict["status"] == "conflict"
+        and confirm(client, conflict).status_code == 409
+    )
+    assert (target / "books" / key / filename).read_text() == "新版"
+    assert client.delete("/api/transfer/import/" + conflict["token"]).json["ok"]
+
+
+def test_manga_transfer_keeps_skipped_chapter(libraries):
+    from PIL import Image
+
+    client, use = libraries
+    use("from")
+    stream = BytesIO()
+    with ZipFile(stream, "w") as archive:
+        for i in range(1, 5):
+            page = BytesIO()
+            Image.new("RGB", (24, 30), (50 * i, 0, 0)).save(page, format="PNG")
+            archive.writestr(f"{i:02}/1.png", page.getvalue())
+    original = stream.getvalue()
+    key = client.post("/api/manga/import?filename=四话.cbz", data=original).json["key"]
+    url = "/api/manga/local_cbz/" + key
+    chapters = client.get(url).json["chapters"]
+    for index in (0, 2):
+        assert (
+            client.post(
+                "/api/manga/history",
+                json=dict(
+                    source="local_cbz",
+                    comic_id=key,
+                    idx=index,
+                    chapter_id=chapters[index]["id"],
+                    chapter_label=chapters[index]["name"],
+                    pos="1",
+                ),
+            ).status_code
+            == 200
+        )
+    mark = client.post(
+        url + "/bookmarks", json={"chapter_id": chapters[2]["id"], "page": 1}
+    ).json["id"]
+    assert (
+        client.post(url + "/bookmarks/" + mark, json={"note": "这里"}).status_code
+        == 200
+    )
+    package = export(client, kind="manga", key=key, source="local_cbz")
+    target = use("to")
+    receipt = stage(client, package)
+    assert receipt["status"] == "new"
+    assert confirm(client, receipt).json["ok"]
+    info = client.get(url + "?catalog=local").json
+    assert [c["id"] for c in info["chapters"]] == [c["id"] for c in chapters]
+    assert client.get(url + "/original").data == original
+    assert len(json.loads((target / "manga" / "_library.json").read_bytes())) == 1
+    rec = json.loads((target / "manga" / "_history.json").read_bytes())[
+        "local_cbz:" + key
+    ]
+    assert set(rec["read_chapter_ids"]) == {chapters[i]["id"] for i in (0, 2)}
+    assert client.get(url + "/bookmarks").json["items"][0]["note"] == "这里"
+    again = stage(client, package)
+    assert again["status"] == "identical" and confirm(client, again).json["ok"]
+
+
+def test_mutation_and_interruption_before_publish(libraries, monkeypatch):
+    from server import transfer_api
+
+    client, use = libraries
+    use("from")
+    key = client.post("/api/books/import?filename=同名.txt", data=b"readable").json[
+        "key"
+    ]
+    package = export(client, kind="novel", key=key)
+    target = use("to")
+    bad = bytearray(package)
+    bad[bad.index(b"readable")] ^= 1
+    assert client.post("/api/transfer/import", data=bytes(bad)).status_code == 400
+    assert not list((target / ".transfers").iterdir())
+    review = stage(client, package)
+    with monkeypatch.context() as patch:
+
+        def full(*args):
+            raise OSError(28, "full")
+
+        patch.setattr(transfer_api.os, "rename", full)
+        assert confirm(client, review).status_code == 507
+    assert not (target / "books" / key).exists()
+    assert confirm(client, review).json["ok"]
+
+
+def test_interrupted_after_publish_recovers_without_overwriting_progress(
+    libraries, monkeypatch
+):
+    from server import transfer_data
+
+    client, use = libraries
+    use("source")
+    key = client.post(
+        "/api/books/import?filename=应急.txt", data="第一章 山\n山上。".encode()
+    ).json["key"]
+    source_progress = dict(idx=1, pct=17)
+    client.post(f"/api/books/{key}/progress", json=source_progress)
+    package = export(client, kind="novel", key=key)
+    target = use("receiver")
+    review = stage(client, package)
+    with monkeypatch.context() as fault:
+
+        def interrupted(meta):
+            raise OSError(28, "full")
+
+        fault.setattr(transfer_data, "restore_records", interrupted)
+        assert confirm(client, review).status_code == 507
+    assert (target / "books" / key / "original.txt").is_file()
+    assert client.post(f"/api/books/{key}/progress", json=dict(idx=1, pct=74)).json[
+        "ok"
+    ]
+    assert confirm(client, review).json["ok"]
+    assert client.get(f"/api/books/{key}/progress").json["pct"] == 74
+    fresh = stage(client, package)
+    assert client.post(f"/api/books/{key}/progress", json=dict(idx=1, pct=80)).json[
+        "ok"
+    ]
+    assert confirm(client, fresh).status_code == 409
+    assert client.get(f"/api/books/{key}/progress").json["pct"] == 80
+
+
+def test_old_copy_downloads_preserve_partial_pages_and_subscription(libraries):
+    from server import manga_inbox
+
+    client, use = libraries
+    root = use("source") / "manga"
+    primary = root / "downloads" / "copymanga" / "sample"
+    legacy = root / "_cache" / "copymanga_web" / "sample"
+    chapters = [
+        dict(id="part", name="第41話", download_page_count=4),
+        dict(id="last", name="第42話", download_page_count=3),
+    ]
+    for base, index in ((primary, 0), (legacy, 2)):
+        (base / "part").mkdir(parents=True)
+        (base / "part" / f"{index:04}.png").write_bytes(b"page" + bytes([index]))
+        (base / "_info.json").write_text(
+            json.dumps(dict(title="星", chapters=chapters))
+        )
+    (legacy / "part" / "_processed.json").write_text('{"version":2}')
+    for directory in ["temporary", "last"]:
+        (legacy / directory).mkdir()
+        (legacy / directory / "0001.png").write_bytes(b"one")
+    (legacy / "last" / "_processed.json").write_text('{"version":2}')
+    (root / "_favorites.json").write_text(
+        json.dumps(
+            {"copymanga_web:sample": {"title": "星", "inbox_subscription": "follow"}}
+        )
+    )
+    snapshot = manga_inbox.snapshot_path(
+        root / "_favorites.json", "copymanga", "sample", "follow"
+    )
+    manga_inbox.save_snapshot(snapshot, "follow", chapters, 12, lambda name: name)
+    raw = export(client, kind="manga", source="copymanga", key="sample")
+    with ZipFile(BytesIO(raw)) as z:
+        manifest = json.loads(z.read("manifest.json"))
+        assert {row["name"] for row in manifest["files"]} == {
+            "_info.json",
+            "part/0000.png",
+            "part/0002.png",
+            "last/0001.png",
+            "last/_processed.json",
+        }
+    target = use("target") / "manga"
+    review = stage(client, raw)
+    assert "subscription" in review["records"]
+    assert confirm(client, review).json["ok"]
+    info = json.loads((target / "downloads/copymanga/sample/_info.json").read_bytes())
+    assert info["chapters"] == chapters
+    transferred = manga_inbox.snapshot_path(
+        target / "_favorites.json", "copymanga", "sample", "follow"
+    )
+    assert json.loads(transferred.read_bytes()) == json.loads(snapshot.read_bytes())
+    original_index = (target / "_library.json").read_bytes()
+    repeat = stage(client, raw)
+    assert repeat["status"] == "identical" and confirm(client, repeat).json["ok"]
+    assert (target / "_library.json").read_bytes() == original_index
+
+
+def test_chrome_transfer_download_cancel_and_open(libraries, reader_browser):
+    client, use = libraries
+    base, page = reader_browser
+    use("outgoing")
+    raw = "第一章 枝头\n鸟儿停在枝头。".encode()
+    key = client.post("/api/books/import?filename=迁徙.txt", data=raw).json["key"]
+    page.set_viewport_size(dict(width=390, height=760))
+    page.goto(f"{base}/novel_detail?key={key}")
+    page.get_by_role("link", name="转移这本书").click()
+    page.get_by_label("包含清洗前的原文存档").check()
+    with page.expect_download() as event:
+        page.get_by_role("link", name="保存转移包").click()
+    download = event.value
+    assert download.suggested_filename.endswith(".wnbook")
+    archive = download.path().read_bytes()
+    assert ZipFile(BytesIO(archive)).testzip() is None
+    target = use("incoming")
+    page.goto(base + "/library")
+    page.get_by_role("link", name="导入单书转移包").click()
+
+    def choose():
+        page.locator("#file").set_input_files(
+            dict(
+                name="重命名.wnbook",
+                mimeType="application/octet-stream",
+                buffer=archive,
+            )
+        )
+        page.get_by_text("确认后加入本机书库。", exact=False).wait_for()
+
+    choose()
+    page.get_by_role("button", name="取消导入").click()
+    assert not (target / "books" / key).exists()
+    choose()
+    page.get_by_role("button", name="确认导入").click()
+    page.get_by_role("link", name="打开作品").click()
+    page.wait_for_url("**/novel_detail?*")
+    page.get_by_text("迁徙", exact=True).first.wait_for()
+    assert client.get(f"/api/books/{key}/original").data == raw
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

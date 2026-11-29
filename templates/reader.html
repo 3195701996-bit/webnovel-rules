@@ -153,6 +153,23 @@ html, body { transition: background .2s, color .2s; }
   .sheet-mask { position: fixed; inset: 58px 0 0; z-index: 90; background: rgba(30,25,20,.12); visibility: hidden; opacity: 0; pointer-events: none; }
   .sheet-mask.open { visibility: visible; opacity: 1; pointer-events: auto; }
 }
+#chapter-preview { box-sizing:border-box; width:min(42rem,94vw); max-height:84dvh; border:1px solid var(--border); border-radius:14px; background:var(--bg); color:var(--text); padding:16px; }
+#chapter-preview[open] { display:flex; flex-direction:column; gap:12px; }
+#chapter-preview::backdrop { background:rgba(0,0,0,.45); }
+#chapter-preview h2 { margin:0; font-size:1.15rem; }
+#preview-body { overflow:auto; overscroll-behavior:contain; white-space:pre-wrap; font-size:var(--reader-fs); line-height:var(--reader-lh); }
+#chapter-preview footer { display:flex; gap:8px; justify-content:flex-end; }
+#locations-open { margin:0 10px 8px; }
+#novel-locations { width:min(38rem,92vw); max-height:80dvh; box-sizing:border-box; border:1px solid var(--border); border-radius:12px; background:var(--bg); color:var(--text); }
+#novel-locations::backdrop { background:#0006; }
+#novel-locations header, #novel-locations form { display:flex; align-items:center; gap:.5rem; margin-bottom:.75rem; }
+#novel-locations h2 { flex:1; margin:0; font-size:1.15rem; }
+#novel-locations input { flex:1; min-width:0; padding:.55rem; }
+.locations-list { padding:0; list-style:none; }
+.locations-list li { padding:.7rem 0; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+.locations-list p { white-space:pre-line; margin:.45rem 0; }
+.locations-list button { margin-right:.4rem; }
+.locations-more[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -174,6 +191,8 @@ html, body { transition: background .2s, color .2s; }
     <div style="padding:0 10px 8px;">
       <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.8rem;">
     </div>
+    <button class="btn" id="locations-open" type="button">书签与正文查找</button>
+    <label style="display:block;padding:0 10px 8px"><input type="checkbox" id="peek-mode"> 临时翻阅已下载章节</label>
     <div id="chapter-list"><div class="loading" style="padding:20px;">加载目录…</div></div>
   </aside>
 
@@ -187,13 +206,13 @@ html, body { transition: background .2s, color .2s; }
       <div class="progress-bar" id="nav-progress"><div class="progress-fill" id="nav-fill" style="width:0%"></div></div>
       <button class="btn" id="btn-next">下一章 →</button>
     </div>
-    <button class="reader-side-toggle" id="toc-toggle">目录</button>
     <div class="reader-side-overlay" id="toc-overlay"></div>
   </main>
 </div>
 
 <button class="reader-settings-btn" id="m-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">⚙</button>
 <div class="mobile-bar">
+  <button class="bar-btn" type="button" id="toc-toggle" aria-controls="chapter-list" aria-expanded="false">目录</button>
   <button class="bar-btn" id="m-prev">← 上一章</button>
   <div class="bar-info"><b id="m-info">1 / 0</b><span id="m-pct">0%</span></div>
   <button class="bar-btn primary" id="m-next">下一章 →</button>
@@ -225,13 +244,29 @@ html, body { transition: background .2s, color .2s; }
   </div>
 </div>
 
+<dialog id="novel-locations" aria-labelledby="locations-title">
+  <header><h2 id="locations-title">书签与正文查找</h2><button class="btn small locations-close" autofocus>关闭</button></header>
+  <form><input type="search" maxlength="120" aria-label="查找已下载正文" placeholder="查找已下载正文"><button class="btn">查找</button></form>
+  <div><button class="btn small locations-marks">本书书签</button> <button class="btn small locations-save">为当前段落加书签</button></div>
+  <p role="status"></p><ul class="locations-list"></ul><button class="btn locations-more" hidden>继续查找</button>
+</dialog>
+<dialog id="chapter-preview" aria-labelledby="preview-title">
+  <h2 id="preview-title">临时翻阅</h2>
+  <div id="preview-body" tabindex="0"></div>
+  <footer>
+    <button type="button" class="btn" id="preview-close" autofocus>回到原处</button>
+    <button type="button" class="btn primary" id="preview-read" disabled>从这章开始读</button>
+  </footer>
+</dialog>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/toc_render.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
+<script src="/static/js/novel_locations.js"></script>
 <script>
 const KEY = {{ book_key | tojson }};
 let BOOK = null;        // 书籍详情（含目录）
+let displayedChapter = null;
 let currentIdx = 0;      // 当前章节序号（1 起）
 
 // P2-2/C04 目录分段渲染：共用组件 static/js/toc_render.js（详情页同用），
@@ -306,6 +341,7 @@ async function init() {
       a.innerHTML = c.index + '. ' + escapeHtml(c.name) + '<span class="badge">失败</span>';
       a.title = c.name + '（下载失败，可点击重爬）';
       a.onclick = () => {
+        if ($('#peek-mode').checked) { toast('仅可临时翻阅已下载章节'); return; }
         $('#paper').innerHTML = '<div class="loading">⚠ 本章下载失败' +
           (c.failed_reason ? '：' + escapeHtml(c.failed_reason) : '') +
           '<br><button class="btn primary" id="btn-retry">🔄 重新爬取本章</button></div>';
@@ -315,12 +351,21 @@ async function init() {
       a.className = 'ch' + cls;
       a.textContent = c.index + '. ' + c.name;
       a.title = c.name;
-      a.onclick = () => goto(c.index);
+      a.href = '?ch=' + c.index + '&chapter_url=' + encodeURIComponent(c.url || '');
+      a.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if ($('#peek-mode').checked) {
+          $('#peek-mode').checked = false;
+          previewChapter(c.index);
+        } else chooseChapter(c.index, c.url);
+      };
     } else {
       a.className = 'ch missing' + cls;
       a.textContent = c.index + '. ' + c.name;
       a.title = c.name + '（未开始爬取）';
       a.onclick = () => {
+        if ($('#peek-mode').checked) { toast('仅可临时翻阅已下载章节'); return; }
         $('#paper').innerHTML = '<div class="loading">📄 本章尚未爬取<br>' +
           '<button class="btn primary" id="btn-retry">🔄 爬取本章</button></div>';
         $('#btn-retry').onclick = () => retryChapter(c.index);
@@ -349,36 +394,48 @@ async function init() {
 
   // 恢复上次阅读位置（章节 + 章内滚动百分比）
   // 优先级：服务器同步进度 > 本机 localStorage（跨设备/换浏览器仍能续读）
-  let savedIdx = 0, savedPct = 0;
+  let savedIdx = 0, savedPct = 0, savedUrl = '';
+  let localNeedsSelection = false;
   try {
     const _s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-    savedIdx = parseInt(_s.idx, 10) || 0;
+    savedIdx = parseInt(_s.idx ?? _s, 10) || 0;
+    savedUrl = _s.chapter_url || '';
+    if (savedUrl || _s.name) {
+      const matches = BOOK.chapters.filter(c => savedUrl ? c.url === savedUrl : c.name === _s.name);
+      if (matches.length === 1) { savedIdx = matches[0].index; savedUrl = matches[0].url; }
+      else localNeedsSelection = true;
+    }
     savedPct = parseInt(_s.pct, 10) || 0;
   } catch (e) {
     // 旧格式兼容；localStorage 本身不可用（隐私模式/配额）时不再二次抛出
     try { savedIdx = parseInt(localStorage.getItem(STORE_KEY) || '0', 10) || 0; } catch (e2) {}
   }
   const _gotoLocal = () => {
-    const target = pickEntryChapter(0, savedIdx, BOOK.total, firstDownloaded());
+    if (localNeedsSelection) { requireChapterChoice(); return; }
+    const target = savedUrl && savedIdx > 0 ? savedIdx : pickEntryChapter(0, savedIdx, BOOK.total, firstDownloaded());
     _restorePct = savedPct;  // 恢复成功后该章渲染时滚动到该百分比
-    goto(target);
+    goto(target, savedUrl);
   };
   // C03: 入口章优先级——显式章节参数 > 续读历史（服务器同步 > 本机）> 首个已下载章
-  if (_chParamPending >= 1 && _chParamPending <= BOOK.total) {
+  if (_chParamPending >= 1 && (_chParamPending <= BOOK.total || new URLSearchParams(location.search).get('chapter_url'))) {
     const _t = _chParamPending; _chParamPending = 0;
     _restorePct = 0;         // 显式点章进入：不套用历史滚动百分比
     _progressReady = true;   // 用户显式导航：这是明确意图，允许写回
-    goto(_t);
+    goto(_t, new URLSearchParams(location.search).get("chapter_url") || BOOK.chapters[_t - 1]?.url);
   } else {
     _chParamPending = 0;
     // 读取服务器进度；失败不进入"可写"状态，且退避重试（网络恢复后自动补上）
     const _readProgress = (attempt) => {
       fetch('/api/books/' + encodeURIComponent(KEY) + '/progress')
         .then(r => r.json()).then(d => {
-          if (d.ok && d.idx >= 1 && d.idx <= BOOK.total) {
+          if (!d.ok) throw Error(d.error || '读取进度失败');
+          if (_progressReady) return;
+          if (d.needs_selection) { requireChapterChoice(d.note); return; }
+          if (d.ok && d.idx >= 1 && (d.idx <= BOOK.total || d.chapter_url)) {
+            localNeedsSelection = false; savedUrl = d.chapter_url || '';
             savedIdx = d.idx;
             savedPct = d.pct || 0;
-            try { localStorage.setItem(STORE_KEY, JSON.stringify({idx: savedIdx, pct: savedPct})); } catch (e) {}
+            try { localStorage.setItem(STORE_KEY, JSON.stringify({idx:savedIdx, pct:savedPct, chapter_url:savedUrl, name:d.name})); } catch (e) {}
           }
           if (attempt === 0) {
             _progressFallbackIdx = pickEntryChapter(0, savedIdx, BOOK.total, firstDownloaded());
@@ -391,7 +448,7 @@ async function init() {
             if (currentIdx === _progressFallbackIdx && savedIdx >= 1
                 && savedIdx !== currentIdx) {
               _restorePct = savedPct;
-              goto(savedIdx);
+              goto(savedIdx, savedUrl);
             }
           }
         }).catch(() => {
@@ -425,28 +482,52 @@ let _restorePct = 0;   // 本次进入需恢复的章内滚动百分比（首次
 let _progressReady = false;       // 允许写服务器的前提
 let _progressFallbackIdx = 0;     // 读取失败时的回退章（用于判断用户是否已自行导航）
 let _posTimer = null;
+let _posWrites = Promise.resolve();
 let _posUnsynced = null;  // 服务端同步失败待重试的位置（A05：写失败不再静默丢弃）
+function requireChapterChoice(message = '上次阅读的章节无法唯一定位，请从目录选择') {
+  ++_gotoSeq;
+  _progressReady = false;
+  window._retryProgressRead = null;
+  $('#paper').textContent = message;
+  currentIdx = 0;
+  displayedChapter = null;
+}
+function chooseChapter(idx, url) {
+  _progressReady = true;
+  _restorePct = 0;
+  return goto(idx, url);
+}
 function _postProgress(pos, retried) {
-  fetch('/api/books/' + encodeURIComponent(KEY) + '/progress', {method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({idx: pos.idx, pct: pos.pct,
-      name: (BOOK && BOOK.chapters && BOOK.chapters[pos.idx-1]) ? BOOK.chapters[pos.idx-1].name : ''})
-  }).then(r => r.json()).then(d => {
-    if (!d || d.ok !== true) throw new Error('save failed');
-    if (_posUnsynced === pos) _posUnsynced = null;
-  }).catch(() => {
-    _posUnsynced = pos;                       // 保留待同步位置
-    if (!retried) setTimeout(() => {          // 简单重试一次
-      if (_posUnsynced === pos) _postProgress(pos, true);
-    }, 2000);
-  });
+  const send = async () => {
+    if (_posUnsynced !== pos || !_progressReady) return;
+    try {
+      const r = await fetch('/api/books/' + encodeURIComponent(KEY) + '/progress', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(pos)
+      });
+      if (r.status === 409) {
+        if (_posUnsynced === pos) {
+          _posUnsynced = null;
+          requireChapterChoice('目录发生变化，请从目录重新选择章节');
+        }
+        return;
+      }
+      if (!r.ok || !(await r.json()).ok) throw Error('保存进度失败');
+      if (_posUnsynced === pos) _posUnsynced = null;
+    } catch (error) {
+      if (!retried) setTimeout(() => {
+        if (_posUnsynced === pos) _postProgress(pos, true);
+      }, 2000);
+    }
+  };
+  _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
   const paper = $('#paper');
   if (!paper) return null;
   const h = paper.scrollHeight - window.innerHeight;
   const pct = h > 0 ? Math.min(100, Math.round(window.scrollY / h * 100)) : 100;
-  return {idx: currentIdx, pct};
+  if (!displayedChapter || currentIdx < 1) return null;
+  return {idx:currentIdx, pct, name:displayedChapter.name, chapter_url:displayedChapter.url || ''};
 }
 function savePos() {
   // 保存 章节+章内滚动百分比（节流调用）
@@ -456,7 +537,7 @@ function savePos() {
   // 服务器同步（跨设备不丢；节流由调用方保证）
   // 进度未读到之前不写服务器：否则"读取失败→回退第 1 章"会把两端进度一起改坏
   if (_progressReady && navigator.onLine !== false) {
-    _posUnsynced = null;
+    _posUnsynced = pos;
     _postProgress(pos, false);
   }
 }
@@ -467,9 +548,7 @@ function savePosBeacon() {
     const pos = _currentPos();
     if (!pos || !_progressReady || pos.idx < 1) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(pos)); } catch (e) {}
-    const body = JSON.stringify({idx: pos.idx, pct: pos.pct,
-      name: (BOOK && BOOK.chapters && BOOK.chapters[pos.idx - 1])
-            ? BOOK.chapters[pos.idx - 1].name : ''});
+    const body = JSON.stringify(pos);
     const url = '/api/books/' + encodeURIComponent(KEY) + '/progress';
     if (navigator.sendBeacon) {
       const blob = new Blob([body], {type: 'application/json'});
@@ -491,15 +570,28 @@ setInterval(() => {
   savePos();
 }, 20000);
 
+async function refreshCatalogForChapter(ch, active) {
+  if (BOOK.chapters[ch.index - 1]?.url === ch.url && BOOK.total === ch.total) return;
+  const response = await fetch('/api/books/' + encodeURIComponent(KEY), {cache:'no-store'});
+  if (!response.ok) throw Error('目录更新失败，请重试');
+  const book = await response.json();
+  if (!active()) return;
+  if (book.chapters[ch.index - 1]?.url !== ch.url) throw Error('目录刚刚发生变化，请重试');
+  BOOK = book;
+  window._chCache.invalidateAll();
+  tocView.setData(book.chapters);
+  window._renderTocList();
+}
+
 let _gotoSeq = 0;   // B5: 切章请求序号——快速连点时过期响应直接丢弃，不覆盖新章节
 // C03: requestedIdx（goto 参数 idx）与 displayedIdx（currentIdx）分离——
 // 只有新章正文成功渲染后才提交 currentIdx/savePos；加载失败保留旧正文与旧进度位置
-async function goto(idx) {
-  if (!BOOK || idx < 1 || idx > BOOK.total) return;
+async function goto(idx, expectedUrl) {
+  if (!BOOK || idx < 1 || (idx > BOOK.total && !expectedUrl)) return;
   const seq = ++_gotoSeq;
   const paper = $('#paper');
   // 预取缓存命中：上一章切换时已缓存下一章
-  if (window._chCache && window._chCache[idx]) {
+  if (window._chCache && window._chCache[idx] && (!expectedUrl || window._chCache[idx].url === expectedUrl)) {
     currentIdx = idx;          // C03: 缓存正文就绪，提交 displayedIdx
     renderChapter(window._chCache[idx]);
     savePos();                 // C03: 渲染成功后才保存进度
@@ -513,7 +605,19 @@ async function goto(idx) {
   try {
     // C05: 经共享缓存取章——与在途预取复用同一 Promise（pending Map 在途去重），
     // 绝不重复发请求；底层章节请求由缓存层 fetchChapter 统一发起
-    const ch = await window._chCache.get(idx);
+    let ch;
+    if (!expectedUrl || BOOK.chapters[idx - 1]?.url === expectedUrl) {
+      try { ch = await window._chCache.get(idx); }
+      catch (error) { if (!expectedUrl) throw error; }
+    }
+    if (expectedUrl && ch?.url !== expectedUrl) {
+      const res = await fetch('/api/books/' + encodeURIComponent(KEY) + '/chapter/' + idx +
+        '?chapter_url=' + encodeURIComponent(expectedUrl), {cache:'no-store'});
+      if (!res.ok) throw Error('原章节已变化，请从目录重新选择');
+      ch = await res.json();
+      if (ch.url !== expectedUrl) throw Error('原章节未能定位，请刷新目录');
+      idx = ch.index;
+    }
     if (seq !== _gotoSeq) return;  // 已有更新的切章请求，丢弃过期响应
     if (!ch.downloaded || typeof ch.content !== 'string') {
       if (hasOld) {   // C03: 保留旧正文与旧进度位置
@@ -523,6 +627,10 @@ async function goto(idx) {
         paper.innerHTML = '<div class="loading">⚠ 本章尚未下载<br><a href="/">返回书库</a> 或等待爬取完成</div>';
       }
       return;
+    }
+    if (ch.url && (BOOK.chapters[idx - 1]?.url !== ch.url || ch.total !== BOOK.total)) {
+      await refreshCatalogForChapter(ch, () => seq === _gotoSeq);
+      if (seq !== _gotoSeq) return;
     }
     currentIdx = idx;          // C03: 新章正文就绪，提交 displayedIdx
     renderChapter(ch);
@@ -541,13 +649,34 @@ async function goto(idx) {
 }
 
 // 渲染章节 + 预取下一章（切章秒开）
+// Keep offsets in sync with Python str.strip (including NEL, excluding U+FEFF).
+function trimChapterLine(line) {
+  return line.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu, '');
+}
+function readableLines(ch) {
+  const lines = ch.content.split('\n').map(trimChapterLine).filter(Boolean);
+  const norm = s => String(s || '').replace(/^\d+[、.\s]*/, '').replace(/\s+/g, '').trim();
+  const skip = ch.skip_title ?? (lines.length && norm(lines[0]) === norm(ch.name) && norm(lines[0]).length > 2);
+  return skip ? lines.slice(1) : lines;
+}
+function chapterParagraph(ch, line) {
+  const text = trimChapterLine(line);
+  const image = ch.images?.[text];
+  if (image && /^[0-9a-f]{64}\.(png|jpg|gif|webp)$/.test(image.file)) {
+    const size = Number.isInteger(image.width) && image.width > 0 && Number.isInteger(image.height) && image.height > 0
+      ? ' width="' + image.width + '" height="' + image.height + '"' : '';
+    return '<p><img loading="lazy"' + size + ' style="display:block;max-width:100%;height:auto;margin:auto" src="/api/books/'
+      + encodeURIComponent(KEY) + '/assets/' + image.file + '" alt="' + escapeHtml(image.decorative ? '' : image.alt || '插图') + '"></p>';
+  }
+  return '<p>' + escapeHtml(text) + '</p>';
+}
+
 function renderChapter(ch) {
   // 过滤与章节标题重复的首段（部分源正文首行重复章节标题）
-  const norm = s => String(s || '').replace(/^\d+[、.\s]*/, '').replace(/\s+/g, '').trim();
-  const paras = ch.content.split(/\n+/).filter(s => s.trim())
-    .filter((p, i) => i > 0 || norm(p.trim()) !== norm(ch.name) || norm(p.trim()).length <= 2);
+  displayedChapter = ch;
+  const paras = readableLines(ch);
   $('#paper').innerHTML = '<h1>' + escapeHtml(ch.name) + '</h1><div class="body">'
-    + paras.map(p => '<p>' + escapeHtml(p.trim()) + '</p>').join('')
+    + paras.map(p => chapterParagraph(ch, p)).join('')
     + '</div>';
   document.title = ch.name + ' · ' + BOOK.name;
   $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
@@ -558,18 +687,9 @@ function renderChapter(ch) {
   const cur = document.querySelector('.reader-side .ch[data-ch-idx="' + currentIdx + '"]');
   if (cur) cur.classList.add('current');
   // 恢复上次章内滚动位置（仅进入时首次渲染消费）；切章/翻章仍从顶部开始
-  if (_restorePct > 0) {
-    const _p = _restorePct;
-    _restorePct = 0;
-    setTimeout(() => {
-      const _paper = $('#paper');
-      const _h = _paper.scrollHeight - window.innerHeight;
-      window.scrollTo({top: _h * _p / 100});
-      savePos();
-    }, 30);
-  } else {
-    window.scrollTo({top: 0});
-  }
+  const distance = Math.max(0, $('#paper').scrollHeight - window.innerHeight);
+  window.scrollTo({top: distance * _restorePct / 100, behavior: 'instant'});
+  _restorePct = 0;
 }
 
 // P2-2/C04: 翻章跨段时自动把目录分段切到 idx 所在段并重绘（过滤态不干预，由用户自行滚动）
@@ -587,9 +707,42 @@ function preloadChapter(idx) {
   window._chCache.prefetch(idx);
 }
 
-$('#btn-prev').onclick = () => { if (currentIdx > 1) goto(currentIdx - 1); };
-$('#btn-next').onclick = () => { if (currentIdx < BOOK.total) goto(currentIdx + 1); };
+let previewRequest = 0;
+const previewDialog = $('#chapter-preview');
+async function previewChapter(idx) {
+  const ticket = ++previewRequest;
+  const body = $('#preview-body');
+  const readButton = $('#preview-read');
+  readButton.disabled = true;
+  readButton.onclick = null;
+  $('#preview-title').textContent = BOOK.chapters[idx - 1].name;
+  body.textContent = '正在读取…';
+  previewDialog.showModal();
+  try {
+    const chapter = await window._chCache.get(idx);
+    if (!previewDialog.open || ticket !== previewRequest) return;
+    if (!chapter.downloaded) {
+      body.textContent = chapter.reason || '本章尚未下载';
+      return;
+    }
+    if (chapter.images && Object.keys(chapter.images).length) {
+      body.innerHTML = chapter.content.split(/\n+/).filter(p => p.trim()).map(p => chapterParagraph(chapter, p)).join('');
+    } else body.textContent = chapter.content;
+    body.scrollTop = 0;
+    readButton.disabled = false;
+    readButton.onclick = () => { previewDialog.close(); chooseChapter(idx, chapter.url); };
+  } catch {
+    if (previewDialog.open && ticket === previewRequest) body.textContent = '读取失败，可返回目录重试';
+  }
+}
+$('#preview-close').onclick = () => previewDialog.close();
+
+$('#btn-prev').onclick = () => { if (currentIdx > 1) chooseChapter(currentIdx - 1, BOOK.chapters[currentIdx - 2]?.url); };
+$('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total) chooseChapter(currentIdx + 1, BOOK.chapters[currentIdx]?.url); };
 document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+      previewDialog.open || $('#novel-locations').open || $('#m-sheet').classList.contains('open') ||
+      e.target.isContentEditable || e.target.closest?.('input,textarea,select,[role="slider"]')) return;
   if (e.key === 'ArrowLeft') $('#btn-prev').click();
   if (e.key === 'ArrowRight') $('#btn-next').click();
 });
@@ -645,6 +798,7 @@ document.addEventListener('visibilitychange', () => {
 
   // 移动端目录抽屉
   function setToc(open) {
+    if (toggle) toggle.setAttribute('aria-expanded', String(open));
     if (side) side.classList.toggle('open', open);
     if (overlay) overlay.classList.toggle('active', open);
   }
@@ -784,6 +938,41 @@ document.addEventListener('visibilitychange', () => {
 })();
 
 
+bindNovelLocations({
+  key: KEY,
+  visible() {
+    if (!displayedChapter?.revision) return null;
+    const paras = [...document.querySelectorAll('#paper .body > p')];
+    const headerBottom = Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
+    let i = paras.findIndex(p => !p.querySelector('img') && p.getBoundingClientRect().bottom > headerBottom);
+    if (i < 0) i = paras.findLastIndex(p => !p.querySelector('img'));
+    return i < 0 ? null : {url:displayedChapter.url, revision:displayedChapter.revision, paragraph:i};
+  },
+  async read(ch, anchor, active) {
+    const line = readableLines(ch)[anchor.paragraph];
+    if (typeof line !== 'string') throw Error('段落位置已变化，请重新查找');
+    const start = Array.from(line).slice(0, anchor.start).join('').length;
+    if (!line.startsWith(anchor.quote, start)) throw Error('摘录位置已变化，请重新查找');
+    await refreshCatalogForChapter(ch, active);
+    if (!active()) return;
+    document.querySelector("#novel-locations").close();
+    ++_gotoSeq; _restorePct = 0;
+    window._chCache.invalidateAll();
+    _progressReady = true;
+    currentIdx = ch.index;
+    renderChapter(ch);
+    const p = document.querySelectorAll('#paper .body > p')[anchor.paragraph];
+    const text = p.firstChild;
+    const range = document.createRange();
+    range.setStart(text, start); range.setEnd(text, start + anchor.quote.length);
+    const mark = document.createElement('mark');
+    range.surroundContents(mark);
+    const toggle = document.querySelector('#toc-toggle');
+    if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
+    mark.scrollIntoView({block:'center', behavior:'instant'});
+    savePos();
+  }
+});
 init();
 </script>
 </body>

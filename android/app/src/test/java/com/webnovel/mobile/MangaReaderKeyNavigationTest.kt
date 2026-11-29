@@ -7,6 +7,15 @@ import org.junit.Test
 
 class MangaReaderKeyNavigationTest {
     @Test
+    fun widePagesKeepTheirOwnScreenAndPhysicalArrowsFollowTheBook() {
+        assertEquals(listOf(0..0, 1..1, 2..3, 4..4, 5..6), mangaSpreads(7, true, setOf(1, 4)))
+        assertEquals(listOf(0..0, 1..1, 2..2), mangaSpreads(3, false, setOf(1)))
+        assertEquals(MangaReaderKeyAction.NEXT_PAGE, mangaReaderKeyAction(android.view.KeyEvent.KEYCODE_DPAD_LEFT, true, true))
+        assertEquals(MangaReaderKeyAction.PREVIOUS_PAGE, mangaReaderKeyAction(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, true, true))
+        assertEquals(MangaReaderKeyAction.NEXT_PAGE, mangaReaderKeyAction(android.view.KeyEvent.KEYCODE_PAGE_DOWN, true, true))
+    }
+
+    @Test
     fun pagingKeysFollowTheActiveReadingDirection() {
         assertEquals(
             MangaReaderKeyAction.PREVIOUS_PAGE,

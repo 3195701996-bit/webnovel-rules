@@ -32,6 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,12 +80,38 @@ internal data class OfflineShelfData(
 }
 
 @Composable
-internal fun rememberOfflineShelf(): OfflineShelfData {
+private fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Composable (T) -> Unit) {
+    key(identity) {
+        var attempt by remember { mutableIntStateOf(0) }
+        val result by produceState<Result<T>?>(null, attempt) {
+            value = null
+            value = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(read())
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+            }
+        }
+        val current = result
+        when {
+            current == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("正在读取本地内容…") }
+            current.isFailure -> Column(Modifier.padding(WnSpace.md)) {
+                Text("暂时无法读取本地内容")
+                TextButton(onClick = { attempt++ }) { Text("重试") }
+            }
+            else -> content(current.getOrThrow())
+        }
+    }
+}
+
+@Composable
+internal fun OfflineShelf(onOpenNovel: (String, Int) -> Unit, onOpenManga: (String, String) -> Unit) {
     val ctx = LocalContext.current
-    // 每次进入界面重新扫描一次（体积很小：只 stat 目录与计数），
-    // 但列表本身不随引擎状态变化而重建，避免闪烁
-    return remember {
-        OfflineShelfData(OfflineStore.novels(ctx), OfflineStore.manga(ctx))
+    OfflineFileContent(ctx, { OfflineShelfData(OfflineStore.novels(ctx), OfflineStore.manga(ctx)) }) {
+        OfflineShelfContent(it, onOpenNovel, onOpenManga)
     }
 }
 
@@ -180,19 +211,28 @@ internal fun OfflineNovelReaderScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val downloaded = remember(novelKey) { OfflineStore.novelDownloadedIndices(ctx, novelKey) }
-    val total = remember(novelKey) { OfflineStore.novelChapterCount(ctx, novelKey) }
+    OfflineFileContent(novelKey, {
+        OfflineStore.novelDownloadedIndices(ctx, novelKey) to OfflineStore.novelChapterCount(ctx, novelKey)
+    }) { (downloaded, total) ->
+        OfflineNovelContent(novelKey, startIndex, downloaded, total, onBack)
+    }
+}
+
+@Composable
+private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: List<Int>,
+                                total: Int, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     var index by rememberSaveable(novelKey) {
-        mutableIntStateOf(if (downloaded.contains(startIndex)) startIndex
+        mutableIntStateOf(if (startIndex == 0 || downloaded.contains(startIndex)) startIndex
                           else (downloaded.firstOrNull() ?: startIndex))
     }
-    var showToc by rememberSaveable { mutableStateOf(false) }
-    val chapter = remember(index) { OfflineStore.readNovelChapter(ctx, novelKey, index) }
+    var showToc by rememberSaveable(novelKey) { mutableStateOf(startIndex == 0) }
+    var chapterTitle by remember(index) { mutableStateOf("") }
 
     Scaffold(topBar = {
         TopAppBar(
             title = {
-                Text(chapter?.first ?: "第 $index 章",
+                Text(chapterTitle.ifBlank { if (index == 0) "选择已下载章节" else "第 $index 章" },
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             navigationIcon = {
@@ -207,25 +247,36 @@ internal fun OfflineNovelReaderScreen(
         )
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            if (index == 0) {
+                Text("原章节无法唯一定位，请打开目录选择要读的章节。", Modifier.padding(WnSpace.lg))
+                return@Column
+            }
             Text("离线阅读（引擎未就绪）：正文来自本机缓存，$index / $total",
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim,
                 modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
-            if (chapter == null) {
-                Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
-                    Text("这一章没有下载到本机", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(6.dp))
-                    Text("离线模式只能读已下载的章节（已下载：${downloaded.joinToString("、")}）。" +
-                        "等引擎恢复后可以补下载。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = WnColors.inkDim)
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"),
-                    contentPadding = PaddingValues(WnSpace.lg)) {
-                    items(chapter.second.split("\n").filter { it.isNotBlank() }) { para ->
-                        Text(para, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(bottom = 10.dp))
+            Box(Modifier.weight(1f)) {
+                OfflineFileContent(index, { OfflineStore.readNovelContent(ctx, novelKey, index) }) { chapter ->
+                    LaunchedEffect(chapter) { chapterTitle = chapter?.name.orEmpty() }
+                    if (chapter == null) {
+                        Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
+                            Text("这一章没有下载到本机", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(6.dp))
+                            Text("离线模式只能读已下载的章节（已下载 ${downloaded.size} 章）。" +
+                                "等引擎恢复后可以补下载。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WnColors.inkDim)
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"),
+                            contentPadding = PaddingValues(WnSpace.lg)) {
+                            items(chapter.paragraphs) { para ->
+                                val picture = chapter.images[para]
+                                if (picture != null) NovelIllustrationView(novelKey, picture)
+                                else Text(para, style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(bottom = 10.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -267,9 +318,16 @@ internal fun OfflineMangaReaderScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val chapters = remember(source, comicId) {
-        OfflineStore.mangaChapters(ctx, source, comicId)
+    OfflineFileContent(source to comicId, { OfflineStore.mangaChapters(ctx, source, comicId) }) { chapters ->
+        OfflineMangaContent(source, comicId, chapters, loader, onBack)
     }
+}
+
+@Composable
+private fun OfflineMangaContent(source: String, comicId: String,
+                                chapters: List<Pair<String, List<java.io.File>>>,
+                                loader: ImageLoader, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     var chapterIdx by rememberSaveable(source, comicId) { mutableIntStateOf(0) }
     val images = chapters.getOrNull(chapterIdx)?.second ?: emptyList()
     val listState = rememberLazyListState()

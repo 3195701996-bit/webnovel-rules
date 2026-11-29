@@ -263,23 +263,31 @@ object Backup {
     const val MANIFEST = "manifest.json"
     // Restore buffers validated payloads and a rollback copy before committing. Bound the
     // decompressed input, not only the ZIP's compressed size, to prevent zip bombs/OOM.
-    private const val MAX_ARCHIVE_ENTRIES = 128
+    private const val MAX_CONFIG_ENTRIES = 128 // includes the manifest
+    private const val MAX_SUBSCRIPTIONS = 2048
+    private const val MAX_ARCHIVE_ENTRIES = MAX_CONFIG_ENTRIES + MAX_SUBSCRIPTIONS
+    private val subscriptionPath = Regex("manga/_subscriptions/[a-f0-9]{64}[.]json")
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
     private const val MAX_FILE_BYTES = 16 * 1024 * 1024
     private const val MAX_TOTAL_BYTES = 64 * 1024 * 1024
 
     /** 白名单：相对数据目录的路径。目录项按前缀匹配 sources/ 下的 .json */
     private val FIXED_FILES = listOf(
-        "book_progress.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
+        "book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "manga/_bookmarks.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
     )
 
     /** 备份范围（写进清单，也与界面/服务端 /api/backup/scope 同一口径） */
     private val INCLUDES = listOf(
         "sources/*.json（书源配置与启用状态）",
         "book_progress.json（小说阅读进度）",
+        "novel_bookmarks.json（小说段落书签）",
+        "novel_cleaning_exceptions.json（小说章节清洗例外）",
+        "personal_shelves.json（自建书架与稍后读）",
+        "manga/_bookmarks.json（漫画原页书签与备注）",
         "manga/_library.json（漫画书库）",
         "manga/_history.json（漫画阅读历史）",
         "manga/_favorites.json（漫画收藏与更新基准）",
+        "manga/_subscriptions/（逐章追更记录）",
     )
     private val EXCLUDES = listOf(
         "小说目录、书名作者修复记录、正文缓存、原始TXT与清洗前原文存档（不在配置备份内；修复记录与存档不可由重新下载等价恢复）",
@@ -299,6 +307,9 @@ object Backup {
         val srcDir = File(dir, "sources")
         srcDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
             ?.sortedBy { it.name }?.forEach { out.add(it) }
+        File(dir, "manga/_subscriptions").listFiles { f ->
+            f.isFile && subscriptionPath.matches(rel(dir, f))
+        }?.sortedBy { it.name }?.let(out::addAll)
         return out
     }
 
@@ -327,7 +338,7 @@ object Backup {
         if (rel.contains("..")) return false
         if (rel.contains(':')) return false          // 盘符/协议
         val normalized = rel.replace('\\', '/')
-        if (normalized in FIXED_FILES) return true
+        if (normalized in FIXED_FILES || subscriptionPath.matches(rel)) return true
         return normalized.startsWith("sources/") && normalized.endsWith(".json") &&
             !normalized.removePrefix("sources/").contains('/')
     }
@@ -346,9 +357,8 @@ object Backup {
         BundledSources.ensure(ctx, File(dir, "sources"))
         val files = collectFiles(dir)
         if (files.isEmpty()) throw IOException("没有可备份的数据（书源与阅读进度都是空的）")
-        if (files.size > MAX_ARCHIVE_ENTRIES - 1) {
-            throw IOException("可备份文件过多（最多 ${MAX_ARCHIVE_ENTRIES - 1} 个文件）")
-        }
+        val subscriptions = files.count { subscriptionPath.matches(rel(dir, it)) }
+        checkEntryLimits(files.size + 1 - subscriptions, subscriptions)
         val srcCount = BundledSources.count(File(dir, "sources"))
         val warning = if (srcCount == 0) {
             "书源目录为空：备份里没有书源配置（可能 APK 未内置书源）"
@@ -481,7 +491,8 @@ object Backup {
         var manifest: JSONObject? = null
         var firstBadPath: String? = null
         val seenNames = HashSet<String>()
-        var entryCount = 0
+        var configCount = 0
+        var subscriptionCount = 0
         var totalBytes = 0L
         val accountBytes: (Long) -> Unit = { count ->
             totalBytes += count
@@ -494,10 +505,8 @@ object Backup {
                 var e: ZipEntry? = zis.nextEntry
                 while (e != null) {
                     val name = e.name
-                    entryCount++
-                    if (entryCount > MAX_ARCHIVE_ENTRIES) {
-                        throw IOException("备份条目过多（最多 $MAX_ARCHIVE_ENTRIES 项）")
-                    }
+                    if (subscriptionPath.matches(name)) subscriptionCount++ else configCount++
+                    checkEntryLimits(configCount, subscriptionCount)
                     if (!seenNames.add(name)) throw IOException("备份包含重复路径：$name")
                     if (name == MANIFEST) {
                         val bytes = readEntryBounded(zis, MAX_MANIFEST_BYTES, name, accountBytes)
@@ -531,13 +540,17 @@ object Backup {
         val plan = mutableListOf<Pair<File, ByteArray>>()
         var skipped = 0
         val declaredPaths = HashSet<String>()
+        var declaredSubscriptions = 0
         for (i in 0 until entries.length()) {
             val o = entries.optJSONObject(i) ?: throw IOException("备份清单第 ${i + 1} 项格式无效")
             val path = o.optString("path")
             if (!isAllowedPath(path)) throw IOException("清单里有不允许的路径：$path")
+            if (subscriptionPath.matches(path)) declaredSubscriptions++
+            checkEntryLimits(i + 2 - declaredSubscriptions, declaredSubscriptions)
             if (!declaredPaths.add(path)) throw IOException("清单包含重复路径：$path")
             val bytes = payload[path]
             if (bytes == null) {
+                if (subscriptionPath.matches(path)) throw IOException("备份缺失追更记录文件")
                 skipped++
                 continue
             }
@@ -560,6 +573,12 @@ object Backup {
         val report = RestoreReport(plan.size, skipped, m.optString("created_at"))
         Log.i(TAG, "恢复完成 写入=${report.restored} 跳过=${report.skipped}")
         report
+    }
+
+    private fun checkEntryLimits(configs: Int, subscriptions: Int) {
+        if (configs > MAX_CONFIG_ENTRIES || subscriptions > MAX_SUBSCRIPTIONS) {
+            throw IOException("备份条目过多（配置最多 $MAX_CONFIG_ENTRIES 项，追更记录最多 $MAX_SUBSCRIPTIONS 部）")
+        }
     }
 
     /** Read one compressed entry while enforcing its decompressed size before allocation grows. */

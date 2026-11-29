@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -54,7 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
+import android.util.LruCache
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,6 +74,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -86,7 +92,7 @@ private fun colorsFor(t: ReaderTheme): ReaderColors = when (t) {
 }
 
 /** 书籍相关路径统一编码：书籍 key 是中文目录名，必须转义后才能进 URL */
-private fun bookPath(key: String, suffix: String = ""): String =
+internal fun bookPath(key: String, suffix: String = ""): String =
     "/api/books/${Uri.encode(key)}$suffix"
 
 // ── 详情页（原生，替代 WebView 过渡）────────────────────────
@@ -98,7 +104,8 @@ fun BookDetailScreen(
     ep: EngineEndpoint,
     bookKey: String,
     onBack: () -> Unit,
-    onRead: (Int) -> Unit,
+    onRead: (Int, Int, String) -> Unit,
+    onShelves: ((String) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember { mutableStateOf<BookDetail?>(null) }
@@ -130,12 +137,10 @@ fun BookDetailScreen(
     val scope = rememberCoroutineScope()
 
     // 通过系统文件选择器（SAF）导出全文：内容由本机引擎提供，流式写入选定位置
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
+    fun saveExport(uri: android.net.Uri?) {
         if (uri == null) {
             exportMsg = "已取消导出"
-            return@rememberLauncherForActivityResult
+            return
         }
         val selectedExportPath = exportPath
         scope.launch {
@@ -151,6 +156,8 @@ fun BookDetailScreen(
             exporting = false
         }
     }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain"), ::saveExport)
+    val epubLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/epub+zip"), ::saveExport)
 
     fun reload() {
         scope.launch {
@@ -162,7 +169,8 @@ fun BookDetailScreen(
             } else {
                 detail = d
                 val pr = gateway.httpText(ep.port, bookPath(bookKey, "/progress"))
-                progress = if (pr.ok) EngineData.readProgress(pr.body) else null
+                progress = (if (pr.ok) EngineData.readProgress(pr.body) else null)
+                    ?: ReadProgress(0, 0, "", note = "暂时无法读取进度，可重试或从目录选章")
             }
             loading = false
         }
@@ -197,12 +205,20 @@ fun BookDetailScreen(
                         val resume = d.resumeIndex(progress)
                         WnHairlineCard(Modifier.padding(horizontal = WnSpace.lg)) {
                             Column(Modifier.padding(WnSpace.md)) {
+                                val record = progress
+                                if (!record?.note.isNullOrBlank()) {
+                                    Text(record?.note.orEmpty(), color = WnColors.inkDim)
+                                }
                                 Button(
-                                    onClick = { onRead(resume) },
+                                    onClick = {
+                                        if (!record?.note.isNullOrBlank()) reload()
+                                        else onRead(resume, record?.pct ?: 0, record?.url?.ifBlank { null }
+                                            ?: d.chapters.firstOrNull { it.index == resume }?.url.orEmpty())
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = WnPillShape,
                                 ) {
-                                    Text(if (progress?.started == true) "继续阅读 第 $resume 章" else "开始阅读")
+                                    Text(if (!record?.note.isNullOrBlank()) "重新检查进度" else if (record?.started == true) "继续阅读 第 $resume 章" else "开始阅读")
                                 }
                                 Spacer(Modifier.height(WnSpace.sm))
                                 Row(Modifier.fillMaxWidth(),
@@ -223,7 +239,7 @@ fun BookDetailScreen(
                                 Spacer(Modifier.height(WnSpace.sm))
                                 Row(Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                    OutlinedButton(
+                                    if (!d.localImport) OutlinedButton(
                                         onClick = {
                                             scope.launch {
                                                 checking = true
@@ -274,14 +290,16 @@ fun BookDetailScreen(
                                                     org.json.JSONObject(r.body)
                                                 }.getOrNull()
                                                 cleaning = false
-                                                if (!r.ok || o == null) {
+                                                if (!r.ok || o == null || o.optJSONArray("candidates") == null || o.optString("revision").isBlank()) {
                                                     checkMsg = "净化预检失败：HTTP ${r.code}"
                                                 } else {
                                                     cleanPreview = o
                                                     val ch = o.optInt("changed")
                                                     val lines = o.optInt("removed_lines")
                                                     val chars = o.optInt("removed_chars")
-                                                    checkMsg = if (ch == 0) {
+                                                    checkMsg = if (ch == 0 && o.optInt("kept_count") > 0) {
+                                                        "本次无需净化，已保留 ${o.optInt("kept_count")} 章原文"
+                                                    } else if (ch == 0) {
                                                         "已下载正文不需要净化（没有检测到广告或分隔线）"
                                                     } else {
                                                         "预检：$ch 章需要净化，将删除 $lines 行垃圾、" +
@@ -296,16 +314,27 @@ fun BookDetailScreen(
                                             .testTag("reclean_button"),
                                     ) { Text(if (cleaning) "统计中…" else "净化正文") }
                                 }
+                                onShelves?.let { open ->
+                                    TextButton(onClick = { open(shelfNovel(d.name, key = bookKey)) }) { Text("书架分组") }
+                                }
                                 TextButton(onClick = { toolsExpanded = !toolsExpanded },
                                     modifier = Modifier.testTag("novel_tools_toggle")) {
                                     Text(if (toolsExpanded) "收起更多工具" else "更多工具")
                                 }
                                 if (toolsExpanded) {
+                                    BookTransferButton(gateway, ep, "novel", bookKey)
+                                    d.originalFormat?.let { format ->
+                                        TextButton(onClick = {
+                                            exportPath = bookPath(bookKey, "/original")
+                                            val launcher = if (format == "epub") epubLauncher else exportLauncher
+                                            launcher.launch(Export.safeFileName(d.name, "book") + "." + format)
+                                        }, enabled = !exporting) { Text("保存导入原文件") }
+                                    }
                                     TextButton(onClick = { showOriginalRecovery = true }, enabled = !cleaning && !checking,
                                         modifier = Modifier.testTag("novel_recovery_button")) { Text("恢复清洗前原文") }
                                     TextButton(onClick = { showReaderEdition = true }, enabled = !exporting && !cleaning,
-                                        modifier = Modifier.testTag("reader_edition_button")) { Text("导出阅读版 TXT") }
-                                    TextButton(onClick = { showMetadata = true }, enabled = !checking && !cleaning,
+                                        modifier = Modifier.testTag("reader_edition_button")) { Text("导出电子书") }
+                                    if (!d.localImport) TextButton(onClick = { showMetadata = true }, enabled = !checking && !cleaning,
                                         modifier = Modifier.testTag("novel_metadata_button")) { Text("刷新书名与作者") }
                                 }
                                 if (missingCount > 0) {
@@ -382,7 +411,7 @@ fun BookDetailScreen(
                     items(visibleChapters, key = { it.index }) { c ->
                         val readIdx = progress?.idx ?: 0
                         ChapterRow(c, isCurrent = c.index == readIdx,
-                            isRead = readIdx >= 1 && c.index < readIdx) { onRead(c.index) }
+                            isRead = readIdx >= 1 && c.index < readIdx) { onRead(c.index, 0, c.url) }
                     }
                 }
             }
@@ -392,91 +421,43 @@ fun BookDetailScreen(
         NovelMetadataDialog(bookKey, ep.port, gateway, onClose = { showMetadata = false }, onChanged = { reload() })
     }
     if (showReaderEdition) {
-        ReaderEditionDialog(bookKey, ep.port, gateway, onClose = { showReaderEdition = false }, onExport = { path ->
+        ReaderEditionDialog(bookKey, ep.port, gateway, onClose = { showReaderEdition = false }, onExport = { path, format ->
             exportPath = path
             showReaderEdition = false
-            exportLauncher.launch(Export.safeFileName(detail?.name ?: "book", "book") + "-阅读版.txt")
+            val launcher = if (format == "epub") epubLauncher else exportLauncher
+            launcher.launch(Export.safeFileName(detail?.name ?: "book", "book") + "-阅读版.$format")
         })
     }
     cleanPreview?.let { o ->
-        AlertDialog(
-            onDismissRequest = { cleanPreview = null },
-            title = { Text("净化已下载正文？") },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
-                    .testTag("reclean_preview_content")) {
-                    Text(
-                        "将重新净化 ${o.optInt("chapters")} 章里的 ${o.optInt("changed")} 章，" +
-                            "删除 ${o.optInt("removed_lines")} 行广告/分隔线与约 " +
-                            "${o.optInt("removed_chars")} 个字符，并重建全文导出。",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    val samples = o.optJSONArray("samples")
-                    if (samples != null && samples.length() > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("将删除的内容样例：", style = MaterialTheme.typography.labelSmall)
-                        for (i in 0 until samples.length()) {
-                            Text("· " + samples.optString(i).take(60),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WnColors.inkDim)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    val reviewCount = o.optInt("review_count")
-                    if (reviewCount > 0) {
-                        Text("发现 $reviewCount 个疑似推广章节（仅提示，不会自动删除）：",
-                            style = MaterialTheme.typography.labelMedium)
-                        val reviews = o.optJSONArray("review_items")
-                        if (reviews != null) for (i in 0 until reviews.length()) {
-                            val review = reviews.optJSONObject(i) ?: continue
-                            Text("· 目录第${review.optInt("index")}项：${review.optString("name")}",
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (o.optBoolean("review_truncated")) {
-                            Text("此处最多列出100项；统计已包含其余建议。",
-                                style = MaterialTheme.typography.labelSmall)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    Text("将改写本地正文缓存，请核对样例后执行；章节目录与阅读进度不变。" +
-                        "推广章节仅供审查，不会自动删除；已下载的书不需要重下。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = WnColors.inkDim)
+        NovelCleaningDialog(o, bookKey, ep.port, gateway, onDismiss = { cleanPreview = null }) { keep ->
+            cleanPreview = null
+            scope.launch {
+                cleaning = true; checkMsg = "正在净化已下载正文…"
+                val body = org.json.JSONObject().put("dry_run", false).put("revision", o.getString("revision"))
+                    .put("keep", org.json.JSONArray(keep))
+                val r = gateway.httpPost(ep.port,
+                    bookPath(bookKey, "/reclean"), body.toString())
+                val res = runCatching { org.json.JSONObject(r.body) }.getOrNull()
+                cleaning = false
+                checkMsg = if (!r.ok || res == null) {
+                    "净化失败：HTTP ${r.code} ${r.body.take(80)}"
+                } else {
+                    "已净化 ${res.optInt("changed")} 章（删除 " +
+                        "${res.optInt("removed_lines")} 行 / ${res.optInt("removed_chars")} 字）" +
+                        (if (res.optInt("kept_count") > 0) "；已保留 ${res.optInt("kept_count")} 章原文" else "") +
+                        (if (res.optBoolean("txt_rebuilt")) "；全文导出已重建" else "") +
+                        (if (res.optJSONArray("failed")?.length() ?: 0 > 0) {
+                            val failures = res.optJSONArray("failed")!!
+                            "；${failures.length()} 项失败：" +
+                                (0 until minOf(3, failures.length())).joinToString("；") { i ->
+                                    failures.optJSONObject(i)?.optString("reason")?.take(100)
+                                        ?: "未知错误"
+                                }
+                        } else "")
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        cleanPreview = null
-                        scope.launch {
-                            cleaning = true; checkMsg = "正在净化已下载正文…"
-                            val r = gateway.httpPost(ep.port,
-                                bookPath(bookKey, "/reclean"), "{\"dry_run\":false}")
-                            val res = runCatching { org.json.JSONObject(r.body) }.getOrNull()
-                            cleaning = false
-                            checkMsg = if (!r.ok || res == null) {
-                                "净化失败：HTTP ${r.code} ${r.body.take(80)}"
-                            } else {
-                                "已净化 ${res.optInt("changed")} 章（删除 " +
-                                    "${res.optInt("removed_lines")} 行 / ${res.optInt("removed_chars")} 字）" +
-                                    (if (res.optBoolean("txt_rebuilt")) "；全文导出已重建" else "") +
-                                    (if (res.optJSONArray("failed")?.length() ?: 0 > 0) {
-                                        val failures = res.optJSONArray("failed")!!
-                                        "；${failures.length()} 项失败：" +
-                                            (0 until minOf(3, failures.length())).joinToString("；") { i ->
-                                                failures.optJSONObject(i)?.optString("reason")?.take(100)
-                                                    ?: "未知错误"
-                                            }
-                                    } else "")
-                            }
-                            reload()
-                        }
-                    },
-                    modifier = Modifier.testTag("reclean_confirm"),
-                ) { Text("净化") }
-            },
-            dismissButton = { TextButton(onClick = { cleanPreview = null }) { Text("取消") } },
-        )
+                reload()
+            }
+        }
     }
     if (confirmDelete) {
         AlertDialog(
@@ -591,11 +572,13 @@ fun NovelReaderScreen(
     startIndex: Int,
     startPct: Int,
     onBack: () -> Unit,
+    startUrl: String = "",
 ) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var prefs by remember { mutableStateOf(ReaderPrefs.load(ctx)) }
-    var index by remember { mutableIntStateOf(startIndex.coerceAtLeast(1)) }
+    var index by rememberSaveable(bookKey) { mutableIntStateOf(startIndex.coerceAtLeast(1)) }
+    var liveUrl by rememberSaveable(bookKey) { mutableStateOf(startUrl) }
     var chapter by remember { mutableStateOf<ChapterContent?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -603,54 +586,74 @@ fun NovelReaderScreen(
     var crawlMsg by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
-    var posPct by remember { mutableIntStateOf(startPct) }
-    val cache = remember { mutableStateMapOf<Int, ChapterContent>() }
+    var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var visibleParagraph by remember { mutableIntStateOf(-1) }
+    var textTarget by remember { mutableStateOf<NovelTextTarget?>(null) }
+    var jumpGeneration by remember { mutableIntStateOf(0) }
+    var previewIndex by rememberSaveable(bookKey) { mutableStateOf<Int?>(null) }
+    var initialPosition by remember { mutableIntStateOf(startPct) }
+    var posPct by rememberSaveable(bookKey) { mutableIntStateOf(startPct) }
+    val cache = remember(bookKey) { LruCache<Int, ChapterContent>(6) }
+    var loadGeneration by remember(bookKey) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val bg = colorsFor(prefs.theme)
 
+    var retryIndex by remember { mutableIntStateOf(startIndex) }
+    var retryUrl by remember { mutableStateOf(startUrl) }
+    var retryPct by remember { mutableIntStateOf(startPct) }
+
     /** 读一章：先用内存缓存，未命中再请求；正文只有 downloaded=true 才作数 */
-    suspend fun load(idx: Int) {
+    suspend fun load(idx: Int, restore: Int = 0, expected: String = "") {
+        retryIndex = idx; retryUrl = expected; retryPct = restore
+        textTarget = null
+        visibleParagraph = -1
+        val generation = ++loadGeneration
         loading = true; error = null; crawlMsg = null
-        val hit = cache[idx]
+        val hit = cache[idx]?.takeIf { expected.isEmpty() || it.url == expected }
         if (hit != null) {
-            chapter = hit; index = idx; loading = false
+            initialPosition = restore; posPct = restore
+            chapter = hit; index = idx; liveUrl = hit.url; loading = false
             return
         }
-        val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$idx"))
+        val query = if (expected.isEmpty()) "" else "?chapter_url=${Uri.encode(expected)}"
+        val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$idx") + query)
+        if (generation != loadGeneration) return
         val c = if (r.ok) EngineData.chapter(r.body) else null
         if (c == null) {
             error = "加载失败：HTTP ${r.code}" + if (r.body.isNotBlank()) " · ${r.body.take(120)}" else ""
         } else {
-            chapter = c; index = c.index.coerceAtLeast(idx)
-            // 章内位置：只有恢复目标章沿用传入的百分比，换章从章首开始
-            posPct = if (idx == startIndex) startPct else 0
-            if (c.downloaded) cache[c.index] = c
+            if (c.index != idx) cache.evictAll()
+            chapter = c; index = c.index; liveUrl = c.url
+            initialPosition = restore
+            posPct = restore
+            if (c.downloaded) cache.put(c.index, c)
         }
         loading = false
     }
 
     /** 预取相邻章（只读缓存，不触发抓取）：切章秒开，失败静默不影响当前阅读 */
     suspend fun prefetch(idx: Int?) {
-        if (idx == null || idx < 1 || cache.containsKey(idx)) return
+        if (idx == null || idx < 1 || cache[idx] != null) return
+        val generation = loadGeneration
         val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$idx"))
-        if (r.ok) EngineData.chapter(r.body)?.let { if (it.downloaded) cache[it.index] = it }
+        if (generation == loadGeneration && r.ok) EngineData.chapter(r.body)?.let { if (it.downloaded) cache.put(it.index, it) }
     }
 
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
-        if (idx < 1) return false
+        if (loading || error != null || idx < 1 || chapter?.index != idx || chapter?.downloaded != true) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
-            .put("name", name.take(100)).toString()
+            .put("name", name.take(100)).put("chapter_url", chapter?.url.orEmpty()).toString()
         val r = gateway.httpPost(ep.port, bookPath(bookKey, "/progress"), body)
         return r.ok && !r.body.contains("\"ok\": false") && !r.body.contains("\"ok\":false")
     }
 
-    LaunchedEffect(bookKey, startIndex) { load(startIndex.coerceAtLeast(1)) }
+    LaunchedEffect(bookKey, startIndex) { load(index, posPct, liveUrl) }
     LaunchedEffect(index, chapter?.downloaded) {
         val c = chapter ?: return@LaunchedEffect
         if (c.downloaded && c.index == index) {
-            prefetch(c.next)
             saveProgress(index, posPct, c.name)
+            prefetch(c.next)
         }
     }
 
@@ -667,6 +670,10 @@ fun NovelReaderScreen(
             }
             onBack()
         }
+    }
+    BackHandler(enabled = showToc || showPrefs) {
+        showToc = false
+        showPrefs = false
     }
     // 切后台/锁屏也要保存：Android 可能在之后随时冻结进程，那时协程不会再跑
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -707,6 +714,7 @@ fun NovelReaderScreen(
                         }
                     },
                     actions = {
+                        TextButton(onClick = { showLocations = true }) { Text("书签/查找") }
                         TextButton(onClick = { showToc = true }) { Text("目录") }
                         IconButton(onClick = { showPrefs = true }) {
                             Icon(
@@ -757,7 +765,7 @@ fun NovelReaderScreen(
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(WnSpace.md))
                     Row(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                        Button(onClick = { scope.launch { load(index) } }) { Text("重试") }
+                        Button(onClick = { scope.launch { load(retryIndex, retryPct, retryUrl) } }) { Text("重试") }
                         OutlinedButton(onClick = { scope.launch { load(index + 1) } }) { Text("下一章") }
                     }
                 }
@@ -772,16 +780,17 @@ fun NovelReaderScreen(
                             val r = gateway.httpPost(ep.port, bookPath(bookKey, "/chapter/$index"))
                             val ok = r.ok && EngineData.recoveredContent(r.body) != null
                             crawling = false
-                            if (ok) { cache.remove(index); load(index) }
+                            if (ok) { cache.remove(index); load(index, posPct, liveUrl) }
                             else crawlMsg = "在线获取失败：HTTP ${r.code}" +
                                 if (r.body.isNotBlank()) " · ${r.body.take(120)}" else ""
                         }
                     },
-                    onRetry = { scope.launch { load(index) } },
+                    onRetry = { scope.launch { load(index, posPct, liveUrl) } },
                 )
                 else -> ChapterBody(
-                    c = c, prefs = prefs, colors = bg,
-                    restorePct = if (c.index == startIndex) startPct else 0,
+                    bookKey = bookKey, c = c, prefs = prefs, colors = bg,
+                    restorePct = initialPosition, targetText = textTarget, jumpGeneration = jumpGeneration,
+                    onVisible = { visibleParagraph = it },
                     onPos = { pct -> posPct = pct },
                     onDebouncedSave = { pct -> saveProgress(c.index, pct, c.name) },
                     onNext = { c.next?.let { n -> scope.launch { load(n) } } },
@@ -792,7 +801,39 @@ fun NovelReaderScreen(
                 TocOverlay(
                     gateway = gateway, ep = ep, bookKey = bookKey,
                     current = index, onClose = { showToc = false },
-                    onPick = { i -> showToc = false; scope.launch { load(i) } },
+                    onPick = { item -> showToc = false; scope.launch { load(item.index, expected = item.url) } },
+                    onPreview = { i -> showToc = false; previewIndex = i },
+                )
+            }
+            if (showLocations) {
+                val visible = c?.takeIf { !loading && error == null && it.revision.isNotEmpty() && visibleParagraph >= 0 }?.let {
+                    JSONObject().put("url", it.url).put("revision", it.revision).put("paragraph", visibleParagraph)
+                }
+                NovelLocationsDialog(gateway, ep, bookKey, visible, onRead = { fresh, target ->
+                    ++loadGeneration
+                    cache.evictAll()
+                    cache.put(fresh.index, fresh)
+                    textTarget = target
+                    jumpGeneration++
+                    initialPosition = 0
+                    posPct = (target.paragraph * 100L / fresh.paragraphs.size.coerceAtLeast(1)).toInt()
+                    chapter = fresh
+                    liveUrl = fresh.url
+                    index = fresh.index
+                    loading = false
+                    error = null
+                    showLocations = false
+                }, onClose = { showLocations = false })
+            }
+            previewIndex?.let { target ->
+                ChapterPreviewDialog(
+                    gateway, ep, bookKey, target, cache[target], prefs, bg,
+                    onClose = { previewIndex = null },
+                    onRead = { selected ->
+                        cache.put(selected.index, selected)
+                        previewIndex = null
+                        scope.launch { load(selected.index, expected = selected.url) }
+                    },
                 )
             }
             if (showPrefs) {
@@ -806,27 +847,112 @@ fun NovelReaderScreen(
     }
 }
 
+@Composable
+private fun ChapterPreviewDialog(
+    gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, index: Int,
+    cached: ChapterContent?, prefs: ReaderPrefs, colors: ReaderColors,
+    onClose: () -> Unit, onRead: (ChapterContent) -> Unit,
+) {
+    var chapter by remember(bookKey, index) { mutableStateOf(cached) }
+    var error by remember(bookKey, index) { mutableStateOf<String?>(null) }
+    LaunchedEffect(bookKey, index) {
+        if (chapter == null) {
+            val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$index"))
+            chapter = if (r.ok) EngineData.chapter(r.body) else null
+            if (chapter == null) error = "读取失败，可返回目录重试"
+        }
+    }
+    val current = chapter
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = colors.bg,
+        title = { Text(current?.name ?: "临时翻阅", color = colors.fg) },
+        text = {
+            when {
+                current?.downloaded == true -> {
+                    val paragraphs = remember(current) { current.paragraphs }
+                    LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(paragraphs) { text ->
+                            val picture = current.images[text]
+                            if (picture != null) NovelIllustrationView(bookKey, picture)
+                            else Text(text, color = colors.fg, fontSize = prefs.fontSizeSp.sp,
+                                lineHeight = (prefs.fontSizeSp * prefs.lineHeightMul).sp)
+                        }
+                    }
+                }
+                current != null -> Text(current.reason.ifBlank { "本章尚未下载" }, color = colors.dim)
+                error != null -> Text(error!!, color = colors.dim)
+                else -> CircularProgressIndicator()
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("回到原处", color = colors.fg) } },
+        confirmButton = {
+            Button(onClick = { current?.let(onRead) }, enabled = current?.downloaded == true) {
+                Text("从这章开始读")
+            }
+        },
+    )
+}
+
 /** 正文：按段落渲染，滚动静止 1.2s 后保存一次进度（防抖，避免每滚一屏都写盘） */
 @Composable
 private fun ChapterBody(
+    bookKey: String,
     c: ChapterContent,
     prefs: ReaderPrefs,
     colors: ReaderColors,
     restorePct: Int,
+    targetText: NovelTextTarget?, jumpGeneration: Int, onVisible: (Int) -> Unit,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
     onNext: () -> Unit,
 ) {
-    val paras = c.paragraphs
-    key(c.index) {
-        val initial = if (restorePct > 0 && paras.size > 1) {
-            (restorePct.toLong() * (paras.size - 1) / 100).toInt().coerceIn(0, paras.size - 1)
-        } else 0
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+    val paras = remember(c) { c.paragraphs }
+    key(c.index, jumpGeneration) {
+        // LazyColumn item 0 is the title; items 1..size are body paragraphs.
+        val units = restorePct.coerceIn(0, 100).toLong() * paras.size
+        val target = targetText?.let { it.paragraph + 1 } ?: if (restorePct > 0) 1 + (units / 100).toInt() else 0
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
+
+        var matchLineOffset by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(targetText) {
+            if (targetText != null) {
+                val offset = snapshotFlow { matchLineOffset }.filterNotNull().first()
+                listState.scrollToItem(target, offset)
+            }
+        }
+        LaunchedEffect(c) {
+            snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    it.index in 1..paras.size && paras[it.index - 1] !in c.images
+                }?.index?.minus(1) ?: -1
+            }.collectLatest { onVisible(it) }
+        }
 
         LaunchedEffect(c.index, paras.size) {
-            snapshotFlow { listState.firstVisibleItemIndex }.collectLatest { first ->
-                val pct = if (paras.size <= 1) 100 else (first * 100 / (paras.size - 1)).coerceIn(0, 100)
+            // Wait for measurement before publishing progress. A single long paragraph
+            // can span many screens, so restore its pixel offset as well as its index.
+            val visible = snapshotFlow { listState.layoutInfo.visibleItemsInfo }
+                .first { it.isNotEmpty() }
+            val fraction = units % 100
+            val item = visible.firstOrNull { it.index == target }
+            if (targetText == null && fraction > 0 && item != null && listState.firstVisibleItemIndex == target &&
+                listState.firstVisibleItemScrollOffset == 0) {
+                listState.scrollToItem(target, (fraction * item.size / 100).toInt())
+            }
+            snapshotFlow {
+                val first = listState.firstVisibleItemIndex
+                val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size
+                when {
+                    size == null -> null
+                    !listState.canScrollForward -> 100
+                    first == 0 || paras.isEmpty() -> 0
+                    else -> {
+                        val offset = listState.firstVisibleItemScrollOffset.toDouble() / size.coerceAtLeast(1)
+                        ((first - 1 + offset) * 100 / paras.size).roundToInt().coerceIn(0, 99)
+                    }
+                }
+            }.filterNotNull().collectLatest { pct ->
                 onPos(pct)
                 delay(1200)          // 停下 1.2s 再写，避免滚动过程中连续请求
                 onDebouncedSave(pct)
@@ -835,7 +961,7 @@ private fun ChapterBody(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("novel_chapter_body"),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         ) {
             item {
@@ -848,9 +974,20 @@ private fun ChapterBody(
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
-            items(paras) { p ->
-                Text(
-                    p,
+            itemsIndexed(paras) { n, p ->
+                val picture = c.images[p]
+                val hit = targetText?.takeIf { it.paragraph == n }
+                val start = if (hit == null) 0 else p.offsetByCodePoints(0, hit.start)
+                if (picture != null) NovelIllustrationView(bookKey, picture)
+                else Text(
+                    buildAnnotatedString {
+                        append(p)
+                        if (hit != null) addStyle(SpanStyle(background = Color(0xFFFFDC77), color = Color.Black),
+                            start, start + hit.quote.length)
+                    },
+                    onTextLayout = { layout ->
+                        if (hit != null) matchLineOffset = layout.getLineTop(layout.getLineForOffset(start)).toInt()
+                    },
                     color = colors.fg,
                     fontSize = prefs.fontSizeSp.sp,
                     lineHeight = (prefs.fontSizeSp * prefs.lineHeightMul).sp,
@@ -929,8 +1066,10 @@ private fun TocOverlay(
     bookKey: String,
     current: Int,
     onClose: () -> Unit,
-    onPick: (Int) -> Unit,
+    onPick: (ChapterItem) -> Unit,
+    onPreview: (Int) -> Unit,
 ) {
+    var preview by rememberSaveable { mutableStateOf(false) }
     var chapters by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(bookKey) {
@@ -948,6 +1087,8 @@ private fun TocOverlay(
                          style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 }
             }
+            FilterChip(selected = preview, onClick = { preview = !preview },
+                label = { Text("临时翻阅已下载章节") }, modifier = Modifier.padding(horizontal = WnSpace.lg))
             HorizontalDivider(color = WnColors.line)
             when {
                 error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -957,7 +1098,9 @@ private fun TocOverlay(
                 else -> LazyColumn(Modifier.fillMaxSize().testTag("toc_list")) {
                     items(chapters, key = { it.index }) { c ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { onPick(c.index) }
+                            Modifier.fillMaxWidth().clickable(enabled = !preview || c.downloaded) {
+                                if (preview) onPreview(c.index) else onPick(c)
+                            }
                                 .padding(horizontal = WnSpace.lg, vertical = WnSpace.md),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

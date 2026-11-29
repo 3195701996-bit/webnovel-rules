@@ -304,7 +304,25 @@ def _write_json(p, data):
             print(f"[manga] 写文件失败 {p}: {e}", flush=True)
 
 
-def update_json(p, mutator, default=None):
+class InvalidProgressStore(ValueError):
+    """Existing reading positions cannot be interpreted safely."""
+
+
+def read_progress_map(path):
+    with _json_lock:
+        try:
+            with open(path, encoding="utf-8") as stream:
+                data = json.load(stream)
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            raise InvalidProgressStore("阅读历史无法解析") from exc
+    if not isinstance(data, dict):
+        raise InvalidProgressStore("阅读历史格式异常")
+    return data
+
+
+def update_json(p, mutator, default=None, *, require_mapping=False):
     """读-改-原子替换 在同一临界区内完成（修复读、写分别加锁导致的
     并发互相覆盖：两个请求各读旧值、各自合并、后写覆盖先写）。
 
@@ -328,13 +346,19 @@ def update_json(p, mutator, default=None):
                 # 保存就会把唯一的旧字节永久抹掉。先留证；无法留存时拒绝更新。
                 corrupt_copy = p + ".corrupt"
                 if os.path.exists(corrupt_copy):
+                    if require_mapping:
+                        raise InvalidProgressStore("阅读历史无法解析")
                     corrupt_copy += "." + str(time.time_ns())
                 try:
                     shutil.copy2(p, corrupt_copy)
                 except OSError:
                     raise OSError("损坏 JSON 原件无法安全留存，已取消覆盖")
+                if require_mapping:
+                    raise InvalidProgressStore("阅读历史无法解析")
                 print(f"[json] 损坏文件已保留，使用默认值重建: {corrupt_copy}",
                       flush=True)
+        if require_mapping and not isinstance(data, dict):
+            raise InvalidProgressStore("阅读历史格式异常")
         new_data = mutator(data)
         atomic_write(p, new_data)
         return new_data

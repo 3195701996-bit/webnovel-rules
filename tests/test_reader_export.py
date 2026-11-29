@@ -31,6 +31,17 @@ def test_reader_edition_continuous_headings_and_opt_in_omission_are_non_destruct
     assert before == {path.name: path.read_bytes() for path in tmp_path.iterdir()}
 
 
+def test_preview_matches_export_without_creating_output_file(tmp_path, monkeypatch):
+    import engine.reader_export as export
+    chapters = make_book(tmp_path)
+    file, expected = build_reader_export(str(tmp_path), chapters, omit_promotions=True)
+    file.close()
+    monkeypatch.setattr(export.tempfile, "TemporaryFile", lambda **kw: pytest.fail("preview wrote a TXT"))
+    file, report = build_reader_export(str(tmp_path), chapters, omit_promotions=True, preview=True)
+    assert file is None
+    assert report == expected
+
+
 def test_default_does_not_exclude_promotions_and_preserves_cache(tmp_path):
     chapters = make_book(tmp_path)
     artifact, report = build_reader_export(str(tmp_path), chapters, clean=False)

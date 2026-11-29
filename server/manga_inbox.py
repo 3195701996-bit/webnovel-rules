@@ -1,0 +1,148 @@
+"""Per-subscription chapter changes. A first successful check establishes the baseline."""
+import hashlib
+import json
+import shutil
+import uuid
+from collections import OrderedDict
+from threading import Lock
+from pathlib import Path
+
+from engine.app_utils import atomic_write
+from engine.manga.download_manager import is_extra_chapter
+
+KINDS = ("main", "extra", "gap", "repair", "review", "failed")
+
+
+# Limit both the number of works and the number of retained chapter notices.
+# Entries are read-only and keyed by subscription, history and local media revisions.
+_projection_lock = Lock()
+_projections = OrderedDict()
+_projection_weight = 0
+_MAX_WEIGHT = 16_384
+
+
+def file_revision(path):
+    try:
+        st = Path(path).stat()
+        return st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+    except FileNotFoundError:
+        return None
+
+
+def cached_notices(path, revision, build):
+    global _projection_weight
+    with _projection_lock:
+        entry = _projections.get(path)
+        if entry is not None and entry[0] == revision:
+            _projections.move_to_end(path)
+            return entry[1]
+    result = tuple(build())
+    if len(result) >= _MAX_WEIGHT:
+        return result
+    with _projection_lock:
+        old = _projections.pop(path, None)
+        if old is not None:
+            _projection_weight -= len(old[1]) + 1
+        _projections[path] = revision, result
+        _projection_weight += len(result) + 1
+        while _projection_weight > _MAX_WEIGHT or len(_projections) > 2048:
+            _, (_, removed) = _projections.popitem(last=False)
+            _projection_weight -= len(removed) + 1
+    return result
+
+
+def snapshot_path(favorites_file, source, comic_id, subscription):
+    identity = json.dumps([source, comic_id, subscription], ensure_ascii=False).encode()
+    return Path(favorites_file).parent / "_subscriptions" / (hashlib.sha256(identity).hexdigest() + ".json")
+
+
+def load_snapshot(path, subscription):
+    if not subscription:
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    return validate_snapshot(data, subscription)
+
+
+def validate_snapshot(data, subscription):
+    if not isinstance(data, dict) or not isinstance(data.get("chapters"), list) or not isinstance(data.get("added"), dict):
+        raise ValueError("追更目录记录无法读取")
+    if any(not isinstance(row, dict) or not isinstance(row.get("id"), str) or
+           not isinstance(row.get("name"), str) or not isinstance(row.get("group", ""), str) for row in data["chapters"]):
+        raise ValueError("追更章节记录无法读取")
+    if any(not isinstance(event, list) or len(event) != 2 or
+           event[0] not in ("new", "review") or not isinstance(event[1], (int, float))
+           for event in data["added"].values()):
+        raise ValueError("追更时间记录无法读取")
+    retired = data.get("retired", {})
+    if not isinstance(retired, dict) or any(not isinstance(name, str) for name in retired.values()):
+        raise ValueError("历史章节记录无法读取")
+    return data if data.get("subscription") == subscription else {}
+
+
+def save_snapshot(path, subscription, chapters, checked_at, name_key):
+    """Called under the favorites write lock, after rechecking subscription membership."""
+    try:
+        previous = load_snapshot(path, subscription)
+    except ValueError:
+        shutil.copyfile(path, path.with_suffix(".damaged-" + uuid.uuid4().hex + ".json"))
+        previous = {}
+    current = {str(row["id"]): {"id": str(row["id"]), "name": row.get("name") or "",
+                                 "group": row.get("group") or ""} for row in chapters if row.get("id")}
+    if not current:
+        raise ValueError("来源目录为空，已保留上次检查结果")
+    old = previous.get("chapters", [])
+    old_ids = {row["id"] for row in old}
+    old_names = {name_key(row["name"]) for row in old if row.get("name")}
+    # A source can temporarily omit a group without removing the work itself.
+    retired = dict(previous.get("retired", {}))
+    retired.update({row["id"]: row["name"] for row in old if row["id"] not in current})
+    old_ids.update(retired)
+    old_names.update(name_key(name) for name in retired.values() if name)
+    added = dict(previous.get("added", {}))
+    title_count = {}
+    for row in current.values():
+        key = name_key(row["name"])
+        title_count[key] = title_count.get(key, 0) + 1
+    if old_ids:
+        for key, row in current.items():
+            if key in old_ids:
+                continue
+            # Two source IDs with the same title require a reader's review.
+            name = name_key(row["name"])
+            kind = "review" if name and (name in old_names or title_count[name] > 1) else "new"
+            added[key] = [kind, checked_at]
+    retired = {key: name for key, name in retired.items() if key not in current}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(str(path), {"subscription": subscription, "chapters": list(current.values()), "added": added,
+                             "retired": retired})
+
+
+def chapter_notices(snapshot, history, read_ids, partial_ids):
+    chapters = snapshot.get("chapters", [])
+    added = snapshot.get("added", {})
+    # Older history may only record a single resume position. It cannot establish
+    # which earlier chapters were genuinely read before per-chapter tracking.
+    tracked = bool(history.get("read_chapter_ids") or history.get("read_chapters"))
+    last_read = max((i for i, row in enumerate(chapters) if row["id"] in read_ids), default=-1) if tracked else -1
+    exact = set(history.get("read_chapter_ids") or ())
+    exact.update(str(r.get("id") or "") for r in history.get("read_chapters", []) if isinstance(r, dict))
+    exact.add(str(history.get("chapter_id") or ""))
+    for index, row in enumerate(chapters):
+        cid = row["id"]
+        if cid in partial_ids:
+            yield "repair", row, index, 0
+        event = added.get(cid)
+        if event and event[0] == "review":
+            if cid not in exact:
+                yield "review", row, index, event[1]
+            continue
+        if cid in read_ids:
+            continue
+        if event:
+            kind = "extra" if is_extra_chapter(row) else "main"
+            yield kind, row, index, event[1]
+        elif index < last_read:
+            yield "gap", row, index, 0

@@ -176,3 +176,41 @@ def test_mobile_runtime_does_not_report_stopped_when_server_thread_survives():
     assert result["state"] == STATE_FAILED
     assert "thread did not exit" in result["error"]
     assert runtime._thread is not None, "live thread handle must be retained for diagnosis"
+
+
+def test_mobile_stop_closes_keep_alive_connections_and_all_http_workers(tmp_path):
+    from contextlib import ExitStack
+    from http.client import HTTPConnection
+    import socket
+    from server.mobile_entry import MobileRuntime
+
+    runtime = MobileRuntime()
+    runtime.port = runtime.pick_port()
+    runtime.paths = {"config": str(tmp_path)}
+
+    def app(environ, start_response):
+        start_response("200 OK", [("Content-Length", "2")])
+        return [b"ok"]
+
+    runtime._serve(app, runtime.port)
+    runtime.state = "ready"
+    try:
+        assert runtime.wsgi == "waitress"
+        servers = [runtime._server, runtime._image_server]
+        ports = (runtime.port, runtime.image_port)
+        with ExitStack() as resources:
+            for port in ports:
+                client = HTTPConnection("127.0.0.1", port, timeout=3)
+                resources.callback(client.close)
+                client.request("GET", "/")
+                assert client.getresponse().read() == b"ok"
+                assert client.sock is not None
+            result = runtime.stop("while clients are connected")
+            assert result["state"] == "stopped", result["error"]
+            assert all(not s.active_channels and not s.task_dispatcher.threads for s in servers)
+            for port in ports:
+                with socket.socket() as probe:
+                    probe.settimeout(1)
+                    assert probe.connect_ex(("127.0.0.1", port)) != 0
+    finally:
+        runtime.stop("test cleanup")

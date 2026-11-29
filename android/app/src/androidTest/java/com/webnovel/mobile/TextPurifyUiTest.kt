@@ -5,7 +5,10 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertCountEquals
@@ -65,6 +68,14 @@ class TextPurifyUiTest {
     }
 
     private val key = "自检_purify"
+
+    private fun liveServiceConnections(): Int {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("dumpsys activity services ${ctx.packageName}")
+        val text = android.os.ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
+        return Regex("""ConnectionRecord\{([0-9a-f]+)[^\n]*LocalServerService""")
+            .findAll(text).map { it.groupValues[1] }.distinct().count()
+    }
 
     private fun ev(line: String) = println("PURIFY_EVIDENCE $line")
 
@@ -163,16 +174,18 @@ class TextPurifyUiTest {
             File(bookDir, cacheKeyOf(URL2) + ".cache")
                 .writeText("推书《测试作品》\n\n《测试作品》\n求帮忙追读！", Charsets.UTF_8)
         }
-        if (testName.methodName in setOf("ui_longRecoverySelectionPreviewCancelPreservesFiles",
+        val thousand = testName.methodName == "ui_filterThousandCandidatesWithoutChangingTheBook"
+        if (thousand || testName.methodName in setOf("ui_longRecoverySelectionPreviewCancelPreservesFiles",
                 "ui_recoverySurvivesRotationAndRepeatedOpenWithoutWriting")) {
             val state = JSONObject(File(bookDir, "_state.json").readText())
             val chapters = JSONArray()
             val completed = JSONArray()
-            for (index in 1..100) {
+            for (index in 1..(if (thousand) 1000 else 100)) {
                 val url = "https://selftest.invalid/purify/long/$index"
                 chapters.put(JSONObject().put("name", "第${index}章 长目录测试").put("url", url))
                 completed.put(url)
-                File(bookDir, cacheKeyOf(url) + ".cache").writeText("第${index}章 长目录测试\n\n剧情正文${index}。\n$adLine\n")
+                val story = if (thousand) (1..20).joinToString("\n") { "第${index}章第${it}段，故事里的人继续寻找前面的路。" } else "剧情正文${index}。"
+                File(bookDir, cacheKeyOf(url) + ".cache").writeText("第${index}章 长目录测试\n\n$story\n$adLine\n")
             }
             state.put("chapters", chapters).put("completed", completed)
             File(bookDir, "_state.json").writeText(state.toString())
@@ -185,6 +198,7 @@ class TextPurifyUiTest {
 
     @After
     fun tearDown() {
+        if (::gateway.isInitialized) gateway.close()
         if (metadataFixture != null) {
             metadataExec("api.get_by_uid = original_source\napi.SourceCrawler = original_crawler")
             metadataFixture = null
@@ -237,6 +251,48 @@ class TextPurifyUiTest {
         assertEquals("跑第二遍必须 0 改动", 0, again.optInt("changed"))
         assertEquals(0, again.optInt("removed_lines"))
         ev("幂等：第二遍 changed=0")
+        Unit
+    }
+
+    @Test
+    fun localDocumentImportsAndExportsEpubOnDevice() = runBlocking {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val resolver = ctx.contentResolver
+        val ep = gateway.currentEndpoint()!!
+        val marker = java.util.UUID.randomUUID().toString()
+        val meta = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "本地导入测试-$marker.txt")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = requireNotNull(resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, meta))
+        val dest = File(ctx.cacheDir, "export-$marker.epub")
+        var imported: String? = null
+        try {
+            requireNotNull(resolver.openOutputStream(uri)).use { stream ->
+                stream.write("第一章 起点\n本地样本 $marker\n番外：终篇\n星空。".toByteArray(charset("GB18030")))
+            }
+            val importedDest = importDocument(ctx, ep, uri) as Dest.Detail
+            val book = importedDest.key
+            imported = book
+            assertEquals(importedDest, importDocument(ctx, ep, uri))
+            val detail = JSONObject(gateway.httpText(ep.port, "/api/books/$book").body)
+            assertTrue(detail.getBoolean("local_import"))
+            assertEquals(2, detail.getInt("done"))
+            val base = "/api/books/$book/epub"
+            val revision = JSONObject(gateway.httpText(ep.port, "$base/preview").body).getString("revision")
+            Export.streamToUri(ctx, ep.port, ep.token, "$base?revision=$revision", android.net.Uri.fromFile(dest))
+            java.util.zip.ZipFile(dest).use { zip ->
+                val nav = zip.getInputStream(zip.getEntry("EPUB/nav.xhtml")).bufferedReader().use { it.readText() }
+                assertTrue(nav.contains("终篇"))
+                val first = zip.getInputStream(zip.getEntry("EPUB/chapter-1.xhtml")).bufferedReader().use { it.readText() }
+                assertTrue(first.contains(marker))
+            }
+        } finally {
+            resolver.delete(uri, null, null)
+            dest.delete()
+            imported?.let { File(ctx.filesDir, "runtime/books/$it").deleteRecursively() }
+        }
         Unit
     }
 
@@ -363,6 +419,8 @@ api.SourceCrawler = fixture_crawler
             rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         }
         rule.waitUntil(20_000) { nodes("novel_recovery_button") > 0 }
+        val initialBindings = liveServiceConnections()
+        assertTrue(initialBindings > 0)
         repeat(6) { cycle ->
             ev("recovery rotation cycle=$cycle opening")
             val opener = rule.onAllNodesWithTag("novel_recovery_button")[0].performScrollTo().assertIsDisplayed()
@@ -375,7 +433,14 @@ api.SourceCrawler = fixture_crawler
             rule.waitUntil(15_000) {
                 rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             }
-            rule.waitUntil(20_000) { texts("请选择需要恢复的存档。") > 0 }
+            try {
+                rule.waitUntil(20_000) { texts("请选择需要恢复的存档。") > 0 }
+            } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+                val visible = rule.onAllNodesWithTag("novel_recovery_status").fetchSemanticsNodes().map {
+                    it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
+                }
+                throw AssertionError("旋转后未恢复选择页。状态=$visible 详情页=${nodes("book_detail_list")}，第 ${cycle+1} 轮", failure)
+            }
             rule.onNodeWithTag("novel_recovery_screen").assertIsDisplayed()
             rule.onAllNodes(isDialog()).assertCountEquals(0)
             rule.onAllNodesWithTag("book_detail_list").assertCountEquals(0)
@@ -392,7 +457,14 @@ api.SourceCrawler = fixture_crawler
             rule.waitUntil(15_000) {
                 rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
             }
-            rule.waitUntil(20_000) { texts("请选择需要恢复的存档。") > 0 }
+            try {
+                rule.waitUntil(20_000) { texts("请选择需要恢复的存档。") > 0 }
+            } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+                val visible = rule.onAllNodesWithTag("novel_recovery_status").fetchSemanticsNodes().map {
+                    it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
+                }
+                throw AssertionError("旋转后未恢复选择页。状态=$visible 详情页=${nodes("book_detail_list")}，第 ${cycle+1} 轮", failure)
+            }
             rule.waitUntil(5_000) { texts("预览恢复（100）") > 0 }
             assertEquals("旋转不能恢复旧预览的写入授权", 0, texts("确认恢复"))
             if (cycle == 0) recoveryScreenshot("portrait")
@@ -414,6 +486,8 @@ api.SourceCrawler = fixture_crawler
         before.forEach { (name, bytes) ->
             assertTrue("旋转与取消不得改写$name", bytes.contentEquals(after.getValue(name)))
         }
+        val finalBindings = liveServiceConnections()
+        assertTrue("横竖屏重建后服务连接从 $initialBindings 增至 $finalBindings", finalBindings <= initialBindings)
     }
 
     @Test
@@ -471,14 +545,86 @@ api.SourceCrawler = fixture_crawler
         rule.waitUntil(20_000) { nodes("novel_recovery_pick_$identity") > 0 }
         rule.onAllNodesWithTag("novel_recovery_confirm")[0].assertIsDisplayed()
         rule.onAllNodesWithTag("novel_recovery_close")[0].assertIsDisplayed()
-        rule.onAllNodesWithTag("novel_recovery_pick_$identity")[0].performScrollTo().performClick()
-        rule.onAllNodesWithTag("novel_recovery_confirm")[0].performClick()
+        rule.waitUntil(10_000) { texts("请选择需要恢复的存档。") > 0 }
+        val pick = rule.onAllNodesWithTag("novel_recovery_pick_$identity")[0].performScrollTo()
+        pick.assertIsEnabled().assertIsDisplayed().performClick()
+        rule.waitUntil(5_000) { texts("预览恢复（1）") > 0 }
+        rule.onAllNodesWithTag("novel_recovery_confirm")[0].assertIsEnabled().performClick()
         rule.waitUntil(20_000) { texts("预览通过", substring = true) > 0 }
         assertTrue("恢复预览不应改文件", cleaned.contentEquals(cache.readBytes()))
         rule.onAllNodesWithTag("novel_recovery_confirm")[0].performClick()
         rule.waitUntil(20_000) { texts("已恢复 1 项", substring = true) > 0 }
         assertTrue("确认恢复必须逐字节还原原文", original.contentEquals(cache.readBytes()))
         assertTrue(File(bookDir, "book.txt").readText().contains("huanyuanap"))
+    }
+
+    @Test
+    fun ui_filterThousandCandidatesWithoutChangingTheBook() {
+        rule.openCachedShelf()
+        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
+        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
+        rule.waitUntil(30_000) { nodes("reclean_button") > 0 }
+        val started = android.os.SystemClock.elapsedRealtime()
+        rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
+        rule.waitUntil(90_000) { texts("按章名或目录序号查找") > 0 }
+        ev("1000章预览到可查找 " + (android.os.SystemClock.elapsedRealtime() - started) + " ms")
+        rule.onAllNodesWithText("按章名或目录序号查找")[0].performTextInput("1000")
+        rule.onAllNodesWithText("按章名或目录序号查找")[0].performImeAction()
+        rule.waitUntil(30_000) { nodes("clean_keep_1000") > 0 }
+        rule.onAllNodesWithTag("clean_keep_1000")[0].performScrollTo().performClick()
+        rule.onAllNodesWithTag("clean_diff_1000")[0].performScrollTo().performClick()
+        rule.waitUntil(30_000) { texts("本章生效规则", substring=true) > 0 }
+        rule.onAllNodesWithText("返回章节列表")[0].performClick()
+        rule.onAllNodesWithTag("clean_keep_1000")[0].performScrollTo().assertIsOn()
+        rule.onAllNodesWithText("取消")[0].performClick()
+        assertFalse(File(bookDir, ".reclean-originals").exists())
+        assertTrue(File(bookDir, cacheKeyOf("https://selftest.invalid/purify/long/1000") + ".cache").readText().contains(adLine))
+    }
+
+    @Test
+    fun ui_comparesActualChangeAndKeepsOneChapterAfterReopening() {
+        val first = File(bookDir, cacheKeyOf(URL1) + ".cache")
+        first.writeText("他笑着说：“我在给朋友推书。”\n桥边 www.example.com 雨停了。")
+        val second = File(bookDir, cacheKeyOf(URL2) + ".cache")
+        val before = second.readBytes()
+        val keepFile = File(bookDir.parentFile!!.parentFile!!, "novel_cleaning_exceptions.json")
+        val previous = keepFile.takeIf { it.exists() }?.readBytes()
+        try {
+            rule.openCachedShelf()
+            rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
+            rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
+            fun preview() {
+                rule.waitUntil(30_000) { nodes("reclean_button") > 0 }
+                rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
+                rule.waitUntil(30_000) { nodes("reclean_preview_content") > 0 }
+            }
+            preview()
+            rule.onAllNodesWithTag("clean_diff_1")[0].performScrollTo().performClick()
+            rule.waitUntil(30_000) { texts("www.example.com", substring = true) > 0 }
+            assertTrue(texts("行内广告", substring=true) > 0)
+            rule.onAllNodesWithText("返回章节列表")[0].performClick()
+            rule.onAllNodesWithTag("clean_keep_2")[0].performScrollTo().performClick()
+            rule.onAllNodesWithTag("reclean_confirm")[0].performClick()
+            rule.waitUntil(30_000) { texts("已净化 1 章", substring=true) > 0 }
+            assertTrue(before.contentEquals(second.readBytes()))
+            assertFalse(first.readText().contains("www.example.com"))
+            assertTrue(File(bookDir, "book.txt").readText().contains("我在给朋友推书。"))
+            val archive = File.createTempFile("clean-keep", ".zip", ctx.cacheDir)
+            try {
+                val expected = keepFile.readBytes()
+                runBlocking {
+                    Backup.create(ctx, android.net.Uri.fromFile(archive), appVersion = "clean-keep-test")
+                    assertTrue(keepFile.delete())
+                    Backup.restore(ctx, android.net.Uri.fromFile(archive))
+                }
+                assertTrue(expected.contentEquals(keepFile.readBytes()))
+            } finally { archive.delete() }
+            preview()
+            rule.onAllNodesWithTag("clean_keep_2")[0].performScrollTo().assertIsOn()
+            rule.onAllNodesWithText("取消")[0].performClick()
+        } finally {
+            if (previous == null) keepFile.delete() else keepFile.writeBytes(previous)
+        }
     }
 
     @Test
@@ -491,7 +637,7 @@ api.SourceCrawler = fixture_crawler
         rule.waitUntil(60_000) { nodes("reclean_button") > 0 }
         rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
         rule.waitUntil(60_000) { texts("发现 1 个疑似推广章节", substring = true) > 0 }
-        rule.onAllNodesWithText("· 目录第2项：推书《测试作品》")[0].performScrollTo()
+        rule.onAllNodesWithText("目录第 2 项 · 推书《测试作品》")[0].performScrollTo()
         assertTrue(texts("不会自动删除", substring = true) > 0)
         rule.onAllNodesWithText("取消")[0].performClick()
         rule.waitUntil(10_000) { nodes("reclean_preview_content") == 0 }

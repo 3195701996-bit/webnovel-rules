@@ -23,18 +23,22 @@ const ctx=vm.createContext({window,document,Math,settings:{mode:'double',flip:'z
   $:selector=>stage, esc:x=>x, preloadPaged:()=>{},syncReaderProgress:()=>{},scheduleProgressSave:()=>{},
   currentPage:()=>1, setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout:()=>{},
 });
-for(const name of ['readerLastPageStart','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {
+for(const name of ['readerSpreadLayout','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {
   assert.ok(extract(name),name);
   vm.runInContext(extract(name),ctx);
 }
 for(const count of [0,1,2,3,20,21,22,31]) {
   for(const per of [1,2]) {
-    const last=ctx.readerLastPageStart(count,per);
+    const last=ctx.readerSpreadLayout(Array(count),per).starts.at(-1) || 0;
     assert.equal(last%per,0,'last spread remains aligned');
     assert.ok(last>=0 && (!count || last<count));
     if(count) assert.equal(Math.floor(last/per)+1,Math.ceil(count/per));
   }
 }
+const marked = Array(7);
+marked.doublePages = [1,4];
+assert.deepEqual([...ctx.readerSpreadLayout(marked,2).starts], [0,1,2,4,5]);
+assert.deepEqual([...ctx.readerSpreadLayout(marked,2).screen], [0,1,2,2,3,4,4]);
 ctx.renderPaged(window._curImgs,'测试',1,'chapter');
 assert.equal(ctx._pageIdx,20,'21-page double mode must reach a single-page final spread');
 assert.equal(ctx.readerProgressState().current,11);

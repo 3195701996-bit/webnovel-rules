@@ -1,0 +1,121 @@
+"""Import a local novel into the same chapter cache used by both readers."""
+
+import codecs
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+from .app_utils import cache_key_of, now_iso
+
+
+_HEADING = re.compile(
+    r'^(?:第[零〇一二两三四五六七八九十百千万廿卅\d]+(?:[.．-]\d+)?[章节節回卷部篇話话]'
+    r'|chapter\s+\d+(?:\.\d+)?|序章|楔子|序言|前言|后记|後記|尾声|尾聲|番外)'
+    r'(?:$|[\s：:、.．·（(\-].{0,100}$)', re.IGNORECASE)
+
+
+def _txt_encoding(path):
+    with path.open('rb') as stream:
+        prefix = stream.read(4)
+    if prefix.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        encodings = ('utf-32',)
+    elif prefix.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encodings = ('utf-16',)
+    else:
+        encodings = ('utf-8-sig', 'gb18030')
+    for encoding in encodings:
+        try:
+            with path.open(encoding=encoding) as stream:
+                while block := stream.read(65536):
+                    if any(ord(c) < 32 and c not in '\t\r\n\f' for c in block):
+                        raise ValueError('文件含有非文本内容，请选择小说 TXT')
+            return encoding
+        except UnicodeDecodeError:
+            continue
+    raise ValueError('无法识别 TXT 编码，请使用 UTF-8、带字节序标记的 Unicode 或 GB18030')
+
+
+def _import_txt(original, stage, identity):
+    chapters = []
+    header = '正文'
+    pending = []
+    output = None
+    try:
+        with original.open(encoding=_txt_encoding(original)) as source:
+            for line in source:
+                stripped = line.strip()
+                if len(stripped) <= 120 and _HEADING.fullmatch(stripped):
+                    if output is not None:
+                        output.close()
+                        output = None
+                    pending.append(stripped)
+                    continue
+                if output is None:
+                    if not stripped:
+                        continue
+                    if pending:
+                        header = ' · '.join(pending)
+                        pending.clear()
+                    url = f'urn:webnovel:local:{identity}:{len(chapters) + 1}'
+                    output = (stage / (cache_key_of(url) + '.cache')).open('w', encoding='utf-8')
+                    chapters.append({'name': header, 'url': url})
+                output.write(line)
+    finally:
+        if output is not None:
+            output.close()
+    if pending and chapters:
+        # Preserve trailing heading-only material without adding an empty chapter.
+        path = stage / (cache_key_of(chapters[-1]['url']) + '.cache')
+        with path.open('a', encoding='utf-8') as output:
+            output.write('\n' + '\n'.join(pending))
+    if not chapters:
+        raise ValueError('文件没有可阅读的正文')
+    return chapters
+
+
+def import_local_novel(books_dir, filename, stream):
+    """Prepare outside the scanned shelf and publish a complete directory by rename."""
+    name = Path(filename.replace('\\', '/')).name
+    fmt = Path(name).suffix.lower().lstrip('.')
+    if fmt not in ('txt', 'epub'):
+        raise ValueError('请选择 TXT 或 EPUB 小说文件')
+    books = Path(books_dir)
+    books.mkdir(parents=True, exist_ok=True)
+    title = Path(name).stem.strip() or '本地小说'
+    with tempfile.TemporaryDirectory(prefix='.import-', dir=books) as temp:
+        stage = Path(temp) / 'book'
+        stage.mkdir()
+        original = stage / ('original.' + fmt)
+        digest = hashlib.sha256()
+        with original.open('wb') as dest:
+            while chunk := stream.read(256 * 1024):
+                digest.update(chunk)
+                dest.write(chunk)
+        identity = digest.hexdigest()
+        key = 'local_' + identity
+        final = books / key
+        if final.is_dir() and (final / '_state.json').is_file():
+            return {'key': key, 'created': False}
+        book = {'name': title, 'author': ''}
+        if fmt == 'epub':
+            from .epub_import import read_epub
+            chapters, book = read_epub(original, stage, identity)
+            book['name'] = book['name'] or title
+        else:
+            chapters = _import_txt(original, stage, identity)
+        book.update(source_uid='local', book_url='urn:webnovel:local:' + identity)
+        state = {'book': book,
+                 'chapters': chapters, 'completed': [c['url'] for c in chapters], 'failed': {},
+                 'updated_at': now_iso(), 'local_import': {'format': fmt, 'sha256': identity, 'filename': name}}
+        (stage / '_state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+        try:
+            os.rename(stage, final)
+        except OSError as error:
+            if error.errno in (errno.EEXIST, errno.ENOTEMPTY) and (final / '_state.json').is_file():
+                return {'key': key, 'created': False}
+            raise
+        return {'key': key, 'created': True}

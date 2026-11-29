@@ -184,10 +184,10 @@ def test_manga_library_continue_does_not_force_first_chapter():
 def test_manga_history_continue_does_not_force_stale_index():
     """历史列表同样交给服务端按章节身份解析，不能把旧 idx 拼成 ch。"""
     html = open("templates/manga.html", encoding="utf-8").read()
-    start = html.index("box.querySelectorAll('.hist-item')")
-    block = html[start:html.index("} catch(e)", start)]
-    assert "&ch=" not in block
-    assert "历史项也是“继续阅读”" in block
+    import re
+    link = re.search(r'<a class="hist-item"[^>]*?href="([^"]+)"', html).group(1)
+    assert link.startswith("/manga_reader?") and "cid=" in link
+    assert "&ch=" not in link and "&amp;ch=" not in link
 
 
 def test_manga_task_title_continue_does_not_force_first_chapter():

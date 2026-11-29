@@ -28,7 +28,7 @@ class TestA04SourceRaceGuard:
         assert "new AbortController()" in NOVEL_DETAIL
         # 换源统一入口：下拉切换与首次加载都走 selectSource
         assert "sel.onchange = () => selectSource(" in NOVEL_DETAIL
-        assert "selectSource(SEARCH_SOURCES[0])" in NOVEL_DETAIL
+        assert "selectSource(SEARCH_SOURCES[Math.max(0, selected)])" in NOVEL_DETAIL
 
     def test_generation_checked_in_all_async_paths(self):
         # 详情/目录成功路径 + 两个下载按钮闭包 = 至少 4 处序号守卫
@@ -66,7 +66,7 @@ class TestA04SourceRaceGuard:
 
 def _goto_body():
     m = re.search(
-        r"async function goto\(idx\) \{(?P<body>.*?)\n\}\n\n// 渲染章节",
+        r"async function goto\(idx, expectedUrl\) \{(?P<body>.*?)\n\}\n\n// 渲染章节",
         READER, re.S,
     )
     assert m, "goto() 未找到"
@@ -88,7 +88,7 @@ class TestC03ChapterParam:
     def test_entry_priority_param_before_history(self):
         assert "function pickEntryChapter(chParam, savedIdx, total, firstDl)" in READER
         # init 内显式参数分支出现在 progress 历史请求之前
-        param_branch = READER.index("if (_chParamPending >= 1 && _chParamPending <= BOOK.total)")
+        param_branch = READER.index("if (_chParamPending >= 1 && (_chParamPending <= BOOK.total || new URLSearchParams(location.search).get('chapter_url')))")
         history_fetch = READER.index("fetch('/api/books/' + encodeURIComponent(KEY) + '/progress')")
         assert param_branch < history_fetch
 

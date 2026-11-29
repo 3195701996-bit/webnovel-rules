@@ -194,6 +194,20 @@ def test_local_catalog_partial_is_strictly_local(env):
     assert remote_calls == []
 
 
+def test_local_pages_preserve_original_numbers_when_middle_page_is_restored(env):
+    directory = _mark_current(_touch_pages(os.path.join(str(env["dl"]), "jm", CID, CH1), 3))
+    middle = os.path.join(directory, "0001.jpg")
+    os.remove(middle)
+    endpoint = f"/api/manga/jm/{CID}/chapter/{CH1}/urls?catalog=local"
+    partial = env["c"].get(endpoint).get_json()
+    assert partial["page_numbers"] == [1, 3]
+    assert [e["url"].split("/img/")[1] for e in partial["images"]] == ["0?catalog=local", "2?catalog=local"]
+    _touch_pages(directory, 3)
+    filled = env["c"].get(endpoint).get_json()
+    assert filled.get("page_numbers", [1, 2, 3]) == [1, 2, 3]
+    assert partial["images"][1]["url"] == filled["images"][2]["url"]
+
+
 def test_local_catalog_with_no_pages_returns_404_without_remote_fetch(env):
     remote_calls = []
     env["monkeypatch"].setattr(env["ma"], "_manga_read_images",
@@ -331,6 +345,39 @@ def test_local_catalog_does_not_promote_online_read_cache_to_download(env):
     assert image.status_code == 404, image.get_data(as_text=True)
 
 
+@pytest.mark.parametrize("suffix", ["", "/urls"])
+def test_disabled_source_keeps_read_cache_out_of_local_catalog(env, suffix):
+    _mark_current(_touch_pages(os.path.join(str(env["cache"]), "jm", CID, CH1), 3))
+    path = f"/api/manga/jm/{CID}/chapter/{CH1}{suffix}"
+    env["monkeypatch"].setattr(env["ma"], "_manga_read_adapter", lambda _source: None)
+    assert env["c"].get(path + "?catalog=local").status_code == 404
+    online = env["c"].get(path).get_json()
+    assert online["count"] == 3
+    item = online["images"][2]
+    url = item["url"] if isinstance(item, dict) else item
+    assert "catalog=cached" in url
+    assert env["c"].get(url).status_code == 200
+    (env["cache"] / "jm" / CID / CH1 / "0002.jpg").unlink()
+    env["monkeypatch"].setattr(env["ma"], "_manga_read_adapter", lambda _source: env["ad"])
+    assert env["c"].get(url).status_code == 404
+
+
+def test_legacy_partial_and_ordinary_read_cache_keep_separate_page_sets(env):
+    book = env["cache"] / "jm" / CID
+    directory = _mark_current(_touch_pages(str(book / CH1), 3))
+    os.remove(os.path.join(directory, "0001.jpg"))
+    (book / "_info.json").write_text(json.dumps({"chapters":[{"id":CH1, "name":"第一话", "download_page_count":3}]}))
+    root = f"/api/manga/jm/{CID}/chapter/{CH1}"
+    result = env["c"].get(root + "/urls?catalog=local").get_json()
+    assert result["page_numbers"] == [1, 3]
+    assert env["c"].get(result["images"][1]["url"]).status_code == 200
+    # Old cache manifest removed; an independent download of P1 doesn't make
+    # P3 in the online cache a downloaded page.
+    (book / "_info.json").unlink()
+    _mark_current(_touch_pages(os.path.join(str(env["dl"]), "jm", CID, CH1), 1))
+    assert env["c"].get(root + "/img/2?catalog=local").status_code == 404
+
+
 def test_local_catalog_image_missing_page_never_falls_back_online(env):
     d = _mark_current(_touch_pages(os.path.join(str(env["cache"]), "jm", CID, CH1), 1))
     remote_calls = []
@@ -416,3 +463,111 @@ def test_stale_processed_chapter_not_short_circuited(env):
     for e in got["images"]:
         assert "/img/" in e["url"], \
             f"旧版本缓存的每一页都必须走服务器取图通道（逐张过版本判定）：{e}"
+
+
+@pytest.mark.parametrize("mode", ["scroll", "paged", "double"])
+def test_browser_resumes_same_original_image_after_filling_a_gap(env, tmp_path, mode, reader_browser):
+    from PIL import Image
+    from playwright.sync_api import expect
+    base, page = reader_browser
+    history = tmp_path / "history.json"
+    env["monkeypatch"].setattr(env["ma"], "MANGA_HISTORY_FILE", str(history))
+    root = env["dl"] / "jm" / CID
+    chapter = root / CH1
+    chapter.mkdir()
+    _mark_current(str(chapter))
+    for i in (0, 2):
+        Image.new("RGB", (420, 1200), (20 * i, 90, 120)).save(chapter / f"{i:04d}.jpg")
+    (root / "_info.json").write_text(json.dumps({"title":"样本", "source":"jm", "comic_id":CID,
+                                                  "chapters":[{"id":CH1, "name":"第一话", "group":""}]}))
+    reader = base + f"/manga_reader?source=jm&cid={CID}&catalog=local"
+    def saved():
+        return json.loads(history.read_text())[f"jm:{CID}"]["pos"]
+    page.add_init_script("localStorage.setItem('manga_reader_settings', " + json.dumps(json.dumps({"mode":mode})) + ")")
+    page.goto(reader + "&ch=0&chapter_id=" + CH1 + "&pg=3")
+    expect(page.locator("#reader-page-label")).to_contain_text("原第 3 页")
+    page.wait_for_function("() => [...document.querySelectorAll('#stage img')].some(i => i.src.includes('/img/2?') && i.naturalWidth > 0)")
+    with page.expect_response(lambda res: res.request.method == "POST" and "/api/manga/history" in res.url):
+        page.evaluate("saveProgress()")
+    assert saved().endswith(" P3")
+    page.goto("about:blank")
+    page.goto(reader + "&ch=0&chapter_id=" + CH1 + "&pg=2")
+    expect(page.locator("#open-available-page")).to_be_visible()
+    page.evaluate("saveProgressBeacon()")
+    assert saved().endswith(" P3")
+    page.goto("about:blank")
+    Image.new("RGB", (420, 1200), (130, 90, 120)).save(chapter / "0001.jpg")
+    page.goto(reader)
+    expect(page.locator("#reader-page-label")).to_contain_text("2 / 2 屏 · 原第 3 页" if mode == "double" else "3 / 3")
+    page.wait_for_function("() => [...document.querySelectorAll('#stage img')].some(i => i.src.includes('/img/2?') && i.naturalWidth > 0)")
+    assert saved().endswith(" P3")
+
+
+def test_browser_page_mark_targets_second_image_of_sparse_spread(env, tmp_path, reader_browser):
+    from PIL import Image
+    from playwright.sync_api import expect
+    base, page = reader_browser
+    history = tmp_path / "_history.json"
+    env["monkeypatch"].setattr(env["ma"], "MANGA_DIR", str(tmp_path))
+    env["monkeypatch"].setattr(env["ma"], "MANGA_HISTORY_FILE", str(history))
+    root = env["dl"] / "jm" / CID
+    chapter = root / CH1
+    _mark_current(chapter)
+    for i in (0, 2):
+        Image.new("RGB", (420, 1200), (20 * i, 90, 120)).save(chapter / f"{i:04d}.jpg")
+    (root / "_info.json").write_text(json.dumps({"source":"jm", "comic_id":CID, "title":"样本",
+                                                 "chapters":[{"id":CH1,"name":"第一话","group":""}]}))
+    url = base + f"/manga_reader?source=jm&cid={CID}&catalog=local&ch=0&chapter_id={CH1}&pg=1"
+    page.add_init_script("""localStorage.setItem('manga_reader_settings', '{"mode":"double"}')""")
+    panel = page.locator("#manga-page-marks")
+    def open_panel():
+        if page.locator(".toc-btn").evaluate("b => !!b.closest('.hidden')"):
+            page.mouse.click(590, 385)
+        page.locator(".toc-btn").click()
+        page.locator("#open-page-marks").click()
+        expect(panel).to_be_visible()
+    def original():
+        return json.loads(history.read_text())[f"jm:{CID}"]["pos"].split(" P")[-1]
+    page.goto(url)
+    page.wait_for_function("() => [...document.querySelectorAll('#stage img')].filter(i => i.naturalWidth > 0).length === 2")
+    with page.expect_response(lambda r: r.request.method == "POST" and "/api/manga/history" in r.url):
+        page.evaluate("saveProgress()")
+    open_panel()
+    expect(panel.get_by_text("收藏第 1 页")).to_be_enabled()
+    panel.get_by_text("收藏第 3 页").click()
+    expect(panel.get_by_text("已保存第 3 页")).to_be_visible()
+    panel.get_by_text("备注", exact=True).click()
+    panel.locator("textarea").fill("保留这个分镜")
+    panel.get_by_text("保存备注").click()
+    expect(panel.get_by_text("备注已保存")).to_be_visible()
+    panel.get_by_text("收藏第 3 页").click()
+    expect(panel.get_by_text("已保存第 3 页")).to_be_visible()
+    expect(panel.locator("li")).to_have_count(1)
+    assert original() == "1"
+    page.goto("about:blank")
+    Image.new("RGB", (420, 1200)).save(chapter / "0001.jpg")
+    page.goto(url)
+    page.wait_for_function("() => [...document.querySelectorAll('#stage img')].filter(i => i.naturalWidth > 0).length === 2")
+    open_panel()
+    expect(panel.get_by_text("保留这个分镜")).to_be_visible()
+    panel.get_by_text("从这里阅读").click()
+    expect(panel).not_to_be_visible()
+    expect(page.locator("#reader-page-label")).to_contain_text("2 / 2 屏 · 原第 3 页")
+    img = page.locator("#stage img[src*='/img/2?']")
+    expect(img).to_be_in_viewport()
+    page.wait_for_function("() => document.querySelector('#stage img')?.naturalWidth > 0")
+    assert original() == "3"
+
+    path = base + f"/api/manga/jm/{CID}/bookmarks"
+    response = page.request.post(path, data={"chapter_id":"removed", "page":42, "label":"下架章节"})
+    assert response.ok
+    open_panel()
+    orphan = panel.locator("li").filter(has_text="下架章节")
+    orphan.get_by_text("从这里阅读").click()
+    expect(panel.get_by_role("status")).to_contain_text("当前目录无法唯一定位")
+    assert original() == "3"
+    page.once("dialog", lambda dialog: dialog.accept())
+    orphan.get_by_text("移除").click()
+    expect(orphan).to_have_count(0)
+    expect(panel.locator("li")).to_have_count(1)
+    assert original() == "3"

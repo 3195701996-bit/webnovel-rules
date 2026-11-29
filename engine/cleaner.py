@@ -99,8 +99,15 @@ AUTHOR_NOTE_RE = re.compile(r'^[（(]?(?:作者|笔者|写手|码字)[:：]?的�
 PAGE_NUM_RE = re.compile(r'^\d{1,4}$')
 
 # L3 正文内章节标题残留（P2：原逐行 re.compile 提升为模块级，3000 行章省 3000 次编译）
-L3_TITLE_RE = re.compile(
-    r'^(第[一二三四五六七八九十百千万零两\d]+[章卷篇]|序章|楔子|番外|尾声|终章|后记|外传)[:：.。·\s]*')
+_CHAPTER_HEADING = re.compile(
+    r'(?:第[一二三四五六七八九十百千万零〇两\d]+[章卷篇节]|序章|楔子|番外|尾声|终章|后记|外传)'
+    r'(?:[\s：:·]+[^，,。.!！?？：:；;“”‘’「」『』\n]{1,40})?'
+)
+
+
+def is_chapter_heading(line):
+    return _CHAPTER_HEADING.fullmatch(line.strip()) is not None
+
 
 # L6 营销广告模式（P2：原每次调用编译 2 个正则提升为模块级）
 # 0.60.0：把实测到的**拼写变体**与**插入字**纳入（此前漏掉，用户导出的正文里成片残留）：
@@ -242,7 +249,9 @@ def html_to_text(text):
         return ''
     text = re.sub(r'</(p|div|section|article|h\d|li)>', '\n', text, flags=re.I)
     text = re.sub(r'<br\s*/?>', '\n', text, flags=re.I)
-    text = re.sub(r'<[^>]+>', '', text)
+    # 纯文本章节也会经过这里。只识别标签语法，保留「<甲>」和「2 < 3 > 1」。
+    text = re.sub(r'<!--.*?-->|<!DOCTYPE\s[^>]*>|</?[a-zA-Z][\w:.-]*(?:\s[^<>]*|/)?>',
+                  '', text, flags=re.DOTALL | re.ASCII | re.IGNORECASE)
     text = _html.unescape(text)
     # 段首缩进（\xa0/全角空格）
     text = '\n'.join(l.strip() for l in text.split('\n'))
@@ -251,41 +260,32 @@ def html_to_text(text):
     return text
 
 
-def clean_text(text, replace_regex=''):
+def clean_text(text, replace_regex='', *, trace=None):
     """全方位净化文本。replace_regex：书源自定义净化（##pat##repl 格式）"""
     if not text:
         return ''
-    # L1 基础
-    text = _L1_basic(text)
-    text = '\n'.join(
-        line for line in text.split('\n')
-        if not MEASURED_SITE_FOOTER_RE.fullmatch(line.strip())
-    )
-    # L8 整块重复去重（分页把同一页追加了两遍时，去掉后面那一份）。
-    # **必须紧跟 L1**：分页重复是**逐行精确**的，而 L2/L4 会改动行内容，
-    # 之后再找就找不到精确重复了（实测：放在末尾时漏掉一半）。
-    text = _L8_dedup_blocks(text)
-    # L2 行内广告
-    text = _L2_inline(text)
-    # L4 段落级（章节残留合并）
-    text = _L4_paragraph(text)
-    # L3 整行过滤（在 L2/L4 之后做，此时污染已暴露为独立行）
-    text = _L3_lines(text)
-    # L6 营销广告深度清除（野果阅读/换源App/追书神器等轮换文案）
-    text = _L6_market(text)
-    # L7 段落结构修复（源站把整章塞成一行时补换行；**不增删任何字符**）
+    def step(label, result):
+        if trace is not None and result != text and label not in trace:
+            trace.append(label)
+        return result
+
+    text = step("字符与换行规范化", _L1_basic(text))
+    text = step("站点页脚", '\n'.join(line for line in text.split('\n')
+                                   if not MEASURED_SITE_FOOTER_RE.fullmatch(line.strip())))
+    # Exact repeated blocks must be detected before inline replacements change their text.
+    text = step("重复段落", _L8_dedup_blocks(text))
+    text = step("行内广告", _L2_inline(text))
+    text = step("段落与章节残留", _L4_paragraph(text))
+    text = step("整行过滤", _L3_lines(text))
+    text = step("推广文案", _L6_market(text))
     fixed = _L7_reparagraph(text)
     if fixed != text:
-        text = fixed
-        # 补完换行后再过一次整行过滤：原本"墙"里根本暴露不出来的整行垃圾，
-        # 切出段落之后可能就成行了（这一遍是幂等的）
-        text = _L3_lines(text)
-    # L9 章尾残片（实测：抓取时把标签边界后的残余带进正文）
-    text = _L9_strip_tail_residue(text)
-    # L5 replaceRegex
+        text = step("长段分段", fixed)
+        text = step("整行过滤", _L3_lines(text))
+    text = step("章尾残留", _L9_strip_tail_residue(text))
     if replace_regex and '##' in replace_regex:
-        text = _L5_replace(text, replace_regex)
-    return text.strip()
+        text = step("书源替换规则", _L5_replace(text, replace_regex))
+    return step("首尾空白", text.strip())
 
 
 # 整块去重判据：连续 ≥3 行、每行 ≥10 字、整块 ≥200 字，且**逐字节相同**
@@ -531,28 +531,9 @@ def _L3_lines(text):
         sl = re.sub(r'\s*[（(]?第\d+/\d+页[）)]?\s*$', '', sl)
         if not sl.strip():
             continue
-        # 正文内章节标题残留：
-        # 1) 整行标题（标题后无正文）→ 删除
-        # 2) 行首"第X章 xxx"后紧跟正文（分页合并残留）→ 剥离标题部分
-        _compact2 = re.sub(r'\s', '', sl)
-        _tm = L3_TITLE_RE.match(_compact2)
-        if _tm:
-            _after = _compact2[_tm.end():]
-            # 标题后是行尾 → 纯标题，删除
-            if not _after:
-                continue
-            # 找标题名结束（第一个句号/冒号/感叹号/问号）
-            _punct = re.search(r'[。！？!?：:]', _after)
-            if _punct:
-                # 标题名 + 标点 + 正文 → 保留正文部分
-                _body = _after[_punct.end():]
-                if _body:
-                    sl = _body
-                    keep.append(sl)
-                    continue
-                else:
-                    continue  # 标点后无内容 → 纯标题
-            # 无标点：纯标题行（独立章节标题），删除
+        # Only a whole heading is disposable. Numbered references can start
+        # a genuine sentence, including one with additional text after a quote.
+        if is_chapter_heading(sl):
             continue
         keep.append(sl)
     return re.sub(r'\n{3,}', '\n\n', '\n'.join(keep))

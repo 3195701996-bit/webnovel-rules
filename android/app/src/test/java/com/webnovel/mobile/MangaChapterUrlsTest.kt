@@ -11,6 +11,17 @@ import org.junit.Test
  */
 class MangaChapterUrlsTest {
 
+    @Test fun sparseOriginalPagesRoundTripAndAmbiguousMapsAreRejected() {
+        fun parse(numbers: String) = EngineData.mangaChapterUrls(
+            """{"count":2,"images":[{"url":"a"},{"url":"c"}],"page_numbers":$numbers}""")
+        val partial = requireNotNull(parse("[1,3]"))
+        assertEquals(3, partial.originalPage(2))
+        assertEquals(2, partial.slotForPage(3))
+        assertNull(partial.slotForPage(2))
+        for (bad in listOf("[1]", "[1,1]", "[3,1]", "[0,2]", "[1,2.5]", """[1,"3"]""", "null"))
+            assertNull(parse(bad))
+    }
+
     @Test fun parsesPartialDownloadStateWithoutPromotingItToComplete() {
         val detail = EngineData.mangaDetail("""
             {"source":"jm","comic_id":"comic","title":"缓存状态",

@@ -2,3 +2,5 @@
 -r requirements-core.txt
 pytest>=8.0
 pytest-timeout>=2.3
+# Test the same two HTTP servers used by the Android runtime.
+waitress==3.0.2

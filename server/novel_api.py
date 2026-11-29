@@ -10,7 +10,7 @@ import threading
 
 from flask import Blueprint, jsonify, request, Response, abort, send_file
 
-from engine import source_verify
+from engine import novel_locations, source_verify
 from engine.source_mgr import (load_all, load_enabled, get_by_uid, find_source,
                                import_sources, delete_source, set_enabled,
                                validate_source)
@@ -18,7 +18,7 @@ from engine.crawler import SourceCrawler
 from engine.crawler import (export_is_fresh as _export_is_fresh,
                             merge_book_txt as _merge_book_txt)
 from engine.app_utils import (now_iso, _norm, atomic_write, atomic_write_text,
-                              load_json, _read_json, update_json, chapter_cache_keys,
+                              load_json, _read_json, update_json, read_progress_map, InvalidProgressStore, chapter_cache_keys,
                               chapter_cache_valid,
                               cache_key_of as _cache_key)
 from engine.config import (TOC_CACHE_TTL, SLOW_COOLDOWN,
@@ -627,7 +627,7 @@ def api_sources_bulk_enabled():
     """
     from engine.source_mgr import (load_all, load_all_with_files,
                                    set_enabled_bulk, set_enabled_files)
-    from engine import source_verify as _sv
+    from engine import novel_locations, source_verify as _sv
 
     data = request.get_json(silent=True) or {}
     if "enabled" not in data:
@@ -1472,6 +1472,21 @@ def _failed_live(book_dir, failed):
     return out
 
 
+@bp.route("/api/books/import", methods=["POST"])
+def api_import_local_book():
+    from engine.local_books import import_local_novel
+    filename = request.args.get("filename", "").strip()
+    if not filename:
+        return _err_json("请选择要导入的文件", 400)
+    try:
+        result = import_local_novel(BOOKS_DIR, filename, request.stream)
+    except ValueError as error:
+        return _err_json(str(error), 400)
+    except OSError:
+        return _err_json("导入失败，请检查本地存储空间及书库目录", 500)
+    return jsonify({"ok": True, **result}), 201 if result["created"] else 200
+
+
 @bp.route("/api/books/<book_key>")
 def api_book_detail(book_key):
 
@@ -1487,6 +1502,8 @@ def api_book_detail(book_key):
     failed = state.get("failed", {}) or {}
     live_failed = _failed_live(d, failed)
     info = state.get("book") or {}
+    imported = state.get("local_import")
+    original_format = imported.get("format") if isinstance(imported, dict) else None
     cache_map = chapter_cache_keys(d)
     # 0.55.0: "已下载"只看**磁盘上真的有缓存**（与 _scan_books 同口径）。
     # 此前把 state 的 completed 也算进来，于是"缓存被清理/书目录被任务重建"
@@ -1509,6 +1526,8 @@ def api_book_detail(book_key):
         "percent": round(done * 100 / len(chapters), 1) if chapters else 0,
         "state_completed": len(completed),
         "stale_completed": stale,
+        "local_import": bool(imported),
+        "original_format": original_format if original_format in ("txt", "epub") else None,
         # **失败数以磁盘为准**：`_state.json` 里的 failed 可能挂着旧记录
         # （实测：2 章正文其实已下载 1 万字、能正常读，却仍被算作失败 ✗），
         # 于是检查更新会劝用户再下一次已经能读的章。这里剔掉"本机已有正文"的条目。
@@ -1546,6 +1565,8 @@ def api_book_metadata_preview(book_key):
         return _err_json("书籍不存在", 404)
     except (OSError, ValueError, TypeError):
         return _err_json("书籍数据无法读取，原数据已保留", 503)
+    if state.get("local_import"):
+        return _err_json("这本书从本地文件导入，没有在线书源", 409)
     book_url = info.get("book_url")
     if not isinstance(book_url, str) or not book_url.strip():
         return _err_json("书籍缺少原站地址，无法刷新元数据", 409)
@@ -1602,6 +1623,8 @@ def api_book_chapter_retry(book_key, idx):
     state = load_book_state(os.path.join(d, "_state.json"))
     if not state:
         abort(404, "书籍不存在")
+    if state.get("local_import"):
+        return _err_json("这本书从本地文件导入，没有在线书源", 409)
     chapters = state.get("chapters", [])
     if idx < 1 or idx > len(chapters):
         abort(404, "章节序号越界")
@@ -1657,6 +1680,39 @@ def api_book_chapter_retry(book_key, idx):
         return _err_response(e, 500, ("重爬失败：" + _why) if _why else "重爬失败")
 
 
+@bp.get("/api/books/<book_key>/original")
+def api_original_local_book(book_key):
+    """Stream the exact imported file, including its original layout and encoding."""
+    book_key = _safe_seg(book_key, "书籍")
+    directory = os.path.join(BOOKS_DIR, book_key)
+    state = load_book_state(os.path.join(directory, "_state.json")) or {}
+    imported = state.get("local_import")
+    if not isinstance(imported, dict) or imported.get("format") not in ("txt", "epub"):
+        abort(404)
+    fmt = imported["format"]
+    path = os.path.join(directory, "original." + fmt)
+    from server.imported_file import original_file
+    name = imported.get("filename") or (str((state.get("book") or {}).get("name") or "book") + "." + fmt)
+    return original_file(path, imported.get("sha256"), str(name),
+                         "application/epub+zip" if fmt == "epub" else "application/octet-stream")
+
+
+@bp.get("/api/books/<book_key>/assets/<filename>")
+def api_book_asset(book_key, filename):
+    from engine.epub_assets import asset_path, MEDIA_TYPES
+    directory = os.path.join(BOOKS_DIR, _safe_seg(book_key, "书籍"))
+    try:
+        path = asset_path(directory, filename)
+    except ValueError:
+        abort(404)
+    if not path.is_file():
+        abort(404)
+    resp = send_file(path, mimetype=MEDIA_TYPES[path.suffix[1:]], conditional=True)
+    resp.headers["Cache-Control"] = "private, max-age=86400"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
 @bp.route("/api/books/<book_key>/chapter/<int:idx>")
 def api_book_chapter(book_key, idx):
 
@@ -1666,6 +1722,12 @@ def api_book_chapter(book_key, idx):
     if not state:
         abort(404, "书籍不存在")
     chapters = state.get("chapters", [])
+    expected = request.args.get("chapter_url")
+    if expected:
+        position = novel_locations.resume_position(chapters, {"chapter_url": expected})
+        if position.get("needs_selection"):
+            return jsonify(error=position["note"]), 409
+        idx = position["idx"]
     if idx < 1 or idx > len(chapters):
         abort(404, "章节序号越界")
     entry = chapters[idx - 1]
@@ -1684,7 +1746,10 @@ def api_book_chapter(book_key, idx):
         # HTTP 头 latin-1 编码异常(UnicodeEncodeError → 连接被断 → 章节
         # 永远读不了, 而导出 txt 不走此 header 故正常)。URL 已含 book_key,
         # (idx, mtime_ns, size) 在单 URL 内已唯一。
-        etag = f'"{idx}:{st.st_mtime_ns}:{st.st_size}"'
+        # A TOC edit can rename or replace the resource at an unchanged ordinal.
+        meta = json.dumps([entry.get("url"), entry.get("name"), entry.get("images"), len(chapters)],
+                          ensure_ascii=False, sort_keys=True)
+        etag = f'"{idx}:{st.st_mtime_ns}:{st.st_size}:{novel_locations.digest(meta)[:24]}"'
         if request.headers.get("If-None-Match") == etag:
             return Response(status=304, headers={
                 "ETag": etag, "Cache-Control": "private, max-age=3600"})
@@ -1724,23 +1789,125 @@ def api_book_chapter(book_key, idx):
                 # 自愈失败不影响读取语义：用户仍能看到原因并手动重试
                 print("[chapter] 状态自愈失败：%s: %s" % (type(_e).__name__, _e),
                       flush=True)
-        return jsonify({"index": idx, "name": entry.get("name", ""),
+        return jsonify({"index": idx, "name": entry.get("name", ""), "url": entry.get("url", ""),
                         "downloaded": False, "content": "",
                         "reason": _reason})
-    # 标题用 state 中的真实章节名（缓存文件是纯正文，首行是正文不是标题）
-    title = (entry.get("name") or "").strip() or f"第{idx}章"
-    content = text.strip()
-    # P2-5: 已下载章节内容不可变 → 私有缓存 1h + 基于 (book_key, idx,
-    # 缓存文件 mtime_ns, size) 的 ETag，支持 304。仅作用于本不可变端点；
-    # 任务状态/进度等可变端点不加缓存头
-    resp = jsonify({"index": idx, "name": title,
-                    "downloaded": True, "content": content,
-                    "prev": idx - 1 if idx > 1 else None,
-                    "next": idx + 1 if idx < len(chapters) else None,
-                    "total": len(chapters)})
+    resp = jsonify(novel_locations.chapter_payload(chapters, idx, text))
     resp.headers["Cache-Control"] = "private, max-age=3600"
     resp.headers["ETag"] = etag
     return resp
+
+
+@bp.errorhandler(novel_locations.LocationError)
+def location_error(error):
+    return jsonify(error=str(error)), error.status
+
+
+def _location_book(book_key):
+    directory = os.path.join(BOOKS_DIR, _safe_seg(book_key, "书籍"))
+    state = load_book_state(os.path.join(directory, "_state.json"))
+    if not state:
+        raise novel_locations.LocationError("本机没有这本书", 404)
+    return directory, state.get("chapters") or []
+
+
+@bp.get("/api/books/<book_key>/text-search")
+def api_book_text_search(book_key):
+    directory, chapters = _location_book(book_key)
+    return jsonify(novel_locations.search(directory, chapters, request.args.get("q", ""),
+                                          request.args.get("cursor", "")))
+
+
+@bp.route("/api/books/<book_key>/locations/resolve", methods=["POST"])
+def api_book_resolve_location(book_key):
+    directory, chapters = _location_book(book_key)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise novel_locations.LocationError("缺少阅读位置")
+    cursor = data.get("cursor", "")
+    chapter, choices, count = novel_locations.resolve(directory, chapters, data.get("anchor"), cursor)
+    shown = (int(cursor.partition(":")[2]) if cursor else 0) + len(choices)
+    result = dict(items=choices, count=count,
+                  next=f"{chapter['revision']}:{shown}" if shown < count else None)
+    if count == 1 and data.get("read") is True:
+        result["chapter"] = chapter
+    return jsonify(result)
+
+
+def _bookmarks_for(store, key):
+    items = store.get(key, {})
+    if not isinstance(items, dict) or any(not isinstance(v, dict) for v in items.values()):
+        raise InvalidProgressStore("书签文件无法读取")
+    return items
+
+
+def _change_bookmarks(book_key, mutate):
+    def change(store):
+        items = _bookmarks_for(store, book_key)
+        mutate(items)
+        store[book_key] = items
+        return store
+
+    try:
+        update_json(os.path.join(DATA_DIR, "novel_bookmarks.json"), change, default={}, require_mapping=True)
+    except InvalidProgressStore:
+        raise novel_locations.LocationError("书签文件无法读取，已保留原件", 409)
+    return jsonify(ok=True)
+
+
+@bp.route("/api/books/<book_key>/bookmarks", methods=["GET", "POST"])
+def api_book_bookmarks(book_key):
+    import uuid
+    directory, chapters = _location_book(book_key)
+    if request.method == "GET":
+        try:
+            items = _bookmarks_for(read_progress_map(os.path.join(DATA_DIR, "novel_bookmarks.json")), book_key)
+        except InvalidProgressStore:
+            raise novel_locations.LocationError("书签文件无法读取，已保留原件", 409)
+        return jsonify(items=[dict(id=k, **v) for k, v in reversed(list(items.items()))])
+    data = request.get_json(silent=True)
+    anchor = data.get("anchor") if isinstance(data, dict) else None
+    chapter, choices, count = novel_locations.resolve(directory, chapters, anchor)
+    if count != 1:
+        raise novel_locations.LocationError("有多处相同摘录，请先选择位置", 409)
+    anchor = choices[0]
+
+    def add(items):
+        for old in items.values():
+            if all(old.get(k) == anchor[k] for k in ("url", "revision", "paragraph", "start", "quote")):
+                return
+        # If an older mark has this exact quote and context, verify that they still
+        # identify one occurrence before retaining its ID and the reader's note.
+        prior = [old for old in items.values() if old.get("revision") != anchor["revision"] and
+                 all(old.get(k) == anchor[k] for k in ("url", "quote", "before", "after"))]
+        if len(prior) == 1:
+            page = chapter, novel_locations.visible_lines(chapter)
+            _, matches, n = novel_locations.resolve_in_chapter(page, prior[0])
+            if n == 1 and matches[0] == anchor:
+                prior[0].update(anchor)
+                return
+        items[str(uuid.uuid4())] = anchor
+
+    return _change_bookmarks(book_key, add)
+
+
+@bp.route("/api/books/<book_key>/bookmarks/<uuid:mark_id>", methods=["POST", "DELETE"])
+def api_book_bookmark_edit(book_key, mark_id):
+    _location_book(book_key)
+    ident = str(mark_id)
+    if request.method == "DELETE":
+        return _change_bookmarks(book_key, lambda items: items.pop(ident, None))
+    data = request.get_json(silent=True)
+    note = data.get("note") if isinstance(data, dict) else None
+    if not isinstance(note, str) or len(note) > 500:
+        raise novel_locations.LocationError("备注最多 500 个字符")
+
+    def edit(items):
+        if ident not in items:
+            raise novel_locations.LocationError("这枚书签已移除", 404)
+        items[ident]["note"] = note.strip()
+
+    return _change_bookmarks(book_key, edit)
 
 
 @bp.route("/api/books/<book_key>", methods=["DELETE"])
@@ -1931,91 +2098,53 @@ def api_book_reclean(book_key):
     不动书架/进度/失败记录；改写失败按章记录原因，不谎报成功。
     """
     book_key = _safe_seg(book_key, "书籍")
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if data is None and not request.is_json:
+        data = {}
+    if not isinstance(data, dict):
+        return _err_json("清洗参数必须是 JSON 对象", 400)
     dry = data.get("dry_run")
     if dry is None:
-        dry = str(request.args.get("dry_run", "1")).lower() not in ("0", "false", "no")
-    dry = bool(dry)
+        value = request.args.get("dry_run", "1").lower()
+        if value not in ("0", "false", "no", "1", "true", "yes"):
+            return _err_json("dry_run 参数无效", 400)
+        dry = value in ("1", "true", "yes")
+    if type(dry) is not bool:
+        return _err_json("dry_run 必须是布尔值", 400)
 
     d = os.path.join(BOOKS_DIR, book_key)
     state = load_book_state(os.path.join(d, "_state.json"))
     if not state:
         abort(404, "书籍不存在")
 
-    from engine.cleaner import clean_text
-    from engine.novel_review import review_chapter
-    from engine.app_utils import cache_key_of
-    from engine.text_recovery import save_cleaned_cache
-
-    chapters = state.get("chapters", []) or []
-    _title_re = re.compile(r'^(第[一二三四五六七八九十百千万零两\d]+[章卷篇节]|序章|楔子|番外|尾声|终章|后记|外传)')
-    changed, skipped, failed = 0, 0, []
-    removed_chars, removed_lines = 0, 0
-    samples = []
-    review_items, review_count, scanned = [], 0, 0
-
-    for idx, c in enumerate(chapters):
-        cp = os.path.join(d, cache_key_of(c.get("url", "")) + ".cache")
-        if not os.path.isfile(cp):
-            continue
-        try:
-            with open(cp, encoding="utf-8", newline="") as f:
-                raw = f.read()
-        except (OSError, UnicodeDecodeError) as e:
-            failed.append({"index": idx + 1, "reason": f"{type(e).__name__}: {e}"})
-            continue
-        scanned += 1
-        review = review_chapter(c.get("name"), raw)
-        if review:
-            review_count += 1
-            if len(review_items) < 100:
-                review_items.append({"index": idx + 1, "name": c.get("name") or "", **review})
-        # 缓存首行可能是章节名（重爬单章写入的格式）——**标题不参与净化**，
-        # 否则 L3 的"正文内标题残留"规则会把标题本身删掉
-        head, body = "", raw
-        if raw:
-            first, _sep, rest = raw.partition("\n")
-            if _title_re.match(first.strip()) and len(first.strip()) <= 40:
-                head, body = first + "\n", rest
-        cleaned = clean_text(body)
-        if cleaned.strip() == body.strip():
-            skipped += 1
-            continue
-        # 统计"删掉了什么"。判据要精确，否则会把"改过的行"报成"删掉的行"：
-        #   · 整行垃圾：这一行单独过净化后**什么都不剩**（纯广告/纯分隔线）
-        #   · 行内广告：行还在，但里面的广告被摘掉（只并入 removed_chars）
-        for line in body.split("\n"):
-            if not line.strip():
-                continue
-            if clean_text(line).strip() == "":
-                removed_lines += 1
-                if len(samples) < 3:
-                    samples.append(line.strip()[:80])
-        removed_chars += max(0, len(body) - len(cleaned))
-        changed += 1
-        if not dry:
-            try:
-                save_cleaned_cache(d, os.path.basename(cp), raw, head + cleaned)
-            except Exception as e:      # noqa: BLE001
-                failed.append({"index": idx + 1, "reason": f"{type(e).__name__}: {e}"})
-                changed -= 1
-
+    from engine.cleaning_review import reclean, ReviewError
+    chapters = state.get("chapters") or []
+    try:
+        result = reclean(d, chapters, dry=dry, revision=data.get("revision"), keep=data.get("keep"))
+    except ReviewError as exc:
+        return _err_json(str(exc), exc.status)
     rebuilt = False
-    if not dry and changed:
-        # 重新净化的是本地缓存；重建不得依赖仍然存在的书源或网络。
-        # 复用有锁、原子写和显式失败返回的本地合并入口。
-        rebuilt, rebuild_error = _rebuild_book_txt_local(book_key, d, chapters)
+    if not dry and result["changed"]:
+        rebuilt, error = _rebuild_book_txt_local(book_key, d, chapters)
         if not rebuilt:
-            failed.append({"index": 0, "reason": f"重建全文失败：{rebuild_error}"})
+            result["failed"].append({"index": 0, "reason": f"重建全文失败：{error}"})
+    return jsonify({**result, "txt_rebuilt": rebuilt})
 
-    return jsonify({
-        "ok": True, "dry_run": dry, "chapters": len(chapters),
-        "changed": changed, "already_clean": skipped,
-        "removed_lines": removed_lines, "removed_chars": removed_chars,
-        "samples": samples, "failed": failed, "txt_rebuilt": rebuilt,
-        "scanned": scanned, "review_count": review_count,
-        "review_items": review_items, "review_truncated": review_count > len(review_items),
-    })
+
+@bp.get("/api/books/<book_key>/reclean/diff/<ident>")
+def api_book_cleaning_diff(book_key, ident):
+    from engine.cleaning_review import chapter_diff, ReviewError
+    d = os.path.join(BOOKS_DIR, _safe_seg(book_key, "书籍"))
+    state = load_book_state(os.path.join(d, "_state.json"))
+    if not state:
+        abort(404)
+    try:
+        page = request.args.get("page", "0")
+        if not re.fullmatch(r"[0-9]{1,9}", page):
+            raise ReviewError("差异页码无效")
+        return jsonify(chapter_diff(d, state.get("chapters") or [], ident, request.args.get("version", ""), int(page)))
+    except ReviewError as exc:
+        return _err_json(str(exc), exc.status)
 
 
 @bp.route("/api/books/<book_key>/reclean/recovery")
@@ -2109,6 +2238,8 @@ def api_book_check_update(book_key):
     state = load_book_state(os.path.join(d, "_state.json"))
     if not state:
         abort(404, "书籍不存在")
+    if state.get("local_import"):
+        return _err_json("这本书从本地文件导入，没有在线书源", 409)
     info = state.get("book") or {}
     book_url = info.get("book_url")
     if not book_url:
@@ -2241,8 +2372,9 @@ def _rebuild_book_txt_local(book_key, d, chapters):
     return True, ""
 
 
-def _reader_edition(book_key, preview=False):
+def _reader_edition(book_key, preview=False, output_format="txt"):
     from engine.reader_export import build_reader_export
+    from engine.cleaning_review import kept_ids, ReviewError
     d = os.path.join(BOOKS_DIR, book_key)
     state = load_book_state(os.path.join(d, "_state.json"))
     if not state:
@@ -2254,23 +2386,29 @@ def _reader_edition(book_key, preview=False):
         return _err_json("clean与omit_promotions必须为0或1", 400)
     if not preview and not re.fullmatch(r'[0-9a-f]{64}', revision):
         return _err_json("请先预览阅读版，再提交预览版本导出", 400)
+    book = state.get("book") or {}
+    name = re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key))
     try:
-        artifact, report = build_reader_export(d, state.get("chapters") or [],
-                                              clean=clean == "1", omit_promotions=omit == "1")
+        artifact, report = build_reader_export(d, state.get("chapters") or [], preserve=kept_ids(d),
+                                              clean=clean == "1", omit_promotions=omit == "1",
+                                              preview=preview, output_format=output_format, book_key=book_key,
+                                              book_title=name, author=str(book.get("author") or ""),
+                                              language=book.get("language") or "",
+                                              page_direction=book.get("page_direction") or "")
+    except ReviewError as error:
+        return _err_json(str(error), error.status)
     except ValueError as error:
         return _err_json(str(error), 400)
     except OSError:
         return _err_json("阅读版生成失败，请检查本地文件和可用空间", 500)
     if preview:
-        artifact.close()
         return jsonify({"ok": True, **report})
     if revision != report["revision"]:
         artifact.close()
         return _err_json("目录、正文或导出选项已变化，请重新预览", 409)
-    name = re.sub(r'[\r\n\x00]', ' ', str((state.get("book") or {}).get("name") or book_key))
     try:
-        response = send_file(artifact, as_attachment=True, download_name=f"{name}-阅读版.txt",
-                             mimetype="text/plain; charset=utf-8")
+        response = send_file(artifact, as_attachment=True, download_name=f"{name}-阅读版.{output_format}",
+                             mimetype="application/epub+zip" if output_format == "epub" else "text/plain")
     except BaseException:
         artifact.close()
         raise
@@ -2282,6 +2420,16 @@ def _reader_edition(book_key, preview=False):
 @bp.route("/api/books/<book_key>/txt/preview")
 def api_book_reader_txt_preview(book_key):
     return _reader_edition(_safe_seg(book_key, "书籍"), preview=True)
+
+
+@bp.route("/api/books/<book_key>/epub/preview")
+def api_book_epub_preview(book_key):
+    return _reader_edition(_safe_seg(book_key, "书籍"), preview=True, output_format="epub")
+
+
+@bp.route("/api/books/<book_key>/epub")
+def api_book_epub(book_key):
+    return _reader_edition(_safe_seg(book_key, "书籍"), output_format="epub")
 
 
 @bp.route("/api/books/<book_key>/txt")
@@ -2325,8 +2473,17 @@ def api_book_txt(book_key):
 @bp.route("/api/books/<book_key>/progress", methods=["GET"])
 def api_book_progress_get(book_key):
     book_key = _safe_seg(book_key, "书籍")
-    data = _read_json(BOOK_PROGRESS_FILE, {})
-    return jsonify({"ok": True, **data.get(book_key, {})})
+    try:
+        data = read_progress_map(BOOK_PROGRESS_FILE)
+    except InvalidProgressStore:
+        return jsonify({"ok": False, "recoverable": True, "error": "小说阅读进度无法读取，请从备份恢复"}), 503
+    record = data.get(book_key, {})
+    if not isinstance(record, dict):
+        return jsonify({"ok": False, "recoverable": True, "error": "这本小说的阅读进度格式异常"}), 503
+    state = load_book_state(os.path.join(BOOKS_DIR, book_key, "_state.json")) if record else None
+    if state:
+        record = novel_locations.resume_position(state.get("chapters") or [], record)
+    return jsonify({"ok": True, "needs_selection": False, "note": "", "chapter_url": "", **record})
 
 
 @bp.route("/api/books/<book_key>/progress", methods=["POST"])
@@ -2354,19 +2511,32 @@ def api_book_progress_save(book_key):
         return jsonify({"ok": False, "error": "无效的章节序号"}), 400
     pct = max(0, min(100, pct))
 
+    chapter_url = body.get("chapter_url", "")
+    if not isinstance(chapter_url, str):
+        return jsonify(ok=False, error="无效的章节标识"), 400
+    record = {"idx": idx, "pct": pct, "name": name}
+    state = load_book_state(os.path.join(BOOKS_DIR, book_key, "_state.json"))
+    if chapter_url:
+        record["chapter_url"] = chapter_url
+    if state:
+        record = novel_locations.resume_position(state.get("chapters") or [], record)
+        if record.get("needs_selection"):
+            return jsonify(ok=False, error=record["note"]), 409
+    elif chapter_url:
+        return jsonify(ok=False, error="本机目录不可用，已保留原进度"), 409
+
     def _merge(data):
-        data = data or {}
-        data[book_key] = {"idx": idx, "pct": pct, "name": name, "ts": time.time()}
-        # 限 500 条
-        if len(data) > 500:
-            for k in sorted(data, key=lambda x: data[x].get("ts", 0))[:100]:
-                data.pop(k, None)
+        if book_key in data and not isinstance(data[book_key], dict):
+            raise InvalidProgressStore("这本小说的阅读进度格式异常")
+        data[book_key] = dict(record, ts=time.time())
         return data
 
     # 读-改-写在同一临界区（A05）：否则并发保存不同书籍时后写覆盖先写；
     # 写盘失败必须显式失败，不得返回 ok:true 让前端以为已同步
     try:
-        update_json(BOOK_PROGRESS_FILE, _merge, {})
+        update_json(BOOK_PROGRESS_FILE, _merge, {}, require_mapping=True)
+    except InvalidProgressStore:
+        return jsonify({"ok": False, "recoverable": True, "error": "小说阅读进度文件异常，原记录已保留"}), 503
     except Exception as e:
         # A05 脱敏（P2-8，同 _err_response 模式）：OSError 等原始异常消息含
         # 服务器绝对路径，只记服务端日志；客户端拿通用文案。

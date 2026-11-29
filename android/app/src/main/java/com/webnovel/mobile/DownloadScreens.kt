@@ -92,6 +92,11 @@ internal fun DownloadsScreen(
     }
 
     val visibleTasks = remember(tasks, query, taskFilter) { filterDownloadTasks(tasks, query, taskFilter) }
+    val failedKeys = remember(visibleTasks) {
+        visibleTasks.filter { it.type == "manga" && it.status == "error" && !it.running && it.mangaKey.isNotBlank() }
+            .map { it.mangaKey }.distinct()
+    }
+    var retryingSelection by remember { mutableStateOf(false) }
     val sections = downloadTaskSections(visibleTasks)
     val running = sections.running
     // Error tasks are resumable (notably local-storage failures after the user
@@ -122,9 +127,34 @@ internal fun DownloadsScreen(
                         label = { Text(label) }, modifier = Modifier.testTag("download_filter_$key"))
                 }
             }
-            Text("显示 ${visibleTasks.size} / ${tasks.size} 项；筛选不改变队列，批量操作仍作用于全部漫画。",
+            Text("显示 ${visibleTasks.size} / ${tasks.size} 项",
                 style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
                 modifier = Modifier.testTag("download_filter_summary"))
+            if (failedKeys.isNotEmpty()) {
+                OutlinedButton(enabled = !retryingSelection, onClick = {
+                    if (retryingSelection) return@OutlinedButton
+                    retryingSelection = true
+                    val body = org.json.JSONObject().put("keys", org.json.JSONArray(failedKeys)).toString()
+                    scope.launch {
+                        try {
+                            val response = gateway.httpPost(ep.port, "/api/manga/download/retry-selected", body)
+                            val result = org.json.JSONObject(response.body)
+                            actionMsg = if (response.ok && result.optBoolean("ok")) {
+                                "已提交重试 ${result.getInt("resumed")} 项，跳过 ${result.getInt("skipped")} 项。"
+                            } else result.optString("error").ifBlank { "重试失败，HTTP ${response.code}" }
+                            refresh()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            actionMsg = "重试失败：${e.message.orEmpty()}"
+                        } finally {
+                            retryingSelection = false
+                        }
+                    }
+                }, modifier = Modifier.testTag("download_retry_selected")) {
+                    Text("重试筛选中的失败漫画（${failedKeys.size}）")
+                }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("队列操作", style = MaterialTheme.typography.titleMedium,
@@ -132,7 +162,7 @@ internal fun DownloadsScreen(
                 val activeCount = tasks.count { it.needsDownloadRefresh() }
                 if (activeCount > 0) WnStatusPill("$activeCount 个进行中", WnColors.ok)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+            if (query.isBlank() && taskFilter == "all") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                 Button(
                     onClick = {
                         scope.launch {
@@ -215,7 +245,9 @@ internal fun DownloadsScreen(
                 OutlinedButton(
                     onClick = {
                         scope.launch {
-                            val r = gateway.httpPost(ep.port, "/api/manga/check-updates-download")
+                            val batch = libUpdate?.batchId.orEmpty()
+                            val query = if (batch.isBlank()) "" else "?batch_id=${android.net.Uri.encode(batch)}"
+                            val r = gateway.httpPost(ep.port, "/api/manga/check-updates-download" + query)
                             val n = runCatching {
                                 org.json.JSONObject(r.body).optInt("started")
                             }.getOrDefault(0)

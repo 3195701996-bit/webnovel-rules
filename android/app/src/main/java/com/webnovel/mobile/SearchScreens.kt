@@ -423,6 +423,7 @@ internal fun NovelSearchScreen(
                     contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(groups, key = { it.name + "|" + it.author }) { g ->
                         NovelGroupCard(g, enabled = !searching,
+                            onShelve = { src -> onOpen(Dest.Shelves(shelfNovel(g.name, source = src.sourceUid, url = src.bookUrl))) },
                             onAdd = { src ->
                                 scope.launch {
                                     // 只创建任务，不在这里下载；服务端按 (源, 书地址) 去重
@@ -446,7 +447,8 @@ internal fun NovelSearchScreen(
 }
 
 @Composable
-private fun NovelGroupCard(g: NovelSearchGroup, enabled: Boolean, onAdd: (NovelSearchSource) -> Unit) {
+private fun NovelGroupCard(g: NovelSearchGroup, enabled: Boolean, onShelve: (NovelSearchSource) -> Unit,
+                           onAdd: (NovelSearchSource) -> Unit) {
     WnHairlineCard {
         Column(Modifier.padding(WnSpace.md)) {
             Text(g.name.ifBlank { "（无书名）" }, style = MaterialTheme.typography.bodyLarge,
@@ -485,6 +487,7 @@ private fun NovelGroupCard(g: NovelSearchGroup, enabled: Boolean, onAdd: (NovelS
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    TextButton(onClick = { onShelve(src) }, enabled = enabled) { Text("分组") }
                     OutlinedButton(
                         onClick = { onAdd(src) },
                         enabled = enabled,

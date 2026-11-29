@@ -16,6 +16,9 @@
 
 ## 版本与维护
 
+- [下一阶段功能盘点与迭代清单](iteration-backlog.md)记录 iQOO 真机走查、候选版功能、性能对比及下一阶段的验收清单。
+- [同类阅读产品功能差距与迭代机会](competitor-feature-gaps.md)对照 52 个项目、129 个使用场景，逐项列出新功能、已有体验差距、双端差异及验收场景。
+- [4.0.0 更新计划与开发验收](4.0.0-development.md)列出本版的开发顺序、双端入口和回归场景。
 - [版本索引](releases/README.md)：稳定版与历史候选说明。
 - [3.0.0 更新说明](3.0.0-release-notes.md)：用户可见功能与升级边界。
 - [仓库维护约定](repository-maintenance.md)：分支、标签、Release、文档和截图规范。

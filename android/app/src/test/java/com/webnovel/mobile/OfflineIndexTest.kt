@@ -153,10 +153,31 @@ class OfflineIndexTest {
         makeBook(root, "book_e", chapters = 3, downloaded = 3)
         writeProgress(root, "book_e", JSONObject().put("idx", 999).put("name", "第999章"))
         val n = OfflineStore.novelsFrom(root).single()
-        // 超出目录范围：不参与 startIndex，也不显示为章名
-        assertEquals(1, n.startIndex)
+        // 已命名的原章节已消失，先显示目录，由读者选择。
+        assertTrue(n.needsSelection)
+        assertEquals(0, n.startIndex)
         assertFalse("越界记录不该当成章名展示", n.label.contains("第999章"))
         ev("越界进度：start=${n.startIndex} label=${n.label}")
+    }
+
+    @Test
+    fun stableChapterAfterReorderWithAnUnusableCatalogEntry() {
+        val root = tmpRoot()
+        makeBook(root, "reorder", chapters = 2, downloaded = 2)
+        val file = File(root, "books/reorder/_state.json")
+        val state = JSONObject(file.readText())
+        val old = state.getJSONArray("chapters")
+        val stable = old.getJSONObject(1).getString("url")
+        val revised = JSONArray().put(JSONObject()).put(old.getJSONObject(1)).put(old.getJSONObject(0))
+        state.put("chapters", revised)
+        file.writeText(state.toString())
+        writeProgress(root, "reorder", JSONObject().put("idx", 1).put("chapter_url", stable))
+        val novel = OfflineStore.novelsFrom(root).single()
+        assertEquals(2, novel.startIndex)
+        assertEquals(listOf(2, 3), novel.downloadedIndices)
+        revised.put(old.getJSONObject(1))
+        file.writeText(state.toString())
+        assertTrue(OfflineStore.novelsFrom(root).single().needsSelection)
     }
 
     @Test
@@ -691,6 +712,21 @@ class OfflineIndexTest {
         assertEquals("假名/汉字 URL 的缓存必须能找到", listOf(1), idx)
         val ch = OfflineStore.readNovelChapterFrom(root, "book_ja", 1)
         assertTrue("应读到正文：$ch", ch != null && ch.second.contains("正文"))
+    }
+
+    @Test
+    fun offlineBookKeepsFirstParagraphAcrossBlankLine() {
+        val root = java.nio.file.Files.createTempDirectory("novel-body").toFile()
+        try {
+            val url = "urn:import:chapter"
+            makeBookWithKeys(root, "sample", listOf(url))
+            val cache = File(root, "books/sample/" + OfflineStore.cacheKeyOf(url) + ".cache")
+            cache.writeText("开头是正文。\n\n第二段。")
+            val chapter = OfflineStore.readNovelContentFrom(root, "sample", 1)
+            assertEquals(listOf("开头是正文。", "第二段。"), chapter?.paragraphs)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     /** 按给定 URL 造一本书（不预置缓存，供"键契约"用例自己放文件） */

@@ -42,6 +42,7 @@ class MobileRuntime:
 
     def __init__(self):
         self._lock = threading.Lock()
+        self._stop_lock = threading.Lock()
         self.state = STATE_STOPPED
         self.instance_id = ""
         self.port = 0
@@ -331,7 +332,47 @@ class MobileRuntime:
                          "initialized": rt.get("initialized")},
         }
 
+    @staticmethod
+    def _close_http(server, thread, name, errors):
+        if server is None:
+            return
+        try:
+            dispatcher = getattr(server, "task_dispatcher", None)
+            if dispatcher is not None:
+                # Waitress owns the channel map on its I/O thread. Closing just
+                # the listener externally leaves keep-alive sockets and workers alive.
+                def close_channels():
+                    for channel in list(server.active_channels.values()):
+                        channel.handle_close()
+                    server.close()
+
+                if thread is not None and thread.is_alive() and server.socket.fileno() != -1:
+                    server.trigger.pull_trigger(close_channels)
+                elif thread is None or not thread.is_alive():
+                    close_channels()
+                if thread is not None:
+                    thread.join(timeout=3)
+                dispatcher.shutdown(timeout=5)
+                if dispatcher.threads:
+                    errors.append(f"{name} workers did not stop before timeout")
+            else:
+                if hasattr(server, "shutdown"):
+                    server.shutdown()
+                    server.server_close()
+                elif hasattr(server, "close"):
+                    server.close()
+                if thread is not None:
+                    thread.join(timeout=5)
+            if thread is not None and thread.is_alive():
+                errors.append(f"{name} thread did not exit before timeout")
+        except Exception as exc:
+            errors.append(f"{name} close: {type(exc).__name__}: {exc}")
+
     def stop(self, reason="requested"):
+        with self._stop_lock:
+            return self._stop(reason)
+
+    def _stop(self, reason):
         with self._lock:
             if self.state == STATE_STOPPED:
                 return self.status()
@@ -345,28 +386,8 @@ class MobileRuntime:
                         errors.append("business runtime did not stop cleanly")
                 except Exception as e:
                     errors.append("business runtime stop: %s: %s" % (type(e).__name__, e))
-            if self._server is not None:
-                # waitress 用 close()；werkzeug 用 shutdown()——两者都要支持
-                try:
-                    if hasattr(self._server, "close"):
-                        self._server.close()
-                    elif hasattr(self._server, "shutdown"):
-                        self._server.shutdown()
-                except Exception as e:
-                    errors.append("HTTP server close: %s: %s" % (type(e).__name__, e))
-            if self._image_server is not None:
-                try:
-                    self._image_server.close()
-                except Exception as e:
-                    errors.append("image server close: %s: %s" % (type(e).__name__, e))
-            if self._image_thread is not None:
-                self._image_thread.join(timeout=3)
-            if self._thread is not None:
-                self._thread.join(timeout=5)
-            if self._image_thread is not None and self._image_thread.is_alive():
-                errors.append("image server thread did not exit before timeout")
-            if self._thread is not None and self._thread.is_alive():
-                errors.append("HTTP server thread did not exit before timeout")
+            self._close_http(self._server, self._thread, "HTTP server", errors)
+            self._close_http(self._image_server, self._image_thread, "image server", errors)
         except Exception as e:
             errors.append("stop: %s: %s" % (type(e).__name__, e))
 

@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import com.chaquo.python.Python
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -47,6 +49,39 @@ class DownloadsUiTest {
     private fun waitText(text: String, timeoutMs: Long = 150_000, substring: Boolean = false) {
         rule.waitUntil(timeoutMs) {
             rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun retryFilteredFailuresLeavesHiddenTaskAlone() {
+        waitText("书架")
+        val builtins = Python.getInstance().getModule("builtins")
+        val namespace = builtins.callAttr("dict")
+        fun exec(code: String) { builtins.callAttr("exec", code.trimIndent(), namespace) }
+        exec("""
+            import server.novel_api as novel, server.manga_api as manga
+            from engine.manga.download_manager import DownloadManager
+            original = (novel._manga_dl, manga._manga_dl)
+            test_queue = DownloadManager()
+            test_queue._kick_workers = lambda: None
+            for cid, title in [('a','目标甲'), ('b','隐藏乙')]:
+                test_queue._tasks['demo:' + cid] = {'source':'demo', 'comic_id':cid,
+                    'title':title, 'status':'error', 'chapters':['one']}
+            novel._manga_dl = manga._manga_dl = test_queue
+        """)
+        try {
+            rule.onAllNodesWithText("下载")[0].performClick()
+            rule.waitUntil(20_000) {
+                rule.onAllNodesWithText("重试筛选中的失败漫画（2）").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithTag("download_task_query").performTextReplacement("目标")
+            waitText("重试筛选中的失败漫画（1）")
+            rule.onNodeWithTag("download_retry_selected").performClick()
+            waitText("已提交重试 1 项，跳过 0 项。")
+            exec("assert test_queue._tasks['demo:a']['status'] == 'queued', test_queue._tasks")
+            exec("assert test_queue._tasks['demo:b']['status'] == 'error'")
+        } finally {
+            exec("novel._manga_dl, manga._manga_dl = original")
         }
     }
 

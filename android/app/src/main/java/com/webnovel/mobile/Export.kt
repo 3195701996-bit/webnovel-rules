@@ -41,7 +41,7 @@ object Export {
         try {
             c.connectTimeout = 8000
             // 打包/重建全文可能较慢，给足读超时
-            c.readTimeout = 120_000
+            c.readTimeout = if (path.startsWith("/api/transfer/")) 600_000 else 120_000
             c.setRequestProperty("Connection", "close")
             if (token.isNotEmpty()) c.setRequestProperty("X-Mobile-Token", token)
             val code = c.responseCode
@@ -69,6 +69,8 @@ object Export {
                 }
                 o.flush()
             }
+            val expected = c.getHeaderField("Content-Length")?.toLongOrNull()
+            if (expected != null && total != expected) throw IOException("导出中断，请重新保存文件")
             Log.i(TAG, "导出完成 path=$path bytes=$total warning=${warning != null}")
             ExportResult(total, warning)
         } catch (ce: kotlinx.coroutines.CancellationException) {

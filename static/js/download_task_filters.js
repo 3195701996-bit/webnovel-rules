@@ -14,4 +14,8 @@
       return match && words.every(word => text.includes(word));
     });
   };
+  root.failedMangaTaskKeys = function (visibleTasks) {
+    return [...new Set(visibleTasks.filter(task => task.type === 'manga' && task.status === 'error'
+      && !task.running && task.manga_key).map(task => task.manga_key))];
+  };
 })(window);

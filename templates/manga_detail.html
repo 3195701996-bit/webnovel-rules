@@ -215,6 +215,7 @@
   <div class="ops-row">
     <button class="op-btn op-read" id="start-btn" onclick="startRead()">▶ 开始</button>
     <button class="op-btn op-like" id="like-btn">♥ <span id="like-num"></span></button>
+    <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
   </div>
 
@@ -270,12 +271,22 @@
   <h2 id="detail-more-title">更多操作</h2>
   <button type="button" onclick="copyDetailValue('title')">复制标题</button>
   <button type="button" onclick="copyDetailValue('link')">复制链接</button>
+  <a id="book-transfer" hidden>转移这本书</a>
+  <a id="save-original-cbz" hidden download>保存原 CBZ</a>
+  <button type="button" id="check-duplicate-pages">核对本地重复页</button>
   <button type="button" onclick="exportCatalogReport()">导出章节核对信息</button>
   <p>核对信息含作品名和章节 ID，不含图片。分享前请确认内容。</p>
   <p id="detail-more-status" role="status" aria-live="polite"></p>
   <button type="button" class="close-action" onclick="document.getElementById('detail-more').close()">关闭</button>
 </dialog>
 
+<dialog id="duplicate-pages" class="detail-more-dialog" aria-labelledby="duplicate-title">
+  <h2 id="duplicate-title">核对本地重复页</h2><p>封面、扉页也可能重复。可在这里查看图片和各章页码。</p>
+  <p role="status" aria-live="polite"></p><div class="duplicates-results"></div>
+  <button type="button" class="duplicate-restart" hidden>重新核对</button>
+  <button type="button" class="duplicate-close">关闭</button>
+</dialog>
+<script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/manga_description.js"></script>
 <script src="/static/js/manga_local_manager.js"></script>
@@ -287,7 +298,7 @@ let descriptionCleanup = null;
 const SOURCE = params.get('source');
 const IDENTITY_SOURCE = s => ['copymanga', 'copymanga_web'].includes(String(s || ''))
   ? 'copymanga' : String(s || '');
-const LOCAL_CATALOG = params.get('catalog') === 'local';
+const LOCAL_CATALOG = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
 // URLSearchParams.get() 已解码一次；再次解码会把 ID 中的 %2F 等字面内容改写。
 const CID = params.get('id') || '';
 const chapters = [];
@@ -332,12 +343,12 @@ function updateCatalogActions(unitCount, title) {
   continueBtn.disabled = !actions.canRead;
   download.hidden = !actions.canDownload;
   batch.hidden = !actions.canDownload;
-  note.hidden = !actions.showOnlineCatalog;
+  note.hidden = SOURCE === 'local_cbz' || !actions.showOnlineCatalog;
   link.href = onlineCatalogUrl(SOURCE, CID);
   link.setAttribute('aria-label', `查看${title || '这部漫画'}的在线完整目录`);
   empty.hidden = !actions.emptyLocal;
   empty.textContent = actions.emptyLocal
-    ? '本地没有可读取的已下载章节。你可以打开在线完整目录查看新话，或从那里选择需要下载的内容。'
+    ? (SOURCE === 'local_cbz' ? '本地章节已移除。重新导入原 CBZ 可恢复漫画页。' : '本地没有可读取的已下载章节。你可以打开在线完整目录查看新话，或从那里选择需要下载的内容。')
     : '';
 }
 
@@ -421,7 +432,7 @@ async function loadReadingHistory() {
   continueBtn.disabled = true;
   readingHistoryReady = false;
   try {
-    const response = await fetch('/api/manga/history');
+    const response = await fetch('/api/manga/history?source=' + encodeURIComponent(SOURCE) + '&comic_id=' + encodeURIComponent(CID));
     const data = await response.json();
     if (!response.ok || data.recoverable) {
       throw new Error(data.error || `HTTP ${response.status}`);
@@ -481,9 +492,18 @@ async function load() {
       const st = r.status;
       detail = await r.json();
       if (detail.error) throw new Error((st === 404 ? '404 ' : '') + detail.error);
+    if (detail.local_import && SOURCE === 'local_cbz') {
+      const original = document.getElementById('save-original-cbz');
+      original.href = '/api/manga/local_cbz/' + encodeURIComponent(CID) + '/original';
+      original.hidden = false;
+    }
     document.title = detail.title + ' · 漫画详情';
     $('#nav-title').textContent = '漫画详情';
     $('#title').textContent = detail.title;
+    $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'manga',source:SOURCE,key:CID});
+    $('#book-transfer').hidden = !(detail.local_import || detail.downloaded?.length || detail.partial_downloaded?.length);
+    $('#shelf-picker').href = '/shelves?' + new URLSearchParams({kind:'manga',source:SOURCE,key:CID,title:detail.title || CID,local:LOCAL_CATALOG ? '1' : '0'});
+    $('#shelf-picker').hidden = false;
     $('#subtitle').textContent = detail.sub_title || '';
     // R25: 少章节告警（包子《迷宫饭》简版仅 1 话等）——提示找更完整版本
     const warnEl = document.getElementById('few-chapters-warning');
@@ -525,7 +545,7 @@ async function load() {
     const downloaded = new Set(detail.downloaded || []);
     const partialDownloaded = new Set(detail.partial_downloaded || []);
     mountMangaLocalManager(document.getElementById('local-manager'), detail, SOURCE, CID, load);
-    mountMangaUpdatePreview(document.getElementById('update-preview'), detail, SOURCE, CID);
+    if (SOURCE !== 'local_cbz') mountMangaUpdatePreview(document.getElementById('update-preview'), detail, SOURCE, CID);
     for (const id of downloaded) partialDownloaded.delete(id);
     const dlCount = readingUnits.filter(c => downloaded.has(c.id)).length;
     const partialCount = readingUnits.filter(c => partialDownloaded.has(c.id)).length;
@@ -665,7 +685,7 @@ async function continueRead() {
     return;
   }
   try {
-    const r = await fetch('/api/manga/history');
+    const r = await fetch('/api/manga/history?source=' + encodeURIComponent(SOURCE) + '&comic_id=' + encodeURIComponent(CID));
     const d = await r.json();
     const hh = (d.history||[]).find(x => IDENTITY_SOURCE(x.identity_source || x.source) === IDENTITY_SOURCE(SOURCE) && x.comic_id === CID);
     if (hh) {
