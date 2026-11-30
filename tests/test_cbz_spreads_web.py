@@ -1,5 +1,6 @@
 """Browser regressions for inferred spreads in locally imported survey atlases."""
 from io import BytesIO
+from threading import Event
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -38,12 +39,12 @@ def settings_choice(page, button_name):
 
 
 @pytest.fixture
-def imported_atlas(isolated_comic_library, reader_browser):
+def imported_atlas(isolated_comic_library, reader_browser, monkeypatch):
     base, page = reader_browser
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
 
-    def import_book(explicit_false=False, appendix=False):
+    def import_book(explicit_false=False, appendix=False, hold_detail=False):
         originals = [chart(n) for n in range(1, 11 if appendix else 8)]
         output = BytesIO()
         with ZipFile(output, "w") as archive:
@@ -58,8 +59,26 @@ def imported_atlas(isolated_comic_library, reader_browser):
         page.get_by_label("导入 TXT、EPUB 或 CBZ").set_input_files({
             "name": "潮位测量图册.cbz", "mimeType": "application/vnd.comicbook+zip", "buffer": raw,
         })
-        page.get_by_role("link", name="打开作品").click()
-        page.get_by_role("button", name="更多操作").click()
+        more = page.get_by_role("button", name="更多操作")
+        if hold_detail:
+            from app import app
+            entered, release = Event(), Event()
+            detail = app.view_functions["manga.api_manga_detail"]
+            def delayed_detail(**args):
+                entered.set()
+                assert release.wait(15)
+                return detail(**args)
+            monkeypatch.setitem(app.view_functions, "manga.api_manga_detail", delayed_detail)
+            page.expose_function("surveyDetailRequested", entered.is_set)
+            try:
+                page.get_by_role("link", name="打开作品").click()
+                page.wait_for_function("() => window.surveyDetailRequested()")
+                expect(more).to_be_disabled()
+            finally:
+                release.set()
+        else:
+            page.get_by_role("link", name="打开作品").click()
+        more.click()
         return page, raw, originals
 
     yield import_book
@@ -205,3 +224,24 @@ def test_direction_and_resize_keep_original_leaf_anchor(atlas):
     assert_screen(page, originals, [4, 5], "3 / 5 屏 · 原第 5 页")
     page.set_viewport_size({"width": 390, "height": 770})
     assert_screen(page, originals, [5], "5 / 7 页")
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_more_actions_becomes_available_with_delayed_book_details(imported_atlas, reader_browser, tmp_path, width):
+    _, browser_page = reader_browser
+    browser_page.set_viewport_size({"width": width, "height": 790})
+    console_errors = []
+    browser_page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page, raw, _ = imported_atlas(explicit_false=True, hold_detail=True)
+    assert "/manga_detail" in page.url
+    assert "漫画详情" in page.title()
+    dialog = page.get_by_role("dialog", name="更多操作")
+    expect(dialog).to_be_visible()
+    original = dialog.get_by_role("link", name="保存原 CBZ")
+    marked = dialog.get_by_role("link", name="导出跨页标记版 CBZ")
+    expect(marked).to_be_in_viewport()
+    first, second = original.bounding_box(), marked.bounding_box()
+    assert first["height"] >= 44 and first["y"] + first["height"] <= second["y"]
+    page.screenshot(path=tmp_path / "cbz-export-actions.png")
+    assert download_cbz(page, "保存原 CBZ") == raw
+    assert console_errors == []
