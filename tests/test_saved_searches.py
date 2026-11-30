@@ -104,7 +104,7 @@ def test_browser_save_from_normal_controls_then_replay_fresh_from_shelf(store, r
     page.goto(base + '/library')
     page.get_by_role('link', name='已保存的搜索').click()
     page.evaluate("""() => {sessionStorage.setItem('manga_tab_v1','fav');localStorage.setItem('manga_src_last_v1','jm');
-      sessionStorage.setItem('manga_browse_v203',JSON.stringify({source:'copymanga',category:'theme=love',rows:[],page:9}));}""")
+      sessionStorage.setItem('manga_browse_v400',JSON.stringify({source:'copymanga',category:'theme=love',rows:[],page:9}));}""")
     seen.clear()
     with page.expect_response(lambda r: endpoint + '?' in r.url):
         page.get_by_role('link', name=item['name'], exact=True).click()

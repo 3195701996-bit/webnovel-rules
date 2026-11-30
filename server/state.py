@@ -94,7 +94,7 @@ SEARCH_CACHE_FILE = os.path.join(DATA_DIR, "search_cache.json")
 
 # 搜索缓存版本：适配器/解析规则变更时递增，旧版本缓存整体失效
 # （否则 1h 磁盘缓存会抵消数据修复——如作者字段修正后仍命中脏缓存）
-SEARCH_CACHE_VERSION = 3
+SEARCH_CACHE_VERSION = 4
 
 
 # 部分结果（还有源没跑完）的短缓存时长：与漫画端 _MANGA_SEARCH_PARTIAL_TTL 同一口径。
@@ -1282,8 +1282,6 @@ def _load_manga_adapters():
             from engine.manga.mangadex import MangaDex
             from engine.manga.baozi import Baozi
             from engine.manga.jm import Jm
-            from engine.manga.peppercarrot import PepperCarrot
-            from engine.manga.wukong import WukongFriends
             from engine.manga.xkcd import Xkcd
             from engine.manga.xkcd_tw import XkcdTraditional
             from engine.manga.nhentai import Nhentai
@@ -1297,8 +1295,6 @@ def _load_manga_adapters():
             register_adapter(Nhentai)
             register_adapter(Xkcd)
             register_adapter(XkcdTraditional)
-            register_adapter(PepperCarrot)
-            register_adapter(WukongFriends)
             # Komiic 适配器已编写（engine/manga/komiic.py），当前网络环境 TLS 中断暂不注册
             _manga_adapters_loaded = True
         except Exception as e:

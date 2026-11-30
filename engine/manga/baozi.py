@@ -8,6 +8,7 @@ from lxml import html as lhtml
 
 from .base import (Comic, ComicDetails, Chapter, JsRequiredError, MangaAdapter,
                    MangaError, decode_html, html_fromstring_safe)
+from .manager import local_only_work
 
 BASE = "https://www.baozimh.com"
 APP_CHAPTER = "https://appcn.baozimh.com/baozimhapp/comic/chapter/{cid}/0_{ep}.html"
@@ -35,7 +36,18 @@ def _fetch(url, timeout=15):
 
 def _norm_id(comic_id):
     # 可能带 .html 后缀
-    return comic_id.replace(".html", "")
+    return comic_id.removesuffix(".html")
+
+
+def is_excluded_work(source, comic_id):
+    """按来源和作品 ID 判断在线目录排除项，也可用于旧订阅行。"""
+    return source == "baozi" and local_only_work(source, comic_id)
+
+
+def _online_id(comic_id):
+    if is_excluded_work("baozi", comic_id):
+        raise MangaError("该作品已从在线目录下架，已下载章节仍可本地阅读")
+    return _norm_id(comic_id)
 
 
 class Baozi(MangaAdapter):
@@ -58,7 +70,7 @@ class Baozi(MangaAdapter):
             if not m:
                 continue
             cid = m.group(1)
-            if cid in seen:
+            if cid in seen or is_excluded_work(self.key, cid):
                 continue
             seen.add(cid)
             title = ""
@@ -75,7 +87,7 @@ class Baozi(MangaAdapter):
         return out
 
     def comic_info(self, comic_id):
-        cid = _norm_id(comic_id)
+        cid = _online_id(comic_id)
         html = _fetch(f"{BASE}/comic/{cid}")
         doc = html_fromstring_safe(lhtml, html)
         title = ""
@@ -132,7 +144,7 @@ class Baozi(MangaAdapter):
         return self.comic_info(comic_id).chapters
 
     def images(self, comic_id, chapter_id):
-        cid = _norm_id(comic_id)
+        cid = _online_id(comic_id)
         ep = chapter_id
         html = _fetch(APP_CHAPTER.format(cid=cid, ep=ep))
         doc = html_fromstring_safe(lhtml, html)

@@ -58,7 +58,7 @@
 | 001 | 缺少入口 | 保存并复用搜索 | 能搜书、筛分类；下次还需重选主题、地区和排序。竞品支持保存一组查询条件。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端可保存、重开和移除搜索与分类](4.0.0-development.md#保存搜索与分类条件) |
 | 002 | 缺少入口 | 跨源发现订阅流 | 现有跨源搜索要先输入关键词；多个源的新作、保存的搜索可汇成持续更新的一页。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端订阅、排序、失败重试与按版本打开已验](4.0.0-development.md#跨源发现订阅) |
 | 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端本地作品跳转已验，来源推荐保留独立入口](4.0.0-development.md#从详情打开相似作品) |
-| 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端分组搜索、成员管理、备份恢复已验](4.0.0-development.md#个人来源分组) |
 | 005 | 可深化 | 手机上增装漫画源 | 小说支持导入规则，漫画适配器随引擎注册；阅读器可提供独立漫画源扩展的安装、升级、停用。 | [Venera](https://github.com/venera-app/venera#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme) | 待核验 |
 | 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
 | 007 | 缺少入口 | 订阅 RSS 内容 | 书源搜索和探索之外，可添加自定义信息源，不依赖作品先进入收藏。 | [KOReader](https://github.com/koreader/koreader#readme)、[阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
@@ -107,7 +107,7 @@
 | 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | 待核验 |
 | 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
-| 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端翻页、换章、固定色恢复与像素验收](4.0.0-development.md#根据漫画页面调整留白) |
 | 040 | 缺少入口 | 低清扫描页增强 | 提供去网纹、超分或去压缩瑕疵，可按页比较效果。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 042 | 可深化 | 可调的预读页数 | 已有可见页优先、缓存上限和后台预取；增加用户可控的预读深度。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
@@ -223,7 +223,7 @@
 | 117 | 可深化 | 跳读之后想从第 14 话开始补漏，在第 18 话末直接进入第 31 话 | 给漫画连续阅读增加“下一条未读”选项，顺序沿卷、单章和分组，显式点章仍打开所选章。用已读 1–13、19–30 的目录验证跳转、回退与末项。 | [Mihon 跳过已读及过滤章节](https://mihon.app/docs/guides/reader-settings) | 待核验 |
 | 118 | 可深化 | 书架能看到最近一章，想回顾一本书何时加入、重读或写过批注 | 每本书可按时间回看自己的活动；新产生的事件分别标明时间。对历史库仅展示已有记录，避免推断阅读日期。Libby 的对应页面还包含其借阅业务。 | [Libby 单书 Reading Journey](https://help.libbyapp.com/en-us/6228.htm) | 待核验 |
 | 119 | 缺少 | 每次导入某个来源的书，都要手动加上同一组标签 | 按来源、标题等条件给新入库作品赋予可编辑标签，规则修改能先预览受影响的书。与 012 动态书架分别验收，作品移出动态架后人工标签仍可保留。 | [wallabag 自动标签](https://doc.wallabag.org/user/configuration/tagging_rules/) | 待核验 |
-| 120 | 可深化 | 导出显示成功，第三方打开才发现目录死链或图片缺失 | 在阅读版导出预览上增加逐项结构校验，列出断链所在章节及资源，让用户从报告定位原章。这一项是读者能操作的入口，开发过程运行 EPUBCheck 另行记录。 | [Sigil 报告与验证](https://github.com/Sigil-Ebook/Sigil/blob/master/README.md) | 待核验 |
+| 120 | 可深化 | 导出显示成功，第三方打开才发现目录死链或图片缺失 | 在阅读版导出预览上增加逐项结构校验，列出断链所在章节及资源，让用户从报告定位原章。这一项是读者能操作的入口，开发过程运行 EPUBCheck 另行记录。 | [Sigil 报告与验证](https://github.com/Sigil-Ebook/Sigil/blob/master/README.md) | [双端预览、成品检查与章节定位已验](4.0.0-development.md#导出前定位-epub-问题) |
 | 121 | 可深化 | 整书后台下载中突然想读第 60 话，当前页能打开但后面的任务仍按旧顺序等待 | 已有交互请求优先级和下一话预取；再比较跳章时调整待下载范围后的首个完整可读章耗时，同时统计之前已传的字节和排队任务公平性。先用可回放图片测量。 | [Kindle 渐进下载](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) | 待核验 |
 | 122 | 缺少 | 想把勘误精确指向某一段。换了字号，“第几屏”就失效 | 阅读器复制本地可解析的章段引用；调字号后能打开同一段。跨版本遇到多个匹配时显示上下文供选择。区别于个人书签，引用可以进入勘误单。 | [calibre 段落引用](https://manual.calibre-ebook.com/viewer.html#reference-mode) | 待核验 |
 
@@ -235,7 +235,7 @@
 
 | 编号 | 入表状态 | 用户想做什么 | 本项目的差距与验收方法 | 一手依据 | 4.0.0 验收 |
 |---|---|---|---|---|---|
-| 123 | 缺少 | 临时把自己手机上的几本书交给孩子读 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。适用于同一设备临时共读。 | [ReadEra 儿童模式](https://readera.org/) | 待核验 |
+| 123 | 缺少 | 把手机借给别人，只展示选中的几本书 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。用于同一设备临时借阅，使用机主自己的书目。 | [ReadEra 儿童模式](https://readera.org/) | 待核验 |
 | 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | 待核验 |
 | 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | 待核验 |
 | 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | 待核验 |
@@ -243,7 +243,7 @@
 | 128 | 缺少 | 在获得授权的前提下打开受保护的借阅电子书 | 当前导入器能识别加密正文。正式接入需评估授权阅读组件、账户、还书与离线到期流程，列入远期选型。 | [PocketBook Reader 支持的授权格式](https://pocketbook.ch/en-ch/app) | 待核验 |
 | 129 | 可深化 | 移走文件，几个月后重新下载，仍能回到旧进度 | 本地导入按内容摘要识别同一文件。原有代码会在第 501 本小说和第 201 部漫画的写入时淘汰一批旧记录。候选版已修正，另外还需验证内容改版或多设备副本时如何让用户认领旧位置。 | [ReadEra 的重下载续读](https://readera.org/) · [进度持久化回归](../tests/test_progress_atomic_update.py) | 待核验 |
 
-**本轮取舍。** 第 129 项已经影响日常书架，优先保住旧数据，并为大书库提供书名查找。第 124、125 项需要先有能保存、暂停和恢复播放位置的朗读器。第 123 项涉及多个可达入口，直到真机验证通过才能把它作为家长控制交付。复杂图书另用出版项目的真实样书验收，重点看脚注返程、装饰图的朗读语义和插图位置。[EPUB 3 Samples](https://idpf.github.io/epub3-samples/30/samples.html) · [图片描述指南](https://www.accessiblepublishing.ca/a-guide-to-image-description/) · [Standard Ebooks 尾注结构](https://standardebooks.org/manual/1.9.1/single-page)
+**本轮取舍。** 第 129 项已经影响日常书架，优先保住旧数据，并为大书库提供书名查找。第 124、125 项需要先有能保存、暂停和恢复播放位置的朗读器。第 123 项涉及多个可达入口，直到真机验证通过才能把它作为限制访问的访客书架交付。复杂图书另用出版项目的真实样书验收，重点看脚注返程、装饰图的朗读语义和插图位置。[EPUB 3 Samples](https://idpf.github.io/epub3-samples/30/samples.html) · [图片描述指南](https://www.accessiblepublishing.ca/a-guide-to-image-description/) · [Standard Ebooks 尾注结构](https://standardebooks.org/manual/1.9.1/single-page)
 
 ## 第四轮对照：一本已经能打开的书，还能丢失哪些阅读能力
 

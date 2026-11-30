@@ -105,6 +105,7 @@ internal fun MangaSourceListScreen(
 
     Scaffold(topBar = {
         TopAppBar(title = { Text("漫画源", maxLines = 1) },
+            actions = { TextButton({ onOpen(Dest.SourceGroups) }) { Text("来源分组") } },
             colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
                 containerColor = WnColors.bg,
                 titleContentColor = WnColors.ink,

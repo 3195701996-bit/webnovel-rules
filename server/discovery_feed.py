@@ -62,7 +62,7 @@ def _rows(payload, query):
 
 def _lookup(query):
     from engine import explore
-    from engine.source_mgr import get_by_uid
+    from engine.source_mgr import get_by_uid, preferred_search_record
     from server import manga_api, novel_api
 
     kind, source = query["kind"], query["source"]
@@ -77,11 +77,11 @@ def _lookup(query):
         except explore.ExploreError as exc:
             raise ValueError("书源暂时无法读取榜单") from exc
     if kind == "novel":
-        if source:
-            src = get_by_uid(source)
-            if not src or not src.get("enabled", True):
-                raise ValueError("订阅的书源已停用或移除")
-        response = novel_api._novel_search_response(query["q"], source, query["sort"], query["type"])
+        src = preferred_search_record(get_by_uid(source)) if source else None
+        if source and (not src or not src.get("enabled", True)):
+            raise ValueError("指定书源已停用或移除")
+        response = novel_api._novel_search_response(query["q"], source, query["sort"], query["type"],
+                                                    source_record=src)
     elif kind == "manga_category":
         response = manga_api._browse_manga_response(source, query["category"], 1, query)
     else:
@@ -118,17 +118,32 @@ def _read_snapshot(item):
         return None, "读取来源失败，请重试"
 
 
-def _public(key, item):
-    result = saved._present(key, item)
-    feed = item["subscription"]
-    manga = item["query"]["kind"].startswith("manga")
+def linked_works(works, kind):
+    manga = kind.startswith("manga")
     rows = []
-    for work in feed["rows"]:
+    for work in works:
         params = {"source": work["source"], "id": work["key"]} if manga else {
             "source_uid": work["source"], "book_url": work["key"], "name": work["title"]}
         href = ("/manga_detail?" if manga else "/novel_detail?") + urlencode(params)
         rows.append(dict(work, href=href))
-    result.update(rows=rows, checked=feed["checked"], success=feed["success"], error=feed["error"])
+    return rows
+
+
+def _public(key, item):
+    result = saved._present(key, item)
+    feed = item["subscription"]
+    kind = item["query"]["kind"]
+    works = feed["rows"]
+    if kind.startswith("manga"):
+        from engine.manga.manager import local_only_work
+        works = [row for row in works if not local_only_work(row["source"], row["key"])]
+    else:
+        from engine.adapters.aozora import is_catalog_card
+        works = [row for row in works if row["source"] != "www.aozora.gr.jp" or is_catalog_card(row["key"])]
+    error = feed["error"]
+    if not works and feed["rows"] and not error:
+        error = "上次结果中的作品已移出内置书目"
+    result.update(rows=linked_works(works, kind), checked=feed["checked"], success=feed["success"], error=error)
     return result
 
 

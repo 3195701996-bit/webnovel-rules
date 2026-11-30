@@ -2,8 +2,19 @@
 """漫画源注册表：key → 适配器类/实例"""
 import threading
 
+# Historical identities remain readable locally and must not start online work.
+RETIRED_SOURCE_KEYS = frozenset({"wukong_friends", "peppercarrot"})
+
 _REGISTRY = {}
 _LOCK = threading.Lock()
+
+
+def local_only_work(source, comic_id) -> bool:
+    """True if this manga identity may use local media but no online source."""
+    if source in RETIRED_SOURCE_KEYS:
+        return True
+    return (source == "baozi" and isinstance(comic_id, str)
+            and comic_id.removesuffix(".html") == "mankexingqitian-zhiyinmanke")
 
 
 def register_adapter(cls):

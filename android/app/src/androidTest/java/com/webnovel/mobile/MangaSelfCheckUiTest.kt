@@ -5,6 +5,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,8 +67,10 @@ class MangaSelfCheckUiTest {
         rule.onAllNodesWithText("浏览")[0].performClick()
         waitText("搜漫画", timeoutMs = 60_000)
         rule.onAllNodesWithText("搜漫画")[0].performClick()
+        rule.onNodeWithTag("manga_search_filters").performScrollTo().performClick()
         rule.waitUntil(30_000) { nodes("manga_src_copymanga") > 0 }
-        rule.onNodeWithTag("manga_src_copymanga").performClick()
+        rule.onNodeWithTag("manga_src_copymanga").performScrollTo().performClick()
+        rule.onNodeWithTag("manga_src_copymanga").assertIsSelected()
 
         // 走到"没有结果/失败"这一块（自检入口就在那里）。
         // 为什么要断网：在线时总有源对任何关键词都能返回点东西，
@@ -81,13 +90,18 @@ class MangaSelfCheckUiTest {
         ev("失败现场出现「运行漫画源自检」入口")
 
         // 点一下：必须真的跑起来并给出结论（逐源四阶段实测）
-        rule.onNodeWithTag("manga_search_selfcheck").performClick()
+        rule.onNodeWithTag("manga_search_selfcheck").performScrollTo().performClick()
         rule.waitUntil(240_000) {
             val t = resultText()
             t.contains("可用") || t.contains("阶段：") || t.contains("缺运行依赖") ||
                 t.contains("自检没有产出结果")
         }
-        val out = resultText()
+        rule.onNodeWithTag("manga_search_selfcheck_result").performScrollTo().performClick()
+        rule.onNodeWithText("漫画源自检").assertIsDisplayed()
+        val report = rule.onNode(hasAnyAncestor(isDialog()) and hasText("导出诊断报告", substring = true))
+        report.assertIsDisplayed()
+        val out = report.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+            .joinToString("") { it.text }
         ev("自检结论：${out.take(300)}")
         ev("（本次是断网状态下跑的自检：逐源应在 search 阶段如实失败，而不是假装可用）")
         assertTrue("选中拷贝漫画时只应出现这一源的本轮结果",

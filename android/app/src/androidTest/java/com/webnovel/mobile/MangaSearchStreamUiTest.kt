@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,7 +70,7 @@ class MangaSearchStreamUiTest {
         rule.waitUntil(12_000) {
             nodes("manga_search_results") > 0 ||
                 nodes("manga_search_progress") > 0 ||
-                texts("没有结果") > 0
+                nodes("manga_search_summary") > 0
         }
         val firstMs = System.currentTimeMillis() - t0
         ev("首屏（结果或进度）${firstMs}ms")
@@ -93,6 +94,8 @@ class MangaSearchStreamUiTest {
         // （实测：缓存 TTL 1h，同一个词连跑两轮就会命中缓存，把这条断言误伤）。
         assertTrue("应走流式端点并完成收尾：搜索汇总行需出现",
             nodes("manga_search_summary") > 0)
+        assertTrue("必须看到真实逐源计数或缓存标记",
+            texts("个源已返回", substring = true) > 0 || texts("缓存", substring = true) > 0)
         // 2) 不得回落到阻塞端点
         assertTrue("不应回落到一次性搜索",
             texts("流式搜索不可用", substring = true) == 0)
@@ -102,8 +105,9 @@ class MangaSearchStreamUiTest {
 
         // 4) 结果状态必须明确
         val hasList = nodes("manga_result_card") > 0
-        val noResult = texts("没有结果") > 0
-        val failed = texts("搜索失败", substring = true) > 0
+        val noResult = nodes("manga_search_empty") > 0
+        val failed = nodes("manga_search_retry") > 0 && listOf("errors", "offline", "failure")
+            .any { nodes("manga_search_$it") > 0 }
         assertTrue("必须有确定状态（结果列表 / 没有结果 / 失败说明）",
             hasList || noResult || failed)
         ev("确定状态：列表=$hasList 无结果=$noResult 失败=$failed")
@@ -119,7 +123,7 @@ class MangaSearchStreamUiTest {
         // 5) 逐源说明（仍在查询/超时/失败）若出现，必须可读
         if (nodes("manga_search_errors") > 0) {
             val node = rule.onNodeWithTag("manga_search_errors")
-            node.assertIsDisplayed()
+            node.performScrollTo().assertIsDisplayed()
             ev("逐源说明在位（慢源如实标注，不静默当没有结果）")
         } else {
             ev("本次没有未返回的源（全部源都已返回）")
@@ -148,12 +152,13 @@ class MangaSearchStreamUiTest {
         rule.onNodeWithTag("manga_search_btn").performClick()
 
         // A) 分页控件必须出现，且状态行是网页端口径「第 N 页 · X 部」
-        rule.waitUntil(150_000) { nodes("manga_search_pager") > 0 ||
-                                  texts("没有结果") > 0 }
-        if (nodes("manga_search_pager") == 0) {
-            ev("本次搜索没有结果，分页控件不适用")
+        rule.waitUntil(150_000) { nodes("manga_search_summary") > 0 }
+        if (nodes("manga_search_results") == 0) {
+            assertTrue("没有结果时需给出原因和重试", nodes("manga_search_retry") > 0 &&
+                listOf("empty", "errors", "offline", "failure").any { nodes("manga_search_$it") > 0 })
             return
         }
+        rule.onNodeWithTag("manga_search_pager").performScrollTo().assertIsDisplayed()
         assertTrue("状态行应是网页端口径『第 N 页 · X 部』：",
             texts("第 1 页 ·", substring = true) > 0)
         assertTrue("必须有页码按钮 1", nodes("manga_search_page_1") > 0)
@@ -166,14 +171,14 @@ class MangaSearchStreamUiTest {
             ev("服务端判定只有一页，翻页断言到此")
             return
         }
-        rule.onNodeWithTag("manga_search_next").performClick()
+        rule.onNodeWithTag("manga_search_next").performScrollTo().performClick()
         rule.waitUntil(150_000) { texts("第 2 页 ·", substring = true) > 0 }
         assertTrue("页码按钮 2 必须在位（当前页高亮）", nodes("manga_search_page_2") > 0)
         rule.onNodeWithTag("manga_search_prev").assertIsEnabled()      // 到第 2 页后能回退
         ev("翻到第 2 页：状态行『第 2 页 · X 部』，页码按钮与上一页同步")
 
         // C) 点页码 1 回退 → 证明可以任意跳页（旧实现做不到）
-        rule.onNodeWithTag("manga_search_page_1").performClick()
+        rule.onNodeWithTag("manga_search_page_1").performScrollTo().performClick()
         rule.waitUntil(150_000) { texts("第 1 页 ·", substring = true) > 0 }
         ev("点页码 1 回到第 1 页：可任意跳页")
         Unit

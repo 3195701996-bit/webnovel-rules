@@ -34,7 +34,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # 默认只测"不依赖桌面浏览器"的源：Playwright 通道不在手机承诺内（指南 §5 停止项）
-DEFAULT_KEYS = ("copymanga", "jm", "mangadex", "baozi", "nhentai", "xkcd", "peppercarrot")
+DEFAULT_KEYS = ("copymanga", "jm", "mangadex", "baozi", "nhentai", "xkcd")
 
 
 def main():
@@ -43,6 +43,9 @@ def main():
     ap.add_argument("--keyword", default="")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
+    from engine.manga.manager import RETIRED_SOURCE_KEYS
+    if RETIRED_SOURCE_KEYS.intersection(args.keys):
+        ap.error("所选漫画源已移除")
 
     dd = os.environ.get("WR_DATA_DIR", "")
     print("数据目录：%s" % (dd or "⚠ 未隔离！建议 WR_DATA_DIR=/tmp/wr-verify"))

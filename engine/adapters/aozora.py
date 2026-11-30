@@ -1,4 +1,4 @@
-"""Japanese fiction in the official Aozora Bunko catalog (NDC 913 and K913)."""
+"""Japanese fiction from Aozora Bunko's NDC 913 catalog, excluding K-classified cards."""
 import gzip
 import json
 import pkgutil
@@ -33,6 +33,11 @@ def _catalog():
         cards[SITE + work["card"]] = work
         articles[SITE + work["article"]] = work
     return cards, articles
+
+
+def is_catalog_card(book_url: str) -> bool:
+    """Return whether the full official card URL is in the current offline catalog."""
+    return book_url in _catalog()[0]
 
 
 def _title(work):
@@ -129,13 +134,11 @@ _cache_lock = threading.Lock()
 _work_locks = tuple(threading.Lock() for _ in range(16))
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=3)
 def _catalog_order(key):
     works = list(_catalog()[0].values())
     if key == "catalog:translation":
         works = [work for work in works if work["translators"]]
-    if key == "catalog:children":
-        works = [work for work in works if work.get("children")]
     works.sort(key=lambda w: (_term(w["reading"]), w["card"]))
     if key != "catalog:kana":
         works.sort(key=lambda w: w["updated"], reverse=True)
@@ -144,7 +147,7 @@ def _catalog_order(key):
 
 class Adapter(BaseSourceAdapter):
     catalog_categories = {"catalog:updated": "按作品文件更新日期", "catalog:kana": "按书名读音",
-                          "catalog:translation": "译作", "catalog:children": "日本儿童小说"}
+                          "catalog:translation": "译作"}
 
     def _result(self, work):
         return dict(name=_title(work), author="、".join(work["authors"]), book_url=SITE + work["card"],
@@ -152,6 +155,8 @@ class Adapter(BaseSourceAdapter):
                     source_name=self.source["bookSourceName"], update_time=work["updated"])
 
     def browse_catalog(self, key, page):
+        if key not in self.catalog_categories or page < 1:
+            return []
         start = (page - 1) * PAGE_SIZE
         return [self._result(work) for work in _catalog_order(key)[start:start + PAGE_SIZE]]
 

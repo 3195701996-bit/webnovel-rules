@@ -336,8 +336,9 @@ def load_results():
 
 def results_payload():
     data = load_results()
-    items = (data or {}).get("items") or []
     registered = registered_keys()
+    registered_set = set(registered)
+    items = [item for item in (data or {}).get("items") or [] if item.get("key") in registered_set]
     known = {it.get("key") or "" for it in items}
     summary = _sv.summary_of(items, enabled_uids=registered, all_uids=registered)
     summary["registered_total"] = len(registered)

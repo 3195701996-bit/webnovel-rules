@@ -2,6 +2,9 @@ package com.webnovel.mobile
 
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
+import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -149,30 +152,19 @@ class MangaSearchScrollUiTest {
         }
 
         val results = rule.onNodeWithTag("manga_search_results")
-        val root = results.fetchSemanticsNode().boundsInRoot
-        // Use repeated touch gestures, not semantics' instant scroll-to-item: this
-        // validates the actual one-finger reader-style browsing path.
+        val field = rule.onNodeWithTag("manga_search_field")
+        val back = rule.onNodeWithTag("manga_search_back")
+        field.assertIsDisplayed()
+        back.assertIsDisplayed()
         repeat(5) { results.performTouchInput { swipeUp() } }
-        rule.waitUntil(5_000) {
-            val field = rule.onAllNodesWithTag("manga_search_field").fetchSemanticsNodes()
-                .firstOrNull()?.boundsInRoot
-            val back = rule.onAllNodesWithTag("manga_search_back").fetchSemanticsNodes()
-                .firstOrNull()?.boundsInRoot
-            field != null && back != null &&
-                (field.bottom <= root.top || field.top >= root.bottom) &&
-                (back.bottom <= root.top || back.top >= root.bottom)
-        }
-        val fieldBounds = rule.onNodeWithTag("manga_search_field").fetchSemanticsNode().boundsInRoot
-        val backBounds = rule.onNodeWithTag("manga_search_back").fetchSemanticsNode().boundsInRoot
-        assertTrue("滚动长结果后搜索框应移出屏幕可视区域: $fieldBounds / $root",
-            fieldBounds.bottom <= root.top || fieldBounds.top >= root.bottom)
-        assertTrue("滚动长结果后返回标题应移出屏幕可视区域: $backBounds / $root",
-            backBounds.bottom <= root.top || backBounds.top >= root.bottom)
-
+        assertFalse("搜索框须完全离开视口", field.isDisplayed())
+        assertFalse("返回标题须完全离开视口", back.isDisplayed())
+        assertTrue(rule.onAllNodesWithTag("manga_result_card").fetchSemanticsNodes().indices.any {
+            rule.onAllNodesWithTag("manga_result_card")[it].isDisplayed()
+        })
         repeat(6) { results.performTouchInput { swipeDown() } }
-        rule.waitUntil(5_000) {
-            rule.onAllNodesWithTag("manga_search_field").fetchSemanticsNodes().isNotEmpty()
-        }
+        field.assertIsDisplayed()
+        back.assertIsDisplayed()
     }
 
     @Test

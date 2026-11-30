@@ -6,11 +6,12 @@ import time
 from contextlib import contextmanager
 from copy import deepcopy
 from tempfile import SpooledTemporaryFile
-from urllib.parse import quote, urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 
 from lxml import etree, html
 import requests
 
+from . import opds_audience_data as catalog_data
 from .netproxy import proxy_dict
 from .urlsec import pin_curl_session, url_is_public, url_is_public_resolved
 
@@ -25,6 +26,200 @@ FORMATS = {"application/epub+zip": "epub", "application/vnd.comicbook+zip": "cbz
            "application/x-cbz": "cbz", "application/vnd.comicbook+cbz": "cbz", "text/plain": "txt"}
 ATOM = "{http://www.w3.org/2005/Atom}"
 XML_BASE = "{http://www.w3.org/XML/1998/namespace}base"
+
+
+# Scope by the fetched feed URL, never xml:base, a book title or a claimed self link.
+# Only public catalog endpoints are included (e.g. not Wolne Lektury user shelves).
+_PRESET_PATHS = {
+    "opds-test.pglaf.org": r"/opds/(?:|bookshelves|bookshelf_groups|loccs|subjects|search|publications)",
+    "www.textos.info": r"/(?:catalogo|populares|novedades|autor(?:es)?|titulos?|etiquetas?|busqueda)\.atom(?:&.*)?",
+    "wolnelektury.pl": r"/opds/(?:|(?:genre|kind|author|epoch|search)(?:/.*)?)",
+    "unglue.it": r"/api/opds/(?:epub(?:/.*)?|kw\.[^/]+/?)",
+}
+_SCHEMA = ("http://schema.org/", "https://schema.org/")
+_DC_AUDIENCE = "{http://purl.org/dc/terms/}audience"
+_RDF_RESOURCE = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}resource"
+_BISAC = "https://www.bisg.org/#bisac"  # Readium Web Publication Manifest subject.scheme
+_PG_SHELVES = "https://www.gutenberg.org/ebooks/bookshelf/"
+_PG_SUBJECTS = "https://www.gutenberg.org/ebooks/subject/"
+
+
+def _preset(url):
+    parts = urlsplit(url)
+    pattern = _PRESET_PATHS.get(parts.hostname)
+    if (pattern and parts.scheme == "https" and parts.netloc.lower() in (parts.hostname, parts.hostname + ":443")
+            and re.fullmatch(pattern, parts.path)):
+        return parts.hostname
+    return ""
+
+
+def _children_heading(value):
+    # LC H 1690 juvenile form subdivisions; BISAC differentiates JUV/JNF from YA.
+    # "Children" as a subject and "... -- History and criticism" do not specify readership.
+    term = value.casefold().strip()
+    if " -- " in term:
+        return term.rsplit(" -- ", 1)[1] in {"juvenile fiction", "juvenile literature", "juvenile poetry", "juvenile drama"}
+    if " / " in term:
+        return term.split(" / ", 1)[0] in {"juvenile fiction", "juvenile nonfiction"}
+    return term in {"children's stories", "children's fiction", "picture books for children"}
+
+
+def _children_category(url, preset):
+    if not preset or _preset(url) != preset:
+        return False
+    parts = urlsplit(url)
+    if preset == "opds-test.pglaf.org":
+        ids = parse_qs(parts.query).get("id", [])
+        return ((parts.path == "/opds/bookshelves" and len(ids) == 1 and ids[0] in catalog_data.PG_CHILD_SHELVES)
+                or (parts.path == "/opds/subjects" and ids == ["1415"]))  # Children's stories
+    if preset == "www.textos.info":
+        # The catalog really uses etiqueta.atom&tag=...&page=2, not just ?tag=...
+        path, _, params = parts.path.partition("&")
+        tags = parse_qs("&".join((params, parts.query))).get("tag", [])
+        return path == "/etiqueta.atom" and len(tags) == 1 and tags[0] in catalog_data.TEXTOS_TAGS
+    if preset == "unglue.it" and parts.path.startswith("/api/opds/kw."):
+        return _children_heading(unquote(parts.path[len("/api/opds/kw."):].rstrip("/")))
+    return False
+
+
+def _children_subject(preset, scheme, code, label):
+    if scheme == "http://purl.org/dc/terms/LCSH":
+        return _children_heading(label or code)
+    if scheme == _BISAC:
+        return re.fullmatch(r"(?:JUV|JNF)[0-9]{6}", code) is not None
+    if scheme == "https://www.textos.info/etiquetas":
+        # The service sometimes truncates term while retaining the complete category label.
+        return code in catalog_data.TEXTOS_TAGS or "-".join(label.casefold().split()) in catalog_data.TEXTOS_TAGS
+    if scheme == _PG_SHELVES:
+        return code in catalog_data.PG_CHILD_SHELVES
+    if scheme == _PG_SUBJECTS:
+        return _children_heading(label)
+    return preset == "unglue.it" and not scheme and _children_heading(code)
+
+
+def _child_audience(value):
+    if isinstance(value, dict):
+        value = value.get("audienceType", value.get("@id"))
+    return isinstance(value, str) and value.strip().casefold() in {
+        "children", "preschool children", "niños", "dzieci", "https://ns.editeur.org/onix/en/28/02",
+    }
+
+
+def _child_age_range(value):
+    # Schema.org typicalAgeRange is a readership range, unlike reading difficulty
+    # or a content rating. Use only closed ranges wholly in BISAC's 0–11 band.
+    match = re.fullmatch(r"([0-9]{1,2})-([0-9]{1,2})", value.strip()) if isinstance(value, str) else None
+    return bool(match and int(match[1]) <= int(match[2]) <= 11)
+
+
+def _official_path(url):
+    try:
+        parts = urlsplit(url.strip())
+        if (parts.scheme in ("http", "https") and parts.hostname and
+                parts.netloc.lower() in (parts.hostname, parts.hostname + (":443" if parts.scheme == "https" else ":80"))):
+            return parts.hostname, requests.utils.unquote_unreserved(parts.path)
+    except (AttributeError, ValueError):
+        pass
+    return "", ""
+
+
+def _edition_evidence(identifier):
+    # A fragment or query can identify a different publication. Only acquisition links
+    # get to ignore transport parameters such as Unglue's ?feed=opds.
+    if not identifier or "?" in identifier or "#" in identifier:
+        return ""
+    host, path = _official_path(identifier)
+    if host == "www.gutenberg.org":
+        match = re.fullmatch(r"/ebooks/([1-9][0-9]{0,8})", path)
+        if match:
+            number = int(match[1])
+            if number in catalog_data.PG_RETAIN:
+                return "retain"
+            if number in catalog_data.PG_EDITIONS:
+                return "child"
+            if number in catalog_data.PG_UNCORROBORATED:
+                return "uncorroborated"
+    if host == "wolnelektury.pl" and path in catalog_data.WL_BOOK_PATHS:
+        return "child"
+    if host == "www.textos.info" and path in catalog_data.TEXTOS_BOOK_PATHS:
+        return "child"
+    if host == "unglue.it" and path in catalog_data.UNGLUE_WORK_PATHS:
+        return "child"
+    return ""
+
+
+def _excluded_acquisition(url):
+    host, path = _official_path(url)
+    if host == "wolnelektury.pl":
+        return path in catalog_data.WL_FILE_PATHS
+    if host == "www.textos.info":
+        book, _, fmt = path.rpartition("/")
+        return fmt in ("epub", "mobi", "pdf") and book in catalog_data.TEXTOS_BOOK_PATHS
+    if host == "unglue.it":
+        return path in catalog_data.UNGLUE_FILE_PATHS
+    if host == "www.gutenberg.org":
+        match = re.fullmatch(r"/cache/epub/([1-9][0-9]{0,8})/pg\1-images-3\.epub", path)
+        return bool(match and int(match[1]) in catalog_data.PG_EDITIONS)
+    return False
+
+
+def require_available_acquisition(url):
+    if _excluded_acquisition(url):
+        raise ValueError("该官方版本标为儿童读物，无法从在线书目导入")
+
+
+def _publication_children(preset, identifier, subjects, files, dedicated):
+    for scheme, code, label in subjects:
+        if scheme == _BISAC and code == "LIT009000":
+            return False  # Literary Criticism / Children's & Young Adult Literature
+        if scheme in (_PG_SUBJECTS, "http://purl.org/dc/terms/LCSH") or (not scheme and preset == "unglue.it"):
+            if any(part in {"history and criticism", "bibliography", "study and teaching"}
+                   for part in (label or code).casefold().split(" -- ")[1:]):
+                return False
+    evidence = _edition_evidence(identifier)
+    if evidence in ("retain", "child"):
+        return evidence == "child"
+    if evidence == "uncorroborated":
+        dedicated = False
+        subjects = [s for s in subjects if s[0] != _PG_SHELVES]
+    return (dedicated or any(_children_subject(preset, *subject) for subject in subjects)
+            or any(_excluded_acquisition(url) for url in files))
+
+
+def _is_full_acquisition(link):
+    return any(rel in (ACQUIRE, ACQUIRE + "/open-access") for rel in _relations(link))
+
+
+def _json_children(meta, preset, links, base, dedicated):
+    audience = meta.get("audience", meta.get("http://purl.org/dc/terms/audience", []))
+    if not isinstance(audience, list):
+        audience = [audience]
+    if any(audience):
+        return all(_child_audience(v) for v in audience if v)
+    if meta.get("typicalAgeRange"):
+        return _child_age_range(meta["typicalAgeRange"])
+    subjects = meta.get("subject")
+    headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
+                for item in _items(subjects if isinstance(subjects, list) else [subjects])]
+    files = (address(base, link.get("href")) for link in links if _is_full_acquisition(link))
+    return _publication_children(preset, _text(meta.get("identifier")), headings, files, dedicated)
+
+
+def _atom_children(entry, preset, links, dedicated):
+    audience = [node.get(_RDF_RESOURCE) or node.text for node in entry.findall(_DC_AUDIENCE)]
+    for ns in _SCHEMA:
+        for node in entry.findall(f"{{{ns}}}audience"):
+            types = node.findall(f".//{{{ns}}}audienceType")
+            audience.extend([t.text for t in types] or [node.get(_RDF_RESOURCE) or node.text])
+    if any(audience):
+        return all(_child_audience(v) for v in audience if v)
+    ages = [node.text for ns in _SCHEMA for node in entry.findall(f"{{{ns}}}typicalAgeRange") if node.text]
+    if ages:
+        return all(_child_age_range(v) for v in ages)
+    headings = [(node.get("scheme"), node.get("term", ""), node.get("label", ""))
+                for node in entry.findall(ATOM + "category")]
+    files = (link["href"] for link in links if _is_full_acquisition(link))
+    return _publication_children(preset, entry.findtext(ATOM + "id", ""), headings, files, dedicated)
 
 
 class CatalogUnavailable(Exception):
@@ -67,6 +262,7 @@ def resource(url, limit, seconds):
                              timeout=(min(8, remaining), min(15, remaining))) as response:
                 if response.is_redirect:
                     url = address(url, response.headers.get("Location"))
+                    require_available_acquisition(url)
                     continue
                 if response.status_code != 200:
                     raise CatalogUnavailable(f"书目服务返回 HTTP {response.status_code}")
@@ -155,53 +351,64 @@ def _book(title, authors, links, base, languages=None, description=""):
     return book
 
 
-def _nav(base, link, default=""):
+def _nav(base, link, default="", *, preset=""):
     url = address(base, link.get("href"))
-    if url and not link.get("templated") and "{" not in url:
+    if url and not link.get("templated") and "{" not in url and not _children_category(url, preset):
         return dict(title=_text(link.get("title")) or default or url, url=url)
 
 
-def _json_section(group, base, title):
+def _json_section(group, base, title, preset, dedicated):
     nav = []
     for link in _items(group.get("navigation")):
-        entry = _nav(base, link)
+        entry = _nav(base, link, preset=preset)
         if entry:
             nav.append(entry)
     books = []
     for pub in _items(group.get("publications")):
         meta = pub.get("metadata")
-        if isinstance(meta, dict):
+        links = _items(pub.get("links"))
+        if isinstance(meta, dict) and not (preset and _json_children(meta, preset, links, base, dedicated)):
             books.append(_book(_text(meta.get("title")) or "无题", _text(meta.get("author")),
-                               _items(pub.get("links")), base, meta.get("language"),
+                               links, base, meta.get("language"),
                                _description(_text(meta.get("description")))))
     return dict(title=title, navigation=nav, books=books)
 
 
 def _json_feed(root, url):
+    preset = _preset(url)
+    if (preset == "opds-test.pglaf.org" and urlsplit(url).path == "/opds/publications"
+            and isinstance(root, dict) and isinstance(root.get("metadata"), dict) and "links" in root
+            and "publications" not in root):
+        root = {"metadata": {"title": "Project Gutenberg"}, "publications": [root]}
     if not isinstance(root, dict) or not isinstance(root.get("metadata"), dict) or not any(
             key in root for key in ("navigation", "groups", "publications", "catalogs")):
         raise ValueError("地址未返回 OPDS 书目")
-    sections = [_json_section(root, url, "")]
+    dedicated = _children_category(url, preset)
+    sections = [_json_section(root, url, "", preset, dedicated)]
     for group in _items(root.get("groups")):
         title = _text((group.get("metadata") or {}).get("title"))
-        section = _json_section(group, url, title)
+        child_group = any("self" in _relations(link) and _children_category(address(url, link.get("href")), preset)
+                          for link in _items(group.get("links")))
+        section = _json_section(group, url, title, preset, dedicated or child_group)
+        if child_group and not section["books"]:
+            continue
         for link in _items(group.get("links")):
             if "self" in _relations(link):
-                item = _nav(url, link, "查看全部")
+                item = _nav(url, link, "查看全部", preset=preset)
                 if item:
                     section["navigation"].append(item)
         sections.append(section)
     for catalog in _items(root.get("catalogs")):
         for link in _items(catalog.get("links")):
             if "catalog" in _relations(link) and "opds" in str(link.get("type", "")):
-                item = _nav(url, link, _text((catalog.get("metadata") or {}).get("title")))
+                item = _nav(url, link, _text((catalog.get("metadata") or {}).get("title")), preset=preset)
                 if item:
                     sections[0]["navigation"].append(item)
     facets = []
     for group in _items(root.get("facets")):
         choices = []
         for link in _items(group.get("links")):
-            nav = _nav(url, link)
+            nav = _nav(url, link, preset=preset)
             if nav:
                 choices.append(dict(**nav, active="self" in _relations(link)))
         if choices:
@@ -223,12 +430,16 @@ def _atom_feed(data, url):
     root = etree.fromstring(data, parser)
     if root.tag not in (ATOM + "feed", ATOM + "entry") or root.getroottree().docinfo.doctype:
         raise ValueError("地址未返回 OPDS Atom 书目")
+    preset = _preset(url)
+    dedicated = _children_category(url, preset)
     base = urljoin(url, root.get(XML_BASE, ""))
     section = dict(title="", navigation=[], books=[])
     for entry in root.findall(ATOM + "entry") if root.tag == ATOM + "feed" else [root]:
         title = _text(entry.findtext(ATOM + "title")) or "无题"
         entry_base = base if entry is root else urljoin(base, entry.get(XML_BASE, ""))
         links = _atom_links(entry, entry_base)
+        if preset and _atom_children(entry, preset, links, dedicated):
+            continue
         authors = "、".join(filter(None, (_text(node.text) for node in entry.findall(ATOM + "author/" + ATOM + "name"))))
         summary = entry.find(ATOM + "summary")
         if summary is None:
@@ -255,7 +466,7 @@ def _atom_feed(data, url):
         if book["files"] or not routes:
             section["books"].append(book)
         for link in ([] if book["files"] else routes):
-            item = _nav(entry_base, link, title)
+            item = _nav(entry_base, link, title, preset=preset)
             if item:
                 section["navigation"].append(item)
     links = _atom_links(root, base)
@@ -263,11 +474,14 @@ def _atom_feed(data, url):
     ns = "{http://opds-spec.org/2010/catalog}"
     for link in links:
         if "http://opds-spec.org/facet" in _relations(link):
-            item = _nav(base, link)
+            item = _nav(base, link, preset=preset)
             if item:
                 name = link.get(ns + "facetGroup") or "筛选"
                 groups.setdefault(name, []).append(dict(**item, active=link.get(ns + "activeFacet") == "true"))
-    return _text(root.findtext(ATOM + "title")), [section], links, [dict(title=k, choices=v) for k, v in groups.items()]
+    title = _text(root.findtext(ATOM + "title"))
+    if root.tag == ATOM + "entry" and not (section["books"] or section["navigation"]):
+        title = ""
+    return title, [section], links, [dict(title=k, choices=v) for k, v in groups.items()]
 
 
 def read_feed(data, url):

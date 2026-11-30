@@ -15,9 +15,17 @@ from .cleaner import clean_text
 from .novel_review import review_chapter
 from .cleaning_review import chapter_id
 from .epub_export import EpubWriter
+from .epub_export_integrity import check_export_integrity
 from .epub_assets import asset_path
 
 _CHAPTER_PREFIX = re.compile(r'^第[零〇一二三四五六七八九十百千万两\d]+章[\s:：、.．]*')
+
+
+class ChapterAssetError(ValueError):
+    def __init__(self, index, name, url, filename, reason):
+        super().__init__(f'原目录第{index}项「{name}」：{reason}（{filename}）')
+        self.issue = {'source_index': index, 'name': name, 'chapter_url': url,
+                      'resource': filename, 'message': str(self)}
 
 
 def _asset_bytes(book_dir, filename, label):
@@ -56,7 +64,7 @@ def _export_cover(book_dir, book, imported):
 
 def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False, preview=False,
                         output_format="txt", book_key="", book_title="", author="", language="", page_direction="", vertical=False, preserve=frozenset(),
-                        book_metadata=None, local_import=None):
+                        book_metadata=None, local_import=None, inspect_epub=False):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
     每个导出章节按连续序号命名，原始序号/标题在清单中保留。
@@ -64,6 +72,8 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
     """
     if output_format not in ("txt", "epub"):
         raise ValueError("未知阅读版格式")
+    if inspect_epub and (preview or output_format != "epub"):
+        raise ValueError("成品检查需要生成 EPUB")
     digest = hashlib.sha256(json.dumps({'format': 1, 'clean': clean, 'omit_promotions': omit_promotions}, sort_keys=True).encode())
     if output_format == "epub":
         digest.update(json.dumps(["epub-2", book_key, book_title, author, language, page_direction], ensure_ascii=False).encode())
@@ -165,7 +175,10 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
                     filename = picture["file"]
                     if filename in included_images:
                         continue
-                    data = _asset_bytes(book_dir, filename, f'第{index}项')
+                    try:
+                        data = _asset_bytes(book_dir, filename, f'第{index}项')
+                    except ValueError as exc:
+                        raise ChapterAssetError(index, name, url, filename, exc) from exc
                     if epub is not None:
                         epub.image(filename, data)
                     included_images.add(filename)
@@ -179,13 +192,19 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         if epub is not None:
             epub.finish(book_key, book_title, author, cover_file)
             archive.close()
+            issues = check_export_integrity(output, exported, collect=inspect_epub,
+                                            chapter_ids=[cid for cid, _ in epub.chapters])
         if output is not None:
             output.seek(0)
-        resources.pop_all()
         if output_format == "epub":
             image_report.update(vertical=vertical, illustration_count=image_count, image_file_count=len(included_images),
                                 unavailable_image_count=unavailable_count)
             digest.update(json.dumps(image_report, sort_keys=True).encode())
+        if inspect_epub:
+            image_report['issues'] = issues
+            output = None  # ExitStack closes the inspected artifact, even on success.
+        else:
+            resources.pop_all()
         return output, {**image_report, 'revision': digest.hexdigest(), 'exported_count': len(exported),
                         'omitted_count': len(omitted), 'missing_count': len(missing),
                         'auto_retained': retained, 'chapters': exported, 'omitted': omitted, 'missing': missing, 'kept_count': protected_count,

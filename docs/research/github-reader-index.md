@@ -4,6 +4,8 @@
 
 查询日志保留了命中与抓取数。广义中文检索会返回「全书源代码」、教材、资源合集等无关结果，均保留以供复核。表内“涉及主题”按作者 README 术语检索，包含依赖、比较对象、待办和否定表述。空白表示此次词表没有命中。星数用于说明检索门槛，不能衡量产品质量。候选入选产品对照需要阅读作者文档并找出读者能完成的具体操作。
 
+含定向补查的累计规模为 **1,587 个不同仓库**。各批次的增量见下方专项记录。
+
 ## 查询记录
 
 通过 GitHub REST `GET /search/repositories`，使用以下完整查询，按 stars 降序，每页 100 条，一直读取到末页。本次各查询均在服务端 1,000 条上限以内。多数查询排除 fork，单列 Tachiyomi 的 fork 样本，还补入小项目和多种语言。没有命中的查询同样保留。
@@ -132,6 +134,18 @@
 | [usisks/RSVP-Reader](https://github.com/usisks/RSVP-Reader/blob/616f57a3d0e1222cc91759f158610402a8f5d0c0/README.md#L15) | 1400185412 | 桌面速读器 | 正文定点逐段呈现，可点原文切换播放位置并调整速度。 |
 | [sensai7/blue-sora](https://github.com/sensai7/blue-sora/blob/3a0fa37f5a1bf451b978fdb87daf2300a5384600/README.md#L91) | 1375989492 | 内容浏览器 | 整理官方书目、按检索筛选排序并保留位置，含学习者统计。 |
 | [doniyorerkinov/cjk-ebook-converter](https://github.com/doniyorerkinov/cjk-ebook-converter/blob/0eba803d775bd21b0cdb42782f445bd559fcbfd7/README.md#L13) | 1416451631 | 格式转换工具 | 支持中日韩 TXT 转 EPUB/PDF，处理青空注音与竖排。 |
+
+### 来源分组与失效书源迁移专项
+
+将本次 5 个仓库的 GitHub 数字 ID 与原查询的 1,515 项、补查的 34 项及青空专项新增的 37 项取并集。4 项已有记录，新增 ShinKu 1 项，累计 **1,587 个不同仓库**。下表的命中条件指原查询，ShinKu 来自作者仓库定向补查。原始查询和 README 主题计数沿用各自样本。[操作、证据分级及本项目复验](../source-and-project-audit.md#自建来源分组组内搜索与失效书源迁移)
+
+| 仓库 | GitHub ID | 与既有索引关系 | 本次核对的固定证据 |
+|---|---:|---|---|
+| jobobby04/TachiyomiSY | 251197117 | 已收录 · Q21 | [#1320 提案](https://github.com/jobobby04/TachiyomiSY/issues/1320) · [上游搜索范围](https://github.com/jobobby04/TachiyomiSY/blob/5c77cad3039dc846943196beb97cba586d470efe/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchViewModel.kt#L239-L242)。 |
+| tsundoku-otaku/tsundoku | 1110846404 | 已收录 · Q21 | [#378 已合并](https://github.com/tsundoku-otaku/tsundoku/pull/378) · [按组派发搜索的来源筛选](https://github.com/tsundoku-otaku/tsundoku/blob/1bd99fc88aa0444e28d2d977c13b225618a0d440/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchScreenModel.kt#L22-L32)。 |
+| unseensnick/Reikai | 1231613141 | 已收录 · Q1、Q3、Q7、Q24、Q28 | [来源分类已搁置](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/docs/dev/parked.md#L67) · [已实现的跨源小说进度映射](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/app/src/main/java/reikai/domain/novel/interactor/MigrateNovelUseCase.kt#L232-L254)。 |
+| [Harrys-HQ/ShinKu](https://github.com/Harrys-HQ/ShinKu/tree/67434a03337378aff6ffa87286bcdd4589672d1b) | 1161550946 | **新增** · 定向补查，阅读客户端，53 星，Apache-2.0，未归档 | [已实现的失效来源扫描](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/data/migration/DeadSourceScannerJob.kt#L42-L55) · [按失败作品打开换源搜索](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/ui/browse/migration/failed/FailedUpdatesMigrationScreen.kt#L85-L91)。 |
+| lnreader/lnreader | 302512523 | 已收录 · Q24 | [小说换源后对齐章节并按选择重下](https://github.com/lnreader/lnreader/blob/64f85879851ede6480ace51bb14011f434989fcb/src/services/migrate/migrateNovel.ts#L156-L216)。 |
 
 ## README 主题计数
 

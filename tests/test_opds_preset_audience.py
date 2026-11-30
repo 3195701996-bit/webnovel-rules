@@ -1,0 +1,340 @@
+import json
+
+import pytest
+
+from engine import opds
+
+PG = "https://opds-test.pglaf.org/opds/"
+TXT = "https://www.textos.info/"
+WL = "https://wolnelektury.pl/opds/"
+UNG = "https://unglue.it/api/opds/"
+PG_SHELVES = "https://www.gutenberg.org/ebooks/bookshelf/"
+BISAC = "https://www.bisg.org/#bisac"
+
+
+def atom(entries, links="", base=""):
+    return (f'<feed xmlns="http://www.w3.org/2005/Atom" xmlns:d="http://purl.org/dc/terms/" '
+            f'xmlns:s="http://schema.org/" xml:base="{base}">{links}{entries}</feed>').encode()
+
+
+def entry(title, metadata=""):
+    return f'<entry><title>{title}</title>{metadata}</entry>'
+
+
+def books(feed):
+    return [b["title"] for section in feed["sections"] for b in section["books"]]
+
+
+@pytest.mark.parametrize("url", [PG + "search?query=children", TXT + "busqueda.atom&query=infantil",
+                                 WL + "search/?q=dzieci", UNG + "epub/?page=2"])
+def test_only_explicit_child_audience_is_filtered_on_preset_search_and_pages(url):
+    data = atom(entry("甲", "<d:audience>Children</d:audience>")
+                + entry("乙", "<s:audience><s:PeopleAudience><s:audienceType>Children</s:audienceType>"
+                              "</s:PeopleAudience></s:audience>")
+                + entry("儿童心理研究", "<summary>Children's stories, ages 3–6</summary>")
+                + entry("成人研究", "<category term=\"Children\"/><d:audience>Researchers</d:audience>")
+                + entry("家庭共读", "<d:audience>Children</d:audience><d:audience>Adults</d:audience>")
+                + entry("无资料"))
+    assert books(opds.read_feed(data, url)) == ["儿童心理研究", "成人研究", "家庭共读", "无资料"]
+
+
+@pytest.mark.parametrize("url", ["https://books.example/opds/", "https://unglue.it.example/opds/",
+                                 "https://www.textos.info/custom/feed.atom", PG.replace(".org/", ".org:8443/"),
+                                 WL + "user/shelf/", UNG + "my-private-list/"])
+def test_personal_catalog_can_reuse_preset_base_self_links_and_classifications(url):
+    data = atom(entry("保留", '<d:audience>Children</d:audience>'),
+                '<link rel="self" href="https://opds-test.pglaf.org/opds/"/>', PG)
+    assert books(opds.read_feed(data, url)) == ["保留"]
+
+
+def test_gutenberg_groups_facets_subject_and_mixed_shelf():
+    child = {"href": "bookshelves?id=20", "title": "馆方书架"}
+    mixed = {"href": "bookshelves?id=636", "title": "Children & Young Adult Reading"}
+    pg_subject = {"scheme": PG_SHELVES, "code": "20", "name": "Children's Literature"}
+    metas = [{"title": "甲", "subject": pg_subject},
+             {"title": "乙", "subject": [{"scheme": BISAC, "code": "JNF000000"}]},
+             {"title": "丙", "audience": {"@id": "https://ns.editeur.org/onix/en/28/02"}},
+             {"title": "青少年", "subject": {"scheme": PG_SHELVES, "code": "636"}},
+             {"title": "为何研究儿童文学", "subject": {"scheme": "unrelated", "code": "20"}},
+             {"title": "Juvenile Fiction", "description": "written for children"},
+             {"title": "医学", "subject": {"scheme": BISAC, "code": "MED069000"}},
+             {"title": "裸码", "audience": "02"}]
+    docs = [{"metadata": m} for m in metas]
+    data = json.dumps({"metadata": {"title": "Library"}, "navigation": [child, mixed],
+                       "groups": [{"metadata": {"title": "选书"}, "publications": docs},
+                                  {"links": [dict(child, rel="self")], "publications": [{"metadata": {"title": "一"}}]}],
+                       "facets": [{"links": [child, mixed]}], "links": [{"rel": "next", "href": "search?page=2"}]}).encode()
+    feed = opds.read_feed(data, PG)
+    assert books(feed) == [m["title"] for m in metas[3:]]
+    assert feed["sections"][0]["navigation"] == [{"title": mixed["title"], "url": PG + mixed["href"]}]
+    assert len(feed["sections"]) == 2
+    assert [i["url"] for i in feed["facets"][0]["choices"]] == [PG + mixed["href"]]
+    assert feed["pages"][0]["url"] == PG + "search?page=2"
+    # Same wire document at a reader-supplied URL stays unfiltered.
+    assert len(books(opds.read_feed(data, "https://mine.example/opds/"))) == len(metas) + 1
+
+
+def test_textos_exact_scheme_and_truncated_term_from_real_category_feed():
+    tags = 'scheme="https://www.textos.info/etiquetas"'
+    data = atom(entry("Paco Yunque", f'<category {tags} term="cuento-infantil"/>')
+                + entry("Abuelita", f'<category {tags} term="cuento-infant" label="Cuento infantil"/>')
+                + entry("原样保留", '<category scheme="https://example.org/tags" term="cuento-infantil"/>')
+                + entry("研究", f'<category {tags} term="estudio-del-cuento-infantil"/>')
+                + entry("Cuento infantil", '<link type="application/atom+xml" href="autor.atom&amp;id=123"/>')
+                + entry("西语分类", '<link type="application/atom+xml" href="etiqueta.atom&amp;tag=novela-infantil"/>'),
+                '<link rel="previous" href="populares.atom"/><link rel="next" href="populares.atom&amp;page=3"/>')
+    parsed = opds.read_feed(data, TXT + "populares.atom&page=2")
+    assert books(parsed) == ["原样保留", "研究"]
+    assert [n["title"] for n in parsed["sections"][0]["navigation"]] == ["Cuento infantil"]
+    assert [p["url"] for p in parsed["pages"]] == [TXT + "populares.atom", TXT + "populares.atom&page=3"]
+
+
+def test_unglue_form_subdivision_not_subject_of_research():
+    terms = ["Dogs -- Juvenile fiction", "JUVENILE FICTION / Classics", "Children's stories",
+             "Children's stories -- History and criticism", "Child psychology", "Young adult fiction",
+             "Children's literature, English", "Children"]
+    data = atom("".join(entry(t, f'<category term="{t}"/>') for t in terms))
+    assert books(opds.read_feed(data, UNG + "epub/by-sa/?page=1")) == terms[3:]
+
+
+def test_wolne_mixed_audience_genre_and_fables_stay_available():
+    titles = ["powieść dla dzieci i młodzieży", "Bajka", "Baśń"]
+    data = atom("".join(entry(t, f'<link type="application/atom+xml" href="genre/{i}/"/>')
+                        for i, t in enumerate(titles)))
+    assert [n["title"] for n in opds.read_feed(data, WL)["sections"][0]["navigation"]] == titles
+    assert books(opds.read_feed(atom(entry("Serce")), WL + "genre/powiesc-dla-dzieci-i-mlodziezy/")) == ["Serce"]
+
+
+@pytest.mark.parametrize(("url", "next_page"), [
+    (PG + "bookshelves?id=20", "?limit=25&page=2&id=20"),
+    (TXT + "etiqueta.atom&tag=cuento-infantil", "etiqueta.atom&tag=cuento-infantil&page=2"),
+    (UNG + "kw.Children%27s%20stories/", "?order_by=popular&page=1"),
+])
+def test_dedicated_category_filters_even_sparse_records_on_following_page(url, next_page):
+    data = json.dumps({"metadata": {"title": "分类"}, "publications": [{"metadata": {"title": "无受众字段"}}],
+                       "links": [{"rel": "next", "href": next_page}]}).encode()
+    feed = opds.read_feed(data, url)
+    assert not books(feed)
+    next_url, = [p["url"] for p in feed["pages"]]
+    assert not books(opds.read_feed(data, next_url))
+    assert books(opds.read_feed(data, PG + "search?query=bookshelves%3Fid%3D20")) == ["无受众字段"]
+
+
+def test_preset_browser_can_leave_filtered_empty_page_and_return(reader_browser, monkeypatch):
+    from contextlib import contextmanager
+    from io import BytesIO
+
+    from playwright.sync_api import expect
+
+    second = PG + "search?page=2"
+    pages = {
+        PG: ({"title": "甲", "audience": "Children"}, {"rel": "next", "href": second}),
+        second: ({"title": "儿童文学批评", "audience": "Researchers"}, {"rel": "previous", "href": PG}),
+    }
+    fetched = []
+
+    @contextmanager
+    def fetch(url, limit, seconds):
+        fetched.append(url)
+        meta, link = pages[url]
+        data = {"metadata": {"title": "分类测试"}, "publications": [{"metadata": meta}], "links": [link]}
+        yield url, "application/opds+json", BytesIO(json.dumps(data).encode())
+
+    monkeypatch.setattr(opds, "resource", fetch)
+    base, page = reader_browser
+    page.goto(base + "/opds")
+    page.get_by_role("link", name="古登堡计划").click()
+    expect(page.get_by_text("书目当前为空")).to_be_visible()
+    page.get_by_role("link", name="下一页").click()
+    expect(page.get_by_text("儿童文学批评")).to_be_visible()
+    page.get_by_role("link", name="上一页").click()
+    expect(page.get_by_text("书目当前为空")).to_be_visible()
+    assert fetched == [PG, second, PG]
+
+
+def test_declared_age_range_and_coded_category_are_distinct_from_reading_level():
+    rows = [{"title": "甲", "typicalAgeRange": "3-6"},
+            {"title": "乙", "audience": {"audienceType": "Children"}},
+            {"title": "丙", "subject": {"scheme": "http://purl.org/dc/terms/LCSH", "name": "Space -- Juvenile fiction"}},
+            {"title": "开放年龄", "typicalAgeRange": "8-"},
+            {"title": "跨年龄", "typicalAgeRange": "9-18"},
+            {"title": "错误范围", "typicalAgeRange": "8-3"},
+            {"title": "入门读物", "readingLevel": "3-6", "contentRating": "G"},
+            {"title": "儿童文学批评", "subject": {"scheme": BISAC, "code": "LIT009000"}}]
+    data = json.dumps({"metadata": {}, "publications": [{"metadata": m} for m in rows]}).encode()
+    assert books(opds.read_feed(data, PG + "search?page=3")) == [r["title"] for r in rows[3:]]
+    assert books(opds.read_feed(atom(entry("甲", "<s:typicalAgeRange>0-5</s:typicalAgeRange>")
+                                    + entry("乙", "<s:contentRating>G</s:contentRating>")), WL)) == ["乙"]
+
+
+# Public OPDS fields transcribed from the named publishers' catalog, 2026-11-30.
+PG_BOOK = "https://www.gutenberg.org/ebooks/"
+WL_SLUG = "tuwim-lokomotywa-i-inne-wiersze-dla-dzieci"
+WL_ID = "https://wolnelektury.pl/katalog/lektura/" + WL_SLUG + "/"
+WL_EPUB = "https://wolnelektury.pl/media/book/epub/" + WL_SLUG + ".epub"
+TX_BRISAS = TXT + "julia-de-asensi/brisas-de-primavera"
+UNG_TOPIC = UNG + "kw.Picture%20books%20for%20children/"
+
+
+def test_official_reading_list_index_and_mixed_shelves():
+    children = (17, 18, 19, 20, 22, 200, 212, 213, 214, 215, 216, 217, 218, 222, 237, 294, 376)
+    retained = (636, 640)
+    links = [{"href": f"bookshelves?id={n}", "title": str(n)} for n in children + retained]
+    data = json.dumps({"metadata": {}, "navigation": links, "facets": [{"links": links}]}).encode()
+    feed = opds.read_feed(data, PG)
+    assert [r["title"] for r in feed["sections"][0]["navigation"]] == ["636", "640"]
+    assert [r["title"] for r in feed["facets"][0]["choices"]] == ["636", "640"]
+    for n in children:
+        data = json.dumps({"metadata": {}, "publications": [{"metadata": {"title": "test",
+                           "subject": {"scheme": PG_SHELVES, "code": str(n)}}}]}).encode()
+        assert books(opds.read_feed(data, PG + "search?author_id=7")) == []
+        assert books(opds.read_feed(data, "https://mine.example/opds")) == ["test"]
+
+
+def test_gutenberg_stable_editions_first_seen_in_search_detail_and_later_pages():
+    def pub(number):
+        return {"metadata": {"identifier": PG_BOOK + str(number), "title": str(number)}, "links": []}
+
+    peter, electricity, water_birds = pub(14838), pub(22766), pub(17365)
+    teacher, history, young_and_old = pub(25545), pub(24065), pub(31281)
+    unknown = {"metadata": {"title": "The Tale of Peter Rabbit"}}
+    data = json.dumps({"metadata": {}, "publications": [
+        peter, electricity, water_birds, teacher, history, young_and_old, unknown]}).encode()
+    expected = ["25545", "24065", "31281", "The Tale of Peter Rabbit"]
+    assert books(opds.read_feed(data, PG + "search?query=rabbit&page=2")) == expected
+    assert books(opds.read_feed(data, PG + "bookshelves?id=636&page=2")) == expected
+    teacher["metadata"]["subject"] = [{"scheme": PG_SHELVES, "code": "20"},
+        {"scheme": "https://www.gutenberg.org/ebooks/subject/", "code": "6310",
+         "name": "Children's literature -- Study and teaching"}]
+    for item, expected in [(peter, []), (teacher, ["25545"])]:
+        url = PG + "publications?id=" + item["metadata"]["title"]
+        assert books(opds.read_feed(json.dumps(item).encode(), url)) == expected
+    data = json.dumps({"metadata": {}, "publications": [teacher, water_birds, unknown],
+                       "links": [{"rel": "previous", "href": "?id=215&page=1"}]}).encode()
+    feed = opds.read_feed(data, PG + "bookshelves?id=215&page=2")
+    assert books(feed) == ["25545"]
+    assert feed["pages"][0]["url"] == PG + "bookshelves?id=215&page=1"
+    # A real historical research monograph on shelf 19 with no juvenile form.
+    assert books(opds.read_feed(json.dumps({"metadata": {}, "publications": [pub(14400)]}).encode(),
+                                PG + "bookshelves?id=19")) == ["14400"]
+
+
+def test_textos_plural_tag_ids_and_navigation_on_sparse_search():
+    editions = ["julia-de-asensi/brisas-de-primavera", "horacio-quiroga/cartas-de-un-cazador",
+                "julia-de-asensi/cocos-y-hadas", "ramon-laval/cuentos-chilenos-de-nunca-acabar",
+                "horacio-quiroga/cuentos-de-la-selva", "teodoro-baro/cuentos-del-hogar",
+                "christoph-von-schmid/cuentos-nuevos", "romualdo-nogues/cuentos-para-gente-menuda",
+                "pilar-pascual-de-sanjuan/noches-de-estio"]
+    data = atom("".join(entry("other title", f"<id>{TXT}{slug}</id>") for slug in editions)
+                + entry("tag", '<category scheme="https://www.textos.info/etiquetas" term="cuentos-infantiles"/>')
+                + entry("Cuentos infantiles", "<id>" + TX_BRISAS + "-estudio</id>")
+                + entry("label", '<category scheme="https://www.textos.info/etiquetas" '
+                                 'term="cuentos-infant" label="Cuentos infantiles"/>')
+                + entry("分类", '<link type="application/atom+xml" href="etiqueta.atom&amp;tag=cuentos-infantiles"/>'))
+    for url in (TXT + "busqueda.atom&query=brisas", TXT + "autor.atom&id=1&page=2"):
+        feed = opds.read_feed(data, url)
+        assert books(feed) == ["Cuentos infantiles"]
+        assert not feed["sections"][0]["navigation"]
+    assert len(books(opds.read_feed(data, "https://mine.example/feed"))) == 12
+
+
+@pytest.mark.parametrize("url", [WL + "author/julian-tuwim/", WL + "search/?q=Lokomotywa"])
+def test_wolne_collection_has_same_atom_id_in_author_and_search(url):
+    adult = WL_ID.replace(WL_SLUG, "tuwim-bal-w-operze")
+    data = atom(entry("Translated title", "<id>" + WL_ID + "</id>")
+                + entry("Lokomotywa i inne wiersze dla dzieci", "<id>" + adult + "</id>")
+                + entry("Commentary", "<id>" + WL_ID + "?edition=commentary</id>")
+                + entry("Zosia", "<id>" + WL_ID.replace(WL_SLUG, "tuwim-zosia-samosia-i-inne-wiersze") + "</id>"))
+    assert books(opds.read_feed(data, url)) == ["Lokomotywa i inne wiersze dla dzieci", "Commentary"]
+    assert len(books(opds.read_feed(data, WL + "user/private/"))) == 4
+
+
+def test_unglue_first_and_last_page_ids_and_subject_subdivisions():
+    data = atom(entry("first", "<id>\n https://unglue.it/api/id/work/632985/\n</id>")
+                + entry("last", "<id>https://unglue.it/api/id/work/320040/</id>")
+                + entry("same subject", '<category term="Picture books for children"/>')
+                + entry("adult", '<category term="Picture books for children -- History and criticism"/>')
+                + entry("study with both", '<category term="Picture books for children"/>'
+                                          '<category term="Picture books for children -- Bibliography"/>')
+                + entry("family", "<d:audience>Children</d:audience><d:audience>Adults</d:audience>"),
+                '<link rel="previous" href="?order_by=newest&amp;page=5"/>')
+    for url in (UNG_TOPIC + "?order_by=newest&page=6", UNG + "epub/gtbg/?page=1"):
+        feed = opds.read_feed(data, url)
+        assert books(feed) == ["adult", "study with both", "family"]
+        assert feed["pages"][0]["url"].endswith("?order_by=newest&page=5")
+
+
+def test_exact_acquisition_and_official_version_across_preset_records_only():
+    data = atom(entry("foreign catalog id", "<id>" + TX_BRISAS + "</id>")
+                + entry("exact file", f'<link href="{WL_EPUB}" type="application/epub+zip" rel="{opds.ACQUIRE}"/>')
+                + entry("review", f'<link href="{WL_EPUB}" type="text/html" rel="related"/>'))
+    assert books(opds.read_feed(data, UNG + "epub/")) == ["review"]
+    assert len(books(opds.read_feed(data, "https://private.example/library"))) == 3
+
+
+def test_old_import_requests_reject_exact_official_files_before_fetch_or_write(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from io import BytesIO
+    from flask import Flask
+    from server import opds_api
+
+    app = Flask(__name__)
+    app.register_blueprint(opds_api.bp)
+    client = app.test_client()
+    monkeypatch.setattr(opds_api.novel_api, "BOOKS_DIR", str(tmp_path))
+    requested = []
+
+    @contextmanager
+    def fetch(url, limit, seconds):
+        requested.append(url)
+        yield url, "text/plain", BytesIO("第一章\n正文章节。".encode())
+
+    monkeypatch.setattr(opds, "resource", fetch)
+    pg = "https://www.gutenberg.org/cache/epub/14838/pg14838-images-3.epub"
+    ung = "https://unglue.it/download_ebook/433500/?feed=opds"
+    for url in (WL_EPUB, WL_EPUB.replace("https:", "http:"), WL_EPUB + "?download=1#top",
+                WL_EPUB.replace("wolnelektury.pl", "WOLNELEKTURY.PL:443"), TX_BRISAS + "/epub", pg, ung):
+        response = client.post("/api/opds/import", json={"url": url, "format": "txt", "title": "旧页面另起标题"})
+        assert response.status_code == 400 and "官方版本" in response.json["error"]
+    assert not requested and not list(tmp_path.iterdir())
+    for url in (WL_EPUB.replace("wolnelektury.pl", "mine.example"),
+                WL_EPUB.replace("/media/book/", "/private/book/"),
+                WL_EPUB.replace(".epub", "-commentary.epub"),
+                WL_EPUB.replace(WL_SLUG, "tuwim-bal-w-operze"),
+                pg.replace("14838", "25545"), ung.replace("433500", "632985"),
+                TX_BRISAS + "-estudio/epub"):
+        response = client.post("/api/opds/import", json={"url": url, "format": "txt", "title": str(len(requested))})
+        assert response.status_code in (200, 201), response.json
+        assert requested[-1] == url
+
+
+def test_redirect_to_known_acquisition_is_rejected_before_target_get(monkeypatch):
+    from requests import Response
+
+    fetched = []
+    origin = "https://mine.example/book"
+    monkeypatch.setattr(opds, "url_is_public_resolved", lambda url: (True, ""))
+    monkeypatch.setattr(opds, "pin_curl_session", lambda session, url: None)
+    monkeypatch.setattr(opds, "proxy_dict", lambda: {})
+
+    def redirect(session, url, **kwargs):
+        fetched.append(url)
+        response = Response()
+        response.status_code = 302
+        response.headers["Location"] = WL_EPUB
+        response._content_consumed = True
+        return response
+
+    monkeypatch.setattr(opds.requests.Session, "get", redirect)
+    with pytest.raises(ValueError, match="官方版本"):
+        with opds.resource(origin, 1024, 5):
+            pytest.fail("redirect target should never be downloaded")
+    assert fetched == [origin]
+
+
+def test_detail_title_and_sample_link_do_not_disclose_or_misclassify():
+    detail = {"metadata": {"identifier": PG_BOOK + "14838", "title": "The Tale of Peter Rabbit"}, "links": []}
+    parsed = opds.read_feed(json.dumps(detail).encode(), PG + "publications?id=14838")
+    assert "The Tale of Peter Rabbit" not in json.dumps(parsed)
+    data = atom(entry("评论", f'<link href="{WL_EPUB}" type="application/epub+zip" rel="{opds.ACQUIRE}/sample"/>'))
+    assert books(opds.read_feed(data, UNG + "epub/")) == ["评论"]

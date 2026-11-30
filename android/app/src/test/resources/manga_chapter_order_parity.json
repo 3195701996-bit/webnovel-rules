@@ -1,6 +1,17 @@
 {
   "cases": [
     {
+      "name": "localized_episode_titles_with_colons",
+      "chapters": [
+        {"id": "a", "name": "Episode 10: Summer Special", "kind": "chapter"},
+        {"id": "b", "name": "Episodio 2: Abracadabra", "kind": "chapter"},
+        {"id": "c", "name": "エピソード 1: 飛行薬", "kind": "chapter"},
+        {"id": "d", "name": "Épisode 4 : Potion", "kind": "chapter"},
+        {"id": "e", "name": "제3 화: 비행의 물약", "kind": "chapter"}
+      ],
+      "expected": ["c", "b", "e", "d", "a"]
+    },
+    {
       "name": "combined_episode_range",
       "chapters": [
         {"id": "ep-3", "name": "第03話", "kind": "chapter"},

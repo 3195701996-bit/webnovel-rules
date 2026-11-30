@@ -30,6 +30,7 @@ class DestStateTest {
             Dest.OfflineManga("copymanga", "offline/comic"),
             Dest.Sources,
             Dest.Storage,
+            Dest.SourceGroups,
             Dest.Backup,
             Dest.Web("/diagnostics/path?q=100%25", "诊断页"),
         )

@@ -133,7 +133,21 @@ def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):
     src0 = g['sources'][0]
     # find_source 带 URL/名称回退（get_by_uid 精确匹配常落空 → 增强静默失效）
     _key = src0.get('source_uid', '') or src0.get('book_url', '')
-    src = (srcmap or {}).get(_key) or find_source(_key)
+    if srcmap is None:
+        src = find_source(_key)
+    else:
+        src = srcmap.get(_key)
+        if src is None and not src0.get('source_uid'):
+            # A legacy result can omit the UID. Resolve its book URL only against
+            # the rules that produced this search, including path-scoped rules.
+            from urllib.parse import urlsplit
+            url = urlsplit(_key)
+            for candidate in srcmap.values():
+                base = urlsplit(candidate.get("bookSourceUrl") or "")
+                if base.netloc and base.netloc == url.netloc and (
+                        url.path == base.path or url.path.startswith(base.path.rstrip("/") + "/")):
+                    src = candidate
+                    break
     if not src:
         return
     # toc 缓存兜底
@@ -176,7 +190,7 @@ def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):
         pass
 
 
-def run_enhance(groups, toc_cache, toc_ttl, lock=None):
+def run_enhance(groups, toc_cache, toc_ttl, lock=None, srcmap=None):
     """并发详情增强全部组，总时限内完成"""
     from concurrent.futures import ThreadPoolExecutor as TPE, wait
     # 有 toc 缓存的组优先（秒回）
@@ -187,13 +201,10 @@ def run_enhance(groups, toc_cache, toc_ttl, lock=None):
         else 1))
     # R47 性能：批量增强时预载 uid→source 映射一次，避免每组 find_source
     # 都全量读 sources 目录（30 组 = 30 次目录扫描 + 全量 JSON 解析）
-    from .source_mgr import load_all
-    try:
-        srcmap = {s.get('uid', ''): s for s in load_all()}
-        srcmap.update({(s.get('bookSourceUrl') or '').rstrip('/'): s
-                       for s in srcmap.values()})
-    except Exception:
-        srcmap = None
+    if srcmap is None:
+        from .source_mgr import load_enabled
+        srcmap = {s.get("uid", ""): s for s in load_enabled()}
+    srcmap = {**{(s.get("bookSourceUrl") or "").rstrip("/"): s for s in srcmap.values()}, **srcmap}
     ex = TPE(max_workers=ENHANCE_MAX_WORKERS)
     try:
         futs = [ex.submit(enhance_group, g, toc_cache, toc_ttl, lock, srcmap)

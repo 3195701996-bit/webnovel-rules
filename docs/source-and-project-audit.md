@@ -8,16 +8,16 @@
 |---|---|---|
 | 小说源数量 | 36 份配置、32 个不同 UID，Android 出厂启用 17 个。桌面逐源记录包含新增的青空文库。 | 配置文件数会受重复文件影响，同站不同镜像也可能同时失效。 |
 | 小说取数 | Android 模拟器有 14/17 个默认源能完成搜索、目录和正文。另外 15 个默认停用源逐一复验，10 个取得样章。两组合计 24/32。爱下电子书和一个御宅屋配置在该环境超时，思路客的一个镜像返回 503。 | 停用源有可恢复候选，其中包含同一书库的镜像。是否启用可据本机实测决定。单次样章通过不能保证作品后段完整。 |
-| 漫画取数 | 桌面注册 10 个通道。Android 的 9 个日常来源中，拷贝漫画、禁漫天堂、nhentai、xkcd 原版与繁中译本、Pepper&Carrot、MangaDex 和悟空和朋友们均取到可解码图片。包子漫画在搜索返回 HTTP 403。 | 中文绘本抽查两本共 36 页的离线顺序及原文件摘要。[分阶段实测](research/source-stage-results.md#漫画) |
-| 新增小说来源 | 中文维基文库选入 21 个古典小说版本，1,549 项目录含序文及附录。青空文库另提供 6,254 条日文小说书目，其中 1,239 条属儿童小说，按作品卡区分作者和版本。 | 输入“古典小说”可列出选本，搜索“水浒传”能分开选择 70、100、120 回本。青空支持书名、假名读音、作者和译者检索；模拟器已读到《走れメロス》并导出 TXT。 |
-| 新增漫画来源 | xkcd 支持按标题或编号检索。Pepper&Carrot 提供中文、英语、法语译本，按官方索引核对实际页数。 | 模拟器已下载 xkcd 第 353 篇，以及《小辣椒与萝卜头》第一集的全部 5 页。后者重复下载时会复用 1,258 字节的末页。 |
+| 漫画取数 | 桌面注册 8 个通道，Android 提供其中 7 个。拷贝漫画、禁漫天堂、nhentai、MangaDex、xkcd 原版与繁中译本有设备解码记录。 | 包子漫画在该网络下搜索返回 HTTP 403。[分阶段实测](research/source-stage-results.md#漫画) |
+| 新增小说来源 | 中文维基文库提供 24 个古典小说版本。青空文库提供日文一般小说书目，按作品卡保留作者和译者。 | 输入“古典小说”能选不同版本，搜索“绿野仙踪”能找到李百川原著。青空支持书名、读音、作者和译者检索。[新增三部的验收记录](research/wikisource-catalog-verification.md) |
+| 新增漫画来源 | xkcd 原版与繁中译本保留独立的作品、来源和下载记录。 | 模拟器已通过第 353 篇《Python》核对译本的搜索、下载与离线页。[译本验证](research/source-stage-results.md#xkcd-繁中译本) |
 | 公共电子书目录 | Wolne Lektury 与 Unglue.it 加入 Web 和 Android 的在线书目。 | 两个来源都在模拟器通过正式入口下载 EPUB，再从本地章节接口读到作品正文。[分阶段结果](research/source-stage-results.md#公共书目取回正文) |
 | 失败归因 | 修正小说专属适配器把搜索异常吞成空列表的路径，搜索工作线程和来源自检现在能取得原错误。探针优先使用各源的自检词；目录从序文或“新书感言”开始时，额外识别实际章节并记录章名。 | 9 个原先会抽到序文或感言的来源复测了实际章节。例如啃书网读取《剑来·第一章 惊蛰》3,029 字。 |
 | 相关推荐 | Web 和 Android 的作品详情可从书库找同作者、同题材作品。漫画在线详情还可展示来源推荐。 | 本地条目仍走本地目录；模拟器已验证点开另一部作品后返回原作，Chrome 已验证同作者小说往返。 |
 
 ## GitHub 与站外调研
 
-32 组检索包含漫画、轻小说、EPUB、OPDS、书源、下载、听书及家庭书库，覆盖中文、英文、日文、韩文、法文和葡萄牙文条件。逐页读完这些查询本次返回的 1,851 条命中，按仓库 ID 合并得 1,515 个候选。已取得 1,483 份根目录 README 并记录具体提交。先复核 161 个用途待定条目，再逐条辨认剩余 498 项，原查询的 1,515 项现均有初筛用途。小说创作、教程和无关工具也保留检索来源。把专项调研中引用的项目按 GitHub 仓库 ID 与原检索集核重，另有 34 个仓库。随后补查 38 个日文青空阅读项目，其中 37 个此前未收录，合计 1,586 个候选。另 32 个已补查仓库目录和作者简介，其中 3 个根目录 README 为空。其中有 12 个可从项目说明和目录识别为随书示例或教学资料。部分源库只是配置集合，另有同名分支和中文分词造成的误命中。索引给每个候选保留检索条件、初筛用途、主题、许可字段与归档状态。GitHub 之外补查项目官方手册和 GNOME 应用目录。此范围仍会漏掉私有仓库、没有相关描述的实现和部分小语种项目。[逐条记录和检索条件](research/github-reader-index.md) · [GNOME Komikku](https://apps.gnome.org/Komikku/)
+32 组检索包含漫画、轻小说、EPUB、OPDS、书源、下载、听书及家庭书库，覆盖中文、英文、日文、韩文、法文和葡萄牙文条件。逐页读完这些查询本次返回的 1,851 条命中，按仓库 ID 合并得 1,515 个候选。已取得 1,483 份根目录 README 并记录具体提交。先复核 161 个用途待定条目，再逐条辨认剩余 498 项，原查询的 1,515 项现均有初筛用途。小说创作、教程和无关工具也保留检索来源。把专项调研中引用的项目按 GitHub 仓库 ID 与原检索集核重，另有 34 个仓库。随后补查 38 个日文青空阅读项目，其中 37 个此前未收录，累计 1,586 个候选。此次来源分组与迁移专项再复核 5 项，其中仅 ShinKu 为新增，累计 1,587 个不同仓库。原查询中缺少可读 README 的 32 个仓库已补查仓库目录和作者简介，其中 3 个根目录 README 为空。其中有 12 个可从项目说明和目录识别为随书示例或教学资料。部分源库只是配置集合，另有同名分支和中文分词造成的误命中。索引给每个候选保留检索条件、初筛用途、主题、许可字段与归档状态。GitHub 之外补查项目官方手册和 GNOME 应用目录。此范围仍会漏掉私有仓库、没有相关描述的实现和部分小语种项目。[逐条记录和检索条件](research/github-reader-index.md) · [GNOME Komikku](https://apps.gnome.org/Komikku/)
 
 下表按作者文档逐项核对，给出与本项目的具体结合方式。表内体验判断来自文档对照，本轮未逐个安装这些竞品。
 
@@ -80,6 +80,30 @@
 | Prismedia | OPDS 条目包含作者、简介和可获取格式，服务器可输出 CBZ 或 ZIP 媒体类型。 | 阅读器可识别明确标为 CBZ 的文件，并对标作 ZIP 的链接核对扩展名；归档导入时再校验实际内容。登录型书库另需认证测试。[作者文档](https://pauljoda.github.io/Prismedia/docs/library/opds) |
 
 古登堡的公开 OPDS 2 结果同时给出候选作品与排序、主题及语言筛选。西语书库使用 OPDS 1.2 的 Atom 导航，并用单独的 OpenSearch 描述提供检索模板。两种结构已通过同一书架入口接入。[OPDS 1.2 规范](https://specs.opds.io/opds-1.2) · [OPDS 2.0 规范](https://specs.opds.io/opds-2.0) · [古登堡书目](https://opds-test.pglaf.org/opds/) · [textos.info 书目](https://www.textos.info/catalogo.atom) · [项目验收](4.0.0-development.md#公共书目取书)
+
+### 自建来源分组、组内搜索与失效书源迁移
+
+**TachiyomiSY · 来源分类已实现，组内搜索是提案。** 在设置的 Browse → Sources → Edit categories 建组后，一个来源可归入多个分类。#1320 希望全局搜索也能选这些组，发起人后来指向同诉求的 #959，#1320 以 `not_planned` 关闭。核对上游默认分支，普通全局搜索的范围仍只有 All 和 PinnedOnly。漫画迁移则已有“复制”和“替换”两条调用路径。[#1320 及发起人说明](https://github.com/jobobby04/TachiyomiSY/issues/1320#issuecomment-2508456218) · [#959](https://github.com/jobobby04/TachiyomiSY/issues/959) · [来源与分类的保存](https://github.com/jobobby04/TachiyomiSY/blob/5c77cad3039dc846943196beb97cba586d470efe/app/src/main/java/eu/kanade/domain/source/interactor/SetSourceCategories.kt#L16-L25) · [搜索范围](https://github.com/jobobby04/TachiyomiSY/blob/5c77cad3039dc846943196beb97cba586d470efe/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/SearchViewModel.kt#L239-L242) · [漫画迁移操作](https://github.com/jobobby04/TachiyomiSY/blob/5c77cad3039dc846943196beb97cba586d470efe/app/src/main/java/mihon/feature/migration/list/MigrationListViewModel.kt#L280-L308)
+
+**tsundoku · 命名分组实际约束搜索。** #378 于 2026-08-04 合并。长按来源的图钉或从来源选项建组，把 A、B 加入同一组，留下组外的 C。在全局搜索再点已选中的 Pinned，展开组名并选择该组。漫画和小说各自先限定来源类型，再按组内来源 ID 选择要查询的来源。可在两个搜索入口分别验证 C 都不参与。[PR #378 与操作截图](https://github.com/tsundoku-otaku/tsundoku/pull/378) · [组名选择器](https://github.com/tsundoku-otaku/tsundoku/blob/1bd99fc88aa0444e28d2d977c13b225618a0d440/app/src/main/java/eu/kanade/presentation/browse/components/GlobalSearchToolbar.kt#L174-L190) · [漫画查询范围](https://github.com/tsundoku-otaku/tsundoku/blob/1bd99fc88aa0444e28d2d977c13b225618a0d440/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/GlobalSearchScreenModel.kt#L22-L32) · [小说查询范围](https://github.com/tsundoku-otaku/tsundoku/blob/1bd99fc88aa0444e28d2d977c13b225618a0d440/app/src/main/java/eu/kanade/tachiyomi/ui/browse/source/globalsearch/NovelGlobalSearchScreenModel.kt#L22-L33)
+
+**Reikai · README 的合并对象是作品。** 同一作品的多个来源版本可合成一张书架卡片。自定义来源分类曾列入路线图，随后被无限期搁置，当前全局搜索的来源范围仍为 All / PinnedOnly。[README 对合并的介绍](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/README.md#L39-L42) · [早期路线图](https://github.com/unseensnick/Reikai/blob/e28f523d90dbcee6fec2854ac8b785bd579c950b/ROADMAP.md#L50) · [搁置记录](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/docs/dev/parked.md#L67) · [全局搜索类型](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/app/src/main/java/reikai/presentation/browse/globalsearch/BrowseSearchRow.kt#L8-L9)
+
+Reikai 的作品迁移已实现。从书库更新错误页选择同一类型的作品，核对候选后可复制或替换。小说按可识别章号匹配，又将不高于最高已读章号的目标章节标为已读。只读过第 1、3 章时，第 2 章可能随迁移变成已读。已下载文件不会复制到新源，确认时可选择保留旧下载。[错误页迁移入口](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/app/src/main/java/reikai/presentation/library/updateerror/UpdateErrorsScreen.kt#L89-L107) · [候选复核与复制](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/docs/guides/source-migration.md#L74-L86) · [小说已读和章内位置](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/app/src/main/java/reikai/domain/novel/interactor/MigrateNovelUseCase.kt#L232-L254) · [原下载的去留](https://github.com/unseensnick/Reikai/blob/00206fe6ae0c6cf87e2f6114b59164ea295a6fd1/docs/guides/source-migration.md#L17-L21)
+
+**ShinKu · 缺少扩展和单书更新失败有不同入口。** README 提到两种迁移工具。作者代码从书架作品提取来源 ID。只有来源管理器返回 `StubSource` 且 ID 不等于 1 才列为失效。扫描后点来源，进入该源的漫画清单。另一个入口读取作品的 `lastUpdateError`，点失败作品直接搜索替代版本。复验时可分别卸载测试扩展、保留扩展但使一本书的目录请求失败。前者在扫描中按源出现，后者在更新失败页按书出现。[README 介绍](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/README.md#L60-L61) · [扫描条件](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/data/migration/DeadSourceScannerJob.kt#L42-L55) · [从来源看受影响作品](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/ui/browse/migration/dead/DeadSourceScannerScreen.kt#L87-L93) · [写入更新结果](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/data/library/LibraryUpdateJob.kt#L539-L561) · [失败清单的取数条件](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/ui/browse/migration/failed/FailedUpdatesMigrationScreen.kt#L156-L164) · [从作品发起迁移](https://github.com/Harrys-HQ/ShinKu/blob/67434a03337378aff6ffa87286bcdd4589672d1b/app/src/main/java/com/shinku/reader/ui/browse/migration/failed/FailedUpdatesMigrationScreen.kt#L85-L91)
+
+**LNReader · 小说迁移可选择重下旧版已下载的章节。** 补查这个独立客户端，是因为它把封面、元数据和重新下载做成三个独立选择。代码按章号对齐，把书签、已读状态和章内进度写到目标章。若缺少可用章号，会跳过当前配对。勾选重下只会把匹配到的已下载章节加入新源队列。用一章无编号的番外即可复核这个边界。[迁移确认选项](https://github.com/lnreader/lnreader/blob/64f85879851ede6480ace51bb14011f434989fcb/src/screens/browse/migration/MigrationReviewDialog.tsx#L39-L88) · [章节匹配与重新下载](https://github.com/lnreader/lnreader/blob/64f85879851ede6480ace51bb14011f434989fcb/src/services/migrate/migrateNovel.ts#L156-L216)
+
+#### 本项目的操作与复验
+
+| 场景 | 本地入口、可观察结果 |
+|---|---|
+| 已验证 · 按组选源 | Web 在“来源管理 → 我的来源分组”新建组，勾选中文维基文库，保存并刷新，组内搜“钱彩”，打开《說岳全傳》，详情地址带 `source_uid=zh.wikisource.org`。另一个 Chrome 用例让组内小说源失败、漫画源返回结果，记录到的查询只有所选两项，漫画详情链接仍指向成功的来源。移除来源后分组保留其记录，同一身份重新导入后会显示新的名称和启停状态。Android 在“浏览 → 来源分组”使用同一接口，已有建组、搜索、备份恢复和删除的仪器测试。[Web 测试](../tests/test_source_groups.py) · [分组 API](../server/source_groups.py) · [Android 测试](../android/app/src/androidTest/java/com/webnovel/mobile/SourceGroupsUiTest.kt) |
+| 已有 · 来源掉线后的操作 | 在漫画追更收件箱可对检查失败的作品点“重试这部”。小说多源结果的详情可切换当前来源并重新加载目录。漫画持久记录只把拷贝漫画的两个传输入口归到同一身份。单书转移包能在另一测试库恢复已有版本、下载和阅读记录。同名异版及中断恢复已有测试。[收件箱操作](../static/js/manga_inbox.js) · [小说切源](../templates/novel_detail.html) · [漫画身份](../server/state.py) · [单书转移测试](../tests/test_book_transfer.py) |
+| 待实现、待验收 · 将失效作品迁到另一站 | 当前未找到从故障作品选定异站版本、核对两套目录并写入目标书架的完整入口。可用旧源失效的测试书，仅读第 1、3 章，在第 3 章中途留书签，让新源同名异版插入序章、缺一篇番外。先取消一次，核对旧下载与进度，再选定正确版本，逐项检查第 2 章仍未读、书签能回到目标正文、缺章有提示，重试后没有重复书架记录。单独制造一次超时并恢复，用原源重试，核对作品身份和下载仍指向原版。 |
+
+本轮在隔离测试库执行 `venv/bin/python -m pytest -p no:cacheprovider tests/test_source_groups.py tests/test_book_transfer.py`，14 项通过，含真实 Chrome。Android 本轮核对现有仪器测试代码。竞品结论来自 GitHub 固定提交的源码与作者文档。
 
 ## 把逐仓主题落到本项目
 

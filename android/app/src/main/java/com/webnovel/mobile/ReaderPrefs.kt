@@ -33,6 +33,18 @@ data class ReaderPrefs(
 
         private const val FILE = "reader_prefs"
 
+        internal fun mangaBackground(ctx: Context): MangaPageBackground {
+            val stored = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("manga_background", null)
+            return MangaPageBackground.entries.firstOrNull { it.name == stored } ?: MangaPageBackground.Default
+        }
+
+        internal fun setMangaBackground(ctx: Context, value: MangaPageBackground) {
+            val edit = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            if (value == MangaPageBackground.Default) edit.remove("manga_background")
+            else edit.putString("manga_background", value.name)
+            edit.apply()
+        }
+
         private fun directionKey(source: String, comicId: String) =
             "direction:${OfflineStore.canonicalMangaSource(source)}:$comicId"
 

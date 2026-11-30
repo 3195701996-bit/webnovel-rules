@@ -195,6 +195,13 @@ def get_by_uid(uid):
     return None
 
 
+def preferred_search_record(record):
+    """When an exact UID has multiple rule files, use its first enabled copy."""
+    if not record or record.get("enabled", True):
+        return record
+    return next((s for s in load_all() if s.get("uid") == record.get("uid") and s.get("enabled", True)), record)
+
+
 def find_source(key):
     """按 key 定位书源：精确 uid → URL 完全相等 → URL 包含(最短) → 名称包含。
     供搜索/任务等复用（替代各处重复的 _find_source 闭包）"""

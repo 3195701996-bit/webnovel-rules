@@ -33,7 +33,7 @@ def refresh(client, key, force=True):
     ("zh.wikisource.org", "catalog:sanyan-erpa", 5),
     ("www.aozora.gr.jp", "catalog:translation", 30),
     ("www.aozora.gr.jp", "catalog:kana", 30),
-    ("www.aozora.gr.jp", "catalog:children", 30),
+    ("www.aozora.gr.jp", "catalog:updated", 30),
 ])
 def test_real_catalog_to_subscription(client, monkeypatch, uid, key, count):
     import json
@@ -220,3 +220,25 @@ def test_browser_reaches_public_catalog_from_discovery_and_opens_exact_novel(cli
     values = parse_qs(urlsplit(page.url).query)
     assert values["source_uid"] == ["zh.wikisource.org"] and values["name"] == ["水滸傳 (120回本)"]
     assert values["book_url"][0] != client.get(API).json["items"][0]["rows"][0]["key"]
+
+
+@pytest.mark.parametrize(("kind", "works", "expected"), [
+    ("manga", [("peppercarrot", "cn"), ("xkcd", "353"), ("wukong_friends", "old"),
+               ("baozi", "mankexingqitian-zhiyinmanke"), ("other", "mankexingqitian-zhiyinmanke")],
+     ["353", "mankexingqitian-zhiyinmanke"]),
+    ("novel", [("www.aozora.gr.jp", "https://www.aozora.gr.jp/cards/000121/card628.html"),
+               ("www.aozora.gr.jp", "https://www.aozora.gr.jp/cards/000035/card1567.html"),
+               ("custom", "https://example.org/628")],
+     ["https://www.aozora.gr.jp/cards/000035/card1567.html", "https://example.org/628"]),
+])
+def test_upgrade_hides_withdrawn_editions_in_prior_feed(client, kind, works, expected):
+    from server import discovery_feed
+    key = save(client, dict(kind=kind, q="旧条件"), "已保存")
+    follow(client, key)
+    prior = [dict(source=source, key=book, title="同名作品", author="", source_name=source)
+             for source, book in works]
+    discovery_feed._change(lambda store: store[key]["subscription"].update(rows=prior))
+    item = client.get(API).json["items"][0]
+    assert [row["key"] for row in item["rows"]] == expected
+    assert item["id"] == key
+    assert discovery_feed._load()[key]["subscription"]["rows"] == prior

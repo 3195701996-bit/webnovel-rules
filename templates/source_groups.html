@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的来源分组</title><link rel="stylesheet" href="/static/css/style.css"><link rel="icon" href="data:,"></head>
+<body><main class="container source-groups">
+<nav aria-label="上一级"><a id="back" href="/sources">返回来源管理</a></nav>
+<header class="group-heading">
+  <h1 id="title">我的来源分组</h1>
+  <a class="btn primary" id="new" href="?new" hidden>新建分组</a>
+  <a class="btn" id="edit" hidden>编辑分组</a>
+</header>
+<p role="alert" id="error"></p>
+<section id="index" hidden><div id="groups"></div></section>
+<section id="editor" hidden><form id="edit-form">
+  <div class="group-fields">
+    <label>分组名称<input id="name" required maxlength="64" autocomplete="off"></label>
+    <label>筛选来源<input type="search" id="filter" placeholder="来源名称或网址"></label>
+  </div>
+  <fieldset><legend>选择来源 <span id="selected-count" aria-live="polite"></span></legend><div id="choices"></div></fieldset>
+  <button class="btn primary" type="submit">保存分组</button>
+</form></section>
+<section id="detail" hidden>
+  <form id="search-form"><label for="keyword">组内搜索</label><div class="group-query">
+    <input type="search" id="keyword" placeholder="输入作品名或作者" required maxlength="200">
+    <button class="btn primary">搜索</button>
+  </div></form>
+  <div id="results" aria-live="polite"></div>
+  <footer><button class="btn" id="remove">删除分组</button></footer>
+</section>
+</main><script src="/static/js/common.js"></script><script src="/static/js/source_groups.js"></script></body></html>

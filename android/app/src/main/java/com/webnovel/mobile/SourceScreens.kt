@@ -145,6 +145,7 @@ fun BookSourceScreen(
     gateway: EngineGateway,
     ep: EngineEndpoint,
     onBack: () -> Unit,
+    onGroups: () -> Unit = {},
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var sources by remember { mutableStateOf<List<BookSource>>(emptyList()) }
@@ -434,7 +435,10 @@ fun BookSourceScreen(
                         val dup = sources.groupBy { it.uid }.filterValues { it.size > 1 }
                         // 顶部统计摘要：标题带总数，计数明细用 muted 一行
                         WnSectionHeader(title = "书源", count = sources.size)
-                        TextButton(onClick = { showRepository = true }) { Text("书源仓库") }
+                        Row {
+                            TextButton(onClick = { showRepository = true }) { Text("书源仓库") }
+                            TextButton(onClick = onGroups) { Text("来源分组") }
+                        }
                         Text(
                             "启用 $enabledN 个" +
                                 (if (filter == "all") "" else "；筛选后 ${shown.size} 个") +

@@ -9,6 +9,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request
 
 from engine.manga.download_manager import _read_library_list
+from engine.manga.manager import RETIRED_SOURCE_KEYS
 from server import manga_api, shelves, state
 
 bp = Blueprint("related", __name__)
@@ -129,7 +130,7 @@ def _comics(source, seed):
         except shelves.ShelfError:
             continue
         ident = state.manga_identity_source(src), key
-        if ident in seen:
+        if src in RETIRED_SOURCE_KEYS or ident in seen:
             continue
         seen.add(ident)
         data = _comic(src, key, item)

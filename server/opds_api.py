@@ -69,6 +69,7 @@ def acquire():
     title = re.sub(r'[/\\\x00-\x1f]', "_", title)[:120] if isinstance(title, str) else ""
     name = (title.strip() or "书目作品") + "." + fmt
     url = opds.address("", raw.get("url"))
+    opds.require_available_acquisition(url)
     with opds.resource(url, 256 << 20, 120) as (_, media, body):
         prefix = body.read(512).lstrip().lower()
         body.seek(0)

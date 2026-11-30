@@ -15,7 +15,15 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 @Composable
-fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onClose: () -> Unit, onExport: (String, String) -> Unit) {
+fun ReaderEditionDialog(
+    bookKey: String,
+    get: suspend (String) -> HttpText,
+    fetchEpubCover: suspend () -> HttpText,
+    checkEpub: suspend (options: String, revision: String) -> HttpText,
+    onClose: () -> Unit,
+    onOpenChapter: (Int, String) -> Unit,
+    onExport: (String, String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     // Preserve user options, but never persist a preview revision: recreating
     // the dialog must require a fresh read-only check before opening SAF.
@@ -29,18 +37,55 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
     val base = "/api/books/${Uri.encode(bookKey)}/$format"
     val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}" +
         (if (format == "epub") "&vertical=${if (vertical) 1 else 0}" else "")
+    var sourceIssue by remember(base, options) { mutableStateOf<JSONObject?>(null) }
     val preview = report
+    var checking by remember(preview) { mutableStateOf(false) }
+    var broken by remember(preview) { mutableStateOf(false) }
+    var inspection by remember(preview) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(checking, preview) {
+        if (!checking || preview == null) return@LaunchedEffect
+        val revision = preview.getString("revision")
+        try {
+            val response = checkEpub(options, revision)
+            if (report !== preview) return@LaunchedEffect
+            if (response.code == 409 || response.code == 400) report = null
+            val data = JSONObject(response.body)
+            if (!response.ok) sourceIssue = data.optJSONObject("issue")
+            require(response.ok) { data.optString("error", "HTTP ${response.code}") }
+            val passed = data.getBoolean("passed")
+            require(data.opt("ok") == true && data.getString("revision") == revision &&
+                data.getInt("chapter_count") == preview.getInt("exported_count") &&
+                passed == (data.getJSONArray("issues").length() == 0) &&
+                (!passed || data.getJSONArray("chapters").length() == data.getInt("chapter_count"))) {
+                "检查报告与预览不符"
+            }
+            inspection = data
+            broken = !passed
+            status = if (passed) "成品检查通过，共 ${data.getInt("chapter_count")} 章。"
+                else "成品检查发现 ${data.getJSONArray("issues").length()} 项问题。"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            status = "成品检查失败：${error.message}"
+        } finally {
+            checking = false
+        }
+    }
     suspend fun refreshPreview(fetchCover: Boolean = false) {
+        if (busy || checking) return
         busy = true
+        sourceIssue = null
         status = if (fetchCover) "正在下载书源封面…" else "正在生成只读预览…"
         try {
             if (fetchCover) {
-                val response = gateway.httpPost(port, "$base/cover", JSONObject().toString())
+                val response = fetchEpubCover()
                 require(response.ok) { JSONObject(response.body).optString("error", "封面下载失败") }
+                report = null
             }
-            val response = gateway.httpText(port, "$base/preview?$options")
-            require(response.ok) { "HTTP ${response.code} ${response.body.take(120)}" }
+            val response = get("$base/preview?$options")
             val data = JSONObject(response.body)
+            if (!response.ok) sourceIssue = data.optJSONObject("issue")
+            require(response.ok) { data.optString("error", "HTTP ${response.code}") }
             require(data.opt("ok") == true && data.opt("clean") == clean && data.opt("omit_promotions") == omit) { "预览选项不一致" }
             require(format != "epub" || data.opt("vertical") == vertical) { "预览排版与选择不一致" }
             require(Regex("[0-9a-f]{64}").matches(data.getString("revision"))) { "预览版本无效" }
@@ -109,7 +154,17 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
                     Text("排除明确推广独立页（仅影响本次导出）", Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
                 }
                 Text(status, Modifier.testTag("reader_edition_status"), style = MaterialTheme.typography.bodySmall)
+                sourceIssue?.let { ChapterIssueLink(it, onOpenChapter) }
                 if (preview != null) {
+                    if (format == "epub") {
+                        TextButton(enabled = !busy && !checking, onClick = {
+                            if (!busy && !checking) {
+                                inspection = null
+                                checking = true
+                                status = "正在生成 EPUB 并检查目录、章节和插图…"
+                            }
+                        }, modifier = Modifier.testTag("reader_edition_check")) { Text("检查 EPUB 成品") }
+                    }
                     preview.optJSONArray("auto_retained")?.takeIf { it.length() > 0 }?.let { rows ->
                         Text("有 ${rows.length()} 章清洗后会变空，已纳入原文。")
                         for (i in 0 until minOf(rows.length(), 20)) {
@@ -123,7 +178,7 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
                             style = MaterialTheme.typography.bodySmall)
                     }
                     if (format == "epub" && preview.optBoolean("can_fetch_cover")) {
-                        TextButton(enabled = !busy, onClick = { scope.launch { refreshPreview(fetchCover = true) } }) {
+                        TextButton(enabled = !busy && !checking, onClick = { scope.launch { refreshPreview(fetchCover = true) } }) {
                             Text("下载书源封面")
                         }
                     }
@@ -137,11 +192,22 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
                     Text("下方展示前100个排除项及前20个章节标题。", style = MaterialTheme.typography.labelSmall)
                 }
                 }
+                inspection?.takeUnless { checking }?.let { result ->
+                    val entries = result.getJSONArray(if (result.getBoolean("passed")) "chapters" else "issues")
+                    items(entries.length()) { i ->
+                        val entry = entries.getJSONObject(i)
+                        Column {
+                            Text(entry.optString("message", entry.optString("heading")),
+                                style = MaterialTheme.typography.bodySmall)
+                            ChapterIssueLink(entry, onOpenChapter)
+                        }
+                    }
+                }
                 items(rows) { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp)) }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy, onClick = {
+            TextButton(enabled = !busy && !checking && !broken, onClick = {
                 if (preview != null) {
                     onExport("$base?layout=reader&$options&revision=${preview.getString("revision")}", format)
                 } else scope.launch { refreshPreview() }
@@ -149,4 +215,15 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
         },
         dismissButton = { TextButton(onClick = onClose, enabled = !busy, modifier = Modifier.testTag("reader_edition_cancel")) { Text("取消") } },
     )
+}
+
+@Composable
+private fun ChapterIssueLink(entry: JSONObject, open: (Int, String) -> Unit) {
+    val index = entry.optInt("source_index")
+    val url = entry.optString("chapter_url")
+    if (index > 0 && url.isNotEmpty()) {
+        TextButton(onClick = { open(index, url) }, modifier = Modifier.testTag("reader_edition_open_$index")) {
+            Text("打开原目录第${index}项 · ${entry.optString("name")}")
+        }
+    }
 }

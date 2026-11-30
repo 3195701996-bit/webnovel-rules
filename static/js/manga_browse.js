@@ -4,7 +4,7 @@
   const state = { sources: [], source: '', category: '', page: 0, rows: [], exhausted: false, filters: {} };
   let serial = 0, loading = false, controller;
   const el = id => document.getElementById(id);
-  const storageKey = 'manga_browse_v203';
+  const storageKey = 'manga_browse_v400';
   function save() {
     try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch (_) { /* storage may be full */ }
   }

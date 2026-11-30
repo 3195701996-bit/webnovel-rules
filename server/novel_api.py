@@ -11,7 +11,7 @@ import threading
 from flask import Blueprint, jsonify, request, Response, abort, send_file
 
 from engine import novel_locations, source_verify
-from engine.source_mgr import (load_all, load_enabled, get_by_uid, find_source,
+from engine.source_mgr import (load_all, load_enabled, get_by_uid, find_source, preferred_search_record,
                                import_sources, delete_source, set_enabled,
                                validate_source)
 from engine.crawler import SourceCrawler
@@ -596,8 +596,11 @@ def api_diagnostics_latency():
     只读、每步超时 10s、失败如实记录；不会写盘、不改缓存。
     """
     from server import diag as _diag
+    from engine.manga.manager import RETIRED_SOURCE_KEYS
     src = (request.args.get("source") or "jm").strip()
     cid = (request.args.get("comic_id") or "").strip()
+    if src in RETIRED_SOURCE_KEYS:
+        return _err_json("漫画源已移除", 404)
     try:
         data = _diag.measure_latency(src, cid)
         lines = _diag.latency_lines(src, cid, data=data)
@@ -781,7 +784,7 @@ def api_search():
                                   request.args.get("type") or "all")
 
 
-def _novel_search_response(q, uid, sort_mode, search_type):
+def _novel_search_response(q, uid, sort_mode, search_type, *, source_record=None):
     if not q:
         return _err_json("缺少关键词")
     # 繁体查询 → 简体（源站多为简体内容，避免"劍來"搜不到）
@@ -789,7 +792,7 @@ def _novel_search_response(q, uid, sort_mode, search_type):
     q = _norm(q)
     # source 参数支持：精确 uid / 书源 URL 包含 / 书源名包含
     if uid:
-        src = find_source(uid)
+        src = source_record if source_record is not None else preferred_search_record(find_source(uid))
         if not src:
             return jsonify({"books": [], "error": f"书源不存在: {uid}"}), 404
         sources = [src]
@@ -865,6 +868,8 @@ def _novel_search_response(q, uid, sort_mode, search_type):
 
     # ── 作者补齐（R22）：适配器搜索未解析作者的组，响应前并发 fast 补作者
     # （预算 1.5s，只补排序靠前 20 组——用户主要看前几屏；其余交给后台增强）
+    search_records = {s["uid"]: s for s in sources if s.get("uid")}
+
     def _fill_authors_sync(_glist, budget=1.5):
         _empty = [g for g in _glist
                   if not (g.get('author') and g['author'] != '佚名')][:20]
@@ -872,16 +877,10 @@ def _novel_search_response(q, uid, sort_mode, search_type):
             return
         from concurrent.futures import ThreadPoolExecutor as _TPE, wait as _wait
         from engine.search_service import enhance_group
-        # R47: 预载源映射，避免每组 find_source 全量读 sources 目录
-        from engine.source_mgr import load_all as _load_all
-        try:
-            _srcmap = {s.get('uid', ''): s for s in _load_all()}
-        except Exception:
-            _srcmap = None
         def _one(g):
             try:
                 enhance_group(g, _toc_cache, TOC_CACHE_TTL, lock=_toc_lock,
-                              srcmap=_srcmap)
+                              srcmap=search_records)
             except Exception:
                 pass
         _ex = _TPE(max_workers=8)
@@ -937,7 +936,7 @@ def _novel_search_response(q, uid, sort_mode, search_type):
     def _enhance_bg(_glist, _cache_key):
         try:
             from engine.search_service import run_enhance
-            run_enhance(_glist, _toc_cache, TOC_CACHE_TTL, lock=_toc_lock)
+            run_enhance(_glist, _toc_cache, TOC_CACHE_TTL, lock=_toc_lock, srcmap=search_records)
             for _g in _glist:
                 _g['sources'].sort(key=lambda s: -(s.get('chapter_count') or 0))
             with _toc_lock:
@@ -1023,7 +1022,7 @@ def api_search_stream():
 
 
     if uid:
-        src = find_source(uid)
+        src = preferred_search_record(find_source(uid))
         if not src:
             return jsonify({"books": [], "error": f"书源不存在: {uid}"}), 404
         sources = [src]
@@ -2396,8 +2395,8 @@ def _rebuild_book_txt_local(book_key, d, chapters):
     return True, ""
 
 
-def _reader_edition(book_key, preview=False, output_format="txt"):
-    from engine.reader_export import build_reader_export
+def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=False):
+    from engine.reader_export import ChapterAssetError, build_reader_export
     from engine.cleaning_review import kept_ids, ReviewError
     d = os.path.join(BOOKS_DIR, book_key)
     state = load_book_state(os.path.join(d, "_state.json"))
@@ -2413,16 +2412,29 @@ def _reader_edition(book_key, preview=False, output_format="txt"):
     vertical = request.args.get("vertical", "0")
     if vertical not in ("0", "1") or (vertical == "1" and output_format != "epub"):
         return _err_json("竖排选项仅适用于 EPUB，取值为 0 或 1", 400)
-    book = state.get("book") or {}
-    name = re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key))
+    def title(book):
+        return re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key))
+
+    def build(snapshot, preview, inspect=False):
+        book = snapshot.get("book") or {}
+        return build_reader_export(d, snapshot.get("chapters") or [], preserve=kept_ids(d),
+                                   clean=clean == "1", omit_promotions=omit == "1",
+                                   preview=preview, inspect_epub=inspect, output_format=output_format,
+                                   vertical=vertical == "1", book_key=book_key, book_title=title(book),
+                                   author=str(book.get("author") or ""), language=book.get("language") or "",
+                                   page_direction=book.get("page_direction") or "",
+                                   book_metadata=book, local_import=snapshot.get("local_import"))
+
     try:
-        artifact, report = build_reader_export(d, state.get("chapters") or [], preserve=kept_ids(d),
-                                              clean=clean == "1", omit_promotions=omit == "1",
-                                              preview=preview, output_format=output_format, vertical=vertical == "1", book_key=book_key,
-                                              book_title=name, author=str(book.get("author") or ""),
-                                              language=book.get("language") or "",
-                                              page_direction=book.get("page_direction") or "",
-                                              book_metadata=book, local_import=state.get("local_import"))
+        artifact, report = build(state, preview, inspect_epub)
+        if inspect_epub and revision == report["revision"]:
+            # Input can change while XML/ZIP members are being read. Recompute the
+            # content revision without writing a second EPUB before publishing links.
+            latest = load_book_state(os.path.join(d, "_state.json"))
+            if not latest or build(latest, preview=True)[1]["revision"] != revision:
+                return _err_json("检查期间书籍已变化，请重新预览", 409)
+    except ChapterAssetError as error:
+        return jsonify(ok=False, error=str(error), issue=error.issue), 400
     except ReviewError as error:
         return _err_json(str(error), error.status)
     except ValueError as error:
@@ -2432,10 +2444,17 @@ def _reader_edition(book_key, preview=False, output_format="txt"):
     if preview:
         return jsonify({"ok": True, **report})
     if revision != report["revision"]:
-        artifact.close()
+        if artifact is not None:
+            artifact.close()
         return _err_json("目录、正文或导出选项已变化，请重新预览", 409)
+    if inspect_epub:
+        chapters = {row['source_index']: {**row, 'chapter_url': state['chapters'][row['source_index'] - 1]['url']}
+                    for row in report['chapters']}
+        issues = [{**chapters.get(issue.get('source_index'), {}), **issue} for issue in report['issues']]
+        return jsonify(ok=True, revision=revision, passed=not issues, issues=issues,
+                       chapters=[] if issues else list(chapters.values()), chapter_count=len(chapters))
     try:
-        response = send_file(artifact, as_attachment=True, download_name=f"{name}-阅读版.{output_format}",
+        response = send_file(artifact, as_attachment=True, download_name=f"{title(state.get('book') or {})}-阅读版.{output_format}",
                              mimetype="application/epub+zip" if output_format == "epub" else "text/plain")
     except BaseException:
         artifact.close()
@@ -2450,7 +2469,7 @@ def api_book_reader_txt_preview(book_key):
     return _reader_edition(_safe_seg(book_key, "书籍"), preview=True)
 
 
-@bp.post("/api/books/<book_key>/epub/cover")
+@bp.route("/api/books/<book_key>/epub/cover", methods=["POST"])
 def cache_novel_export_cover(book_key):
     from requests import RequestException
     from engine.novel_cover import cache_source_cover, source_url
@@ -2471,6 +2490,24 @@ def cache_novel_export_cover(book_key):
     except OSError:
         return _err_json("保存书源封面失败，请检查本地书籍和可用空间", 500)
     return jsonify(ok=True)
+
+
+_epub_inspecting = set()
+_epub_inspection_lock = threading.Lock()
+
+
+@bp.route("/api/books/<book_key>/epub/check", methods=["POST"])
+def api_check_epub_export(book_key):
+    key = _safe_seg(book_key, "书籍")
+    with _epub_inspection_lock:
+        if key in _epub_inspecting:
+            return _err_json("本书的成品检查正在运行，请稍后重试", 429)
+        _epub_inspecting.add(key)
+    try:
+        return _reader_edition(key, output_format="epub", inspect_epub=True)
+    finally:
+        with _epub_inspection_lock:
+            _epub_inspecting.remove(key)
 
 
 @bp.route("/api/books/<book_key>/epub/preview")

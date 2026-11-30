@@ -52,7 +52,11 @@
 .ch-nav-btn:disabled { opacity:.35; cursor:default; }
 .ch-nav-name { font-size:.8rem; color:var(--text-dim); max-width:40%; overflow:hidden;
   text-overflow:ellipsis; white-space:nowrap; }
-body { padding-top:0; }
+body { padding-top:0; background:var(--manga-matte, var(--bg)); }
+/* Keep labels on their theme surface regardless of the artwork below them. */
+body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .page-ind) {
+  background:var(--bg);
+}
 /* 滚动连续阅读：图片无缝衔接，无黑间隙 */
 .scroll-stage { display:flex; flex-direction:column; align-items:center; gap:0; padding:0 0 60px; }
 .scroll-stage img { width:100%; max-width:100%; display:block; background:transparent; margin:0; padding:0; border:0; }
@@ -95,6 +99,8 @@ body { padding-top:0; }
 .settings-panel .st-btn { flex:1; padding:5px 0; border:1px solid var(--border); border-radius:8px;
   background:transparent; color:var(--text); font-size:.75rem; cursor:pointer; text-align:center; }
 .settings-panel .st-btn.active { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+#page-background { flex:1; min-height:32px; padding:3px 8px; border:1px solid var(--border);
+  border-radius:8px; background:var(--bg-elevated); color:var(--text); font:inherit; font-size:.8rem; }
 .settings-panel input[type=range] { flex:1; accent-color:var(--accent); }
 /* 亮度遮罩：全屏黑色覆盖层，pointer-events 穿透，滚动/翻页模式共用 */
 #dim-overlay { position:fixed; inset:0; background:#000; opacity:0; z-index:60;
@@ -162,6 +168,12 @@ body { padding-top:0; }
           <button class="st-btn" data-direction="rtl" onclick="setBookDirection('rtl')">右开</button>
           <button class="st-btn" data-direction="ltr" onclick="setBookDirection('ltr')">左开</button>
         </div>
+      </div>
+      <div class="st-row"><label class="st-label" for="page-background">留白背景</label>
+        <select id="page-background" onchange="setPageBackground(this.value)">
+          <option value="default">默认</option><option value="black">黑色</option>
+          <option value="gray">灰色</option><option value="adaptive">按页自适应</option>
+        </select>
       </div>
       <div class="st-row"><span class="st-label">亮度</span>
         <div class="st-opt">
@@ -399,6 +411,7 @@ function syncReaderProgress() {
   const next = document.getElementById('reader-next-page');
   if (!slider || !pageLabel) return;
   const state = readerProgressState();
+  if (settings.background === 'adaptive') applyPageBackground(state.current);
   slider.min = '1'; slider.max = String(state.total); slider.step = '1';
   slider.value = String(state.current);
   const spread = settings.mode === 'double' && window.innerWidth >= 760;
@@ -784,6 +797,7 @@ async function gotoChapter(i, explicit) {
   }
   loading = true;
   _curChId = '';
+  if (settings.background === 'adaptive') applyPageBackground();
   chIdx = i;
   _renderGen++;                 // 立即作废旧章的异步回调/定时器
   _disconnectScrollIO();        // 断开旧章懒加载观察者
@@ -989,6 +1003,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
     img.loading = 'lazy';
   }
   img.alt = 'p' + (idx+1);
+  img.id = 'manga-page-' + idx;
   // 源站 CDN 图片需带 Referer 防盗链 → 用 no-referrer 策略（部分源需要 referer）
   if (item && typeof item === 'object' && !item.local) {
     img.referrerPolicy = 'no-referrer';
@@ -1023,7 +1038,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
     // 递进退避：服务器对刚失败的图有秒级冷却（5s），三次重试按
     // base×(1,2,3) 排布（默认 1.2/2.4/3.6s），多数抖动无需用户手动点"重试"
     setTimeout(() => {
-      if (_gen !== _curGen) return;  // 延迟重试前再核对：不得用新章地址
+      if (_gen !== _curGen || !img.isConnected) return;  // 延迟重试前再核对：不得用新章地址
       const _b = _orig();
       if (_isServerPath) {
         img.src = _retryUrl(_b);
@@ -1157,9 +1172,63 @@ function zoomManga(delta) {
 //  R19: 阅读设置——模式(滚动/单页/双页) + 亮度(白天/夜间/自定义) + 翻页方式
 // ══════════════════════════════════════════════
 const SETTINGS_KEY = 'manga_reader_settings';
-let settings = {mode:'scroll', bright:'day', brightVal:45, flip:'zone'};
+let settings = {mode:'scroll', bright:'day', brightVal:45, flip:'zone', background:'default'};
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch(e) {}
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e) {} }
+const fixedBackgrounds = new Map([['default', ''], ['black', '#000'], ['gray', '#555']]);
+if (!fixedBackgrounds.has(settings.background) && settings.background !== 'adaptive') settings.background = 'default';
+const sampledEdges = new WeakMap();
+function edgeColor(img) {
+  if (!img?.complete || !img.naturalWidth || !img.naturalHeight) return '';
+  const source = img.currentSrc;
+  const cached = sampledEdges.get(img);
+  if (cached && cached.source === source) return cached.color;
+  let color = '';
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 64 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    ctx.drawImage(img, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    let r = 0, g = 0, b = 0, count = 0;
+    function sample(x, y) {
+      const i = 4 * (y * w + x);
+      if (pixels[i + 3] < 192) return;
+      r += pixels[i]; g += pixels[i + 1]; b += pixels[i + 2]; count++;
+    }
+    for (let n = 0; n < 8; n++) {
+      const x = Math.floor((n + 0.5) * w / 8), y = Math.floor((n + 0.5) * h / 8);
+      sample(x, 0); sample(x, h - 1); sample(0, y); sample(w - 1, y);
+    }
+    if (count >= 16) color = 'rgb(' + [r,g,b].map(sum => Math.round(sum / count)).join(',') + ')';
+  } catch (e) { /* A cross-origin image may display successfully but disallow canvas readback. */ }
+  sampledEdges.set(img, {source, color});
+  return color;
+}
+function applyPageBackground(scrollPage) {
+  let color = fixedBackgrounds.get(settings.background) || '';
+  if (settings.background === 'adaptive' && _curChId) {
+    const index = settings.mode === 'scroll' ? (scrollPage ?? currentPage()) - 1 : _pageIdx;
+    color = edgeColor(document.getElementById('manga-page-' + index));
+  }
+  document.body.style.setProperty('--manga-matte', color);
+  document.body.toggleAttribute('data-manga-matte', !!color);
+}
+function setPageBackground(value) {
+  settings.background = value;
+  saveSettings();
+  applyPageBackground();
+}
+// Read the live anchor after the image handler has removed its placeholder.
+// Late loads from another page cannot supply the color for this one.
+for (const event of ['load', 'error']) {
+  $('#stage').addEventListener(event, () => {
+    if (settings.background === 'adaptive') queueMicrotask(() => applyPageBackground());
+  }, true);
+}
+applyPageBackground();
 const directionKey = 'manga_direction:' + JSON.stringify([SOURCE === 'copymanga_web' ? 'copymanga' : SOURCE, CID]);
 try { window._bookPageDirection = localStorage.getItem(directionKey) || ''; } catch (e) {}
 function setBookDirection(value) {
@@ -1186,6 +1255,7 @@ function toggleSettings() {
   scheduleReaderControlsHide();
 }
 function syncSettingsUI() {
+  $('#page-background').value = settings.background;
   document.getElementById('book-direction-row').style.display = settings.mode === 'scroll' ? 'none' : '';
   document.querySelectorAll('.st-btn[data-direction]').forEach(button => {
     const active = button.dataset.direction === (window._bookPageDirection || 'auto');
@@ -1319,6 +1389,7 @@ function showPage(view, imgs, per, gen, chId) {
     ph.textContent = '第 ' + (idx + i + 1) + '/' + imgs.length + ' 页 加载中…';
     const img = document.createElement('img');
     img.className = 'page-img';
+    img.id = 'manga-page-' + (idx + i);
     if (item && typeof item === 'object' && item.local) img.fetchPriority = 'high';
     if (item && typeof item === 'object' && !item.local) img.referrerPolicy = 'no-referrer';
     img.onload = () => { if (_gen !== _curGen) return; ph.remove(); };
@@ -1329,7 +1400,7 @@ function showPage(view, imgs, per, gen, chId) {
         img.dataset.retried = '1';
         const orig = (item && typeof item === 'object' ? item.url : u) || '';
         setTimeout(() => {
-          if (_gen !== _curGen) return;  // 延迟降级前再核对：用所属章节 id，勿引用当前 chIdx
+          if (_gen !== _curGen || !img.isConnected) return;  // 延迟降级前再核对：用所属章节 id，勿引用当前 chIdx
           if (orig.startsWith('/api/')) {
             const retry = new URL(orig, location.origin);
             retry.searchParams.set('retry', '1');

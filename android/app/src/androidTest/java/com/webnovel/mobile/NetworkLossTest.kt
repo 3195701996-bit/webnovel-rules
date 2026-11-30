@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -241,22 +242,14 @@ class NetworkLossTest {
         val t0 = System.currentTimeMillis()
         rule.onNodeWithTag("manga_search_btn").performClick()
 
-        // 必须有**确定终态**：结果 / 明确失败说明 / 逐源说明，任一出现即算收尾
+        // Fast failures may go straight to the terminal banner before the live notice is observed.
         rule.waitUntil(90_000) {
-            nodes("manga_search_results") > 0 || nodes("manga_search_errors") > 0 ||
-                nodes("manga_search_offline") > 0 ||
-                texts("没有结果") > 0 || texts("搜索失败", true) > 0
+            nodes("manga_search_errors_live") > 0 || nodes("manga_search_offline") > 0
         }
-        // A) 首屏原因：搜索**进行中**就应该能看到逐源失败原因（本次新增的活体显示），
-        //    不用等整轮收尾——断网时源站请求几十毫秒内就失败
-        val msFirst = System.currentTimeMillis() - t0
-        val liveText = tagText("manga_search_errors_live")
-        ev("断网搜索首屏原因 ${msFirst}ms（搜索进行中即可见）=「${liveText.take(160)}」")
-
-        // B) 等整轮真正收尾：按钮从"搜索中…"回到"搜索"，并给出结论块
+        ev("断网搜索首条提示 ${System.currentTimeMillis() - t0}ms")
         rule.waitUntil(60_000) {
-            texts("搜索中…") == 0 &&
-                (nodes("manga_search_offline") > 0 || texts("没有结果") > 0)
+            nodes("manga_search_summary") > 0 && nodes("manga_search_offline") > 0 &&
+                nodes("manga_search_retry") > 0
         }
         val ms = System.currentTimeMillis() - t0
         // 服务端在生产代码里用"设备级证据（X-Device-Net: offline / 直连探测）"判定本机没网，
@@ -310,10 +303,11 @@ class NetworkLossTest {
         assertTrue("恢复网络失败", Airplane.set(false))
         ev("网络已恢复：出网探测=${Airplane.outboundOk()}")
         val t1 = System.currentTimeMillis()
-        rule.onAllNodesWithText("重试")[0].performClick()
+        rule.onNodeWithTag("manga_search_retry").performScrollTo().performClick()
         rule.waitUntil(120_000) {
-            texts("搜索中…") == 0 &&
-                (nodes("manga_search_results") > 0 || texts("没有结果") > 0)
+            nodes("manga_search_summary") > 0 && nodes("manga_search_offline") == 0 &&
+                (nodes("manga_search_results") > 0 || nodes("manga_search_empty") > 0 ||
+                    (nodes("manga_search_errors") > 0 && nodes("manga_search_retry") > 0))
         }
         val ms2 = System.currentTimeMillis() - t1
         assertEquals("恢复网络后不得再声称本机没网", 0, nodes("manga_search_offline"))

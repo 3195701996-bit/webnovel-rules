@@ -510,6 +510,9 @@ object OfflineStore {
         return pattern.matches(title.trim())
     }
 
+    private val translatedEpisode = Regex(
+        """^\s*(?:[eé]pisode|episodio|エピソード|제)\s*(\d+(?:\.\d+)?)\s*(?:화\s*)?(?=[:：]|$)""", RegexOption.IGNORE_CASE)
+
     /**
      * Keep legacy offline manifests in the same display order as the service's
      * `_sort_chapters`: numeric episodes first, then volume-only entries, then
@@ -521,6 +524,7 @@ object OfflineStore {
         val numeral = "(?:\\d+(?:\\.\\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
         val episode = Regex("第\\s*($numeral)(?:\\s*[-–—－~～]\\s*$numeral)?\\s*(?:话|話|回|章|集|话数|話数)")
             .find(name)?.groupValues?.getOrNull(1)?.let(::parseMangaNumber)
+            ?: translatedEpisode.find(name)?.groupValues?.get(1)?.toDoubleOrNull()
         val volume = Regex("(?:第\\s*($numeral)\\s*[卷巻]|Vol\\.?\\s*(\\d+(?:\\.\\d+)?)|[卷巻]\\s*($numeral))", RegexOption.IGNORE_CASE)
             .find(name)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
             ?.let(::parseMangaNumber) ?: 0.0

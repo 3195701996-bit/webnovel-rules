@@ -178,9 +178,9 @@
 
 | 来源 | 可用数据和验证 | 本项目状态 |
 |---|---|---|
-| Pepper&Carrot | 官方索引包含各集编号、译本和页数。作品网页给出本地化章名、实际图片路径和顺序。 | 已接入共享漫画引擎，中文、英文、法文阅读记录独立。中文第一集在 Android 模拟器验证完整下载。[官方 API](https://www.peppercarrot.com/en/documentation/130_API.html) |
-| 青空文庫 | 2026-11-30 取得官方 UTF-8 压缩书目。按作品 ID 去重得到 17,840 项，其中 5,015 项含 NDC 913、标记著作权状态为「なし」且提供本站 XHTML 地址。太宰治《走れメロス》页面可按 Shift_JIS 解码，移除注音后正文容器有 9,913 个字符（含排版空白）。 | 已接入共享引擎。现一并检索 K913 儿童小说，合计 6,254 项。进入作品时取官方 XHTML。纯文本保留汉字并去除注音，长篇按原版标题分章；已在 Android 模拟器验收目录与短篇下载导出。[书目入口](https://www.aozora.gr.jp/index_pages/person_all.html) · [作品文件说明](https://www.aozora.gr.jp/guide/nyuumon.html) |
-| 悟空和朋友们 | 作者中文书架有 37 部绘本，作品页提供有顺序的图片清单。 | 双端已接入。移动端完整下载两本、各 18 页，保留署名与许可。[中文书架](https://phg1024.github.io/wukong-and-friends/zh/) · [作者许可](https://phg1024.github.io/wukong-and-friends/zh/license.html) |
+| Pepper&Carrot | 官方将作品定位为全年龄可读、创作重点偏向年轻读者。 | 已退出内置来源和扩源候选，所有译本采用相同处理。[项目受众说明](https://www.peppercarrot.com/xx/documentation/409_Code_of_Conduct.html) |
+| 青空文庫 | 从官方作品卡区分一般日本小说与儿童文学，并保留版本和译者。 | 收录一般小说，过滤儿童分类。可检索或按读音、发布日期浏览，进入作品后获取官方正文。[书目入口](https://www.aozora.gr.jp/index_pages/person_all.html) · [作品文件说明](https://www.aozora.gr.jp/guide/nyuumon.html) |
+| 悟空和朋友们 | 作者按儿童年龄段组织 37 部绘本。 | 已退出内置来源和扩源候选。[作者书架](https://phg1024.github.io/wukong-and-friends/zh/) |
 | Wolne Lektury | 波兰数字图书馆有公开 OPDS 和按书名检索的 OpenSearch。 | 双端书目已接入，Android 验证 EPUB 导入与正文。[官方书目](https://wolnelektury.pl/opds/) |
 | Unglue.it | 官方书目提供可获取的 EPUB。 | 双端书目已接入，Android 验证《Lagos_2060》的本地正文。[服务说明](https://unglue.it/api/help) |
 | CQD 的 xkcd 中文翻译 | 中文站目录按原作编号识别到 697 项。第 353 幅译图可解码，1036 × 1176 像素。 | 已作为独立繁中源接入，按原作编号对应并显示作者与译者。692 篇进入静态阅读目录，模拟器已完整下载并解码第 353 篇。[验收](source-stage-results.md#xkcd-繁中译本)[翻译项目](https://github.com/CQD/xkcd.tw) · [中文站](https://xkcd.tw/) |

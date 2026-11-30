@@ -18,6 +18,7 @@ import traceback
 from .base import MangaError  # R67: 必须模块级导入——函数内局部 import 在
 # 走缓存章节路径时不执行，538 行 raise MangaError 会抛 UnboundLocalError，
 # 把所有图片获取失败误记成章节失败（实测渣女沒渣報 34 章全灭）
+from .manager import local_only_work
 from ..app_utils import atomic_write  # P2-2: _tasks.json 原子写单一事实源
 
 
@@ -180,6 +181,14 @@ _EXTRA_NAME_RE = _re.compile(
 _CHAPTER_NUMERAL = r"(?:\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
 _EPISODE_RE = _re.compile(r"第\s*(" + _CHAPTER_NUMERAL + r")(?:\s*[-–—－~～]\s*" + _CHAPTER_NUMERAL + r")?\s*(?:话|話|回|章|集|话数|話数)")
 
+_TRANSLATED_EPISODE_RE = _re.compile(
+    r"^\s*(?:[eé]pisode|episodio|エピソード|제)\s*(\d+(?:\.\d+)?)\s*(?:화\s*)?(?=[:：]|$)", _re.I)
+
+
+def _episode_match(title):
+    return _EPISODE_RE.search(title) or _TRANSLATED_EPISODE_RE.match(title)
+
+
 def is_extra_chapter(chapter):
     group = chapter.get("group") or ""
     return bool(_EXTRA_NAME_RE.search(chapter.get("name") or "") or
@@ -196,7 +205,7 @@ def latest_main_chapter(chapters):
         if _is_volume_only(name):
             if volume is None:
                 volume = chapter
-        elif _EPISODE_RE.search(name):
+        elif _episode_match(name):
             return chapter
         elif _re.search(r"\d", name):
             if numbered is None:
@@ -247,7 +256,7 @@ def _sort_chapters(chapters):
         name = ch.get("name") or ""
         # 话号（第X话/話/回/章/集；繁简都要识别，否则"第01話"被误判为附加）
         numeral = _CHAPTER_NUMERAL
-        m = _EPISODE_RE.search(name)
+        m = _episode_match(name)
         ep = _number(m.group(1)) if m else None
         # 卷号（第X卷/Vol.X/卷X）
         m2 = _re.search(
@@ -594,6 +603,8 @@ class DownloadManager:
         - queued/paused：合并新章节、不丢进度、恢复排队
         - stopped/error/done：重置进度重启（保留封面）"""
         key = f"{source}:{comic_id}"
+        if local_only_work(source, comic_id):
+            return key, "source_retired"
         _kick = False
         with self._lock:
             if key in self._media_deleting:
@@ -756,7 +767,7 @@ class DownloadManager:
     def resume_result(self, key, *, failed_only=False):
         """Resume atomically and classify refusal for the HTTP boundary.
 
-        Return ``resumed``, ``deleting``, ``stopping``, ``no_task`` or ``not_resumable``. The
+        Return a refusal reason (including ``source_retired``) or ``resumed``. The
         classification and state transition share the same lock so a concurrent
         media-delete reservation cannot be confused with an absent task.
         """
@@ -766,6 +777,10 @@ class DownloadManager:
             t = self._tasks.get(key)
             if not t:
                 return "no_task"
+            source, _, comic_id = key.partition(":")
+            if (local_only_work(source, comic_id)
+                    or local_only_work(t.get("source"), t.get("comic_id"))):
+                return "source_retired"
             if failed_only and t.get("status") != "error":
                 return "status_changed"
             if key in self._worker_alive and (t.get("paused") or

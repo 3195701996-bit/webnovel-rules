@@ -76,41 +76,6 @@ def test_failed_adapter_search_preserves_cause(monkeypatch):
         crawler.search("三国演义")
 
 
-def test_peppercarrot_translations_keep_distinct_pages_and_ids(monkeypatch):
-    from engine.manga.peppercarrot import PepperCarrot
-    _load_manga_adapters()
-    src = get_adapter("peppercarrot")
-    monkeypatch.setattr(PepperCarrot, "_expires", 0)
-    monkeypatch.setattr(PepperCarrot, "_catalog", {})
-    index = [
-        {"name": "ep11_Magic", "total_pages": 2, "translated_languages": ["fr"]},
-        {"name": "ep02_Rain", "total_pages": 2, "translated_languages": ["cn", "en"]},
-    ]
-    urls = [f"{src.base}/0_sources/ep02_Rain/low-res/cn_Pepper-and-Carrot_by-David-Revoy_E02P{i:02}.{ext}"
-            for i, ext in enumerate(["jpg", "gif", "jpg"])]
-    pages = [urls[2], urls[0], urls[1], urls[0].replace("/cn_", "/en_")]
-    def get(path):
-        if path.endswith("episodes.json"):
-            return json.dumps(index)
-        if path.endswith("index.html"):
-            return '<a href="/cn/webcomic/ep02_Rain.html">第2集：雨</a>'
-        assert path == "/cn/webcomic/ep02_Rain.html"
-        return "<main>" + "".join(f'<img src="{u}">' for u in pages) + "</main>"
-    monkeypatch.setattr(src, "_get", get)
-    assert [row.id for row in src.search("小辣椒")] == ["cn"]
-    assert not src.search("小辣椒", page=2)
-    assert src.browse("en")[0].id == "en"
-    assert not src.browse("en", page=2)
-    detail = src.comic_info("cn")
-    assert [(c.id, c.name) for c in detail.chapters] == [("2", "第2集：雨")]
-    assert src.images("cn", "2") == urls
-    with pytest.raises(MangaError, match="译本"):
-        src.images("cn", "11")
-    pages.remove(urls[1])
-    with pytest.raises(MangaError, match="页数不符"):
-        src.images("cn", "2")
-
-
 def test_wikisource_preserves_editions_and_repairs_mislinked_chapter(monkeypatch):
     crawler = SourceCrawler(get_by_uid("zh.wikisource.org"))
     hits = crawler.search("水浒传")
@@ -149,7 +114,28 @@ def test_public_catalogs_through_app_search_and_stream(monkeypatch):
         events = [json.loads(line[6:]) for line in stream.get_data(as_text=True).splitlines() if line.startswith("data: ")]
         assert expected <= {g["name"] for event in events for g in event.get("groups", [])}
     all_editions = client.get("/api/search", query_string={"q": "古典小说", "source": "zh.wikisource.org"})
-    assert len(all_editions.json["groups"]) == 21
+    from engine.adapters.wikisource import EDITIONS
+    assert {g["name"] for g in all_editions.json["groups"]} == set(EDITIONS)
+
+
+def test_aozora_retired_category_and_search_results():
+    import app
+
+    client = app.app.test_client()
+    uid = "www.aozora.gr.jp"
+    source, = (s for s in client.get("/api/explore/sources").json["sources"] if s["uid"] == uid)
+    assert {c["url"] for c in source["categories"]} == {
+        "catalog:updated", "catalog:kana", "catalog:translation"}
+    retired = client.get("/api/explore", query_string={"source": uid, "url": "catalog:children"})
+    assert retired.status_code == 502 and "分类" in retired.json["error"]
+    for title in ("ごん狐", "ごんぎつね", "『少年科学探偵』序", "ポランの広場"):
+        args = {"source": uid, "q": title}
+        response = client.get("/api/search", query_string=args)
+        assert response.status_code == 200 and response.json["groups"] == []
+        stream = client.get("/api/search/stream", query_string=args)
+        events = [json.loads(line[6:]) for line in stream.get_data(as_text=True).splitlines()
+                  if line.startswith("data: ")]
+        assert events[-1]["finished"] and not any(event.get("groups") for event in events)
 
 
 def test_web_discovery_can_select_adapter_without_rule_url(reader_browser):
@@ -162,57 +148,6 @@ def test_web_discovery_can_select_adapter_without_rule_url(reader_browser):
     page.locator("#btn-search").click()
     expect(page.locator("#search-results")).to_contain_text("120回本")
     expect(page.locator("#search-results")).to_contain_text("70回本")
-
-
-def test_wukong_categories_keep_book_and_page_identity(monkeypatch, reader_browser):
-    from playwright.sync_api import expect
-    from engine.manga.wukong import WukongFriends
-    _load_manga_adapters()
-    ad = get_adapter("wukong_friends")
-    monkeypatch.setattr(WukongFriends, "_expires", 0)
-    monkeypatch.setattr(WukongFriends, "_catalog", {})
-    homepage = """<article data-book data-theme="math" data-age="60" data-friend="sandy" data-search="桃子 peaches">
-        <a class="cover"><img src="../covers/tens.jpg"></a><p class="tag">2 页 · 绘本</p>
-        <h3><a href="books/tens/index.html">十个装一袋</a></h3><p>分桃子</p></article>"""
-    images = ["https://phg1024.github.io/wukong-and-friends-releases/reader/" + name for name in ("b.webp", "a.webp")]
-    responses = {ad.home: homepage}
-    link = ad.home + "books/tens/index.html"
-    def set_pages(urls):
-        responses[link] = f'<link rel="canonical" href="{link}"><script id="reader-data" type="application/json">' + json.dumps(
-            dict(pages=[dict(src=u) for u in urls])) + '</script>'
-    set_pages(images)
-    monkeypatch.setattr(ad.fetcher, "get", lambda url, **kwargs: responses[url])
-    for query in ("Peaches", "十个", "沙僧"):
-        assert ad.search(query)[0].id == "tens"
-    for category in ("theme-math", "friend-sandy", "age-60"):
-        page = ad.browse(category)
-        assert page.total == 1 and page[0].title == "十个装一袋" and not ad.browse(category, 2)
-    assert not ad.browse("theme-sports")
-    detail = ad.comic_info("tens")
-    assert detail.url == link and detail.author == "Peihong Guo" and "CC BY-NC-ND" in detail.sub_title
-    assert detail.chapters[0].id == "tens" and ad.images("tens", "tens") == images
-    with pytest.raises(MangaError):
-        ad.images("tens", "other")
-    responses[link] = responses[link].replace("/books/tens/", "/books/other/")
-    with pytest.raises(MangaError, match="另一本"):
-        ad.images("tens", "tens")
-    for bad in (images[:1], [images[0], "https://other.example/cover.jpg"]):
-        set_pages(bad)
-        with pytest.raises(MangaError):
-            ad.images("tens", "tens")
-
-    base, page = reader_browser
-    page.set_viewport_size({"width": 390, "height": 820})
-    page.goto(base + "/manga")
-    page.get_by_role("button", name="分类", exact=True).click()
-    page.get_by_role("button", name=ad.name).click()
-    page.get_by_role("button", name="学数学", exact=True).click()
-    expect(page.locator("#browse-results")).to_contain_text("十个装一袋")
-    expect(page.get_by_role("button", name="4岁", exact=True)).to_be_hidden()
-    page.get_by_role("button", name="返回分类").click()
-    page.get_by_role("button", name="体育运动").click()
-    expect(page.locator("#browse-status")).to_have_text("该分类暂无漫画")
-    expect(page.locator("#browse-results")).not_to_contain_text("十个装一袋")
 
 
 def test_traditional_xkcd_version_identity_pagination_and_complete_static_pages(monkeypatch):

@@ -45,7 +45,7 @@
 
 ## 漫画
 
-接入中文绘本和 xkcd 繁中译本后共 10 个已注册适配器，Android 有 9 个日常入口。拷贝网页版依赖桌面浏览器，Komiic 仍只有源文件。
+当前注册 8 个漫画适配器。Android 有 7 个日常来源，拷贝网页版限桌面。下表列出内置来源的取数记录。
 
 | 源 | 桌面本轮 | Android 模拟器本轮 |
 |---|---|---|
@@ -57,12 +57,10 @@
 | `copymanga_web` | 首图 · 域名解析到保留地址 | 桌面通道 |
 | `xkcd` | 搜索 · 域名解析到保留地址 | 通过 · 1 项目录 · 本话 1 张 · 首图 52,253 字节 PNG |
 | `xkcd_tw` | 应用请求遇到代理 DNS 返回保留地址。独立读取译站原图成功 | 通过 · 第 353 篇搜索、详情、第二页归档、整篇下载和本地阅读 · 1036 × 1176 JPEG |
-| `peppercarrot` | 已取得官方索引与中文版书目 | 通过 · 中文目录 39 集 · 第一集 5 页 · 首图 37,018 字节 JPEG |
-| `wukong_friends` | 作者书架 37 部、666 页，逐本核对作品身份和页数 | 数学与计算机分类各下载一本，两本各 18 页，逐页离线解码 |
 
-首次升级首图检测后，API 36 模拟器实测拷贝漫画 1000 × 1587、禁漫天堂 1280 × 1808、nhentai 1280 × 1816、xkcd 492 × 487、Pepper&Carrot 1200 × 287。当时 MangaDex 收到网页，包子漫画返回 HTTP 403。扩源并修复 MangaDex 后，8 个移动源中已有 7 个在这个环境中解码过图片。包子漫画仍保留失败记录。
+历史设备记录中，拷贝漫画首图为 1000 × 1587，禁漫天堂为 1280 × 1808，nhentai 为 1280 × 1816，xkcd 为 492 × 487。MangaDex 初测收到网页，修复参数后取得可解码图片。包子漫画的失败记录保留在表内。
 
-### 作者中文绘本
+### 作者中文绘本（历史验证，已退出内置源）
 
 从作者书架逐本打开 37 部中文绘本，核对作品身份、页数与图片清单，共 666 页。书架提供 8 个题材、4 个年龄段、10 个人物入口。每本保留作者姓名、原作链接与许可。[作者书架](https://phg1024.github.io/wukong-and-friends/zh/) · [作品许可](https://phg1024.github.io/wukong-and-friends/zh/license.html)
 
@@ -103,7 +101,7 @@ xkcd 按官方归档的标题或编号搜索，支持最近和最早发布两种
 桌面在当前 DNS 环境下对保留地址拒绝出站。模拟器的实际请求结果与桌面存在差异。iQOO 的系统安装器拒绝了独立 QA 包，当次没有获得 iQOO 业务结果。
 
 
-Pepper&Carrot 以译本作为作品身份，以官方集数作为章节身份。实测中文目录有 39 集，第一集《飞行魔药》的 5 页都已下载并逐个用 Android 解码。本地阅读清单逐页返回本地图片地址；重复下载可复用小尺寸末页。英语和法语版已接入，本轮完整下载样本为中文版。[作者提供的 API](https://www.peppercarrot.com/en/documentation/130_API.html) · [中文目录](https://www.peppercarrot.com/cn/webcomics/index.html)
+Pepper&Carrot 以译本作为作品身份，以官方集数作为章节身份。实测中文目录有 39 集，第一集《飞行魔药》的 5 页都已下载并逐个用 Android 解码。本地阅读清单逐页返回本地图片地址；重复下载可复用小尺寸末页。当时英语和法语版也已接入。此项历史下载验证采用中文版，现行内置来源已移除该系列。[作者提供的 API](https://www.peppercarrot.com/en/documentation/130_API.html) · [中文目录](https://www.peppercarrot.com/cn/webcomics/index.html)
 
 ### 青空文库
 
@@ -159,6 +157,42 @@ API 36 隔离模拟器从产品接口下载第 353 篇《Python》，本地目�
 
 中文维基文库增加《说岳全传》。API 36 模拟器从简体检索词打开对应繁体作品，取得 80 回目录。第 1、40、80 回分别读到 4,218、5,957、3,074 个字符。三个版本的《水浒传》各自保留作品页地址。「三言二拍」的 5 种选本可从分类页进入。[《說岳全傳》原书目录](https://zh.wikisource.org/wiki/說岳全傳)
 
-青空文库书目来自官方扩充 CSV。构建工具同时接纳 NDC 913 与 K913，筛选作品著作权标记为「なし」且有本站 XHTML 的记录，按原作品卡地址去重。合计 6,254 张作品卡，新增 1,239 张儿童小说作品卡。与扩充前的索引逐字段比较，原有 5,015 张卡的标题、读音、作者译者、作品与正文地址、更新日期均相同。可按 XHTML 文件更新日期或书名读音浏览，也可单独查看儿童小说及 65 张列有译者的作品卡。该索引随应用更新。书目数据由青空文庫按 CC BY 4.0 提供，本项目做了筛选、合并和压缩。[官方分野与书目说明](https://www.aozora.gr.jp/guide/nyuumon.html) · [授权及来源说明](https://www.aozora.gr.jp/guide/kijyunn.html) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+调整受众前的测试曾使用以下索引，现行内置书目已排除儿童分类。旧版本的构建工具同时接纳 NDC 913 与 K913，筛选作品著作权标记为「なし」且有本站 XHTML 的记录，按原作品卡地址去重。合计 6,254 张作品卡，新增 1,239 张儿童小说作品卡。与扩充前的索引逐字段比较，原有 5,015 张卡的标题、读音、作者译者、作品与正文地址、更新日期均相同。可按 XHTML 文件更新日期或书名读音浏览，也可单独查看儿童小说及 65 张列有译者的作品卡。该索引随应用更新。书目数据由青空文庫按 CC BY 4.0 提供，本项目做了筛选、合并和压缩。[官方分野与书目说明](https://www.aozora.gr.jp/guide/nyuumon.html) · [授权及来源说明](https://www.aozora.gr.jp/guide/kijyunn.html) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 在 Android 模拟器从第 42 页读到末尾的 9 张儿童小说作品卡。通过普通小说搜索选中《ごん狐》的新美南吉版本，由作品目录读完 6 节，共 4,862 个字符。[原作卡](https://www.aozora.gr.jp/cards/000121/card628.html) · [设备用例](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
+### Pepper&Carrot 日、韩、德、西语译本（历史验证，已退出内置源）
+
+2026-11-30 桌面实测。官方索引共 39 集，各集译本取并集后有 70 个语言标识。本次增加 4 个译本，与原有中、英、法语合计 7 个。按系列名搜索返回这 7 个独立作品，按各自语言检索、分类浏览和打开详情均成功。7 个译本的目录逐项核对了集号、当地语言目录中的标题和章节链接。韩语网页也列出未翻译集，按索引过滤后保留第 1–32、37 集。直接请求第 33–36、38、39 集图片均返回缺译提示。[官方逐集索引](https://www.peppercarrot.com/0_sources/episodes.json) · [韩语目录](https://www.peppercarrot.com/kr/webcomics/index.html)
+
+| 新增译本 | 实测章节数 | 逐页核对的图片 URL 数 | 整章下载并解码的样本 | 已解码页数 | 样本字节数 |
+|---|---:|---:|---|---:|---:|
+| 日语 `ja` | 39 | 363 | 第 1、39 集（5 + 13 页） | 18 | 8,511,127 |
+| 韩语 `kr` | 33 | 287 | 第 1、37 集（5 + 10 页） | 15 | 7,128,956 |
+| 德语 `de` | 39 | 363 | 第 1、39 集（5 + 13 页） | 18 | 8,602,442 |
+| 西班牙语 `es` | 39 | 363 | 第 1、39 集（5 + 13 页） | 18 | 8,527,471 |
+| 合计 | 150 | 1,376 | 8 个译本章节 | 69 | 32,769,996 |
+
+150 个章节页全部经适配器实际解析。按官方命名规则逐页核对图片 URL 的域名、集目录、语言前缀和连续页码，从 P00 到索引给出的末页（含）。图片下载和像素解码覆盖表中的 8 个整章，69 页均通过 Pillow 解码为 JPEG。四种译本第 1 集 P01 的图片 SHA-256 各不相同。三种原有译本本轮各核对了 39 集目录。[官方页码与文件名说明](https://www.peppercarrot.com/en/documentation/130_API.html)
+
+本机默认 DNS 为官网返回保留地址，应用请求器拒绝连接。实测仅在验证进程中对官网域名采用公共 DNS 返回的公网地址，目录、章节及图片均使用项目原有请求器访问 HTTPS 官网。遇到瞬时 TLS 断连的请求已重试成功。
+
+Android API 36 从来源分组分别搜索日、韩、德、西语译本。从搜索结果打开四份真实目录，逐一检查集号单调递增、没有重复，第 1 集位于首项。四种译本的第一集各有 5 页，合计 20 页通过 Android 位图解码。初次检验发现带冒号的本地化回目会把第 10 集排在第 1 集前，已在在线和离线排序实现中修正，并共用同一份排序样本。此项使用 QA 安装包。[联网验收](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt) · [两端排序样本](../../android/app/src/test/resources/manga_chapter_order_parity.json)
+
+### 内置书目受众调整
+
+《悟空和朋友们》按儿童年龄段提供 37 本绘本。Pepper&Carrot 的作者在项目行为准则中写明创作主要面向年轻读者。因此两项均退出默认漫画源，含所有译本。前文保留当时的测试记录，当前漫画来源以本文“漫画”表为准。[绘本书架](https://phg1024.github.io/wukong-and-friends/zh/) · [项目受众说明](https://www.peppercarrot.com/xx/documentation/409_Code_of_Conduct.html)
+
+青空文库随包索引从 6,254 张作品卡调整为 5,014 张。1,239 张有儿童 K 分类，另有 1 张虽标一般日本小说 913，作品卡记载初刊为《幼稚園と家庭　毎日のお話》。索引生成时按整张作品卡合并分类和初刊依据，适用于同书多位作者的记录。[《赤い蝋燭》作品卡](https://www.aozora.gr.jp/cards/000121/card627.html)保留 65 张译者已知的作品卡。保留下来的 1,741 张卡缺少初刊资料，按已知分类处理，不从书名推断读者年龄。检索、按读音浏览和按更新时间浏览共用同一份索引。中文维基文库新增《三侠五义》、李百川《绿野仙踪》与《好逑传》，目前为 24 个古典小说版本。[青空索引生成器](../../tools/build_aozora_catalog.py) · [中文新增版本及验收](wikisource-catalog-verification.md)
+
+升级后重新检索会使用当前书目。旧订阅中保存的命中按来源与作品卡检查，其他来源的同名书仍可显示。[订阅快照回归](../../tests/test_discovery_feed.py)
+
+在隔离 Android 应用中放入两个退出来源的旧格式本地章节。新版目录对二者均只列出已有章节，通过应用自身图片接口取回的文件与原文件逐字节相同，两份样图均能以预期尺寸解码。[设备回归](../../android/app/src/androidTest/java/com/webnovel/mobile/ArchivedMangaDeviceTest.kt) · [书库、收藏及历史入口回归](../../tests/test_retired_manga_sources.py)
+
+包子漫画《漫客·星期天》按出版资料面向 6–10 岁。在线入口按包子来源和具体作品标识排除该刊。旧目录能读已下载的页，补下载不会重新创建任务。其他来源恰好使用相同标识的作品仍可进入。该站本轮在线搜索返回 403；版本定位来自出版资料，搜索、离线和下载任务回归使用隔离夹具。[出版方资料](https://qccdata.qichacha.com/ReportData/PDF/66d93271d067a1ad06c5eb3ada7bbb60.pdf) · [作品级回归](../../tests/test_baozi_excluded_work.py)
+
+Android 的在线书目验收固定选取塞万提斯《Rinconete y Cortadillo》。实际滚动热门页并翻到第 2 页时书库条目保持一致。随后按书名、作者和官方 EPUB 地址检索选定版本，导入后核对正文开篇及后文。此用例在 API 36 隔离应用通过。[作品页](https://www.textos.info/miguel-de-cervantes-saavedra/rinconete-y-cortadillo) · [设备用例](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
+四个内置 OPDS 公共目录按可核实的受众字段、出版分类、专属栏目和版本标识筛选。古登堡计划的儿童图画书架与儿童教学书架、textos.info 的儿童故事标签、Wolne Lektury 出版方标注为小学一至三年级的诗集、Unglue.it 的儿童图画书分类都在复核范围内。打开旧页面中已确认版本的官方取书链接也会检查，返回原因后才能继续选择其他作品。带有研究或评论分类的学术书、综合儿童与青少年的书架和私人 OPDS 都有保留用例。上游缺少明确资料时，普通标题或“适合所有人”不足以认定作品专为低龄读者创作。[儿童图画书架](https://www.gutenberg.org/ebooks/bookshelf/22) · [textos.info 出版分类](https://www.textos.info/cesar-vallejo/paco-yunque) · [波兰站年级说明](https://wolnelektury.pl/katalog/lektura/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci/) · [按目录与版本回归](../../tests/test_opds_preset_audience.py)
+
+2026-11-30 对账记录中，古登堡的 17 个书架共 30 页，确认 1,456 个版本；另保留 24 个研究或混合版本、256 个缺乏佐证的版本。textos.info 三个分类去重后为 434 个版本。Wolne Lektury 确认 2 部小学读物，Unglue.it 的儿童图画书分类核对到 61 个作品标识。上游新增或改版后可用工具重新抓取元数据，对照当前标识，再审核差异。已有证据缓存可以离线复验。[版本快照](../../engine/opds_audience_data.py) · [对账工具](../../tools/check_opds_audience_snapshot.py)

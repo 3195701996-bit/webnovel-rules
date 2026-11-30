@@ -427,12 +427,25 @@ fun BookDetailScreen(
         NovelMetadataDialog(bookKey, ep.port, gateway, onClose = { showMetadata = false }, onChanged = { reload() })
     }
     if (showReaderEdition) {
-        ReaderEditionDialog(bookKey, ep.port, gateway, onClose = { showReaderEdition = false }, onExport = { path, format ->
-            exportPath = path
-            showReaderEdition = false
-            val launcher = if (format == "epub") epubLauncher else exportLauncher
-            launcher.launch(Export.safeFileName(detail?.name ?: "book", "book") + "-阅读版.$format")
-        })
+        key(bookKey, ep) {
+            ReaderEditionDialog(bookKey,
+                get = { gateway.httpText(ep.port, it) },
+                fetchEpubCover = { gateway.httpPost(ep.port, bookPath(bookKey, "/epub/cover")) },
+                checkEpub = { options, revision ->
+                    gateway.httpPost(ep.port, bookPath(bookKey, "/epub/check?$options&revision=$revision"))
+                },
+                onClose = { showReaderEdition = false },
+                onOpenChapter = { index, url ->
+                    showReaderEdition = false
+                    onRead(index, 0, url)
+                },
+                onExport = { path, format ->
+                    exportPath = path
+                    showReaderEdition = false
+                    val launcher = if (format == "epub") epubLauncher else exportLauncher
+                    launcher.launch(Export.safeFileName(detail?.name ?: "book", "book") + "-阅读版.$format")
+                })
+        }
     }
     cleanPreview?.let { o ->
         NovelCleaningDialog(o, bookKey, ep.port, gateway, onDismiss = { cleanPreview = null }) { keep ->

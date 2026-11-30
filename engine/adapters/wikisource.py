@@ -31,6 +31,9 @@ EDITIONS = {
     "官場現形記": ("官场现形记", "李寶嘉、歐陽巨源", "李宝嘉、欧阳巨源", "李伯元"),
     "說岳全傳": ("说岳全传", "錢彩、金豐", "钱彩、金丰"),
     "二十年目睹之怪現狀": ("二十年目睹之怪现状", "吳趼人", "吴趼人"),
+    "三俠五義": ("三侠五义", "石玉昆"),
+    "綠野仙蹤": ("绿野仙踪", "李百川"),
+    "好逑傳": ("好逑传", "名教中人"),
 }
 USER_AGENT = "WebnovelRules/4.0 (https://github.com/3195701996-bit/webnovel-rules)"
 
@@ -123,6 +126,15 @@ class Adapter(BaseSourceAdapter):
             if child.count("/") != 1:
                 continue
             label = node.text_content().strip() or child.split("/")[1]
+            if title == "三俠五義":
+                # The number and caption link to the same page from adjacent cells.
+                caption = node.xpath('string(../following-sibling::td[1]/a[@href=$href])',
+                                     href=node.get("href")).strip()
+                if caption:
+                    label += "　" + caption
+            elif title == "好逑傳" and node.getparent().tag == "li":
+                # The unlinked caption follows the number in the same list item.
+                label += (node.tail or "").rstrip()
             # This edition's index links both 57 and 58 to /57. The chapter
             # heading and navigation from both adjacent pages confirm /58.
             if child == "官場現形記/57" and label == "第五十八回":

@@ -18,6 +18,7 @@
 .manga-card:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 .src-picker-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
+<link rel="stylesheet" href="/static/css/discovery_search.css">
 </head>
 <body class="manga-page">
 <header class="topbar">
@@ -34,35 +35,38 @@
 </header>
 <div class="container">
   <div id="manga-tab-row" style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
-    <button class="btn primary" id="tab-search" onclick="switchTab('search')">🔍 搜索</button>
-    <button class="btn" id="tab-fav" onclick="switchTab('fav')">⭐ 收藏</button>
-    <button class="btn" id="tab-hist" onclick="switchTab('hist')">🕐 历史</button>
-    <button class="btn" id="tab-browse" onclick="switchTab('browse')">分类</button>
+    <button class="btn primary" id="tab-search" aria-pressed="true" onclick="switchTab('search')">搜索</button>
+    <button class="btn" id="tab-fav" aria-pressed="false" onclick="switchTab('fav')">收藏</button>
+    <button class="btn" id="tab-hist" aria-pressed="false" onclick="switchTab('hist')">历史</button>
+    <button class="btn" id="tab-browse" aria-pressed="false" onclick="switchTab('browse')">分类</button>
     <button class="btn" id="refresh-favs" onclick="retryFavoriteUpdateCheck()" style="display:none;">🔄 检查收藏更新</button>
   </div>
   <div id="manga-search-panel">
-  <div class="section-title">🎨 漫画搜索</div>
-  <div id="manga-search-row" style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
-    <input id="q" class="input" placeholder="输入漫画名 / 禁漫码(如 JM559440) 搜索" style="flex:1;min-width:200px;"
-           onkeydown="if(event.key==='Enter')search()">
-    <select id="src" class="input" style="max-width:180px;padding:10px;" onchange="onSrcChange()">
-      <option value="">全部源</option>
-    </select>
-    <select id="order" class="input" style="max-width:150px;padding:10px;display:none;" title="禁漫天堂排序">
-      <option value="mr">最近更新</option>
-      <option value="mv">最多观看</option>
-      <option value="mp">最多图片</option>
-      <option value="tf">最多点赞</option>
-      <option value="tr">评分</option>
-      <option value="md">评论</option>
-    </select>
-    <button class="btn primary" onclick="search()">搜索</button>
-    <button class="btn" type="button" id="save-manga-query">保存搜索</button>
-    <button class="btn" onclick="setCopymangaToken()" title="配置拷贝漫画登录 Token（降低风控权重）">🔑 Token</button>
-  </div>
-  <div id="src-status" style="color:var(--text-dim);font-size:.78rem;margin-bottom:8px;"></div>
-  <div id="status" class="search-status" style="margin-bottom:12px;"></div>
-  <div id="results" class="grid-c"></div>
+    <section class="discovery-tools" aria-label="漫画搜索">
+      <div class="discovery-heading">
+        <h1>漫画搜索</h1>
+        <button class="btn" type="button" id="save-manga-query">保存搜索</button>
+        <button class="btn" type="button" onclick="setCopymangaToken()" title="配置拷贝漫画登录 Token">拷贝漫画凭据</button>
+      </div>
+      <form id="manga-search-row" role="search" onsubmit="event.preventDefault(); window.search()">
+        <input id="q" class="input" aria-label="漫画名或禁漫码" placeholder="输入漫画名或 JM 编号" required>
+        <select id="src" class="input" aria-label="漫画来源" onchange="onSrcChange()">
+          <option value="">全部漫画来源</option>
+        </select>
+        <select id="order" class="input" hidden aria-label="漫画排序" title="禁漫天堂排序">
+          <option value="mr">最近更新</option>
+          <option value="mv">最多观看</option>
+          <option value="mp">最多图片</option>
+          <option value="tf">最多点赞</option>
+          <option value="tr">评分</option>
+          <option value="md">评论</option>
+        </select>
+        <button class="btn primary btn-search" type="submit">搜索</button>
+      </form>
+      <p id="src-status"></p>
+    </section>
+    <div id="status" class="search-status"></div>
+    <div id="results" class="grid-c" role="region" aria-label="漫画搜索结果"></div>
   </div>
   <div id="favorite-check-status" class="favorite-check-status" role="status" aria-live="polite" hidden></div>
   <div id="fav-list" class="grid-c" style="display:none;"></div>
@@ -106,15 +110,17 @@ function saveLastSrc() {
 }
 async function loadSources() {
   try {
-    const r = await fetch('/api/manga/sources');
+    const explicit = new URLSearchParams(location.search).get('source');
+    const r = await fetch('/api/manga/sources' + (explicit ? '?include=' + encodeURIComponent(explicit) : ''));
     const d = await r.json();
+    if (!r.ok || !Array.isArray(d.sources)) throw new Error('来源列表暂不可用');
     const sel = $('#src');
     (d.sources || []).forEach(s => {
       const o = document.createElement('option');
       o.value = s.key; o.textContent = s.name;
       sel.appendChild(o);
     });
-    $('#src-status').textContent = '可用源: ' + (d.sources || []).map(s => s.name).join('、');
+    $('#src-status').textContent = d.sources.length ? '' : '当前没有可搜索的漫画来源。';
     // 源恢复优先级: URL source 参数 > 上次选择(localStorage,含"全部源") > 默认禁漫
     // (仅完全无记忆的首访才落到默认禁漫——"以禁漫为默认源"保留)
     const p = new URLSearchParams(location.search);
@@ -133,7 +139,7 @@ async function loadSources() {
       }
     }
     toggleSortSel();  // 根据当前选中源显示/隐藏排序下拉
-  } catch (e) { $('#src-status').textContent = '源加载失败'; }
+  } catch (e) { $('#src-status').textContent = '漫画来源列表加载失败，请刷新页面重试。'; }
 }
 function saveSearchState() {
   const q = $('#q').value.trim();
@@ -208,7 +214,7 @@ function pickMangaSource(c, srcs) {
 }
 
 // ── 搜索结果缓存（回退时不丢失）──
-const MANGA_CACHE_KEY = 'manga_search_cache_v1';
+const MANGA_CACHE_KEY = 'manga_search_cache_v2';
 function cacheMangaSearch(q, src, order, page, list) {
   try { sessionStorage.setItem(MANGA_CACHE_KEY, JSON.stringify({q, src, order, page, list, ts: Date.now()})); } catch (e) {}
 }
@@ -301,10 +307,13 @@ function appendResults(list, box) {
 }
 
 // 空结果提示；fail=true 表示搜索失败/超时(区别于源站真空)
-function showEmpty(box, fail) {
-  box.innerHTML = fail
-    ? '<div class="empty" style="grid-column:1/-1;"><div class="big">⚠️</div>搜索失败（源站无响应或超时）<br>点上方"搜索"按钮重试</div>'
-    : '<div class="empty" style="grid-column:1/-1;"><div class="big">😕</div>没有找到相关漫画<br>试试其他关键词或切换书源</div>';
+function showEmpty(box, fail, title = '', hint = '') {
+  const retry = '<button class="btn" type="button" onclick="search()">重新搜索</button>';
+  box.innerHTML = title
+    ? '<div class="empty"><strong>' + esc(title) + '</strong><p>' + esc(hint) + '</p>' +
+      (fail ? retry : '') + '</div>'
+    : retry;
+  return title + '。' + hint;
 }
 
 // ── 目录翻页控件（上一页/页码/下一页）──
@@ -382,12 +391,12 @@ async function fetchPage(page) {
         + (totalHits ? '（源站共约 ' + totalHits + ' 条）' : '');
     } else {
       // 越界/空结果：保留当前页内容与页码，仅提示到底
-      SEARCH.hasMore = false;
       const errs = d.errors || {};
       const errKeys = Object.keys(errs);
       if (errKeys.length) {
-        $('#status').textContent = '加载失败：' + errs[errKeys[0]] + '（可点搜索重试）';
+        $('#status').textContent = '第 ' + page + ' 页加载失败，已保留当前页，可再次翻页重试。';
       } else {
+        SEARCH.hasMore = false;
         $('#status').textContent = totalHits
           ? '已全部加载（源站共约 ' + totalHits + ' 条）'
           : '已经是最后一页';
@@ -407,7 +416,7 @@ async function fetchPage(page) {
   } catch (e) {
     if (myGen !== SEARCH.gen) return;
     SEARCH.fetching = false;
-    toast('翻页失败: ' + e);
+    toast('翻页失败，已保留当前页，可重新翻页。');
     updatePager($('#results'));
   } finally {
     if (myGen === SEARCH.gen) $('#status').removeAttribute('aria-busy');
@@ -426,7 +435,7 @@ function parseJmCode(s) {
 function toggleSortSel() {
   const sel = document.getElementById('order');
   if (!sel) return;
-  sel.style.display = (document.getElementById('src').value === 'jm') ? '' : 'none';
+  sel.hidden = document.getElementById('src').value !== 'jm';
 }
 
 // P0-1: 流式搜索状态栏（spinner + 进度 + 取消按钮），对齐 index.html 模式
@@ -504,11 +513,12 @@ async function search(silent, fromSaved = false) {
     if (pagerEl) { pagerEl.remove(); pagerEl = null; }
     saveScrollPos();
     saveSearchState();
-    box.innerHTML = '<div class="empty" style="grid-column:1/-1;"><div class="big">🔍</div>搜索中…</div>';
+    box.innerHTML = '';
     setSearchStatus(st, q, null, null, 0);
   } else {
     // 静默刷新：保持当前页码（回退恢复第 N 页后刷新同一页）
     SEARCH.q = q; SEARCH.src = src; SEARCH.fetching = false;
+    if (!SEARCH.list.length) setSearchStatus(st, q, null, null, 0);
   }
   // P0-1: 改走 SSE 流式端点——每个源完成即增量渲染该源卡片，
   // 不再同步等待最慢源（原 /api/manga/search 全源最坏 75s 白屏）
@@ -520,8 +530,8 @@ async function search(silent, fromSaved = false) {
   // 代际自增：在途翻页/旧搜索的后续响应一律作废（fetching 复位由此保证安全）
   const myGen = ++SEARCH.gen;
   // 30s 超时自动中止：服务端最慢源 deadline 25s，留 5s 余量
-  const timeout = setTimeout(() => ctrl.abort(), 30000);
-  let cleared = silent;   // 非静默：首个结果到达后才清"搜索中…"占位
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; ctrl.abort(); }, 30000);
   let streamDone = false;
   try {
     const r = await fetch(url, {signal: ctrl.signal});
@@ -550,25 +560,20 @@ async function search(silent, fromSaved = false) {
           return !SEARCH.rendered.has((s0.source || '') + '|' + (s0.id || g.id || g.title));
         });
         if (newGroups.length) {
-          if (!cleared) { box.innerHTML = ''; cleared = true; }
           appendResults(newGroups, box);
           SEARCH.list = SEARCH.list.concat(newGroups);
         }
         if (d.finished) {
           streamDone = true;
-          const totalHits = parseInt(d.total_hits || 0, 10) || 0;
           const errs = d.errors || {};
           const errKeys = Object.keys(errs);
           if (SEARCH.list.length) {
-            if (!cleared) { box.innerHTML = ''; cleared = true; }
             SEARCH.hasMore = !!d.has_more;
             cacheMangaSearch(SEARCH.q, SEARCH.src, SEARCH.order, SEARCH.page, SEARCH.list);
-            st.textContent = (silent ? '已刷新' : '找到') + ' ' + SEARCH.list.length +
-              ' 部漫画（第 ' + SEARCH.page + ' 页）' + (d.cached ? ' · 缓存' : '') +
-              ' · 用时 ' + (d.elapsed || 0) + 's';
+            st.textContent = '第 ' + SEARCH.page + ' 页 · ' + SEARCH.list.length + ' 部漫画';
             // R66: 部分源失败时附加提示（多源搜索场景）
             if (errKeys.length) {
-              st.textContent += '　⚠ ' + errs[errKeys[0]] + '（点击搜索可重试该源）';
+              st.textContent += ' · ' + errKeys.length + ' 个来源未返回，结果可能不完整';
             }
             announceManga(st.textContent);   // C02: 终态播报一句
             updatePager(box);
@@ -585,18 +590,15 @@ async function search(silent, fromSaved = false) {
                 }
               } catch (e) {}
             }
-          } else if (!silent) {
-            // 静默刷新拿到空结果时保留缓存显示（如源站短暂风控）
-            if (errKeys.length) {
-              // R66: 失败/超时 ≠ 没结果——明确提示,避免误以为源站没有
-              showEmpty(box, true);
-              st.textContent = '搜索失败：' + errs[errKeys[0]] + '（点击搜索重试）';
-            } else {
-              showEmpty(box);
-              // 保持所选源结果纯净(不自动混其它源); 源站偶发失败时重试即可
-              st.textContent = '当前源无结果——可换关键词或在上方切换其它源；若源站刚抽风，点搜索重试';
-            }
-            announceManga(st.textContent);   // C02: 终态播报一句
+          } else {
+            let reason = '';
+            if (d.network_down) reason = '请检查网络连接后重试。';
+            else if (d.total === 0) reason = '当前没有可搜索的漫画来源。';
+            else if (errKeys.length) reason = errKeys.length + ' 个漫画来源未返回，请稍后重试。';
+            st.textContent = '';
+            const title = reason ? '未能完成漫画搜索' : '没有找到相关漫画';
+            const hint = reason || ('当前条件下没有与「' + q + '」匹配的作品。可以更换关键词或来源。');
+            announceManga(showEmpty(box, Boolean(reason), title, hint));
           }
           break;
         }
@@ -612,12 +614,12 @@ async function search(silent, fromSaved = false) {
       if (SEARCH.list.length) {
         updatePager(box);
         st.textContent = (silent ? '后台刷新未完整结束' : '搜索连接提前结束') +
-          '（已加载 ' + SEARCH.list.length + ' 部，结果可能不完整；点搜索重试）';
+          '，已保留 ' + SEARCH.list.length + ' 部漫画，可重试。';
       } else {
         if (!silent) showEmpty(box, true);
         st.textContent = silent
-          ? '后台刷新未完整结束，未能确认搜索结果；点搜索重试'
-          : '搜索连接提前结束，未能确认完整结果；点搜索重试';
+          ? '后台刷新未完整结束，请重试。'
+          : '搜索连接提前结束，请重试。';
       }
       announceManga(st.textContent);
     }
@@ -625,21 +627,25 @@ async function search(silent, fromSaved = false) {
     // 被新搜索/翻页 abort 的旧请求：不得把"已取消"写到新搜索的状态栏
     if (myGen !== SEARCH.gen) return;
     if (e.name === 'AbortError') {
+      const message = timedOut ? '搜索超时，可重新搜索。' : '已取消搜索。';
       // 用户取消或 30s 超时：已渲染的部分结果保留
       if (SEARCH.list.length) {
-        st.textContent = '⏹ 搜索已取消/超时（已加载 ' + SEARCH.list.length +
-          ' 部，可点搜索重试补全）';
+        st.textContent = message + ' 已保留 ' + SEARCH.list.length + ' 部漫画。';
         SEARCH.hasMore = false;   // 结果不完整，不再引导翻页
         updatePager(box);
         announceManga(st.textContent);   // C02: 终态播报一句
-      } else if (!silent) {
-        box.innerHTML = '<div class="empty" style="grid-column:1/-1;"><div class="big">⏹</div>搜索已取消或超时（30s）<br>点上方"搜索"按钮重试</div>';
-        st.textContent = '';
-        announceManga('搜索已取消或超时，可重试');   // C02
+      } else {
+        st.textContent = message;
+        announceManga(message);
       }
-    } else if (!silent) {
-      box.innerHTML = '<div class="error-state" style="grid-column:1/-1;">⚠ 搜索失败: ' + esc(String(e)) + '<br><button class="btn" onclick="search()">重试</button></div>';
-      announceManga('搜索失败，可点击重试');   // C02
+    } else {
+      st.textContent = '';
+      if (SEARCH.list.length) {
+        st.textContent = '搜索中断，已保留 ' + SEARCH.list.length + ' 部漫画。请重新搜索。';
+        announceManga(st.textContent);
+      } else {
+        announceManga(showEmpty(box, true, '未能完成漫画搜索', '连接失败，请稍后重试。'));
+      }
     }
   } finally {
     clearTimeout(timeout);
@@ -668,7 +674,7 @@ function initRestoreSearch() {
   $('#q').value = urlQ;
   SEARCH.q = urlQ; SEARCH.src = selSrc; SEARCH.order = selSrc === 'jm' ? urlState.order : 'mr';
   SEARCH.page = urlState.page;
-  if (replaySearch && urlState.src !== selSrc) {
+  if ((replaySearch || urlState.src) && urlState.src !== selSrc) {
     $('#status').textContent = '保存的来源暂不可用，可重新选择来源。'; return;
   }
   const cacheOk = !replaySearch && saved && saved.q === urlQ && saved.src === selSrc &&
@@ -715,7 +721,9 @@ async function setCopymangaToken() {
     else toast('⚠ ' + (d.error || '保存失败'), 'error');
   } catch(e) { toast('网络错误', 'error'); }
 }
+let tabChanged = false;
 function switchTab(tab) {
+  tabChanged = true;
   // R51: 记忆当前标签页——收藏/历史里进详情后回退,重载仍回到该页,
   // 不再被重置回"搜索"并自动刷出上次搜索
   try { sessionStorage.setItem(TAB_KEY, tab); } catch (e) {}
@@ -726,11 +734,11 @@ function switchTab(tab) {
   show('hist-list', tab === 'hist');
   show('manga-browse-panel', tab === 'browse');
   show('refresh-favs', tab === 'fav');
-  // 搜索栏区域显隐
-  document.querySelector('.section-title').textContent =
-    tab === 'fav' ? '⭐ 我的收藏' : (tab === 'hist' ? '🕐 阅读历史' : '🎨 漫画搜索');
   ['tab-search','tab-fav','tab-hist','tab-browse'].forEach(id => {
-    document.getElementById(id).className = id === ('tab-' + tab) ? 'btn primary' : 'btn';
+    const button = document.getElementById(id);
+    const selected = id === 'tab-' + tab;
+    button.className = selected ? 'btn primary' : 'btn';
+    button.setAttribute('aria-pressed', String(selected));
   });
   syncFavoriteCheckStatusVisibility(tab);
   if (tab === 'fav') loadFavs();
@@ -746,7 +754,6 @@ function syncFavoriteCheckStatusVisibility(tab) {
 }
 async function loadFavs() {
   const box = document.getElementById('fav-list');
-  box.style.display = '';
   box.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-dim);">加载中…</div>';
   try {
     const r = await fetch('/api/manga/favorites');
@@ -879,7 +886,6 @@ let historyQuery = '';
 async function loadHist() {
   const ticket = ++historyRequest;
   const box = document.getElementById('hist-list');
-  box.style.display = '';
   box.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-dim);">加载中…</div>';
   try {
     const r = await fetch('/api/manga/history?view=timeline');
@@ -942,6 +948,7 @@ loadSources().then(() => {
   // 每次打开漫画工作区检查一次收藏更新；检查完成后收藏页自动回读新状态。
   checkFavoriteUpdates();
   setTimeout(() => {
+    if (tabChanged) return;
     if (_initTab !== 'search') {
       switchTab(_initTab);
     } else {

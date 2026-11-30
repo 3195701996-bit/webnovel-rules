@@ -79,7 +79,7 @@ from server import storage_api as _storage_api
 from server import net_api as _net_api
 from server import reading_status as _reading_status
 from server import related as _related
-from server import discovery_feed
+from server import discovery_feed, source_groups
 from server import saved_searches as _saved_searches
 from server import shelves as _shelves
 from server import opds_api as _opds_api
@@ -93,6 +93,7 @@ app.register_blueprint(_net_api.bp)
 app.register_blueprint(_shelves.bp)
 app.register_blueprint(_saved_searches.bp)
 app.register_blueprint(discovery_feed.bp)
+app.register_blueprint(source_groups.bp)
 app.register_blueprint(_related.bp)
 app.register_blueprint(_reading_status.bp)
 app.register_blueprint(_transfer_api.bp)

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   root.mountReaderExport = function ({button, key, request, name}) {
-    const dialog = document.createElement('dialog'); dialog.className = 'novel-cleaning';
+    const dialog = document.createElement('dialog'); dialog.className = 'novel-cleaning reader-edition';
     const title = document.createElement('h2'); title.id = 'reader-export-title'; title.textContent = '导出电子书';
     dialog.setAttribute('aria-labelledby', title.id);
     const note = document.createElement('p'); note.textContent = '连续章节编号、标准标题；只生成导出副本，不修改缓存、原始TXT或阅读记录。';
@@ -29,27 +29,91 @@
     const close = makeButton('取消'), preview = makeButton('生成预览'), save = makeButton('保存阅读版');
     actions.append(close, preview, save); dialog.append(title, note, controls, content, status, actions); document.body.append(dialog);
     const base = () => '/api/books/' + encodeURIComponent(key) + '/' + format.value;
-    let busy = false, report = null;
+    let busy = false, report = null, inspection = null, failedCheck = false;
     const options = () => `clean=${clean.checked ? 1 : 0}&omit_promotions=${omit.checked ? 1 : 0}` +
       (format.value === 'epub' ? `&vertical=${vertical.checked ? 1 : 0}` : '');
     const line = text => { const p = document.createElement('p'); p.textContent = text; content.append(p); };
     function sync() {
       epubOptions.hidden = format.value !== 'epub';
       for (const b of [button, close, preview, clean, omit, format, vertical]) b.disabled = busy;
-      save.disabled = busy || !report;
+      preview.disabled = busy || !!inspection;
+      save.disabled = busy || !!inspection || failedCheck || !report;
     }
-    function invalidate() { report = null; content.replaceChildren(); status.textContent = '选项已变化，请重新预览。'; sync(); }
+    function resetCheck() {
+      inspection?.abort();
+      inspection = null;
+      failedCheck = false;
+    }
+    function appendChapterLink(item, row) {
+      if (Number.isInteger(row.source_index) && row.source_index > 0 && row.chapter_url) {
+        const link = document.createElement('a'); link.className = 'reader-edition-chapter';
+        link.href = '/reader/' + encodeURIComponent(key) + '?ch=' + row.source_index +
+          '&chapter_url=' + encodeURIComponent(row.chapter_url);
+        link.textContent = `打开原目录第${row.source_index}项 · ${row.name}`;
+        item.append(' ', link);
+      }
+    }
+    function showCheck(data) {
+      const check = makeButton('检查 EPUB 成品');
+      const results = document.createElement('div'); results.className = 'reader-edition-results';
+      content.append(check, results);
+      check.onclick = async () => {
+        if (busy || inspection || report !== data) return;
+        const controller = new AbortController();
+        inspection = controller;
+        check.disabled = true;
+        results.replaceChildren();
+        status.textContent = '正在生成 EPUB 并检查目录、章节和插图…';
+        sync();
+        try {
+          const result = await request(base() + '/check?' + options() + '&revision=' + data.revision,
+            {method: 'POST', timeout: 120000, signal: controller.signal});
+          if (inspection !== controller) return;
+          if (result.ok !== true || result.revision !== data.revision ||
+              result.chapter_count !== data.exported_count || !Array.isArray(result.issues) ||
+              !Array.isArray(result.chapters) || result.passed !== (result.issues.length === 0) ||
+              (result.passed && result.chapters.length !== result.chapter_count)) throw new Error('检查报告与预览不符');
+          const rows = result.passed ? result.chapters : result.issues;
+          failedCheck = !result.passed;
+          status.textContent = result.passed ? `成品检查通过，共 ${rows.length} 章。` : `成品检查发现 ${rows.length} 项问题。`;
+          let offset = 0;
+          function more() {
+            for (const row of rows.slice(offset, offset + 20)) {
+              const item = document.createElement('p');
+              item.textContent = row.message || row.heading;
+              appendChapterLink(item, row);
+              results.append(item);
+            }
+            offset += 20;
+            if (offset < rows.length) {
+              const next = makeButton('显示更多检查结果');
+              next.onclick = () => { next.remove(); more(); };
+              results.append(next);
+            }
+          }
+          more();
+        } catch (error) {
+          if (inspection !== controller) return;
+          if (error.status === 409 || error.status === 400) { report = null; content.replaceChildren(); }
+          if (error.data?.issue) appendChapterLink(content, error.data.issue);
+          status.textContent = '成品检查失败：' + error.message;
+        } finally {
+          if (inspection === controller) { inspection = null; check.disabled = false; sync(); }
+        }
+      };
+    }
+    function invalidate() { resetCheck(); report = null; content.replaceChildren(); status.textContent = '选项已变化，请重新预览。'; sync(); }
     clean.onchange = omit.onchange = vertical.onchange = format.onchange = invalidate;
     button.onclick = () => {
       if (busy || dialog.open) return;
-      report = null; content.replaceChildren(); status.textContent = '先核对预览，再保存文件。'; sync(); dialog.showModal(); close.focus();
+      resetCheck(); report = null; content.replaceChildren(); status.textContent = '先核对预览，再保存文件。'; sync(); dialog.showModal(); close.focus();
     };
-    close.onclick = () => { if (!busy) dialog.close(); };
+    close.onclick = () => { if (!busy) { resetCheck(); dialog.close(); } };
     dialog.addEventListener('close', () => button.focus());
-    dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+    dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); else resetCheck(); });
     preview.onclick = async () => {
-      if (busy) return;
-      busy = true; report = null; content.replaceChildren(); status.textContent = '正在生成本地预览…'; sync();
+      if (busy || inspection) return;
+      resetCheck(); busy = true; report = null; content.replaceChildren(); status.textContent = '正在生成本地预览…'; sync();
       try {
         const data = await request(base() + '/preview?' + options(), {timeout: 120000});
         if ((format.value === 'epub' && data.vertical !== vertical.checked) ||
@@ -60,6 +124,7 @@
         }
         if (!data.exported_count) throw new Error('没有可导出的本地正文');
         report = data;
+        if (format.value === 'epub') showCheck(data);
         if (data.auto_retained?.length) {
           line(`有 ${data.auto_retained.length} 章清洗后会变空，已纳入原文。`);
           for (const item of data.auto_retained.slice(0, 20)) line(`保留目录第${item.source_index}项：${item.name}`);
@@ -70,7 +135,7 @@
         if (format.value === 'epub' && data.can_fetch_cover === true) {
           const fetchCover = makeButton('下载书源封面');
           fetchCover.onclick = async () => {
-            if (busy) return;
+            if (busy || inspection) return;
             busy = true; fetchCover.disabled = true; sync();
             status.textContent = '正在下载书源封面…';
             try {
@@ -93,11 +158,15 @@
         for (const item of data.chapters.slice(0, 20)) line(`${item.heading}（原目录第${item.source_index}项）`);
         line('最多展示100个排除项及20个标题；上述计数包含全部章节。');
         status.textContent = '预览已就绪；正文或选项变化时需重新预览。';
-      } catch (error) { report = null; status.textContent = '预览失败：' + error.message; }
+      } catch (error) {
+        report = null;
+        if (error.data?.issue) appendChapterLink(content, error.data.issue);
+        status.textContent = '预览失败：' + error.message;
+      }
       finally { busy = false; sync(); }
     };
     save.onclick = async () => {
-      if (busy || !report) return;
+      if (busy || inspection || failedCheck || !report) return;
       const path = `${base()}?layout=reader&${options()}&revision=${report.revision}`;
       const mime = format.value === 'epub' ? 'application/epub+zip' : 'text/plain';
       const filename = (String(name() || 'book').replace(/[\\/:*?"<>|\r\n\x00]/g, '_').trim().slice(0, 80) || 'book') + '-阅读版.' + format.value;

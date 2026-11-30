@@ -2,6 +2,8 @@ package com.webnovel.mobile
 
 import android.content.Context
 import android.net.Uri
+import android.util.JsonReader
+import android.util.JsonToken
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -273,7 +275,7 @@ object Backup {
 
     /** 白名单：相对数据目录的路径。目录项按前缀匹配 sources/ 下的 .json */
     private val FIXED_FILES = listOf(
-        "book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "saved_searches.json", "reading_status.json", "manga/_bookmarks.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
+        "book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "saved_searches.json", "source_groups.json", "reading_status.json", "manga/_bookmarks.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
     )
 
     /** 备份范围（写进清单，也与界面/服务端 /api/backup/scope 同一口径） */
@@ -285,6 +287,7 @@ object Backup {
         "reading_status.json（作品阅读状态）",
         "personal_shelves.json（自建书架与稍后读）",
         "saved_searches.json（搜索和分类条件）",
+        "source_groups.json（个人来源分组）",
         "manga/_bookmarks.json（漫画原页书签与备注）",
         "manga/_library.json（漫画书库）",
         "manga/_history.json（漫画阅读历史）",
@@ -552,6 +555,7 @@ object Backup {
             if (!declaredPaths.add(path)) throw IOException("清单包含重复路径：$path")
             val bytes = payload[path]
             if (bytes == null) {
+                if (path == "source_groups.json") throw IOException("备份缺失 source_groups.json")
                 if (subscriptionPath.matches(path)) throw IOException("备份缺失追更记录文件")
                 skipped++
                 continue
@@ -563,6 +567,7 @@ object Backup {
             if (expect.isNotEmpty() && sha256(bytes) != expect) {
                 throw IOException("备份内容校验失败（SHA-256 不一致）：$path")
             }
+            if (path == "source_groups.json") validateSourceGroupBackup(bytes)
             plan.add(File(dir, path) to bytes)
         }
         if (plan.isEmpty()) throw IOException("备份里没有可恢复的文件")
@@ -618,5 +623,57 @@ object Backup {
     fun suggestName(): String {
         val ts = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
         return "webnovel-backup-$ts.zip"
+    }
+}
+
+// JsonReader enforces delimiters in strict mode. Some Android releases still accept
+// unknown string escapes, raw controls or uppercase literals that Python's json rejects.
+private val sourceGroupJsonToken = Regex(
+    """[{}\[\]:, \t\r\n]++|true|false|null|""" +
+    """-?(?:0|[1-9][0-9]*+)(?:\.[0-9]++)?(?:[eE][+-]?[0-9]++)?|""" +
+    """["](?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+["]"""
+).toPattern()
+
+/** Validate the bytes the engine will read. Keep recoverable numeric member names intact for it. */
+private fun validateSourceGroupBackup(bytes: ByteArray) {
+    try {
+        val text = bytes.decodeToString(throwOnInvalidSequence = true)
+        // Android's JSONObject accepts comments, unquoted names and trailing input.
+        // The engine opens the file as UTF-8 and expects a single JSON document.
+        val tokens = sourceGroupJsonToken.matcher(text)
+        var offset = 0
+        while (offset < text.length) {
+            require(tokens.region(offset, text.length).lookingAt())
+            offset = tokens.end()
+        }
+        JsonReader(text.reader()).use { reader ->
+            reader.isLenient = false
+            reader.skipValue()
+            require(reader.peek() == JsonToken.END_DOCUMENT)
+        }
+        validateSourceGroupSchema(JSONObject(text))
+    } catch (e: Exception) {
+        throw IOException("备份中的 source_groups.json 无法读取或格式不兼容", e)
+    }
+}
+
+private val sourceGroupRevisionHex = Regex("[0-9a-f]{32}")
+
+internal fun validateSourceGroupSchema(store: JSONObject) {
+    for (id in store.keys()) {
+        val group = store.getJSONObject(id)
+        val revision = group.get("revision")
+        require(revision is Int || revision is Long || revision is java.math.BigInteger ||
+            revision is String && sourceGroupRevisionHex.matches(revision))
+        require(group.get("name") is String)
+        val members = group.getJSONArray("members")
+        for (index in 0 until members.length()) {
+            val member = members.getJSONObject(index)
+            val kind = member.get("kind")
+            require(kind == "novel" || kind == "manga")
+            require(member.get("key") is String)
+            val name = member.get("name")
+            require(name is String || name is Number)
+        }
     }
 }

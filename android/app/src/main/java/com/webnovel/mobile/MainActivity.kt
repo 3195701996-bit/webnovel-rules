@@ -305,6 +305,7 @@ internal sealed interface Dest {
     data class ReadingStatus(val itemJson: String = "") : Dest
     data class Shelves(val itemJson: String = "") : Dest
     data object DiscoveryFeed : Dest
+    data object SourceGroups : Dest
     data object SavedSearches : Dest
     data class ReplaySearch(val query: String) : Dest
     data object NovelSearch : Dest
@@ -343,6 +344,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> "Shelves:" + d.itemJson
     Dest.DiscoveryFeed -> "DiscoveryFeed"
+    Dest.SourceGroups -> "SourceGroups"
     Dest.SavedSearches -> "SavedSearches"
     is Dest.ReplaySearch -> "ReplaySearch:" + d.query
     Dest.NovelSearch -> "NovelSearch"
@@ -381,6 +383,7 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson)
         Dest.DiscoveryFeed -> value.put("type", "discovery_feed")
+        Dest.SourceGroups -> value.put("type", "source_groups")
         Dest.SavedSearches -> value.put("type", "saved_searches")
         is Dest.ReplaySearch -> value.put("type", "replay_search").put("query", dest.query)
         Dest.NovelSearch -> value.put("type", "novel_search")
@@ -422,6 +425,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"))
         "discovery_feed" -> Dest.DiscoveryFeed
+        "source_groups" -> Dest.SourceGroups
         "saved_searches" -> Dest.SavedSearches
         "replay_search" -> Dest.ReplaySearch(value.getString("query"))
         "novel_search" -> Dest.NovelSearch
@@ -545,6 +549,7 @@ private fun HomeScaffold(
                     is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
+                    Dest.SourceGroups -> SourceGroupsScreen(gateway, ready, push, pop)
                     Dest.SavedSearches -> SavedSearchList(gateway, ready, push, pop)
                     is Dest.ReplaySearch -> {
                         val query = remember(top.query) { JSONObject(top.query) }
@@ -562,7 +567,7 @@ private fun HomeScaffold(
                         // 详情页点作者/标签进来时带上预设关键词（搜索栏自动填入）
                         presetSource = top.sourceKey, presetOrder = top.order,
                         presetKeyword = top.presetKeyword)
-                    is Dest.Sources -> BookSourceScreen(gateway, ready, onBack = pop)
+                    is Dest.Sources -> BookSourceScreen(gateway, ready, onBack = pop, onGroups = { push(Dest.SourceGroups) })
                     Dest.Storage -> StorageScreen(gateway, ready, onBack = pop)
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
@@ -1564,6 +1569,7 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
                verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!diagnosticsOnly) {
+        item { ListRow("来源分组", "在常用来源中搜索") { onOpen(Dest.SourceGroups) } }
         item { ListRow("发现订阅", "查看已订阅的搜索与分类") { onOpen(Dest.DiscoveryFeed) } }
         item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
         item { SectionTitle("发现漫画") }

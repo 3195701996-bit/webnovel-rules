@@ -4,7 +4,7 @@
   "bookSourceGroup": "日本文学",
   "bookSourceUrl": "https://www.aozora.gr.jp",
   "bookSourceType": 0,
-  "bookSourceComment": "书目数据取自青空文庫，以 CC BY 4.0 提供。本应用筛选 NDC 913 和 K913、合并作品卡并转换为离线索引。来源 https://www.aozora.gr.jp/index_pages/person_all.html · 许可 https://creativecommons.org/licenses/by/4.0/",
+  "bookSourceComment": "书目数据取自青空文庫，以 CC BY 4.0 提供。本应用收录 NDC 913 小说，排除含 K 分类或初出刊物明确面向幼儿和小学低年级读者的作品卡，合并同卡作者与译者后生成离线索引。来源 https://www.aozora.gr.jp/index_pages/person_all.html · 许可 https://creativecommons.org/licenses/by/4.0/",
   "enabled": true,
   "ruleSearch": {"checkKeyWord": "走れメロス"},
   "concurrentRate": "1/1000"

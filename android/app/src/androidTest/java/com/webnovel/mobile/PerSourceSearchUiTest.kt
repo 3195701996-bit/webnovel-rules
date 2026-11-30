@@ -1,6 +1,10 @@
 package com.webnovel.mobile
 
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -62,6 +66,7 @@ class PerSourceSearchUiTest {
         waitText("发现漫画", timeoutMs = 60_000)
         rule.onAllNodesWithText("搜漫画")[0].performClick()
         waitText("发现漫画", timeoutMs = 30_000)
+        rule.onNodeWithTag("manga_search_filters").performScrollTo().performClick()
         rule.waitUntil(60_000) { nodes("manga_src_all") > 0 }
     }
 
@@ -71,7 +76,9 @@ class PerSourceSearchUiTest {
         ev("搜索页出现源选择（全部源 + 各内置源）")
 
         // 1) 选 MangaDex（本环境可用）→ 当前源如实显示
+        rule.waitUntil(60_000) { nodes("manga_src_mangadex") > 0 }
         rule.onNodeWithTag("manga_src_mangadex").performScrollTo().performClick()
+        rule.onNodeWithTag("manga_src_mangadex").assertIsSelected()
         rule.waitUntil(30_000) { tagText("manga_src_note").contains("MangaDex") }
         val note = tagText("manga_src_note")
         ev("当前源提示：${note.take(120)}")
@@ -91,45 +98,39 @@ class PerSourceSearchUiTest {
                 texts("源：MangaDex", substring = true) > 0)
         } else {
             assertTrue("源站未返回结果时必须如实展示空结果或错误",
-                texts("没有结果") > 0 || texts("搜索失败", true) > 0)
+                nodes("manga_search_retry") > 0 && (nodes("manga_search_empty") > 0 ||
+                    nodes("manga_search_errors") > 0 || nodes("manga_search_failure") > 0))
         }
         // 其它源的名字不得出现在结果里（串源的直接证据）
         for (other in listOf("禁漫天堂", "包子漫画", "拷贝漫画", "nhentai")) {
             assertTrue("选了 MangaDex 却出现其它源「$other」的结果 = 串源",
-                texts(other) == 0)
+                rule.onAllNodes(hasTestTag("manga_result_card") and hasText(other, substring = true))
+                    .fetchSemanticsNodes().isEmpty())
         }
         ev("结果只来自 MangaDex（其它源名称未出现）")
 
         // 3) 换到 jm：上一轮结果必须被清掉，且出现排序选择（jm 支持排序）
-        ev("换源前 chips：" + listOf("all", "mangadex", "jm", "baozi", "nhentai")
-            .joinToString { "$it=${nodes("manga_src_$it")}" })
-        // 源 chips 是横向滚动的：屏幕外的 chip 必须先滚进来再点，
-        // 否则点击坐标落在可视区外、等于没点（实测踩到：点了 jm，当前源还是 MangaDex）
+        if (hasResults) rule.onNodeWithTag("manga_search_results").performScrollToIndex(0)
+        rule.onNodeWithTag("manga_search_filters").performScrollTo().performClick()
         rule.onNodeWithTag("manga_src_jm").performScrollTo().performClick()
         ev("点击 jm 后 note=「${tagText("manga_src_note").take(80)}」")
         rule.waitUntil(30_000) { tagText("manga_src_note").contains("禁漫") }
-        // 清空是 recomposition 之后由副作用做的：这里**等它收敛**再断言，
-        // 直接硬断言会与副作用赛跑（实测偶发失败）
+        // 等界面反映新的选择，再检查上一轮的结果和汇总。
         rule.waitUntil(30_000) { nodes("manga_result_card") == 0 }
         assertTrue("换源后不许留着上一源的结果卡片", nodes("manga_result_card") == 0)
         assertTrue("换源后也不该还挂着上一轮的汇总行",
-            texts("已加载", substring = true) == 0)
+            nodes("manga_search_summary") == 0)
         rule.waitUntil(30_000) { nodes("manga_order_mr") > 0 }
         ev("换源已清空结果，并出现排序选择（jm 支持排序）")
 
         // 4) 选"最新"排序 → 搜索一次（本轮 jm 返回 0 条，断言"诚实口径"）
-        rule.onNodeWithTag("manga_order_mr").performClick()
+        rule.onNodeWithTag("manga_order_mr").performScrollTo().performClick()
+        rule.onNodeWithTag("manga_order_mr").assertIsSelected()
         rule.onNodeWithTag("manga_search_btn").performClick()
-        rule.waitUntil(120_000) {
-            nodes("manga_result_card") > 0 || texts("没有结果") > 0 ||
-                nodes("manga_search_errors") > 0
-        }
-        val empty = texts("没有结果") > 0
-        ev("jm 单源搜索终态：无结果提示=$empty（本环境 jm 源站侧不可达，如实显示）")
-        assertTrue("jm 单源搜索必须给出确定终态（结果/没有结果/逐源说明）: " +
-            "results=${nodes("manga_result_card")} 没有结果=$empty " +
-            "errors=${nodes("manga_search_errors")}",
-            nodes("manga_result_card") > 0 || empty || nodes("manga_search_errors") > 0)
+        rule.waitUntil(120_000) { nodes("manga_search_summary") > 0 }
+        assertTrue("单源搜索须有可浏览的结果或明确可重试的原因",
+            nodes("manga_result_card") > 0 || (nodes("manga_search_retry") > 0 &&
+                listOf("empty", "errors", "failure").any { nodes("manga_search_$it") > 0 }))
     }
 
     @Test
@@ -146,8 +147,10 @@ class PerSourceSearchUiTest {
         rule.waitUntil(60_000) { nodes("manga_search_in_source") > 0 }
         rule.onNodeWithTag("manga_search_in_source").performClick()
         waitText("发现漫画", timeoutMs = 30_000)
+        rule.onNodeWithTag("manga_search_filters").performScrollTo().performClick()
         rule.waitUntil(60_000) { nodes("manga_src_all") > 0 }
         rule.waitUntil(30_000) { tagText("manga_src_note").contains("MangaDex") }
+        rule.onNodeWithTag("manga_src_mangadex").assertIsSelected()
         ev("从单源页进入：源已预选 = ${tagText("manga_src_note").take(60)}")
         assertTrue("单源页入口必须带着源进来（而不是打开全部源搜索）",
             tagText("manga_src_note").contains("MangaDex"))
