@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 private fun JSONArray?.objects(): List<JSONObject> =
     (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
@@ -130,6 +131,19 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                     Text(book.getString("title"), style = MaterialTheme.typography.titleMedium)
                                     if (book.optString("author").isNotEmpty()) Text(book.getString("author"))
+                                    val languages = book.optJSONArray("languages")
+                                    if (languages != null && languages.length() > 0) {
+                                        Text((0 until languages.length()).joinToString("、") { index ->
+                                            val tag = languages.getString(index)
+                                            Locale.forLanguageTag(tag).getDisplayName(Locale.SIMPLIFIED_CHINESE).ifBlank { tag }
+                                        }, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    val description = book.optString("description")
+                                    if (description.isNotBlank()) {
+                                        var expanded by rememberSaveable(book.optString("title"), description) { mutableStateOf(false) }
+                                        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "作品简介") }
+                                        if (expanded) Text(description, style = MaterialTheme.typography.bodyMedium)
+                                    }
                                     val files = book.optJSONArray("files").objects()
                                     if (files.isEmpty()) Text("此项暂无可直接导入的版本")
                                     for (file in files) {

@@ -3,6 +3,12 @@
   const params = new URLSearchParams(location.search);
   const address = params.get('url');
   const term = params.get('query') || '';
+  const languageNames = typeof Intl.DisplayNames === 'function'
+    ? new Intl.DisplayNames(['zh-CN'], {type:'language'}) : null;
+  function languageName(tag) {
+    try { return languageNames?.of(tag) || tag; }
+    catch (_) { return tag; }
+  }
   function target(url, query) {
     const q = new URLSearchParams({url});
     if (query) q.set('query', query);
@@ -24,8 +30,16 @@
     const row = document.createElement('article');
     const name = document.createElement('strong');
     name.textContent = book.title; row.append(name);
-    const author = document.createElement('p');
-    author.textContent = book.author; row.append(author);
+    const metadata = [book.author, (book.languages || []).map(languageName).join('、')].filter(Boolean);
+    if (metadata.length) {
+      const line = document.createElement('p'); line.textContent = metadata.join(' · '); row.append(line);
+    }
+    if (book.description) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary'); summary.textContent = '作品简介';
+      const text = document.createElement('p'); text.className = 'synopsis'; text.textContent = book.description;
+      details.append(summary, text); row.append(details);
+    }
     if (!book.files.length) {
       const unavailable = document.createElement('small');
       unavailable.textContent = '此项暂无可直接导入的版本'; row.append(unavailable);

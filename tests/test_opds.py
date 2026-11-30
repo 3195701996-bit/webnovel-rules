@@ -30,7 +30,8 @@ def catalog(isolated_comic_library, monkeypatch):
              "facets": [{"metadata": {"title": "排序"}, "links": [
                  {"rel": "self", "title": "原顺序", "href": "classics"},
                  {"title": "按题名", "href": "sorted"}]}],
-             "publications": [{"metadata": {"title": "作品甲", "author": [{"name": "作者甲"}]}, "links": files},
+             "publications": [{"metadata": {"title": "作品甲", "author": [{"name": "作者甲"}],
+                             "language": ["zh", "ja"], "description": "<p>故事开篇</p><p>另有插图。</p>"}, "links": files},
                               {"metadata": {"title": "作品乙"}, "links": [
                                   {"href": "comic", "rel": opds.ACQUIRE, "type": "application/vnd.comicbook+zip"}]}]}
     atom = '<feed xmlns="http://www.w3.org/2005/Atom" xml:base="../catalog/"><title>书目</title>' \
@@ -116,6 +117,12 @@ def test_mobile_web_catalog_to_offline_reader(catalog, reader_browser):
     page.get_by_role("link", name="测试书库").click()
     page.get_by_role("link", name="选读").click()
     expect(page.get_by_text("作品甲")).to_be_visible()
+    expect(page.get_by_text("作者甲 · 中文、日语")).to_be_visible()
+    expect(page.get_by_text("故事开篇", exact=False)).to_be_hidden()
+    page.get_by_text("作品简介", exact=True).click()
+    expect(page.get_by_text("故事开篇", exact=False)).to_be_visible()
+    page.get_by_text("作品简介", exact=True).click()
+    expect(page.get_by_text("故事开篇", exact=False)).to_be_hidden()
     assert calls == [ROOT, GROUP]
     expect(page.get_by_role("link", name="按题名")).to_be_hidden()
     page.get_by_text("筛选与排序").click()
@@ -145,3 +152,20 @@ def test_atom_opensearch_fetches_descriptor_only_on_search(catalog):
     assert calls == [ROOT] and feed["search"] == descriptor
     result = client.post("/api/opds/browse", json={"url": descriptor, "query": "a/b"})
     assert result.status_code == 200 and calls == [ROOT, descriptor, query]
+
+
+@pytest.mark.parametrize(("kind", "markup", "expected"), [
+    ("text", "字面 &lt;tag&gt; 与 2 &lt; 3", "字面 <tag> 与 2 < 3"),
+    ("html", "&lt;p&gt;上卷&lt;/p&gt;&lt;script&gt;隐藏&lt;/script&gt;&lt;p&gt;下卷&lt;/p&gt;", "上卷\n下卷"),
+    ("xhtml", '<h:div><h:p>上卷</h:p><h:script>隐藏</h:script><h:p>下卷</h:p></h:div>', "上卷\n下卷"),
+])
+def test_atom_publication_languages_and_synopsis(kind, markup, expected):
+    feed = f"""<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en"
+        xmlns:d="http://purl.org/dc/terms/" xmlns:h="http://www.w3.org/1999/xhtml"><entry>
+        <title>作品</title><d:language>zh-Hant</d:language><d:language>ja</d:language>
+        <summary type="{kind}">{markup}</summary></entry><entry><title>未知语种</title>
+        <content src="https://example.org/article"/></entry></feed>"""
+    a, b = opds.read_feed(feed.encode(), ROOT)["sections"][0]["books"]
+    assert a["description"] == expected
+    assert a["languages"] == ["zh-Hant", "ja"]
+    assert "description" not in b and "languages" not in b

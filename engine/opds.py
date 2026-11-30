@@ -4,10 +4,11 @@ import json
 import re
 import time
 from contextlib import contextmanager
+from copy import deepcopy
 from tempfile import SpooledTemporaryFile
 from urllib.parse import quote, urlencode, urljoin, urlsplit
 
-from lxml import etree
+from lxml import etree, html
 import requests
 
 from .netproxy import proxy_dict
@@ -104,7 +105,21 @@ def _relations(link):
     return value.split() if isinstance(value, str) else value if isinstance(value, list) else []
 
 
-def _book(title, authors, links, base):
+def _description(markup):
+    if not markup:
+        return ""
+    try:
+        root = html.fragment_fromstring(markup, create_parent="div")
+    except (ValueError, etree.ParserError):
+        return ""
+    for element in root.xpath(".//script|.//style|.//template"):
+        element.drop_tree()
+    for element in root.xpath(".//p|.//br|.//div|.//li"):
+        element.tail = "\n" + (element.tail or "")
+    return "\n".join(line.strip() for line in root.text_content().splitlines() if line.strip())
+
+
+def _book(title, authors, links, base, languages=None, description=""):
     choices = []
     for link in links:
         rel = _relations(link)
@@ -127,7 +142,17 @@ def _book(title, authors, links, base):
                         choice["size_label"] = f"{length / divisor:.1f}".removesuffix(".0") + " " + unit
                         break
         choices.append(choice)
-    return dict(title=title, author=authors, files=choices)
+    book = dict(title=title, author=authors, files=choices)
+    if isinstance(languages, str):
+        languages = [languages]
+    if isinstance(languages, list):
+        tags = [v.strip() for v in languages if isinstance(v, str) and
+                re.fullmatch(r"[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*", v.strip())]
+        if tags:
+            book["languages"] = list(dict.fromkeys(tags))
+    if description:
+        book["description"] = description.strip()
+    return book
 
 
 def _nav(base, link, default=""):
@@ -147,7 +172,8 @@ def _json_section(group, base, title):
         meta = pub.get("metadata")
         if isinstance(meta, dict):
             books.append(_book(_text(meta.get("title")) or "无题", _text(meta.get("author")),
-                               _items(pub.get("links")), base))
+                               _items(pub.get("links")), base, meta.get("language"),
+                               _description(_text(meta.get("description")))))
     return dict(title=title, navigation=nav, books=books)
 
 
@@ -204,7 +230,25 @@ def _atom_feed(data, url):
         entry_base = base if entry is root else urljoin(base, entry.get(XML_BASE, ""))
         links = _atom_links(entry, entry_base)
         authors = "、".join(filter(None, (_text(node.text) for node in entry.findall(ATOM + "author/" + ATOM + "name"))))
-        book = _book(title, authors, links, entry_base)
+        summary = entry.find(ATOM + "summary")
+        if summary is None:
+            summary = entry.find(ATOM + "content")
+        description = ""
+        if summary is not None and not summary.get("src"):
+            kind = summary.get("type", "text")
+            if kind in ("html", "text/html"):
+                description = _description(summary.text or "")
+            elif kind in ("xhtml", "application/xhtml+xml"):
+                fragment = deepcopy(summary)
+                for element in fragment.iter():
+                    if isinstance(element.tag, str):
+                        element.tag = etree.QName(element).localname
+                description = _description(etree.tostring(fragment, encoding="unicode", method="html", with_tail=False))
+            elif kind in ("text", "text/plain"):
+                description = summary.text or ""
+        languages = [node.text for ns in ("http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/")
+                     for node in entry.findall(f"{{{ns}}}language")]
+        book = _book(title, authors, links, entry_base, languages, description)
         routes = [link for link in links if "atom+xml" in link.get("type", "")
                   and not any(rel in ("self", "related") or rel.startswith(ACQUIRE)
                               for rel in _relations(link))]
