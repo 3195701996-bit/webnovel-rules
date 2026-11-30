@@ -3027,25 +3027,8 @@ def _manga_stats_note_change(source, comic_id, removed=False):
                 _manga_stats_save_locked()
         return
     ent = _manga_stats_compute_entry(source, comic_id)   # 锁外扫描
-    # 下载进入书库即默认收藏：收藏是“跟踪作品”的集合，不能因为作品已下载
-    # 就丢失后续更新检查。这里只补齐收藏元数据，不覆盖用户已有的收藏时间。
-    try:
-        with open(MANGA_LIBRARY_FILE, encoding="utf-8") as _f:
-            _lib = json.load(_f)
-        _item = next((x for x in _lib if x.get("source") == source and
-                      str(x.get("comic_id")) == str(comic_id)), None)
-        if _item:
-            with open(MANGA_FAV_FILE, encoding="utf-8") as _f:
-                _fav = json.load(_f)
-            _fav = _fav if isinstance(_fav, dict) else {}
-            _fk = f"{source}:{comic_id}"
-            _old = _fav.get(_fk) or {}
-            _fav[_fk] = {"title": _item.get("title") or comic_id,
-                         "cover": _item.get("cover") or "",
-                         "ts": _old.get("ts") or time.time()}
-            atomic_write(MANGA_FAV_FILE, _fav)
-    except Exception:
-        pass
+    # Favorite membership is updated at download submission. A later media
+    # change must preserve the reader's subscription, including an unfollow.
     with _manga_stats_lock:
         old = _manga_lib_stats.get(k)
         ent["rev"] = int((old or {}).get("rev") or 0) + 1

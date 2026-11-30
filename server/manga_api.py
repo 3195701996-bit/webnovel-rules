@@ -20,7 +20,7 @@ from engine.app_utils import _read_json, update_json, atomic_write, read_progres
 from engine.manga.download_manager import (
     _CHAPTER_NUMERAL, _read_library_list, chapter_number, latest_main_chapter, MangaLibraryWriteError,
 )
-from engine.manga.manager import RETIRED_SOURCE_KEYS, local_only_work
+from engine.manga.manager import RETIRED_SOURCE_KEYS, adapter_class, local_only_work
 from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, chapter_spreads, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
 from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_FAV_FILE, MANGA_CACHE_DIR,
@@ -28,7 +28,7 @@ from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
-from server import manga_inbox, manga_metadata
+from server import manga_auto_download, manga_inbox, manga_metadata
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
     _err_response, _err_json, _safe_seg, _safe_str_arg, _safe_int_arg, _safe_comic_id,
@@ -4196,6 +4196,97 @@ def api_manga_inbox():
     return response
 
 
+def _favorite_policy_path(source, cid, subscription):
+    snapshot = manga_inbox.snapshot_path(MANGA_FAV_FILE, manga_identity_source(source), cid, subscription)
+    return manga_auto_download.policy_path(snapshot)
+
+
+def _favorite_auto_available(source, cid):
+    if source == CBZ_SOURCE or local_only_work(source, cid):
+        return False
+    _load_manga_adapters()
+    return adapter_class(manga_identity_source(source)) is not None
+
+
+@bp.route("/api/manga/favorites/<source>/<comic_id>/auto-download", methods=["GET", "POST"])
+def api_favorite_auto_download(source, comic_id):
+    source = _safe_seg(source, "漫画源")
+    cid = _safe_comic_id(source, comic_id)
+    changing = request.method == "POST"
+    if changing:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
+            return _err_json("请指定是否自动下载新章", 400)
+        enabled = data["enabled"]
+    try:
+        with manga_auto_download.lock:
+            favorites = read_progress_map(MANGA_FAV_FILE)
+            _validate_favorites(favorites)
+            favorite = _manga_identity_record(favorites, source, cid)
+            available = bool(favorite) and _favorite_auto_available(source, cid)
+            if changing and not available:
+                return _err_json("只能为已收藏的在线漫画设置自动下载", 409)
+            sub = favorite.get("inbox_subscription")
+            if changing and enabled and not sub:
+                # Existing favorites may predate catalog snapshots. Give this membership
+                # an identity before creating any device-local policy file for it.
+                def identify(current):
+                    _validate_favorites(current)
+                    item = _manga_identity_record(current, source, cid)
+                    if not item:
+                        raise ValueError("这部漫画已移出收藏")
+                    if not item.get("inbox_subscription"):
+                        item["inbox_subscription"] = uuid.uuid4().hex
+                    channel = item.get("transport_source")
+                    return _store_canonical_identity(current, channel if channel in manga_source_aliases(source) else source, cid, item)
+                favorites = update_json(MANGA_FAV_FILE, identify, {}, require_mapping=True)
+                sub = _manga_identity_record(favorites, source, cid)["inbox_subscription"]
+            policy = None
+            if sub and available:
+                path = _favorite_policy_path(source, cid, sub)
+                policy = manga_auto_download.read(path)
+                if changing and not enabled and policy is not None:
+                    path.unlink(missing_ok=True)
+                    policy = None
+                elif changing and enabled and policy is None:
+                    policy = manga_auto_download.new_policy()
+                    atomic_write(path, policy)
+            response = jsonify(manga_auto_download.view(policy, available, favorite.get("last_check_error")))
+            response.cache_control.no_store = True
+            return response
+    except (OSError, ValueError) as exc:
+        return _err_response(exc, 503, "收藏或自动下载记录无法读取，请检查存储后重试")
+
+
+def _dispatch_favorite_chapters(source, cid, snapshot):
+    sub = snapshot["subscription"]
+    path = _favorite_policy_path(source, cid, sub)
+    if not path.is_file() or not _favorite_auto_available(source, cid):
+        return
+    with manga_auto_download.lock:
+        policy = manga_auto_download.read(path)
+        if policy is None:
+            return
+        favorite = _manga_identity_record(read_progress_map(MANGA_FAV_FILE), source, cid)
+        if favorite.get("inbox_subscription") != sub:
+            return
+        channel = favorite.get("transport_source")
+        if channel not in manga_source_aliases(source):
+            channel = source
+        if channel == "copymanga_web" and os.environ.get("WR_PROFILE", "").strip().lower() == "mobile":
+            channel = "copymanga"
+
+        def downloaded(chapters):
+            return _downloaded_ids_for_chapters(source, cid, chapters)
+
+        def enqueue(ids):
+            title, cover = manga_metadata.source_inputs(channel, cid, favorite.get("title"), favorite.get("cover"))
+            _, status = _manga_dl.start_new_chapters(channel, cid, title or cid, ids, cover=cover)
+            return status
+
+        manga_auto_download.deliver(path, policy, snapshot, _label_key, downloaded, enqueue)
+
+
 @bp.route("/api/manga/favorites/check-updates", methods=["POST"])
 @bp.route("/api/manga/favorites/check-updates/<source>/<comic_id>", methods=["POST"])
 def api_manga_favorites_check_updates(source=None, comic_id=None):
@@ -4239,7 +4330,9 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
         return _history
 
     def save_result(src, cid, fields, chapters=None):
+        snapshot = None
         def merge(current):
+            nonlocal snapshot
             # A corrupt file read during a check must not replace the user's shelf.
             if not isinstance(current, dict):
                 raise ValueError("收藏文件不可读取")
@@ -4253,7 +4346,7 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
             if chapters is not None:
                 subscription = saved.get("inbox_subscription") or uuid.uuid4().hex
                 path = manga_inbox.snapshot_path(MANGA_FAV_FILE, src, cid, subscription)
-                manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _manga_chapter_name_key)
+                snapshot = manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _label_key)
                 saved["inbox_subscription"] = subscription
             saved.update(fields)
             if fields.get("last_check_error"):
@@ -4261,8 +4354,11 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
             else:
                 saved.pop("last_check_error", None)
                 saved.pop("last_check_failed_at", None)
-            return _store_canonical_identity(current, src, cid, saved)
-        update_json(MANGA_FAV_FILE, merge, None)
+            channel = saved.get("transport_source")
+            return _store_canonical_identity(current, channel if channel in manga_source_aliases(src) else src, cid, saved)
+        update_json(MANGA_FAV_FILE, merge, {}, require_mapping=True)
+        if snapshot is not None:
+            _dispatch_favorite_chapters(src, cid, snapshot)
 
     def _work():
         for src, cid in items:
@@ -4443,14 +4539,16 @@ def api_manga_favorites_del(source, comic_id):
             d.pop(legacy_key, None)
         return d
     try:
-        update_json(MANGA_FAV_FILE, _del, {}, require_mapping=True)
+        with manga_auto_download.lock:
+            update_json(MANGA_FAV_FILE, _del, {}, require_mapping=True)
+            for snapshot in snapshots:
+                for path in (snapshot, manga_auto_download.policy_path(snapshot)):
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError as exc:
+                        print(f"[manga-inbox] 移除旧订阅记录失败: {type(exc).__name__}", flush=True)
     except Exception as e:
         return _err_response(e, 500, "收藏保存失败")
-    for path in snapshots:
-        try:
-            path.unlink(missing_ok=True)
-        except OSError as exc:
-            print(f"[manga-inbox] 移除旧订阅记录失败: {type(exc).__name__}", flush=True)
     return jsonify({"ok": True})
 
 

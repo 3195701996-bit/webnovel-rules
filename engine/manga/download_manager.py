@@ -14,11 +14,12 @@ import shutil
 import threading
 import time
 import traceback
+from contextlib import suppress
 
 from .base import MangaError  # R67: 必须模块级导入——函数内局部 import 在
 # 走缓存章节路径时不执行，538 行 raise MangaError 会抛 UnboundLocalError，
 # 把所有图片获取失败误记成章节失败（实测渣女沒渣報 34 章全灭）
-from .manager import local_only_work
+from .manager import adapter_class, local_only_work
 from ..app_utils import atomic_write  # P2-2: _tasks.json 原子写单一事实源
 
 
@@ -64,6 +65,66 @@ SAVE_EVERY_CHAPTERS = 3   # 每 N 章持久化一次
 # 长期无恙；jm 下载取 6）。拷贝漫画有 IP 级 210 软限制前科 → 单独保守档 4。
 IMG_PARALLEL = 6          # 单任务图片并发下载数（同章内，默认档）
 _TASK_STATE_EMERGENCY_RESERVE_BYTES = 512 * 1024
+
+
+# Task keys always contain a colon. Older loaders skip non-dict records.
+_AUTO_RECEIPTS = "_auto_download_receipts"
+
+
+def _work_identity(key):
+    source, _, comic_id = key.partition(":")
+    if source == "copymanga_web":
+        source = "copymanga"
+    if source == "jm":
+        from .jm import Jm
+        comic_id = Jm.normalize_id(comic_id)
+    return f"{source}:{comic_id}"
+
+
+def _valid_download_ids(ids):
+    from .downloader import _safe_chapter_dir
+
+    try:
+        for value in ids:
+            if not isinstance(value, str) or not value.strip():
+                return False
+            _safe_chapter_dir(value)
+    except MangaError:
+        return False
+    return True
+
+
+def _parse_auto_receipts(rows):
+    """Return None for an untrustworthy ledger, including a malformed empty value."""
+    if not isinstance(rows, list):
+        return None
+    receipts = {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 2:
+            return None
+        key, ids = row
+        if not isinstance(key, str) or not isinstance(ids, list) or not ids:
+            return None
+        source, _, comic_id = key.partition(":")
+        if (not _valid_download_ids((source, comic_id, *ids)) or key != _work_identity(key)
+                or key in receipts or len(set(ids)) != len(ids)):
+            return None
+        receipts[key] = tuple(ids)
+    return receipts
+
+
+def _queued_task(source, comic_id, title, chapters, cover):
+    return {
+        "status": "queued", "total": 0, "done": 0, "current": "",
+        "current_chapter_id": "",
+        "error": "", "title": title, "source": source,
+        "comic_id": comic_id, "cover": cover,
+        "speed": 0, "eta": 0, "images_done": 0, "images_total": 0,
+        "failed_chapters": 0,
+        "started_at": time.time(), "type": "manga",
+        "chapters": chapters or [], "paused": False,
+        "stop_kind": "", "stop_reason": "",
+    }
 
 
 def _merge_selected_chapters(*selections):
@@ -356,9 +417,11 @@ def _ensure_adapters():
             from .baozi import Baozi
             from .jm import Jm
             from .nhentai import Nhentai
+            from .xkcd import Xkcd
+            from .xkcd_tw import XkcdTraditional
             from .manager import register_adapter
             # 拷贝漫画优先注册网页版（更稳定，APP API 仅作兜底）
-            for cls in (CopyMangaWeb, CopyManga, MangaDex, Baozi, Jm, Nhentai):
+            for cls in (CopyMangaWeb, CopyManga, MangaDex, Baozi, Jm, Nhentai, Xkcd, XkcdTraditional):
                 register_adapter(cls)
             _ADAPTERS_LOADED = True
         except Exception as e:
@@ -368,6 +431,9 @@ def _ensure_adapters():
 class DownloadManager:
     def __init__(self, state_file=None):
         self._tasks = {}          # key -> task dict
+        # Immutable ID tuples, retained independently of download-page task deletion.
+        self._auto_receipts = {}
+        self._unparsed_receipts = None
         self._lock = threading.Lock()
         self._state_file = state_file
         self._emergency_reserve_file = (
@@ -431,62 +497,69 @@ class DownloadManager:
             except OSError:
                 pass
 
+    def _snapshot_locked(self, receipts=None):
+        # Workers mutate nested progress/selection fields after releasing the lock.
+        data = {key: copy.deepcopy(task) for key, task in self._tasks.items()
+                if task.get("status") in ("running", "done", "error", "stopped",
+                                          "cancel", "queued", "paused")}
+        if receipts is None:
+            receipts = self._auto_receipts
+        if receipts is None:
+            # Keep even a JSON null: omitting this field means a healthy legacy
+            # snapshot with no prior deliveries on the next boot.
+            data[_AUTO_RECEIPTS] = self._unparsed_receipts
+        elif receipts:
+            data[_AUTO_RECEIPTS] = list(receipts.items())
+        self._save_seq += 1
+        return self._save_seq, data
+
+    def _write_snapshot(self, seq, data):
+        """Caller owns _save_io_lock. Never acquire _lock from this method."""
+        if seq < self._save_written:
+            return
+        # Keep one validated previous generation, but never let recovery
+        # resurrect a task explicitly removed from the current snapshot.
+        try:
+            with open(self._state_file, encoding="utf-8") as _f:
+                previous = json.load(_f)
+            if isinstance(previous, dict):
+                previous = {k: v for k, v in previous.items() if k in data}
+                atomic_write(self._state_file + ".bak", previous)
+        except FileNotFoundError:
+            pass
+        except Exception as _backup_error:
+            print(f"[manga-dl] 上一版任务快照备份失败: "
+                  f"{type(_backup_error).__name__}", flush=True)
+        try:
+            atomic_write(self._state_file, data)
+        except OSError as _write_error:
+            # At zero free space even the error status cannot normally be
+            # serialized. Release the proactively allocated reserve and
+            # retry the authoritative snapshot without spending blocks on
+            # a redundant backup. This keeps the task resumable after the
+            # user frees storage or the process restarts.
+            _no_space = _write_error.errno in (
+                errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
+            if not _no_space or not self._emergency_reserve_file:
+                raise
+            try:
+                os.unlink(self._emergency_reserve_file)
+            except OSError:
+                raise _write_error
+            atomic_write(self._state_file, data)
+            print("[manga-dl] 磁盘空间不足：已释放应急预留空间并保存任务状态",
+                  flush=True)
+        self._save_written = seq
+        self._ensure_emergency_reserve()
+
     def save(self):
         if not self._state_file:
             return
         try:
             with self._lock:
-                # P2-1: 深快照——dict(v) 浅拷贝会让嵌套结构（chapters/current 等）
-                # 与 worker 后续的原地修改共享引用；写盘在 _lock 外进行，序列化
-                # 到中途被改会写出自相矛盾/半新半旧的记录。deepcopy 在锁内完成，
-                # 写盘仍按 _save_seq 丢弃过期快照。
-                data = {k: copy.deepcopy(v) for k, v in self._tasks.items()
-                        if v.get("status") in ("running", "done", "error",
-                                               "stopped", "cancel", "queued", "paused")}
-                self._save_seq += 1
-                _seq = self._save_seq
-            # P2-2: 原子写（tmp+fsync+os.replace）——此前 open(w) 截断写，
-            # 崩溃会留下半截 JSON，load() 解析失败即全量任务记录丢失。
-            # 快照在 _lock 内、写盘在 _lock 外（不让 fsync 阻塞任务状态读写），
-            # 但写盘经 _save_io_lock 串行且按快照序号丢弃过期快照——否则
-            # 先取快照、后落盘的线程会用旧进度覆盖新进度
+                seq, data = self._snapshot_locked()
             with self._save_io_lock:
-                if _seq < self._save_written:
-                    return
-                # Keep one validated previous generation, but never let recovery
-                # resurrect a task explicitly removed from the current snapshot.
-                try:
-                    with open(self._state_file, encoding="utf-8") as _f:
-                        previous = json.load(_f)
-                    if isinstance(previous, dict):
-                        previous = {k: v for k, v in previous.items() if k in data}
-                        atomic_write(self._state_file + ".bak", previous)
-                except FileNotFoundError:
-                    pass
-                except Exception as _backup_error:
-                    print(f"[manga-dl] 上一版任务快照备份失败: "
-                          f"{type(_backup_error).__name__}", flush=True)
-                try:
-                    atomic_write(self._state_file, data)
-                except OSError as _write_error:
-                    # At zero free space even the error status cannot normally be
-                    # serialized. Release the proactively allocated reserve and
-                    # retry the authoritative snapshot without spending blocks on
-                    # a redundant backup. This keeps the task resumable after the
-                    # user frees storage or the process restarts.
-                    _no_space = _write_error.errno in (
-                        errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
-                    if not _no_space or not self._emergency_reserve_file:
-                        raise
-                    try:
-                        os.unlink(self._emergency_reserve_file)
-                    except OSError:
-                        raise _write_error
-                    atomic_write(self._state_file, data)
-                    print("[manga-dl] 磁盘空间不足：已释放应急预留空间并保存任务状态",
-                          flush=True)
-                self._save_written = _seq
-                self._ensure_emergency_reserve()
+                self._write_snapshot(seq, data)
         except Exception as e:
             print(f"[manga-dl] 持久化失败: {e}", flush=True)
 
@@ -522,7 +595,8 @@ class DownloadManager:
             return
         try:
             try:
-                with open(self._state_file, encoding="utf-8") as _f:
+                loaded_path = self._state_file
+                with open(loaded_path, encoding="utf-8") as _f:
                     data = json.load(_f)
                 if not isinstance(data, dict):
                     raise ValueError(f"root must be an object, got {type(data).__name__}")
@@ -540,7 +614,8 @@ class DownloadManager:
                           f"{type(_copy_error).__name__}", flush=True)
                 backup_path = self._state_file + ".bak"
                 try:
-                    with open(backup_path, encoding="utf-8") as _f:
+                    loaded_path = backup_path
+                    with open(loaded_path, encoding="utf-8") as _f:
                         data = json.load(_f)
                     if not isinstance(data, dict):
                         raise ValueError("backup root is not an object")
@@ -550,14 +625,36 @@ class DownloadManager:
                     print(f"[manga-dl] 加载失败: {type(_primary_error).__name__}; "
                           f"有效备份不可用: {type(_backup_error).__name__}", flush=True)
                     return
+            raw = data.pop(_AUTO_RECEIPTS, [])
+            receipts = _parse_auto_receipts(raw)
+            if receipts is None:
+                # Keep the first affected generation before normalizing manual tasks.
+                # Subsequent saves also carry the raw ledger if this copy fails.
+                evidence = self._state_file + ".corrupt-receipts"
+                if not os.path.exists(evidence):
+                    try:
+                        shutil.copyfile(loaded_path, evidence + ".tmp")
+                        os.replace(evidence + ".tmp", evidence)
+                    except OSError as exc:
+                        with suppress(OSError):
+                            os.unlink(evidence + ".tmp")
+                        print(f"[manga-dl] 回执原件备份失败: {type(exc).__name__}", flush=True)
+                print("[manga-dl] 自动下载回执损坏，已暂停自动入队，继续装载下载任务", flush=True)
             n = 0
             normalized = False
             with self._lock:
+                self._auto_receipts = receipts
+                self._unparsed_receipts = raw if receipts is None else None
                 for key, job in data.items():
                     if not isinstance(job, dict):
                         continue
                     original_status = job.get("status")
-                    if original_status in ("running", "queued"):
+                    if original_status == "cancel":
+                        # The old worker can no longer acknowledge the stop request.
+                        job.update(status="stopped", paused=False, current="", current_chapter_id="")
+                        job["stop_kind"] = job.get("stop_kind") or STOP_KIND_USER_STOP
+                        normalized = True
+                    elif original_status in ("running", "queued"):
                         normalized = True
                         job["current"] = ""
                         job["current_chapter_id"] = ""
@@ -665,18 +762,8 @@ class DownloadManager:
                         chapters = _merge_selected_chapters(chapters, pending)
                     _need_save = True
                     _cur_status = "queued"
-                    self._tasks[key] = {
-                        "status": "queued", "total": 0, "done": 0, "current": "",
-                        "current_chapter_id": "",
-                        "error": "", "title": title, "source": source,
-                        "comic_id": comic_id, "cover": cover,
-                        "speed": 0, "eta": 0, "images_done": 0, "images_total": 0,
-                        "failed_chapters": 0,
-                        "started_at": time.time(), "type": "manga",
-                        "chapters": chapters or [], "paused": False,
-                        "pending_chapters": pending if not chapters else [],
-                        "stop_kind": "", "stop_reason": "",
-                    }
+                    self._tasks[key] = _queued_task(source, comic_id, title, chapters, cover)
+                    self._tasks[key]["pending_chapters"] = pending if not chapters else []
             else:
                 # P1-2: cancel→delete 后立即 restart——任务 dict 已 pop 但旧
                 # worker 仍存活（下个检查点才会 gone 退出），同样拒绝重建
@@ -684,17 +771,7 @@ class DownloadManager:
                     return key, "stopping"
                 _need_save = True
                 _cur_status = "queued"
-                self._tasks[key] = {
-                    "status": "queued", "total": 0, "done": 0, "current": "",
-                    "current_chapter_id": "",
-                    "error": "", "title": title, "source": source,
-                    "comic_id": comic_id, "cover": cover,
-                    "speed": 0, "eta": 0, "images_done": 0, "images_total": 0,
-                    "failed_chapters": 0,
-                    "started_at": time.time(), "type": "manga",
-                    "chapters": chapters or [], "paused": False,
-                    "stop_kind": "", "stop_reason": "",
-                }
+                self._tasks[key] = _queued_task(source, comic_id, title, chapters, cover)
         if _need_save:
             self.save()
         if _kick:
@@ -703,8 +780,84 @@ class DownloadManager:
             self._kick_workers()
         return key, _cur_status
 
-    def _kick_workers(self):
-        """根据并发上限启动 worker 线程（线程启动移出锁，避免线程内等锁死锁）。
+    def _related_keys_locked(self, key):
+        identity = _work_identity(key)
+        if identity.startswith("copymanga:"):
+            return {identity, "copymanga_web:" + identity.partition(":")[2]}
+        if identity.startswith("jm:"):
+            # Snapshot keys may predate JM's case/whitespace/prefix normalization.
+            keys = self._tasks.keys() | self._worker_alive | self._media_deleting
+            return {k for k in keys if k.startswith("jm:") and _work_identity(k) == identity} | {key}
+        return {key}
+
+    def start_new_chapters(self, source, comic_id, title, chapters, cover=""):
+        """Hand off exact IDs from a successful favorites catalog check.
+
+        The caller establishes eligibility, ambiguity and local download status.
+        Only 'accepted' acknowledges a delivery (including a replay). Other
+        results leave the entire delivery with the caller for the next check.
+        """
+        from .local_cbz import SOURCE as cbz_source
+
+        key = f"{source}:{comic_id}"
+        if (not self._state_file or not isinstance(chapters, (list, tuple, set, frozenset))
+                or not chapters or not isinstance(source, str) or not isinstance(comic_id, str)
+                or source == cbz_source or local_only_work(source, comic_id)):
+            return key, "unavailable"
+        ids = [row.get("id") if isinstance(row, dict) else row for row in chapters]
+        if not _valid_download_ids((source, comic_id, *ids)):
+            return key, "unavailable"
+        pool = getattr(self, "_adapter_pool", {})
+        if source in pool:
+            if pool[source] is None:
+                return key, "unavailable"
+        elif adapter_class(source) is None:
+            _ensure_adapters()
+            if adapter_class(source) is None:
+                return key, "unavailable"
+
+        # save() releases _lock before acquiring _save_io_lock. Wait for any
+        # previous writer first, then serialize the decision with user controls.
+        # Neither the scheduler nor a replay can see an uncommitted task.
+        with self._save_io_lock, self._lock:
+            if self._auto_receipts is None:
+                return key, "unavailable"
+            related = self._related_keys_locked(key)
+            if related & self._media_deleting:
+                return key, "unavailable"
+            identity = _work_identity(key)
+            prior = self._auto_receipts.get(identity, ())
+            seen = set(prior)
+            additions = [cid for cid in dict.fromkeys(ids) if cid not in seen]
+            if not additions:
+                return key, "accepted"
+            if related & self._worker_alive:
+                return key, "busy"
+            for variant in related:
+                existing = self._tasks.get(variant)
+                if existing is not None and (existing.get("status") != "done"
+                        or existing.get("paused") or existing.get("pending_chapters")):
+                    return key, "busy"
+
+            task = self._tasks.get(key)
+            queued = _queued_task(source, comic_id, title, additions,
+                                  cover or (task or {}).get("cover", ""))
+            receipts = self._auto_receipts.copy()
+            receipts[identity] = prior + tuple(additions)
+            seq, data = self._snapshot_locked(receipts)
+            data[key] = queued
+            try:
+                self._write_snapshot(seq, data)
+            except (OSError, ValueError, TypeError) as exc:
+                print(f"[manga-dl] 自动下载入队落盘失败: {type(exc).__name__}", flush=True)
+                return key, "unavailable"
+            self._tasks[key] = queued
+            self._auto_receipts = receipts
+        self._kick_workers()
+        return key, "accepted"
+
+    def _reserve_workers(self):
+        """根据并发上限预约 worker 槽位。
         R10 多任务并发加固：**同源互斥**——同一 source 同时最多 1 个下载任务
         （网页版源共享浏览器单例与风控额度；多任务并发会互相 pkill Chrome 导致卡死）。
         不同源任务仍可并行（MAX_PARALLEL 上限内）。"""
@@ -719,7 +872,7 @@ class DownloadManager:
                 key = queued.pop(0)
                 # P1-2: 同 key 旧 worker 仍存活（cancel/delete 后未到检查点）→
                 # 跳过，绝不并发双 worker；其 finally 释放槽位时会再次
-        # _kick_workers 把这个 queued 任务拉起
+                # _kick_workers 把这个 queued 任务拉起
                 if key in self._worker_alive:
                     continue
                 _src = self._tasks[key].get("source")
@@ -732,10 +885,41 @@ class DownloadManager:
                 # 消除线程启动窗口内 cancel→delete→restart 的检查盲区
                 self._worker_alive.add(key)
                 to_start.append(key)
-        for key in to_start:
-            t = threading.Thread(target=self._worker, args=(key,), daemon=True)
-            self._threads[key] = t
-            t.start()
+        return to_start
+
+    def _release_worker_locked(self, key):
+        self._speed_samples.pop(key, None)
+        self._worker_alive.discard(key)
+        self._threads.pop(key, None)
+        self._active = max(0, self._active - 1)
+
+    def _kick_workers(self):
+        # Start outside the task lock. A thread that failed to start has no
+        # worker finally to release its reservation or wake the remaining queue.
+        while True:
+            launch_failed = False
+            for key in self._reserve_workers():
+                try:
+                    thread = threading.Thread(target=self._worker, args=(key,), daemon=True)
+                    self._threads[key] = thread
+                    thread.start()
+                except RuntimeError as exc:
+                    _report_worker_error(exc)
+                    with self._lock:
+                        task = self._tasks.get(key)
+                        if task and task.get("status") == "cancel":
+                            task["status"] = "stopped"
+                        elif task and task.get("status") == "running":
+                            if task.get("paused"):
+                                task["status"] = "paused"
+                            else:
+                                task.update(status="error", stop_kind=STOP_KIND_ERROR,
+                                            error="下载线程启动失败，可在下载页重试")
+                        self._release_worker_locked(key)
+                    self.save()
+                    launch_failed = True
+            if not launch_failed:
+                return
 
     def pause(self, key):
         changed = False
@@ -835,9 +1019,10 @@ class DownloadManager:
     def begin_media_delete(self, key):
         """Atomically reserve an idle comic against concurrent start/resume."""
         with self._lock:
-            task = self._tasks.get(key) or {}
-            if (key in self._media_deleting or key in self._worker_alive or
-                    task.get("status") in ("running", "queued")):
+            related = self._related_keys_locked(key)
+            if (key in self._media_deleting or related & self._worker_alive or
+                    any(self._tasks.get(k, {}).get("status") in ("running", "queued", "cancel")
+                        for k in related)):
                 return False
             self._media_deleting.add(key)
             return True
@@ -956,12 +1141,12 @@ class DownloadManager:
             t = self._tasks.get(key)
             if t:
                 next_batch = False
-                if status == "done" and t.get("pending_chapters"):
+                if status == "done":
                     if t.get("paused"):
                         status = "paused"
                     elif t.get("status") in ("cancel", "stopped"):
                         status = "stopped"
-                    else:
+                    elif t.get("pending_chapters"):
                         # 原子衔接：轮询者不能在追加批次前看到虚假的最终 done。
                         # finally 仍是释放槽位并启动下一批的唯一入口。
                         t["chapters"] = t.pop("pending_chapters")
@@ -1713,7 +1898,7 @@ class DownloadManager:
                                 e, MangaLibraryWriteError) else
                                 "下载过程异常中断（已下载的图片保留，可点「继续」）"))
         finally:
-            # P1-1: _active 槽位释放的唯一位置——正常完成/cancel/pause/
+            # P1-1: 已启动 worker 的槽位在这里释放——正常完成/cancel/pause/
             # gone/异常五条退出路径在此精确递减一次并踢起队列。
             # （递减曾放在 _mark_done："gone" 等 5 处直接 return 的分支
             # 不经 _mark_done → 泄漏；漏 2 次后 _active 卡满 MAX_PARALLEL，
@@ -1723,10 +1908,7 @@ class DownloadManager:
             except Exception:
                 pass
             with self._lock:
-                self._speed_samples.pop(key, None)
-                self._worker_alive.discard(key)
-                self._threads.pop(key, None)
-                self._active = max(0, self._active - 1)
+                self._release_worker_locked(key)
             self._kick_workers()
 
     def _write_library(self, ad, key, title, cover, total, images):

@@ -89,8 +89,17 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key):
     except ValueError:
         shutil.copyfile(path, path.with_suffix(".damaged-" + uuid.uuid4().hex + ".json"))
         previous = {}
-    current = {str(row["id"]): {"id": str(row["id"]), "name": row.get("name") or "",
-                                 "group": row.get("group") or ""} for row in chapters if row.get("id")}
+    current = {}
+    conflicting_ids = set()
+    for row in chapters:
+        if not row.get("id"):
+            continue
+        cid = str(row["id"])
+        chapter = {"id": cid, "name": row.get("name") or "", "group": row.get("group") or ""}
+        existing = current.setdefault(cid, chapter)
+        if (existing is not chapter and (name_key(existing["name"]) != name_key(chapter["name"])
+                or existing["group"] != chapter["group"])):
+            conflicting_ids.add(cid)
     if not current:
         raise ValueError("来源目录为空，已保留上次检查结果")
     old = previous.get("chapters", [])
@@ -108,16 +117,20 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key):
         title_count[key] = title_count.get(key, 0) + 1
     if old_ids:
         for key, row in current.items():
+            if key in conflicting_ids and key in added:
+                added[key] = ["review", added[key][1]]
             if key in old_ids:
                 continue
             # Two source IDs with the same title require a reader's review.
             name = name_key(row["name"])
-            kind = "review" if name and (name in old_names or title_count[name] > 1) else "new"
+            ambiguous = key in conflicting_ids or (name and (name in old_names or title_count[name] > 1))
+            kind = "review" if ambiguous else "new"
             added[key] = [kind, checked_at]
     retired = {key: name for key, name in retired.items() if key not in current}
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(str(path), {"subscription": subscription, "chapters": list(current.values()), "added": added,
-                             "retired": retired})
+    snapshot = {"subscription": subscription, "chapters": list(current.values()), "added": added, "retired": retired}
+    atomic_write(str(path), snapshot)
+    return snapshot
 
 
 def chapter_notices(snapshot, history, read_ids, partial_ids):
