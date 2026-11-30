@@ -266,6 +266,10 @@ PG_BOOK = "https://www.gutenberg.org/ebooks/"
 WL_SLUG = "tuwim-lokomotywa-i-inne-wiersze-dla-dzieci"
 WL_ID = "https://wolnelektury.pl/katalog/lektura/" + WL_SLUG + "/"
 WL_EPUB = "https://wolnelektury.pl/media/book/epub/" + WL_SLUG + ".epub"
+WL_EINK = "https://eink.wolnelektury.pl"
+WL_ZOSIA = "tuwim-zosia-samosia-i-inne-wiersze"
+WL_EINK_CARD = f"{WL_EINK}/katalog/lektura/{WL_ZOSIA}/"
+WL_EINK_EPUB = f"{WL_EINK}/media/book/epub/{WL_ZOSIA}.epub"
 TX_BRISAS = TXT + "julia-de-asensi/brisas-de-primavera"
 UNG_TOPIC = UNG + "kw.Picture%20books%20for%20children/"
 
@@ -343,6 +347,33 @@ def test_wolne_collection_has_same_atom_id_in_author_and_search(url):
     assert len(books(opds.read_feed(data, WL + "user/private/"))) == 4
 
 
+def test_wolne_eink_alias_is_scoped_to_reviewed_edition_paths():
+    blocked = [WL_EINK_CARD, WL_EINK_CARD.rstrip("/"),
+               WL_EINK_CARD.replace("/lektura/", "/./lektura/"),
+               WL_EINK_CARD.replace(WL_ZOSIA, WL_SLUG), WL_EINK_EPUB]
+    commentary_card = WL_EINK_CARD + "?edition=commentary"
+    retained = [
+        commentary_card, WL_EINK_CARD + "#research",
+        WL_EINK_CARD.replace(WL_ZOSIA, "tuwim-bal-w-operze"),
+        WL_EINK_CARD.replace("/katalog/", "/user/"),
+        WL_EINK_CARD.replace(WL_EINK, "https://wolnelektury.pl.example"),
+        WL_EINK_EPUB.replace(WL_EINK, WL_EINK + ":8443"),
+        WL_EINK_EPUB.replace(".epub", "-notes.epub"),
+        WL_EINK_EPUB.replace("/epub/", "/reader/"),
+        WL_EINK_EPUB.replace("/book/", "/book%2F"),
+    ]
+    for url in blocked:
+        assert opds.excluded_official_edition(url), url
+    for url in retained:
+        assert not opds.excluded_official_edition(url), url
+
+    data = atom(entry("测绘甲版", f"<id>{WL_EINK_CARD}</id>")
+                + entry("测绘乙版", f'<link rel="{opds.ACQUIRE}" type="application/epub+zip" href="{WL_EINK_EPUB}"/>')
+                + entry("测绘评论", f"<id>{commentary_card}</id>"))
+    assert books(opds.read_feed(data, WL + "search/")) == ["测绘评论"]
+    assert books(opds.read_feed(data, WL_EINK + "/opds/user/shelf/")) == ["测绘甲版", "测绘乙版", "测绘评论"]
+
+
 def test_unglue_first_and_last_page_ids_and_subject_subdivisions():
     data = atom(entry("first", "<id>\n https://unglue.it/api/id/work/632985/\n</id>")
                 + entry("last", "<id>https://unglue.it/api/id/work/320040/</id>")
@@ -371,6 +402,7 @@ def test_old_import_requests_reject_exact_official_files_before_fetch_or_write(t
     from io import BytesIO
     from flask import Flask
     from server import opds_api
+    from test_epub_import import illustrated_epub
 
     app = Flask(__name__)
     app.register_blueprint(opds_api.bp)
@@ -381,7 +413,10 @@ def test_old_import_requests_reject_exact_official_files_before_fetch_or_write(t
     @contextmanager
     def fetch(url, limit, seconds):
         requested.append(url)
-        yield url, "text/plain", BytesIO("第一章\n正文章节。".encode())
+        if url.endswith(".epub"):
+            yield url, "application/epub+zip", BytesIO(illustrated_epub())
+        else:
+            yield url, "text/plain", BytesIO("第一章\n正文章节。".encode())
 
     monkeypatch.setattr(opds, "resource", fetch)
     pg = "https://www.gutenberg.org/cache/epub/14838/pg14838-images-3.epub"
@@ -391,13 +426,16 @@ def test_old_import_requests_reject_exact_official_files_before_fetch_or_write(t
         response = client.post("/api/opds/import", json={"url": url, "format": "txt", "title": "旧页面另起标题"})
         assert response.status_code == 400 and "官方版本" in response.json["error"]
     assert not requested and not list(tmp_path.iterdir())
-    for url in (WL_EPUB.replace("wolnelektury.pl", "mine.example"),
+    for url in (WL_EINK_EPUB.replace(WL_ZOSIA, "survey-notes"),
+                WL_EINK_EPUB.replace(WL_EINK, "https://catalog.example"),
+                WL_EPUB.replace("wolnelektury.pl", "mine.example"),
                 WL_EPUB.replace("/media/book/", "/private/book/"),
                 WL_EPUB.replace(".epub", "-commentary.epub"),
                 WL_EPUB.replace(WL_SLUG, "tuwim-bal-w-operze"),
                 pg.replace("14838", "25545"), ung.replace("433500", "632985"),
                 TX_BRISAS + "-estudio/epub"):
-        response = client.post("/api/opds/import", json={"url": url, "format": "txt", "title": str(len(requested))})
+        fmt = "epub" if url.endswith(".epub") else "txt"
+        response = client.post("/api/opds/import", json={"url": url, "format": fmt, "title": str(len(requested))})
         assert response.status_code in (200, 201), response.json
         assert requested[-1] == url
 
@@ -493,7 +531,10 @@ SIBLING_EPUB = "https://github.com/GITenberg/De-Hazen-en-de-Kabouters_51416/rele
 
 
 @pytest.mark.parametrize("hops", [0, 2], ids=["old-direct-link", "redirect-chain"])
-@pytest.mark.parametrize(("target", "fmt"), [(MIRROR_TXT, "txt"), (RELEASE_EPUB, "epub"),
+@pytest.mark.parametrize(("target", "fmt"), [(WL_EINK_EPUB, "epub"),
+                                             (WL_EINK_EPUB.replace("/book/", "/%62ook/./")
+                                              + "?download=1#top", "epub"),
+                                             (MIRROR_TXT, "txt"), (RELEASE_EPUB, "epub"),
                                              (ASSET_EPUB + "?download=1", "epub"), (SIBLING_EPUB, "epub")])
 def test_official_format_alias_stops_before_body_or_library_write(target, fmt, hops, monkeypatch, tmp_path):
     from flask import Flask

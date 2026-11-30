@@ -210,3 +210,5 @@ API 36 隔离模拟器关闭 Wi-Fi 与移动数据，通过应用的取书入口
 旧书库中的已知下架版本从「相似作品」推荐中排除。小说按来源与作品地址、漫画按来源与作品标识核对。用同作者、同名的私人版本做对照，私人版本仍会进入推荐，旧书详情和书库文件可以正常访问。此变更只影响推荐候选。[本地书库对照](../../tests/test_related_works.py)
 
 同一适读年龄也可能对应学校用书的不同版本。公共书目只给出受众类型名称或笼统的“学习者”时，继续核对实际年龄；出版者明确列出教师或研究者时，保留该版本。Atom 与 JSON 均核对受众名称和教育角色两项。用六个合成版本比较两种格式，并在断网 APK 中复核 6–9 岁分龄版、教师版和五个已退出目录的旧链接。验收只读取元数据。[受众与教育角色定义](https://schema.org/EducationalAudience) · [跨格式用例](../../tests/test_opds_preset_audience.py) · [Android 目录用例](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
+2026-12-01 复核了两个此前会漏收的情况。适读年龄填写 `unknown` 或把上下限写反时，继续检查出版分类。明确标为儿童小说或儿童非虚构的版本退出书目。带空格与短横线的年龄区间也纳入判断。面向教师的手册、儿童文学批评、跨年龄版都有独立对照。另一处来自 Wolne Lektury 的电子墨水站，同一低龄版在该域名有独立的作品页和 EPUB 地址，也需要按版本核对。复核所用材料为出版方书目页及自制字段。[适读年龄与教师教案示例](https://schema.org/typicalAgeRange) · [出版方电子墨水书目页](https://eink.wolnelektury.pl/katalog/lektura/tuwim-zosia-samosia-i-inne-wiersze/) · [书目回归用例](../../tests/test_opds_preset_audience.py)

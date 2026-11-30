@@ -161,6 +161,7 @@ class PublicCatalogTest {
             val originalKeys = shelfKeys()
             val oldOffers = listOf(
                 "https://wolnelektury.pl/media/book/epub/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci.epub" to "epub",
+                "https://eink.wolnelektury.pl/media/book/epub/tuwim-zosia-samosia-i-inne-wiersze.epub" to "epub",
                 "https://www.gutenberg.org/ebooks/14838.epub.noimages" to "epub",
                 "https://www.gutenberg.org/ebooks/14838.txt.utf-8" to "txt",
                 "https://gutenberg.pglaf.org/1/4/8/3/14838/14838-0.txt" to "txt",

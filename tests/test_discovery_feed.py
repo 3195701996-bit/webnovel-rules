@@ -14,6 +14,8 @@ def client(tmp_path, monkeypatch):
 
 
 API = "/api/discovery-feed"
+WL_EINK_CARD = "https://eink.wolnelektury.pl/katalog/lektura/tuwim-zosia-samosia-i-inne-wiersze/"
+WL_EINK_EPUB = "https://eink.wolnelektury.pl/media/book/epub/tuwim-zosia-samosia-i-inne-wiersze.epub"
 
 
 def save(client, query, name):
@@ -226,6 +228,10 @@ def test_browser_reaches_public_catalog_from_discovery_and_opens_exact_novel(cli
     ("manga", [("peppercarrot", "cn"), ("xkcd", "353"), ("wukong_friends", "old"),
                ("baozi", "mankexingqitian-zhiyinmanke"), ("other", "mankexingqitian-zhiyinmanke")],
      ["353", "mankexingqitian-zhiyinmanke"]),
+    ("novel", [("legacy", WL_EINK_CARD), ("legacy", WL_EINK_EPUB),
+               ("legacy", WL_EINK_CARD + "?edition=commentary"),
+               ("custom", WL_EINK_CARD.replace("eink.wolnelektury.pl", "catalog.example"))],
+     [WL_EINK_CARD + "?edition=commentary", WL_EINK_CARD.replace("eink.wolnelektury.pl", "catalog.example")]),
     ("novel", [("www.aozora.gr.jp", "https://www.aozora.gr.jp/cards/000121/card628.html"),
                ("www.aozora.gr.jp", "https://www.aozora.gr.jp/cards/000035/card1567.html"),
                ("legacy", "https://www.gutenberg.org/ebooks/14838"),
@@ -246,11 +252,11 @@ def test_upgrade_hides_withdrawn_editions_in_prior_feed(client, kind, works, exp
     assert discovery_feed._load()[key]["subscription"]["rows"] == prior
 
 
-def test_refresh_excludes_withdrawn_editions_before_saving_or_truncating(client, monkeypatch):
+@pytest.mark.parametrize("excluded", ["https://www.gutenberg.org/ebooks/14838", WL_EINK_CARD, WL_EINK_EPUB])
+def test_refresh_excludes_withdrawn_editions_before_saving_or_truncating(client, monkeypatch, excluded):
     from server import discovery_feed
     key = save(client, dict(kind="novel", q="档案"), "文献检索")
     follow(client, key)
-    excluded = "https://www.gutenberg.org/ebooks/14838"
     allowed = [f"https://press.example/archive/{i}" for i in range(25)]
 
     def result(source, url):

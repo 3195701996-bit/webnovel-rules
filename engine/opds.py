@@ -37,6 +37,9 @@ _PRESET_PATHS = {
     "wolnelektury.pl": r"/opds/(?:|(?:genre|kind|author|epoch|search)(?:/.*)?)",
     "unglue.it": r"/api/opds/(?:epub(?:/.*)?|kw\.[^/]+/?)",
 }
+# Both publisher sites serve the reviewed cards and files at the same paths.
+# Edition hosts do not make a reader's shelf a preset catalog.
+_WL_EDITION_HOSTS = {"wolnelektury.pl", "eink.wolnelektury.pl"}
 _SCHEMA = ("http://schema.org/", "https://schema.org/")
 _DC_AUDIENCE = "{http://purl.org/dc/terms/}audience"
 _RDF_RESOURCE = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}resource"
@@ -129,7 +132,10 @@ def _official_path(url):
         parts = urlsplit(url.strip())
         if (parts.scheme in ("http", "https") and parts.hostname and
                 parts.netloc.lower() in (parts.hostname, parts.hostname + (":443" if parts.scheme == "https" else ":80"))):
-            return parts.hostname, requests.utils.unquote_unreserved(parts.path)
+            path = requests.utils.unquote_unreserved(parts.path)
+            if parts.hostname in _WL_EDITION_HOSTS and path.startswith("/") and not path.startswith("//"):
+                path = urljoin("/", path)  # Resolve URL dot segments; keep encoded separators distinct.
+            return parts.hostname, path
     except (AttributeError, ValueError):
         pass
     return "", ""
@@ -151,7 +157,8 @@ def _edition_evidence(identifier):
                 return "child"
             if number in catalog_data.PG_UNCORROBORATED:
                 return "uncorroborated"
-    if host == "wolnelektury.pl" and path in catalog_data.WL_BOOK_PATHS:
+    # Both sites redirect a slashless reviewed card to its trailing-slash URL.
+    if host in _WL_EDITION_HOSTS and path.removesuffix("/") + "/" in catalog_data.WL_BOOK_PATHS:
         return "child"
     if host == "www.textos.info" and path in catalog_data.TEXTOS_BOOK_PATHS:
         return "child"
@@ -162,7 +169,7 @@ def _edition_evidence(identifier):
 
 def _excluded_acquisition(url):
     host, path = _official_path(url)
-    if host == "wolnelektury.pl":
+    if host in _WL_EDITION_HOSTS:
         return path in catalog_data.WL_FILE_PATHS
     if host == "www.textos.info":
         book, _, fmt = path.rpartition("/")
