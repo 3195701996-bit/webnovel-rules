@@ -241,6 +241,11 @@ def _valid_chapter_text(path, fingerprint):
         return False
 
 
+def file_fingerprint(st):
+    """Detect same-size replacements and rewrites even when mtime is restored."""
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
 def chapter_cache_valid(path):
     """Readable UTF-8 body, invalidated on replacement or in-place modification."""
     import stat
@@ -248,8 +253,7 @@ def chapter_cache_valid(path):
         st = os.stat(path)
         if not stat.S_ISREG(st.st_mode) or st.st_size == 0:
             return False
-        fingerprint = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-        return _valid_chapter_text(os.fspath(path), fingerprint)
+        return _valid_chapter_text(os.fspath(path), file_fingerprint(st))
     except OSError:
         return False
 

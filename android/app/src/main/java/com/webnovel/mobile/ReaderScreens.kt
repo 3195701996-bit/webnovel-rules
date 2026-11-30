@@ -79,6 +79,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -603,6 +605,22 @@ private fun ChapterRow(c: ChapterItem, isCurrent: Boolean, isRead: Boolean, onCl
 
 // ── 原生小说阅读器 ───────────────────────────────────────────
 
+private data class ReaderChapter(
+    val content: ChapterContent,
+    val units: NovelReadingUnits? = null,
+    val markers: Set<String> = content.images.keys,
+)
+
+private suspend fun readerChapter(body: String): ReaderChapter? = withContext(Dispatchers.Default) {
+    val content = EngineData.chapter(body) ?: return@withContext null
+    val json = JSONObject(body)
+    val counts = json.optJSONObject("reading_units")
+    val cjk = counts?.optInt("cjk_chars", -1) ?: -1
+    val words = counts?.optInt("words", -1) ?: -1
+    val units = if (cjk >= 0 && words >= 0) NovelReadingUnits(cjk, words) else null
+    ReaderChapter(content, units, OfflineStore.novelImageMarkers(json))
+}
+
 @Composable
 fun NovelReaderScreen(
     gateway: EngineGateway,
@@ -612,6 +630,8 @@ fun NovelReaderScreen(
     startPct: Int,
     onBack: () -> Unit,
     startUrl: String = "",
+    cachedOnly: Boolean = false,
+    timeBudgetMinutes: Int? = null,
 ) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -619,7 +639,8 @@ fun NovelReaderScreen(
     val guide = rememberNovelGuideSettings()
     var index by rememberSaveable(bookKey) { mutableIntStateOf(startIndex.coerceAtLeast(1)) }
     var liveUrl by rememberSaveable(bookKey) { mutableStateOf(startUrl) }
-    var chapter by remember { mutableStateOf<ChapterContent?>(null) }
+    var loaded by remember { mutableStateOf<ReaderChapter?>(null) }
+    val chapter = loaded?.content
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var crawling by remember { mutableStateOf(false) }
@@ -639,7 +660,7 @@ fun NovelReaderScreen(
     var previewIndex by rememberSaveable(bookKey) { mutableStateOf<Int?>(null) }
     var initialPosition by remember { mutableIntStateOf(startPct) }
     var posPct by rememberSaveable(bookKey) { mutableIntStateOf(startPct) }
-    val cache = remember(bookKey) { LruCache<Int, ChapterContent>(6) }
+    val cache = remember(bookKey) { LruCache<Int, ReaderChapter>(6) }
     var loadGeneration by remember(bookKey) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val bg = colorsFor(prefs.theme)
@@ -657,43 +678,82 @@ fun NovelReaderScreen(
         visibleParagraph = -1
         val generation = ++loadGeneration
         loading = true; error = null; crawlMsg = null
-        val hit = cache[idx]?.takeIf { expected.isEmpty() || it.url == expected }
-        if (hit != null) {
-            initialPosition = restore; posPct = restore
-            chapter = hit; index = idx; liveUrl = hit.url; loading = false
+        if (cachedOnly && (startUrl.isBlank() || timeBudgetMinutes !in 1..1440)) {
+            error = "筛选条件或原章节标识已失效，请返回重新选择"
+            loading = false
             return
         }
-        val query = if (expected.isEmpty()) "" else "?chapter_url=${Uri.encode(expected)}"
+        val hit = cache[idx]?.takeIf { !cachedOnly && (expected.isEmpty() || it.content.url == expected) }
+        if (hit != null) {
+            initialPosition = restore; posPct = restore
+            loaded = hit; index = idx; liveUrl = hit.content.url; loading = false
+            return
+        }
+        val pace = if (cachedOnly) NovelReadingPace.load(ctx) else null
+        val query = when {
+            pace != null -> "?chapter_url=${Uri.encode(startUrl)}&time_budget=$timeBudgetMinutes" +
+                "&cjk_cpm=${pace.cjkCpm}&wpm=${pace.wpm}"
+            expected.isNotEmpty() -> "?chapter_url=${Uri.encode(expected)}"
+            else -> ""
+        }
         val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$idx") + query)
+        val result = if (r.ok) readerChapter(r.body) else null
+        val c = result?.content
+        val seconds = if (pace != null && result != null && c != null) {
+            val units = result.units ?: withContext(Dispatchers.Default) {
+                NovelReadingTime.units(c.paragraphs, result.markers)
+            }
+            units.estimatedSeconds(pace)
+        } else null
         if (generation != loadGeneration) return
-        val c = if (r.ok) EngineData.chapter(r.body) else null
-        if (c == null) {
+        if (cachedOnly && (c?.url != startUrl || c.downloaded != true || seconds == null ||
+            seconds !in 1L..(timeBudgetMinutes ?: 0) * 60L)) {
+            error = when {
+                r.code == 409 -> runCatching { JSONObject(r.body).optString("error") }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: "这章的缓存或预计用时已变化，请重新选择"
+                seconds != null && seconds > (timeBudgetMinutes ?: 0) * 60L -> "更新后的章节已超出所选时长"
+                else -> "原章节的本地正文已不可用，请返回重新选择"
+            }
+        } else if (c == null) {
             error = "加载失败：HTTP ${r.code}" + if (r.body.isNotBlank()) " · ${r.body.take(120)}" else ""
         } else {
             if (c.index != idx) cache.evictAll()
-            chapter = c; index = c.index; liveUrl = c.url
+            loaded = result; index = c.index; liveUrl = c.url
             initialPosition = restore
             posPct = restore
-            if (c.downloaded) cache.put(c.index, c)
+            if (c.downloaded) cache.put(c.index, result)
         }
         loading = false
     }
 
     fun openVerifiedChapter(fresh: ChapterContent, text: NovelTextTarget?, position: PublicationPosition?) {
-        ++loadGeneration
+        val generation = ++loadGeneration
+        val cached = cache[fresh.index]
+        val result = if (cached?.content == fresh) cached else ReaderChapter(fresh)
         cache.evictAll()
-        cache.put(fresh.index, fresh)
+        cache.put(fresh.index, result)
         textTarget = text
         publicationPosition = position
         jumpGeneration++
         initialPosition = 0
         val paragraph = position?.anchor?.paragraph ?: text?.paragraph ?: -1
         posPct = (paragraph.coerceAtLeast(0) * 100L / fresh.paragraphs.size.coerceAtLeast(1)).toInt()
-        chapter = fresh
+        loaded = result
         liveUrl = fresh.url
         index = fresh.index
         loading = false
         error = null
+        // Search and publication callbacks carry ChapterContent without the raw counting metadata.
+        // Display their verified anchor immediately. Only attach counts for the identical revision.
+        if (result.units == null && fresh.url.isNotBlank()) scope.launch {
+            val path = bookPath(bookKey, "/chapter/${fresh.index}?chapter_url=${Uri.encode(fresh.url)}")
+            val r = gateway.httpText(ep.port, path)
+            val measured = if (r.ok) readerChapter(r.body) else null
+            if (generation == loadGeneration && measured?.content == fresh) {
+                cache.put(fresh.index, measured)
+                loaded = measured
+            }
+        }
     }
 
     /** 预取相邻章（只读缓存，不触发抓取）：切章秒开，失败静默不影响当前阅读 */
@@ -701,14 +761,16 @@ fun NovelReaderScreen(
         if (idx == null || idx < 1 || cache[idx] != null) return
         val generation = loadGeneration
         val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$idx"))
-        if (generation == loadGeneration && r.ok) EngineData.chapter(r.body)?.let { if (it.downloaded) cache.put(it.index, it) }
+        val result = if (r.ok) readerChapter(r.body) else null
+        if (generation == loadGeneration && result?.content?.downloaded == true) cache.put(result.content.index, result)
     }
 
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
-        if (loading || error != null || idx < 1 || chapter?.index != idx || chapter?.downloaded != true) return false
+        val current = loaded?.content
+        if (loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
-            .put("name", name.take(100)).put("chapter_url", chapter?.url.orEmpty()).toString()
+            .put("name", name.take(100)).put("chapter_url", current.url).toString()
         val r = gateway.httpPost(ep.port, bookPath(bookKey, "/progress"), body)
         return r.ok && !r.body.contains("\"ok\": false") && !r.body.contains("\"ok\":false")
     }
@@ -718,7 +780,7 @@ fun NovelReaderScreen(
         val c = chapter ?: return@LaunchedEffect
         if (c.downloaded && c.index == index) {
             saveProgress(index, posPct, c.name)
-            prefetch(c.next)
+            if (!cachedOnly) prefetch(c.next)
         }
     }
 
@@ -745,7 +807,7 @@ fun NovelReaderScreen(
     DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
             if (ev == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                scope.launch { saveProgress(index, posPct, chapter?.name ?: "") }
+                scope.launch { saveProgress(index, posPct, loaded?.content?.name.orEmpty()) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -779,8 +841,8 @@ fun NovelReaderScreen(
                         }
                     },
                     actions = {
-                        TextButton(onClick = { showLocations = true }) { Text("书签/查找") }
-                        TextButton(onClick = {
+                        if (!cachedOnly) TextButton(onClick = { showLocations = true }) { Text("书签/查找") }
+                        if (!cachedOnly) TextButton(onClick = {
                             tocOrigin = viewport.capture?.invoke()
                             showToc = true
                         }) { Text("目录") }
@@ -801,12 +863,12 @@ fun NovelReaderScreen(
             }
         },
         bottomBar = {
-            Surface(color = WnColors.surface) {
+            if (!cachedOnly || !loading && error == null && chapter?.downloaded == true) Surface(color = WnColors.surface) {
                 Column {
                     HorizontalDivider(color = WnColors.line)
                     Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm, vertical = WnSpace.xs),
                         verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { scope.launch { load(index - 1) } }, enabled = index > 1) {
+                        if (!cachedOnly) TextButton(onClick = { scope.launch { load(index - 1) } }, enabled = index > 1) {
                             Text("上一章")
                         }
                         val progress = "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
@@ -822,7 +884,7 @@ fun NovelReaderScreen(
                                 }
                             }
                         }
-                        TextButton(
+                        if (!cachedOnly) TextButton(
                             onClick = { scope.launch { load(index + 1) } },
                             enabled = chapter?.next != null || index < (chapter?.total ?: 0),
                         ) { Text("下一章") }
@@ -835,6 +897,11 @@ fun NovelReaderScreen(
             val c = chapter
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                cachedOnly && (error != null || c?.downloaded != true) ->
+                    Column(Modifier.fillMaxSize().padding(WnSpace.xl).testTag("short_chapter_unavailable"), Arrangement.Center) {
+                        Text(error ?: "这章的本地缓存已不可用，请返回重新选择")
+                        TextButton(onClick = onBack) { Text("返回筛选结果") }
+                    }
                 error != null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(WnSpace.md))
@@ -864,7 +931,10 @@ fun NovelReaderScreen(
                 else -> ChapterBody(
                     bookKey = bookKey, c = c, prefs = prefs, colors = bg, guide = guide.value,
                     restorePct = initialPosition, targetText = textTarget, jumpGeneration = jumpGeneration,
-                    viewport = viewport, position = publicationPosition,
+                    viewport = viewport, position = publicationPosition, allowNext = !cachedOnly,
+                    reported = loaded?.units, markers = loaded?.markers ?: c.images.keys,
+                    readingVisible = !showToc && !showPrefs && !showLocations && previewIndex == null &&
+                        pendingJump == null && !captureError,
                     onVisible = { visibleParagraph = it },
                     onPos = { pct -> posPct = pct },
                     onDebouncedSave = { pct -> saveProgress(c.index, pct, c.name) },
@@ -913,9 +983,9 @@ fun NovelReaderScreen(
                     gateway, ep, bookKey, target, cache[target], prefs, bg,
                     onClose = { previewIndex = null },
                     onRead = { selected ->
-                        cache.put(selected.index, selected)
+                        cache.put(selected.content.index, selected)
                         previewIndex = null
-                        scope.launch { load(selected.index, expected = selected.url) }
+                        scope.launch { load(selected.content.index, expected = selected.content.url) }
                     },
                 )
             }
@@ -934,19 +1004,19 @@ fun NovelReaderScreen(
 @Composable
 private fun ChapterPreviewDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, index: Int,
-    cached: ChapterContent?, prefs: ReaderPrefs, colors: ReaderColors,
-    onClose: () -> Unit, onRead: (ChapterContent) -> Unit,
+    cached: ReaderChapter?, prefs: ReaderPrefs, colors: ReaderColors,
+    onClose: () -> Unit, onRead: (ReaderChapter) -> Unit,
 ) {
     var chapter by remember(bookKey, index) { mutableStateOf(cached) }
     var error by remember(bookKey, index) { mutableStateOf<String?>(null) }
     LaunchedEffect(bookKey, index) {
         if (chapter == null) {
             val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$index"))
-            chapter = if (r.ok) EngineData.chapter(r.body) else null
+            chapter = if (r.ok) readerChapter(r.body) else null
             if (chapter == null) error = "读取失败，可返回目录重试"
         }
     }
-    val current = chapter
+    val current = chapter?.content
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = colors.bg,
@@ -973,7 +1043,7 @@ private fun ChapterPreviewDialog(
         },
         dismissButton = { TextButton(onClick = onClose) { Text("回到原处", color = colors.fg) } },
         confirmButton = {
-            Button(onClick = { current?.let(onRead) }, enabled = current?.downloaded == true) {
+            Button(onClick = { chapter?.let(onRead) }, enabled = current?.downloaded == true) {
                 Text("从这章开始读")
             }
         },
@@ -990,13 +1060,14 @@ private fun ChapterBody(
     guide: NovelGuidePrefs,
     restorePct: Int,
     targetText: NovelTextTarget?, jumpGeneration: Int, onVisible: (Int) -> Unit,
-    viewport: PublicationViewport, position: PublicationPosition?,
+    viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
+    reported: NovelReadingUnits?, markers: Set<String>,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
     onNext: () -> Unit,
 ) {
     val paras = remember(c) { c.paragraphs }
-    key(c.index, jumpGeneration) {
+    key(bookKey, c.url, c.revision, c.index, jumpGeneration) {
         // LazyColumn item 0 is the title; items 1..size are body paragraphs.
         val units = restorePct.coerceIn(0, 100).toLong() * paras.size
         val target = (position?.anchor?.paragraph ?: targetText?.paragraph)?.plus(1)
@@ -1091,8 +1162,9 @@ private fun ChapterBody(
             }
         }
 
-        NovelGuidedViewport(guide, listState, layouts, paras, c.images.keys, firstParagraphItem = 1,
-            ink = colors.fg) { selection ->
+        NovelTimedGuidedViewport(guide, c.name, paras, c.images.keys, listState, layouts, firstParagraphItem = 1,
+            visible = readingVisible, ink = colors.fg, positioned = position != null || targetText != null,
+            restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("novel_chapter_body"),
@@ -1135,7 +1207,7 @@ private fun ChapterBody(
                 item {
                     Spacer(Modifier.height(24.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        OutlinedButton(onClick = onNext, enabled = c.next != null) { Text("下一章") }
+                        if (allowNext) OutlinedButton(onClick = onNext, enabled = c.next != null) { Text("下一章") }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(

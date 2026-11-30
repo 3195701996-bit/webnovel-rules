@@ -237,6 +237,7 @@ html, body { transition: background .2s, color .2s; }
 }
 </style>
 <link rel="stylesheet" href="/static/css/novel_reading_guide.css">
+<link rel="stylesheet" href="/static/css/novel_reading_time.css">
 </head>
 <body>
 <header class="topbar">
@@ -246,6 +247,7 @@ html, body { transition: background .2s, color .2s; }
     <a href="/manga">🎨 漫画</a>
   </nav>
   <div class="spacer"></div>
+  <span class="novel-eta desktop-eta" hidden></span>
   <span style="font-size:.8rem;color:var(--text-dim);" id="book-progress"></span>
   <button class="reader-desktop-settings" id="desktop-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">⚙ 阅读设置</button>
   <a class="btn small" id="txt-download" style="display:none;">下载全文</a>
@@ -283,6 +285,7 @@ html, body { transition: background .2s, color .2s; }
         <output aria-label="当前屏"></output>
         <button type="button" class="btn small" data-turn="1">下一屏</button>
       </nav>
+      <button type="button" class="btn small" id="eta-finish" hidden>读完本章</button>
       <div id="publication-return">
         <button class="btn" id="publication-back" type="button" hidden>↩ 返回跳转前位置</button>
         <span id="publication-back-status" role="status"></span>
@@ -303,12 +306,13 @@ html, body { transition: background .2s, color .2s; }
 <div class="mobile-bar">
   <button class="bar-btn" type="button" id="toc-toggle" aria-controls="chapter-list" aria-expanded="false">目录</button>
   <button class="bar-btn" id="m-prev">← 上一章</button>
-  <div class="bar-info"><b id="m-info">1 / 0</b><span id="m-pct">0%</span></div>
+  <div class="bar-info"><b id="m-info">1 / 0</b><span id="m-pct">0%</span><span class="novel-eta" hidden></span></div>
   <button class="bar-btn primary" id="m-next">下一章 →</button>
 </div>
 <div class="sheet-mask" id="m-mask" aria-hidden="true"></div>
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
   <h3>阅读设置</h3>
+  <div class="settings-row"><button class="btn small" id="pace-open" type="button" aria-haspopup="dialog">阅读速度与校准</button></div>
   <div class="settings-row">
     <label class="label" for="novel-guide-mode">阅读辅助</label>
     <select id="novel-guide-mode">
@@ -377,6 +381,22 @@ html, body { transition: background .2s, color .2s; }
   </div>
 </div>
 
+<dialog id="pace-dialog" aria-labelledby="pace-title">
+  <header><h2 id="pace-title">阅读速度与校准</h2><button class="btn small" type="button" data-close>关闭</button></header>
+  <form id="pace-form">
+    <label>中文、日语、韩语（字/分钟）<input required type="number" name="cjk_cpm" min="50" max="1500" step="1"></label>
+    <label>其他文字（词/分钟）<input required type="number" name="wpm" min="50" max="1500" step="1"></label>
+    <button class="btn small" type="submit">保存速度</button>
+  </form>
+  <section aria-labelledby="pace-calibration">
+    <h3 id="pace-calibration">用测绘短文校准</h3>
+    <label>校准样本<select id="pace-script"><option value="cjk_cpm">中文测绘记录</option><option value="wpm">英文测站记录</option></select></label>
+    <p id="pace-passage" hidden></p>
+    <button class="btn small" id="pace-start" type="button">开始阅读样本</button>
+    <button class="btn small" id="pace-done" type="button" hidden>读完并应用</button>
+    <p id="pace-status" role="status"></p>
+  </section>
+</dialog>
 <dialog id="publication-dialog" aria-labelledby="publication-title">
   <header><h2 id="publication-title">出版物导航</h2><button type="button" class="btn small" data-close>关闭</button></header>
   <form><input type="search" autocomplete="off"><button class="btn small">定位</button></form>
@@ -407,6 +427,7 @@ html, body { transition: background .2s, color .2s; }
 <script src="/static/js/chapter_cache.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
+<script src="/static/js/novel_reading_time.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
 <script>
@@ -564,11 +585,16 @@ async function init() {
     goto(target, savedUrl);
   };
   // C03: 入口章优先级——显式章节参数 > 续读历史（服务器同步 > 本机）> 首个已下载章
+  const entry = new URLSearchParams(location.search);
+  if (entry.has('time_budget') && (CH_PARAM < 1 || !entry.get('chapter_url'))) {
+    requireChapterChoice('短章定位信息不完整，请返回短章筛选。');
+    return;
+  }
   if (_chParamPending >= 1 && (_chParamPending <= BOOK.total || new URLSearchParams(location.search).get('chapter_url'))) {
     const _t = _chParamPending; _chParamPending = 0;
     _restorePct = 0;         // 显式点章进入：不套用历史滚动百分比
     _progressReady = true;   // 用户显式导航：这是明确意图，允许写回
-    goto(_t, new URLSearchParams(location.search).get("chapter_url") || BOOK.chapters[_t - 1]?.url);
+    goto(_t, entry.has('time_budget') ? entry : entry.get('chapter_url') || BOOK.chapters[_t - 1]?.url);
   } else {
     _chParamPending = 0;
     // 读取服务器进度；失败不进入"可写"状态，且退避重试（网络恢复后自动补上）
@@ -734,11 +760,14 @@ let _gotoSeq = 0;   // B5: 切章请求序号——快速连点时过期响应�
 // C03: requestedIdx（goto 参数 idx）与 displayedIdx（currentIdx）分离——
 // 只有新章正文成功渲染后才提交 currentIdx/savePos；加载失败保留旧正文与旧进度位置
 async function goto(idx, expectedUrl) {
+  // Only the initial shelf selection passes its full query. Later TOC and page turns pass a URL.
+  const guard = expectedUrl instanceof URLSearchParams ? expectedUrl : null;
+  if (guard) expectedUrl = guard.get('chapter_url');
   if (!BOOK || idx < 1 || (idx > BOOK.total && !expectedUrl)) return;
   const seq = ++_gotoSeq;
   const paper = $('#paper');
   // 预取缓存命中：上一章切换时已缓存下一章
-  if (window._chCache && window._chCache[idx] && (!expectedUrl || window._chCache[idx].url === expectedUrl)) {
+  if (!guard && window._chCache && window._chCache[idx] && (!expectedUrl || window._chCache[idx].url === expectedUrl)) {
     currentIdx = idx;          // C03: 缓存正文就绪，提交 displayedIdx
     renderChapter(window._chCache[idx]);
     savePos();                 // C03: 渲染成功后才保存进度
@@ -753,16 +782,22 @@ async function goto(idx, expectedUrl) {
     // C05: 经共享缓存取章——与在途预取复用同一 Promise（pending Map 在途去重），
     // 绝不重复发请求；底层章节请求由缓存层 fetchChapter 统一发起
     let ch;
-    if (!expectedUrl || BOOK.chapters[idx - 1]?.url === expectedUrl) {
+    if (!guard && (!expectedUrl || BOOK.chapters[idx - 1]?.url === expectedUrl)) {
       try { ch = await window._chCache.get(idx); }
       catch (error) { if (!expectedUrl) throw error; }
     }
-    if (expectedUrl && ch?.url !== expectedUrl) {
+    if (guard || (expectedUrl && ch?.url !== expectedUrl)) {
+      const query = new URLSearchParams({chapter_url:expectedUrl});
+      if (guard) {
+        for (const key of ['time_budget', 'cjk_cpm', 'wpm']) query.set(key, guard.get(key) ?? '');
+      }
       const res = await fetch('/api/books/' + encodeURIComponent(KEY) + '/chapter/' + idx +
-        '?chapter_url=' + encodeURIComponent(expectedUrl), {cache:'no-store'});
+        '?' + query, {cache:'no-store'});
       if (!res.ok) throw Error('原章节已变化，请从目录重新选择');
       ch = await res.json();
       if (ch.url !== expectedUrl) throw Error('原章节未能定位，请刷新目录');
+      if (guard && (!Number.isSafeInteger(ch.index) || ch.index < 1 || ch.downloaded !== true ||
+          typeof ch.content !== 'string' || !ch.content.trim())) throw Error('本地章节无法确认');
       idx = ch.index;
     }
     if (seq !== _gotoSeq) return;  // 已有更新的切章请求，丢弃过期响应
@@ -787,6 +822,10 @@ async function goto(idx, expectedUrl) {
     preloadChapter(idx - 1);   // P2-1: 往回翻同样秒开
   } catch (e) {
     if (seq !== _gotoSeq) return;  // 过期请求的失败提示也不覆盖当前章节
+    if (guard) {
+      requireChapterChoice('无法按原阅读时长打开这章，请返回短章筛选并刷新结果。');
+      return;
+    }
     if (hasOld) {   // C03: 加载失败保留旧正文与旧进度位置
       $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
       toast('章节加载失败（已保留当前章节）: ' + e, 'error');
@@ -804,7 +843,8 @@ function trimChapterLine(line) {
 function readableLines(ch) {
   const lines = ch.content.split('\n').map(trimChapterLine).filter(Boolean);
   const norm = s => String(s || '').replace(/^\d+[、.\s]*/, '').replace(/\s+/g, '').trim();
-  const skip = ch.skip_title ?? (lines.length && norm(lines[0]) === norm(ch.name) && norm(lines[0]).length > 2);
+  const skip = ch.skip_title ?? (lines[0] === ch.name ||
+    (norm(lines[0]).length > 2 && norm(lines[0]) === norm(ch.name)));
   return skip ? lines.slice(1) : lines;
 }
 function chapterParagraph(ch, line) {
@@ -841,6 +881,7 @@ function renderChapter(ch) {
   readingGuide.prepare();
   readerLayout.rendered(_restorePct);
   readingGuide.resume();
+  readingTime.rendered(ch, _restorePct);
   _restorePct = 0;
 }
 
@@ -956,6 +997,7 @@ document.addEventListener('visibilitychange', () => {
 
 
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); });
+const readingTime = bindNovelReadingTime(readerLayout);
 const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
 const publication = bindPublicationNavigation({
   key:KEY,
@@ -1113,6 +1155,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
       readerLayout.place(anchor);
       readingGuide.reflow();
     }
+    readingTime.schedule();
     try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {}
   }
   const fsDec = $m('#m-fs-dec'), fsInc = $m('#m-fs-inc');
@@ -1147,7 +1190,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   if (ds) ds.onclick = () => toggleSheet(true);
   if (mm) mm.onclick = () => toggleSheet(false);
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && $m('#m-sheet')?.classList.contains('open')) toggleSheet(false);
+    if (event.key === 'Escape' && !document.querySelector('dialog[open]') && $m('#m-sheet')?.classList.contains('open')) toggleSheet(false);
   });
   applySettings();
 
@@ -1198,6 +1241,20 @@ bindNovelLocations({
     if (!line.startsWith(anchor.quote, start)) throw Error('摘录位置已变化，请重新查找');
     const reordered = await refreshCatalogForChapter(ch, active);
     if (!active()) return;
+    // A resolved EPUB bookmark can carry the text without the unavailable-plate metadata.
+    if (BOOK.original_format === 'epub' && !Array.isArray(ch.unavailable_images)) {
+      let metadata = window._chCache.peek(ch.index);
+      const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + ch.index +
+        '?chapter_url=' + encodeURIComponent(ch.url);
+      try {
+        const response = await fetch(path, {cache:'no-cache'});
+        if (response.ok) metadata = await response.json();
+      } catch { /* Use the cached metadata if it belongs to the resolved text. */ }
+      if (!active()) return;
+      if (metadata?.url === ch.url && metadata.revision === ch.revision) {
+        ch.unavailable_images = metadata.unavailable_images;
+      }
+    }
     document.querySelector("#novel-locations").close();
     ++_gotoSeq; _restorePct = 0;
     window._chCache.invalidateAll();

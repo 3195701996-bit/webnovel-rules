@@ -852,15 +852,16 @@ def _build_groups(all_books, kw, search_type, sort_mode, _cache=None):
 # ══════════════════════════════════════════════
 #  书籍 API
 # ══════════════════════════════════════════════
-# ── P1-5: _state.json 解析缓存（进程内，mtime_ns+size 指纹失效，LRU 20 本）──
+# ── P1-5: _state.json 解析缓存（进程内，文件指纹失效，LRU 20 本）──
 # 书籍详情/章节 GET/书单扫描此前每次都全量 json.load 整本 _state.json
 # （3000 章书可达数百 KB~MB 级）。爬取进度保存（CrawlTask._save_state）等
-# 写路径直接改写文件——以 (mtime_ns, size) 为指纹自动失效；本进程内的
+# 写路径直接改写文件——按文件身份与变更时间自动失效；本进程内的
 # 写点（novel_api 单章重爬）写后主动 invalidate_book_state。
 from collections import OrderedDict as _OrderedDict
+from engine.app_utils import file_fingerprint
 
 _BOOK_STATE_CACHE_MAX = 20
-_book_state_cache = _OrderedDict()   # path -> ((mtime_ns, size), data)
+_book_state_cache = _OrderedDict()   # path -> (file fingerprint, data)
 _book_state_lock = threading.Lock()
 
 
@@ -874,7 +875,7 @@ def load_book_state(path, default=None):
         with _book_state_lock:
             _book_state_cache.pop(path, None)
         return default
-    fp = (st.st_mtime_ns, st.st_size)
+    fp = file_fingerprint(st)
     with _book_state_lock:
         ent = _book_state_cache.get(path)
         if ent is not None and ent[0] == fp:

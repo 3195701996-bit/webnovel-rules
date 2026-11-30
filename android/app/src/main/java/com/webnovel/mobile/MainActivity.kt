@@ -305,6 +305,8 @@ internal sealed interface Dest {
     data class ReadingStatus(val itemJson: String = "") : Dest
     data class Shelves(val itemJson: String = "", val groupId: String = "") : Dest
     data class ShelfSearch(val groupJson: String = "") : Dest
+    data object ShortChapters : Dest
+    data class ShortChapter(val key: String, val index: Int, val url: String, val minutes: Int) : Dest
     data object DiscoveryFeed : Dest
     data object SourceGroups : Dest
     data object SavedSearches : Dest
@@ -345,6 +347,8 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
+    Dest.ShortChapters -> "ShortChapters"
+    is Dest.ShortChapter -> encodeDest(d)
     Dest.DiscoveryFeed -> "DiscoveryFeed"
     Dest.SourceGroups -> "SourceGroups"
     Dest.SavedSearches -> "SavedSearches"
@@ -385,6 +389,9 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson).put("group", dest.groupId)
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
+        Dest.ShortChapters -> value.put("type", "short_chapters")
+        is Dest.ShortChapter -> value.put("type", "short_chapter").put("key", dest.key)
+            .put("index", dest.index).put("url", dest.url).put("minutes", dest.minutes)
         Dest.DiscoveryFeed -> value.put("type", "discovery_feed")
         Dest.SourceGroups -> value.put("type", "source_groups")
         Dest.SavedSearches -> value.put("type", "saved_searches")
@@ -428,6 +435,11 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"), value.optString("group"))
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
+        "short_chapters" -> Dest.ShortChapters
+        "short_chapter" -> Dest.ShortChapter(value.getString("key"), value.getInt("index"),
+            value.getString("url"), value.getInt("minutes")).takeIf {
+                it.key.isNotBlank() && it.index > 0 && it.url.isNotBlank() && it.minutes in 1..1440
+            }
         "discovery_feed" -> Dest.DiscoveryFeed
         "source_groups" -> Dest.SourceGroups
         "saved_searches" -> Dest.SavedSearches
@@ -481,6 +493,7 @@ private fun HomeScaffold(
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch ||
+                closed == Dest.ShortChapters || closed is Dest.ShortChapter ||
                 closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(destKey(closed))
             }
@@ -500,6 +513,16 @@ private fun HomeScaffold(
             val top = stack.last()
             val ready = ep
             when {
+                top == Dest.ShortChapters -> ShortChapterScreen(gateway, ready, onBack = pop,
+                    onRead = { item, minutes ->
+                        push(Dest.ShortChapter(item.bookKey, item.chapterIndex, item.chapterId, minutes))
+                    })
+                top is Dest.ShortChapter -> if (ready == null) {
+                    ShortChapterFromDisk(top, pop)
+                } else {
+                    NovelReaderScreen(gateway, ready, top.key, top.index, 0, onBack = pop,
+                        startUrl = top.url, cachedOnly = true, timeBudgetMinutes = top.minutes)
+                }
                 // 离线页面不需要引擎：先于其它目的地处理
                 top is Dest.OfflineNovel ->
                     OfflineNovelReaderScreen(top.key, top.index, onBack = pop)
@@ -580,7 +603,8 @@ private fun HomeScaffold(
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
-                    is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs -> Unit
+                    is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
+                    Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
             }
         }
@@ -605,6 +629,7 @@ private fun HomeScaffold(
                     actionIconContentColor = WnColors.accent,
                 ),
                 actions = {
+                    if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
                     if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
                         modifier = Modifier.testTag("open_shelf_search")) { Text("高级检索") }
                     if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
@@ -1085,6 +1110,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onSearchManga = { onOpen(Dest.MangaSearch()) },
                 onBrowseMangaSources = { onOpen(Dest.MangaSources) },
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
+                onShortChapters = { onOpen(Dest.ShortChapters) },
                 importBook = { LocalBookImportButton(ep, gateway, onOpen) },
             )
             else -> {
@@ -1166,6 +1192,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 item { LocalBookImportButton(ep, gateway, onOpen) }
+                                item { ShortChapterEntry { onOpen(Dest.ShortChapters) } }
                                 if (sortedNovels.isNotEmpty()) {
                                     item {
                                         WnSectionHeader("小说", count = sortedNovels.size,
@@ -1436,7 +1463,8 @@ private fun ShelfBar(ratio: Int, color: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Unit,
-                       onSearchNovel: () -> Unit, importBook: @Composable () -> Unit) =
+                       onSearchNovel: () -> Unit, onShortChapters: () -> Unit,
+                       importBook: @Composable () -> Unit) =
     WnEmptyState(
         icon = Icons.AutoMirrored.Filled.MenuBook,
         title = "书架还是空的",
@@ -1450,9 +1478,11 @@ private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Un
             modifier = Modifier.testTag("empty_shelf_browse_manga")) {
             Text("浏览内置漫画源")
         }
-        TextButton(onClick = onSearchNovel,
-            modifier = Modifier.testTag("empty_shelf_search_novel")) {
-            Text("搜小说（另一种内容类型）")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onSearchNovel, modifier = Modifier.testTag("empty_shelf_search_novel")) {
+                Text("搜小说（另一种内容类型）")
+            }
+            ShortChapterEntry(onShortChapters)
         }
     }
 

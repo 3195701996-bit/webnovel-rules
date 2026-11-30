@@ -19,7 +19,7 @@ from engine.crawler import (export_is_fresh as _export_is_fresh,
                             merge_book_txt as _merge_book_txt)
 from engine.app_utils import (now_iso, _norm, atomic_write, atomic_write_text,
                               load_json, _read_json, update_json, read_progress_map, InvalidProgressStore, chapter_cache_keys,
-                              chapter_cache_valid,
+                              chapter_cache_valid, file_fingerprint,
                               cache_key_of as _cache_key)
 from engine.config import (TOC_CACHE_TTL, SLOW_COOLDOWN,
                            SEARCH_MAX_WORKERS, SEARCH_SOURCE_TIMEOUT,
@@ -1475,6 +1475,33 @@ def api_books():
     return jsonify({"books": _scan_books()})
 
 
+def _reading_option(key, default, lower, upper):
+    raw = request.args.get(key, str(default))
+    if not re.fullmatch(r"[0-9]{1,10}", raw) or not lower <= int(raw) <= upper:
+        raise ValueError(f"{key} 须为 {lower} 至 {upper} 的整数")
+    return int(raw)
+
+
+def _reading_pace():
+    return {"cjk_cpm": _reading_option("cjk_cpm", 300, 50, 1500),
+            "wpm": _reading_option("wpm", 200, 50, 1500)}
+
+
+@bp.get("/api/reading/short-chapters")
+def api_short_chapters():
+    from server.short_chapters import search
+
+    try:
+        options = dict(_reading_pace(), minutes=_reading_option("minutes", 5, 1, 1440),
+                       page=_reading_option("page", 1, 1, 2147483647),
+                       limit=_reading_option("limit", 30, 1, 100))
+    except ValueError as exc:
+        return _err_json(str(exc), 400)
+    response = jsonify(search(BOOKS_DIR, **options))
+    response.cache_control.no_store = True
+    return response
+
+
 def _failed_live(book_dir, failed):
     """真正"还没拿到正文"的失败章节（本机已有非空缓存的不算失败）。
 
@@ -1741,11 +1768,29 @@ def api_book_chapter(book_key, idx):
 
     book_key = _safe_seg(book_key, "书籍")
     d = os.path.join(BOOKS_DIR, book_key)
-    state = load_book_state(os.path.join(d, "_state.json"))
+    state_path = os.path.join(d, "_state.json")
+    expected = request.args.get("chapter_url")
+    guarded = "time_budget" in request.args
+    if guarded:
+        if not expected:
+            return _err_json("打开短章需要章节标识", 400)
+        try:
+            budget = _reading_option("time_budget", 5, 1, 1440)
+            pace = _reading_pace()
+        except ValueError as exc:
+            return _err_json(str(exc), 400)
+        try:
+            catalog_version = file_fingerprint(os.lstat(state_path))
+        except OSError:
+            return _err_json("这本书已从本地书架移除", 409)
+        if os.path.islink(d) or os.path.islink(state_path):
+            return _err_json("本地书目已变化，请刷新短章列表", 409)
+    state = load_book_state(state_path)
     if not state:
+        if guarded:
+            return _err_json("这本书已从本地书架移除", 409)
         abort(404, "书籍不存在")
     chapters = state.get("chapters", [])
-    expected = request.args.get("chapter_url")
     if expected:
         position = novel_locations.resume_position(chapters, {"chapter_url": expected})
         if position.get("needs_selection"):
@@ -1754,25 +1799,24 @@ def api_book_chapter(book_key, idx):
     if idx < 1 or idx > len(chapters):
         abort(404, "章节序号越界")
     entry = chapters[idx - 1]
-    cp = os.path.join(d, _cache_key(entry.get("url", "")) + ".cache")
-    # 先验证正文，再做条件请求；坏缓存不得凭 mtime/size 返回 304。
-    # 校验结果按文件指纹缓存，重复读取不重复扫描全文。
-    # ETag 用 (mtime_ns, size) 高精度指纹：同秒重爬/修复（int(mtime) 不变）
-    # 也会产生新标识，客户端不会拿到陈旧正文。
+    key = _cache_key(entry.get("url", ""))
+    cp = os.path.join(d, key + ".cache")
+    if guarded:
+        matches = sum(1 for ch in chapters if isinstance(ch, dict) and isinstance(ch.get("url"), str)
+                      and _cache_key(ch["url"]) == key)
+        if matches != 1 or os.path.islink(cp) or not os.path.isfile(cp):
+            return _err_json("本地章节无法确认，请刷新短章列表", 409)
     try:
         st = os.stat(cp)
     except OSError:
         st = None
     etag = None
-    if st is not None and chapter_cache_valid(cp):
-        # R78: ETag 不得含 book_key——中文目录名(爱下书_/夜天连看_…)会触发
-        # HTTP 头 latin-1 编码异常(UnicodeEncodeError → 连接被断 → 章节
-        # 永远读不了, 而导出 txt 不走此 header 故正常)。URL 已含 book_key,
-        # (idx, mtime_ns, size) 在单 URL 内已唯一。
-        # A TOC edit can rename or replace the resource at an unchanged ordinal.
-        meta = json.dumps([entry.get("url"), entry.get("name"), entry.get("images"), len(chapters)],
-                          ensure_ascii=False, sort_keys=True)
-        etag = f'"{idx}:{st.st_mtime_ns}:{st.st_size}:{novel_locations.digest(meta)[:24]}"'
+    if st is not None and not guarded and chapter_cache_valid(cp):
+        # Keep the header ASCII even for CJK titles. Replacing or rewriting a
+        # chapter can preserve both its length and its original modification time.
+        meta = [idx, entry.get("url"), entry.get("name"), entry.get("images"), len(chapters),
+                entry.get("unavailable_images"), file_fingerprint(st)]
+        etag = f'"{idx}:{st.st_mtime_ns}:{st.st_size}:{novel_locations.digest(json.dumps(meta, sort_keys=True))[:32]}"'
         if request.headers.get("If-None-Match") == etag:
             return Response(status=304, headers={
                 "ETag": etag, "Cache-Control": "private, max-age=3600"})
@@ -1781,9 +1825,15 @@ def api_book_chapter(book_key, idx):
         try:
             with open(cp, encoding="utf-8") as f:
                 text = f.read()
+                if guarded and (file_fingerprint(st) != file_fingerprint(os.lstat(cp))
+                                or file_fingerprint(st) != file_fingerprint(os.fstat(f.fileno()))
+                                or catalog_version != file_fingerprint(os.lstat(state_path))):
+                    return _err_json("本地章节正在变更，请刷新短章列表", 409)
         except (UnicodeDecodeError, OSError):
             text = ""  # 损坏缓存 → 视为未下载
     if not text.strip():
+        if guarded:
+            return _err_json("本地正文已不可用，请刷新短章列表", 409)
         # 0.55.0: 内容为空时给出**原因**（不显示空白页）。state 说已完成
         # 但磁盘没有缓存 → 说明缓存被清理/书目录被任务重建，用户可点重试
         # （POST 同路径）重新抓取，或对整本"继续下载"自愈。
@@ -1815,9 +1865,18 @@ def api_book_chapter(book_key, idx):
         return jsonify({"index": idx, "name": entry.get("name", ""), "url": entry.get("url", ""),
                         "downloaded": False, "content": "",
                         "reason": _reason})
-    resp = jsonify(novel_locations.chapter_payload(chapters, idx, text))
-    resp.headers["Cache-Control"] = "private, max-age=3600"
-    resp.headers["ETag"] = etag
+    from engine.reading_time import count_chapter_lines, estimate_seconds, image_markers
+    payload = novel_locations.chapter_payload(chapters, idx, text)
+    if isinstance(entry.get("unavailable_images"), list):
+        payload["unavailable_images"] = entry["unavailable_images"]
+    chars, words = count_chapter_lines(payload["content"].split("\n"), payload["name"], image_markers(entry))
+    if guarded and not 0 < estimate_seconds((chars, words), **pace) <= budget * 60:
+        return _err_json("修订后的章节不符合当前时长，请刷新短章列表", 409)
+    payload["reading_units"] = {"cjk_chars": chars, "words": words}
+    resp = jsonify(payload)
+    resp.headers["Cache-Control"] = "no-store" if guarded else "private, max-age=3600"
+    if etag is not None:
+        resp.headers["ETag"] = etag
     return resp
 
 

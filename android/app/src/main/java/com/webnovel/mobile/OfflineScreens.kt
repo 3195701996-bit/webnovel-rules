@@ -272,7 +272,8 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
                 color = WnColors.inkDim,
                 modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
             Box(Modifier.weight(1f)) {
-                OfflineFileContent(index, { OfflineStore.readNovelContent(ctx, novelKey, index) }) { chapter ->
+                OfflineFileContent(index, { OfflineStore.readNovelSnapshot(ctx, novelKey, index) }) { snapshot ->
+                    val chapter = snapshot?.chapter
                     LaunchedEffect(chapter) { chapterTitle = chapter?.name.orEmpty() }
                     if (chapter == null) {
                         Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
@@ -284,7 +285,8 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
                                 color = WnColors.inkDim)
                         }
                     } else {
-                        OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value)
+                        OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, visible = !showGuide && !showToc,
+                            markers = snapshot.imageMarkers)
                     }
                 }
             }
@@ -327,17 +329,39 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
 }
 
 @Composable
+internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember(ctx) { ReaderPrefs.load(ctx) }
+    val guide = rememberNovelGuideSettings()
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(chapter.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                }
+            })
+    }) { pad ->
+        Box(Modifier.padding(pad)) {
+            key(novelKey, chapter.url, chapter.revision, chapter.index) {
+                OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, visible = true)
+            }
+        }
+    }
+}
+
+@Composable
 private fun OfflineNovelChapterBody(
-    novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs,
+    novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs, visible: Boolean,
+    markers: Set<String> = chapter.images.keys,
 ) {
-    val paragraphs = remember(chapter) { chapter.paragraphs }
+    val paragraphs = remember(chapter) { NovelReadingTime.bodyParagraphs(chapter.content, chapter.name) }
     val listState = rememberLazyListState()
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val ink = LocalContentColor.current
     val paper = MaterialTheme.colorScheme.background
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
-    NovelGuidedViewport(guide, listState, layouts, paragraphs, chapter.images.keys,
-        firstParagraphItem = 0, ink = ink) { selection ->
+    NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
+        firstParagraphItem = 0, visible = visible, ink = ink, countMarkers = markers) { selection ->
         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"), state = listState,
             contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = WnSpace.lg)) {
             itemsIndexed(paragraphs) { index, paragraph ->

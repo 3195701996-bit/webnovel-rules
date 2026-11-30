@@ -5,7 +5,10 @@ import android.util.JsonReader
 import android.util.JsonToken
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.File
+import java.io.IOException
+import java.io.InputStreamReader
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -103,8 +106,13 @@ object OfflineStore {
      * 都会与服务端算出**不同的键**。这里改用 `\p{L}\p{N}_`（字母/数字/下划线），
      * 与服务端语义对齐。由 `OfflineIndexTest` 用真实数据钉住。
      */
-    fun cacheKeyOf(url: String): String =
-        Regex("[^\\p{L}\\p{N}_-]").replace(url, "_").takeLast(60)
+    fun cacheKeyOf(url: String): String {
+        val key = invalidCacheKeyChars.replace(url, "_")
+        val length = key.codePointCount(0, key.length)
+        return if (length <= 60) key else key.substring(key.offsetByCodePoints(0, length - 60))
+    }
+
+    private val invalidCacheKeyChars = Regex("[^\\p{L}\\p{N}_-]")
 
     data class OfflineNovel(
         val key: String,
@@ -152,7 +160,7 @@ object OfflineStore {
         val label: String get() = "已下载 $chapterCount 话 · $imageCount 张图"
     }
 
-    private fun readJson(f: File): JSONObject? =
+    internal fun readJson(f: File): JSONObject? =
         runCatching { if (f.isFile) JSONObject(f.readText(Charsets.UTF_8)) else null }.getOrNull()
 
     private fun readJsonArray(f: File): JSONArray? =
@@ -160,6 +168,27 @@ object OfflineStore {
 
     private fun readProgress(root: File): JSONObject? =
         readJson(File(root, "book_progress.json"))
+
+    internal fun novelDisplayInfo(dir: File, state: JSONObject): JSONObject {
+        val info = state.optJSONObject("book") ?: JSONObject()
+        // Independent confirmed display fields; never mutate the crawler's
+        // files and never apply a record belonging to another book URL.
+        val metadata = readJson(File(dir, "_metadata.json"))
+        val bookUrl = info.optString("book_url")
+        val fields = metadata?.optJSONObject("metadata")
+        val fieldNames = fields?.keys()?.asSequence()?.toList().orEmpty()
+        if (bookUrl.isNotBlank() && metadata?.opt("version") == 1 &&
+            metadata.optString("book_url") == bookUrl && fields != null &&
+            fieldNames.isNotEmpty() && fieldNames.all { it in listOf("name", "author") } &&
+            fieldNames.all { name -> fields.opt(name).let { it is String && it.length <= 300 } } &&
+            (fields.opt("name") as? String)?.isNotBlank() == true) {
+            for (field in listOf("name", "author")) {
+                val value = fields.opt(field)
+                if (value is String && value.isNotBlank()) info.put(field, value)
+            }
+        }
+        return info
+    }
 
     // ── 小说 ──
 
@@ -181,23 +210,7 @@ object OfflineStore {
         for (dir in booksDir.listFiles().orEmpty().sortedBy { it.name }) {
             if (!dir.isDirectory) continue
             val state = readJson(File(dir, "_state.json")) ?: continue
-            val info = state.optJSONObject("book") ?: JSONObject()
-            // Independent confirmed display fields; never mutate the crawler's
-            // files and never apply a record belonging to another book URL.
-            val metadata = readJson(File(dir, "_metadata.json"))
-            val bookUrl = info.optString("book_url")
-            val fields = metadata?.optJSONObject("metadata")
-            val fieldNames = fields?.keys()?.asSequence()?.toList().orEmpty()
-            if (bookUrl.isNotBlank() && metadata?.opt("version") == 1 &&
-                metadata.optString("book_url") == bookUrl && fields != null &&
-                fieldNames.isNotEmpty() && fieldNames.all { it in listOf("name", "author") } &&
-                fieldNames.all { name -> fields.opt(name).let { it is String && it.length <= 300 } } &&
-                (fields.opt("name") as? String)?.isNotBlank() == true) {
-                for (field in listOf("name", "author")) {
-                    val value = fields.opt(field)
-                    if (value is String && value.isNotBlank()) info.put(field, value)
-                }
-            }
+            val info = novelDisplayInfo(dir, state)
             val chapters = state.optJSONArray("chapters") ?: JSONArray()
             val downloadedIdx = downloadedChapterIndices(dir, chapters)
             if (downloadedIdx.isEmpty()) continue
@@ -251,7 +264,25 @@ object OfflineStore {
     fun readNovelContent(ctx: Context, key: String, index: Int): ChapterContent? =
         readNovelContentFrom(runtimeDir(ctx), key, index)
 
-    internal fun readNovelContentFrom(root: File, key: String, index: Int): ChapterContent? {
+    internal data class OfflineNovelSnapshot(val chapter: ChapterContent, val imageMarkers: Set<String>)
+
+    internal fun readNovelSnapshot(ctx: Context, key: String, index: Int): OfflineNovelSnapshot? =
+        readNovelSnapshotFrom(runtimeDir(ctx), key, index)
+
+    internal fun readNovelContentFrom(root: File, key: String, index: Int): ChapterContent? =
+        readNovelSnapshotFrom(root, key, index)?.chapter
+
+    internal fun openNovelUtf8(file: File): BufferedReader =
+        InputStreamReader(file.inputStream(), Charsets.UTF_8.newDecoder()).buffered()
+
+    internal fun novelImageMarkers(entry: JSONObject): Set<String> = buildSet {
+        entry.optJSONObject("images")?.keys()?.forEach { add(it) }
+        entry.optJSONArray("unavailable_images")?.let { notes ->
+            for (i in 0 until notes.length()) (notes.opt(i) as? String)?.let(::add)
+        }
+    }
+
+    internal fun readNovelSnapshotFrom(root: File, key: String, index: Int): OfflineNovelSnapshot? {
         val dir = File(File(root, "books"), key)
         val state = readJson(File(dir, "_state.json")) ?: return null
         val chapters = state.optJSONArray("chapters") ?: return null
@@ -261,11 +292,16 @@ object OfflineStore {
         val name = entry.optString("name")
         val f = File(dir, cacheKeyOf(url) + ".cache")
         if (!f.isFile || f.length() == 0L) return null
-        val raw = runCatching { f.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+        val raw = try {
+            openNovelUtf8(f).use { it.readText() }
+        } catch (_: IOException) {
+            return null
+        }
         val body = raw.removePrefix(name + "\n\n")
-        return ChapterContent(index, name, true, body, index.takeIf { it > 1 }?.minus(1),
+        val chapter = ChapterContent(index, name, true, body, index.takeIf { it > 1 }?.minus(1),
             index.takeIf { it < chapters.length() }?.plus(1), chapters.length(),
-            images = novelIllustrations(entry.optJSONObject("images")))
+            images = novelIllustrations(entry.optJSONObject("images")), url = url)
+        return OfflineNovelSnapshot(chapter, novelImageMarkers(entry))
     }
 
     fun novelChapterCount(ctx: Context, key: String): Int =

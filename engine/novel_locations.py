@@ -28,9 +28,14 @@ def resume_position(chapters, record):
     title = record.get("name")
     title = title.strip()[:100] if isinstance(title, str) else ""
     field = "url" if url else "name"
-    if url or (title and any(c.get("name") for c in chapters)):
+    if url or (title and any(isinstance(c, dict) and c.get("name") for c in chapters)):
         def identity(c):
-            return c.get("url") if url else (c.get("name") or "").strip()[:100]
+            if not isinstance(c, dict):
+                return None
+            value = c.get(field)
+            if not isinstance(value, str):
+                return None
+            return value if url else value.strip()[:100]
         wanted = url or title
         matches = [i for i, c in enumerate(chapters) if identity(c) == wanted]
         if not matches and not url:
@@ -47,21 +52,33 @@ def resume_position(chapters, record):
         return dict(record, idx=0, needs_selection=True, note=message)
     # Old index-only records cannot identify a moved chapter.
     idx = record.get("idx", record.get("index", 0))
-    if type(idx) is int and 1 <= idx <= len(chapters):
+    if type(idx) is int and 1 <= idx <= len(chapters) and isinstance(chapters[idx - 1], dict):
         return dict(record, idx=idx, chapter_url=chapters[idx - 1].get("url") or "")
     return dict(record, idx=0, needs_selection=True, note="原章节序号已失效，请从目录选择")
 
 
-def chapter_payload(chapters, index, content):
-    entry = chapters[index - 1]
-    name = (entry.get("name") or "").strip() or f"第{index}章"
-    content = content.strip()
-    first = content.partition("\n")[0].strip()
-
+def is_chapter_heading(first, name):
     def norm(value):
         return re.sub(r"\s+", "", re.sub(r"^[0-9]+[、.\s]*", "", value))
 
-    skip = first == name or (len(norm(first)) > 2 and norm(first) == norm(name))
+    if first == name:
+        return True
+    normalized = norm(first)
+    return len(normalized) > 2 and normalized == norm(name)
+
+
+def chapter_name(entry, index):
+    value = entry.get("name")
+    return (value.strip() if isinstance(value, str) else "") or f"第{index}章"
+
+
+def chapter_payload(chapters, index, content):
+    entry = chapters[index - 1]
+    name = chapter_name(entry, index)
+    content = content.strip()
+    first = content.partition("\n")[0].strip()
+
+    skip = is_chapter_heading(first, name)
     return dict(index=index, name=name, url=entry.get("url", ""), downloaded=True,
                 revision=digest(name + "\0" + content), skip_title=skip, content=content,
                 images=entry.get("images") or {}, total=len(chapters),

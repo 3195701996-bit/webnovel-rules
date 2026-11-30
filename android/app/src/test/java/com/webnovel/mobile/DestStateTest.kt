@@ -24,6 +24,8 @@ class DestStateTest {
             Dest.MangaSource("source/1", "来源 名称"),
             Dest.ReaderPrefs,
             Dest.History,
+            Dest.ShortChapters,
+            Dest.ShortChapter("北港测线", 3, "local://测点/复核?line=3&v=2+3#水准", 17),
             Dest.NovelSearch,
             Dest.MangaSearch("copymanga", "latest", "100% 漫画"),
             Dest.OfflineNovel("offline-book", 4),

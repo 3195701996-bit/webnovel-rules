@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>短章筛选 · 我的书架</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    main { max-width:48rem; margin:auto; padding:1.2rem clamp(1rem,4vw,2.4rem) 3rem; }
+    h1 { margin:.65rem 0 .15rem; font-size:1.65rem; }
+    .hint, .book, summary span, #notice { color:var(--text-secondary); }
+    .filters { margin:1.2rem 0; padding:1rem; border:1px solid var(--border); border-radius:var(--radius); }
+    h2 { font-size:1rem; }
+    .presets, form, .pager { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+    .presets { margin:.6rem 0 .85rem; }
+    .btn, input, summary { min-height:44px; }
+    .presets a[aria-current="true"] { background:var(--accent); color:var(--on-accent); }
+    input { width:5.4rem; padding:.5rem; font:inherit; color:inherit; background:var(--bg);
+      border:1px solid var(--border); border-radius:.5rem; }
+    details { margin-top:.9rem; padding-top:.35rem; border-top:1px solid var(--border); }
+    summary { cursor:pointer; align-content:center; }
+    summary span { margin-left:.5rem; font-size:.85rem; }
+    #pace-form { margin-top:.4rem; align-items:flex-end; }
+    #pace-form label { display:grid; gap:.2rem; font-size:.9rem; }
+    #pace-form input { width:100%; }
+    #notice:not(:empty) { margin:.5rem 0; }
+    #retry { margin:.3rem 0; }
+    ul { list-style:none; }
+    .chapter { width:100%; min-width:0; display:flex; align-items:center; justify-content:space-between;
+      gap:.75rem; padding:.78rem .3rem; background:transparent; color:inherit; font:inherit; text-align:left;
+      border:0; border-bottom:1px solid var(--border); cursor:pointer; }
+    .chapter:hover { background:var(--bg-overlay); }
+    .chapter:focus-visible { outline-offset:-2px; }
+    .identity { min-width:0; overflow-wrap:anywhere; }
+    .book { display:block; margin-top:.15rem; font-size:.85rem; }
+    .duration { flex:none; font-size:.9rem; color:var(--accent-2); font-variant-numeric:tabular-nums; }
+    .pager { justify-content:center; margin:1rem 0; }
+    @media (max-width:360px) {
+      .custom-limit { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+      .custom-limit label { grid-column:1/-1; }
+      .custom-limit #minutes { width:100%; }
+    }
+    [hidden] { display:none!important; }
+  </style>
+</head>
+<body>
+<main>
+  <nav aria-label="书架导航"><a href="/library">← 返回书架</a></nav>
+  <h1>短章筛选</h1>
+  <p class="hint">按预计阅读用时查找本地已下载的小说章节。</p>
+  <section class="filters" aria-labelledby="limit-heading">
+    <h2 id="limit-heading">阅读时长上限</h2>
+    <div class="presets">
+      {% for minutes in [2, 5, 20] %}
+      <a class="btn" data-minutes="{{ minutes }}" href="/library?view=short-chapters&amp;minutes={{ minutes }}">{{ minutes }} 分钟</a>
+      {% endfor %}
+    </div>
+    <form class="custom-limit" action="/library" method="get">
+      <input type="hidden" name="view" value="short-chapters">
+      <label for="minutes">自定上限（分钟）</label>
+      <input id="minutes" name="minutes" type="number" min="1" max="1440" step="1" required>
+      <button class="btn">筛选</button>
+    </form>
+    <details>
+      <summary>阅读速度<span id="pace-summary"></span></summary>
+      <form id="pace-form">
+        <label>中日韩文字（字/分钟）<input name="cjk_cpm" type="number" min="50" max="1500" step="1" required></label>
+        <label>其他文字（词/分钟）<input name="wpm" type="number" min="50" max="1500" step="1" required></label>
+        <button class="btn">保存速度</button>
+      </form>
+    </details>
+  </section>
+  <h2 id="result-title">符合条件的章节</h2>
+  <p id="notice" role="status"></p>
+  <button class="btn" id="retry" hidden>刷新结果</button>
+  <ul id="chapters" aria-labelledby="result-title"></ul>
+  <nav class="pager" aria-label="结果分页" hidden>
+    <button class="btn" id="prev">上一页</button>
+    <span id="page"></span>
+    <button class="btn" id="next">下一页</button>
+  </nav>
+</main>
+<script src="/static/js/novel_reading_time.js"></script>
+<script src="/static/js/short_chapters.js"></script>
+</body>
+</html>
