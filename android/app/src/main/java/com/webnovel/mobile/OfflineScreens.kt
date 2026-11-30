@@ -77,6 +77,7 @@ import kotlin.math.roundToInt
 import com.webnovel.mobile.OfflineStore.OfflineNovelRow
 import coil.ImageLoader
 import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 
 /**
@@ -643,6 +644,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         }
         return
     }
+    var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
     val handsFree = rememberMangaHandsFree(catalog, current?.id)
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
         history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
@@ -693,6 +695,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 },
                 actions = {
+                    MangaMagnifierToggle(magnifierEnabled) { magnifierEnabled = !magnifierEnabled }
                     if (handsFree.running) {
                         TextButton(onClick = { handsFree.stop() }) { Text("停止免手持") }
                     } else {
@@ -719,8 +722,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                         }) { Text("重试读取历史") }
                     }
                 }
-                Box(
-                    Modifier.fillMaxSize().weight(1f)
+                MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
+                    contentModifier = Modifier.fillMaxSize()
                         .graphicsLayer {
                             scaleX = zoom; scaleY = zoom
                             translationX = panOffset.x; translationY = panOffset.y
@@ -732,7 +735,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                                 if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else { zoom = 2f }
                             })
                         },
-                ) {
+                ) { lensPages ->
                     LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages"),
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
@@ -745,6 +748,10 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                                 contentDescription = f.name,
                                 contentScale = ContentScale.FillWidth,
                                 modifier = Modifier.fillMaxWidth().background(WnColors.bg),
+                                success = { state ->
+                                    SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
+                                        .mangaLensPage(lensPages, state.result, fit = false))
+                                },
                                 loading = {
                                     Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
                                         Alignment.Center) {

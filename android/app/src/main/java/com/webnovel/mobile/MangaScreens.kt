@@ -1590,6 +1590,7 @@ fun MangaReaderScreen(
     var background by remember { mutableStateOf(ReaderPrefs.mangaBackground(ctx)) }
     var choosingPrefetch by remember { mutableStateOf(false) }
     var choosingBackground by remember { mutableStateOf(false) }
+    var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
     val fixedMatte = background.fixedArgb?.let { Color(it) } ?: WnColors.bg
     val paged = prefs.horizontalPaging
     val showSpreads = paged && prefs.wideSpreads && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
@@ -1944,6 +1945,10 @@ fun MangaReaderScreen(
                                     }
                                 }
                             }
+                            MangaMagnifierToggle(magnifierEnabled) {
+                                magnifierEnabled = !magnifierEnabled
+                                controlsVisible = false
+                            }
                             MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
                                 prefs = prefs.copy(mangaPrefetchPages = it)
                                 ReaderPrefs.save(ctx, prefs)
@@ -2142,8 +2147,8 @@ fun MangaReaderScreen(
                         zoom = next
                         panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
                     }
-                    Box(
-                        Modifier.fillMaxSize()
+                    MangaMagnifierViewport(magnifierEnabled, loader,
+                        contentModifier = Modifier.fillMaxSize()
                             .interruptMangaHandsFree(handsFree)
                             .focusRequester(readerFocusRequester)
                             .onPreviewKeyEvent { event ->
@@ -2202,7 +2207,7 @@ fun MangaReaderScreen(
                                     if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else { zoom = 2f }
                                 })
                             },
-                    ) {
+                    ) { lensPages ->
                     if (paged) {
                         // 横向翻页：一屏一页，整页可见（ContentScale.Fit），左右滑动翻页
                         HorizontalPager(
@@ -2240,7 +2245,8 @@ fun MangaReaderScreen(
                                             success = { state ->
                                                 MarkMangaPageSettled(i, settled)
                                                 val matte = rememberMangaMatte(background, state.result.drawable)
-                                                SubcomposeAsyncImageContent(Modifier.fillMaxSize().background(matte))
+                                                SubcomposeAsyncImageContent(Modifier.fillMaxSize().background(matte)
+                                                    .mangaLensPage(lensPages, state.result, fit = true))
                                             },
                                             loading = {
                                                 Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -2332,7 +2338,7 @@ fun MangaReaderScreen(
                                     }
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth().onSizeChanged { size ->
                                         if (size.width > 0 && size.height > 0) pageRatios[i] = size.width.toFloat() / size.height
-                                    }.background(matte))
+                                    }.background(matte).mangaLensPage(lensPages, state.result, fit = false))
                                 },
                                 loading = {
                                     Box(placeholder, Alignment.Center) {
@@ -2386,7 +2392,7 @@ fun MangaReaderScreen(
                         }
                     }
                     }   // 横向翻页分支 else 结束：LazyColumn（纵向连续）
-                    }   // 缩放层 Box 结束
+                    }   // 缩放层与放大镜视口
                 }
             }
 

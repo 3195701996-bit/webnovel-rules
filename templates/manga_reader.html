@@ -110,6 +110,15 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 .settings-panel .st-btn { flex:1; padding:5px 0; border:1px solid var(--border); border-radius:8px;
   background:transparent; color:var(--text); font-size:.75rem; cursor:pointer; text-align:center; }
 .settings-panel .st-btn.active { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+#magnifier-help { font-size:.72rem; line-height:1.4; color:var(--text-dim); }
+#stage[data-magnifier] :is(.page-img, .img-wrap img) { cursor:zoom-in; user-select:none; -webkit-touch-callout:none; }
+#stage[data-magnifier] .page-zone:disabled { pointer-events:none; }
+#reader-lens { position:fixed; top:0; left:0; z-index:55; pointer-events:none;
+  width:clamp(140px, 22vmin, 192px); aspect-ratio:1; margin:0; }
+#reader-lens canvas { display:block; width:100%; height:100%; border-radius:50%; background:var(--manga-matte, var(--bg));
+  outline:2px solid #fafafa; box-shadow:0 0 0 4px #273439, 0 4px 18px #0007; }
+#reader-lens figcaption { position:absolute; bottom:-4px; left:50%; transform:translateX(-50%);
+  padding:2px 8px; border-radius:12px; color:white; background:#273439; font:bold 12px/1.4 system-ui; }
 #prefetch-pages, #page-background { flex:1; min-height:32px; padding:3px 8px; border:1px solid var(--border);
   border-radius:8px; background:var(--bg-elevated); color:var(--text); font:inherit; font-size:.8rem; }
 .settings-panel input[type=range] { flex:1; accent-color:var(--accent); }
@@ -183,6 +192,11 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
     <div class="settings-panel" id="settings-panel">
       <div id="reader-full-title"></div>
       <div class="compact-action" id="reader-zoom-row"><span class="st-label">页面缩放</span></div>
+      <div class="st-row"><span class="st-label">阅读工具</span>
+        <button type="button" class="st-btn" id="magnifier-toggle" aria-pressed="false"
+          aria-describedby="magnifier-help">局部放大镜</button>
+      </div>
+      <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
       <div class="st-row"><span class="st-label">阅读模式</span>
         <div class="st-opt">
           <button class="st-btn" data-mode="scroll" onclick="setMode('scroll')">滚动</button>
@@ -287,6 +301,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
   </fieldset>
 </dialog>
 <div id="stage" class="scroll-stage"></div>
+<figure id="reader-lens" aria-hidden="true" hidden><canvas></canvas><figcaption>2.5×</figcaption></figure>
 
 <script src="/static/js/common.js"></script>
 <script src="/static/js/manga_page_marks.js"></script>
@@ -1419,7 +1434,10 @@ function renderPaged(imgs, chName, gen, chId) {
   // 恢复进度：目标页所在屏（首进章节或切换模式后重渲染）
   _pageIdx = Math.min(imgs.length - 1, Math.max(0, imgs.pageNumbers ? imgs.pageNumbers.indexOf(pg0) : pg0 - 1));
   // 横滑翻页（touch 滑动，仅翻页模式）
-  view.ontouchstart = e => { const t = e.touches[0]; _touchX = t.clientX; _touchY = t.clientY; };
+  view.ontouchstart = e => {
+    if (e.touches.length !== 1) { _touchX = null; return; }
+    const t = e.touches[0]; _touchX = t.clientX; _touchY = t.clientY;
+  };
   view.ontouchend = e => {
     if (_touchX == null) return;
     const t = e.changedTouches[0];
@@ -1691,5 +1709,6 @@ bindMangaPageMarks({
 });
 </script>
 <script src="/static/js/manga_auto_read.js"></script>
+<script src="/static/js/manga_reader_magnifier.js"></script>
 </body>
 </html>

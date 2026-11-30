@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /** Real HTTP requests from both EngineGateway and Coil. Each connection has its own worker,
  * so a deliberately held image cannot conceal speculative requests from the recorder. */
-internal class MangaPrefetchFixture : Closeable {
+internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)? = null) : Closeable {
     val source = "fixture-technical-pages"
     val book = "calibration"
     val root = "/api/manga/$source/$book"
@@ -92,7 +92,7 @@ internal class MangaPrefetchFixture : Closeable {
             "/img/" in path || path.endsWith("/cover") -> {
                 type = "image/jpeg"
                 if (held) releasePage.await()
-                jpeg
+                pageImage?.invoke(path.substringAfterLast('/').toIntOrNull() ?: 0) ?: jpeg
             }
             else -> """{"ok":true,"favorites":[],"history":[],"status":"idle"}""".toByteArray()
         }
