@@ -33,6 +33,7 @@ requests 已实测可取全量数据（见上），没有伪指纹需求。
 - `WebError`：网络/5xx/解析失败——可以换域重试
 - `WebBlocked`：403 / Cloudflare 挑战——**立即停止**，换域只会把 IP 打得更狠
 """
+from .base import BrowsePage
 import json
 import re
 import threading
@@ -729,13 +730,6 @@ def web_browse(category, page=1):
     query = {key: value[0] for key, value in params.items() if key in ("theme", "ordering", "region", "status")}
     query.update(limit=30, offset=(max(1, int(page)) - 1) * 30)
     return parse_browse_html(_get_path("/comics?" + urllib.parse.urlencode(query), budget=_Budget()).text)
-
-
-class BrowsePage(list):
-    """List-compatible page with the catalog's authoritative total."""
-    def __init__(self, items, total):
-        super().__init__(items)
-        self.total = total
 
 
 def parse_browse_html(body):

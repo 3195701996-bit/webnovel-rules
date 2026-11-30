@@ -57,6 +57,13 @@ def html_fromstring_safe(lhtml, text: str):
         return lhtml.fromstring(t.encode("utf-8", "replace"))
 
 
+class BrowsePage(list):
+    """List-compatible page with the catalog's authoritative total."""
+    def __init__(self, items, total):
+        super().__init__(items)
+        self.total = total
+
+
 class MangaError(Exception):
     """漫画源错误"""
 

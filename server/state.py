@@ -1282,6 +1282,7 @@ def _load_manga_adapters():
             from engine.manga.mangadex import MangaDex
             from engine.manga.baozi import Baozi
             from engine.manga.jm import Jm
+            from engine.manga.xkcd import Xkcd
             from engine.manga.nhentai import Nhentai
             from engine.manga.manager import register_adapter
             # 拷贝漫画优先注册网页版（更稳定，APP API 仅作兜底）
@@ -1291,6 +1292,7 @@ def _load_manga_adapters():
             register_adapter(Baozi)
             register_adapter(Jm)
             register_adapter(Nhentai)
+            register_adapter(Xkcd)
             # Komiic 适配器已编写（engine/manga/komiic.py），当前网络环境 TLS 中断暂不注册
             _manga_adapters_loaded = True
         except Exception as e:

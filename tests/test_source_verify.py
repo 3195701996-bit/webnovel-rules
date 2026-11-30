@@ -486,3 +486,18 @@ def test_toc_failure_records_attempts(monkeypatch):
     assert r["status"] == "partial"
     assert r["stages"]["toc"]["attempts"] == 2
     assert "目录页获取失败" in r["reason"]
+
+
+def test_front_matter_does_not_certify_chapter_content(fake_crawler):
+    preface = {"name": "新书感言", "url": "https://e.com/pre"}
+    narrative = {"name": "第一章 惊蛰", "url": "https://e.com/one"}
+    search = [{"name": "剑来", "book_url": "https://e.com/book"}]
+    fake_crawler(search=search, chapters=[preface, narrative], text="正文" * 1000)
+    result = sv.verify_one({"uid": "fixture", "bookSourceName": "样本"})
+    assert result["stages"]["toc"]["sample"] == preface
+    assert result["stages"]["content"]["sample"] == narrative
+    assert result["status"] == "verified"
+    fake_crawler(search=search, chapters=[preface], text="作者通知" * 1000)
+    result = sv.verify_one({"uid": "fixture", "bookSourceName": "样本"})
+    assert result["status"] == "partial"
+    assert not result["stages"]["content"]["ok"]

@@ -14,6 +14,7 @@
 供界面如实展示"通过/部分通过/失败/未支持/未验证"，未验证的绝不标成通过。
 """
 import json
+import re
 import os
 import threading
 import time
@@ -133,6 +134,31 @@ def classify(stages, unsupported_reason=""):
     return "partial", "正文阶段失败：" + (c.get("detail") or "无正文")
 
 
+_FRONT_MATTER = re.compile(
+    r"(?:序|自序|自敘|自叙|序言|前言|凡例|作者的话|作者的話|新[书書]感言|"
+    r"上架感言|完[结結]感言|本[书書]公告|更新公告|請假條|请假条)"
+    r"(?:[（(].*?[）)])?"
+)
+_NUMBERED_CHAPTER = re.compile(r"第[零〇一二三四五六七八九十百千萬万兩两廿卅0-9０-９]+[章节節回卷篇话話]")
+
+
+def representative_chapter(chapters):
+    """Prefer narrative text when a catalog opens with a preface or announcement."""
+    candidates = (row for row in chapters if isinstance(row, dict) and row.get("url"))
+    first = next(candidates, None)
+    if first is None or not _FRONT_MATTER.fullmatch(str(first.get("name") or "").strip()):
+        return first
+    fallback = None
+    for row in candidates:
+        name = str(row.get("name") or "").strip()
+        if _NUMBERED_CHAPTER.search(name):
+            return row
+        if name and fallback is None and not _FRONT_MATTER.fullmatch(name):
+            fallback = row
+    return fallback
+
+
+
 def verify_one(src, keyword=None, budget=None, now=_now):
     """验证单个书源，返回结构化结果（含每阶段证据）。异常一律转成阶段失败，不抛出。"""
     b = dict(DEFAULT_BUDGET)
@@ -244,6 +270,12 @@ def verify_one(src, keyword=None, budget=None, now=_now):
         "sample": {"name": c0.get("name", ""), "url": c0.get("url", "")},
     }
 
+    sample = representative_chapter(chapters)
+    if sample is None:
+        out["stages"]["content"] = {"ok": False, "detail": "目录暂未找到可用于验证正文的章节"}
+        out["status"], out["reason"] = classify(out["stages"])
+        return out
+
     # ── 阶段 3：正文 ──
     t2 = time.monotonic()
     text = ""
@@ -255,7 +287,7 @@ def verify_one(src, keyword=None, budget=None, now=_now):
         # 用户书源页会看到"正文阶段失败：分页数达到上限 1 页"这种吓人理由。
         # 实测（2026-09-18）：顶点(m版) 被如此误判，而它正文其实正常
         # （同章另测 2982 字）。边界同样交给 deadline。
-        text = crawler.get_content(c0.get("url", ""), timeout=b["content"],
+        text = crawler.get_content(sample["url"], timeout=b["content"],
                                    deadline=b["content"] * 2) or ""
         if not text.strip():
             c_err = "正文为空"
@@ -285,6 +317,7 @@ def verify_one(src, keyword=None, budget=None, now=_now):
                            "正文质量待抽查：" + "；".join(_q_probs[:2]))
         if MIN_CONTENT_CHARS <= n < SUSPECT_CONTENT_CHARS:
             out["note"] = f"正文偏短（{n} 字），建议抽查是否只取到片段"
+    out["stages"]["content"]["sample"] = {"name": sample.get("name", ""), "url": sample["url"]}
     out["status"], out["reason"] = classify(out["stages"])
     return out
 

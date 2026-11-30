@@ -153,7 +153,7 @@ def verify_one(key, keyword=None, budget=None, caps=None, now=_now):
         return out
     out["name"] = getattr(adapter, "name", "") or key
 
-    kw = keyword or "巨人"
+    kw = keyword or getattr(adapter, "check_keyword", "巨人")
     kw_used = kw
     search_trace = ""
 

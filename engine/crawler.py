@@ -309,12 +309,9 @@ class SourceCrawler:
         适配器源：适配器结果即权威（含空结果）——不再回退规则引擎。
         规则引擎只服务无专属适配器的旧源（现已无启用源走此路径）。"""
         if self.adapter is not None:
-            try:
-                return self.adapter.search(keyword, page=page)
-            except Exception as e:
-                print(f"[adapter] {self.source.get('bookSourceName','?')} 搜索失败: "
-                      f"{type(e).__name__}: {e}", flush=True)
-                return []
+            # The search worker and source diagnostics distinguish a transport
+            # failure from a successful search with zero matching books.
+            return self.adapter.search(keyword, page=page)
         su = self.source.get('searchUrl') or ''
         if not su:
             return []

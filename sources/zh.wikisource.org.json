@@ -1,0 +1,10 @@
+{
+  "uid": "zh.wikisource.org",
+  "bookSourceName": "中文维基文库（古典小说选本）",
+  "bookSourceGroup": "古典小说",
+  "bookSourceUrl": "https://zh.wikisource.org",
+  "bookSourceType": 0,
+  "enabled": true,
+  "ruleSearch": {"checkKeyWord": "三国演义"},
+  "concurrentRate": "1/1000"
+}

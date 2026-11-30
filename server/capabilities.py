@@ -148,6 +148,7 @@ SOURCE_REQUIREMENTS = {
         "conditional": "源站已迁域（→ cn.bzmgcn.com）并启用 JS 挑战门（challenge_required）："
                        "直连被拦、需真实浏览器；实测经代理可通。本 App 不实现挑战求解",
     },
+    "xkcd": {"name": "xkcd（英文短篇）", "api": ["requests", "lxml"]},
     "mangadex": {"name": "MangaDex", "api": ["requests"], "image_soft": ["curl_cffi"]},
     "nhentai": {
         "name": "nhentai",
