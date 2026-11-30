@@ -94,7 +94,7 @@ SEARCH_CACHE_FILE = os.path.join(DATA_DIR, "search_cache.json")
 
 # 搜索缓存版本：适配器/解析规则变更时递增，旧版本缓存整体失效
 # （否则 1h 磁盘缓存会抵消数据修复——如作者字段修正后仍命中脏缓存）
-SEARCH_CACHE_VERSION = 2
+SEARCH_CACHE_VERSION = 3
 
 
 # 部分结果（还有源没跑完）的短缓存时长：与漫画端 _MANGA_SEARCH_PARTIAL_TTL 同一口径。
@@ -764,16 +764,16 @@ def _build_groups(all_books, kw, search_type, sort_mode, _cache=None):
         kept = []
         for b in all_books:
             fz = _fuzzy_hit(b)
-            if fz >= 0 and (fz == 0 or nkw in _bi(b)[0]):
+            if b.get("catalog_match") == "name" or (fz >= 0 and (fz == 0 or nkw in _bi(b)[0])):
                 kept.append(b)
         all_books = kept
     elif search_type == 'author':
-        all_books = [b for b in all_books if nkw in _bi(b)[1]]
+        all_books = [b for b in all_books if nkw in _bi(b)[1] or b.get("catalog_match") == "author"]
     else:
         kept = []
         for b in all_books:
             fz = _fuzzy_hit(b)
-            if fz >= 0:
+            if fz >= 0 or b.get("catalog_match") in ("name", "author", "translator", "category"):
                 if fz == 1:
                     b['fuzzy'] = True
                 kept.append(b)

@@ -20,13 +20,16 @@ def test_wikisource_normal_entry_points(monkeypatch):
     toc += '<a href="/w/index.php" title="三國演義/紅字" class="new">不存在</a>'
     toc += '<a href="/wiki/X" title="紅樓夢/第001回">別冊</a>'
     content = '<table><tr><td>其他章节</td></tr></table><p>話說<style>.css{}</style>天下</p><dl><dd>詞曰</dd></dl>'
+    content += '<div class="licenseContainer licenseBanner"><p>Public domainfalsefalse</p></div>'
     def get(url, **kwargs):
         assert urlsplit(url).hostname == "zh.wikisource.org"
         page = parse_qs(urlsplit(url).query)["page"][0]
         return json.dumps({"parse": {"title": page, "text": "<div>" + {root: toc, chapter: content}[page] + "</div>"}})
     crawler = SourceCrawler(get_by_uid("zh.wikisource.org"))
     monkeypatch.setattr(crawler.fetcher, "get", get)
-    hit, = crawler.search("罗贯中")
+    hits = {row["name"]: row for row in crawler.search("罗贯中")}
+    assert "水滸傳 (100回本)" in hits
+    hit = hits[root]
     assert crawler.search("三國演義", page=2) == []
     book = crawler.get_book(hit["book_url"])
     assert book.name == root
@@ -106,3 +109,56 @@ def test_peppercarrot_translations_keep_distinct_pages_and_ids(monkeypatch):
     pages.remove(urls[1])
     with pytest.raises(MangaError, match="页数不符"):
         src.images("cn", "2")
+
+
+def test_wikisource_preserves_editions_and_repairs_mislinked_chapter(monkeypatch):
+    crawler = SourceCrawler(get_by_uid("zh.wikisource.org"))
+    hits = crawler.search("水浒传")
+    assert len({row["book_url"] for row in hits}) == 3
+    assert [crawler.get_book(row["book_url"]).name for row in hits] == [
+        "水滸傳 (70回本)", "水滸傳 (100回本)", "水滸傳 (120回本)"]
+    assert crawler.get_book("https://zh.wikisource.org/wiki/水滸傳_(70回本)").name == "水滸傳 (70回本)"
+    page = ('<div><div id="headerContainer"><a href="/wiki/author-note" title="官場現形記/59">选读五十九</a></div>'
+            '<ul><li><a title="官場現形記/57" href="/wiki/57">第五十七回</a></li>'
+            '<li><a title="官場現形記/57" href="/wiki/57">第五十八回</a></li>'
+            '<li><a title="官場現形記/59" href="/wiki/59">第五十九回</a></li></ul></div>')
+    monkeypatch.setattr(crawler.fetcher, "get", lambda *a, **kw: json.dumps(
+        {"parse": {"title": "官場現形記", "text": page}}))
+    chapters = crawler.get_toc(crawler.get_book(_url("官場現形記")))
+    assert [c["url"] for c in chapters] == [_url("官場現形記/" + str(n)) for n in (57, 58, 59)]
+    assert [c["name"] for c in chapters] == ["第五十七回", "第五十八回", "第五十九回"]
+
+
+def test_public_catalogs_through_app_search_and_stream(monkeypatch):
+    import app
+    from server import novel_api
+    client = app.app.test_client()
+    sources = {s["uid"]: s for s in client.get("/api/sources").json["sources"]}
+    assert all(sources[uid]["supports_search"] for uid in ("zh.wikisource.org", "www.aozora.gr.jp"))
+    monkeypatch.setattr(novel_api, "_search_cache", {})
+    for title, source, expected in [
+            ("水浒传", "zh.wikisource.org", {"水滸傳 (70回本)", "水滸傳 (100回本)", "水滸傳 (120回本)"}),
+            ("封神榜", "zh.wikisource.org", {"封神演義"}),
+            ("吾輩は猫である", "www.aozora.gr.jp", {"吾輩は猫である"}),
+            ("はしれめろす", "www.aozora.gr.jp", {"走れメロス"})]:
+        query = {"q": title, "source": source}
+        response = client.get("/api/search", query_string=query)
+        assert expected <= {g["name"] for g in response.json["groups"]}
+        novel_api._search_cache.clear()
+        stream = client.get("/api/search/stream", query_string=query)
+        events = [json.loads(line[6:]) for line in stream.get_data(as_text=True).splitlines() if line.startswith("data: ")]
+        assert expected <= {g["name"] for event in events for g in event.get("groups", [])}
+    all_editions = client.get("/api/search", query_string={"q": "古典小说", "source": "zh.wikisource.org"})
+    assert len(all_editions.json["groups"]) == 20
+
+
+def test_web_discovery_can_select_adapter_without_rule_url(reader_browser):
+    from playwright.sync_api import expect
+    base, page = reader_browser
+    page.goto(base + "/")
+    selector = page.locator("#search-source")
+    selector.select_option("zh.wikisource.org", timeout=10000)
+    page.locator("#search-q").fill("水浒传")
+    page.locator("#btn-search").click()
+    expect(page.locator("#search-results")).to_contain_text("120回本")
+    expect(page.locator("#search-results")).to_contain_text("70回本")

@@ -1,6 +1,7 @@
 """搜索服务：慢源管理 + 单源搜索 + 详情增强（供普通/流式搜索共用）"""
 import time
 import threading
+from engine.app_utils import _norm
 from .crawler import SourceCrawler
 from .config import (SEARCH_SOURCE_TIMEOUT, ENHANCE_MAX_WORKERS,
                      ENHANCE_WAIT_SECONDS, SLOW_COOLDOWN)
@@ -74,6 +75,8 @@ class SearchWorker:
 
     def _raw_search(self, source, keyword):
         c = SourceCrawler(source)
+        if not getattr(c.adapter, "preserve_search_text", False):
+            keyword = _norm(keyword)
         if c.adapter is not None:
             # 单源业务 deadline（线程本地，异常安全）：贯穿 适配器._get →
             # fetcher._request 的 deadline 参数，到点熔断后续网络操作。

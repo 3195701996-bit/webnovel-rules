@@ -25,6 +25,7 @@ from engine.config import (TOC_CACHE_TTL, SLOW_COOLDOWN,
                            SEARCH_MAX_WORKERS, SEARCH_SOURCE_TIMEOUT,
                            STREAM_STOP_EXACT, BOOK_PROGRESS_FILE,
                            ST_RUNNING)
+from engine.adapters import supports_search
 from engine.urlsec import safe_target_url as _safe_target_url
 
 # 2026-09-15（真断网）：小说端与漫画端同一口径——多个源报"本机网络"类失败且
@@ -70,7 +71,7 @@ def api_sources():
     分两个接口拿数据容易出现两处不一致（漫画侧就是合并的）。
     """
     from server import novel_catalog
-    sources = load_all()
+    sources = [dict(s, supports_search=supports_search(s)) for s in load_all()]
     try:
         cat = {r["uid"]: r for r in novel_catalog.build()["sources"]}
     except Exception:
@@ -781,12 +782,12 @@ def api_search():
     if not q:
         return _err_json("缺少关键词")
     # 繁体查询 → 简体（源站多为简体内容，避免"劍來"搜不到）
-    if q and q != _norm(q):
-        q = _norm(q)
+    original_query = q
+    q = _norm(q)
     sort_mode = request.args.get("sort") or "default"
     search_type = request.args.get("type") or "all"
     # 搜索级缓存：同一关键词+参数 60s 内直接返回（显著提速重复搜索）
-    _cache_key = (q, uid, sort_mode, search_type)
+    _cache_key = (original_query, uid, sort_mode, search_type)
     with _toc_lock:
         _cached = _search_cache.get(_cache_key)
     # R52: 空结果缓存视为无效(源站抽风/全源失败时曾把空结果写缓存，
@@ -801,7 +802,7 @@ def api_search():
         sources = [src]
     else:
         sources = load_enabled()
-    sources = [s for s in sources if s and s.get("searchUrl")]
+    sources = [s for s in sources if supports_search(s)]
     if not sources:
         return jsonify({"books": [], "error": "无可用的可搜索书源"}), 200
     # 慢源记忆：最近失败/超时的书源跳过本次搜索（后台仍会重试），
@@ -823,7 +824,7 @@ def api_search():
     from concurrent.futures import ThreadPoolExecutor, wait
     all_books = []
     def _search_one(s):
-        return _search_worker.search_one(s, q)
+        return _search_worker.search_one(s, original_query)
     ex = ThreadPoolExecutor(max_workers=SEARCH_MAX_WORKERS)
     futs = {}
     try:
@@ -1009,8 +1010,8 @@ def api_search_stream():
     if not q:
         return _err_json("缺少关键词")
     # 繁体查询 → 简体（源站多为简体内容）
-    if q and q != _norm(q):
-        q = _norm(q)
+    original_query = q
+    q = _norm(q)
     sort_mode = request.args.get("sort") or "default"
     search_type = request.args.get("type") or "all"
 
@@ -1022,10 +1023,10 @@ def api_search_stream():
         sources = [src]
     else:
         sources = load_enabled()
-    sources = [s for s in sources if s and s.get("searchUrl")]
+    sources = [s for s in sources if supports_search(s)]
 
     # 搜索缓存命中 → 立即推送全量结果（瞬时秒回）
-    _cache_key = (q, uid, sort_mode, search_type)
+    _cache_key = (original_query, uid, sort_mode, search_type)
     with _toc_lock:
         _cached = _search_cache.get(_cache_key)
     # R52: 空结果缓存视为无效——源站抽风把空结果写缓存后会导致
@@ -1070,7 +1071,7 @@ def api_search_stream():
                                     FIRST_COMPLETED as _CF_FIRST,
                                     TimeoutError as _CfTimeout)
     def _search_one(s):
-        books = _search_worker.search_one(s, q, tag="search-stream")
+        books = _search_worker.search_one(s, original_query, tag="search-stream")
         return [b for b in books if b.get('name')]
 
     def _gen():

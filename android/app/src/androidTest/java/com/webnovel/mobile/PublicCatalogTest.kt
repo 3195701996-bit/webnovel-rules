@@ -86,6 +86,36 @@ class PublicCatalogTest {
         android.util.Log.i("CatalogAcceptance", "OPDS CBZ ${book.getString("title")} · ${pages.length()} pages · first and last decoded")
     }
 
+    @Test fun classicEditionsUseTheirOwnChapterFiles(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val port = gateway.currentEndpoint()!!.port
+        val uid = "zh.wikisource.org"
+        val search = gateway.httpText(port, "/api/search?source=$uid&q=" + android.net.Uri.encode("水浒传"))
+        assertTrue(search.body.take(200), search.ok)
+        val groups = JSONObject(search.body).getJSONArray("groups")
+        assertEquals(setOf("水滸傳 (70回本)", "水滸傳 (100回本)", "水滸傳 (120回本)"),
+            (0 until groups.length()).map { groups.getJSONObject(it).getString("name") }.toSet())
+        val book = "https://zh.wikisource.org/wiki/" + android.net.Uri.encode("官場現形記")
+        val toc = gateway.httpPost(port, "/api/search-toc", JSONObject().put("source_uid", uid).put("book_url", book).toString())
+        assertTrue(toc.body.take(200), toc.ok)
+        val chapters = JSONObject(toc.body).getJSONArray("chapters")
+        assertEquals(60, chapters.length())
+        assertTrue(chapters.getJSONObject(56).getString("url").endsWith("/57"))
+        assertTrue(chapters.getJSONObject(57).getString("url").endsWith("/58"))
+        val python = com.chaquo.python.Python.getInstance()
+        val crawler = python.getModule("engine.crawler").callAttr("SourceCrawler",
+            python.getModule("engine.source_mgr").callAttr("get_by_uid", uid))
+        val previous = crawler.callAttr("get_content", chapters.getJSONObject(56).getString("url")).toString()
+        val next = crawler.callAttr("get_content", chapters.getJSONObject(57).getString("url")).toString()
+        assertTrue("两章均有独立正文", previous.length > 1000 && next.length > 1000 && previous != next)
+        assertTrue(next.contains("鬍子") || next.contains("胡子"))
+        assertTrue(!next.contains("domainfalsefalse"))
+        android.util.Log.i("CatalogAcceptance", "官場現形記 57/58 · ${previous.length}/${next.length} characters")
+    }
+
     @Test fun aozoraSampleCatalogAndExport(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))

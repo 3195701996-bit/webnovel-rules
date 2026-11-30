@@ -101,7 +101,7 @@ async function loadSources() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
     if (!Array.isArray(data && data.sources)) throw new Error('书源列表响应无效');
-    const enabled = data.sources.filter(s => s.enabled && s.searchUrl);
+    const enabled = data.sources.filter(s => s.enabled && (s.supports_search ?? Boolean(s.searchUrl)));
     const requested = new URLSearchParams(location.search).get('source') || previous;
     sel.innerHTML = '<option value="">全部书源（' + enabled.length + '）</option>' +
       enabled.map(s => `<option value="${esc(s.uid)}">${esc(s.bookSourceName)}</option>`).join('');

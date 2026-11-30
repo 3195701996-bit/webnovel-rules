@@ -70,6 +70,7 @@ class BaseSourceAdapter:
 
     # 每个适配器声明的 uid 前缀（用于识别；可选）
     uid_prefix = ""
+    preserve_search_text = False
 
     def __init__(self, source, fetcher):
         self.source = source
@@ -161,27 +162,37 @@ class BaseSourceAdapter:
         return text.strip()
 
 
+def _adapter_classes(source):
+    identity = (source.get("bookSourceUrl") or "") + " " + (source.get("uid") or "")
+    for key, module in _REGISTRY:
+        if key not in identity:
+            continue
+        try:
+            with _loader_lock:
+                if module not in _loaded:
+                    _loaded[module] = importlib.import_module(f"engine.adapters.{module}")
+            cls = getattr(_loaded[module], "Adapter")
+        except Exception as error:
+            log.warning("adapter %s load failed: %s", module, error)
+            continue
+        yield cls
+
+
+def supports_search(source):
+    """Rule URLs and adapters implementing search are both valid entry points."""
+    if not source:
+        return False
+    return bool(source.get("searchUrl")) or any(
+        cls.search is not BaseSourceAdapter.search for cls in _adapter_classes(source))
+
+
 def resolve_adapter(source, fetcher):
     """按书源 URL/uid 查找适配器实例；未命中返回 None（继续用规则引擎）"""
-    if not source:
-        return None
-    url = (source.get("bookSourceUrl") or "") + " " + (source.get("uid") or "")
-    uid = source.get("uid") or ""
-    for key, module in _REGISTRY:
-        if key in url or key in uid:
-            try:
-                with _loader_lock:
-                    if module not in _loaded:
-                        _loaded[module] = importlib.import_module(
-                            f"engine.adapters.{module}")
-                cls = getattr(_loaded[module], "Adapter", None)
-                if cls is None:
-                    log.warning("adapter %s: no Adapter class", module)
-                    continue
-                return cls(source, fetcher)
-            except Exception as e:
-                log.warning("adapter %s load failed: %s", module, e)
-                continue
+    for cls in _adapter_classes(source or {}):
+        try:
+            return cls(source, fetcher)
+        except Exception as error:
+            log.warning("adapter %s init failed: %s", cls.__module__, error)
     return None
 
 

@@ -130,6 +130,8 @@ _work_locks = tuple(threading.Lock() for _ in range(16))
 
 
 class Adapter(BaseSourceAdapter):
+    preserve_search_text = True
+
     _last_toc_url = None
 
     def search(self, keyword, page=1):
@@ -140,9 +142,18 @@ class Adapter(BaseSourceAdapter):
         matches = [w for w in cards.values() if any(term in item for item in w["terms"])]
         matches.sort(key=lambda w: (term != _term(w["title"]), term not in w["terms"]))
         start = (page - 1) * PAGE_SIZE
-        return [dict(name=_title(w), author="、".join(w["authors"]), book_url=SITE + w["card"],
-                     kind="日本文学", cover="", intro=self._credit(w), source_uid=self.source["uid"],
-                     source_name=self.source["bookSourceName"]) for w in matches[start:start + PAGE_SIZE]]
+        results = []
+        for work in matches[start:start + PAGE_SIZE]:
+            if any(term in _term(work[k]) for k in ("title", "subtitle", "reading")):
+                field = "name"
+            elif any(term in _term(name) for name in work["authors"]):
+                field = "author"
+            else:
+                field = "translator"
+            results.append(dict(name=_title(work), author="、".join(work["authors"]), book_url=SITE + work["card"],
+                                kind="日本文学", cover="", intro=self._credit(work), source_uid=self.source["uid"],
+                                source_name=self.source["bookSourceName"], catalog_match=field))
+        return results
 
     @staticmethod
     def _credit(work):
