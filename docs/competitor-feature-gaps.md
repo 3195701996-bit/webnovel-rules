@@ -104,7 +104,7 @@
 | 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
 | 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [已验收整张扫描跨页的识别与标记版导出](4.0.0-development.md#识别扫描跨页并导出标记版)，独立半页拼接待补 |
 | 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
-| 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端阅读与返回已验，使用模拟手柄输入](4.0.0-development.md#用手柄读漫画和小说) |
 | 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，连续滚动与定时翻页](4.0.0-development.md#漫画免手持阅读) |
 | 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端翻页、换章、固定色恢复与像素验收](4.0.0-development.md#根据漫画页面调整留白) |
@@ -155,7 +155,7 @@
 | 070 | 缺少入口 | 就地更新已经导出的电子书 | 在现有 EPUB 补入新增或修订章节；源内下载的断点续传解决的是另一个环节。 | [nepub](https://github.com/ttk1/nepub#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
 | 071 | 缺少入口 | 在导出书中保留修订记录 | 打开交付给外部阅读器的 EPUB 也能查到历次更新。 | [FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
 | 072 | 可深化 | 按卷、按目标格式组合导出 | 现有导出以 TXT、漫画 ZIP 为主；一本书可同时生成多个输出、分别按卷交付。部分格式依赖 calibre。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme)、[Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
-| 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | 待核验 |
+| 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [双端导出并用独立阅读器核对](4.0.0-development.md#为墨水屏导出漫画) |
 | 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端导出整册、单卷与单话，已用独立解析器校验](4.0.0-development.md#导出带书目信息的漫画) |
 | 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | 单书重复页已测；跨作品文件待核验 |
 | 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
