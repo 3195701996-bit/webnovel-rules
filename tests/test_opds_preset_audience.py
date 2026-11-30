@@ -167,6 +167,35 @@ def test_declared_age_range_and_coded_category_are_distinct_from_reading_level()
                                     + entry("乙", "<s:contentRating>G</s:contentRating>")), WL)) == ["乙"]
 
 
+@pytest.mark.parametrize("encoding", ["atom", "json"])
+def test_generic_feed_audience_respects_edition_age_and_subject(encoding):
+    titles = ["限定年龄版", "分龄版", "普通版", "跨年龄版", "成人研究版"]
+    if encoding == "json":
+        fields = [{"typicalAgeRange": "3-6"}, {"subject": {"scheme": BISAC, "code": "JUV000000"}},
+                  {}, {"typicalAgeRange": "9-18"}, {"audience": ["Children", "Researchers"]}]
+        data = json.dumps({"metadata": {}, "publications": [
+            {"metadata": {"title": title, "audience": {"audienceType": "General"}, **field}}
+            for title, field in zip(titles, fields)]}).encode()
+    else:
+        tags = ["<s:typicalAgeRange>3-6</s:typicalAgeRange>", f'<category scheme="{BISAC}" term="JUV000000"/>',
+                "", "<s:typicalAgeRange>9-18</s:typicalAgeRange>",
+                "<d:audience>Children</d:audience><d:audience>Researchers</d:audience>"]
+        data = atom("".join(entry(title, "<d:audience>General audience</d:audience>" + tag)
+                            for title, tag in zip(titles, tags)))
+    assert books(opds.read_feed(data, PG + "also?id=1342")) == titles[2:]
+    assert books(opds.read_feed(data, "https://personal.example/feed")) == titles
+
+
+def test_specialist_audience_object_is_not_a_generic_label():
+    meta = {"title": "教学研究", "typicalAgeRange": "6-9",
+            "audience": {"@type": "EducationalAudience", "educationalRole": "teacher"}}
+    feed = json.dumps({"metadata": {}, "publications": [{"metadata": meta}]}).encode()
+    assert books(opds.read_feed(feed, PG)) == ["教学研究"]
+    fields = ("<s:typicalAgeRange>6-9</s:typicalAgeRange><s:audience><s:EducationalAudience>"
+              "<s:educationalRole>teacher</s:educationalRole></s:EducationalAudience></s:audience>")
+    assert books(opds.read_feed(atom(entry("教学研究", fields)), PG)) == ["教学研究"]
+
+
 # Public OPDS fields transcribed from the named publishers' catalog, 2026-11-30.
 PG_BOOK = "https://www.gutenberg.org/ebooks/"
 WL_SLUG = "tuwim-lokomotywa-i-inne-wiersze-dla-dzieci"

@@ -9,7 +9,8 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request
 
 from engine.manga.download_manager import _read_library_list
-from engine.manga.manager import RETIRED_SOURCE_KEYS
+from engine.manga.manager import local_only_work
+from engine.source_mgr import withdrawn_novel_edition
 from server import manga_api, shelves, state
 
 bp = Blueprint("related", __name__)
@@ -68,9 +69,13 @@ def _metadata(path, stamp, overlay_stamp):
         return {}
     if not isinstance(data, dict):
         return {}
-    return {
+    metadata = {
         k: data[k] for k in ("title", "name", "author", "tags", "kind") if data.get(k)
     }
+    url = data.get("book_url")
+    if path.name == "_state.json" and isinstance(url, str) and url:
+        metadata["withdrawn"] = withdrawn_novel_edition(data.get("source_uid"), url)
+    return metadata
 
 
 def _novel(key):
@@ -113,7 +118,7 @@ def _novels(seed):
         except shelves.ShelfError:
             continue
         data = _novel(key)
-        if data:
+        if data and not data.get("withdrawn"):
             yield {"kind": "novel", "key": key}, data
 
 
@@ -130,7 +135,7 @@ def _comics(source, seed):
         except shelves.ShelfError:
             continue
         ident = state.manga_identity_source(src), key
-        if src in RETIRED_SOURCE_KEYS or ident in seen:
+        if local_only_work(src, key) or ident in seen:
             continue
         seen.add(ident)
         data = _comic(src, key, item)

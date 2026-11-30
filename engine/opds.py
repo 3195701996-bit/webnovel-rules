@@ -98,12 +98,10 @@ def _children_subject(preset, scheme, code, label):
     return preset == "unglue.it" and not scheme and _children_heading(code)
 
 
-def _child_audience(value):
+def _audience_label(value):
     if isinstance(value, dict):
         value = value.get("audienceType", value.get("@id"))
-    return isinstance(value, str) and value.strip().casefold() in {
-        "children", "preschool children", "niños", "dzieci", "https://ns.editeur.org/onix/en/28/02",
-    }
+    return value.strip().casefold() if isinstance(value, str) else None
 
 
 def _child_age_range(value):
@@ -195,8 +193,12 @@ def _publication_children(preset, identifier, subjects, files, dedicated, audien
     evidence = _edition_evidence(identifier)
     if evidence == "child" or any(_excluded_acquisition(url) for url in files):
         return True
-    if any(audience):
-        return all(_child_audience(v) for v in audience if v)
+    # Some feeds label every edition "General" alongside more precise book metadata.
+    specific_audiences = {_audience_label(value) for value in audience if value} - {"", "general", "general audience"}
+    if specific_audiences:
+        return specific_audiences <= {
+            "children", "preschool children", "niños", "dzieci", "https://ns.editeur.org/onix/en/28/02",
+        }
     if ages:
         return all(_child_age_range(v) for v in ages)
     for scheme, code, label in subjects:
@@ -235,7 +237,8 @@ def _atom_children(entry, preset, links, dedicated):
     for ns in _SCHEMA:
         for node in entry.findall(f"{{{ns}}}audience"):
             types = node.findall(f".//{{{ns}}}audienceType")
-            audience.extend([t.text for t in types] or [node.get(_RDF_RESOURCE) or node.text])
+            roles = node.findall(f".//{{{ns}}}educationalRole")
+            audience.extend([t.text for t in types] or [role.text for role in roles] or [node.get(_RDF_RESOURCE) or node.text])
     ages = [node.text for ns in _SCHEMA for node in entry.findall(f"{{{ns}}}typicalAgeRange") if node.text]
     headings = [(node.get("scheme"), node.get("term", ""), node.get("label", ""))
                 for node in entry.findall(ATOM + "category")]

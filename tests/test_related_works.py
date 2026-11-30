@@ -44,12 +44,33 @@ def test_related_dialog_navigation(books, reader_browser):
     page.get_by_role("dialog").get_by_text("异世界").wait_for(state="visible")
 
 
+def test_withdrawn_edition_hidden_in_local_recommendations_preserves_private_copy(books):
+    client = app.test_client()
+    path = books / "same" / "_state.json"
+    data = json.loads(path.read_text())
+    data["book"].update(source_uid="catalog", book_url="https://www.gutenberg.org/ebooks/14838")
+    path.write_text(json.dumps(data))
+    original = path.read_bytes()
+    # A private edition with the same display metadata has an independent identity.
+    private = books / "private-edition"
+    private.mkdir()
+    data["book"].update(source_uid="local", book_url="urn:webnovel:local:survey")
+    (private / "_state.json").write_text(json.dumps(data))
+    matches = client.get("/api/related?kind=novel&key=start").json["entries"]
+    assert [row["key"] for row in matches] == ["private-edition", "genre"]
+    from_saved = client.get("/api/related?kind=novel&key=same").json["entries"]
+    assert {row["key"] for row in from_saved} == {"private-edition", "start", "genre"}
+    assert client.get("/api/books/same").json["name"] == "续集"
+    assert path.read_bytes() == original
+
+
 def test_source_and_local_recommendations(monkeypatch, tmp_path):
     library = tmp_path / "library.json"
     library.write_text(json.dumps([
         dict(source="copymanga_web", comic_id="one", author="甲", title="本书"),
         dict(source="copymanga", comic_id="two", author="甲", title="另一本"),
         dict(source="copymanga_web", comic_id="two", author="甲", title="重复记录"),
+        dict(source="baozi", comic_id="mankexingqitian-zhiyinmanke.html", author="甲", title="旧版"),
     ]))
     for var, name in [("MANGA_LIBRARY_FILE", library), ("MANGA_CACHE_DIR", tmp_path / "cache"),
                       ("MANGA_DOWNLOADS_DIR", tmp_path / "downloads")]:
