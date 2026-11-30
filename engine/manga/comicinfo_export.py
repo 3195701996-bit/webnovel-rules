@@ -79,6 +79,14 @@ def _volume(rows):
     return volumes.pop() if len(volumes) == 1 else None
 
 
+def _volume_number(value):
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        value = int(value)
+    if type(value) is not int or not -(2**31) <= value < 2**31:
+        raise ValueError("卷号必须是有效的 ComicInfo 册号")
+    return None if value == -1 else value
+
+
 def _metadata_root(metadata, rows, direction):
     root = etree.Element("ComicInfo")
     for tag, key in (
@@ -102,12 +110,10 @@ def _metadata_root(metadata, rows, direction):
     volume = metadata.get("volume")
     if volume in (None, ""):
         volume = _volume(rows)
-    elif type(volume) is not int:
-        if not isinstance(volume, str) or not re.fullmatch(r"[0-9]{1,10}", volume):
-            raise ValueError("卷号必须是已知的非负整数")
-        volume = int(volume)
-    if volume is not None and not 0 <= volume <= 2147483647:
-        raise ValueError("卷号超出 ComicInfo 范围")
+    else:
+        volume = _volume_number(volume)
+        if volume is not None and volume < 0:
+            raise ValueError("已知卷号必须是非负整数")
     _field(root, "Volume", volume)
     _direction(root, direction, metadata.get("page_direction"))
     return root
@@ -270,16 +276,56 @@ def write_comicinfo_cbz(
         archive.writestr("ComicInfo.xml", _xml(root))
 
 
-def write_imported_comicinfo_cbz(
-    out, *, original, info, overrides=None, direction="auto"
-):
-    """Copy an entire trusted imported CBZ, retaining its original XML, pages and directory order.
+def _chapter_xml_pages(root, images, entries):
+    """Remap original Page elements (including extensions) to the selected leaves."""
+    namespace = etree.QName(root).namespace
+    pages = root.find(etree.QName(namespace, "Pages").text)
+    if pages is None:
+        return
+    positions = {entry: i for i, entry in enumerate(entries)}
+    selected = {}
+    for page in pages.findall(etree.QName(namespace, "Page").text):
+        index = int(page.get("Image", ""))
+        if not 0 <= index < len(images):
+            raise ValueError("原漫画逐页标记超出页数")
+        pages.remove(page)
+        local = positions.get(images[index])
+        if local is not None:
+            if local in selected:
+                raise ValueError("原漫画中有重复页号")
+            page.set("Image", str(local))
+            selected[local] = page
+    pages.extend(selected[i] for i in sorted(selected))
 
-    The caller owns original: pass the read-only file returned by
+
+def _imported_spreads(src, info, chapters, marks):
+    saved = {
+        row["id"]: row["double_pages"]
+        for row in info.get("chapters") or ()
+        if isinstance(row, dict)
+        and isinstance(row.get("id"), str)
+        and isinstance(row.get("double_pages"), list)
+    }
+    spreads = set()
+    for cid, _, entries in chapters:
+        indexes = {i for i in saved.get(cid, ()) if type(i) is int}
+        if info.get("spread_version") != 1 or cid not in saved:
+            indexes.update(local_cbz._archived_spreads(src, entries, marks))
+        spreads.update(entries[i] for i in indexes if 0 <= i < len(entries))
+    return spreads
+
+
+def write_imported_comicinfo_cbz(
+    out, *, original, info, overrides=None, direction="auto", chapter_id=None
+):
+    """Write a complete imported edition or one original catalog chapter; return its title.
+
+    The caller owns original: pass the read-only descriptor returned by
     server.imported_file.open_original(path, cid) after SHA-256 verification.
-    Read that descriptor directly and leave it open on both success and failure.
-    info is the import manifest. Only nonempty personal title/description
-    overrides replace publication text. Existing XML extensions are preserved.
+    chapter_id is the importer's opaque folder ID. An unknown ID raises KeyError.
+    Whole editions retain their original members. Chapter editions carry the
+    selected image bytes in reader order with the original folder and padded
+    page names. Their ComicInfo page indexes are local to the new archive.
     """
     if isinstance(original, (str, bytes, os.PathLike)) or original.writable():
         raise ValueError("请传入已校验的只读原漫画文件流")
@@ -288,7 +334,16 @@ def write_imported_comicinfo_cbz(
         raise ValueError("原漫画包不是普通文件")
     original_stamp = _stamp(st)
     with ZipFile(original) as src:
-        _, catalog, _, _, meta = local_cbz._archive_catalog(src)
+        _, catalog, marks, _, meta = local_cbz._archive_catalog(src)
+        images = sorted(
+            (entry for _, _, entries in catalog for entry in entries),
+            key=local_cbz._page_order,
+        )
+        selected = catalog
+        if chapter_id is not None:
+            selected = [chapter for chapter in catalog if chapter[0] == chapter_id]
+            if not selected:
+                raise KeyError(chapter_id)
         if meta is not None:
             root = local_cbz._metadata_xml(src, meta)
             if root.getroottree().docinfo.doctype:
@@ -302,38 +357,52 @@ def write_imported_comicinfo_cbz(
             )
         for key, tag in (("title", "Title"), ("description", "Summary")):
             _field(root, tag, (overrides or {}).get(key))
-        count = sum(len(pages) for _, _, pages in catalog)
-        _field(root, "PageCount", count)
-        # Import manifests store chapter-local indexes. Page.Image is an
-        # index into the naturally sorted image paths of the whole archive.
-        saved = {
-            row["id"]: row.get("double_pages") or () for row in info.get("chapters", [])
-        }
-        spread_entries = {
-            entries[i]
-            for cid, _, entries in catalog
-            for i in saved.get(cid, ())
-            if type(i) is int and 0 <= i < len(entries)
-        }
-        if spread_entries:
-            images = sorted(
-                (e for _, _, entries in catalog for e in entries),
-                key=local_cbz._page_order,
-            )
-            spreads = {i for i, entry in enumerate(images) if entry in spread_entries}
-            xml = local_cbz._marked_xml(root, count, spreads)
+        namespace = etree.QName(root).namespace
+        title = (
+            root.findtext(etree.QName(namespace, "Title").text)
+            or info.get("title")
+            or ""
+        )
+        spread_entries = _imported_spreads(src, info, selected, marks)
+
+        if chapter_id is None:
+            members = src.infolist()
         else:
-            xml = _xml(root)
-        members = src.infolist()
+            _, label, entries = selected[0]
+            _chapter_xml_pages(root, images, entries)
+            if not title:
+                title = label
+            elif title != label and not title.endswith(f" · {label}"):
+                title = f"{title} · {label}"
+            _field(root, "Title", title)
+            volume = root.find(etree.QName(namespace, "Volume").text)
+            if volume is None:
+                _field(root, "Volume", _named_volume(label.rsplit("/", 1)[-1]))
+            else:
+                number = _volume_number((volume.text or "").strip() or "-1")
+                if number is None:
+                    root.remove(volume)
+                else:
+                    volume.text = str(number)
+            images = members = entries
+        count = len(images)
+        _field(root, "PageCount", count)
+        spreads = {i for i, entry in enumerate(images) if entry in spread_entries}
+        xml = (
+            local_cbz._marked_xml(root, count, spreads)
+            if spreads or chapter_id is not None
+            else _xml(root)
+        )
+        append_xml = meta not in members
         if (
-            len(members) + (meta is None) > _MAX_ENTRIES
+            len(members) + append_xml > _MAX_ENTRIES
             or sum(e.file_size for e in members if e is not meta) + len(xml)
             > local_cbz.MAX_ARCHIVE
         ):
             raise ValueError("导出的漫画包超出 CBZ 限制")
         with _archive(out) as dest:
             dest.comment = src.comment
-            for entry in members:
+            for index, entry in enumerate(members):
                 path = PurePosixPath(entry.filename.replace("\\", "/"))
                 if (
                     path.is_absolute()
@@ -344,12 +413,15 @@ def write_imported_comicinfo_cbz(
                 if entry is meta:
                     dest.writestr("ComicInfo.xml", xml)
                 else:
-                    with (
-                        src.open(entry) as reader,
-                        dest.open(copy(entry), "w") as writer,
-                    ):
+                    member = copy(entry)
+                    if chapter_id is not None:
+                        member.filename = str(
+                            path.with_name(f"{index + 1:05d}{path.suffix.lower()}")
+                        )
+                    with src.open(entry) as reader, dest.open(member, "w") as writer:
                         shutil.copyfileobj(reader, writer, 256 * 1024)
-            if meta is None:
+            if append_xml:
                 dest.writestr("ComicInfo.xml", xml)
             if _stamp(os.fstat(original.fileno())) != original_stamp:
                 raise ValueError("导出期间原漫画包已更改，请重试")
+    return title

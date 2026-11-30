@@ -290,8 +290,9 @@ def open_original():
     return open_original
 
 
+@pytest.mark.parametrize("chapter", [None, "01"])
 def test_export_uses_the_descriptor_verified_against_the_import_id(
-    tmp_path, open_original
+    tmp_path, open_original, chapter
 ):
     path = original_at(
         tmp_path / "original.cbz", "<ComicInfo><Title>港区底图</Title></ComicInfo>"
@@ -307,12 +308,21 @@ def test_export_uses_the_descriptor_verified_against_the_import_id(
     out = BytesIO()
     with open_original(path, cid) as verified:
         replacement.replace(path)
-        write_imported_comicinfo_cbz(out, original=verified, info={})
+        chapter_id = (
+            "ch_" + hashlib.sha256(chapter.encode()).hexdigest()[:24]
+            if chapter
+            else None
+        )
+        write_imported_comicinfo_cbz(
+            out, original=verified, info={}, chapter_id=chapter_id
+        )
         verified.seek(0)
         assert verified.read() == verified_bytes
     with ZipFile(out) as result:
-        assert xml_of(result).findtext("Title") == "港区底图"
-        assert result.read("01/1.png") == sheet(1)
+        assert xml_of(result).findtext("Title") == (
+            "港区底图 · 01" if chapter else "港区底图"
+        )
+        assert result.read("01/00001.png" if chapter else "01/1.png") == sheet(1)
         assert "replacement.png" not in result.namelist()
 
     rejected = BytesIO()
@@ -444,7 +454,8 @@ def test_import_without_xml_and_empty_personal_override(tmp_path, open_original)
         assert root.find("Volume") is None
 
 
-def test_official_schema_and_independent_parser(survey, tmp_path, open_original):
+@pytest.fixture
+def independent_reader():
     # Optional offline interoperability check. Supply the published 2.0 XSD at
     # https://github.com/anansi-project/comicinfo/blob/main/schema/v2.0/ComicInfo.xsd
     # and install comicapi 3.2.0 in a disposable environment. No remote validation.
@@ -457,7 +468,13 @@ def test_official_schema_and_independent_parser(survey, tmp_path, open_original)
         hashlib.sha256(schema_data).hexdigest()
         == "3d9109effff705014f5f6076d92b0ad8c8dad90d993f2592d744c10bad45311c"
     )
-    schema = etree.XMLSchema(etree.fromstring(schema_data))
+    return etree.XMLSchema(etree.fromstring(schema_data)), parser
+
+
+def test_official_schema_and_independent_parser(
+    survey, tmp_path, open_original, independent_reader
+):
+    schema, parser = independent_reader
     args, expected, _, _ = survey
     edition = tmp_path / "survey.cbz"
     with edition.open("w+b") as stream:
@@ -492,3 +509,196 @@ def test_official_schema_and_independent_parser(survey, tmp_path, open_original)
         assert md.page_count == reader.get_number_of_pages() == 13
         assert md.pages[10]["DoublePage"] and md.pages[12]["Bookmark"].endswith("附图")
         assert [reader.get_page(i) for i in range(md.page_count)] == expected
+
+
+def harbor_archive(volume):
+    # Global leaf #1 belongs to a subfolder between two leaves of the parent.
+    # ZIP insertion order, lexical filename order and reader order all differ.
+    data = [sheet(1), sheet(2), sheet(3), sheet(44), sheet(5)]
+    out = BytesIO()
+    with ZipFile(out, "w") as archive:
+        names = [
+            "Chart/1.png",
+            "Chart/2/inset.png",
+            "Chart/3.png",
+            "Chart/10.png",
+            "Chart/12.png",
+        ]
+        for name, page in reversed(list(zip(names, data))):
+            archive.writestr(name, page)
+        archive.writestr("notes.txt", b"applies to the whole atlas")
+        archive.writestr(
+            "metadata/ComicInfo.xml",
+            f"""<ComicInfo>
+            <Title>原港图</Title><Series>海岸志</Series><Volume>{volume}</Volume>
+            <Summary>原说明</Summary><Writer>测绘组</Writer><PageCount>5</PageCount>
+            <Manga>YesAndRightToLeft</Manga><SeriesGroup>水准图系</SeriesGroup>
+            <Pages><Page Image="3" DoublePage="false" Bookmark="潮汐线" Key="tide"/>
+            <Page Image="1" DoublePage="true" Bookmark="插页专用"/>
+            <Page Image="0" Type="FrontCover" Bookmark="港口入口"/></Pages>
+            <Review>复测记录</Review></ComicInfo>""",
+        )
+    return out.getvalue(), data
+
+
+def import_harbor(client, library, body):
+    response = client.post("/api/manga/import?filename=harbor.cbz", data=body)
+    assert response.status_code == 201, response.json
+    cid = response.json["comic_id"]
+    book = library / "downloads/local_cbz" / cid
+    manifest = json.loads((book / "_info.json").read_bytes())
+    return f"/api/manga/local_cbz/{cid}", book, manifest
+
+
+@pytest.mark.parametrize("volume,expected", [("+0", "0"), ("-1", None)])
+def test_original_chapter_export_round_trip(isolated_comic_library, volume, expected):
+    client, library = isolated_comic_library
+    body, data = harbor_archive(volume)
+    base, book, info = import_harbor(client, library, body)
+    primary, inset = info["chapters"]
+    assert (primary["name"], inset["name"]) == ("Chart", "Chart/2")
+    edited = client.post(
+        base + "/personal-metadata",
+        content_type="multipart/form-data",
+        data={"revision": 0, "title": "港图校订", "description": "新说明"},
+    )
+    assert edited.status_code == 200, edited.json
+
+    # A sparse legacy manifest and a stale extracted page cannot supersede
+    # the verified archive's identities, original leaves and negative spread flag.
+    (book / "_info.json").write_text(
+        json.dumps({"title": "旧缓存标题", "chapters": []})
+    )
+    (book / primary["id"] / "0000.png").write_bytes(sheet(99))
+    response = client.get(
+        base + "/metadata-cbz", query_string={"chapter_id": primary["id"]}
+    )
+    assert response.status_code == 200, response.json
+    with ZipFile(BytesIO(response.data)) as archive:
+        names = [f"Chart/{i:05}.png" for i in range(1, 5)]
+        assert archive.namelist() == [*names, "ComicInfo.xml"]
+        assert [archive.read(n) for n in names] == [data[0], *data[2:]]
+        root = xml_of(archive)
+        assert [
+            root.findtext(tag)
+            for tag in (
+                "Title",
+                "Series",
+                "Volume",
+                "Summary",
+                "Writer",
+                "PageCount",
+                "Manga",
+                "SeriesGroup",
+                "Review",
+            )
+        ] == [
+            "港图校订 · Chart",
+            "海岸志",
+            expected,
+            "新说明",
+            "测绘组",
+            "4",
+            "YesAndRightToLeft",
+            "水准图系",
+            "复测记录",
+        ]
+        assert [dict(p.attrib) for p in root.findall("Pages/Page")] == [
+            {"Image": "0", "Type": "FrontCover", "Bookmark": "港口入口"},
+            {"Image": "1"},
+            {"Image": "2", "DoublePage": "false", "Bookmark": "潮汐线", "Key": "tide"},
+            {"Image": "3"},
+        ]
+    new_base, _, imported = import_harbor(client, library, response.data)
+    assert [c["id"] for c in imported["chapters"]] == [primary["id"]]
+    urls = client.get(new_base + f"/chapter/{primary['id']}/urls?catalog=local")
+    assert urls.status_code == 200 and urls.json["double_pages"] == []
+    assert [(m["page"], m["name"]) for m in imported["embedded_bookmarks"]] == [
+        (1, "港口入口"),
+        (3, "潮汐线"),
+    ]
+    repeated = client.get(
+        new_base + "/metadata-cbz", query_string={"chapter_id": primary["id"]}
+    )
+    with ZipFile(BytesIO(repeated.data)) as archive:
+        assert xml_of(archive).findtext("Title") == "港图校订 · Chart"
+
+    sibling = client.get(
+        base + "/metadata-cbz", query_string={"chapter_id": inset["id"]}
+    )
+    assert sibling.status_code == 200
+    with ZipFile(BytesIO(sibling.data)) as archive:
+        root = xml_of(archive)
+        assert root.findtext("Title") == "港图校订 · Chart/2"
+        assert root.findtext("Volume") == expected
+        assert archive.read("Chart/2/00001.png") == data[1]
+        assert [dict(p.attrib) for p in root.findall("Pages/Page")] == [
+            {"Image": "0", "DoublePage": "true", "Bookmark": "插页专用"}
+        ]
+    with ZipFile(BytesIO(client.get(base + "/metadata-cbz").data)) as whole:
+        assert xml_of(whole).findtext("Volume") == volume
+        assert whole.read("notes.txt") == b"applies to the whole atlas"
+    assert client.get(base + "/original").data == body
+
+
+@pytest.mark.parametrize("scope", ["whole", "chapter"])
+def test_original_required_even_when_extracted_pages_exist(
+    isolated_comic_library, scope
+):
+    client, library = isolated_comic_library
+    body, _ = harbor_archive("+0")
+    base, book, info = import_harbor(client, library, body)
+    endpoint = base + "/metadata-cbz"
+    chapter_id = info["chapters"][0]["id"]
+    query = {"chapter_id": chapter_id} if scope == "chapter" else {}
+    (book / "_info.json").unlink()
+    assert client.get(endpoint, query_string=query).status_code == 200
+    (book / "_info.json").write_bytes(b"{")
+    assert client.get(endpoint, query_string=query).status_code == 200
+    unknown = client.get(endpoint, query_string={"chapter_id": "Chart"})
+    assert unknown.status_code == 404 and "没有所选章节" in unknown.json["error"]
+    original = book / "original.cbz"
+    original.write_bytes(body + b"changed")
+    changed = client.get(endpoint, query_string=query)
+    assert changed.status_code == 409 and "导入原漫画文件校验" in changed.json["error"]
+    original.unlink()
+    missing = client.get(endpoint, query_string=query)
+    assert missing.status_code == 404 and "原漫画文件已缺失" in missing.json["error"]
+
+
+@pytest.mark.parametrize("volume,expected", [("+0", 0), ("-1", None)])
+def test_independent_reader_of_imported_chapter(
+    tmp_path, open_original, independent_reader, volume, expected
+):
+    schema, parser = independent_reader
+    body, data = harbor_archive(volume)
+    original = tmp_path / "survey.cbz"
+    original.write_bytes(body)
+    with ZipFile(original) as archive:
+        schema.assertValid(etree.fromstring(archive.read("metadata/ComicInfo.xml")))
+    chapter_id = "ch_" + hashlib.sha256(b"Chart").hexdigest()[:24]
+    fragment = tmp_path / "fragment.cbz"
+    with (
+        open_original(original, hashlib.sha256(body).hexdigest()) as verified,
+        fragment.open("w+b") as out,
+    ):
+        write_imported_comicinfo_cbz(
+            out, original=verified, info={}, chapter_id=chapter_id
+        )
+    with ZipFile(fragment) as archive:
+        schema.assertValid(xml_of(archive))
+    reader = parser.ComicArchive(fragment)
+    md = reader.read_cix()
+    assert md.volume == expected and md.series_group == "水准图系"
+    assert md.pages[0]["Type"] == "FrontCover" and md.pages[0]["Bookmark"] == "港口入口"
+    assert md.pages[2]["DoublePage"] is False and md.pages[2]["Bookmark"] == "潮汐线"
+    assert md.page_count == reader.get_number_of_pages() == 4
+    assert [reader.get_page(i) for i in range(md.page_count)] == [data[0], *data[2:]]
+
+
+@pytest.mark.parametrize("volume,expected", [("+0", "0"), ("-1", None), (-1, None)])
+def test_volume_zero_and_unknown_in_materialized_metadata(survey, volume, expected):
+    args, _, _, _ = survey
+    args["metadata"]["volume"] = volume
+    with ZipFile(export(args)) as archive:
+        assert xml_of(archive).findtext("Volume") == expected
