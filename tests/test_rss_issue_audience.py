@@ -232,3 +232,19 @@ def test_rdf_channel_declaration_precedes_article_membership(library, monkeypatc
         assert client.post(f"{ROOT}/{fid}/refresh").status_code == 422
     assert preview(client, fid)["total"] == 0
     assert export(client, fid, first["revision"]).status_code == 409
+
+
+def test_withheld_channel_skips_all_cached_article_lookups(library, monkeypatch):
+    from server import rss_issue
+
+    client, publish = library
+    fid = publish([item("survey")])
+    assert publish([], fid=fid, flags=AGE).status_code == 422
+
+    def unexpected_article_lookup(_):
+        pytest.fail("a withheld channel must be skipped before visiting its cached article rows")
+
+    monkeypatch.setattr(rss_issue, "excluded_official_edition", unexpected_article_lookup)
+    result = preview(client, fid)
+    assert result["sources"] == [{"id": fid, "title": "Metrology", "count": 0}]
+    assert result["total"] == 0

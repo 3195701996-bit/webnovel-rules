@@ -62,7 +62,7 @@ def _selected(db, rules):
     conditions = ["feed=?", "text!=''", "NOT excluded_edition(link)",
                   "(catalog_id IS NULL OR NOT excluded_edition(catalog_id))",
                   """NOT EXISTS (SELECT 1 FROM rss_issue_exclusions e
-                                 WHERE e.feed=articles.feed AND e.id IN ('',articles.id))"""]
+                                 WHERE e.feed=articles.feed AND e.id=articles.id)"""]
     params = []
     if rules.unread:
         conditions.append("read=0")
@@ -77,11 +77,13 @@ def _selected(db, rules):
              + " ORDER BY published DESC, ordinal DESC, id LIMIT ?")
     sources, items = [], []
     for fid in rules.feeds:
-        feed = db.execute("SELECT title FROM feeds WHERE id=?", (fid,)).fetchone()
+        feed = db.execute("""SELECT title, EXISTS (SELECT 1 FROM rss_issue_exclusions e
+                             WHERE e.feed=feeds.id AND e.id='') FROM feeds WHERE id=?""", (fid,)).fetchone()
         if feed is None:
             raise IssueError("所选订阅已移除，请重新选择", 404)
-        rows = db.execute(query, (fid, *params, rules.per_feed)).fetchall()
-        sources.append({"id": fid, "title": feed["title"], "count": len(rows)})
+        name, excluded = feed
+        rows = [] if excluded else db.execute(query, (fid, *params, rules.per_feed)).fetchall()
+        sources.append({"id": fid, "title": name, "count": len(rows)})
         items.extend((fid, row["id"], row["published"]) for row in rows)
     if rules.order != "feed":
         # A stable sort preserves the chosen source order for simultaneous publications.
