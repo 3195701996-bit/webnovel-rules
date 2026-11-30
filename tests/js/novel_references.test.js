@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {projector} = require('../../static/js/novel_name_aliases');
 const {referenceCharacter, readReferenceCandidate} = require('../../static/js/novel_references');
 
 const chosen = {index:7, url:'local:survey-east', revision:'survey-revision',
@@ -85,11 +86,12 @@ test('long paragraphs preserve the full text, exact mark and UTF-16 history posi
   let children, destination, saves = 0;
   const paragraph = {replaceChildren(...nodes) { children = nodes; }, focus() {}};
   const context = vm.createContext({
-    BOOK:{}, readableLines: () => [ch.content], refreshCatalogForChapter: async () => false,
+    BOOK:{}, projectionAt:() => projector([], text => text)(ch.content),
+    readableLines: () => [ch.content], refreshCatalogForChapter: async () => false,
     jumps:{departure:() => chosen, commit(origin, point) { destination = point; }},
     readerLayout:{revealMark(mark) { assert.equal(mark, children[1]); }, measuredAnchor:point => point},
     readingGuide:{follow() {}}, window:{_chCache:{invalidateAll() {}}},
-    $:() => ({children:[paragraph]}), document:{createElement:tag => ({tag})},
+    $:() => ({children:[paragraph]}), document:{createElement:tag => ({tag, dataset:{}})},
     closeReaderToc() {}, renderChapter() {}, chapterPosition:point => point, savePos() { saves++; }
   });
   vm.runInContext(readLocation, context);

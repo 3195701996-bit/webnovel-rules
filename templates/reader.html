@@ -236,7 +236,20 @@ html, body { transition: background .2s, color .2s; }
 .settings-row select { flex: 1; min-width: 0; }
 #novel-han-mode { min-height:40px; }
 label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
-#novel-han-retry[hidden] { display:none; }
+#novel-alias-editor { margin:0 0 12px; border-block:1px solid var(--border); }
+#novel-alias-summary { padding:.65rem 0; cursor:pointer; }
+#novel-alias-count { color:var(--text-dim); font-variant-numeric:tabular-nums; }
+#novel-alias-editor form { display:grid; gap:.4rem; margin-block:.65rem; }
+#novel-alias-editor textarea { box-sizing:border-box; width:100%; min-height:2.4rem; resize:vertical; padding:.4rem; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:6px; }
+#novel-alias-list { list-style:none; padding:0; margin:0; }
+#novel-alias-list li { padding-block:.45rem; border-top:1px solid var(--border); }
+#novel-alias-list li > div { display:flex; align-items:center; gap:.6rem; }
+#novel-alias-editor small { display:block; color:var(--text-dim); }
+#novel-alias-list .alias-pair { display:block; white-space:pre-wrap; overflow-wrap:anywhere; }
+#novel-alias-status:not(:empty) { margin:.5rem 0; }
+.novel-aliases-on :is(#paper .body p, #paper h1, #preview-title, #side-title) { white-space:pre-wrap; overflow-wrap:anywhere; }
+.novel-aliases-on #chapter-list .ch { white-space:pre; }
+#novel-han-retry[hidden], #novel-alias-cancel[hidden] { display:none; }
 #novel-han-status:not(:empty) { display:block; margin:0 0 12px; }
 @media (max-width: 768px) {
   #paper { padding-inline: var(--novel-margin, 16px); }
@@ -330,6 +343,21 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button type="button" id="novel-han-retry" class="btn small" hidden>重试</button>
   </div>
   <small id="novel-han-status" role="status" aria-atomic="true"></small>
+  <details id="novel-alias-editor">
+    <summary id="novel-alias-summary">本书显示名 <span id="novel-alias-count"></span></summary>
+    <label><input type="checkbox" id="novel-alias-enabled" checked> 启用本书显示名</label>
+    <small>仅保存在本机浏览器。每个名称限 1–80 个字符，区分大小写，保留空格。</small>
+    <form id="novel-alias-form">
+      <label for="novel-alias-source">原文名称</label>
+      <textarea id="novel-alias-source" rows="1" spellcheck="false"></textarea>
+      <label for="novel-alias-display">显示名称</label>
+      <textarea id="novel-alias-display" rows="1" spellcheck="false"></textarea>
+      <div><button class="btn small" type="submit" id="novel-alias-save">添加规则</button>
+        <button class="btn small" type="button" id="novel-alias-cancel" hidden>取消编辑</button></div>
+    </form>
+    <small id="novel-alias-status" role="status" aria-atomic="true"></small>
+    <ul id="novel-alias-list" aria-label="本书显示名规则"></ul>
+  </details>
   <div class="settings-row"><button class="btn small" id="pace-open" type="button" aria-haspopup="dialog">阅读速度与校准</button></div>
   <div class="settings-row">
     <label class="label" for="novel-guide-mode">阅读辅助</label>
@@ -474,7 +502,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <dialog id="novel-locations" aria-labelledby="locations-title">
   <header><h2 id="locations-title">书签与正文查找</h2><button class="btn small locations-close" autofocus>关闭</button></header>
   <form><input type="search" maxlength="240" aria-label="查找已下载正文" aria-describedby="locations-search-help" placeholder="查找已下载正文"><button class="btn">查找</button></form>
-  <small id="locations-search-help">可用当前字形或原文查找。搜索结果和书签摘录均为原文。</small>
+  <small id="locations-search-help">可用本书显示名、当前字形或原文查找。搜索结果和书签摘录均为原文。</small>
   <div><button class="btn small locations-marks">本书书签</button> <button class="btn small locations-save">为当前段落加书签</button></div>
   <p role="status"></p><ul class="locations-list"></ul><button class="btn locations-more" hidden>继续查找</button>
 </dialog>
@@ -499,11 +527,23 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_locations.js"></script>
 <script src="/static/js/novel_references.js"></script>
 <script src="/static/js/novel_reader_han.js"></script>
+<script src="/static/js/novel_name_aliases.js"></script>
+<script src="/static/js/novel_alias_editor.js"></script>
 <script>
 const KEY = {{ book_key | tojson }};
 let BOOK = null;        // 书籍详情（含目录）
 let displayedChapter = null;
 let displayedRawLines = [];
+let convertHan = text => text;
+let projectText = NovelNameAliases.projector([], convertHan);
+const projectedLines = new Map();
+function projectionAt(paragraph) {
+  if (!projectedLines.has(paragraph)) {
+    const raw = paragraph < 0 ? displayedChapter?.name : displayedRawLines[paragraph];
+    projectedLines.set(paragraph, projectText(raw || ''));
+  }
+  return projectedLines.get(paragraph);
+}
 let currentIdx = 0;      // 当前章节序号（1 起）
 
 // P2-2/C04 目录分段渲染：共用组件 static/js/toc_render.js（详情页同用），
@@ -936,7 +976,7 @@ function readableLines(ch) {
     (norm(lines[0]).length > 2 && norm(lines[0]) === norm(ch.name)));
   return skip ? lines.slice(1) : lines;
 }
-function chapterParagraph(ch, line) {
+function chapterParagraph(ch, line, paragraph) {
   const text = trimChapterLine(line);
   const image = ch.images?.[text];
   if (image && /^[0-9a-f]{64}\.(png|jpg|gif|webp)$/.test(image.file)) {
@@ -945,15 +985,16 @@ function chapterParagraph(ch, line) {
     return '<p><img loading="lazy"' + size + ' style="display:block;max-width:100%;height:auto;margin:auto" src="/api/books/'
       + encodeURIComponent(KEY) + '/assets/' + image.file + '" alt="' + escapeHtml(displayText(image.decorative ? '' : image.alt || '插图')) + '"></p>';
   }
-  return '<p>' + escapeHtml(displayText(text)) + '</p>';
+  return '<p>' + escapeHtml(paragraph == null ? displayText(text) : projectionAt(paragraph).text) + '</p>';
 }
 
 function renderChapter(ch) {
   // 过滤与章节标题重复的首段（部分源正文首行重复章节标题）
   displayedChapter = ch;
   displayedRawLines = readableLines(ch);
+  projectedLines.clear();
   $('#paper').innerHTML = '<div class="reader-flow"><h1>' + escapeHtml(displayText(ch.name)) + '</h1><div class="body">'
-    + displayedRawLines.map(p => chapterParagraph(ch, p)).join('')
+    + displayedRawLines.map((p, i) => chapterParagraph(ch, p, i)).join('')
     + '</div></div>';
   document.title = displayText(ch.name) + ' · ' + displayText(BOOK.name);
   $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
@@ -1002,7 +1043,7 @@ function preloadChapter(idx) {
 }
 
 let previewRequest = 0;
-let displayText = text => text;
+const displayText = text => projectText(text).text;
 let previewEntry = null, previewContent = null;
 const previewDialog = $('#chapter-preview');
 function paintPreview() {
@@ -1114,7 +1155,7 @@ document.addEventListener('visibilitychange', () => {
 
 
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); },
-  paragraph => paragraph < 0 ? displayedChapter?.name : displayedRawLines[paragraph]);
+  projectionAt);
 const readingTime = bindNovelReadingTime(readerLayout);
 const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
 function closeReaderToc() {
@@ -1444,6 +1485,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
       ? displayedChapter : window._chCache.peek(ch.index);
     if (cached?.url === ch.url && cached.revision === ch.revision) ch.unavailable_images = cached.unavailable_images;
   }
+  if (ch.unavailable_images?.includes(line)) throw Error(stale);
   const reordered = await refreshCatalogForChapter(ch, active);
   if (!active()) return;
   const origin = jumps.departure();
@@ -1455,7 +1497,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   currentIdx = ch.index;
   renderChapter(ch);
   const p = $('#paper .body').children[anchor.paragraph];
-  const mark = markExcerpt(p, p.textContent ?? line, anchor.start, Array.from(anchor.quote).length);
+  const mark = markExcerpt(p, projectionAt(anchor.paragraph), start, start + anchor.quote.length);
   readerLayout.revealMark(mark);
   p.tabIndex = -1;
   p.focus({preventScroll:true});
@@ -1466,13 +1508,15 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   if (reordered) publication.refresh();
 }
 
-// Server excerpts count code points. Slice the already converted paragraph so a
-// mark inside a phrase never changes how the surrounding words are converted.
-function markExcerpt(p, text, start, length) {
-  const chars = Array.from(text);
+// Keep the source boundaries on the mark so changing preferences can repaint
+// even a quote that begins or ends inside a now-expanded name.
+function markExcerpt(p, projection, start, end) {
+  const left = projection.displayOffset(start), right = projection.displayOffset(end, true);
   const mark = document.createElement('mark');
-  mark.textContent = chars.slice(start, start + length).join('');
-  p.replaceChildren(chars.slice(0, start).join(''), mark, chars.slice(start + length).join(''));
+  mark.dataset.sourceStart = String(start);
+  mark.dataset.sourceEnd = String(end);
+  mark.textContent = projection.text.slice(left, right);
+  p.replaceChildren(projection.text.slice(0, left), mark, projection.text.slice(right));
   return mark;
 }
 
@@ -1496,17 +1540,21 @@ async function readBookmarkChapter(ch, anchor, active) {
   await readLocatedChapter(ch, anchor, active, $('#novel-locations'));
 }
 
-const getHanMode = bindNovelHanMode(applyHanDisplay);
+const getAliasRules = bindNovelAliasEditor(KEY, rules => applyReaderDisplay(convertHan, rules));
+const getHanMode = bindNovelHanMode(convert => applyReaderDisplay(convert, getAliasRules()));
 bindNovelLocations({
-  key: KEY, beginJump, getHanMode,
+  key: KEY, beginJump, getHanMode, getAliasRules,
   visible() {
     if (!displayedChapter?.revision) return null;
     const visible = readerLayout.capture();
     if (!visible) return null;
     const paras = [...document.querySelectorAll('#paper .body > p')];
-    let i = paras.findIndex((p, i) => i >= visible.paragraph && !p.querySelector('img'));
-    if (i < 0) i = paras.findLastIndex(p => !p.querySelector('img'));
-    return i < 0 ? null : {url:displayedChapter.url, revision:displayedChapter.revision, paragraph:i};
+    const images = new Set([...Object.keys(displayedChapter.images || {}), ...(displayedChapter.unavailable_images || [])]);
+    const eligible = (p, i) => !images.has(displayedRawLines[i]) && !p.querySelector('img');
+    let i = paras.findIndex((p, i) => i >= visible.paragraph && eligible(p, i));
+    if (i < 0) i = paras.findLastIndex(eligible);
+    return i < 0 ? null : {url:displayedChapter.url, revision:displayedChapter.revision, paragraph:i,
+      start:i === visible.paragraph ? (readerLayout.characterNumber(visible) || 1) - 1 : 0};
   },
   read:readBookmarkChapter
 });
@@ -1516,10 +1564,13 @@ bindNovelReferences({
   source:() => ({chapter:displayedChapter, position:readerLayout.capture()}),
   read:(ch, anchor, active, stale) => readLocatedChapter(ch, anchor, active, $('#novel-references'), stale)
 });
-function applyHanDisplay(convert) {
+function applyReaderDisplay(convert, rules) {
   const position = readerLayout.reflowPosition();
   const guide = readingGuide.position();
-  displayText = convert;
+  convertHan = convert;
+  projectText = NovelNameAliases.projector(rules, convert);
+  document.documentElement.classList.toggle('novel-aliases-on', rules.length > 0);
+  projectedLines.clear();
   if (BOOK) {
     updateBookHeading();
     document.title = displayText(BOOK.name) + ' · 阅读';
@@ -1541,13 +1592,11 @@ function applyHanDisplay(convert) {
         img.alt = displayText(image.decorative ? '' : image.alt || '插图');
         return;
       }
-      const text = displayText(raw);
-      if (p.textContent === text) return;
+      const projection = projectionAt(i);
       const mark = p.querySelector('mark');
       if (mark) {
-        const start = Array.from(mark.previousSibling?.textContent || '').length;
-        markExcerpt(p, text, start, Array.from(mark.textContent).length);
-      } else p.textContent = text;
+        markExcerpt(p, projection, Number(mark.dataset.sourceStart), Number(mark.dataset.sourceEnd));
+      } else if (p.textContent !== projection.text) p.textContent = projection.text;
     });
     if (position) readerLayout.place(position);
     if (guide) readingGuide.follow(guide);

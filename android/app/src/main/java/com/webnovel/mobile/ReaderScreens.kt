@@ -685,6 +685,7 @@ fun NovelReaderScreen(
     var prefs by remember { mutableStateOf(ReaderPrefs.load(ctx)) }
     val guide = rememberNovelGuideSettings()
     val han = rememberNovelHanSettings()
+    val aliases = rememberNovelAliases(bookKey)
     var index by rememberSaveable(bookKey) { mutableIntStateOf(startIndex.coerceAtLeast(1)) }
     var liveUrl by rememberSaveable(bookKey) { mutableStateOf(startUrl) }
     var activeLayoutId by rememberSaveable { mutableIntStateOf(0) }
@@ -1014,7 +1015,8 @@ fun NovelReaderScreen(
                 TopAppBar(
                     title = {
                         Text(
-                            chapter?.let { han.label(it.name) } ?: "第 $index 章",
+                            chapter?.let { han.label(it.name, aliases.value.active) } ?: "第 $index 章",
+                            modifier = Modifier.testTag("novel_reader_title"),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontSize = 16.sp,
                         )
@@ -1136,7 +1138,7 @@ fun NovelReaderScreen(
                 Box(veil.fillMaxSize()) {
                     ChapterBody(
                         bookKey = bookKey, c = item.chapter.content, prefs = prefs, colors = bg, guide = guide.value, han = han,
-                        restorePct = item.restorePct, targetText = item.text, viewport = item.viewport,
+                        rules = aliases.value.active, restorePct = item.restorePct, targetText = item.text, viewport = item.viewport,
                         position = item.position, allowNext = !cachedOnly,
                         reported = item.chapter.units, markers = item.chapter.markers,
                         onDisplayMode = { item.displayedHanMode = it },
@@ -1168,7 +1170,7 @@ fun NovelReaderScreen(
             if (showToc) {
                 TocOverlay(
                     gateway = gateway, ep = ep, bookKey = bookKey,
-                    current = index, han = han, onClose = { closeNavigation() },
+                    current = index, han = han, rules = aliases.value.active, onClose = { closeNavigation() },
                     onPick = { item ->
                         if (item.url.isBlank()) openLegacyChapter(item.index)
                         else requestJump(ReaderJumpRequest(item.index, item.url, allowMissing = !item.downloaded))
@@ -1182,9 +1184,9 @@ fun NovelReaderScreen(
             }
             if (showLocations && !loading) key(navigationSession) {
                 val session = navigationSession
-                val visible = c?.takeIf { !loading && error == null && it.revision.isNotEmpty() && visibleParagraph >= 0 }?.let {
-                    JSONObject().put("url", it.url).put("revision", it.revision).put("paragraph", visibleParagraph)
-                }
+                val point = currentPoint()?.position
+                val character = point?.takeIf { it.anchor.paragraph == visibleParagraph }?.character ?: 0
+                val visibleSource = c?.referenceSource(visibleParagraph, character)
                 val generation = loadGeneration
                 val mode = when {
                     han.request.failed -> NovelHanMode.Original
@@ -1192,10 +1194,8 @@ fun NovelReaderScreen(
                     han.request.convert != null -> han.request.mode
                     else -> NovelHanMode.Original
                 }
-                NovelLocationsDialog(gateway, ep, bookKey, visible, mode, onReferences = {
-                    val point = currentPoint()?.position
-                    val character = point?.takeIf { it.anchor.paragraph == visibleParagraph }?.character ?: 0
-                    openReferences(c?.referenceSource(visibleParagraph, character))
+                NovelLocationsDialog(gateway, ep, bookKey, visibleSource?.anchor(), mode, aliases.value, onReferences = {
+                    openReferences(visibleSource)
                 }, onRead = { fresh, target ->
                     if (showLocations && session == navigationSession && generation == loadGeneration) {
                         openExcerpt(fresh, target)
@@ -1213,7 +1213,7 @@ fun NovelReaderScreen(
             }
             preview?.takeUnless { loading }?.let { (ordinal, url) ->
                 ChapterPreviewDialog(
-                    gateway, ep, bookKey, ordinal, url, prefs, bg, han, onClose = { closeNavigation() },
+                    gateway, ep, bookKey, ordinal, url, prefs, bg, han, aliases.value.active, onClose = { closeNavigation() },
                     onRead = { selected ->
                         if (url.isBlank()) openLegacyChapter(ordinal)
                         else {
@@ -1232,7 +1232,7 @@ fun NovelReaderScreen(
             }
             if (showPrefs) {
                 PrefsOverlay(
-                    guide = guide, han = han,
+                    guide = guide, han = han, aliases = aliases,
                     prefs = prefs,
                     onChange = { p -> prefs = p; ReaderPrefs.save(ctx, p) },
                     onClose = { showPrefs = false },
@@ -1245,7 +1245,7 @@ fun NovelReaderScreen(
 @Composable
 private fun ChapterPreviewDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, index: Int, url: String,
-    prefs: ReaderPrefs, colors: ReaderColors, han: NovelHanSettings,
+    prefs: ReaderPrefs, colors: ReaderColors, han: NovelHanSettings, rules: List<NovelAlias>,
     onClose: () -> Unit, onRead: (ChapterContent) -> Unit,
 ) {
     var current by remember(index, url) { mutableStateOf<ChapterContent?>(null) }
@@ -1263,19 +1263,19 @@ private fun ChapterPreviewDialog(
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = colors.bg,
-        title = { Text(content?.let { han.label(it.name) } ?: "临时翻阅", color = colors.fg) },
+        title = { Text(content?.let { han.label(it.name, rules) } ?: "临时翻阅", color = colors.fg) },
         text = {
             when {
                 content?.downloaded == true -> {
                     val paragraphs = remember(content) { content.paragraphs }
-                    val shown = rememberHanParagraphs(paragraphs, content.imageMarkers, han).lines
+                    val shown = rememberHanParagraphs(paragraphs, content.images.keys, han, rules).paragraphs
                     LazyColumn(Modifier.heightIn(max = 460.dp),
                         contentPadding = PaddingValues(horizontal = prefs.marginDp.dp),
                         verticalArrangement = Arrangement.spacedBy(prefs.paragraphGap)) {
                         itemsIndexed(paragraphs) { index, text ->
                             val picture = content.images[text]
-                            if (picture != null) NovelIllustrationView(bookKey, picture, han.label(picture.alt))
-                            else Text(shown[index], color = colors.fg, style = prefs.novelTextStyle(),
+                            if (picture != null) NovelIllustrationView(bookKey, picture, han, rules)
+                            else Text(shown[index].text, color = colors.fg, style = prefs.novelTextStyle(),
                                 modifier = Modifier.fillMaxWidth())
                         }
                     }
@@ -1301,7 +1301,7 @@ private fun ChapterBody(
     c: ChapterContent,
     prefs: ReaderPrefs,
     colors: ReaderColors,
-    guide: NovelGuidePrefs, han: NovelHanSettings,
+    guide: NovelGuidePrefs, han: NovelHanSettings, rules: List<NovelAlias>,
     restorePct: Int,
     targetText: NovelTextTarget?, onPositioned: (Int?) -> Unit, onVisible: (Int) -> Unit,
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
@@ -1322,10 +1322,10 @@ private fun ChapterBody(
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
         val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
         var positioned by remember { mutableStateOf(position == null) }
-        val display by rememberUpdatedState(rememberHanParagraphs(paras, markers, han,
+        val display by rememberUpdatedState(rememberHanParagraphs(paras, c.images.keys, han, rules,
             list = listState.takeIf { positioned }, layouts = layouts, firstParagraph = 1))
         val title by rememberUpdatedState(rememberHanParagraphs(remember(c.name) { listOf(c.name) },
-            emptySet(), han, list = listState.takeIf { positioned }, layouts = layouts))
+            emptySet(), han, rules, list = listState.takeIf { positioned }, layouts = layouts))
         SideEffect { onDisplayMode(display.mode) }
         DisposableEffect(c, viewport) {
             viewport.capture = capture@{
@@ -1341,8 +1341,9 @@ private fun ChapterBody(
                     layout == null -> null
                     else -> {
                         val line = layout.getLineForVerticalPosition(offset.toFloat())
-                        val source = paras.getOrNull(item - 1) ?: c.name
-                        val character = novelHanOffset(layout.layoutInput.text.text, source, layout.getLineStart(line))
+                        val paragraph = if (item == 0) title.paragraphs.single() else display.paragraphs[item - 1]
+                        if (layout.layoutInput.text.text != paragraph.text) return@capture null
+                        val character = paragraph.sourceOffset(layout.getLineStart(line))
                         PublicationPosition(anchor, character, offset - layout.getLineTop(line).roundToInt())
                     }
                 }
@@ -1377,10 +1378,10 @@ private fun ChapterBody(
                 paras.getOrNull(target - 1) in c.images -> position.offsetPx
                 else -> {
                     val layout = snapshotFlow {
-                        val expected = if (target == 0) title.lines.single() else display.lines[target - 1]
+                        val expected = if (target == 0) title.paragraphs.single().text else display.paragraphs[target - 1].text
                         layouts[target]?.takeIf { it.layoutInput.text.text == expected }
                     }.filterNotNull().first()
-                    position.scrollOffset(layout, paras.getOrNull(target - 1) ?: c.name)
+                    position.scrollOffset(layout, if (target == 0) title.paragraphs.single() else display.paragraphs[target - 1])
                 }
             }.coerceIn(0, (targetItem.size - 1).coerceAtLeast(0))
             listState.scrollToItem(target, offset)
@@ -1427,7 +1428,7 @@ private fun ChapterBody(
             }
         }
 
-        NovelTimedGuidedViewport(guide, c.name, paras, c.images.keys, listState, layouts, firstParagraphItem = 1,
+        NovelTimedGuidedViewport(guide, c.name, paras, c.images.keys, listState, layouts, firstParagraphItem = 1, display = display,
             visible = readingVisible, ink = colors.fg, positioned = position != null || targetText != null,
             restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
             LazyColumn(
@@ -1440,7 +1441,7 @@ private fun ChapterBody(
             ) {
                 item {
                     Text(
-                        title.lines.single(),
+                        title.paragraphs.single().text,
                         onTextLayout = { layouts[0] = it },
                         color = colors.fg,
                         fontSize = (prefs.fontSizeSp + 4).sp,
@@ -1453,14 +1454,14 @@ private fun ChapterBody(
                     DisposableEffect(n) { onDispose { layouts.remove(n + 1) } }
                     val picture = c.images[p]
                     val hit = targetText?.takeIf { it.paragraph == n }
-                    val displayed = display.lines[n]
-                    if (picture != null) NovelIllustrationView(bookKey, picture, han.label(picture.alt))
+                    val paragraph = display.paragraphs[n]
+                    if (picture != null) NovelIllustrationView(bookKey, picture, han, rules)
                     else Text(
                         buildAnnotatedString {
-                            append(displayed)
+                            append(paragraph.text)
                             if (hit != null) {
-                                val start = novelHanOffset(p, displayed, hit.character)
-                                val end = novelHanOffset(p, displayed, hit.character + hit.quote.length)
+                                val start = paragraph.displayOffset(hit.character)
+                                val end = paragraph.displayOffset(hit.character + hit.quote.length, end = true)
                                 addStyle(SpanStyle(background = Color(0xFFFFDC77), color = Color.Black), start, end)
                             }
                         },
@@ -1473,8 +1474,15 @@ private fun ChapterBody(
                                 .pointerInput(n) {
                                     detectTapGestures(onLongPress = { at ->
                                         layouts[n + 1]?.let { layout ->
-                                            val offset = novelHanOffset(layout.layoutInput.text.text, p, layout.getOffsetForPosition(at))
-                                            selectReference?.invoke(n, offset)
+                                            val mapping = display.paragraphs[n]
+                                            if (layout.layoutInput.text.text != mapping.text) return@let
+                                            // Layout returns the nearest insertion edge. On the trailing
+                                            // half of a glyph that edge may already be outside the alias.
+                                            val edge = layout.getOffsetForPosition(at)
+                                            val previous = if (edge == 0) 0 else mapping.text.offsetByCodePoints(edge, -1)
+                                            val glyph = if (edge > 0 && layout.getBoundingBox(previous).contains(at))
+                                                previous else edge
+                                            selectReference?.invoke(n, mapping.sourceOffset(glyph))
                                         }
                                     })
                                 }
@@ -1554,7 +1562,7 @@ private fun TocOverlay(
     gateway: EngineGateway,
     ep: EngineEndpoint,
     bookKey: String,
-    current: Int, han: NovelHanSettings,
+    current: Int, han: NovelHanSettings, rules: List<NovelAlias>,
     onClose: () -> Unit,
     onPick: (ChapterItem) -> Unit,
     onPreview: (ChapterItem) -> Unit,
@@ -1608,7 +1616,7 @@ private fun TocOverlay(
                 TextButton(onClick = { attempt++ }) { Text("重新加载目录导航") }
             }
             if (showPages || showLandmarks) {
-                key(mode) { PublicationRows(if (showPages) pages else landmarks, showPages, onPublicationPick) }
+                key(mode) { PublicationRows(if (showPages) pages else landmarks, showPages, han, rules, onPublicationPick) }
                 return@Column
             }
             FilterChip(selected = preview, onClick = { preview = !preview },
@@ -1629,7 +1637,7 @@ private fun TocOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                han.label(c.label),
+                                han.label(c.label, rules),
                                 color = if (c.index == current) WnColors.accent else WnColors.ink,
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1651,7 +1659,7 @@ private fun TocOverlay(
 /** 阅读设置：字号、行距、主题；立即生效并落盘；外壳与全局暖墨一致，Slider 走 accent */
 @Composable
 private fun PrefsOverlay(
-    guide: NovelGuideSettings, han: NovelHanSettings,
+    guide: NovelGuideSettings, han: NovelHanSettings, aliases: NovelAliasSettings,
     prefs: ReaderPrefs,
     onChange: (ReaderPrefs) -> Unit,
     onClose: () -> Unit,
@@ -1686,6 +1694,7 @@ private fun PrefsOverlay(
                 )
                 Spacer(Modifier.height(WnSpace.md))
                 NovelHanControls(han)
+                NovelAliasEditor(aliases)
                 NovelGuideControls(guide)
                 NovelTypographyControls(prefs, onChange)
                 Text("主题", color = WnColors.ink, style = MaterialTheme.typography.bodyMedium)

@@ -27,9 +27,17 @@ internal fun PublicationJumpDialog(message: String?, canRetry: Boolean, onRetry:
 }
 
 @Composable
-internal fun PublicationRows(entries: List<PublicationEntry>, pages: Boolean, onPick: (PublicationAnchor) -> Unit) {
+internal fun PublicationRows(
+    entries: List<PublicationEntry>, pages: Boolean, han: NovelHanSettings, rules: List<NovelAlias>,
+    onPick: (PublicationAnchor) -> Unit,
+) {
     var query by rememberSaveable(pages) { mutableStateOf("") }
-    val filtered = remember(entries, query) { filterPublicationEntries(entries, query) }
+    val displayed = if (rules.isEmpty() && han.request.convert == null) emptyMap() else {
+        val labels = remember(entries) { entries.map { it.label }.distinct() }
+        val paragraphs = rememberHanParagraphs(labels, emptySet(), han, rules).paragraphs
+        remember(paragraphs) { paragraphs.filter { it.source != it.text }.associate { it.source to it.text } }
+    }
+    val filtered = remember(entries, query, displayed) { filterPublicationEntries(entries, query, displayed) }
     OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
         label = { Text(if (pages) "筛选原书页码" else "查找入口，如正文、附录") },
         modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg).testTag("publication_filter"))
@@ -38,7 +46,7 @@ internal fun PublicationRows(entries: List<PublicationEntry>, pages: Boolean, on
         items(filtered) { entry ->
             Row(Modifier.fillMaxWidth().clickable { onPick(entry.anchor) }
                 .padding(horizontal = WnSpace.lg, vertical = 14.dp)) {
-                Text(entry.label, modifier = Modifier.weight(1f))
+                Text(displayed[entry.label] ?: entry.label, modifier = Modifier.weight(1f))
                 val destination = if (entry.anchor.paragraph == -1) "章标题" else "第 ${entry.anchor.paragraph + 1} 段"
                 Text("第 ${entry.anchor.index} 章 · $destination", style = MaterialTheme.typography.labelMedium)
             }

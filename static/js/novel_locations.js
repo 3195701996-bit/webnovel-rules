@@ -1,5 +1,5 @@
 // Shared location responses use Unicode code points. DOM text ranges use UTF-16.
-function bindNovelLocations({key, visible, read, beginJump, getHanMode}) {
+function bindNovelLocations({key, visible, read, beginJump, getHanMode, getAliasRules}) {
   const dialog = document.querySelector('#novel-locations');
   const input = dialog.querySelector('input');
   const rows = dialog.querySelector('.locations-list');
@@ -8,7 +8,7 @@ function bindNovelLocations({key, visible, read, beginJump, getHanMode}) {
   const saveVisible = dialog.querySelector('.locations-save');
   const base = '/api/books/' + encodeURIComponent(key);
   let nextChoices = null;
-  let requestId = 0, cursor = '', query = '', queryMode, scanned = 0, missing = 0;
+  let requestId = 0, cursor = '', query = '', queryMode, queryAliases, scanned = 0, missing = 0;
 
   async function request(path, method = 'GET', data) {
     const response = await fetch(base + path, {method, cache:'no-store',
@@ -92,20 +92,29 @@ function bindNovelLocations({key, visible, read, beginJump, getHanMode}) {
   }
   async function search(id, append) {
     const mode = getHanMode();
-    // A continuation belongs to the same query and display dictionary.
-    if (!append || mode !== queryMode) {
-      reset('正在查找已下载正文…'); query = input.value.trim(); scanned = missing = 0;
-      queryMode = mode;
-      if (!query) { input.focus(); status.textContent = '请输入要查找的文字'; return; }
+    const aliases = getAliasRules();
+    const requestedQuery = aliases.length ? input.value : input.value.trim();
+    // The editor supplies the same snapshot while the active pairs are unchanged.
+    if (!append || mode !== queryMode || aliases !== queryAliases || requestedQuery !== query) {
+      reset('正在查找已下载正文…'); query = requestedQuery; scanned = missing = 0;
+      queryMode = mode; queryAliases = aliases;
+      if (!/[^\p{White_Space}\u001c-\u001f]/u.test(query)) {
+        input.focus(); status.textContent = '请输入要查找的文字'; return;
+      }
       // The API limit counts code points. A 120-character query can occupy 240 input units.
       if (Array.from(query).length > 120) { input.focus(); status.textContent = '每次最多查找 120 个字符'; return; }
     }
     do {
-      const params = new URLSearchParams({q:query, cursor});
-      if (mode !== 'original') params.set('han', mode);
-      const result = await request('/text-search?' + params);
+      let result;
+      if (aliases.length) {
+        result = await request('/text-search', 'POST', {q:query, cursor, han:mode, aliases});
+      } else {
+        const params = new URLSearchParams({q:query, cursor});
+        if (mode !== 'original') params.set('han', mode);
+        result = await request('/text-search?' + params);
+      }
       if (id !== requestId) return;
-      if (getHanMode() !== mode) { reset('阅读字形已切换，请重新查找。'); return; }
+      if (getHanMode() !== mode || getAliasRules() !== aliases) { reset('阅读显示已更改，请重新查找。'); return; }
       result.items.forEach(a => row(a, false));
       scanned += result.searched; missing += result.missing;
       cursor = result.next || '';

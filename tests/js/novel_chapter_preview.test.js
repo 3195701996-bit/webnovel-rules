@@ -17,7 +17,7 @@ dialog.close = () => { dialog.open = false; };
 const pending = new Map();
 const committed = [];
 const context = vm.createContext({
-  $, BOOK: {chapters: ['A', 'B', 'C'].map(name => ({name}))},
+  $, projectText:text => ({text}), BOOK: {chapters: ['A', 'B', 'C'].map(name => ({name}))},
   window: {_chCache: {get: idx => new Promise(resolve => pending.set(idx, resolve))}},
   chooseChapter: (idx, url) => committed.push([idx, url]),
 });

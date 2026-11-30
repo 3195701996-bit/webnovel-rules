@@ -17,10 +17,14 @@ internal data class PublicationAnchor(
 
 internal data class PublicationEntry(val label: String, val anchor: PublicationAnchor)
 
-internal fun filterPublicationEntries(entries: List<PublicationEntry>, query: String): List<PublicationEntry> {
+internal fun filterPublicationEntries(
+    entries: List<PublicationEntry>, query: String, displayed: Map<String, String> = emptyMap(),
+): List<PublicationEntry> {
     fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).trim()
     val term = normalize(query)
-    return if (term.isEmpty()) entries else entries.filter { normalize(it.label).contains(term, ignoreCase = true) }
+    if (term.isEmpty()) return entries
+    fun matches(label: String) = normalize(label).contains(term, ignoreCase = true)
+    return entries.filter { matches(it.label) || displayed[it.label]?.let(::matches) == true }
 }
 
 internal data class PublicationNavigation(val pages: List<PublicationEntry>, val landmarks: List<PublicationEntry>) {
@@ -65,8 +69,8 @@ internal data class PublicationNavigation(val pages: List<PublicationEntry>, val
 internal data class PublicationPosition(
     val anchor: PublicationAnchor, val character: Int = 0, val offsetPx: Int = 0,
 ) {
-    fun scrollOffset(layout: TextLayoutResult, source: String = layout.layoutInput.text.text): Int {
-        val line = layout.getLineForOffset(novelHanOffset(source, layout.layoutInput.text.text, character))
+    fun scrollOffset(layout: TextLayoutResult, paragraph: NovelDisplayParagraph): Int {
+        val line = layout.getLineForOffset(paragraph.displayOffset(character))
         return layout.getLineTop(line).roundToInt() + offsetPx.coerceAtMost(
             if (line == layout.lineCount - 1) Int.MAX_VALUE
             else (layout.getLineBottom(line) - layout.getLineTop(line)).roundToInt() - 1

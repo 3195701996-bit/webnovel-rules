@@ -272,3 +272,107 @@ def test_display_text_search_keeps_source_anchor_and_cursor(book, monkeypatch):
     assert get("发发", "s2t").json["items"][0]["quote"] == "发发"
     assert get("𠗣", "s2t").json["items"][0]["quote"] == "㓆"
     assert get("㓆", "unknown").status_code == 400
+
+
+def test_names_find_display_and_source_across_boundaries_without_changing_book(book):
+    client, root, _, _, _, write = book
+    line = '🙂测绘员莱恩在开发区；莱在外站。'
+    path = write(1, '第1章\n' + line)
+    original = path.read_bytes()
+    rules = [{'source': '莱', 'display': '短'}, {'source': '莱恩', 'display': '髮𠮷师'},
+             {'source': '髮𠮷师', 'display': '递归替换错误'}]
+    def find(q):
+        result = client.post(root + '/text-search', json=dict(q=q, han='s2t', aliases=rules))
+        assert result.status_code == 200
+        return result.json['items']
+    for q in ('𠮷', '莱恩', '髮𠮷师'):
+        hit, = find(q)
+        assert (hit['start'], hit['quote']) == (line.index('莱恩'), '莱恩')
+    hit, = find('員髮𠮷')
+    assert (hit['quote'], hit['start']) == ('员莱恩', line.index('员'))
+    hit, = find('师在開發')
+    assert hit['quote'] == '莱恩在开发'
+    assert client.post(root + '/bookmarks', json={'anchor':hit}).status_code == 200
+    saved, = client.get(root + '/bookmarks').json['items']
+    assert saved['quote'] == '莱恩在开发'
+    assert client.get(root + '/text-search', query_string={'q': '髮𠮷师'}).json['items'] == []
+    assert find('递归替换错误') == []
+    assert path.read_bytes() == original
+
+
+def test_alias_search_shared_letters_show_one_occurrence_and_cursor_tracks_active_names(book, monkeypatch):
+    client, root, _, _, _, write = book
+    write(1, '第1章\nABA ABA')
+    write(2, '测量记录')
+    monkeypatch.setattr(loc, 'PAGE_HITS', 1)
+    rules = [{'source':'AB', 'display':'AAA'}, {'source':'Q', 'display':'long'}]
+    def page(cursor='', names=rules):
+        return client.post(root + '/text-search', json=dict(q='A', aliases=names, cursor=cursor))
+    first = page().json
+    assert page(first['next'], rules[::-1]).status_code == 200
+    assert page(first['next'], rules[:1]).status_code == 409
+    results = []
+    cursor = ''
+    for _ in range(10):
+        response = page(cursor).json
+        results.extend((row['start'], row['quote']) for row in response['items'])
+        cursor = response['next']
+        if not cursor:
+            break
+    assert not cursor
+    assert results == [(0, 'AB'), (2, 'A'), (4, 'AB'), (6, 'A')]
+
+
+def test_alias_match_contracts_long_source_names_and_still_saves_and_resolves(book):
+    client, root, _, _, _, write = book
+    long = '北' * 80
+    path = write(1, '第1章\n' + long * 6)
+    hit, = client.post(root + '/text-search', json=dict(q='甲' * 6, aliases=[{'source':long, 'display':'甲'}])).json['items']
+    assert hit['quote'] == long * 6
+    assert client.post(root + '/bookmarks', json={'anchor':hit}).status_code == 200
+    path.write_text('第1章\n开场\n' + long * 6)
+    result = client.post(root + '/locations/resolve', json={'anchor':hit}).json
+    assert result['count'] == 1 and result['items'][0]['paragraph'] == 1
+
+
+@pytest.mark.parametrize('data', [
+    {'aliases': None}, {'aliases': {}}, {'aliases': [{'source': '测', 'display': ''}]},
+    {'aliases': [{'source': '测', 'display': 'a\nB'}]}, {'aliases': [{'source': '测', 'display': 'A\u2029B'}]},
+    {'aliases': [{'source': '测', 'display': '\udfff'}]}, {'aliases': [{'source': ' ', 'display': '合'}]},
+    {'aliases': [{'source': '甲', 'display':'甲'}]*2}, {'aliases': [{'source': '甲', 'display': '𠮷'*81}]},
+    {'aliases': [{'source':str(i), 'display':'乙'} for i in range(33)]},
+    {'q': []}, {'cursor': {}}, {'han': 1}, {'q': '\ud800'},
+])
+def test_alias_search_rejects_invalid_settings(book, data):
+    client, root, *_ = book
+    response = client.post(root + '/text-search', json={'q': '测', **data})
+    assert response.status_code == 400 and response.json['error']
+
+
+def test_overlapping_raw_and_displayed_matches_keep_distinct_ranges_across_pages(book, monkeypatch):
+    client, root, _, _, _, write = book
+    monkeypatch.setattr(loc, 'PAGE_HITS', 1)
+    write(1, '第1章\n甲甲')
+    hits = []
+    cursor = ''
+    for _ in range(5):
+        page = client.post(root + '/text-search', json={
+            'q': '甲甲', 'aliases': [{'source': '甲', 'display': '甲甲'}], 'cursor': cursor,
+        }).json
+        hits.extend((item['start'], item['quote']) for item in page['items'])
+        cursor = page['next']
+        if not cursor:
+            break
+    assert not cursor
+    assert hits == [(0, '甲'), (0, '甲甲'), (1, '甲')]
+
+
+def test_active_alias_search_preserves_meaningful_surrounding_spaces(book):
+    client, root, _, _, _, write = book
+    write(1, '第1章\n刻度〔 A 〕〔A〕〔甲〕')
+    rules = [{'source': '甲', 'display': ' A '}]
+    hits = client.post(root + '/text-search', json={'q':' A ', 'aliases':rules}).json['items']
+    assert [(hit['start'], hit['quote']) for hit in hits] == [(3, ' A '), (11, '甲')]
+    assert client.post(root + '/text-search', json={'q':'   ', 'aliases':rules}).status_code == 400
+    raw = client.get(root + '/text-search', query_string={'q':' A '}).json['items']
+    assert [hit['quote'] for hit in raw] == ['A', 'A', 'A']

@@ -91,70 +91,65 @@ internal fun NovelHanFailure(settings: NovelHanSettings) {
 }
 
 @Composable
-internal fun NovelHanSettings.label(source: String): String {
-    if (request.convert == null || source.isEmpty()) return source
+internal fun NovelHanSettings.label(source: String, rules: List<NovelAlias>): String {
+    if (source.isEmpty() || (rules.isEmpty() && request.convert == null)) return source
     val line = remember(source) { listOf(source) }
-    return rememberHanParagraphs(line, emptySet(), this).lines.single()
+    return rememberHanParagraphs(line, emptySet(), this, rules).paragraphs.single().text
 }
 
-// Dictionary phrases preserve code-point counts in both directions, including phrases
-// where one character widens and a later one narrows. Equal String lengths are insufficient.
-internal fun novelHanOffset(from: String, to: String, offset: Int): Int {
-    if (offset <= 0) return 0
-    if (offset >= from.length) return to.length
-    val edge = if (Character.isSurrogatePair(from[offset - 1], from[offset])) offset - 1 else offset
-    return if (from === to) edge else to.offsetByCodePoints(0, from.codePointCount(0, edge))
-}
+internal class NovelHanParagraphs(
+    val paragraphs: List<NovelDisplayParagraph>, val mode: NovelHanMode, val ready: Boolean,
+)
 
-internal class NovelHanParagraphs(val lines: List<String>, val mode: NovelHanMode, val ready: Boolean)
+private class RenderedParagraphs(
+    val request: NovelHanRequest, val rules: List<NovelAlias>, val mode: NovelHanMode,
+    val paragraphs: List<NovelDisplayParagraph>,
+)
 
-/** Only the rendered paragraphs change. Keep the source readable during dictionary IO and on failure. */
 @Composable
 internal fun rememberHanParagraphs(
-    source: List<String>, markers: Set<String>, settings: NovelHanSettings,
-    list: LazyListState? = null, layouts: Map<Int, TextLayoutResult> = emptyMap(), firstParagraph: Int = 0,
+    source: List<String>, imageTokens: Set<String>, settings: NovelHanSettings,
+    rules: List<NovelAlias> = emptyList(), list: LazyListState? = null,
+    layouts: Map<Int, TextLayoutResult> = emptyMap(), firstParagraph: Int = 0,
 ): NovelHanParagraphs {
-    var rendered by remember(source, markers) {
-        mutableStateOf<Pair<NovelHanRequest, List<String>>?>(null, referentialEqualityPolicy())
-    }
+    val original = remember(source) { source.map { NovelDisplayParagraph(it) } }
+    var rendered by remember(source, imageTokens) { mutableStateOf<RenderedParagraphs?>(null) }
     val request = settings.request
     val convert = request.convert
-    LaunchedEffect(source, markers, request, convert, request.failed) {
-        if (convert == null && request.mode != NovelHanMode.Original && !request.failed) return@LaunchedEffect
-        val next = if (convert == null) source else try {
+    val mode = if (convert == null) NovelHanMode.Original else request.mode
+    val needsTransform = convert != null || rules.isNotEmpty()
+    LaunchedEffect(source, imageTokens, request, convert, rules) {
+        val next = if (!needsTransform) original else try {
             withContext(Dispatchers.Default) {
-                source.map { line ->
+                val transform = NovelDisplayTransform(rules, convert)
+                source.map { paragraph ->
                     ensureActive()
-                    if (line in markers) line else convert(line)
+                    transform.paragraph(paragraph, imageTokens)
                 }
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (convert == null) throw e
             request.fail()
-            source
+            return@LaunchedEffect
         }
-
         if (request !== settings.request) return@LaunchedEffect
-        // Preserve the first visible source character when a paragraph rewraps. Read the
-        // outgoing layout before swapping text, then wait for the incoming measurement.
         val item = list?.firstVisibleItemIndex ?: -1
         val row = item - firstParagraph
         val pixels = list?.firstVisibleItemScrollOffset ?: 0
         val before = layouts[item]
-        rendered = if (convert == null || request.failed) null else request to next
-        if (list == null || pixels == 0 || list.isScrollInProgress || before == null || row !in source.indices)
-            return@LaunchedEffect
-        val oldText = before.layoutInput.text.text
-        if (next[row] == oldText) return@LaunchedEffect
+        val old = (rendered?.paragraphs ?: original).getOrNull(row)
+        rendered = if (needsTransform) RenderedParagraphs(request, rules, mode, next) else null
+        if (list == null || pixels == 0 || list.isScrollInProgress || before == null || old == null ||
+            before.layoutInput.text.text != old.text || next[row].text == old.text) return@LaunchedEffect
         val line = before.getLineForVerticalPosition(pixels.toFloat())
-        val character = novelHanOffset(oldText, next[row], before.getLineStart(line))
+        val sourceOffset = old.sourceOffset(before.getLineStart(line))
+        val character = next[row].displayOffset(sourceOffset)
         val clipped = pixels - before.getLineTop(line).roundToInt()
-        // A shorter layout can move the old pixel offset into the next paragraph.
-        // Anchor this item for the measurement, then apply the new line's offset.
         list.requestScrollToItem(item)
         snapshotFlow {
-            list.isScrollInProgress || layouts[item]?.layoutInput?.text?.text == next[row]
+            list.isScrollInProgress || layouts[item]?.layoutInput?.text?.text == next[row].text
         }.first { it }
         if (!list.isScrollInProgress) {
             val after = layouts[item] ?: return@LaunchedEffect
@@ -162,8 +157,11 @@ internal fun rememberHanParagraphs(
             list.scrollToItem(item, after.getLineTop(newLine).roundToInt() + clipped)
         }
     }
-    val shown = rendered?.second ?: source
-    val ready = if (request.mode == NovelHanMode.Original || request.failed) rendered == null else rendered?.first === request
-    val mode = rendered?.first?.mode ?: NovelHanMode.Original
-    return remember(shown, mode, ready) { NovelHanParagraphs(shown, mode, ready) }
+    val frame = rendered
+    val dictionaryReady = request.mode == NovelHanMode.Original || convert != null || request.failed
+    val ready = dictionaryReady && if (!needsTransform) frame == null
+        else frame?.request === request && frame.rules == rules && frame.mode == mode
+    return remember(frame, original, ready) {
+        NovelHanParagraphs(frame?.paragraphs ?: original, frame?.mode ?: NovelHanMode.Original, ready)
+    }
 }

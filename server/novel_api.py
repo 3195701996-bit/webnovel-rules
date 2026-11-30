@@ -1938,11 +1938,20 @@ def _location_book(book_key):
     return directory, state.get("chapters") or []
 
 
-@bp.get("/api/books/<book_key>/text-search")
+@bp.route("/api/books/<book_key>/text-search", methods=["GET", "POST"])
 def api_book_text_search(book_key):
     directory, chapters = _location_book(book_key)
-    return jsonify(novel_locations.search(directory, chapters, request.args.get("q", ""),
-                                          request.args.get("cursor", ""), request.args.get("han", "original")))
+    if request.method == "POST":
+        if request.content_length and request.content_length > 128 * 1024:
+            raise novel_locations.LocationError("查找条件过大", 413)
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise novel_locations.LocationError("缺少查找条件")
+    else:
+        data = request.args
+    return jsonify(novel_locations.search(
+        directory, chapters, data.get("q", ""), data.get("cursor", ""), data.get("han", "original"),
+        aliases=data.get("aliases", []) if request.method == "POST" else ()))
 
 
 @bp.route("/api/books/<book_key>/references", methods=["POST"])

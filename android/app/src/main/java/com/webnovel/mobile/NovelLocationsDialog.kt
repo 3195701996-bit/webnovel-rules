@@ -34,11 +34,13 @@ private fun JSONObject.locations(): List<JSONObject> {
 @Composable
 internal fun NovelLocationsDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, visible: JSONObject?, hanMode: NovelHanMode,
+    aliases: NovelAliases,
     onReferences: () -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(NovelHanMode.Original) }
+    var searchAliases by remember { mutableStateOf(NovelAliases()) }
     var cursor by remember { mutableStateOf("") }
     var scanned by remember { mutableIntStateOf(0) }
     var missing by remember { mutableIntStateOf(0) }
@@ -111,7 +113,8 @@ internal fun NovelLocationsDialog(
             rows = emptyList()
             choiceCursor = ""
             choiceFor = ""
-            query = input.trim()
+            searchAliases = aliases
+            query = searchAliases.searchQuery(input)
             searchMode = hanMode
             scanned = 0
             missing = 0
@@ -119,8 +122,14 @@ internal fun NovelLocationsDialog(
         }
         // A continuation belongs to the same query and display dictionary as its first page.
         do {
-            val path = bookPath(bookKey, "/text-search?q=${Uri.encode(query)}&cursor=${Uri.encode(cursor)}&han=${searchMode.key}")
-            val data = gateway.httpText(ep.port, path).parsed()
+            val body = searchAliases.searchBody(query, cursor, searchMode)
+            val response = if (body != null) {
+                gateway.httpPost(ep.port, bookPath(bookKey, "/text-search"), body.toString())
+            } else {
+                val path = bookPath(bookKey, "/text-search?q=${Uri.encode(query)}&cursor=${Uri.encode(cursor)}&han=${searchMode.key}")
+                gateway.httpText(ep.port, path)
+            }
+            val data = response.parsed()
             val batch = data.locations()
             rows = rows + batch
             scanned += data.getInt("searched")
@@ -138,7 +147,9 @@ internal fun NovelLocationsDialog(
         text = {
             LazyColumn(modifier = Modifier.testTag("location_rows"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    OutlinedTextField(value = input, onValueChange = { input = it.take(240) },
+                    OutlinedTextField(value = input, onValueChange = {
+                        input = if (aliases.active.isEmpty()) it.take(240) else it
+                    },
                         label = { Text(if (hanMode == NovelHanMode.Original) "查找已下载正文" else "按${hanMode.label}查找已下载正文") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row {
@@ -156,6 +167,7 @@ internal fun NovelLocationsDialog(
                     HorizontalDivider()
                     Text("${a.getString("title")} · 第 ${a.getInt("paragraph") + 1} 段",
                         style = MaterialTheme.typography.titleSmall)
+                    if (aliases.active.isNotEmpty()) Text("原文摘录", style = MaterialTheme.typography.labelSmall)
                     Text(buildAnnotatedString {
                         append(a.optString("before"))
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(a.getString("quote")) }

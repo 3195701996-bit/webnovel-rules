@@ -135,7 +135,7 @@ function bindNovelReadingGuide(layout, onNavigate) {
   function follow(anchor) {
     if (toolbar.hidden || !body?.isConnected) return;
     const p = body.children[Math.max(0, anchor?.paragraph ?? 0)];
-    setCurrent(p || body.firstElementChild, layout.displayOffset(anchor?.paragraph ?? 0, anchor?.offset || 0));
+    setCurrent(p || body.firstElementChild, (anchor && anchor.paragraph >= 0 ? layout.visualOffset(anchor) : 0) || 0);
     paint();
   }
   function resume() {
@@ -145,7 +145,7 @@ function bindNovelReadingGuide(layout, onNavigate) {
   function position() {
     if (!current?.isConnected) return null;
     const paragraph = Array.prototype.indexOf.call(body.children, current);
-    return {paragraph, offset:layout.sourceOffset(paragraph, offset), inset:12};
+    return layout.anchorAt(paragraph, offset, 12);
   }
 
   function navigate(index, i = 0) {

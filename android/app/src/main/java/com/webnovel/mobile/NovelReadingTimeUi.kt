@@ -55,7 +55,7 @@ internal fun NovelReadingPaceEditor(pace: NovelReadingPace, onSave: (NovelReadin
 internal fun NovelTimedGuidedViewport(
     guide: NovelGuidePrefs, title: String,
     paragraphs: List<String>, images: Set<String>, state: LazyListState, layouts: Map<Int, TextLayoutResult>,
-    firstParagraphItem: Int, visible: Boolean, ink: Color, reported: NovelReadingUnits? = null,
+    firstParagraphItem: Int, display: NovelHanParagraphs, visible: Boolean, ink: Color, reported: NovelReadingUnits? = null,
     countMarkers: Set<String> = images, positioned: Boolean = false, restoredEnd: Boolean = false,
     content: @Composable (NovelGuideMark?) -> Unit,
 ) {
@@ -71,7 +71,7 @@ internal fun NovelTimedGuidedViewport(
     LaunchedEffect(state) {
         state.interactionSource.interactions.collect { if (it is DragInteraction.Start) moved = true }
     }
-    val remaining by remember(state, layouts, index, reported, positioned, restoredEnd) {
+    val remaining by remember(state, layouts, index, reported, positioned, restoredEnd, display) {
         derivedStateOf {
             val text = index ?: return@derivedStateOf null
             val info = state.layoutInfo
@@ -89,8 +89,8 @@ internal fun NovelTimedGuidedViewport(
                 y >= layout.size.height -> Int.MAX_VALUE
                 else -> {
                     val start = layout.getLineStart(layout.getLineForVerticalPosition(y.toFloat()))
-                    val original = paragraphs.getOrNull(first - firstParagraphItem)
-                    if (original == null) 0 else novelHanOffset(layout.layoutInput.text.text, original, start)
+                    val paragraph = display.paragraphs.getOrNull(first - firstParagraphItem)
+                    if (paragraph?.text == layout.layoutInput.text.text) paragraph.sourceOffset(start) else 0
                 }
             }
             val consumed = text.read(first - firstParagraphItem, character)

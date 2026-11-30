@@ -5,12 +5,14 @@ import heapq
 import re
 from pathlib import Path
 
-from engine import han_display
+from engine import han_display, novel_name_aliases
 from engine.app_utils import cache_key_of
 
 PAGE_HITS = 30
 PAGE_CHAPTERS = 120
 CONTEXT = 40
+MAX_QUERY = 120
+MAX_SOURCE_QUOTE = MAX_QUERY * novel_name_aliases.MAX_NAME
 
 
 class LocationError(ValueError):
@@ -155,9 +157,12 @@ def location(ch, lines, p, start, end):
                 paragraph=p, start=start, quote=lines[p][start:end], before=before, after=after)
 
 
-def search(directory, chapters, query, cursor="", han="original"):
-    query = query.strip()
-    if not 1 <= len(query) <= 120:
+def search(directory, chapters, query, cursor="", han="original", *, aliases=()):
+    if not isinstance(query, str) or not isinstance(cursor, str) or not isinstance(han, str):
+        raise LocationError("查找条件格式无效")
+    if not aliases:
+        query = query.strip()
+    if not query.strip() or len(query) > MAX_QUERY or any(0xd800 <= ord(c) <= 0xdfff for c in query):
         raise LocationError("请输入 1 至 120 个字符")
     urls = chapter_urls(chapters)
     transform = None
@@ -170,21 +175,35 @@ def search(directory, chapters, query, cursor="", han="original"):
         except (ImportError, OSError) as exc:
             raise LocationError("字形词典暂时不可用，可切回原文查找", 503) from exc
         signature = f"han:{han}\0{query}"
+    try:
+        names = novel_name_aliases.DisplayNames(aliases)
+    except ValueError as exc:
+        raise LocationError(str(exc)) from exc
+    if names.rules:
+        signature = f"names:{names.signature}\0{signature}"
     edition = digest("\0".join((signature, *urls)))[:24]
     pattern = re.compile(re.escape(query), re.IGNORECASE)
-    return scan_local_text(directory, chapters, urls, edition, cursor, pattern, transform=transform)
+    return scan_local_text(directory, chapters, urls, edition, cursor, pattern, transform=transform,
+                           names=names if names.rules else None)
 
 
-def _match_spans(pattern, line, offset, group, transform):
-    displayed = transform(line) if transform else line
-    if displayed == line:
+def _match_spans(pattern, line, offset, group, transform, names):
+    if names:
+        displayed, segments = names.project(line, transform)
+    else:
+        displayed, segments = transform(line) if transform else line, ()
+    if displayed == line and not segments:
         for match in pattern.finditer(line, offset):
             yield match.span(group)
         return
-    # Both strings share code-point positions. Resume the same two match streams
-    # even when a raw match overlaps one from the displayed version.
+    # Both streams are ordered in original coordinates, including overlapping hits.
     raw = (m.span(group) for m in pattern.finditer(line))
     shown = (m.span(group) for m in pattern.finditer(displayed))
+    if segments:
+        projected = ((novel_name_aliases.source_position(segments, a),
+                      novel_name_aliases.source_position(segments, b, end=True)) for a, b in shown)
+        yield from _alias_hits(raw, projected, offset)
+        return
     previous = None
     for span in heapq.merge(raw, shown):
         if span[0] >= offset and span != previous:
@@ -192,15 +211,40 @@ def _match_spans(pattern, line, offset, group, transform):
         previous = span
 
 
-def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_group=0, *, transform=None):
+def _alias_hits(raw, shown, offset):
+    # A shared syllable in two names (e.g. 林峰 → 林工) is one reading location.
+    # Prefer the displayed hit's complete source name over a raw submatch inside it.
+    current = next(raw, None)
+    previous = None
+    covered_end = -1
+    for start, end in shown:
+        if (start, end) == previous:
+            continue
+        while current is not None and current[0] < start:
+            if current[0] >= offset and current[1] > covered_end:
+                yield current
+            current = next(raw, None)
+        previous = start, end
+        covered_end = end  # displayed occurrences and their source endpoints are ordered
+        if start >= offset:
+            yield previous
+    while current is not None:
+        if current[0] >= offset and current[1] > covered_end:
+            yield current
+        current = next(raw, None)
+
+
+def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_group=0, *, transform=None, names=None):
     """Page through cached text in TOC order. Cursors bind the query, edition and TOC."""
     idx, paragraph, start, revision = 1, 0, 0, "-"
+    resume_end = 0
     if cursor:
-        match = re.fullmatch(r"([0-9a-f]{24}):(\d{1,8}):(\d{1,8}):(\d{1,10}):(-|[0-9a-f]{64})", cursor)
+        match = re.fullmatch(r"([0-9a-f]{24}):(\d{1,8}):(\d{1,8}):(\d{1,10}):(-|[0-9a-f]{64})(?::(\d{1,10}))?", cursor)
         if not match or match[1] != edition:
             raise LocationError("查找条件或目录已变化，请重新查找", 409)
         idx, paragraph, start = map(int, match.group(2, 3, 4))
         revision = match[5]
+        resume_end = int(match[6] or 0)
         if not 1 <= idx <= len(chapters):
             raise LocationError("翻页位置无效")
     ambiguous = ambiguous_cache_keys(urls)
@@ -217,9 +261,13 @@ def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_g
                 if lines[p] in ch["images"]:
                     continue
                 offset = start if p == first and i == idx else 0
-                for at, end in _match_spans(pattern, lines[p], offset, match_group, transform):
+                for at, end in _match_spans(pattern, lines[p], offset, match_group, transform, names):
+                    if i == idx and p == paragraph and at == start and end < resume_end:
+                        continue
                     if len(hits) == PAGE_HITS:
                         next_cursor = f"{edition}:{i}:{p}:{at}:{ch['revision']}"
+                        if names:
+                            next_cursor += f":{end}"
                         return dict(items=hits, next=next_cursor, searched=scanned, missing=missing, total=len(chapters))
                     hits.append(location(ch, lines, p, at, end))
         else:
@@ -261,7 +309,7 @@ def resolve_in_chapter(page, anchor, offset=0):
     if type(p) is not int or type(start) is not int or min(p, start) < 0:
         raise LocationError("段落位置无效")
     quote = anchor.get("quote")
-    if quote is not None and (not isinstance(quote, str) or not 1 <= len(quote) <= 120):
+    if quote is not None and (not isinstance(quote, str) or not 1 <= len(quote) <= MAX_SOURCE_QUOTE):
         raise LocationError("摘录长度无效")
     if anchor.get("revision") == ch["revision"] and p < len(lines) and lines[p] not in ch["images"]:
         excerpt = quote or lines[p][start:start + 72]

@@ -288,6 +288,7 @@ internal fun OfflineNovelContent(
     val prefs = remember(ctx) { ReaderPrefs.load(ctx) }
     val guide = rememberNovelGuideSettings()
     val han = rememberNovelHanSettings()
+    val aliases = rememberNovelAliases(novelKey)
     val history = rememberNovelJumpHistory(novelKey)
     var catalog by remember { mutableStateOf(initialCatalog) }
     var current by remember { mutableStateOf(initialSnapshot?.let { OfflineNovelPage(it) }) }
@@ -387,8 +388,8 @@ internal fun OfflineNovelContent(
     }
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(chapter?.let { han.label(it.name.ifBlank { "第 ${it.index} 章" }) } ?: "选择已下载章节",
-                maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = { Text(chapter?.let { han.label(it.name, aliases.value.active).ifBlank { "第 ${it.index} 章" } } ?: "选择已下载章节",
+                modifier = Modifier.testTag("novel_reader_title"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 IconButton(onClick = { clearRequest(); onBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -427,7 +428,7 @@ internal fun OfflineNovelContent(
                     val layer = if (staging) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
                                 else Modifier.zIndex(1f)
                     Box(layer.fillMaxSize()) {
-                        OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value, han,
+                        OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value, han, aliases.value.active,
                             visible = !staging && request == null && !showToc && !showGuide && !showHistory,
                             onMenu = { clearRequest(); showToc = true },
                             onChapter = { step ->
@@ -458,7 +459,7 @@ internal fun OfflineNovelContent(
             }
         }
     }
-    if (showGuide) OfflineNovelSettingsDialog(guide, han) { showGuide = false }
+    if (showGuide) OfflineNovelSettingsDialog(guide, han, aliases) { showGuide = false }
     if (showHistory) {
         NovelJumpHistoryDialog(history, onPick = ::visit,
             onDismiss = { clearRequest(); showHistory = false }, busy = request != null, error = error)
@@ -475,8 +476,14 @@ internal fun OfflineNovelContent(
                     }
                     LazyColumn(Modifier.height(320.dp).testTag("offline_toc_list")) {
                         items(rows, key = { if (it.url.isEmpty()) it.index else it.url }) { row ->
+                            val ordinal = "第 ${row.index} 章"
+                            val title = han.label(row.title, aliases.value.active)
                             TextButton(onClick = { navigate(OfflineNovelJump(row, fromToc = true)) }) {
-                                Text("第 ${row.index} 章", maxLines = 1)
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(ordinal, maxLines = 1)
+                                    if (title.isNotBlank() && title != ordinal)
+                                        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -492,10 +499,11 @@ private fun OfflineNovelSettingsButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun OfflineNovelSettingsDialog(guide: NovelGuideSettings, han: NovelHanSettings, onClose: () -> Unit) {
+private fun OfflineNovelSettingsDialog(guide: NovelGuideSettings, han: NovelHanSettings, aliases: NovelAliasSettings, onClose: () -> Unit) {
     AlertDialog(onDismissRequest = onClose,
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             NovelHanControls(han)
+            NovelAliasEditor(aliases)
             NovelGuideControls(guide)
         } },
         confirmButton = { TextButton(onClick = onClose) { Text("关闭") } })
@@ -507,9 +515,11 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
     val prefs = remember(ctx) { ReaderPrefs.load(ctx) }
     val guide = rememberNovelGuideSettings()
     val han = rememberNovelHanSettings()
+    val aliases = rememberNovelAliases(novelKey)
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(han.label(chapter.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        TopAppBar(title = { Text(han.label(chapter.name, aliases.value.active),
+            modifier = Modifier.testTag("novel_reader_title"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -519,17 +529,17 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
         Column(Modifier.padding(pad)) {
             if (!settingsOpen) NovelHanFailure(han)
             key(novelKey, chapter.url, chapter.revision, chapter.index) {
-                OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, han, visible = !settingsOpen)
+                OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, han, aliases.value.active, visible = !settingsOpen)
             }
         }
     }
-    if (settingsOpen) OfflineNovelSettingsDialog(guide, han) { settingsOpen = false }
+    if (settingsOpen) OfflineNovelSettingsDialog(guide, han, aliases) { settingsOpen = false }
 }
 
 @Composable
 private fun OfflineNovelChapterBody(
     novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs, han: NovelHanSettings,
-    visible: Boolean,
+    rules: List<NovelAlias>, visible: Boolean,
     onChapter: ((Int) -> Unit)? = null, onMenu: (() -> Unit)? = null, onBack: (() -> Unit)? = null,
     markers: Set<String> = chapter.images.keys,
     viewport: PublicationViewport? = null, position: PublicationPosition? = null,
@@ -541,7 +551,7 @@ private fun OfflineNovelChapterBody(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
     if (visible) RememberOfflineWidgetPosition(novelKey, false, chapter.url, chapter.name, listState, paragraphs.size)
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
-    val display by rememberUpdatedState(rememberHanParagraphs(paragraphs, markers, han,
+    val display by rememberUpdatedState(rememberHanParagraphs(paragraphs, chapter.images.keys, han, rules,
         list = listState.takeIf { onPositioned == null }, layouts = layouts))
     val ink = LocalContentColor.current
     val paper = MaterialTheme.colorScheme.background
@@ -562,7 +572,9 @@ private fun OfflineNovelChapterBody(
             } else {
                 val layout = layouts[item] ?: return@capture null
                 val line = layout.getLineForVerticalPosition(offset.toFloat())
-                val character = novelHanOffset(layout.layoutInput.text.text, paragraphs[item], layout.getLineStart(line))
+                val paragraph = display.paragraphs[item]
+                if (layout.layoutInput.text.text != paragraph.text) return@capture null
+                val character = paragraph.sourceOffset(layout.getLineStart(line))
                 PublicationPosition(anchor, character, offset - layout.getLineTop(line).roundToInt())
             }
         }
@@ -593,9 +605,9 @@ private fun OfflineNovelChapterBody(
             text in chapter.images -> position.offsetPx
             else -> {
                 val layout = snapshotFlow {
-                    layouts[target]?.takeIf { it.layoutInput.text.text == display.lines[target] }
+                    layouts[target]?.takeIf { it.layoutInput.text.text == display.paragraphs[target].text }
                 }.filterNotNull().first()
-                position.scrollOffset(layout, text)
+                position.scrollOffset(layout, display.paragraphs[target])
             }
         }
         listState.scrollToItem(target, offset)
@@ -612,17 +624,17 @@ private fun OfflineNovelChapterBody(
     }
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
     NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
-        firstParagraphItem = 0, visible = visible, ink = ink, countMarkers = markers, positioned = position != null) { selection ->
+        firstParagraphItem = 0, display = display, visible = visible, ink = ink, countMarkers = markers, positioned = position != null) { selection ->
         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body")
             .scrollingReaderController(listState, visible, onChapter, onMenu, onBack), state = listState,
             contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp,
                 top = WnSpace.lg, bottom = WnSpace.lg + extraEnd)) {
             itemsIndexed(paragraphs) { index, paragraph ->
                 val picture = chapter.images[paragraph]
-                if (picture != null) NovelIllustrationView(novelKey, picture, han.label(picture.alt))
+                if (picture != null) NovelIllustrationView(novelKey, picture, han, rules)
                 else {
                     DisposableEffect(layouts, index) { onDispose { layouts.remove(index) } }
-                    Text(display.lines[index], style = prefs.novelTextStyle(), color = selection.textColor(index, ink, paper),
+                    Text(display.paragraphs[index].text, style = prefs.novelTextStyle(), color = selection.textColor(index, ink, paper),
                         onTextLayout = { layouts[index] = it },
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
                             .novelGuideMark(index, selection, ink))
