@@ -1,3 +1,5 @@
+/* Focus must reach the result before its context menu starts tracking page scroll. */
+html:has(.work-action-card) { scroll-behavior: auto; }
 .work-action-open.btn {
   min-width: 44px;
   min-height: 44px;

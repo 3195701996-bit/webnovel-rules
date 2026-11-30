@@ -486,6 +486,24 @@ def test_popup_dismissal_keyboard_order_and_viewport_edges(survey, width):
     expect(panel).to_have_count(0)
 
 
+def test_keyboard_menu_survives_focus_scroll_to_a_distant_result(survey):
+    base, page, _, _ = survey
+    page.set_viewport_size(dict(width=320, height=650))
+    search(base, page, "manga", *atlas_cards(page, 24))
+    opener = page.locator("#results .work-action-card").nth(18).get_by_role("button")
+    assert opener.bounding_box()["y"] > 650
+    # Keyboard/assistive focus may land on a work far down the current result page.
+    opener.focus()
+    page.keyboard.press("Shift+F10")
+    panel = menu(page)
+    expect(panel.get_by_role("button", name="收藏漫画")).to_be_visible()
+    # A compositor scroll originally dismissed the menu after it first appeared.
+    # Wait for the focused card to reach the viewport, then actually activate the item.
+    expect(opener).to_be_in_viewport()
+    panel.get_by_role("button", name="收藏漫画").press("Enter")
+    expect(panel.get_by_role("status")).to_have_text("已收藏")
+
+
 @pytest.mark.parametrize("kind", ["manga", "novel"])
 def test_only_tied_version_labels_use_edition_identifiers(survey, kind):
     base, page, _, _ = survey
