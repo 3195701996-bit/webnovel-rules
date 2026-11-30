@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>跨作品查重 · 我的书架</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    main { max-width:48rem; margin:auto; padding:1rem clamp(1rem,4vw,2rem) 3rem; overflow-wrap:anywhere; }
+    nav a, .work { display:inline-flex; align-items:center; min-height:44px; }
+    h1 { font-size:var(--fs-2xl); }
+    .intro, .meta, figcaption { color:var(--text-secondary); }
+    .scan-controls, details { margin-top:1rem; padding:1rem; border:1px solid var(--border); border-radius:var(--radius); }
+    fieldset { border:0; min-width:0; }
+    legend, h2 { font-size:var(--fs-lg); font-weight:650; }
+    .radio-row { margin:.5rem 0 .85rem; }
+    .radio-row label, .btn, summary { min-height:44px; }
+    .radio-row label:has(:checked) { background:var(--accent-soft); border-color:var(--accent); }
+    .scan-action { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; }
+    #status { color:var(--text-secondary); }
+    #status[data-error] { color:var(--red); }
+    #results { margin-top:1.4rem; }
+    summary { cursor:pointer; align-content:center; color:var(--accent); font-weight:650; }
+    figure { margin:.75rem 0; }
+    figure img { display:block; width:100%; height:clamp(8rem,24vh,14rem); object-fit:contain;
+      border-radius:var(--radius-sm); background:var(--bg-overlay); }
+    figcaption, .meta { font-size:.88rem; }
+    article { border-top:1px solid var(--border); padding:.5rem 0 .75rem; }
+    article h3 { font-size:var(--fs-base); }
+    article h4 { font-size:.92rem; margin:.5rem 0 .25rem; }
+    .page-choices { display:flex; flex-wrap:wrap; gap:.35rem; }
+    .page-choices .btn { padding:.35rem .65rem; }
+    .page-choices [aria-pressed="true"] { color:var(--on-accent); background:var(--accent); }
+    .work { max-width:100%; text-decoration:underline; text-underline-offset:.18em; font-weight:600; }
+    .more { margin-top:.5rem; }
+    :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    [hidden] { display:none!important; }
+  </style>
+</head>
+<body>
+<main>
+  <nav aria-label="书架导航"><a href="/library">← 返回书架</a></nav>
+  <h1>跨作品查重</h1>
+  <p class="intro">查找不同作品中字节完全相同的文件。结果供人工核对，扫描只读取本地文件。</p>
+  <div class="scan-controls">
+    <fieldset>
+      <legend>扫描范围</legend>
+      <div class="radio-row">
+        <label><input type="radio" name="kind" value="originals" checked>整书文件</label>
+        <label><input type="radio" name="kind" value="pages">漫画内页</label>
+      </div>
+    </fieldset>
+    <div class="scan-action">
+      <button id="scan" class="btn primary" type="button">开始扫描</button>
+      <p id="status" role="status"></p>
+    </div>
+  </div>
+  <section id="results" aria-labelledby="result-title" hidden>
+    <h2 id="result-title"></h2>
+    <div id="groups"></div>
+  </section>
+</main>
+<script src="/static/js/library_duplicates.js"></script>
+</body>
+</html>

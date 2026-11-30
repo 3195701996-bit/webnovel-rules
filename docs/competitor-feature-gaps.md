@@ -157,7 +157,7 @@
 | 072 | 可深化 | 按卷、按目标格式组合导出 | 现有导出以 TXT、漫画 ZIP 为主；一本书可同时生成多个输出、分别按卷交付。部分格式依赖 calibre。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme)、[Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
 | 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [双端导出并用独立阅读器核对](4.0.0-development.md#为墨水屏导出漫画) |
 | 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端导出整册、单卷与单话，已用独立解析器校验](4.0.0-development.md#导出带书目信息的漫画) |
-| 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | 单书重复页已测；跨作品文件待核验 |
+| 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | [双端整书与跨作品内页核对已验](4.0.0-development.md#跨作品核对整书与漫画内页) |
 | 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
 | 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | 待核验 |
 | 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |

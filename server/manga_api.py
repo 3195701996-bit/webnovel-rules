@@ -8,6 +8,7 @@ import time
 import uuid
 import unicodedata
 import threading
+import sqlite3
 import contextlib
 import hashlib
 from pathlib import Path
@@ -3043,18 +3044,36 @@ def manga_duplicate_pages(source, comic_id):
     if source == "." or comic_id == ".":
         abort(404)
 
+    return _duplicate_scan_response(scan(source, comic_id, MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR))
+
+
+def _duplicate_scan_response(scan):
     def events():
         if not _duplicate_scan_slots.acquire(blocking=False):
-            yield 'data: {"event":"error","message":"另有作品正在核对，请稍后重试"}\n\n'
+            message = "另有核对正在进行，请稍后重试"
+            yield "data: " + json.dumps(dict(event="error", error=message, message=message), ensure_ascii=False) + "\n\n"
             return
         try:
-            for event in scan(source, comic_id, MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR):
-                yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+            with contextlib.closing(scan):
+                for event in scan:
+                    yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+        except (OSError, sqlite3.Error):
+            message = "无法完成本地文件核对，请检查存储后重试"
+            yield "data: " + json.dumps(dict(event="error", error=message, message=message), ensure_ascii=False) + "\n\n"
         finally:
             _duplicate_scan_slots.release()
 
     return Response(events(), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@bp.get("/api/library/duplicates")
+def library_duplicates():
+    from server import library_duplicates as duplicates, novel_api
+    kind = request.args.get("kind", "pages")
+    if kind not in ("originals", "pages"):
+        return _err_json("请选择整书文件或漫画内页", 400)
+    return _duplicate_scan_response(duplicates.scan(kind, novel_api.BOOKS_DIR, MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR))
 
 
 @bp.route("/api/manga/<source>/<comic_id>/local-media", methods=["GET"])
@@ -4653,6 +4672,10 @@ def _sniff_image_mime(path):
             head = f.read(16)
     except Exception:
         return ""
+    return _image_header_mime(head)
+
+
+def _image_header_mime(head):
     if head.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -4941,6 +4964,36 @@ def _serve_remote_image(ad, source, comic_id, chapter_id, idx):
 def api_manga_image(source, comic_id, chapter_id, idx):
 
     source = _safe_seg(source, "漫画源")
+    if "sha256" in request.args:
+        from flask import send_file
+        from server.library_duplicates import open_preview
+        store = request.args.get("store")
+        if request.args.get("catalog") != "local" or store not in ("downloads", "cache"):
+            return _err_json("本地核对位置无效", 400)
+        root = MANGA_DOWNLOADS_DIR if store == "downloads" else MANGA_CACHE_DIR
+        try:
+            stream = open_preview(root, source, _safe_seg(comic_id), _safe_seg(chapter_id), idx,
+                                  request.args.get("filename", ""), request.args["sha256"], store == "cache")
+        except (OSError, KeyError, ValueError, TypeError, RecursionError):
+            stream = None
+        if stream is None:
+            return _err_json("此处文件已变化或移走，请重新核对", 409)
+        try:
+            mime = _image_header_mime(stream.read(16))
+            size = stream.seek(0, os.SEEK_END)
+            stream.seek(0)
+            if not mime:
+                stream.close()
+                return _err_json("此处已无可预览的漫画图片", 409)
+            response = send_file(stream, mimetype=mime, conditional=False)
+            response.content_length = size
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.call_on_close(stream.close)
+            return response
+        except BaseException:
+            stream.close()
+            raise
     comic_id = _safe_comic_id(source, comic_id)
     chapter_id = _safe_seg(chapter_id, "章节")
     if source == CBZ_SOURCE:

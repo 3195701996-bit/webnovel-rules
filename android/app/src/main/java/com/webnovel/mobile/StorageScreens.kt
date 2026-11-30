@@ -65,6 +65,7 @@ internal fun StorageScreen(
     gateway: EngineGateway,
     ep: EngineEndpoint,
     onBack: () -> Unit,
+    onCompareLibrary: () -> Unit,
 ) {
     var usage by remember { mutableStateOf<StorageUsage?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -158,6 +159,15 @@ internal fun StorageScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
 
+        item {
+            WnHairlineCard(modifier = Modifier.testTag("library_duplicates_entry"), onClick = onCompareLibrary) {
+                Column(Modifier.padding(WnSpace.md)) {
+                    Text("全库文件核对", style = MaterialTheme.typography.titleMedium)
+                    Text("查找不同作品中字节相同的漫画内页或整书文件",
+                        style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+                }
+            }
+        }
         when {
             loading -> item {
                 Box(Modifier.fillMaxWidth().padding(WnSpace.xl), Alignment.Center) {

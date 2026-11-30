@@ -54,6 +54,7 @@ class MangaDuplicatePagesUiTest {
             }
             checkEdges()
             val previousOrientation = rule.activity.requestedOrientation
+            val previousConfiguration = rule.activity.resources.configuration.orientation
             try {
                 rule.runOnUiThread {
                     rule.activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -65,9 +66,15 @@ class MangaDuplicatePagesUiTest {
             } finally {
                 rule.runOnUiThread { rule.activity.requestedOrientation = previousOrientation }
             }
-            rule.waitUntil(15_000) { rule.onAllNodesWithText("关闭完整封面").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(15_000) {
+                rule.activity.resources.configuration.orientation == previousConfiguration &&
+                    rule.onAllNodesWithText("关闭完整封面").fetchSemanticsNodes().isNotEmpty()
+            }
             rule.onNodeWithText("关闭完整封面").performClick()
-            rule.onNodeWithTag("manga_detail_list").assertExists()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithTag("full_cover").fetchSemanticsNodes().isEmpty() &&
+                    rule.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty()
+            }
             assertEquals(before, history.takeIf { it.exists() }?.readText())
         } finally { comic.cleanup() }
     }

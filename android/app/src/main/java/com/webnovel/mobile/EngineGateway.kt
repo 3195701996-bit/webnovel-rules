@@ -7,9 +7,12 @@ import android.content.ServiceConnection
 import android.os.IBinder
 import android.util.Log
 import android.webkit.CookieManager
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -277,6 +280,11 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             val token = endpoint?.token ?: ""
             val url = URL("http://127.0.0.1:$port$path")
             val c = url.openConnection() as HttpURLConnection
+            // readLine() and responseCode can block between events. Disconnect on IO even
+            // when the reader cannot reach its next ensureActive() after the screen closes.
+            val disconnect = launch(start = CoroutineStart.UNDISPATCHED) {
+                try { awaitCancellation() } finally { runCatching { c.disconnect() } }
+            }
             try {
                 c.requestMethod = "GET"
                 c.connectTimeout = 8000
@@ -287,6 +295,7 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
                 // 设备级联网信号：服务端据此说清"本机没网"而不是"源站全坏了"
                 NetState.header(appContext).takeIf { it.isNotEmpty() }
                     ?.let { c.setRequestProperty("X-Device-Net", it) }
+                currentCoroutineContext().ensureActive()
                 val code = c.responseCode
                 if (code !in 200..299) {
                     Log.w(TAG, "GET $path 流式失败: HTTP $code")
@@ -313,10 +322,11 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             } catch (cx: kotlinx.coroutines.CancellationException) {
                 throw cx
             } catch (t: Throwable) {
+                currentCoroutineContext().ensureActive()
                 Log.w(TAG, "GET $path 流式读取失败: ${t.javaClass.simpleName}: ${t.message}")
                 -1
             } finally {
-                runCatching { c.disconnect() }
+                disconnect.cancel()
             }
         }
 

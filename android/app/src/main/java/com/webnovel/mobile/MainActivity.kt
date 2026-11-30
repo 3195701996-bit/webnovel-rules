@@ -354,6 +354,7 @@ internal sealed interface Dest {
                             val chapterId: String? = null, val page: Int = 1) : Dest
     data object Sources : Dest
     data object Storage : Dest
+    data object LibraryDuplicates : Dest
     data object Backup : Dest
     data class Web(val path: String, val title: String) : Dest
 }
@@ -394,6 +395,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.OfflineManga -> "OfflineManga:${d.source}:${d.comicId}"
     Dest.Sources -> "Sources"
     Dest.Storage -> "Storage"
+    Dest.LibraryDuplicates -> "LibraryDuplicates"
     Dest.Backup -> "Backup"
     is Dest.Web -> "Web:${d.path}"
 }
@@ -440,6 +442,7 @@ internal fun encodeDest(dest: Dest): String {
             .put("comic", dest.comicId).put("chapter", dest.chapterId).put("page", dest.page)
         Dest.Sources -> value.put("type", "sources")
         Dest.Storage -> value.put("type", "storage")
+        Dest.LibraryDuplicates -> value.put("type", "library_duplicates")
         Dest.Backup -> value.put("type", "backup")
         is Dest.Web -> value.put("type", "web").put("path", dest.path).put("title", dest.title)
     }
@@ -489,6 +492,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
             value.opt("chapter") as? String, value.optInt("page", 1))
         "sources" -> Dest.Sources
         "storage" -> Dest.Storage
+        "library_duplicates" -> Dest.LibraryDuplicates
         "backup" -> Dest.Backup
         "web" -> Dest.Web(value.getString("path"), value.getString("title"))
         else -> null
@@ -529,13 +533,17 @@ private fun HomeScaffold(
         if (returningToSubscriptions) stack.removeAt(stack.lastIndex) else stack.add(d)
     }
     val stateHolder = rememberSaveableStateHolder()
+    // Keep completed matches while inspecting a book, without putting a library-sized list in a Bundle.
+    var duplicateReport by remember(ep, Dest.LibraryDuplicates in stack) {
+        mutableStateOf<LibraryDuplicateReport?>(null)
+    }
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
-                closed == Dest.ShortChapters || closed is Dest.ShortChapter ||
+                closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates ||
                 closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(destKey(closed))
             }
@@ -657,7 +665,10 @@ private fun HomeScaffold(
                         presetSource = top.sourceKey, presetOrder = top.order,
                         presetKeyword = top.presetKeyword)
                     is Dest.Sources -> BookSourceScreen(gateway, ready, onBack = pop, onGroups = { push(Dest.SourceGroups) })
-                    Dest.Storage -> StorageScreen(gateway, ready, onBack = pop)
+                    Dest.Storage -> StorageScreen(gateway, ready, onBack = pop,
+                        onCompareLibrary = { push(Dest.LibraryDuplicates) })
+                    Dest.LibraryDuplicates -> LibraryDuplicatesScreen(gateway, ready, loader,
+                        duplicateReport, onReport = { duplicateReport = it }, open = push, close = pop)
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
@@ -2074,7 +2085,7 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
         ListRow("书源管理", "启用/停用、逐源校验、从文件导入、删除") {
             onOpen(Dest.Sources)
         }
-        ListRow("存储管理", "按源/作品/章节看占用；选择性清理错误缓存") {
+        ListRow("存储管理", "查看存储占用、清理缓存、核对不同作品中的相同文件") {
             onOpen(Dest.Storage)
         }
         ListRow("备份与恢复", "书源、阅读进度、漫画收藏（不含正文与图片）") {
