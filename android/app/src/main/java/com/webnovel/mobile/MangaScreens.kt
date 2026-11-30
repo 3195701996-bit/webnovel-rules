@@ -654,6 +654,7 @@ fun MangaDetailScreen(
                                 }
                             }
                         }
+                        AdvisoryDetail(gateway, ep, d.advisoryWork())
                         if (d.intro.isNotBlank()) {
                             Text(d.intro, style = MaterialTheme.typography.bodySmall,
                                  color = MaterialTheme.colorScheme.onSurfaceVariant,

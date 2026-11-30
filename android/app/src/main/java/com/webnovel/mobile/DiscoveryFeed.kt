@@ -100,6 +100,15 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
             while (true) { load(false); delay(60_000) }
         }
     }
+    val advisoryWorks = remember(sections) {
+        buildMap {
+            for (section in sections) {
+                val kind = if (section.getJSONObject("query").getString("kind").startsWith("manga")) "manga" else "novel"
+                for (row in section.feedList("rows")) put(row, row.discoveryAdvisoryWork(kind))
+            }
+        }
+    }
+    val readings = rememberAdvisories(gateway, ep, advisoryWorks.values.filterNotNull())
     remote?.let { item ->
         DownloadRemoteNovelDialog(gateway, ep, item, close = { remote = null }, queued = {
             remote = null; notice = "已提交下载，可在下载页查看进度"
@@ -110,6 +119,7 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
         actions = { TextButton({ open(Dest.Rss) }, Modifier.testTag("rss_open")) { Text("RSS 订阅") } }) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
+                AdvisoryPreferencesButton(gateway, ep, readings)
                 Row {
                     if (sections.size > 1) TextButton({ sorting = !sorting }) { Text(if (sorting) "完成排序" else "调整顺序") }
                     TextButton({ open(Dest.SavedSearches) }) { Text("管理订阅") }
@@ -153,7 +163,7 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
                     val version = remember(work, manga) {
                         val item = if (manga) shelfManga(title, source, locator, local = false, author = author)
                             else shelfNovel(title, source = source, url = locator, author = author)
-                        SearchShelfVersion(work.getString("source_name"), item, work.optString("cover"))
+                        SearchShelfVersion(work.getString("source_name"), item, work.optString("cover"), advisoryWorks[work]?.evidence)
                     }
                     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).discoveryClicks(onClick = {
                         if (manga) open(Dest.MangaDetail(source, locator)) else remote = version.item
@@ -161,6 +171,7 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
                         Text(title)
                         Text(listOf(author, work.getString("source_name")).filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall)
+                        AdvisoryStatus(readings, advisoryWorks[work])
                         actions.Feedback(version)
                     }
                 }

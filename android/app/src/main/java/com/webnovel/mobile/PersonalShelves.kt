@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,18 +84,30 @@ internal fun ShelfWorkButton(work: JSONObject, enabled: Boolean, modifier: Modif
     }
 }
 
+internal val remoteNovelSaver = Saver<JSONObject?, String>(
+    save = { it?.toString() }, restore = { JSONObject(it) },
+)
+
 @Composable
 internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEndpoint, item: JSONObject,
                                       close: () -> Unit, queued: () -> Unit) {
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var preview by remember(item) { mutableStateOf("") }
+    val editionSource = item.optString("source")
+    val editionUrl = item.optString("url")
+    var preview by rememberSaveable(editionSource, editionUrl) { mutableStateOf("") }
+    val initialWork = remember(item) { item.shelfAdvisoryWork() }
+    var latestTopics by rememberSaveable(editionSource, editionUrl) { mutableStateOf<String?>(null) }
+    val work = remember(initialWork, latestTopics) {
+        latestTopics?.let { initialWork?.withDetail(JSONObject(it)) } ?: initialWork
+    }
     var lookingUp by remember(item) { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (!sending) close() },
         title = { Text(item.getString("title")) },
         text = { Column {
             Text("书源：${item.getString("source")}。这本小说还没有本地目录。")
+            AdvisoryDetail(gateway, ep, work)
             if (preview.isNotEmpty()) Text(preview, maxLines = 8, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (preview.isEmpty()) TextButton(enabled = !lookingUp, onClick = {
                 lookingUp = true
@@ -102,6 +115,9 @@ internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEn
                     try {
                         val body = JSONObject().put("source_uid", item.getString("source")).put("book_url", item.getString("url"))
                         val result = gateway.httpPost(ep.port, "/api/search-detail", body.toString()).shelfResponse()
+                        initialWork?.withDetail(result)?.let { latest ->
+                            latestTopics = JSONObject().put("content_topics", latest.evidence.topicJson()).toString()
+                        }
                         preview = listOf(result.optString("last_chapter"), result.optString("intro"))
                             .filter { it.isNotBlank() }.joinToString("\n").ifEmpty { "来源未提供简介" }
                         error = ""
@@ -191,6 +207,8 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
         val group = payload?.optJSONObject("group")
         val smartRule = group?.optJSONObject("rule")
         val rows = remember(payload) { payload?.optJSONArray(if (activeGroup.isEmpty()) "groups" else "entries")?.shelfObjects().orEmpty() }
+        val works = remember(rows) { rows.associateWith { it.shelfAdvisoryWork() } }
+        val readings = rememberAdvisories(gateway, ep, works.values.filterNotNull())
         LaunchedEffect(ep, refresh, query, requestedPage, showHidden) {
             loading = true; problem = ""; picked = null
             val path = if (activeGroup.isNotEmpty()) "/api/shelves/${Uri.encode(activeGroup)}?q=${Uri.encode(query)}&page=$requestedPage"
@@ -306,6 +324,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                             }
                     }
                 } else {
+                    AdvisoryPreferencesButton(gateway, ep, readings)
                     if (smartRule != null) {
                         Text("智能分组 · " + ShelfRule(smartRule).summary(), style = MaterialTheme.typography.bodyMedium)
                         TextButton(enabled = ready, onClick = { open(Dest.ShelfSearch(group.toString())) }) { Text("编辑规则") }
@@ -371,6 +390,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                         } else if (smartRule == null) TextButton(enabled = ready, onClick = { change("remove", work = row) }) { Text("移出") }
                     }
                 }
+                AdvisoryStatus(readings, works[row])
                 if (arranging && dragTarget == index) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary)
                 else HorizontalDivider()
             }

@@ -218,6 +218,7 @@ fun BookDetailScreen(
                 else -> LazyColumn(Modifier.fillMaxSize().testTag("book_detail_list"), state = detailListState,
                     contentPadding = PaddingValues(bottom = WnSpace.xl)) {
                     item { DetailHeader(d, progress, introExpanded) { introExpanded = !introExpanded } }
+                    item { AdvisoryDetail(gateway, ep, d.advisoryWork()) }
                     item {
                         val resume = d.resumeIndex(progress)
                         WnHairlineCard(Modifier.padding(horizontal = WnSpace.lg)) {

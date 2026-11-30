@@ -136,9 +136,10 @@ internal fun ExploreScreen(
             .distinctBy { it.sourceUid + "|" + it.bookUrl }
     }
 
+    val readings = rememberAdvisories(gateway, ep, remember(books) { books.mapNotNull { it.advisoryWork() } })
     val novelActions = remember(ep, currentUid, categoryUrl) { DiscoveryQuickActions() }
     DiscoveryQuickActionsDialog(novelActions, gateway, ep)
-    var preview by remember(ep, currentUid, categoryUrl) { mutableStateOf<JSONObject?>(null) }
+    var preview by rememberSaveable(ep, currentUid, categoryUrl, stateSaver = remoteNovelSaver) { mutableStateOf<JSONObject?>(null) }
     preview?.let { item ->
         DownloadRemoteNovelDialog(gateway, ep, item, close = { preview = null }, queued = {
             preview = null
@@ -274,6 +275,7 @@ internal fun ExploreScreen(
                 }
                 // 三级：源 → 分类 → 书单
                 category != null -> Column(Modifier.fillMaxSize()) {
+                    AdvisoryPreferencesButton(gateway, ep, readings)
                     if (msg.isNotBlank()) {
                         Text(msg, style = MaterialTheme.typography.labelMedium,
                              color = WnColors.inkDim,
@@ -287,11 +289,12 @@ internal fun ExploreScreen(
                             verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                             items(books, key = { it.sourceUid + "|" + it.bookUrl }) { b ->
                                 val version = remember(b) { SearchShelfVersion(b.sourceName,
-                                    shelfNovel(b.name, source = b.sourceUid, url = b.bookUrl, author = b.author), b.cover) }
+                                    shelfNovel(b.name, source = b.sourceUid, url = b.bookUrl, author = b.author, tags = b.tags), b.cover, b.contentTopics) }
                                 Card(Modifier.fillMaxWidth().discoveryClicks(onClick = { preview = version.item },
                                     onLongClick = { novelActions.open(listOf(version)) })) {
                                     Row(Modifier.padding(WnSpace.md), verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
+                                            AdvisoryStatus(readings, b.advisoryWork())
                                             novelActions.Feedback(version)
                                             Text(b.name.ifBlank { "（无书名）" },
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -504,6 +507,7 @@ internal fun MangaBrowseResultsScreen(
     val hits: List<MangaSearchHit> = remember(pages) {
         pages.flatMap { EngineData.mangaSearch(it).first }.distinctBy { it.source to it.comicId }
     }
+    val readings = rememberAdvisories(gateway, ep, remember(hits) { hits.mapNotNull { it.advisoryWork() } })
     val lastPage = pages.lastOrNull()?.let { runCatching { JSONObject(it) }.getOrNull() }
     val totalPages = lastPage?.optInt("total_pages", 0) ?: 0
     val hasMore = lastPage?.optBoolean("has_more", true) ?: true
@@ -544,6 +548,7 @@ internal fun MangaBrowseResultsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
+        AdvisoryPreferencesButton(gateway, ep, readings)
         Row(verticalAlignment = Alignment.CenterVertically) {
             SaveSearchButton(gateway, ep, "保存分类") {
                 JSONObject().put("kind", "manga_category").put("source", src.key).put("source_name", src.name)
@@ -609,7 +614,7 @@ internal fun MangaBrowseResultsScreen(
                 items(hits.chunked(3), key = { row -> row.first().let { "${it.source}:${it.comicId}" } }) { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { h ->
-                            MangaBrowseCard(h, ep, loader, actions, Modifier.weight(1f)) {
+                            MangaBrowseCard(h, ep, loader, actions, readings, Modifier.weight(1f)) {
                                 onOpen(Dest.MangaDetail(h.source, h.comicId))
                             }
                         }
@@ -647,6 +652,7 @@ private fun MangaBrowseCard(
     ep: EngineEndpoint,
     loader: ImageLoader,
     actions: DiscoveryQuickActions,
+    readings: AdvisoryReadings,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -665,6 +671,7 @@ private fun MangaBrowseCard(
         )
         Spacer(Modifier.height(WnSpace.xs))
         actions.Feedback(version)
+        AdvisoryStatus(readings, h.advisoryWork())
         Text(h.title.ifBlank { "（无标题）" },
             style = MaterialTheme.typography.bodySmall, maxLines = 2,
             overflow = TextOverflow.Ellipsis,

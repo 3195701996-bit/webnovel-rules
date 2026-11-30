@@ -158,7 +158,7 @@ data class BookSource(
         }
 }
 
-internal fun JSONObject.bookTags(): List<String> = when (val tags = opt("tags")) {
+internal fun JSONObject.bookTags(field: String = "tags"): List<String> = when (val tags = opt(field)) {
     is JSONArray -> (0 until tags.length()).mapNotNull { tags.opt(it) as? String }
     is String -> tags.split(',', '，', '、', ';', '；', '|')
     else -> emptyList()
@@ -174,6 +174,7 @@ data class NovelSearchSource(
     val wordCount: String,
     val tags: List<String> = emptyList(),
     val author: String = "",
+    val contentTopics: List<ContentTopic> = sourceTopics(tags),
 )
 
 data class NovelSearchGroup(
@@ -217,6 +218,7 @@ data class MangaSearchHit(
     val author: String,
     val cover: String,
     val tags: List<String>,
+    val contentTopics: List<ContentTopic> = mangaSourceTopics(source, tags),
 )
 
 /**
@@ -323,6 +325,8 @@ data class ExploreBook(
     val sourceUid: String,
     val sourceName: String,
     val lastChapter: String,
+    val tags: List<String> = emptyList(),
+    val contentTopics: List<ContentTopic> = sourceTopics(tags),
 )
 
 /**
@@ -438,6 +442,9 @@ data class BookDetail(
     val publisherAccessibility: PublisherAccessibility = PublisherAccessibility(),
     val tags: List<String> = emptyList(),
     val txtChapterRule: TxtChapterRule = TxtChapterRule(),
+    val sourceUid: String = "",
+    val bookUrl: String = "",
+    val contentTopics: List<ContentTopic> = sourceTopics(tags),
 ) {
     val canAdjustTxtChapters: Boolean get() = localImport && originalFormat == "txt"
 
@@ -585,6 +592,7 @@ data class MangaDetail(
     val coverDisplayPath: String = "",
     val originalTitle: String? = null,
     val originalDescription: String? = null,
+    val contentTopics: List<ContentTopic> = mangaSourceTopics(source, tags),
 ) {
     /** 阅读目录：卷漫画没有普通 chapters，卷本身就是可下载/可阅读单元。 */
     val readingChapters: List<MangaChapter> by lazy(LazyThreadSafetyMode.NONE) {
@@ -1025,6 +1033,9 @@ object EngineData {
             originalFormat = o.optString("original_format").takeIf { it == "epub" || it == "txt" },
             txtChapterRule = TxtChapterRule.fromDetail(o.optJSONObject("txt_chapter_rule")),
             tags = o.bookTags(),
+            sourceUid = o.opt("source_uid") as? String ?: "",
+            bookUrl = o.opt("book_url") as? String ?: "",
+            contentTopics = editionTopics(o),
             publisherAccessibility = PublisherAccessibility(
                 summary = publisher?.opt("summary") as? String ?: "",
                 features = (0 until (features?.length() ?: 0)).mapNotNull { index ->
@@ -1150,6 +1161,7 @@ object EngineData {
             author = o.optString("author"),
             intro = o.optString("description").ifBlank { o.optString("intro") }.ifBlank { o.optString("desc") },
             tags = tags,
+            contentTopics = editionTopics(o, o.optString("source")),
             chapters = chapters,
             volumes = volumes,
             downloaded = downloaded,
@@ -1643,6 +1655,9 @@ object EngineData {
             val sa = g.optJSONArray("sources")
             val srcs = (0 until (sa?.length() ?: 0)).mapNotNull { j ->
                 val x = sa!!.optJSONObject(j) ?: return@mapNotNull null
+                // Group metadata can describe a different edition when several sources share a title.
+                val single = g.takeIf { sa.length() == 1 }
+                val tags = x.bookTags().ifEmpty { single?.bookTags().orEmpty() }
                 NovelSearchSource(
                     sourceUid = x.optString("source_uid"),
                     sourceName = x.optString("source_name"),
@@ -1650,7 +1665,8 @@ object EngineData {
                     lastChapter = x.optString("last_chapter"),
                     chapterCount = x.optInt("chapter_count"),
                     wordCount = x.optString("word_count"),
-                    tags = x.bookTags(),
+                    tags = tags,
+                    contentTopics = editionTopics(x, singleEditionGroup = single),
                     author = x.optString("author"),
                 )
             }
@@ -1687,16 +1703,19 @@ object EngineData {
             if (sa == null) {
                 // 兼容顶层就是条目的旧形态（服务端曾有过这种实现），不猜、按字段读
                 hits.add(MangaSearchHit(r.optString("source"), r.optString("source_name"),
-                    r.optString("id"), title, author, cover, tags))
+                    r.optString("id"), title, author, cover, tags,
+                    editionTopics(r, r.optString("source"))))
                 continue
             }
             for (j in 0 until sa.length()) {
                 val x = sa.optJSONObject(j) ?: continue
+                val editionTags = x.bookTags().ifEmpty { if (sa.length() == 1) tags else emptyList() }
                 hits.add(MangaSearchHit(
                     source = x.optString("source"),
                     sourceName = x.optString("source_name"),
                     comicId = x.optString("id"),
-                    title = title, author = x.optString("author").ifBlank { author }, cover = cover, tags = tags,
+                    title = title, author = x.optString("author").ifBlank { author }, cover = cover, tags = editionTags,
+                    contentTopics = editionTopics(x, x.optString("source"), r.takeIf { sa.length() == 1 }),
                 ))
             }
         }
@@ -1842,6 +1861,8 @@ object EngineData {
                 sourceUid = b.optString("source_uid"),
                 sourceName = b.optString("source_name"),
                 lastChapter = b.optString("last_chapter"),
+                tags = b.bookTags(),
+                contentTopics = editionTopics(b),
             )
         }
     }

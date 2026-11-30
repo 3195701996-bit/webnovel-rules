@@ -19,8 +19,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One concrete search result, captured when the picker opens. */
-internal class SearchShelfVersion(sourceName: String, itemJson: String, cover: String) {
+internal class SearchShelfVersion(sourceName: String, itemJson: String, cover: String, contentTopics: List<ContentTopic>? = null) {
     val item = JSONObject(itemJson).apply {
+        if (contentTopics != null) put("content_topics", contentTopics.topicJson())
         if (!has("author")) put("author", "")
         if (!has("tags")) put("tags", JSONArray())
         if (cover.isNotBlank()) put("cover", cover)
@@ -35,12 +36,12 @@ internal class SearchShelfVersion(sourceName: String, itemJson: String, cover: S
 
 internal fun NovelSearchGroup.shelfVersion(src: NovelSearchSource) = SearchShelfVersion(
     src.sourceName,
-    shelfNovel(name, source = src.sourceUid, url = src.bookUrl, author = src.author.ifBlank { author }, tags = src.tags.ifEmpty { tags }),
-    cover,
+    shelfNovel(name, source = src.sourceUid, url = src.bookUrl, author = src.author.ifBlank { author }, tags = src.tags),
+    cover, src.contentTopics,
 )
 
 internal fun MangaSearchHit.shelfVersion() = SearchShelfVersion(sourceName,
-    shelfManga(title, source, comicId, local = false, author = author, tags = tags), cover)
+    shelfManga(title, source, comicId, local = false, author = author, tags = tags), cover, contentTopics)
 
 @Composable
 internal fun SearchBatchButton(onClick: () -> Unit) {

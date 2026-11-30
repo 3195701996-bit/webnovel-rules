@@ -189,8 +189,11 @@ internal fun NovelSearchScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val (groups, meta) = remember(body) { EngineData.novelSearch(body) }
+    val readings = rememberAdvisories(searchGateway, ep, remember(groups) {
+        groups.flatMap { group -> group.sources.mapNotNull { it.advisoryWork() } }
+    })
     var batch by remember(ep) { mutableStateOf<List<SearchShelfVersion>?>(null) }
-    var preview by remember(ep) { mutableStateOf<JSONObject?>(null) }
+    var preview by rememberSaveable(ep, stateSaver = remoteNovelSaver) { mutableStateOf<JSONObject?>(null) }
     val actions = remember(ep, submitted, source, type, sort) { DiscoveryQuickActions() }
     DiscoveryQuickActionsDialog(actions, searchGateway, ep)
     val details = remember(body) {
@@ -307,6 +310,7 @@ internal fun NovelSearchScreen(
                                 .put("type", type).put("sort", sort)
                         }
                     }
+                    AdvisoryPreferencesButton(searchGateway, ep, readings)
                     NovelSearchFilters(showFilters, { showFilters = !showFilters }, !searching,
                         listOf("" to "全部源") + sourceOptions, source, type, sort,
                         { if (source != it) { clearResults(); source = it } },
@@ -337,13 +341,13 @@ internal fun NovelSearchScreen(
                 }
             }
             items(groups, key = { it.name + "|" + it.author }) { g ->
-                NovelGroupCard(g, actions, related = { src ->
+                NovelGroupCard(g, actions, readings, related = { src ->
                     RelatedWorksButton(gateway, ep, "novel", source = src.sourceUid, url = src.bookUrl,
                         author = g.author, open = { onOpen(Dest.Detail(it.key)) })
                 },
                     onPreview = { src -> preview = g.shelfVersion(src).item },
                     onShelve = { src -> onOpen(Dest.Shelves(shelfNovel(g.name, source = src.sourceUid,
-                        url = src.bookUrl, author = g.author, tags = src.tags.ifEmpty { g.tags }))) },
+                        url = src.bookUrl, author = g.author, tags = src.tags))) },
                     onAdd = { src ->
                         scope.launch {
                             // 只创建任务，不在这里下载；服务端按 (源, 书地址) 去重
@@ -367,7 +371,7 @@ internal fun NovelSearchScreen(
 
 @Composable
 private fun NovelGroupCard(
-    g: NovelSearchGroup, actions: DiscoveryQuickActions, related: @Composable (NovelSearchSource) -> Unit,
+    g: NovelSearchGroup, actions: DiscoveryQuickActions, readings: AdvisoryReadings, related: @Composable (NovelSearchSource) -> Unit,
     onPreview: (NovelSearchSource) -> Unit,
     onShelve: (NovelSearchSource) -> Unit, onAdd: (NovelSearchSource) -> Unit,
 ) {
@@ -395,6 +399,12 @@ private fun NovelGroupCard(
             HorizontalDivider(color = WnColors.line)
             versions.values.forEach { actions.Feedback(it, showSource = versions.size > 1) }
             val visibleSources = if (allSources) g.sources else g.sources.take(1)
+            if (!allSources) {
+                for (src in g.sources.drop(1)) {
+                    val work = src.advisoryWork() ?: continue
+                    if (readings.results[work]?.status == "matched") AdvisoryStatus(readings, work, work.edition.label)
+                }
+            }
             visibleSources.forEach { src ->
                 val version = versions.getValue(src)
                 Row(Modifier.fillMaxWidth().discoveryClicks(onClick = { onPreview(src) },
@@ -426,6 +436,8 @@ private fun NovelGroupCard(
                             contentColor = WnColors.accent),
                     ) { Text("加入书架") }
                 }
+                val work = src.advisoryWork()
+                AdvisoryStatus(readings, work, if (g.sources.size > 1) work?.edition?.label.orEmpty() else "")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { onPreview(src) }, modifier = Modifier.semantics {
                         contentDescription = "查看${g.name}详情（${src.sourceName.ifBlank { src.sourceUid }}）"
@@ -531,6 +543,7 @@ internal fun MangaSearchScreen(
         if (currentBody.isBlank()) emptyList()
         else EngineData.mangaSearch(currentBody).first.distinctBy { it.source to it.comicId }
     }
+    val readings = rememberAdvisories(gateway, ep, remember(hits) { hits.mapNotNull { it.advisoryWork() } })
     val meta: SearchMeta = remember(currentBody, pageMeta, page) {
         val body = if (page <= 1) pageMeta.ifBlank { currentBody } else currentBody
         if (body.isBlank()) SearchMeta() else EngineData.mangaSearch(body).second
@@ -882,6 +895,7 @@ internal fun MangaSearchScreen(
                                 .put("source_name", selected?.name.orEmpty()).put("order", orderKey)
                         }
                     }
+                    AdvisoryPreferencesButton(gateway, ep, readings)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { showSources = !showSources },
                             modifier = Modifier.testTag("manga_search_filters")) {
@@ -1077,6 +1091,7 @@ internal fun MangaSearchScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                            AdvisoryStatus(readings, h.advisoryWork())
                             actions.Feedback(version)
                             if (h.tags.isNotEmpty()) {
                                 Text(h.tags.take(4).joinToString(" / "),

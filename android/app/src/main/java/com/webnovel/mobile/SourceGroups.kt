@@ -155,6 +155,13 @@ internal fun SourceGroupsScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
             }
         }
     }
+    val advisoryWorks = buildMap {
+        for (member in members) {
+            val rows = results[member.memberId]?.optJSONArray("rows") ?: continue
+            for (row in rows.shelfObjects()) put(row, row.discoveryAdvisoryWork(member.getString("kind")))
+        }
+    }
+    val readings = rememberAdvisories(gateway, ep, advisoryWorks.values.filterNotNull())
     remote?.let { DownloadRemoteNovelDialog(gateway, ep, it, close = { remote = null },
         queued = { remote = null; notice = "已提交下载" }) }
     val title = if (editing) { if (id.isEmpty()) "新建分组" else "编辑分组" }
@@ -209,6 +216,7 @@ internal fun SourceGroupsScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                 else {
                     if (members.isEmpty()) item { Text("此分组还没有来源，可在编辑分组中添加。") }
                     else item {
+                        AdvisoryPreferencesButton(gateway, ep, readings)
                         OutlinedTextField(keyword, { keyword = it.take(200) }, singleLine = true, label = { Text("组内搜索") })
                         Button({ query = keyword.trim(); generation++ }, enabled = keyword.isNotBlank()) { Text("搜索") }
                         if (notice.isNotEmpty()) Text(notice)
@@ -234,8 +242,10 @@ internal fun SourceGroupsScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                             items(works, key = { member.memberId + ":" + it.getString("href") }) { work ->
                                 TextButton({
                                     if (member.getString("kind") == "manga") open(Dest.MangaDetail(work.getString("source"), work.getString("key")))
-                                    else remote = JSONObject(work.toString()).put("url", work.getString("key"))
+                                    else remote = JSONObject(work.toString()).put("kind", "novel").put("url", work.getString("key"))
+                                        .put("content_topics", advisoryWorks[work]?.evidence.orEmpty().topicJson())
                                 }) { Text(work.getString("title")) }
+                                AdvisoryStatus(readings, advisoryWorks[work])
                             }
                             if (works.isNotEmpty()) item {
                                 TextButton({ open(Dest.ReplaySearch(result.getJSONObject("query").toString())) }) { Text("在此源查看全部") }

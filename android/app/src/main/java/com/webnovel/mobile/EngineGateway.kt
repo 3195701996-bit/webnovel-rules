@@ -50,6 +50,8 @@ interface MangaSearchGateway {
     suspend fun httpText(port: Int, path: String, auth: Boolean = true): HttpText
     suspend fun httpPost(port: Int, path: String, json: String? = null,
                          auth: Boolean = true): HttpText
+    suspend fun httpPut(port: Int, path: String, json: String, auth: Boolean = true): HttpText =
+        throw UnsupportedOperationException("此网关不支持 PUT")
     suspend fun httpDelete(port: Int, path: String, auth: Boolean = true): HttpText =
         throw UnsupportedOperationException("此网关不支持 DELETE")
     suspend fun streamEvents(port: Int, path: String, readTimeoutMs: Int = 60_000,
@@ -259,6 +261,9 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
     override suspend fun httpPost(port: Int, path: String, json: String?,
                                   auth: Boolean): HttpText =
         request("POST", port, path, json, auth)
+
+    override suspend fun httpPut(port: Int, path: String, json: String, auth: Boolean): HttpText =
+        request("PUT", port, path, json, auth)
 
     /** DELETE：删除书源等资源（与 GET/POST 共用认证与代次处理） */
     override suspend fun httpDelete(port: Int, path: String, auth: Boolean): HttpText =

@@ -1863,6 +1863,7 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        AdvisoryPreferencesButton(gateway, ep)
         SectionTitle("高级 · 诊断")
         val s = summary
         Text("引擎状态：${s?.first ?: "…"}    HTTP 服务：${s?.second ?: "…"}",

@@ -146,6 +146,8 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
 
     val result = payload
     val entries = remember(result) { result?.getJSONArray("entries")?.shelfObjects().orEmpty() }
+    val works = remember(entries) { entries.associateWith { it.shelfAdvisoryWork() } }
+    val readings = rememberAdvisories(gateway, ep, works.values.filterNotNull())
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !saving, onClick = back) { Text("← 返回") }
@@ -155,6 +157,7 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
         LazyColumn(Modifier.fillMaxSize().testTag("shelf_search_list"), state = if (result == null) pendingList else list,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
+                AdvisoryPreferencesButton(gateway, ep, readings)
                 OutlinedTextField(rule.q, { filter(rule.copy(q = it)) }, singleLine = true, enabled = !saving,
                     label = { Text("检索条件") }, supportingText = { Text("可组合使用 \"完整短语\"、-排除词、author:作者、tag:标签") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -191,6 +194,7 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
                 ShelfWorkButton(work, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
                     openShelfWork(work, open) { remote = it }
                 }
+                AdvisoryStatus(readings, works[work])
                 HorizontalDivider()
             }
             if (result != null && result.getInt("pages") > 1) item {
