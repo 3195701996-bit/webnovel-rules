@@ -93,6 +93,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
   font-size:.85rem; cursor:pointer; border-left:3px solid transparent; }
 .toc-item:hover { background:var(--accent-soft); }
 .toc-item.active { background:var(--accent-soft); border-left-color:var(--accent); color:var(--accent); font-weight:600; }
+#toc-list:focus .toc-item[data-gamepad-selected] { outline:3px solid var(--accent); outline-offset:-3px; }
 .toc-item .grp { font-size:.68rem; color:var(--text-dim); display:block; }
 .toc-mask { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:140; display:none; }
 .toc-mask.show { display:block; }
@@ -255,6 +256,8 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
         </div>
       </div>
       <div class="compact-action" id="reader-download-row"></div>
+      <label class="st-row">手柄导航 <input type="checkbox" id="reader-gamepad" aria-describedby="gamepad-help" checked></label>
+      <small id="gamepad-help">按键并松开以唤醒手柄。方向键或左摇杆翻页，左右随横向阅读方向，上下按页序。LB / RB 切话。A 打开目录，上下选择，A 阅读选中话，B / Back 返回。</small>
     </div>
   </div>
   <button class="nav-btn" id="reader-download" onclick="downloadCurrent()" aria-label="下载本话" title="下载本话">↓<span class="action-label">下载本话</span></button>
@@ -287,7 +290,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
     <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;"
       oninput="renderToc(this.value)">
   </div>
-  <div class="toc-list" id="toc-list"></div>
+  <div class="toc-list" id="toc-list" tabindex="-1" role="group" aria-label="章节目录"></div>
 </div>
 
 <dialog id="manga-page-marks" aria-labelledby="page-marks-title">
@@ -300,7 +303,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
     <button class="btn small mark-retry" type="button">刷新</button>
   </fieldset>
 </dialog>
-<div id="stage" class="scroll-stage"></div>
+<div id="stage" class="scroll-stage" tabindex="-1"></div>
 <figure id="reader-lens" aria-hidden="true" hidden><canvas></canvas><figcaption>2.5×</figcaption></figure>
 
 <script src="/static/js/common.js"></script>
@@ -308,6 +311,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
+<script src="/static/js/reader_gamepad.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const SOURCE = params.get('source');
@@ -459,7 +463,9 @@ function scrollReaderTo(y) {
   const root = document.documentElement;
   const previous = root.style.scrollBehavior;
   root.style.scrollBehavior = 'auto';
-  window.scrollTo(0, y);
+  // WebKit can truncate a fractional scroll offset. Land on the target page's
+  // side of the reading anchor after image decode and on subsequent corrections.
+  window.scrollTo(0, Math.ceil(y));
   root.style.scrollBehavior = previous;
 }
 function readerProgressState() {
@@ -882,6 +888,7 @@ async function gotoChapter(i, explicit) {
   _curChId = '';
   if (settings.background === 'adaptive') applyPageBackground();
   chIdx = i;
+  if ($('#toc-panel').classList.contains('show')) renderToc($('#toc-search').value);
   _curGen = ++_renderGen;        // 立即作废旧章的异步回调/定时器
   _disconnectScrollIO();        // 断开旧章懒加载观察者
   $('#stage').innerHTML = '<div class="chap-banner">加载中…</div>';
@@ -1115,7 +1122,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
 function readerControlOwnsKey(target) {
   return Boolean(target && (target.isContentEditable ||
     (typeof target.closest === 'function' && target.closest(
-      'dialog, input, textarea, select, button, a, [role="slider"], [role="textbox"], [contenteditable]:not([contenteditable="false"])'))));
+      '#toc-list, dialog, input, textarea, select, button, a, [role="slider"], [role="textbox"], [contenteditable]:not([contenteditable="false"])'))));
 }
 function handleReaderNavigationKey(e) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || readerControlOwnsKey(e.target)) return;
@@ -1142,10 +1149,14 @@ function handleReaderNavigationKey(e) {
 document.addEventListener('keydown', handleReaderNavigationKey);
 
 function toggleToc(show) {
-  document.getElementById('toc-panel').classList.toggle('show', show);
+  const panel = document.getElementById('toc-panel');
+  panel.classList.toggle('show', show);
   document.getElementById('toc-mask').classList.toggle('show', show);
-  if (show) renderToc();
-  else scheduleReaderControlsHide();
+  if (show) renderToc($('#toc-search').value);
+  else {
+    if (panel.contains(document.activeElement)) $('#stage').focus({preventScroll:true});
+    scheduleReaderControlsHide();
+  }
 }
 function renderToc(filter) {
   const list = document.getElementById('toc-list');
@@ -1158,6 +1169,7 @@ function renderToc(filter) {
       ? `<span class="grp">${esc(ch.group)}</span>` : '';
     if (ch.group) curGroup = ch.group;
     const btn = document.createElement('button');
+    btn.id = 'toc-chapter-' + i;
     const isDl = window._dlSet && window._dlSet.has(ch.id);
     btn.className = 'toc-item' + (i === chIdx ? ' active' : '') + (isDl ? ' dl' : '');
     btn.innerHTML = grpLabel + esc(ch.name || ('第' + (i+1) + '话'))
@@ -1681,6 +1693,32 @@ function isReaderCenterTap(x, y, width, height) {
   });
 })();
 
+bindReaderGamepad({
+  canvas:$('#stage'), panel:() => $('#toc-panel.show') || $('#settings-panel.show'),
+  closePanel() {
+    if ($('#toc-panel').classList.contains('show')) toggleToc(false);
+    else toggleSettings();
+  },
+  catalog:{
+    list:$('#toc-list'),
+    open:() => toggleToc(true),
+    busy:() => loading,
+    first:() => $('#toc-list .toc-item.active') || $('#toc-list .toc-item'),
+    adjacent:(row, delta) => delta < 0 ? row.previousElementSibling : row.nextElementSibling
+  },
+  turn(delta, horizontal) {
+    if (loading || !_curChId) return;
+    if (horizontal && settings.mode !== 'scroll' && window._curImgs.rtl) delta = -delta;
+    $(delta < 0 ? '#reader-prev-page' : '#reader-next-page').click();
+  },
+  chapter(delta) { jumpChapter(chIdx + delta); },
+  back() {
+    if (!SOURCE || !CID) { leaveGamepadReader('/manga'); return; }
+    const detail = new URLSearchParams({source:SOURCE, id:CID, title:TITLE});
+    if (LOCAL_CATALOG) detail.set('catalog', 'local');
+    leaveGamepadReader('/manga_detail?' + detail);
+  }
+});
 
 bindMangaPageMarks({
   endpoint:'/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/bookmarks',

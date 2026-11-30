@@ -6,7 +6,8 @@ const html = fs.readFileSync('templates/manga_reader.html', 'utf8');
 const current = html.match(/function currentPage\(\) \{[\s\S]*?\n\}/)?.[0];
 const documentTop = html.match(/function readerPageDocumentTop\([^)]*\) \{[\s\S]*?\n\}/)?.[0];
 const offset = html.match(/function readerScrollOffsetForPage\([^)]*\) \{[\s\S]*?\n\}/)?.[0];
-assert.ok(current && documentTop && offset);
+const scroll = html.match(/function scrollReaderTo\([^)]*\) \{[\s\S]*?\n\}/)?.[0];
+assert.ok(current && documentTop && offset && scroll);
 const window = {scrollY: 308, innerHeight: 844};
 let starts = [50.1, 603.6666667, 1123.4];
 let reads = 0;
@@ -17,7 +18,7 @@ const wraps = starts.map((_, i) => ({
 }));
 const document = {documentElement: {scrollHeight: 3000}, querySelectorAll: () => wraps};
 const ctx = vm.createContext({window, document, Math, _pendingScrollSeek:null});
-vm.runInContext(`${current}; ${documentTop}; ${offset};`, ctx);
+vm.runInContext(`${current}; ${documentTop}; ${offset}; ${scroll};`, ctx);
 assert.equal(ctx.currentPage(), 2, 'fractional mobile boundary must not revert to page1');
 assert.equal(ctx.readerPageDocumentTop(wraps[1]), starts[1], 'seek retains fractional document coordinates');
 window.scrollY = 1000;
@@ -37,6 +38,18 @@ window.innerHeight = 844;
 starts = [50.1, 603.6666667, 1123.4];
 window.scrollY = 307;
 assert.equal(ctx.currentPage(), 1, 'outside half-pixel tolerance must not advance early');
+// WebKit truncated the scroll offset for both the placeholder and decoded
+// image. The delayed correction seeks again with the decoded page geometry.
+document.documentElement.style = {scrollBehavior:'smooth'};
+window.scrollTo = (_x, y) => { window.scrollY = Math.trunc(y); };
+window.innerHeight = 780;
+for (const top of [1624.265625, 994.9375, 994.9375]) {
+  starts = [50, top, top + 960];
+  ctx.scrollReaderTo(ctx.readerScrollOffsetForPage(top, window.innerHeight));
+  assert.equal(ctx.currentPage(), 2, 'a truncated restore or late correction must keep the requested page');
+}
+assert.equal(document.documentElement.style.scrollBehavior, 'smooth');
+window.innerHeight = 844;
 window.scrollY = 0;
 starts = [10, 100, 200];
 assert.equal(ctx.currentPage(), 1, 'document start remains first page even with short images');

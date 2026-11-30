@@ -162,6 +162,7 @@ html, body { transition: background .2s, color .2s; }
 .reader-side { display:flex; flex-direction:column; overscroll-behavior:contain; }
 .reader-side > :not(#chapter-list) { flex-shrink:0; }
 #chapter-list { min-height:3rem; overflow-y:auto; overscroll-behavior:contain; }
+#chapter-list:focus .ch[data-gamepad-selected] { outline:3px solid var(--accent); outline-offset:-3px; opacity:1; }
 #publication-entries { display:flex; flex-wrap:wrap; gap:6px; padding-inline:10px; }
 #publication-entries button { margin-bottom:8px; }
 #publication-entries [hidden], #reader-pages[hidden], #publication-back[hidden],
@@ -270,7 +271,7 @@ html, body { transition: background .2s, color .2s; }
       <button class="btn small" id="publication-retry" type="button" hidden>重新加载原书导航</button>
     </div>
     <label style="display:block;padding:0 10px 8px"><input type="checkbox" id="peek-mode"> 临时翻阅已下载章节</label>
-    <div id="chapter-list"><div class="loading" style="padding:20px;">加载目录…</div></div>
+    <div id="chapter-list" tabindex="-1" role="group" aria-label="章节目录"><div class="loading" style="padding:20px;">加载目录…</div></div>
   </aside>
 
   <main class="reader-main">
@@ -280,7 +281,7 @@ html, body { transition: background .2s, color .2s; }
       <button type="button" class="btn small" aria-keyshortcuts="ArrowDown" title="下移（↓）">下一段</button>
     </nav>
     <div id="novel-guide-status" role="status" aria-atomic="true"></div>
-    <div class="reader-paper" id="paper">
+    <div class="reader-paper" id="paper" tabindex="-1">
       <div class="loading">📖 选择左侧章节开始阅读</div>
     </div>
     <div class="reader-tools">
@@ -383,6 +384,8 @@ html, body { transition: background .2s, color .2s; }
       <button data-theme-val="dark" aria-pressed="false">夜间</button>
     </div>
   </div>
+  <label class="settings-row">手柄导航 <input type="checkbox" id="reader-gamepad" aria-describedby="gamepad-help" checked></label>
+  <small id="gamepad-help">按键并松开以唤醒手柄。方向键或左摇杆翻屏，LB / RB 切章。A 打开目录，上下选择，A 阅读选中章，B / Back 返回。</small>
 </div>
 
 <dialog id="pace-dialog" aria-labelledby="pace-title">
@@ -471,6 +474,7 @@ html, body { transition: background .2s, color .2s; }
 </dialog>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
+<script src="/static/js/reader_gamepad.js"></script>
 <script src="/static/js/toc_render.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
@@ -551,6 +555,7 @@ async function init() {
   // 单章条目（区间渲染与搜索过滤共用）；data-ch-idx 供高亮精确定位
   function makeTocAnchor(c) {
     const a = document.createElement('a');
+    a.id = 'toc-chapter-' + c.index;
     a.dataset.chIdx = c.index;
     const cls = (c.index === currentIdx) ? ' current' : '';
     if (c.failed) {
@@ -1004,7 +1009,7 @@ $('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total)
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
       document.querySelector('dialog[open]') || $('#m-sheet').classList.contains('open') ||
-      e.target.isContentEditable || e.target.closest?.('#novel-guide,input,textarea,select,[role="slider"]')) return;
+      e.target.isContentEditable || e.target.closest?.('#novel-guide,#chapter-list,input,textarea,select,[role="slider"]')) return;
   const direction = {ArrowLeft:-1, ArrowRight:1}[e.key];
   if (!direction) return;
   e.preventDefault();
@@ -1160,6 +1165,8 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     if (open) {
       if (BOOK) publication.load();
       scrollTocToCurrent();
+    } else if (isMobile() && side.contains(document.activeElement)) {
+      $('#paper').focus({preventScroll:true});
     }
   }
   if (toggle) toggle.onclick = () => setToc(!side.classList.contains('open'));
@@ -1297,6 +1304,46 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   if (mm) mm.onclick = () => toggleSheet(false);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.querySelector('dialog[open]') && $m('#m-sheet')?.classList.contains('open')) toggleSheet(false);
+  });
+  function changeChapter(delta) {
+    $(delta < 0 ? '#btn-prev' : '#btn-next').click();
+  }
+  function catalogRow(index, delta) {
+    const chapter = tocView?.revealRelative(BOOK.chapters[index - 1], delta);
+    return chapter ? document.getElementById('toc-chapter-' + chapter.index) : null;
+  }
+  bindReaderGamepad({
+    canvas:$('#paper'), panel:() => $('#m-sheet.open') || $('.reader-side.open'),
+    closePanel() {
+      if ($('#m-sheet').classList.contains('open')) toggleSheet(false);
+      else closeReaderToc();
+    },
+    catalog:{
+      list:$('#chapter-list'),
+      open() {
+        if (isMobile()) $('#toc-toggle').click();
+        else ++jumpIntent;
+      },
+      first:() => catalogRow(currentIdx, 0),
+      adjacent:(row, delta) => catalogRow(Number(row.dataset.chIdx), delta)
+    },
+    turn(delta) {
+      if (!displayedChapter) return;
+      if (mode.value === 'paged') {
+        if (!readerLayout.turn(delta)) changeChapter(delta);
+        return;
+      }
+      const root = document.scrollingElement;
+      const distance = delta < 0 ? root.scrollTop : root.scrollHeight - root.clientHeight - root.scrollTop;
+      if (distance > 1) window.scrollBy({top:delta * innerHeight * 0.8, behavior:'instant'});
+      else changeChapter(delta);
+    },
+    chapter:changeChapter,
+    back() {
+      const previous = $('#publication-back');
+      if (!previous.hidden) previous.click();
+      else leaveGamepadReader('/novel_detail?key=' + encodeURIComponent(KEY));
+    }
   });
   applySettings();
 

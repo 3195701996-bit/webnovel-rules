@@ -205,9 +205,14 @@ def test_resume_inside_wrapped_text_and_keyboard_scope(manual):
     mode(page, "line")
     url = page.url.split("?")[0]
     progress = url.replace("/reader/", "/api/books/") + "/progress"
-    page.goto("about:blank")
-    saved = page.request.post(progress, data={"idx": 1, "pct": 40})
-    assert saved.ok
+    # Establish the position in the reader so every exit beacon saves the same
+    # 40% that the reopened guide should restore, even if it arrives late.
+    with page.expect_response(lambda r: r.url == progress and r.request.method == "POST"
+                              and r.request.post_data_json["pct"] == 40) as saved:
+        page.evaluate("""() => window.scrollTo({behavior:'instant',
+          top:0.4 * (document.querySelector('#paper').scrollHeight - innerHeight)})""")
+    assert saved.value.ok
+    assert page.request.get(progress).json()["pct"] == 40
     page.goto(url)
     p = paragraph(page, 1)
     expect(p).to_have_attribute("aria-current", "true")

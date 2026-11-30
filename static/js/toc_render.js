@@ -76,11 +76,11 @@
     var from = 0, to = 0;      // 未过滤态：已挂载区间（1 起，含端点；0 表示未定位）
     var kw = '';               // 过滤关键字（已 trim + 小写）
     var hits = [];             // 过滤态：全量数组中的命中章节
-    var hitMounted = 0;        // 过滤态：已挂载命中条数
+    var hitFrom = 0, hitMounted = 0; // Mounted interval in the filtered list: [hitFrom, hitMounted).
 
     function setData(list) {
       chapters = list || [];
-      from = 0; to = 0; hits = []; hitMounted = 0;
+      from = 0; to = 0; hits = []; hitFrom = 0; hitMounted = 0;
     }
     var customFilter = null;
     function setFilter(k, filter) { kw = (k || '').trim().toLowerCase(); customFilter = filter || null; }
@@ -100,7 +100,7 @@
     }
 
     function mountedCount() {
-      if (kw || customFilter) return hitMounted;
+      if (kw || customFilter) return hitMounted - hitFrom;
       return (from >= 1 && to >= from) ? to - from + 1 : 0;
     }
 
@@ -147,8 +147,17 @@
     // 过滤态：整段重绘为首段；「显示更多」增量挂载下一段（不重绘已挂载条目）
     function renderFiltered() {
       hits = customFilter ? customFilter(chapters, kw) : filterChapters(chapters, kw);
-      hitMounted = 0;
+      renderHitWindow(0);
+    }
+    function renderHitWindow(index) {
+      container.innerHTML = '';
+      hitFrom = Math.floor(index / chunk) * chunk;
+      hitMounted = hitFrom;
       if (!hits.length) { container.innerHTML = noMatchHTML; return; }
+      if (hitFrom) container.appendChild(makeExpand('▴ 上一组匹配章节', function () {
+        renderHitWindow(hitFrom - chunk);
+        container.scrollTop = 0;
+      }));
       var more = makeExpand('', null);
       more.onclick = function () { mountHitChunk(more); };
       mountHitChunk(more);
@@ -166,11 +175,26 @@
       }
     }
 
+    // Resolve against the same ordered results the reader is displaying.
+    // Jump straight to the target segment, even for a late filtered match.
+    function revealRelative(chapter, delta) {
+      var filtered = kw || customFilter;
+      var rows = filtered ? hits : chapters;
+      var index = rows.indexOf(chapter);
+      if (!rows.length || (index < 0 && delta)) return null;
+      var target = Math.max(0, Math.min(rows.length - 1, index + delta));
+      if (filtered) {
+        if (target < hitFrom || target >= hitMounted) renderHitWindow(target);
+      } else if (locate(target + 1)) render();
+      return rows[target];
+    }
+
     return {
       setData: setData,
       setFilter: setFilter,
       getFilter: getFilter,
       locate: locate,
+      revealRelative: revealRelative,
       render: render,
       mountedCount: mountedCount,
     };

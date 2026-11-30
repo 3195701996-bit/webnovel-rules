@@ -185,7 +185,8 @@ function bindNovelReadingGuide(layout, onNavigate) {
         event.metaKey || event.shiftKey || !['ArrowUp', 'ArrowDown'].includes(event.key) ||
         document.querySelector('dialog[open], #m-sheet.open, .reader-side.open') ||
         event.target.isContentEditable || !getSelection().isCollapsed) return;
-    if (event.target !== document.body && !event.target.closest('#paper p, #paper h1, #novel-guide button, #m-settings, #desktop-settings')) return;
+    if (event.target !== document.body && event.target !== paper &&
+        !event.target.closest('#paper p, #paper h1, #novel-guide button, #m-settings, #desktop-settings')) return;
     event.preventDefault();
     step(event.key === 'ArrowUp' ? -1 : 1);
   });
