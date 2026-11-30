@@ -283,6 +283,7 @@ fun MangaDetailScreen(
     localCatalog: Boolean = false,
     onShelves: ((String) -> Unit)? = null,
     onReadingStatus: ((String) -> Unit)? = null,
+    onRelated: ((RelatedWork) -> Unit)? = null,
 ) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -645,6 +646,10 @@ fun MangaDetailScreen(
                                  maxLines = 4, overflow = TextOverflow.Ellipsis,
                                  modifier = Modifier.padding(horizontal = WnSpace.lg))
                             Spacer(Modifier.height(WnSpace.sm))
+                        }
+                        onRelated?.let { open ->
+                            RelatedWorksButton(gateway, ep, "manga", comicId, source, d.author, d.tags,
+                                recommendations = d.recommendations, open = open)
                         }
                         val resume = d.resumeIndex(readIdx)
                         val readingChapters = d.readingChapters

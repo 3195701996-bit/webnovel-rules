@@ -2070,6 +2070,7 @@ def api_search_detail():
         return jsonify({
             "ok": True,
             "name": book.name,
+            "author": getattr(book, "author", "") or "",
             "cover": getattr(book, "cover", "") or "",
             "last_chapter": book.last_chapter,
             "update_time": book.update_time,

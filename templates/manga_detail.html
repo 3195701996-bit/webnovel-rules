@@ -164,6 +164,7 @@
 
 </style>
 <link rel="stylesheet" href="/static/css/manga_detail.css">
+<link rel="stylesheet" href="/static/css/related_works.css">
 </head>
 <body>
 <div id="loading-bar-wrap" class="loading-bar-wrap"><div class="loading-bar"></div></div>
@@ -217,6 +218,7 @@
   <div class="ops-row">
     <button class="op-btn op-read" id="start-btn" onclick="startRead()">▶ 开始</button>
     <button class="op-btn op-like" id="like-btn">♥ <span id="like-num"></span></button>
+    <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
@@ -292,6 +294,7 @@
   <button type="button" class="duplicate-restart" hidden>重新核对</button>
   <button type="button" class="duplicate-close">关闭</button>
 </dialog>
+{% include 'related_dialog.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/manga_description.js"></script>
@@ -624,25 +627,8 @@ async function load() {
     box.appendChild(more);
     renderChapterBatch();
     // 推荐漫画
-    if (detail.recommend && detail.recommend.length) {
-      const rc = document.createElement('div');
-      rc.className = 'info-sec';
-      rc.innerHTML = '<div class="sec-title">相关推荐</div>';
-      const grid = document.createElement('div');
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px;';
-      detail.recommend.forEach(r => {
-        const it = document.createElement('div');
-        it.style.cssText = 'cursor:pointer;text-align:center;';
-        it.innerHTML = `<img src="${esc(r.cover||'')}" loading="lazy" decoding="async" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;background:var(--bg-hover);" onerror="this.style.display='none'"><div style="font-size:.68rem;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(r.title)}</div>`;
-        it.onclick = () => {
-          if (!SOURCE || !r.id) { alert('推荐项缺少源信息'); return; }
-          location.href = '/manga_detail?source=' + SOURCE + '&id=' + encodeURIComponent(r.id);
-        };
-        grid.appendChild(it);
-      });
-      rc.appendChild(grid);
-      document.querySelector('.chap-sec').insertAdjacentElement('beforebegin', rc);
-    }
+    showRelatedFor({kind:'manga',source:SOURCE,key:CID,author:detail.author,tags:detail.tags,
+      recommend:LOCAL_CATALOG ? [] : detail.recommend});
     // 服务端已读身份集合映射到当前目录，跳读章节也逐一标记；失败时不得伪报空历史。
     await loadReadingHistory();
       setLoading(false);

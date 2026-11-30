@@ -86,6 +86,7 @@
 }
 </style>
 <link rel="stylesheet" href="/static/css/novel_cleaning.css">
+<link rel="stylesheet" href="/static/css/related_works.css">
 </head>
 <body>
 <div class="manga-topbar">
@@ -102,7 +103,8 @@
       <div class="sub" id="sub"></div>
       <div class="info-sec" id="info-sec"></div>
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
-      <a class="op-btn" id="reading-status" hidden>阅读状态</a>
+      <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
+    <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     </div>
   </div>
@@ -148,6 +150,7 @@
   </div>
 </div>
 
+{% include 'related_dialog.html' %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/toc_render.js"></script>
 <script src="/static/js/novel_chapter_filters.js"></script>
@@ -238,6 +241,7 @@ async function loadLibraryMode() {
     $('#title').textContent = d.name || NAME;
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'novel',key:KEY});
     $('#book-transfer').hidden = false;
+    showRelatedFor({kind:'novel',key:KEY,author:d.author});
     showShelfLink({key:KEY,title:d.name || NAME || KEY});
     $('#sub').textContent = [d.author, d.local_import ? '本地导入' : ('来源：' + (d.source_uid || ''))].filter(Boolean).join(' · ');
     $('#book-progress').textContent = d.done + '/' + d.total + ' 章（' + d.percent + '%）';
@@ -417,6 +421,7 @@ let _srcGen = 0;
 let _srcAbort = null;
 function selectSource(src) {
   if (!src) return;
+  showRelatedFor(null);
   showShelfLink({source:src.source_uid,url:src.book_url,title:NAME || src.book_url});
   const gen = ++_srcGen;
   if (_srcAbort) _srcAbort.abort();
@@ -486,6 +491,7 @@ async function loadSearchDetail(src, gen, signal) {
       body: JSON.stringify({source_uid: src.source_uid, book_url: src.book_url})})).json();
     if (gen !== _srcGen) return;   // A04: 已换源，过期详情响应直接丢弃
     if (!d.ok) throw new Error(d.error || '详情获取失败');
+    showRelatedFor({kind:'novel',source:src.source_uid,url:src.book_url,author:d.author});
     // 封面
     if (d.cover) {
       const cv = $('#cover');

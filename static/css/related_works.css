@@ -1,0 +1,11 @@
+#related-button[hidden] { display: none; }
+.related-dialog{box-sizing:border-box;width:min(32rem,94vw);max-height:82vh;overflow:auto;border:1px solid var(--border);border-radius:16px;padding:1.2rem;background:var(--bg-elevated);color:var(--text)}
+.related-dialog::backdrop{background:rgb(0 0 0 / .48)}
+.related-dialog header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.related-dialog h2{margin:0;font-size:1.25rem}.related-dialog h3{font-size:1rem;margin:1.2rem 0 .25rem}
+.related-dialog ul{list-style:none;margin:0;padding:0}.related-dialog li+li{border-top:1px solid var(--border)}
+.related-dialog a{color:inherit;display:flex;align-items:center;gap:.75rem;min-height:44px;padding:.5rem 0;text-decoration:none}
+.related-dialog a:focus-visible{outline:2px solid var(--accent)}
+.related-dialog a:hover strong{text-decoration:underline}.related-dialog a img{width:2.5rem;height:3.4rem;object-fit:cover;border-radius:4px}
+.related-dialog a span{min-width:0;overflow-wrap:anywhere}.related-dialog a small{display:block;color:var(--text-dim)}
+.related-dialog [data-status]{font-size:.88rem;color:var(--text-dim)}.related-dialog [hidden]{display:none!important}

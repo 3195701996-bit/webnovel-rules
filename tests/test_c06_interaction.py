@@ -233,8 +233,8 @@ class TestCoverLazyLoading:
         # 主封面 + 相关推荐封面
         main = re.search(r'<img id="cover"[^>]*>', MANGA_DETAIL)
         assert main and 'loading="lazy"' in main.group(0)
-        rel = re.search(r'it\.innerHTML = `<img ([^`]*)>`', MANGA_DETAIL)
-        assert rel and 'loading="lazy"' in rel.group(1) and 'decoding="async"' in rel.group(1)
+        script = (ROOT / "static/js/related_works.js").read_text(encoding="utf-8")
+        assert "img.loading = 'lazy'" in script and "img.decoding = 'async'" in script
 
     def test_src_and_style_unchanged(self):
         # lazy 只加属性：src 表达式与样式串保持既有语义

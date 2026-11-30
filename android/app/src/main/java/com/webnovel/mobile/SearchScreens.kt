@@ -422,7 +422,10 @@ internal fun NovelSearchScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(groups, key = { it.name + "|" + it.author }) { g ->
-                        NovelGroupCard(g, enabled = !searching,
+                        NovelGroupCard(g, enabled = !searching, related = { src ->
+                            RelatedWorksButton(gateway, ep, "novel", source = src.sourceUid, url = src.bookUrl,
+                                author = g.author, open = { onOpen(Dest.Detail(it.key)) })
+                        },
                             onShelve = { src -> onOpen(Dest.Shelves(shelfNovel(g.name, source = src.sourceUid, url = src.bookUrl))) },
                             onAdd = { src ->
                                 scope.launch {
@@ -447,7 +450,7 @@ internal fun NovelSearchScreen(
 }
 
 @Composable
-private fun NovelGroupCard(g: NovelSearchGroup, enabled: Boolean, onShelve: (NovelSearchSource) -> Unit,
+private fun NovelGroupCard(g: NovelSearchGroup, enabled: Boolean, related: @Composable (NovelSearchSource) -> Unit, onShelve: (NovelSearchSource) -> Unit,
                            onAdd: (NovelSearchSource) -> Unit) {
     WnHairlineCard {
         Column(Modifier.padding(WnSpace.md)) {
@@ -498,6 +501,7 @@ private fun NovelGroupCard(g: NovelSearchGroup, enabled: Boolean, onShelve: (Nov
                             contentColor = WnColors.accent),
                     ) { Text("加入书架") }
                 }
+                related(src)
             }
         }
     }

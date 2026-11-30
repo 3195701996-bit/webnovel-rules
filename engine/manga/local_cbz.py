@@ -44,7 +44,7 @@ def _metadata(archive, metadata):
     if etree.QName(root).localname != 'ComicInfo':
         raise ValueError('ComicInfo.xml 缺少 ComicInfo 根节点')
     fields = {k: (root.findtext('{*}' + k) or '').strip()
-              for k in ('Title', 'Series', 'Number', 'Writer', 'Summary', 'Manga')}
+              for k in ('Title', 'Series', 'Number', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
     pages = {}
     for page in root.findall('./{*}Pages/{*}Page'):
         try:
@@ -180,6 +180,8 @@ def _unpack(original, stage, name):
         except OSError:
             shutil.copyfile(cover, cover_path)
         return {'title': title, 'author': fields.get('Writer', ''), 'intro': fields.get('Summary', ''),
+                'tags': list(dict.fromkeys(t.strip() for name in ('Genre', 'Tags')
+                                           for t in fields.get(name, '').split(',') if t.strip())),
                 'page_direction': 'rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr',
                 'chapters': chapters, 'embedded_bookmarks': bookmarks}
 

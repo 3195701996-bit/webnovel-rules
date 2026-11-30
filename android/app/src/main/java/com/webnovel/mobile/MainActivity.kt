@@ -496,6 +496,7 @@ private fun HomeScaffold(
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
                         onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url)) },
+                        onRelated = { push(Dest.Detail(it.key)) },
                         onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
@@ -510,7 +511,8 @@ private fun HomeScaffold(
                         },
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))
-                        }, localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) },
+                        }, onRelated = { push(Dest.MangaDetail(it.source, it.key, it.local)) },
+                        localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Manga -> MangaReaderScreen(gateway, ready, top.source, top.comicId,
                         top.index, top.page, loader, onBack = pop,

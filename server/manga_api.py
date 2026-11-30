@@ -1515,6 +1515,8 @@ def api_manga_detail(source, comic_id):
             _payload.setdefault("comic_id", comic_id)
             _payload.setdefault("identity_source", manga_identity_source(source))
             _payload.setdefault("source_aliases", list(manga_source_aliases(source)))
+            _payload["recommend"] = [] if _local_catalog else _source_recommendations(
+                _payload.get("recommend"), source, comic_id)
             if _local_catalog:
                 # A local catalog must stay offline, including its decoration.
                 # Preserve the original cover URL for favorites/download metadata.
@@ -1804,6 +1806,34 @@ def api_manga_detail(source, comic_id):
     return jsonify(_ensure_identity(_data))
 
 
+def _source_recommendations(comics, source, key):
+    """Deduplicate editions and suppress self-links, including on legacy cache hits."""
+    seen = {_norm_comic_id(source, str(key))}
+    results = []
+    for comic in comics or []:
+        if isinstance(comic, dict):
+            data = comic
+        else:
+            data = {field: getattr(comic, field, None) for field in ("id", "title", "cover")}
+        raw = data.get("id")
+        if not isinstance(raw, (str, int)) or isinstance(raw, bool):
+            continue
+        cid = str(raw).strip()
+        if (not cid or len(cid) > 1024 or cid == "." or ".." in cid
+                or any(c in cid for c in "/\\") or any(ord(c) < 32 for c in cid)):
+            continue
+        ident = _norm_comic_id(source, cid)
+        title = data.get("title")
+        if not ident or ident in seen or not isinstance(title, str) or not title.strip():
+            continue
+        seen.add(ident)
+        cover = data.get("cover")
+        results.append({"id": cid, "title": title.strip(), "cover": cover if isinstance(cover, str) else ""})
+        if len(results) == 8:
+            break
+    return results
+
+
 def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
     """拉取详情并写入缓存。返回 _data dict 或 None（失败）。
     - 空章节结果不写缓存（IP 风控脏数据不固化）
@@ -1847,8 +1877,7 @@ def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
         "volumes": _volumes,
         "downloaded": list(_downloaded_ids_for_chapters(
             source, comic_id, _episodes + _volumes)),
-        "recommend": [{"id": r.id, "title": r.title, "cover": r.cover}
-                      for r in (d.recommend or [])][:8]}
+        "recommend": _source_recommendations(getattr(d, "recommend", []), source, comic_id)}
     # R25: 少章节告警——源仅收录极少章节时提示读者找更完整版本
     # （包子《迷宫饭》简版仅 1 话，完整版是"日版"条目 112 话）
     _total_ch = len(_episodes) + len(_volumes)
@@ -1893,7 +1922,7 @@ def _api_detail_fallback(source, comic_id, exc):
             "volumes": _volumes,
             "downloaded": list(_downloaded_ids_for_chapters(
                 "copymanga", comic_id, _episodes + _volumes)),
-            "recommend": [],
+            "recommend": _source_recommendations(getattr(d, "recommend", []), source, comic_id),
             "fallback": True}
     except Exception as e2:
         print(f"[manga-detail] 网页降级也失败: {e2}", flush=True)

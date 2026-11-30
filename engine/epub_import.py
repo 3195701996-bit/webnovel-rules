@@ -360,6 +360,7 @@ def read_epub(original, stage, identity):
                 if not target.exists():
                     target.write_bytes(data)
             return chapters, {'name': title.strip(), 'author': author,
+                              'tags': list(dict.fromkeys(_label(n) for n in meta.findall('{*}subject') if _label(n))),
                               'epub_cover': cover_file, 'epub_cover_notice': notice,
                               'language': (meta.findtext('{*}language') or '').strip(),
                               'page_direction': spine.get('page-progression-direction', '')}

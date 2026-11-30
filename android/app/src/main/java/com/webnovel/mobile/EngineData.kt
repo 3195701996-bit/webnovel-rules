@@ -586,6 +586,7 @@ data class MangaDetail(
     val resume: MangaResume? = null,
     /** Strict shelf catalog; online details may mix local pages with remote chapters. */
     val localOnly: Boolean = false,
+    val recommendations: List<RelatedWork> = emptyList(),
 ) {
     /** 阅读目录：卷漫画没有普通 chapters，卷本身就是可下载/可阅读单元。 */
     val readingChapters: List<MangaChapter> by lazy(LazyThreadSafetyMode.NONE) {
@@ -1120,7 +1121,7 @@ object EngineData {
             title = o.optString("title"),
             cover = o.optString("cover"),
             author = o.optString("author"),
-            intro = o.optString("intro").ifBlank { o.optString("desc") },
+            intro = o.optString("intro").ifBlank { o.optString("desc") }.ifBlank { o.optString("description") },
             tags = tags,
             chapters = chapters,
             volumes = volumes,
@@ -1128,6 +1129,7 @@ object EngineData {
             partialDownloaded = partialDownloaded,
             sourceName = o.optString("source_name"),
             localOnly = o.optBoolean("local_only", false),
+            recommendations = sourceRecommendations(o.optString("source"), o.optJSONArray("recommend")),
             resume = o.optJSONObject("resume")?.let { r ->
                 MangaResume(
                     index = r.optInt("index", -1),
