@@ -29,14 +29,14 @@ internal fun novelIllustrations(images: JSONObject?): Map<String, NovelIllustrat
 }
 
 @Composable
-internal fun NovelIllustrationView(bookKey: String, picture: NovelIllustration) {
+internal fun NovelIllustrationView(bookKey: String, picture: NovelIllustration, alt: String = picture.alt) {
     val context = LocalContext.current
     val file = remember(context, bookKey, picture.file) {
         if (localBookKey.matches(bookKey) && assetName.matches(picture.file))
             File(OfflineStore.runtimeDir(context), "books/$bookKey/assets/${picture.file}")
         else null
     }
-    val description = picture.alt.ifBlank { "插图" }
+    val description = alt.ifBlank { "插图" }
     val bounds = Modifier.fillMaxWidth().let {
         if (picture.width > 0 && picture.height > 0) it.aspectRatio(picture.width.toFloat() / picture.height) else it
     }

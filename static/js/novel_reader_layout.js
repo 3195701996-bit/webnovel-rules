@@ -1,7 +1,7 @@
 // Reading positions refer to the rendered heading (-1) or paragraph, plus a
 // character on the first visible line. Page numbers and document heights change
 // when fonts, margins or the viewport change.
-function bindNovelReaderLayout(onTurn) {
+function bindNovelReaderLayout(onTurn, rawTextAt) {
   const paper = document.querySelector('#paper');
   const controls = document.querySelector('#reader-pages');
   const previous = controls.querySelector('[data-turn="-1"]');
@@ -21,6 +21,31 @@ function bindNovelReaderLayout(onTurn) {
   function paragraphAt(index) {
     return index === -1 ? flow?.querySelector('h1') : flow?.querySelector('.body')?.children[index];
   }
+
+  // Layout and history anchors use original UTF-16 offsets. Display variants
+  // preserve code points one-for-one, but 鋐 and 𬭎 occupy different DOM lengths.
+  function mapOffset(paragraph, offset, toSource) {
+    if (!offset) return offset;
+    const raw = rawTextAt(paragraph) ?? '';
+    const display = paragraphAt(paragraph).textContent;
+    const from = toSource ? display : raw;
+    if (/[\uDC00-\uDFFF]/.test(from.charAt(offset))) offset--;
+    if (raw === display) return offset;
+    const target = toSource ? raw : display;
+    const to = target[Symbol.iterator]();
+    let i = 0, j = 0;
+    for (const char of from) {
+      if (i >= offset) break;
+      const next = to.next();
+      // Image placeholders have a source marker and no rendered text nodes.
+      if (next.done) return target.length;
+      i += char.length;
+      j += next.value.length;
+    }
+    return j;
+  }
+  const sourceOffset = (paragraph, offset) => mapOffset(paragraph, offset, true);
+  const displayOffset = (paragraph, offset) => mapOffset(paragraph, offset, false);
 
   function metrics() {
     const stride = flow.getBoundingClientRect().width + parseFloat(getComputedStyle(flow).columnGap);
@@ -78,7 +103,7 @@ function bindNovelReaderLayout(onTurn) {
       const offset = firstAfter(node.length, i => before(characterRect(node, i)));
       if (offset < node.length) {
         const rect = characterRect(node, offset);
-        return {paragraph, offset: base + offset, inset: paged ? 0 : rect.top - top};
+        return {paragraph, offset: sourceOffset(paragraph, base + offset), inset: paged ? 0 : rect.top - top};
       }
       base += node.length;
     }
@@ -102,13 +127,13 @@ function bindNovelReaderLayout(onTurn) {
   function characterNumber({paragraph, offset}) {
     if (paragraph < 0 || offset == null) return null;
     if (offset === 0) return 1;
-    const text = paragraphAt(paragraph).textContent;
+    const text = rawTextAt(paragraph);
     // Readers count Unicode characters. DOM Range offsets use UTF-16 units.
     return Array.from(text.slice(0, offset)).length + 1;
   }
 
   function measuredAnchor({paragraph, offset, fraction}) {
-    const rect = rectFor(paragraphAt(paragraph), offset);
+    const rect = rectFor(paragraphAt(paragraph), displayOffset(paragraph, offset));
     return {paragraph, offset, fraction,
       inset: paged ? 0 : rect.top + (fraction || 0) * rect.height - edge()};
   }
@@ -116,7 +141,7 @@ function bindNovelReaderLayout(onTurn) {
   function place(anchor, focus = false) {
     const element = paragraphAt(anchor.paragraph);
     if (!element) return;
-    const rect = rectFor(element, anchor.offset);
+    const rect = rectFor(element, displayOffset(anchor.paragraph, anchor.offset));
     if (paged) {
       const {stride} = metrics();
       const x = flow.scrollLeft + rect.left - flow.getBoundingClientRect().left;
@@ -192,10 +217,11 @@ function bindNovelReaderLayout(onTurn) {
       const range = document.createRange();
       range.selectNodeContents(element);
       range.setEndBefore(mark);
-      place({paragraph, offset:range.toString().length});
+      place({paragraph, offset:sourceOffset(paragraph, range.toString().length)});
     } else mark.scrollIntoView({block:'center', behavior:'instant'});
   }
 
   const reflowPosition = () => paged && flow?.isConnected ? pageAnchor : capture();
-  return {capture, characterNumber, measuredAnchor, reflowPosition, place, turn, setMode, rendered, progress, revealMark};
+  return {capture, characterNumber, sourceOffset, displayOffset, measuredAnchor, reflowPosition, place, turn,
+    setMode, rendered, progress, revealMark};
 }

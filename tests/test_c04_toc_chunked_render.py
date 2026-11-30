@@ -68,11 +68,9 @@ class TestReaderTemplate:
 
     def test_toc_search_input_wired_to_full_array(self):
         assert 'id="toc-search"' in READER
-        assert re.search(
-            r"tocSearch\.oninput = \(\) => \{\s*window\._tocFilter = tocSearch\.value;\s*"
-            r"tocView\.setFilter\(tocSearch\.value\);\s*tocView\.render\(\);",
-            READER,
-        )
+        assert "tocView.setData(BOOK.chapters)" in READER
+        # The real reader also searches offscreen chapters in the selected script.
+        # See test_unmounted_chapter_is_found_by_displayed_and_original_title.
 
 
 # ═══════════ novel_detail.html ═══════════

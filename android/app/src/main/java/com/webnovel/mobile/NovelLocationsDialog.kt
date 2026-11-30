@@ -33,11 +33,12 @@ private fun JSONObject.locations(): List<JSONObject> {
 
 @Composable
 internal fun NovelLocationsDialog(
-    gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, visible: JSONObject?,
+    gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, visible: JSONObject?, hanMode: NovelHanMode,
     onReferences: () -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var searchMode by remember { mutableStateOf(NovelHanMode.Original) }
     var cursor by remember { mutableStateOf("") }
     var scanned by remember { mutableIntStateOf(0) }
     var missing by remember { mutableIntStateOf(0) }
@@ -111,12 +112,14 @@ internal fun NovelLocationsDialog(
             choiceCursor = ""
             choiceFor = ""
             query = input.trim()
+            searchMode = hanMode
             scanned = 0
             missing = 0
             cursor = ""
         }
+        // A continuation belongs to the same query and display dictionary as its first page.
         do {
-            val path = bookPath(bookKey, "/text-search?q=${Uri.encode(query)}&cursor=${Uri.encode(cursor)}")
+            val path = bookPath(bookKey, "/text-search?q=${Uri.encode(query)}&cursor=${Uri.encode(cursor)}&han=${searchMode.key}")
             val data = gateway.httpText(ep.port, path).parsed()
             val batch = data.locations()
             rows = rows + batch
@@ -136,7 +139,8 @@ internal fun NovelLocationsDialog(
             LazyColumn(modifier = Modifier.testTag("location_rows"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
                     OutlinedTextField(value = input, onValueChange = { input = it.take(240) },
-                        label = { Text("查找已下载正文") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        label = { Text(if (hanMode == NovelHanMode.Original) "查找已下载正文" else "按${hanMode.label}查找已下载正文") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row {
                         TextButton(onClick = onReferences) { Text("段落引用") }
                         TextButton(enabled = !busy && input.isNotBlank(), onClick = { perform { search(false) } }) { Text("查找") }

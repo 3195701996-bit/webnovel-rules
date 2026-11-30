@@ -87,7 +87,11 @@ internal fun NovelTimedGuidedViewport(
             val character = when {
                 y <= 0 || layout == null -> 0
                 y >= layout.size.height -> Int.MAX_VALUE
-                else -> layout.getLineStart(layout.getLineForVerticalPosition(y.toFloat()))
+                else -> {
+                    val start = layout.getLineStart(layout.getLineForVerticalPosition(y.toFloat()))
+                    val original = paragraphs.getOrNull(first - firstParagraphItem)
+                    if (original == null) 0 else novelHanOffset(layout.layoutInput.text.text, original, start)
+                }
             }
             val consumed = text.read(first - firstParagraphItem, character)
             (reported ?: text.total).minusRead(consumed)

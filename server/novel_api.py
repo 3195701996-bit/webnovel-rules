@@ -1942,7 +1942,7 @@ def _location_book(book_key):
 def api_book_text_search(book_key):
     directory, chapters = _location_book(book_key)
     return jsonify(novel_locations.search(directory, chapters, request.args.get("q", ""),
-                                          request.args.get("cursor", "")))
+                                          request.args.get("cursor", ""), request.args.get("han", "original")))
 
 
 @bp.route("/api/books/<book_key>/references", methods=["POST"])

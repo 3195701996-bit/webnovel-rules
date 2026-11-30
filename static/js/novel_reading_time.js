@@ -1,4 +1,4 @@
-// Token ends use DOM (UTF-16) offsets. A partly visible word still takes one word to read.
+// Token ends use original UTF-16 offsets. A partly visible word still takes one word to read.
 function novelUnitEnds(text) {
   const cjk = [], words = [];
   const letter = /[\p{L}\p{N}]/u;
@@ -214,7 +214,7 @@ function bindNovelReadingTime(layout) {
   }
   finish.onclick = () => { setComplete(true); schedule(); };
 
-  function rendered(chapter, restoredPct) {
+  function rendered(chapter, restoredPct, rawLines) {
     dialog.interrupt();
     flow = paper.querySelector('.reader-flow');
     rows = [];
@@ -228,8 +228,7 @@ function bindNovelReadingTime(layout) {
     const key = headingKey(title);
     const matchKey = Array.from(key).length > 2;
     let inHeading = true;
-    for (const p of flow.querySelector('.body').children) {
-      const text = p.textContent;
+    for (const text of rawLines) {
       inHeading = inHeading && (text === title || (matchKey && headingKey(text) === key));
       // Keep one row per rendered paragraph so bookmarks and layout.capture() address the same text.
       const ends = novelUnitEnds(inHeading || markers.has(text) ? '' : text);

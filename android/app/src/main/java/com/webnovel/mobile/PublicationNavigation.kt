@@ -65,8 +65,8 @@ internal data class PublicationNavigation(val pages: List<PublicationEntry>, val
 internal data class PublicationPosition(
     val anchor: PublicationAnchor, val character: Int = 0, val offsetPx: Int = 0,
 ) {
-    fun scrollOffset(layout: TextLayoutResult): Int {
-        val line = layout.getLineForOffset(character)
+    fun scrollOffset(layout: TextLayoutResult, source: String = layout.layoutInput.text.text): Int {
+        val line = layout.getLineForOffset(novelHanOffset(source, layout.layoutInput.text.text, character))
         return layout.getLineTop(line).roundToInt() + offsetPx.coerceAtMost(
             if (line == layout.lineCount - 1) Int.MAX_VALUE
             else (layout.getLineBottom(line) - layout.getLineTop(line)).roundToInt() - 1

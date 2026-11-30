@@ -34,6 +34,15 @@ data class ReaderPrefs(
 
         private const val FILE = "reader_prefs"
 
+        internal fun novelHanMode(ctx: Context): NovelHanMode {
+            val key = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("novel_han_mode", null)
+            return NovelHanMode.entries.firstOrNull { it.key == key } ?: NovelHanMode.Original
+        }
+
+        internal fun setNovelHanMode(ctx: Context, mode: NovelHanMode) {
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("novel_han_mode", mode.key).apply()
+        }
+
         internal fun mangaImageSettings(ctx: Context): MangaImageSettings {
             val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             val defaults = MangaImageSettings.Default

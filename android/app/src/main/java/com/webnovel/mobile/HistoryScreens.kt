@@ -198,6 +198,7 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
                 valueRange = ReaderPrefs.MIN_LINE..ReaderPrefs.MAX_LINE,
             )
             Spacer(Modifier.height(WnSpace.md))
+            NovelHanControls(rememberNovelHanSettings())
             NovelTypographyControls(prefs) { next -> prefs = next; ReaderPrefs.save(ctx, next) }
             Text("主题", style = MaterialTheme.typography.bodyMedium,
                  color = MaterialTheme.colorScheme.onSurface)

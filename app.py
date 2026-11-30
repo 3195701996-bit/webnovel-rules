@@ -86,9 +86,11 @@ from server import saved_searches as _saved_searches
 from server import shelves as _shelves
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
+from server import reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
 app.register_blueprint(_novel_api.bp)
+app.register_blueprint(reader_han.bp)
 app.register_blueprint(_manga_api.bp)
 app.register_blueprint(manga_metadata.bp)
 app.register_blueprint(manga_comicinfo.bp)

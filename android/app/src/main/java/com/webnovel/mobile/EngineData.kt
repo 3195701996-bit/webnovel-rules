@@ -693,6 +693,7 @@ data class ChapterContent(
     val url: String = "",
     val revision: String = "",
     val skipTitle: Boolean? = null,
+    val imageMarkers: Set<String> = images.keys,
 ) {
     /**
      * 正文段落：后端按 "\n" 存纯文本。
@@ -1065,6 +1066,7 @@ object EngineData {
             images = novelIllustrations(o.optJSONObject("images")),
             url = o.optString("url"), revision = o.optString("revision"),
             skipTitle = if (o.has("skip_title")) o.getBoolean("skip_title") else null,
+            imageMarkers = OfflineStore.novelImageMarkers(o),
         )
     }
 

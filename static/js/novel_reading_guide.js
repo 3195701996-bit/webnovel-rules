@@ -135,22 +135,27 @@ function bindNovelReadingGuide(layout, onNavigate) {
   function follow(anchor) {
     if (toolbar.hidden || !body?.isConnected) return;
     const p = body.children[Math.max(0, anchor?.paragraph ?? 0)];
-    setCurrent(p || body.firstElementChild, anchor?.offset || 0);
+    setCurrent(p || body.firstElementChild, layout.displayOffset(anchor?.paragraph ?? 0, anchor?.offset || 0));
     paint();
   }
   function resume() {
     if (!toolbar.hidden) follow(layout.capture());
   }
 
+  function position() {
+    if (!current?.isConnected) return null;
+    const paragraph = Array.prototype.indexOf.call(body.children, current);
+    return {paragraph, offset:layout.sourceOffset(paragraph, offset), inset:12};
+  }
+
   function navigate(index, i = 0) {
     const p = body?.children[index];
     if (!p) return;
     setCurrent(p, i);
-    const anchor = {paragraph:index, offset, inset:12};
     const view = bounds();
     const r = current.textContent ? textGeometry(current).rect(offset) : current.getClientRects()[0];
     if (paper.classList.contains('paged') || !visible(r, view) || r.top < view.top || r.bottom > view.bottom) {
-      layout.place(anchor);
+      layout.place(position());
     }
     paint(true);
     onNavigate();
@@ -207,7 +212,7 @@ function bindNovelReadingGuide(layout, onNavigate) {
     // The page anchor can be several columns into the same focused paragraph.
     // Let the reader restore that passage before checking the paragraph.
     if (mode === 'paragraph') return syncScroll();
-    if (paper.classList.contains('paged') || !visibleCurrent(bounds())) layout.place({paragraph:picker.selectedIndex, offset, inset:12});
+    if (paper.classList.contains('paged') || !visibleCurrent(bounds())) layout.place(position());
     paint();
   }
   window.addEventListener('resize', reflow);
@@ -226,5 +231,5 @@ function bindNovelReadingGuide(layout, onNavigate) {
     if (!current || !visibleCurrent(bounds())) resume();
     else paint();
   }
-  return {setMode, prepare, resume, reflow, follow};
+  return {setMode, prepare, resume, reflow, follow, position};
 }

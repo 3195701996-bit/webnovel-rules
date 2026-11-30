@@ -1,9 +1,11 @@
 """Locations in cached novel text. All offsets on disk are Unicode code points."""
 from functools import lru_cache
 import hashlib
+import heapq
 import re
 from pathlib import Path
 
+from engine import han_display
 from engine.app_utils import cache_key_of
 
 PAGE_HITS = 30
@@ -153,17 +155,44 @@ def location(ch, lines, p, start, end):
                 paragraph=p, start=start, quote=lines[p][start:end], before=before, after=after)
 
 
-def search(directory, chapters, query, cursor=""):
+def search(directory, chapters, query, cursor="", han="original"):
     query = query.strip()
     if not 1 <= len(query) <= 120:
         raise LocationError("请输入 1 至 120 个字符")
     urls = chapter_urls(chapters)
-    edition = digest("\0".join((query, *urls)))[:24]
+    transform = None
+    signature = query
+    if han != "original":
+        if han not in han_display.PREFIX:
+            raise LocationError("未知的字形选项")
+        try:
+            transform = han_display.converter(han)
+        except (ImportError, OSError) as exc:
+            raise LocationError("字形词典暂时不可用，可切回原文查找", 503) from exc
+        signature = f"han:{han}\0{query}"
+    edition = digest("\0".join((signature, *urls)))[:24]
     pattern = re.compile(re.escape(query), re.IGNORECASE)
-    return scan_local_text(directory, chapters, urls, edition, cursor, pattern)
+    return scan_local_text(directory, chapters, urls, edition, cursor, pattern, transform=transform)
 
 
-def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_group=0):
+def _match_spans(pattern, line, offset, group, transform):
+    displayed = transform(line) if transform else line
+    if displayed == line:
+        for match in pattern.finditer(line, offset):
+            yield match.span(group)
+        return
+    # Both strings share code-point positions. Resume the same two match streams
+    # even when a raw match overlaps one from the displayed version.
+    raw = (m.span(group) for m in pattern.finditer(line))
+    shown = (m.span(group) for m in pattern.finditer(displayed))
+    previous = None
+    for span in heapq.merge(raw, shown):
+        if span[0] >= offset and span != previous:
+            yield span
+        previous = span
+
+
+def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_group=0, *, transform=None):
     """Page through cached text in TOC order. Cursors bind the query, edition and TOC."""
     idx, paragraph, start, revision = 1, 0, 0, "-"
     if cursor:
@@ -188,8 +217,7 @@ def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_g
                 if lines[p] in ch["images"]:
                     continue
                 offset = start if p == first and i == idx else 0
-                for m in pattern.finditer(lines[p], offset):
-                    at, end = m.span(match_group)
+                for at, end in _match_spans(pattern, lines[p], offset, match_group, transform):
                     if len(hits) == PAGE_HITS:
                         next_cursor = f"{edition}:{i}:{p}:{at}:{ch['revision']}"
                         return dict(items=hits, next=next_cursor, searched=scanned, missing=missing, total=len(chapters))

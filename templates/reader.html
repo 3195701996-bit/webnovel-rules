@@ -232,7 +232,12 @@ html, body { transition: background .2s, color .2s; }
 #paper .body p, #preview-body p { margin-block-end: var(--novel-gap, 1.6em); }
 #preview-body { padding-inline: var(--novel-margin, 0); }
 .settings-sheet { max-height: min(84dvh, calc(100dvh - 76px)); overflow-y: auto; overscroll-behavior: contain; }
+.settings-sheet.open { transition-property:transform, opacity; } /* Expose controls before moving focus. */
 .settings-row select { flex: 1; min-width: 0; }
+#novel-han-mode { min-height:40px; }
+label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
+#novel-han-retry[hidden] { display:none; }
+#novel-han-status:not(:empty) { display:block; margin:0 0 12px; }
 @media (max-width: 768px) {
   #paper { padding-inline: var(--novel-margin, 16px); }
   #paper .body p, #preview-body p { margin-block-end: var(--novel-gap, 1.5em); }
@@ -317,6 +322,14 @@ html, body { transition: background .2s, color .2s; }
 <div class="sheet-mask" id="m-mask" aria-hidden="true"></div>
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
   <h3>阅读设置</h3>
+  <div class="settings-row">
+    <label class="label" for="novel-han-mode">阅读字形</label>
+    <select id="novel-han-mode" aria-describedby="novel-han-status">
+      <option value="original">原文</option><option value="t2s">简体</option><option value="s2t">繁體</option>
+    </select>
+    <button type="button" id="novel-han-retry" class="btn small" hidden>重试</button>
+  </div>
+  <small id="novel-han-status" role="status" aria-atomic="true"></small>
   <div class="settings-row"><button class="btn small" id="pace-open" type="button" aria-haspopup="dialog">阅读速度与校准</button></div>
   <div class="settings-row">
     <label class="label" for="novel-guide-mode">阅读辅助</label>
@@ -460,7 +473,8 @@ html, body { transition: background .2s, color .2s; }
 </dialog>
 <dialog id="novel-locations" aria-labelledby="locations-title">
   <header><h2 id="locations-title">书签与正文查找</h2><button class="btn small locations-close" autofocus>关闭</button></header>
-  <form><input type="search" maxlength="120" aria-label="查找已下载正文" placeholder="查找已下载正文"><button class="btn">查找</button></form>
+  <form><input type="search" maxlength="240" aria-label="查找已下载正文" aria-describedby="locations-search-help" placeholder="查找已下载正文"><button class="btn">查找</button></form>
+  <small id="locations-search-help">可用当前字形或原文查找。搜索结果和书签摘录均为原文。</small>
   <div><button class="btn small locations-marks">本书书签</button> <button class="btn small locations-save">为当前段落加书签</button></div>
   <p role="status"></p><ul class="locations-list"></ul><button class="btn locations-more" hidden>继续查找</button>
 </dialog>
@@ -484,10 +498,12 @@ html, body { transition: background .2s, color .2s; }
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
 <script src="/static/js/novel_references.js"></script>
+<script src="/static/js/novel_reader_han.js"></script>
 <script>
 const KEY = {{ book_key | tojson }};
 let BOOK = null;        // 书籍详情（含目录）
 let displayedChapter = null;
+let displayedRawLines = [];
 let currentIdx = 0;      // 当前章节序号（1 起）
 
 // P2-2/C04 目录分段渲染：共用组件 static/js/toc_render.js（详情页同用），
@@ -536,18 +552,14 @@ async function init() {
   // C05: init 重入（重爬成功刷新目录）时整书缓存失效——正文版本已变化，
   // 在途请求的旧代结果也会被代际校验丢弃；首次进入时缓存为空，调用无害
   if (window._chCache) window._chCache.invalidateAll();
-  document.title = BOOK.name + ' · 阅读';
-  $('#side-title').textContent = BOOK.name + '（' + (BOOK.done || 0) + '/' + BOOK.total + ' 章）';
+  document.title = displayText(BOOK.name) + ' · 阅读';
   $('#book-progress').textContent = '已下载 ' + BOOK.percent + '%';
   if (BOOK.done >= BOOK.total) { $('#txt-download').style.display = ''; }
   $('#txt-download').onclick = () => window.open('/api/books/' + KEY + '/txt', '_blank');
 
   const list = $('#chapter-list');
   list.innerHTML = '';
-  const failCnt = BOOK.chapters.filter(c => c.failed).length;
-  const downCnt = BOOK.chapters.filter(c => c.downloaded).length;
-  $('#side-title').textContent = BOOK.name + '（' + downCnt + '/' + BOOK.total + ' 章'
-    + (failCnt ? '，' + failCnt + ' 失败' : '') + '）';
+  updateBookHeading();
   window._tocFilter = '';
   const tocSearch = $('#toc-search');
   if (tocSearch) tocSearch.value = '';   // init 重入（重爬刷新目录）时清空过滤
@@ -557,19 +569,21 @@ async function init() {
     const a = document.createElement('a');
     a.id = 'toc-chapter-' + c.index;
     a.dataset.chIdx = c.index;
+    a.append(document.createTextNode(''));
+    paintTocName(a, c);
     const cls = (c.index === currentIdx) ? ' current' : '';
     if (c.failed) {
       a.className = 'ch failed' + cls;
-      a.innerHTML = c.index + '. ' + escapeHtml(c.name) + '<span class="badge">失败</span>';
-      a.title = c.name + '（下载失败，可点击重爬）';
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = '失败';
+      a.append(badge);
       a.onclick = () => {
         if ($('#peek-mode').checked) { toast('仅可临时翻阅已下载章节'); return; }
         offerChapterRetry(c);
       };
     } else if (c.downloaded) {
       a.className = 'ch' + cls;
-      a.textContent = c.index + '. ' + c.name;
-      a.title = c.name;
       a.href = '?ch=' + c.index + '&chapter_url=' + encodeURIComponent(c.url || '');
       a.onclick = event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -581,8 +595,6 @@ async function init() {
       };
     } else {
       a.className = 'ch missing' + cls;
-      a.textContent = c.index + '. ' + c.name;
-      a.title = c.name + '（未开始爬取）';
       a.onclick = () => {
         if ($('#peek-mode').checked) { toast('仅可临时翻阅已下载章节'); return; }
         offerChapterRetry(c);
@@ -604,7 +616,11 @@ async function init() {
   window._renderTocList = () => tocView.render();
   if (tocSearch) tocSearch.oninput = () => {
     window._tocFilter = tocSearch.value;
-    tocView.setFilter(tocSearch.value);
+    tocView.setFilter(tocSearch.value, tocSearch.value.trim() ? (chapters, query) =>
+      chapters.filter(c => {
+        const name = chapterLabel(c);
+        return name.toLowerCase().includes(query) || displayText(name).toLowerCase().includes(query);
+      }) : null);
     tocView.render();
   };
   _renderTocList();
@@ -694,6 +710,22 @@ async function init() {
 function firstDownloaded() {
   const c = BOOK.chapters.find(x => x.downloaded);
   return c ? c.index : 1;
+}
+
+function updateBookHeading() {
+  const failCnt = BOOK.chapters.filter(c => c.failed).length;
+  const downCnt = BOOK.chapters.filter(c => c.downloaded).length;
+  $('#side-title').textContent = displayText(BOOK.name) + '（' + downCnt + '/' + BOOK.total + ' 章'
+    + (failCnt ? '，' + failCnt + ' 失败' : '') + '）';
+}
+
+function chapterLabel(chapter) {
+  return chapter.name || ('第 ' + chapter.index + ' 章');
+}
+function paintTocName(link, chapter) {
+  const name = displayText(chapterLabel(chapter));
+  link.firstChild.data = chapter.index + '. ' + name;
+  link.title = name + (chapter.failed ? '（下载失败，可点击重爬）' : chapter.downloaded ? '' : '（未开始爬取）');
 }
 
 let _restorePct = 0;   // 本次进入需恢复的章内滚动百分比（首次渲染消费一次）
@@ -911,19 +943,19 @@ function chapterParagraph(ch, line) {
     const size = Number.isInteger(image.width) && image.width > 0 && Number.isInteger(image.height) && image.height > 0
       ? ' width="' + image.width + '" height="' + image.height + '"' : '';
     return '<p><img loading="lazy"' + size + ' style="display:block;max-width:100%;height:auto;margin:auto" src="/api/books/'
-      + encodeURIComponent(KEY) + '/assets/' + image.file + '" alt="' + escapeHtml(image.decorative ? '' : image.alt || '插图') + '"></p>';
+      + encodeURIComponent(KEY) + '/assets/' + image.file + '" alt="' + escapeHtml(displayText(image.decorative ? '' : image.alt || '插图')) + '"></p>';
   }
-  return '<p>' + escapeHtml(text) + '</p>';
+  return '<p>' + escapeHtml(displayText(text)) + '</p>';
 }
 
 function renderChapter(ch) {
   // 过滤与章节标题重复的首段（部分源正文首行重复章节标题）
   displayedChapter = ch;
-  const paras = readableLines(ch);
-  $('#paper').innerHTML = '<div class="reader-flow"><h1>' + escapeHtml(ch.name) + '</h1><div class="body">'
-    + paras.map(p => chapterParagraph(ch, p)).join('')
+  displayedRawLines = readableLines(ch);
+  $('#paper').innerHTML = '<div class="reader-flow"><h1>' + escapeHtml(displayText(ch.name)) + '</h1><div class="body">'
+    + displayedRawLines.map(p => chapterParagraph(ch, p)).join('')
     + '</div></div>';
-  document.title = ch.name + ' · ' + BOOK.name;
+  document.title = displayText(ch.name) + ' · ' + displayText(BOOK.name);
   $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
   // 高亮目录（统一使用 current 类；区间渲染下先确保当前章所在段已挂载，
   // 再按 data-ch-idx 精确定位——过滤态/分段态下位置序号不可靠）
@@ -938,7 +970,7 @@ function renderChapter(ch) {
   readingGuide.prepare();
   readerLayout.rendered(_restorePct);
   readingGuide.resume();
-  readingTime.rendered(ch, _restorePct);
+  readingTime.rendered(ch, _restorePct, displayedRawLines);
   _restorePct = 0;
 }
 
@@ -970,7 +1002,19 @@ function preloadChapter(idx) {
 }
 
 let previewRequest = 0;
+let displayText = text => text;
+let previewEntry = null, previewContent = null;
 const previewDialog = $('#chapter-preview');
+function paintPreview() {
+  if (!previewDialog.open || !previewEntry) return;
+  $('#preview-title').textContent = displayText(previewEntry.name);
+  if (!previewContent) return;
+  const body = $('#preview-body');
+  if (previewContent.images && Object.keys(previewContent.images).length) {
+    body.innerHTML = previewContent.content.split(/\n+/).filter(p => p.trim())
+      .map(p => chapterParagraph(previewContent, p)).join('');
+  } else body.textContent = previewContent.content.split('\n').map(line => displayText(line)).join('\n');
+}
 async function previewChapter(idx) {
   const ticket = ++previewRequest;
   const body = $('#preview-body');
@@ -978,7 +1022,9 @@ async function previewChapter(idx) {
   readButton.disabled = true;
   readButton.onclick = null;
   const entry = BOOK.chapters[idx - 1];
-  $('#preview-title').textContent = entry.name;
+  previewEntry = entry;
+  previewContent = null;
+  $('#preview-title').textContent = displayText(entry.name);
   body.textContent = '正在读取…';
   previewDialog.showModal();
   try {
@@ -992,9 +1038,8 @@ async function previewChapter(idx) {
       body.textContent = chapter.reason || '本章尚未下载';
       return;
     }
-    if (chapter.images && Object.keys(chapter.images).length) {
-      body.innerHTML = chapter.content.split(/\n+/).filter(p => p.trim()).map(p => chapterParagraph(chapter, p)).join('');
-    } else body.textContent = chapter.content;
+    previewContent = chapter;
+    paintPreview();
     body.scrollTop = 0;
     readButton.disabled = false;
     readButton.onclick = () => { previewDialog.close(); chooseChapter(idx, chapter.url, chapter.revision); };
@@ -1003,6 +1048,9 @@ async function previewChapter(idx) {
   }
 }
 $('#preview-close').onclick = () => previewDialog.close();
+previewDialog.onclose = () => {
+  if (!previewDialog.open) { previewEntry = null; previewContent = null; }
+};
 
 $('#btn-prev').onclick = () => { if (currentIdx > 1) turnChapter(currentIdx - 1, BOOK.chapters[currentIdx - 2]?.url); };
 $('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total) turnChapter(currentIdx + 1, BOOK.chapters[currentIdx]?.url); };
@@ -1065,7 +1113,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 
-const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); });
+const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); },
+  paragraph => paragraph < 0 ? displayedChapter?.name : displayedRawLines[paragraph]);
 const readingTime = bindNovelReadingTime(readerLayout);
 const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
 function closeReaderToc() {
@@ -1280,7 +1329,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     b.onclick = () => { settings.lh = parseFloat(b.dataset.lhVal); applySettings(true); };
   });
   let lastSettingsTrigger = null;
-  function toggleSheet(open) {
+  function toggleSheet(open, trigger) {
     if (open) ++jumpIntent;
     const s = $m('#m-sheet'), mask = $m('#m-mask');
     if (s) s.classList.toggle('open', open);
@@ -1290,17 +1339,16 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     [$m('#m-settings'), $m('#desktop-settings')].filter(Boolean).forEach(button =>
       button.setAttribute('aria-expanded', String(open)));
     if (open) {
-      lastSettingsTrigger = document.activeElement;
-      const active = s && s.querySelector('button');
-      if (active) active.focus({preventScroll: true});
+      lastSettingsTrigger = trigger;
+      $m('#novel-han-mode').focus({preventScroll: true});
     } else if (lastSettingsTrigger && lastSettingsTrigger.isConnected) {
       lastSettingsTrigger.focus({preventScroll: true});
     }
   }
   const ms = $m('#m-settings'), mm = $m('#m-mask');
-  if (ms) ms.onclick = () => toggleSheet(true);
+  if (ms) ms.onclick = () => toggleSheet(true, ms);
   const ds = $m('#desktop-settings');
-  if (ds) ds.onclick = () => toggleSheet(true);
+  if (ds) ds.onclick = () => toggleSheet(true, ds);
   if (mm) mm.onclick = () => toggleSheet(false);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.querySelector('dialog[open]') && $m('#m-sheet')?.classList.contains('open')) toggleSheet(false);
@@ -1407,9 +1455,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   currentIdx = ch.index;
   renderChapter(ch);
   const p = $('#paper .body').children[anchor.paragraph];
-  const mark = document.createElement('mark');
-  mark.textContent = anchor.quote;
-  p.replaceChildren(line.slice(0, start), mark, line.slice(start + anchor.quote.length));
+  const mark = markExcerpt(p, p.textContent ?? line, anchor.start, Array.from(anchor.quote).length);
   readerLayout.revealMark(mark);
   p.tabIndex = -1;
   p.focus({preventScroll:true});
@@ -1418,6 +1464,16 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   jumps.commit(origin, chapterPosition(readerLayout.measuredAnchor(target)));
   savePos();
   if (reordered) publication.refresh();
+}
+
+// Server excerpts count code points. Slice the already converted paragraph so a
+// mark inside a phrase never changes how the surrounding words are converted.
+function markExcerpt(p, text, start, length) {
+  const chars = Array.from(text);
+  const mark = document.createElement('mark');
+  mark.textContent = chars.slice(start, start + length).join('');
+  p.replaceChildren(chars.slice(0, start).join(''), mark, chars.slice(start + length).join(''));
+  return mark;
 }
 
 async function readBookmarkChapter(ch, anchor, active) {
@@ -1440,8 +1496,9 @@ async function readBookmarkChapter(ch, anchor, active) {
   await readLocatedChapter(ch, anchor, active, $('#novel-locations'));
 }
 
+const getHanMode = bindNovelHanMode(applyHanDisplay);
 bindNovelLocations({
-  key: KEY, beginJump,
+  key: KEY, beginJump, getHanMode,
   visible() {
     if (!displayedChapter?.revision) return null;
     const visible = readerLayout.capture();
@@ -1459,6 +1516,45 @@ bindNovelReferences({
   source:() => ({chapter:displayedChapter, position:readerLayout.capture()}),
   read:(ch, anchor, active, stale) => readLocatedChapter(ch, anchor, active, $('#novel-references'), stale)
 });
+function applyHanDisplay(convert) {
+  const position = readerLayout.reflowPosition();
+  const guide = readingGuide.position();
+  displayText = convert;
+  if (BOOK) {
+    updateBookHeading();
+    document.title = displayText(BOOK.name) + ' · 阅读';
+    if (tocView?.getFilter()) tocView.render();
+    else for (const link of document.querySelectorAll('#chapter-list .ch')) {
+      paintTocName(link, BOOK.chapters[Number(link.dataset.chIdx) - 1]);
+    }
+  }
+  if (displayedChapter && $('#paper .reader-flow')) {
+    const title = displayText(displayedChapter.name);
+    $('#paper h1').textContent = title;
+    document.title = title + ' · ' + displayText(BOOK.name);
+    const paragraphs = $('#paper .body').children;
+    displayedRawLines.forEach((raw, i) => {
+      const p = paragraphs[i];
+      const img = p.querySelector('img');
+      if (img) {
+        const image = displayedChapter.images[raw];
+        img.alt = displayText(image.decorative ? '' : image.alt || '插图');
+        return;
+      }
+      const text = displayText(raw);
+      if (p.textContent === text) return;
+      const mark = p.querySelector('mark');
+      if (mark) {
+        const start = Array.from(mark.previousSibling?.textContent || '').length;
+        markExcerpt(p, text, start, Array.from(mark.textContent).length);
+      } else p.textContent = text;
+    });
+    if (position) readerLayout.place(position);
+    if (guide) readingGuide.follow(guide);
+    readingTime.schedule();
+  }
+  paintPreview();
+}
 init();
 </script>
 </body>

@@ -253,3 +253,22 @@ def test_conflicting_cache_filename_cannot_replay_an_old_jump_or_bookmark(book):
     assert (directory / "_state.json").read_bytes() == before
     save(chapters)
     assert client.post(root + "/locations/resolve", json={"anchor": selected, "read": True}).json["count"] == 1
+
+
+def test_display_text_search_keeps_source_anchor_and_cursor(book, monkeypatch):
+    c, root, _, _, _, write = book
+    write(1, "㓆🧭头发发展。髮發。头发发展。")
+    monkeypatch.setattr(loc, "PAGE_HITS", 1)
+    def get(query, mode, cursor=""):
+        return c.get(root + "/text-search", query_string={"q": query, "han": mode, "cursor": cursor})
+    p = get("髮發", "s2t").json
+    assert p["next"]
+    assert get("髮發", "original", p["next"]).status_code == 409
+    hits = p["items"][:]
+    while p["next"]:
+        p = get("髮發", "s2t", p["next"]).json
+        hits.extend(p["items"])
+    assert [(h["start"], h["quote"]) for h in hits] == [(3, "发发"), (7, "髮發"), (11, "发发")]
+    assert get("发发", "s2t").json["items"][0]["quote"] == "发发"
+    assert get("𠗣", "s2t").json["items"][0]["quote"] == "㓆"
+    assert get("㓆", "unknown").status_code == 400
