@@ -10,6 +10,7 @@ import time
 import hashlib
 import threading
 
+from .adapters.content_evidence import rule_content_topics
 from .rules import (RuleEngine, fill_template, normalize_url,
                     parse_search_config, parse_html)
 from urllib.parse import urljoin
@@ -263,6 +264,7 @@ class Book:
         self.author = ''
         self.intro = ''
         self.language = ''
+        self.content_topics = None  # Absent on legacy records and sources without explicit classifications.
         self.cover = ''
         self.toc_url = ''
         self.last_chapter = ''
@@ -277,6 +279,7 @@ class Book:
             'cover': self.cover, 'toc_url': self.toc_url,
             'book_url': self.book_url,
             **({'language': self.language} if self.language else {}),
+            **({'content_topics': self.content_topics} if self.content_topics is not None else {}),
             'chapter_count': self.chapter_count,
             'last_chapter': self.last_chapter,
             'update_time': self.update_time,
@@ -353,6 +356,7 @@ class SourceCrawler:
                 'author': self.engine.get_string(rs.get('author', ''), el, base_url=self.base),
                 'intro': self.engine.get_string(rs.get('intro', ''), el, base_url=self.base),
                 'kind': self.engine.get_string(rs.get('kind', ''), el, base_url=self.base),
+                'content_topics': rule_content_topics(rs.get('kind'), self.engine, el),
                 'cover': self.engine.get_string(rs.get('coverUrl', ''), el, base_url=self.base),
                 'book_url': normalize_url(bu, self.base),
                 'source_uid': self.source.get('uid', ''),
@@ -401,6 +405,7 @@ class SourceCrawler:
         b.intro = self.engine.get_string(rbi.get('intro', ''), doc, base_url=self.base)
         b.cover = self.engine.get_string(rbi.get('coverUrl', ''), doc, base_url=self.base)
         b.kind = self.engine.get_string(rbi.get('kind', ''), doc, base_url=self.base)
+        b.content_topics = rule_content_topics(rbi.get('kind'), self.engine, doc)
         b.last_chapter = self.engine.get_string(rbi.get('lastChapter', ''), doc, base_url=self.base)
         wc = self.engine.get_string(rbi.get('wordCount', ''), doc, base_url=self.base)
         b.word_count = wc

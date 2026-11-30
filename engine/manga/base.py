@@ -89,6 +89,7 @@ class Comic:
     url: str = ""          # 源内详情地址
     source_key: str = ""   # 源 key
     total: int = 0         # R34: 源站搜索结果总数（total 字段，0=未知）
+    content_topics: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -118,6 +119,7 @@ class ComicDetails:
     url: str = ""
     chapters: List[Chapter] = field(default_factory=list)
     recommend: List[Comic] = field(default_factory=list)
+    content_topics: list[dict[str, str]] = field(default_factory=list)
 
 
 class MangaAdapter:

@@ -14,6 +14,7 @@ from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
 
+from .adapters.content_evidence import content_topics
 from .app_utils import cache_key_of
 from .epub_assets import MEDIA_TYPES, raster_info
 from .novel_locations import chapter_payload
@@ -374,6 +375,51 @@ def _cover(archive, package, root, manifest, encrypted):
     return filename, data, ''
 
 
+def _publication_subjects(root):
+    # Read only the package's own Dublin Core subject elements (EPUB 2/3).
+    opf = '' if root.tag == 'package' else '{http://www.idpf.org/2007/opf}'
+    subject = '{http://purl.org/dc/elements/1.1/}subject'
+    if root.tag != opf + 'package':
+        return []
+    nodes = list(root.iterfind(f'{opf}metadata/{subject}'))
+    # OPF 2 also allows the legacy dc-metadata wrapper.
+    if root.get('version') == '2.0':
+        nodes.extend(root.iterfind(f'{opf}metadata/{opf}dc-metadata/{subject}'))
+    return content_topics((node.text for node in nodes if not len(node)), 'publisher')
+
+
+@lru_cache(maxsize=32)
+def _original_subjects(original, digest, stamp):
+    with _verified_archive(original, digest, '原书主题') as archive:
+        _, root, _ = _package(archive)
+        return tuple(item['topic'] for item in _publication_subjects(root))
+
+
+def imported_content_topics(directory, book, imported):
+    """Read subjects of this local EPUB edition, including unmodified pre-upgrade imports."""
+    if not isinstance(imported, dict) or imported.get('format') != 'epub':
+        return []
+    digest = imported.get('sha256')
+    folder = Path(directory)
+    if (not isinstance(book, dict) or not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest)
+            or folder.name != 'local_' + digest or book.get('source_uid') != 'local'
+            or book.get('book_url') != 'urn:webnovel:local:' + digest):
+        return []
+    saved = book.get('content_topics')
+    if isinstance(saved, list) and all(isinstance(item, dict) and item.get('origin') == 'publisher'
+                                       and isinstance(item.get('topic'), str) for item in saved):
+        return content_topics((item['topic'] for item in saved), 'publisher')
+    original = folder / 'original.epub'
+    try:
+        if original.is_symlink() or not original.is_file():
+            return []
+        stamp = original.stat()
+        labels = _original_subjects(original, digest, (stamp.st_ino, stamp.st_ctime_ns))
+    except (OSError, ValueError):
+        return []
+    return content_topics(labels, 'publisher')
+
+
 def _publisher_accessibility(root):
     metadata = root.find('{*}metadata')
     namespace = etree.QName(metadata).namespace
@@ -613,6 +659,7 @@ def read_epub(original, stage, identity):
                     target.write_bytes(data)
             return chapters, {'name': title.strip(), 'author': author,
                               'publication_navigation': navigation,
+                              'content_topics': _publication_subjects(root),
                               'publisher_accessibility': _publisher_accessibility(root),
                               'tags': list(dict.fromkeys(_label(n) for n in meta.findall('{*}subject') if _label(n))),
                               'epub_cover': cover_file, 'epub_cover_notice': notice,

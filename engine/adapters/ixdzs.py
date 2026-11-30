@@ -22,6 +22,7 @@ import re
 from urllib.parse import urljoin
 
 from . import BaseSourceAdapter
+from .content_evidence import content_topics
 
 _TOKEN_RE = re.compile(r'let\s+token\s*=\s*"([^"]+)"')
 _CHALLENGE_TITLE = re.compile(r"正在验证浏览器|安全驗證|请稍等")
@@ -108,8 +109,10 @@ class Adapter(BaseSourceAdapter):
         author = kind = status = word_count = ""
         dm = re.search(r'<meta[^>]*name="description"[^>]*content="([^"]*)"',
                        html)
+        categories = []
         if dm:
             dc = dm.group(1)
+            categories = re.findall(r"(?:^|[，,。])\s*分类[:：]\s*([^，,。]+)", dc)
             for key, dest in (("作者", "author"), ("分类", "kind"),
                               ("状态", "status"), ("字数", "word_count")):
                 m = re.search(key + r"[:：]\s*([^，,。]+)", dc)
@@ -135,6 +138,7 @@ class Adapter(BaseSourceAdapter):
             "intro": intro,
             "cover": cover,
             "kind": kind,
+            "content_topics": content_topics(categories),
             "status": status,
             "last_chapter": last_chapter,
             "word_count": word_count,

@@ -12,9 +12,12 @@ from urllib.parse import quote, unquote, urldefrag
 from lxml import html
 
 from . import BaseSourceAdapter
+from .content_evidence import content_topics
 
 SITE = "https://www.aozora.gr.jp"
 PAGE_SIZE = 30
+# tools/build_aozora_catalog.py retains only cards explicitly classified as 913.
+_CATALOG_CLASS = ("NDC 913",)
 # Normalize ordinary katakana and hiragana to the same search spelling.
 _KANA = {code: code - 0x60 for code in range(0x30A1, 0x30F7)}
 
@@ -151,7 +154,8 @@ class Adapter(BaseSourceAdapter):
 
     def _result(self, work):
         return dict(name=_title(work), author="、".join(work["authors"]), book_url=SITE + work["card"],
-                    kind="日本文学", cover="", intro=self._credit(work), source_uid=self.source["uid"],
+                    kind="日本文学", content_topics=content_topics(_CATALOG_CLASS),
+                    cover="", intro=self._credit(work), source_uid=self.source["uid"],
                     source_name=self.source["bookSourceName"], update_time=work["updated"])
 
     def browse_catalog(self, key, page):
@@ -196,7 +200,8 @@ class Adapter(BaseSourceAdapter):
     def get_book(self, book_url, fast=False):
         work = self._work(book_url)
         return dict(name=_title(work), author="、".join(work["authors"]), intro=self._credit(work),
-                    kind="日本文学", language="ja", update_time=work["updated"], toc_url=book_url)
+                    kind="日本文学", content_topics=content_topics(_CATALOG_CLASS),
+                    language="ja", update_time=work["updated"], toc_url=book_url)
 
     def _load(self, work, *, for_toc=False):
         url = SITE + work["article"]

@@ -6,6 +6,7 @@ import urllib.request
 
 from lxml import html as lhtml
 
+from ..adapters.content_evidence import content_topics
 from .base import (Comic, ComicDetails, Chapter, JsRequiredError, MangaAdapter,
                    MangaError, decode_html, html_fromstring_safe)
 from .manager import local_only_work
@@ -137,7 +138,7 @@ class Baozi(MangaAdapter):
                     "当前引擎不执行 JS，未支持该书源")
             raise MangaError("详情页解析不到章节（站点结构可能已变化）")
         return ComicDetails(id=cid, title=title, cover=cover, sub_title=self.name,
-                            description=desc, author=author, tags=tags,
+                            description=desc, author=author, tags=tags, content_topics=content_topics(tags),
                             chapters=chapters)
 
     def chapters(self, comic_id):

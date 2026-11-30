@@ -5,6 +5,7 @@ import re
 import urllib.parse
 import urllib.request
 
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 API = "https://v4api.zaimanhua.com/app/v1/"
@@ -38,7 +39,9 @@ def _parse_comic(item):
     tags = []
     if item.get("status"):
         tags.append(_safe(item.get("status")))
-    tags.extend([t for t in _safe(item.get("types")).split("/") if t])
+    types = item.get("types")
+    genres = _safe(types).split("/")
+    tags.extend(t for t in genres if t)
     desc = ""
     for cand in (item.get("description"),
                  item.get("last_update_chapter_name"),
@@ -51,7 +54,7 @@ def _parse_comic(item):
         title=item.get("title") or item.get("name") or "",
         author=_safe(item.get("authors")),
         cover=item.get("cover") or "",
-        tags=tags,
+        tags=tags, content_topics=content_topics(genres) if isinstance(types, str) else [],
         url=f"{SITE}comics/id/{cid}" if cid else "",
         source_key="zaimanhua",
     )
@@ -101,7 +104,7 @@ class Zaimanhua(MangaAdapter):
             sub_title=self.name,
             description=data.get("description") or "",
             author=", ".join(authors),
-            tags=[t for t in tags if t],
+            tags=[t for t in tags if t], content_topics=content_topics(types),
             update_time=self._fmt_ts(data.get("last_updatetime")),
             url=f"{SITE}comics/id/{comic_id}",
             chapters=self._parse_chapters(data),

@@ -5,6 +5,7 @@ import re
 import urllib.parse
 import urllib.request
 
+from ..adapters.content_evidence import content_topics
 from .base import BrowsePage, Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 API = "https://api.mangadex.org"
@@ -67,6 +68,24 @@ def _cover_of(data):
     return ""
 
 
+def _tag_metadata(attrs):
+    tags = attrs.get("tags")
+    display, labels = [], []
+    if not isinstance(tags, list):
+        return display, labels
+    for tag in tags:
+        attributes = tag.get("attributes") if isinstance(tag, dict) else None
+        localized = attributes.get("name") if isinstance(attributes, dict) else None
+        if not isinstance(localized, dict):
+            continue
+        english = localized.get("en", "")
+        display.append(english)  # Existing cards display English tag names.
+        if tag.get("type", "tag") == "tag":
+            names = (english, *localized.values())
+            labels.append(next((name for name in names if isinstance(name, str) and name.strip()), ""))
+    return display, content_topics(labels, "community")
+
+
 def _authors_of(data):
     return [r.get("attributes", {}).get("name", "")
             for r in (data.get("relationships") or [])
@@ -91,12 +110,12 @@ class MangaDex(MangaAdapter):
         out = []
         for item in data.get("data", []):
             attrs = item.get("attributes", {})
+            tags, topics = _tag_metadata(attrs)
             out.append(Comic(
                 id=item["id"], title=_title_of(attrs),
                 author=", ".join(_authors_of(item))[:40],
                 cover=_cover_of(item),
-                tags=[t.get("attributes", {}).get("name", {}).get("en", "")
-                      for t in attrs.get("tags", [])],
+                tags=tags, content_topics=topics,
                 url=f"https://mangadex.org/title/{item['id']}",
                 source_key=self.key, total=total))
         return BrowsePage(out, total)
@@ -126,12 +145,14 @@ class MangaDex(MangaAdapter):
         d = _get(_endpoint(f"/manga/{comic_id}", **{"includes[]": ["cover_art", "artist", "author"]}))
         data = d.get("data", {})
         attrs = data.get("attributes", {})
-        tags = [t.get("attributes", {}).get("name", {}).get("en", "")
-                for t in attrs.get("tags", [])]
+        if data.get("id", comic_id) != comic_id:
+            raise MangaError("MangaDex 返回的作品标识不匹配")
+        tags, topics = _tag_metadata(attrs)
         return ComicDetails(
             id=comic_id, title=_title_of(attrs), cover=_cover_of(data),
             sub_title=self.name, description=attrs.get("description", {}).get("en", ""),
             author=", ".join(_authors_of(data))[:60], tags=tags,
+            content_topics=topics,
             update_time=attrs.get("updatedAt", ""), upload_time=attrs.get("createdAt", ""),
             url=f"https://mangadex.org/title/{comic_id}", chapters=self.chapters(comic_id))
 

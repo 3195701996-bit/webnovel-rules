@@ -3,6 +3,7 @@
 import json
 import urllib.request
 
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 API = "https://komiic.com/api/query"
@@ -41,11 +42,12 @@ class Komiic(MangaAdapter):
         comics = (d.get("data", {}).get("searchComicsAndAuthors", {}) or {}).get("comics", [])
         out = []
         for c in comics:
+            tags = [t.get("name", "") for t in c.get("categories", []) or []]
             out.append(Comic(
                 id=str(c.get("id", "")), title=c.get("title", ""),
                 author=", ".join(a.get("name", "") for a in c.get("authors", []) or []),
                 cover=c.get("imageUrl", ""),
-                tags=[t.get("name", "") for t in c.get("categories", []) or []],
+                tags=tags, content_topics=content_topics(tags),
                 source_key=self.key))
         return out
 

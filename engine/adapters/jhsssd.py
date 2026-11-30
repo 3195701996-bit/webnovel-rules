@@ -10,10 +10,12 @@
 import re
 from urllib.parse import urljoin
 
+from ..rules import RuleEngine
 from . import (BaseSourceAdapter, chapter_url_num, page_cap_error,
                CONTENT_PAGE_CAP, same_chapter_page, toc_cap_error,
                TOC_PAGE_CAP)
 from ._jhsssd_clean import clean_chapter_name
+from .content_evidence import labeled_category_topics
 
 
 class Adapter(BaseSourceAdapter):
@@ -28,6 +30,7 @@ class Adapter(BaseSourceAdapter):
         if not html:
             return []
         books = []
+        rules = RuleEngine()
         # 结果项：<div class="searchbook"> 内 bookimg 封面 + bookinfo
         # （书名 h4.bookname + 分类 div.cat + 作者 div.author + 最新章节 div.update）
         for m in re.finditer(r'<div class="searchbook">(.*?)</div>\s*</div>', html, re.S):
@@ -53,6 +56,7 @@ class Adapter(BaseSourceAdapter):
                 "author": author,
                 "intro": "",
                 "kind": "",
+                "content_topics": labeled_category_topics(rules.get_elements(".cat@text", seg)),
                 "cover": urljoin(self.base, cover),
                 "book_url": full,
                 "source_uid": self.source.get("uid", ""),
@@ -67,12 +71,14 @@ class Adapter(BaseSourceAdapter):
             return None
         name = re.search(r"<h1[^>]*>([^<]+)</h1>", html)
         author = re.search(r"作者[:：]?\s*[^<]*<[^>]*>?([^<]{2,30})", html)
+        categories = RuleEngine().get_elements("div.cover p@text", html)
         info = {
             "name": name.group(1).strip() if name else "",
             "author": author.group(1).strip() if author else "",
             "intro": "",
             "cover": "",
             "kind": "",
+            "content_topics": labeled_category_topics(categories),
             "last_chapter": "",
             "word_count": "",
             "update_time": "",

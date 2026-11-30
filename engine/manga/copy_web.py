@@ -33,6 +33,7 @@ requests 已实测可取全量数据（见上），没有伪指纹需求。
 - `WebError`：网络/5xx/解析失败——可以换域重试
 - `WebBlocked`：403 / Cloudflare 挑战——**立即停止**，换域只会把 IP 打得更狠
 """
+from ..adapters.content_evidence import content_topics
 from .base import BrowsePage
 import json
 import re
@@ -625,7 +626,7 @@ def web_detail(path_word):
     detail = ComicDetails(
         id=path_word, title=title, cover=cover,
         sub_title="拷贝漫画",
-        description=desc, author=author, tags=tags,
+        description=desc, author=author, tags=tags, content_topics=content_topics(tags),
         update_time=update_time, views=views,
         url=f"{base}/comic/{path_word}", chapters=[])
     # 别名/状态/首话在 ComicDetails 里没有对应字段（**返回契约不能变**），
@@ -668,7 +669,7 @@ def _parse_search(data):
         tags = [t.get("name", "") for t in (c.get("theme") or [])
                 if isinstance(t, dict) and t.get("name")]
         out.append(Comic(id=pw, title=c.get("name", ""), author=author,
-                         cover=c.get("cover", ""), tags=tags, url=pw,
+                         cover=c.get("cover", ""), tags=tags, url=pw, content_topics=content_topics(tags),
                          source_key="copymanga", total=total))
     return out, total
 

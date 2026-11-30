@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from statistics import median
 from zipfile import BadZipFile, ZipFile
 
+from ..adapters.content_evidence import content_topics
 from .image_validation import MAX_PAGE, oriented_size, page_info
 
 
@@ -59,6 +60,10 @@ def _metadata(archive, metadata):
     root = _metadata_xml(archive, metadata)
     fields = {k: (root.findtext('{*}' + k) or '').strip()
               for k in ('Title', 'Series', 'Number', 'Volume', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
+    namespace = root.tag.removesuffix('ComicInfo')
+    labels = (value for name in ('Genre', 'Tags')
+              for value in (root.findtext(namespace + name) or '').split(','))
+    fields['content_topics'] = content_topics(labels)
     pages = {}
     for page in root.findall('./{*}Pages/{*}Page'):
         try:
@@ -265,10 +270,11 @@ def _unpack(original, stage, name):
             os.link(cover, cover_path)
         except OSError:
             shutil.copyfile(cover, cover_path)
+        tags = list(dict.fromkeys(t.strip() for name in ('Genre', 'Tags')
+                                  for t in fields.get(name, '').split(',') if t.strip()))
         return {'title': title, 'author': fields.get('Writer', ''), 'intro': fields.get('Summary', ''),
                 'series': fields.get('Series', ''), 'volume': fields.get('Volume', ''),
-                'tags': list(dict.fromkeys(t.strip() for name in ('Genre', 'Tags')
-                                           for t in fields.get(name, '').split(',') if t.strip())),
+                'tags': tags, 'content_topics': fields.get('content_topics', []),
                 'page_direction': 'rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr',
                 'chapters': chapters, 'embedded_bookmarks': bookmarks, 'spread_version': 1}
 

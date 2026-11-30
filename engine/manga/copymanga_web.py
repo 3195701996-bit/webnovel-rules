@@ -10,6 +10,7 @@ import os
 import threading
 import time
 
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 # R49f: 2026copy.com 域名失效(ERR_CONNECTION_CLOSED, 2026-09) →
@@ -581,10 +582,11 @@ class CopyMangaWeb(MangaAdapter):
                         if isinstance(_au, list) and _au:
                             _first = _au[0]
                             _author = _first.get("name", "") if isinstance(_first, dict) else str(_first)
+                        tags = [t.get("name", "") for t in (comic.get("theme") or [])]
                         out.append(Comic(
                             id=cid, title=comic.get("name", ""),
                             author=_author, cover=comic.get("cover", ""),
-                            tags=[t.get("name", "") for t in (comic.get("theme") or [])],
+                            tags=tags, content_topics=content_topics(tags),
                             source_key=self.key, total=_total))
                 return out
             except Exception as e:
@@ -633,6 +635,9 @@ class CopyMangaWeb(MangaAdapter):
                 info = pg.evaluate("""async () => {
                   const out = {title: document.title.split('-')[0] || '', cover: '', desc: '',
                                author: '', tags: [], update_time: ''};
+                  out.theme_labels = Array.from(
+                    document.querySelectorAll('span.comicParticulars-left-theme-all a'),
+                    a => a.textContent.trim().replace(/^#+/, '').trim());
                   const desc = document.querySelector('meta[name="description"]');
                   if (desc) out.desc = desc.content.slice(0, 200);
                   const body = document.body.innerText || '';
@@ -750,7 +755,7 @@ class CopyMangaWeb(MangaAdapter):
                     cover=info.get("cover", ""), sub_title=self.name,
                     description=info.get("desc", ""),
                     author=info.get("author", ""),
-                    tags=info.get("tags") or [],
+                    tags=info.get("tags") or [], content_topics=content_topics(info.get("theme_labels") or []),
                     update_time=info.get("update_time", ""),
                     chapters=chapters, recommend=recs[:8])
             except MangaError:

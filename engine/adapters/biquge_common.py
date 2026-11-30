@@ -14,7 +14,10 @@ import re
 from itertools import pairwise
 from urllib.parse import urljoin
 
+from lxml import etree
+
 from . import BaseSourceAdapter
+from .content_evidence import content_topics
 
 # ── 目录序号解析（仅本模块用，不改共享 chapter_name_num 的语义）────────────
 # 共享的 `chapter_name_num` 只认"阿拉伯数字+章"：实测对"第2666节"、"第一章"
@@ -120,12 +123,15 @@ class Adapter(BaseSourceAdapter):
         intro = re.search(r'class="[^"]*intro[^"]*"[^>]*>(.*?)</div>', html, re.S)
         cover = re.search(r'class="[^"]*cover[^"]*"[^>]*>\s*<img[^>]*src="([^"]+)"', html)
         last = re.search(r"最新章节[:：]?\s*<a[^>]*>([^<]+)</a>", html)
+        root = etree.HTML(html.encode("utf-8"), parser=etree.HTMLParser(encoding="utf-8", no_network=True))
+        categories = root.xpath('/html/head/meta[@property="og:novel:category"]/@content') if root is not None else []
         info = {
             "name": name.group(1).strip() if name else "",
             "author": author.group(1).strip() if author else "",
             "intro": re.sub(r"<[^>]+>", "", intro.group(1)).strip() if intro else "",
             "cover": cover.group(1) if cover else "",
             "kind": "",
+            "content_topics": content_topics(categories),
             "last_chapter": last.group(1).strip() if last else "",
             "word_count": "",
             "update_time": "",

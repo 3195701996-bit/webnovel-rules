@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 UA = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36"
@@ -557,7 +558,7 @@ class Jm(MangaAdapter):
         if sub.get("title"):
             tags.append(sub["title"])
         return Comic(id=cid, title=c.get("name", ""), author=author,
-                     cover=self.get_cover_url(cid), tags=tags,
+                     cover=self.get_cover_url(cid), tags=tags, content_topics=content_topics(tags),
                      source_key=self.key)
 
     def _comics_from_body(self, body):
@@ -746,7 +747,8 @@ class Jm(MangaAdapter):
                 self._album_only_seen().add(str(cid))
             except Exception:
                 pass
-        tags = [t for t in (j.get("tags") or []) if t]
+        raw_tags = j.get("tags") or []
+        tags = [t for t in raw_tags if t]
         author = j.get("author") or []
         if isinstance(author, list):
             author = ", ".join(str(a) for a in author)
@@ -758,7 +760,7 @@ class Jm(MangaAdapter):
         return ComicDetails(
             id=cid, title=j.get("name", ""), cover=self.get_cover_url(cid),
             sub_title=self.name, description=j.get("description", ""),
-            author=str(author), tags=tags,
+            author=str(author), tags=tags, content_topics=content_topics(tags) if isinstance(raw_tags, list) else [],
             views=str(j.get("total_views", "")),
             likes=str(j.get("likes", "")), update_time=upd,
             chapters=chapters)

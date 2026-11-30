@@ -12,6 +12,7 @@ import re
 import urllib.parse
 import urllib.request
 
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 BASE = "https://nhentai.net"
@@ -92,6 +93,10 @@ def _normalize_id(cid):
     return cid
 
 
+def _gallery_topics(tags):
+    return content_topics(t.get("name") for t in tags if isinstance(t, dict) and t.get("type") == "tag")
+
+
 def _tag_namespace(tag_type):
     return {
         "language": "Languages", "artist": "Artists", "character": "Characters",
@@ -124,7 +129,7 @@ class Nhentai(MangaAdapter):
             title=item.get("english_title") or item.get("japanese_title") or str(item.get("id", "")),
             author=lang,
             cover=cover,
-            tags=tags,
+            tags=tags, content_topics=_gallery_topics(api_tags),
             url=f"{BASE}/g/{item.get('id', '')}/",
             source_key=self.key,
         )
@@ -174,7 +179,7 @@ class Nhentai(MangaAdapter):
             id=str(cid), title=title, cover=cover,
             sub_title=(data.get("title") or {}).get("english", "") or "",
             description=f"nhentai #{cid}", author=", ".join(authors + groups)[:60],
-            tags=tag_names, upload_time=upload_time,
+            tags=tag_names, content_topics=_gallery_topics(data.get("tags") or []), upload_time=upload_time,
             url=f"{BASE}/g/{cid}/", chapters=chs, recommend=related)
 
     def _info_from_html(self, cid):

@@ -25,6 +25,7 @@ import string
 import time
 
 from . import copy_web
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 from ..app_utils import atomic_write as _atomic_write
 
@@ -678,7 +679,7 @@ class CopyManga(MangaAdapter):
                 author = c["author"][0].get("name", "")
             comics.append(Comic(
                 id=c["path_word"], title=c.get("name", ""), author=author,
-                cover=c.get("cover", ""), tags=tags, url=c.get("path_word", ""),
+                cover=c.get("cover", ""), tags=tags, content_topics=content_topics(tags), url=c.get("path_word", ""),
                 source_key=self.key, total=_total))
         return comics
 
@@ -761,7 +762,7 @@ class CopyManga(MangaAdapter):
             cover=comic.get("cover", ""),
             sub_title=self.name,
             description=comic.get("brief", ""),
-            author=author, tags=tags,
+            author=author, tags=tags, content_topics=content_topics(tags),
             upload_time=comic.get("datetime_updated", ""),
             update_time=comic.get("datetime_updated", ""),
             views=str(comic.get("popular", "")),

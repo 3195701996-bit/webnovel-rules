@@ -6,6 +6,7 @@ import urllib.request
 
 from lxml import html as lhtml
 
+from ..adapters.content_evidence import content_topics
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 # 域名候选（对应 JS settings.domains，按顺序回退）
@@ -139,6 +140,7 @@ class Mxs(MangaAdapter):
             t = elem.text_content().strip()
             if t:
                 tags.append(t)
+        topics = content_topics(tags)
         if status:
             tags.append(status)
         if area:
@@ -166,7 +168,7 @@ class Mxs(MangaAdapter):
             sub_title=sub_title or self.name,
             description=description,
             author=author,
-            tags=tags,
+            tags=tags, content_topics=topics,
             update_time=update_time,
             views=clicks,
             url=f"{base}/book/{comic_id}",
