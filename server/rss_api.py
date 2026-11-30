@@ -16,22 +16,33 @@ from server.rss_issue import IssueError, IssueRules, make_issue
 
 bp = Blueprint("rss", __name__)
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS feeds (
-    id TEXT PRIMARY KEY, url TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
-    updated_at TEXT NOT NULL, last_checked TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
-    generation INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS articles (
-    feed TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, id TEXT NOT NULL,
-    title TEXT NOT NULL, author TEXT NOT NULL, published TEXT NOT NULL, link TEXT NOT NULL,
-    text TEXT NOT NULL, ordinal INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(feed, id)
-);
-CREATE INDEX IF NOT EXISTS rss_order ON articles(feed, published DESC, ordinal DESC);
-CREATE INDEX IF NOT EXISTS rss_read_order ON articles(feed, read, published DESC, ordinal DESC);
-PRAGMA user_version=2;
-"""
+_BASE_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS feeds (
+        id TEXT PRIMARY KEY, url TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+        updated_at TEXT NOT NULL, last_checked TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
+        generation INTEGER NOT NULL DEFAULT 0
+    )""",
+    """CREATE TABLE IF NOT EXISTS articles (
+        feed TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, id TEXT NOT NULL,
+        title TEXT NOT NULL, author TEXT NOT NULL, published TEXT NOT NULL, link TEXT NOT NULL,
+        text TEXT NOT NULL, ordinal INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(feed, id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS rss_order ON articles(feed, published DESC, ordinal DESC)",
+    "CREATE INDEX IF NOT EXISTS rss_read_order ON articles(feed, read, published DESC, ordinal DESC)",
+)
+
+# Article IDs are nonempty hashes. The empty ID represents a channel-wide declaration.
+_ISSUE_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS rss_issue_exclusions (
+        feed TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, id TEXT NOT NULL,
+        PRIMARY KEY(feed,id)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE IF NOT EXISTS rss_issue_catalog_ids (
+        feed TEXT NOT NULL, id TEXT NOT NULL, catalog_id TEXT NOT NULL,
+        PRIMARY KEY(feed,id), FOREIGN KEY(feed,id) REFERENCES articles(feed,id) ON DELETE CASCADE
+    ) WITHOUT ROWID""",
+)
 
 _FEEDS = """
 SELECT f.id, f.url, f.title, f.updated_at, f.last_checked, f.error,
@@ -42,14 +53,32 @@ FROM feeds f
 _FIELDS = "id, title, author, published, link, read"
 
 
+def _migrate(db, required):
+    if db.execute("PRAGMA user_version").fetchone()[0] >= required:
+        return
+    with db:
+        # Two requests may see v2 simultaneously. Recheck after acquiring the write lock.
+        db.execute("BEGIN IMMEDIATE")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version < 2:
+            for statement in _BASE_SCHEMA:
+                db.execute(statement)
+            db.execute("PRAGMA user_version=2")
+        if version < 3 and required == 3:
+            for statement in _ISSUE_SCHEMA:
+                db.execute(statement)
+            db.execute("""INSERT OR IGNORE INTO rss_issue_exclusions(feed,id)
+                          SELECT id,'' FROM feeds WHERE error=?""", (rss.EXCLUDED_CHANNEL,))
+            db.execute("PRAGMA user_version=3")
+
+
 @contextmanager
-def _database(write=False):
+def _database(write=False, *, issue=False):
     os.makedirs(state.DATA_DIR, exist_ok=True)
     with closing(sqlite3.connect(os.path.join(state.DATA_DIR, "rss.sqlite3"), timeout=10)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
-        if db.execute("PRAGMA user_version").fetchone()[0] < 2:
-            db.executescript(_SCHEMA)
+        _migrate(db, 3 if issue else 2)
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
@@ -111,6 +140,19 @@ def _store(db, fid, title, items):
               (excluded.title,excluded.author,excluded.published,excluded.link,excluded.text)
     """, (dict(item, feed=fid, ordinal=ordinal + index) for index, item in enumerate(reversed(items), 1)))
     changed = db.total_changes != before
+    db.execute("DELETE FROM rss_issue_exclusions WHERE feed=? AND id=''", (fid,))
+    db.executemany("DELETE FROM rss_issue_exclusions WHERE feed=? AND id=?",
+                   ((fid, item["id"]) for item in items))
+    db.executemany("""
+        INSERT INTO rss_issue_catalog_ids(feed,id,catalog_id) VALUES (?,?,?)
+        ON CONFLICT(feed,id) DO UPDATE SET catalog_id=excluded.catalog_id
+        WHERE catalog_id!=excluded.catalog_id
+    """, ((fid, item["id"], item["catalog_id"]) for item in items if item.get("catalog_id")))
+    # A rotated entry can still be read or exported. Withhold only an identified
+    # cached record that the publisher now explicitly excludes.
+    db.executemany("""INSERT OR IGNORE INTO rss_issue_exclusions(feed,id)
+                      SELECT feed,id FROM articles WHERE feed=? AND id=?""",
+                   ((fid, eid) for eid in getattr(items, "withheld_ids", ())))
     now = _now()
     db.execute("""UPDATE feeds SET updated_at=CASE WHEN title!=? OR ? THEN ? ELSE updated_at END,
                   title=?,last_checked=?,error='' WHERE id=?""", (title, changed, now, title, now, fid))
@@ -129,7 +171,7 @@ def issue_error(error):
 @bp.get("/api/rss/issue/preview")
 def issue_preview():
     rules = IssueRules.from_query(request.args)
-    with _database() as db:
+    with _database(issue=True) as db:
         response = jsonify(make_issue(db, rules))
     response.cache_control.no_store = True
     return response
@@ -143,7 +185,7 @@ def issue_epub():
         raise ValueError("请先预览本期内容")
     artifact = SpooledTemporaryFile(max_size=2 << 20)  # noqa: SIM115 -- the response owns the stream on success
     try:
-        with _database() as db, ZipFile(artifact, "w", ZIP_DEFLATED) as archive:
+        with _database(issue=True) as db, ZipFile(artifact, "w", ZIP_DEFLATED) as archive:
             make_issue(db, rules, archive=archive, revision=revision)
         length = artifact.tell()
         artifact.seek(0)
@@ -175,7 +217,7 @@ def subscribe():
         if existing:
             return jsonify(feed=_feed(db, existing["id"]), added=False)
     title, items = rss.fetch(url)
-    with _database(write=True) as db:
+    with _database(write=True, issue=True) as db:
         fid = uuid4().hex
         now = _now()
         inserted = db.execute("""INSERT INTO feeds(id,url,title,updated_at,last_checked) VALUES (?,?,?,?,?)
@@ -199,12 +241,14 @@ def refresh(fid):
     except rss.FeedUnavailable as exc:
         failure = exc
     # A later refresh or an unsubscribe takes precedence over a slow network response.
-    with _database(write=True) as db:
+    with _database(write=True, issue=True) as db:
         current = db.execute("SELECT generation FROM feeds WHERE id=?", (fid,)).fetchone()
         if current is None:
             raise Missing
         if current[0] == generation:
             if failure is not None:
+                if isinstance(failure, rss.ExcludedReadership):
+                    db.execute("INSERT OR IGNORE INTO rss_issue_exclusions(feed,id) VALUES (?,'')", (fid,))
                 db.execute("UPDATE feeds SET last_checked=?,error=? WHERE id=?", (_now(), str(failure), fid))
                 return upstream(failure, feed=_feed(db, fid))
             _store(db, fid, title, items)

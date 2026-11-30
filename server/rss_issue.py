@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from engine.epub_export import EpubWriter
-from engine.opds import address
+from engine.opds import address, excluded_official_edition
 
 # Bound a single export on phones. Read and compress one article at a time.
 MAX_ISSUE_BYTES = 64 << 20
@@ -58,7 +58,11 @@ class IssueRules:
 
 
 def _selected(db, rules):
-    conditions = ["feed=?", "text!=''"]
+    db.create_function("excluded_edition", 1, excluded_official_edition, deterministic=True)
+    conditions = ["feed=?", "text!=''", "NOT excluded_edition(link)",
+                  "(catalog_id IS NULL OR NOT excluded_edition(catalog_id))",
+                  """NOT EXISTS (SELECT 1 FROM rss_issue_exclusions e
+                                 WHERE e.feed=articles.feed AND e.id IN ('',articles.id))"""]
     params = []
     if rules.unread:
         conditions.append("read=0")
@@ -68,7 +72,8 @@ def _selected(db, rules):
     if rules.until:
         conditions.append("published!='' AND published<=?")
         params.append(rules.until + "T23:59:59Z")
-    query = ("SELECT id,published FROM articles WHERE " + " AND ".join(conditions)
+    query = ("SELECT id,published FROM articles LEFT JOIN rss_issue_catalog_ids USING(feed,id) WHERE "
+             + " AND ".join(conditions)
              + " ORDER BY published DESC, ordinal DESC, id LIMIT ?")
     sources, items = [], []
     for fid in rules.feeds:

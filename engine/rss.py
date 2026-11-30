@@ -32,6 +32,17 @@ class ExcludedReadership(FeedUnavailable):
     """The document declares a readership outside this catalog."""
 
 
+EXCLUDED_CHANNEL = "发布方将此订阅标为低龄读物"
+
+
+class FeedEntries(list):
+    """Accepted rows, plus identities explicitly withheld in this publisher snapshot."""
+
+    def __init__(self, accepted, withheld_ids):
+        super().__init__(accepted)
+        self.withheld_ids = withheld_ids
+
+
 def subscription_url(value):
     if not isinstance(value, str) or len(value) > 4096 or not address("", value):
         raise ValueError("请输入有效的公网 HTTP 或 HTTPS 订阅地址")
@@ -111,10 +122,8 @@ def _atom_text(entry, key):
     return _content(node, {"text/html": "html", "application/xhtml+xml": "xhtml"}.get(kind, kind))
 
 
-def _entry(node, ns, base, feed_author):
+def _entry(node, ns, base, feed_author, withheld_ids):
     if ns == ATOM:
-        title = _atom_text(node, "title")
-        content = _atom_text(node, "content") or _atom_text(node, "summary")
         link = ""
         for child in node.findall(ATOM + "link"):
             if child.get("rel", "alternate") == "alternate":
@@ -127,8 +136,6 @@ def _entry(node, ns, base, feed_author):
         published = _iso(node.findtext(ATOM + "published")) or _iso(node.findtext(ATOM + "updated"))
         identity = node.findtext(ATOM + "id")
     else:
-        title = _content(node.find(ns + "title"), "html")
-        content = _content(node.find(CONTENT), "html") or _content(node.find(ns + "description"), "html")
         loc = node.find(ns + "link")
         guid = node.find(ns + "guid")
         link = address(loc.base or base, loc.text) if loc is not None else ""
@@ -138,12 +145,28 @@ def _entry(node, ns, base, feed_author):
         author = node.findtext(DC + "creator") or node.findtext(ns + "author") or ""
         published = _iso(node.findtext(ns + "pubDate")) or _iso(node.findtext(DC + "date"))
         identity = node.findtext(ns + "guid") or node.get(RDF + "about") or node.findtext(DC + "identifier")
-    if opds.excluded_official_edition(link) or opds.excluded_official_edition(identity):
+    identity = (identity or "").strip()
+    fingerprint = identity or link
+    withheld = (opds.excluded_syndication_content(node) or opds.excluded_official_edition(link)
+                or opds.excluded_official_edition(identity))
+    # For a withheld entry only compute the existing cache key. Most publishers
+    # supply a GUID or link, so we need not process its title or body at all.
+    if not withheld or not fingerprint:
+        if ns == ATOM:
+            title = _atom_text(node, "title")
+            content = _atom_text(node, "content") or _atom_text(node, "summary")
+        else:
+            title = _content(node.find(ns + "title"), "html")
+            content = _content(node.find(CONTENT), "html") or _content(node.find(ns + "description"), "html")
+        if not (title or content or link):
+            return None
+        fingerprint = fingerprint or f"{title}\x00{published}\x00{author}\x00{content}"
+    eid = hashlib.sha256(fingerprint.encode()).hexdigest()
+    if withheld:
+        withheld_ids.add(eid)
         return None
-    if not (title or content or link):
-        return None
-    fingerprint = (identity or "").strip() or link or f"{title}\x00{published}\x00{author}\x00{content}"
-    return {"id": hashlib.sha256(fingerprint.encode()).hexdigest(), "title": " ".join(title.split()) or "无标题文章",
+    return {"id": eid, "title": " ".join(title.split()) or "无标题文章",
+            "catalog_id": identity if identity.lower().startswith(("https://", "http://")) else "",
             "author": " ".join(author.split()), "published": published, "link": link, "text": content}
 
 
@@ -189,22 +212,25 @@ def parse(data, base):
     elif root.tag == RDF + "RDF" and root.find(RSS1 + "channel") is not None:
         channel = root.find(RSS1 + "channel")
         ns = RSS1
-        nodes = _rdf_items(root, channel)
     else:
         raise FeedUnavailable("请使用 RSS 或 Atom 订阅地址")
     if opds.excluded_syndication_content(channel):
-        raise ExcludedReadership("发布方将此订阅标为低龄读物")
+        raise ExcludedReadership(EXCLUDED_CHANNEL)
+    if ns == RSS1:
+        nodes = _rdf_items(root, channel)
     if len(nodes) > 2000:
         raise FeedUnavailable("单次订阅超过 2000 篇，请使用出版方的分页订阅地址")
     title = _atom_text(channel, "title") if ns == ATOM else _content(channel.find(ns + "title"), "html")
     author = channel.findtext(ATOM + "author/" + ATOM + "name") or ""
     entries = {}
+    withheld_ids = set()
     for node in nodes:
-        if not opds.excluded_syndication_content(node):
-            item = _entry(node, ns, base, author)
-            if item:
-                entries.setdefault(item["id"], item)
-    return " ".join(title.split()) or urlsplit(base).hostname, list(entries.values())
+        item = _entry(node, ns, base, author, withheld_ids)
+        if item:
+            entries.setdefault(item["id"], item)
+    for eid in withheld_ids:
+        entries.pop(eid, None)
+    return " ".join(title.split()) or urlsplit(base).hostname, FeedEntries(entries.values(), withheld_ids)
 
 
 def fetch(url):
