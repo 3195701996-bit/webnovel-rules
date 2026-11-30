@@ -54,7 +54,7 @@ def _metadata(archive, metadata):
         return {}, {}
     root = _metadata_xml(archive, metadata)
     fields = {k: (root.findtext('{*}' + k) or '').strip()
-              for k in ('Title', 'Series', 'Number', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
+              for k in ('Title', 'Series', 'Number', 'Volume', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
     pages = {}
     for page in root.findall('./{*}Pages/{*}Page'):
         try:
@@ -262,6 +262,7 @@ def _unpack(original, stage, name):
         except OSError:
             shutil.copyfile(cover, cover_path)
         return {'title': title, 'author': fields.get('Writer', ''), 'intro': fields.get('Summary', ''),
+                'series': fields.get('Series', ''), 'volume': fields.get('Volume', ''),
                 'tags': list(dict.fromkeys(t.strip() for name in ('Genre', 'Tags')
                                            for t in fields.get(name, '').split(',') if t.strip())),
                 'page_direction': 'rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr',

@@ -74,6 +74,7 @@ from server.state import (DATA_DIR, BOOKS_DIR, TASKS_DIR,          # noqa: F401
                           _check_jobs, _dir_size)  # 部分为测试兼容 re-export
 from server import novel_api as _novel_api
 from server import manga_metadata
+from server import manga_comicinfo
 from server import manga_api as _manga_api
 from server import capabilities as _capabilities
 from server import storage_api as _storage_api
@@ -90,6 +91,7 @@ from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调
 app.register_blueprint(_novel_api.bp)
 app.register_blueprint(_manga_api.bp)
 app.register_blueprint(manga_metadata.bp)
+app.register_blueprint(manga_comicinfo.bp)
 app.register_blueprint(_storage_api.bp)
 app.register_blueprint(_net_api.bp)
 app.register_blueprint(_shelves.bp)

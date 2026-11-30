@@ -505,7 +505,7 @@ def client_calls():
             rest = args[1:]
             raw_path = rest[0]
             body = rest[1] if len(rest) > 1 else None
-            path = _client_path(raw_path)
+            path = _client_path(raw_path, src, m.start())
             keys, ok = _keys_from_expr(body, list(files.values()), same_file=src,
                                        before=m.start())
             rows.append((fn, src[:m.start()].count("\n") + 1, m.group(1), path,
@@ -513,8 +513,18 @@ def client_calls():
     return rows
 
 
-def _client_path(expr):
+def _client_path(expr, source="", before=0):
     e = expr.strip()
+    if source and re.fullmatch(r'\w+', e):
+        # Resolve an unambiguous immutable URL literal. Keep variable paths or
+        # shadowed declarations visible as unresolved routes in the report.
+        name = re.escape(e)
+        declarations = re.findall(r'\b(?:val|var)\s+' + name + r'\b|(?<=[(,])\s*' +
+                                  name + r'\s*:', source)
+        if len(declarations) == 1 and re.search(r'\bval\s+' + name + r'\b', source[:before]):
+            value = _resolve_local(source, e, before)
+            if value and re.fullmatch(r'"/api/[^"\n]+"', value.strip()):
+                e = value.strip()
     if "bookPath(" in e:
         suf = re.findall(r'bookPath\([^,]+,\s*"([^"]*)"', e)
         return _norm("/api/books/<key>" + (suf[0] if suf else ""))

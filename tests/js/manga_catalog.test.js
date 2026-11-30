@@ -388,8 +388,13 @@ assert.match(androidMain, /Dest\.MangaDetail\(m\.source, m\.comicId,\s*localCata
   'Android bookshelf must explicitly request local-only catalog');
 assert.match(androidManga, /if \(localCatalog\) "\?catalog=local"/,
   'Android detail/reader requests must preserve catalog mode');
-assert.match(androidManga, /LaunchedEffect\(source, comicId, localCatalog\) \{ reload\(\) \}/,
-  'Android detail must reload when switching between complete and local catalogs');
+const androidDetail = androidManga.match(/^fun MangaDetailScreen\b[\s\S]*?^\}/m)?.[0];
+const reloadEffect = androidDetail?.match(/^\s*LaunchedEffect\(([^()]*)\)\s*\{\s*reload\(\)\s*\}/m);
+assert.ok(reloadEffect, 'Android detail must reload from a keyed Compose effect');
+const reloadKeys = reloadEffect[1].split(',').map(key => key.trim());
+for (const key of ['source', 'comicId', 'localCatalog', 'gateway', 'ep']) {
+  assert.ok(reloadKeys.includes(key), `Android detail must reload when ${key} changes`);
+}
 assert.match(androidManga, /LaunchedEffect\(source, comicId, localCatalog\) \{[\s\S]*?val cached = MangaReadCache\.getDetail\(source, comicId, localCatalog\)/,
   'Android reader loading identity and detail cache must include the local catalog mode');
 assert.match(androidManga, /key\(source, comicId, localCatalog, d\.readingChapters\[chapterIndex\]\.id,/,

@@ -310,7 +310,7 @@ fun MangaDetailScreen(
     onShelves: ((String) -> Unit)? = null,
     onReadingStatus: ((String) -> Unit)? = null,
     onRelated: ((RelatedWork) -> Unit)? = null,
-) {
+): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
     var loading by remember { mutableStateOf(true) }
@@ -327,17 +327,22 @@ fun MangaDetailScreen(
     var showChapterFinder by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<MangaUpdateCheck?>(null) }
     var updateRevision by remember { mutableIntStateOf(0) }
-    var favoritedState by remember(source, comicId) { mutableStateOf<Boolean?>(null) }
-    var favoriteBusy by remember(source, comicId) { mutableStateOf(false) }
+    val membership = remember(gateway, ep) { mutableStateOf<Boolean?>(null) }
+    var favoritedState by membership
+    var favoriteBusy by remember(gateway, ep) { mutableStateOf(false) }
+    var favoriteRevision by remember { mutableIntStateOf(0) }
+    val currentAutoDownload = remember(gateway, ep) { mutableStateOf<MangaAutoDownloadControl?>(null) }
+    MangaAutoDownloadSubscription(gateway, ep, source, comicId, membership, currentAutoDownload)
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var showMetadataCbz by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var coverMode by rememberSaveable(source, comicId) { mutableStateOf("") }
     var showDuplicatePages by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showLocalMedia by remember(source, comicId) { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = key(gateway, ep) { rememberCoroutineScope() }
 
     fun saveExport(uri: Uri?, suffix: String) {
         if (uri == null) {
@@ -382,6 +387,19 @@ fun MangaDetailScreen(
         }
     }
 
+    fun applyFavoriteResponse(response: HttpText, d: MangaDetail, revision: Int) {
+        if (favoriteRevision != revision || favoriteBusy) return
+        val favorites = if (response.ok) EngineData.mangaFavoritesOrNull(response.body) else null
+        favoritedState = favorites?.any {
+            sameMangaIdentitySource(it.identitySource, d.identitySource.ifBlank { source }) &&
+                it.comicId == d.comicId.ifBlank { comicId }
+        }
+        if (favorites == null) {
+            actionMsg = "收藏状态读取失败：" + EngineData.httpErrorMessage(response.body,
+                fallback = if (response.ok) "响应格式异常" else "HTTP ${response.code}")
+        }
+    }
+
     var reloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun reload() {
         reloadJob?.cancel()
@@ -392,6 +410,7 @@ fun MangaDetailScreen(
             // 只会让"打不开"翻倍成"一分钟打不开"（实测教训）
             // 本地详情响应自身已携带服务端解析的 resume；不额外等完整历史接口，
             // 避免书架打开本地漫画被与图片无关的网络请求拖慢。
+            val membershipRevision = favoriteRevision
             val hD = if (localCatalog) null else
                 async { gateway.httpText(ep.port, mangaBookHistoryPath(source, comicId)) }
             val favD = if (localCatalog) null else
@@ -423,34 +442,14 @@ fun MangaDetailScreen(
                     prestage(d, readIdx)
                     val localDetail = d
                     // 收藏状态是非关键元数据，后台加载，不能挡住本地目录与阅读入口。
-                    scope.launch {
+                    launch {
                         val fav = gateway.httpText(ep.port, "/api/manga/favorites")
-                        val parsed = if (fav.ok)
-                            EngineData.mangaFavoritesOrNull(fav.body) else null
-                        if (parsed != null) {
-                            favoritedState = parsed.any {
-                                sameMangaIdentitySource(it.identitySource,
-                                    localDetail.identitySource.ifBlank { source }) &&
-                                    it.comicId == localDetail.comicId.ifBlank { comicId }
-                            }
-                        }
+                        applyFavoriteResponse(fav, localDetail, membershipRevision)
                     }
                     loading = false
                     return@launch
                 }
-                val fav = favD!!.await()
-                val parsedFavorites = if (fav.ok)
-                    EngineData.mangaFavoritesOrNull(fav.body) else null
-                if (parsedFavorites != null) {
-                    favoritedState = parsedFavorites.any {
-                        sameMangaIdentitySource(it.identitySource, d.identitySource.ifBlank { source }) &&
-                            it.comicId == d.comicId.ifBlank { comicId }
-                    }
-                } else {
-                    actionMsg = "收藏状态读取失败：" + if (fav.ok)
-                        "响应格式异常，可重试" else EngineData.httpErrorMessage(fav.body,
-                            fallback = "HTTP ${fav.code}")
-                }
+                applyFavoriteResponse(favD!!.await(), d, membershipRevision)
                 // 阅读位置取自历史（与网页端同一份 _history.json）。
                 // 用**本页请求用的** source/comicId 匹配，而不是响应里回显的那两个字段：
                 // 服务端历史详情有四条返回路径，历史上 quick 路径只给 "id" 不给 "comic_id"，
@@ -476,7 +475,7 @@ fun MangaDetailScreen(
     }
     // 目录模式属于详情请求身份的一部分：同作品从完整目录切到本地书架目录时，
     // 必须取消旧请求并重载，不能只靠按模式分开的缓存而继续显示旧目录。
-    LaunchedEffect(source, comicId, localCatalog) { reload() }
+    LaunchedEffect(gateway, ep, source, comicId, localCatalog) { reload() }
 
     // ── 下载任务状态（轮询）：章节「下载中/排队中」标注 + 实时进度 + 暂停/继续 ──
     var dl by remember { mutableStateOf<EngineData.MangaDlStatus?>(null) }
@@ -496,7 +495,7 @@ fun MangaDetailScreen(
         return EngineData.mangaDlStatus(if (r.ok) r.body else "")
     }
 
-    LaunchedEffect(source, comicId, pollTick) {
+    LaunchedEffect(gateway, ep, source, comicId, pollTick) {
         // 进入页面先取一次；任务进行中每 2s 轮询；转为非进行中（完成/暂停/失败）
         // 时刷新详情（已下载集合是磁盘实扫，需重新取）后停止
         while (true) {
@@ -675,6 +674,7 @@ fun MangaDetailScreen(
                         val resume = d.resumeIndex(readIdx)
                         val readingChapters = d.readingChapters
                         val res = d.resume
+                        val autoDownload = currentAutoDownload.value
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                             horizontalArrangement = Arrangement.End) {
                             onReadingStatus?.let { edit ->
@@ -687,25 +687,29 @@ fun MangaDetailScreen(
                                 scope.launch {
                                     val before = favoritedState == true
                                     favoriteBusy = true
+                                    favoriteRevision++
                                     actionMsg = if (before) "正在取消收藏…" else "正在加入收藏…"
                                     try {
                                         val r = if (before) gateway.httpDelete(ep.port,
-                                            "/api/manga/favorites/${Uri.encode(d.source)}/${Uri.encode(d.comicId)}")
+                                            "/api/manga/favorites/${Uri.encode(source)}/${Uri.encode(comicId)}")
                                         else gateway.httpPost(ep.port, "/api/manga/favorites",
-                                            JSONObject().put("source", d.source)
-                                                .put("comic_id", d.comicId).put("title", d.originalTitle ?: d.title)
+                                            JSONObject().put("source", source)
+                                                .put("comic_id", comicId).put("title", d.originalTitle ?: d.title)
                                                 .put("cover", d.cover).toString())
                                         val result = mangaFavoriteMutationResult(r, !before, before)
                                         favoritedState = result.favorited
                                         actionMsg = result.message
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
                                     } catch (t: Throwable) {
                                         favoritedState = before
                                         actionMsg = "收藏操作失败：${t.message ?: "连接失败"}"
                                     } finally {
+                                        favoriteRevision++
                                         favoriteBusy = false
                                     }
                                 }
-                            }, enabled = favoritedState != null && !favoriteBusy) {
+                            }, enabled = favoritedState != null && !favoriteBusy && autoDownload?.saving != true) {
                                 Text(when {
                                     favoriteBusy -> "处理中…"
                                     favoritedState == true -> "取消收藏"
@@ -784,6 +788,10 @@ fun MangaDetailScreen(
                                     .testTag("manga_resume_note"),
                             )
                         }
+                        if (autoDownload != null) {
+                            MangaAutoDownloadRow(autoDownload, canEdit = !favoriteBusy,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg))
+                        }
                         Spacer(Modifier.height(6.dp))
                         FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                             horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
@@ -821,6 +829,7 @@ fun MangaDetailScreen(
                                 ) { Text("导出跨页标记版 CBZ") }
                             }
                             MangaDetailMoreMenu(enabled = !deleting, onMetadata = { showMetadata = true },
+                                onMetadataCbz = if (!exporting) ({ showMetadataCbz = true }) else null,
                                 onLocalMedia = { showLocalMedia = true },
                                 onDuplicates = { showDuplicatePages = true },
                                 onTransfer = if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())
@@ -1016,6 +1025,8 @@ fun MangaDetailScreen(
                                  modifier = Modifier.padding(horizontal = WnSpace.lg))
                             if (it.startsWith("阅读历史暂不可读")) {
                                 TextButton(onClick = { reload() }) { Text("重试读取历史") }
+                            } else if (it.startsWith("收藏状态读取失败")) {
+                                TextButton(onClick = { reload() }) { Text("重试读取收藏") }
                             }
                         }
                         // 下载任务实时状态：章级/图级进度 + 暂停/继续（数据全部来自
@@ -1287,6 +1298,8 @@ fun MangaDetailScreen(
                 })
         }
     }
+    if (showMetadataCbz) MangaMetadataCbzDialog(gateway, ep, source, detail?.comicId ?: comicId,
+        detail?.title.orEmpty(), onDismiss = { showMetadataCbz = false }, onSave = ::saveExport)
     if (showMetadata) detail?.let { current ->
         MangaPersonalMetadataDialog(gateway, ep, source, comicId, current, loader, localCatalog,
             onDismiss = { showMetadata = false }, onSaved = {

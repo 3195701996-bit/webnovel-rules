@@ -26,6 +26,16 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import check_request_contract as T  # noqa: E402
 
 
+def test_url_field_resolves_only_an_unambiguous_immutable_literal():
+    field = 'private val route = "/api/manga/favorites/${source}/${edition}/auto-download"\n'
+    def resolve(source):
+        return T._client_path("route", source, len(source))
+    assert resolve(field) == "/api/manga/favorites/*/*/auto-download"
+    assert resolve(field.replace("val ", "var ")) == "route"
+    assert resolve(field + 'fun submit(route: String) {') == "route"
+    assert resolve(field + 'val route = "/api/tasks"') == "route"
+
+
 def test_tool_is_green_on_real_sources():
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
                                                      "check_request_contract.py")],

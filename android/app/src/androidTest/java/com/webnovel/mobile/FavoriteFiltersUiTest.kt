@@ -1,6 +1,7 @@
 package com.webnovel.mobile
 
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
@@ -212,9 +214,16 @@ class FavoriteFiltersUiTest {
         rule.onNodeWithText("从书库移除").assertExists()
         rule.onNodeWithTag("copy_catalog_report").performClick()
         rule.waitUntil(10_000) { nodes("章节核对信息已复制（含作品名与章节 ID，无图片）；请确认后分享。") > 0 }
+        rule.waitUntil(5_000) { nodes("从书库移除") == 0 }
+        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
         rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithText("从书库移除").performClick()
-        rule.onNodeWithText("从书库移除？").assertExists()
+        rule.onNodeWithText("从书库移除").performScrollTo().assertIsDisplayed().performClick()
+        try {
+            rule.waitUntil(5_000) { nodes("从书库移除？") == 1 }
+        } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(rule.onRoot().printToString(), failure)
+        }
+        rule.onNodeWithText("从书库移除？").assertIsDisplayed()
         rule.onNodeWithTag("remove_keep_files").assertExists()
         rule.onNodeWithText("取消").performClick()
         assertTrue("取消管理操作不能移除本地漫画", comic.libraryEntryCount() == 1)

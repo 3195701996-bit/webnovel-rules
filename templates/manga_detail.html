@@ -335,6 +335,7 @@
     <a id="save-original-cbz" hidden download>保存原 CBZ</a>
     <a id="export-spread-cbz" hidden download>导出跨页标记版 CBZ</a>
   </div>
+  <button type="button" id="export-metadata-cbz" aria-haspopup="dialog">导出带书目信息的 CBZ</button>
   <button type="button" id="check-duplicate-pages">核对本地重复页</button>
   <button type="button" onclick="exportCatalogReport()">导出章节核对信息</button>
   <p>核对信息含作品名和章节 ID，不含图片。分享前请确认内容。</p>
@@ -342,6 +343,26 @@
   <button type="button" class="close-action" onclick="document.getElementById('detail-more').close()">关闭</button>
 </dialog>
 
+<dialog id="metadata-cbz" class="detail-more-dialog" aria-labelledby="metadata-cbz-title">
+  <h2 id="metadata-cbz-title">导出带书目信息的 CBZ</h2>
+  <form>
+    <fieldset disabled>
+      <label for="cbz-scope">导出范围</label>
+      <select id="cbz-scope" name="scope"></select>
+      <label for="cbz-direction">阅读方向</label>
+      <select id="cbz-direction" name="direction">
+        <option value="auto">沿用原书</option>
+        <option value="ltr">从左向右</option>
+        <option value="rtl">从右向左</option>
+      </select>
+    </fieldset>
+    <p role="status" aria-live="polite"></p>
+    <div class="cbz-dialog-actions">
+      <button type="button" data-cancel>取消</button>
+      <button type="submit" class="btn primary" disabled>导出 CBZ</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="duplicate-pages" class="detail-more-dialog" aria-labelledby="duplicate-title">
   <h2 id="duplicate-title">核对本地重复页</h2><p>封面、扉页也可能重复。可在这里查看图片和各章页码。</p>
   <p role="status" aria-live="polite"></p><div class="duplicates-results"></div>
@@ -350,6 +371,7 @@
 </dialog>
 {% include 'related_dialog.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
+<script src="/static/js/manga_metadata_cbz.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
@@ -905,6 +927,7 @@ if (!SOURCE || !CID) {
   if (sk) sk.style.display = 'none';
   document.body.insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:var(--red);background:var(--red-soft);border-bottom:1px solid color-mix(in srgb,var(--red) 30%,transparent);">⚠️ 链接参数缺失或无效（source/id）。请 <a href="javascript:history.back()">返回</a> 重新进入。</div>');
 } else {
+  mountMangaMetadataCbz($('#export-metadata-cbz'), $('#metadata-cbz'), SOURCE, CID, () => detail);
   mountMangaPersonalMetadata({
     button: $('#edit-manga-metadata'), dialog: $('#manga-metadata'),
     path: '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/personal-metadata',

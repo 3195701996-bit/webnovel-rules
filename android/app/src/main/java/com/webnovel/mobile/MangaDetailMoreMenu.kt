@@ -16,7 +16,8 @@ import androidx.compose.ui.platform.testTag
 /** Low-frequency utilities stay available without displacing the chapter catalog. */
 @Composable
 internal fun MangaDetailMoreMenu(onRemove: () -> Unit, onCopyCatalog: () -> Unit,
-    onMetadata: () -> Unit, enabled: Boolean = true, onLocalMedia: (() -> Unit)? = null, onDuplicates: (() -> Unit)? = null, onTransfer: (() -> Unit)? = null) {
+    onMetadata: () -> Unit, enabled: Boolean = true, onLocalMedia: (() -> Unit)? = null, onDuplicates: (() -> Unit)? = null, onTransfer: (() -> Unit)? = null,
+    onMetadataCbz: (() -> Unit)? = null) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { expanded = true }, enabled = enabled,
@@ -29,6 +30,8 @@ internal fun MangaDetailMoreMenu(onRemove: () -> Unit, onCopyCatalog: () -> Unit
                 onClick = { expanded = false; onLocalMedia() }, modifier = Modifier.testTag("manage_local_media"))
             if (onTransfer != null) DropdownMenuItem(text = { Text("转移这本书") }, enabled = enabled,
                 onClick = { expanded = false; onTransfer() })
+            DropdownMenuItem(text = { Text("导出带书目信息的 CBZ") }, enabled = onMetadataCbz != null,
+                onClick = { expanded = false; onMetadataCbz?.invoke() })
             if (onDuplicates != null) DropdownMenuItem(text = { Text("核对本地重复页") }, enabled = enabled,
                 onClick = { expanded = false; onDuplicates() })
             DropdownMenuItem(text = { Text("从书库移除") }, enabled = enabled, onClick = {
