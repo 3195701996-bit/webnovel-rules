@@ -105,6 +105,13 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
   background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px;
   box-shadow:0 8px 30px rgba(0,0,0,.5); z-index:200; padding:12px; display:none; }
 .settings-panel.show { display:block; }
+.reader-top:has(.settings-panel.show) { z-index:80; }
+#settings-panel.editing-image > :not(.image-settings) { display:none !important; }
+.image-settings[hidden] { display:none; }
+.image-navigation { display:flex; justify-content:space-between; gap:8px; border-top:1px solid var(--border); padding-top:8px; }
+.image-navigation button, #image-settings-open { min-height:40px; }
+#image-settings-open { padding:5px 12px; }
+#image-settings-open::after { content:" ›"; }
 .settings-panel .st-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0; }
 .settings-panel .st-label { font-size:.78rem; color:var(--text-dim); white-space:nowrap; }
 .settings-panel .st-opt { display:flex; gap:4px; flex:1; }
@@ -114,15 +121,27 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 #magnifier-help { font-size:.72rem; line-height:1.4; color:var(--text-dim); }
 #stage[data-magnifier] :is(.page-img, .img-wrap img) { cursor:zoom-in; user-select:none; -webkit-touch-callout:none; }
 #stage[data-magnifier] .page-zone:disabled { pointer-events:none; }
+#stage .img-wrap img, #stage img.page-img, #reader-lens canvas { filter:var(--manga-image-filter, none); }
 #reader-lens { position:fixed; top:0; left:0; z-index:55; pointer-events:none;
-  width:clamp(140px, 22vmin, 192px); aspect-ratio:1; margin:0; }
-#reader-lens canvas { display:block; width:100%; height:100%; border-radius:50%; background:var(--manga-matte, var(--bg));
+  width:clamp(140px, 22vmin, 192px); aspect-ratio:1; margin:0; border-radius:50%; background:var(--manga-matte, var(--bg));
   outline:2px solid #fafafa; box-shadow:0 0 0 4px #273439, 0 4px 18px #0007; }
+#reader-lens canvas { display:block; width:100%; height:100%; border-radius:inherit; background-color:inherit; }
+body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 #reader-lens figcaption { position:absolute; bottom:-4px; left:50%; transform:translateX(-50%);
   padding:2px 8px; border-radius:12px; color:white; background:#273439; font:bold 12px/1.4 system-ui; }
 #prefetch-pages, #page-background { flex:1; min-height:32px; padding:3px 8px; border:1px solid var(--border);
   border-radius:8px; background:var(--bg-elevated); color:var(--text); font:inherit; font-size:.8rem; }
 .settings-panel input[type=range] { flex:1; accent-color:var(--accent); }
+.image-settings { min-width:0; margin:10px 0; padding:0; border:0; }
+.image-settings legend { padding:0; font-size:.82rem; font-weight:600; }
+.image-settings .slider-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 8px; }
+.slider-row .st-btn { min-width:44px; }
+.image-settings input[type=range] { width:100%; min-width:0; min-height:32px; }
+.image-settings .percent { min-width:4ch; text-align:right; font-size:.75rem; font-variant-numeric:tabular-nums; }
+.image-settings .invert-label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+@media (pointer:coarse) {
+  .image-settings :is(input[type=range], .invert-label, .st-btn) { min-height:44px; }
+}
 /* 亮度遮罩：全屏黑色覆盖层，pointer-events 穿透，滚动/翻页模式共用 */
 #dim-overlay { position:fixed; inset:0; background:#000; opacity:0; z-index:60;
   pointer-events:none; transition:opacity .15s ease; }
@@ -193,6 +212,10 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
     <div class="settings-panel" id="settings-panel">
       <div id="reader-full-title"></div>
       <div class="compact-action" id="reader-zoom-row"><span class="st-label">页面缩放</span></div>
+      <div class="st-row"><span class="st-label">漫画画面</span>
+        <button type="button" id="image-settings-open" class="st-btn" aria-expanded="false"
+          aria-controls="image-settings" onclick="setImageSettingsView(true)">图像显示</button>
+      </div>
       <div class="st-row"><span class="st-label">阅读工具</span>
         <button type="button" class="st-btn" id="magnifier-toggle" aria-pressed="false"
           aria-describedby="magnifier-help">局部放大镜</button>
@@ -249,6 +272,29 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
           oninput="setBrightCustom(this.value)">
         <span id="bright-val" style="font-size:.72rem;color:var(--text-dim);min-width:32px;text-align:right;">45%</span>
       </div>
+      <fieldset id="image-settings" class="image-settings" hidden>
+        <legend>图像显示</legend>
+        <div class="st-row slider-row">
+          <label class="st-label" for="image-contrast">对比度</label>
+          <span class="percent" id="image-contrast-value" aria-hidden="true">100%</span>
+          <input type="range" id="image-contrast" min="50" max="200" step="1" value="100">
+          <button type="button" class="st-btn" id="image-contrast-reset" aria-label="恢复对比度至 100%">恢复</button>
+        </div>
+        <div class="st-row slider-row">
+          <label class="st-label" for="image-saturation">饱和度</label>
+          <span class="percent" id="image-saturation-value" aria-hidden="true">100%</span>
+          <input type="range" id="image-saturation" min="0" max="200" step="1" value="100">
+          <button type="button" class="st-btn" id="image-saturation-reset" aria-label="恢复饱和度至 100%">恢复</button>
+        </div>
+        <div class="st-row">
+          <label class="st-label invert-label" for="image-invert"><input type="checkbox" id="image-invert">负片反相</label>
+          <button type="button" class="st-btn" id="image-reset">恢复原图显示</button>
+        </div>
+        <div class="image-navigation">
+          <button type="button" class="st-btn" onclick="setImageSettingsView(false)">返回阅读设置</button>
+          <button type="button" class="st-btn active" onclick="toggleSettings(); document.getElementById('settings-btn').focus()">完成</button>
+        </div>
+      </fieldset>
       <div class="st-row"><span class="st-label">翻页方式</span>
         <div class="st-opt">
           <button class="st-btn" data-flip="zone" onclick="setFlipMode('zone')">点击翻页</button>
@@ -310,6 +356,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
+<script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
 <script>
@@ -1207,6 +1254,7 @@ function setPrefetchPages(value) {
   readerPageWindow.refresh();
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e) {} }
+bindMangaImageSettings(settings, saveSettings);
 const fixedBackgrounds = new Map([['default', ''], ['black', '#000'], ['gray', '#555']]);
 if (!fixedBackgrounds.has(settings.background) && settings.background !== 'adaptive') settings.background = 'default';
 const sampledEdges = new WeakMap();
@@ -1296,6 +1344,25 @@ function arrangeToolbar() {
 compactToolbar.addEventListener('change', arrangeToolbar);
 arrangeToolbar();
 
+function setImageSettingsView(open, restoreFocus = true) {
+  const panel = document.getElementById('settings-panel');
+  const opener = document.getElementById('image-settings-open');
+  panel.classList.toggle('editing-image', open);
+  document.getElementById('image-settings').hidden = !open;
+  opener.setAttribute('aria-expanded', String(open));
+  panel.scrollTop = 0;
+  if (restoreFocus) (open ? document.getElementById('image-contrast') : opener).focus();
+}
+document.addEventListener('keydown', event => {
+  // WebKit can leave focus on the document when a settings button is clicked.
+  if (event.key !== 'Escape' || event.defaultPrevented ||
+      !document.getElementById('settings-panel').classList.contains('show') ||
+      document.querySelector('dialog[open], #toc-panel.show')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!document.getElementById('image-settings').hidden) setImageSettingsView(false);
+  else { toggleSettings(); document.getElementById('settings-btn').focus(); }
+});
 function toggleSettings(showTitle = false) {
   const p = document.getElementById('settings-panel');
   const open = showTitle || !p.classList.contains('show');
@@ -1303,6 +1370,7 @@ function toggleSettings(showTitle = false) {
   p.classList.toggle('show', open);
   $('#settings-btn').setAttribute('aria-expanded', String(open));
   if (open) {
+    setImageSettingsView(false, false);
     syncSettingsUI();
     p.scrollTop = 0;
   }
@@ -1340,7 +1408,8 @@ function setBright(b) {
   settings.bright = b; saveSettings(); syncSettingsUI(); applyBright();
 }
 function setBrightCustom(v) {
-  settings.brightVal = parseInt(v, 10) || 45;
+  const value = parseInt(v, 10);
+  settings.brightVal = Number.isNaN(value) ? 45 : value;
   settings.bright = 'custom'; saveSettings(); syncSettingsUI(); applyBright();
 }
 function setFlipMode(f) {
@@ -1697,6 +1766,7 @@ bindReaderGamepad({
   canvas:$('#stage'), panel:() => $('#toc-panel.show') || $('#settings-panel.show'),
   closePanel() {
     if ($('#toc-panel').classList.contains('show')) toggleToc(false);
+    else if (!document.getElementById('image-settings').hidden) setImageSettingsView(false);
     else toggleSettings();
   },
   catalog:{

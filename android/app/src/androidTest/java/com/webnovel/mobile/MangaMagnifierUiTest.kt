@@ -83,7 +83,7 @@ class MangaMagnifierUiTest {
         c.drawRect(1024f, 0f, 2048f, 2048f, pen)
         pen.color = Color.WHITE
         c.drawRect(0f, 1392f, 2048f, 1824f, pen)
-        pen.color = Color.BLACK
+        pen.color = Color.rgb(180, 25, 0)
         for (x in 0 until 2048 step 8) c.drawRect(x.toFloat(), 1392f, x + 4f, 1824f, pen)
         pen.textSize = 62f
         c.drawText("Survey ${sheet + 1} / shoreline and staff", 80f, 180f, pen)
@@ -451,12 +451,23 @@ class MangaMagnifierUiTest {
 
     @Test fun httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest() = verifyOriginal(offline = false)
 
-    private fun verifyOriginal(offline: Boolean) {
+    @Test fun invertedLensPreservesColorThroughOriginalTileDecode() = verifyOriginal(offline = true, invert = true)
+
+    private fun verifyOriginal(offline: Boolean, invert: Boolean = false) {
+        ReaderPrefs.setMangaImageSettings(ctx, MangaImageSettings(inverted = invert))
         mount(paged = false, offline = offline, cacheOriginal = !offline)
         enable(offline)
         val requestsBefore = fixture.imagePages("a").count { it == 1 }
         val sheet = image(1, paged = false, offline = offline)
         val at = Offset(sheet.center.x, sheet.top + .78f * sheet.height)
+        if (invert) {
+            val solid = Offset(sheet.left + .25f * sheet.width, sheet.top + .45f * sheet.height)
+            val invertedWater = Color.rgb(255 - Color.red(water), 255 - Color.green(water), 255 - Color.blue(water))
+            assertColor(invertedWater, colorAt(pages.captureToImage().toPixelMap(), solid.x, solid.y))
+            begin(solid)
+            assertColor(invertedWater, centerColor())
+            release()
+        }
         val preview = pages.captureToImage().toPixelMap()
         assertTrue("刻度带应在视口内", at.y in 0f..(preview.height - 1f))
         fun contrast(map: PixelMap, x: Float, y: Float): Int {
@@ -469,6 +480,15 @@ class MangaMagnifierUiTest {
             advance(32)
             val detail = lens.captureToImage().toPixelMap()
             contrast(detail, detail.width / 2f, detail.height / 2f) > 150
+        }
+        if (invert) {
+            val tile = lens.captureToImage().toPixelMap()
+            // The fine red marks disappear in Coil's low-resolution preview. A cyan
+            // mark here proves the original-resolution bitmap is filtered too.
+            val cyan = Color.rgb(75, 230, 255)
+            assertTrue("高清刻度应显示为负片色", (-18..18).any { dx ->
+                closeColor(cyan, colorAt(tile, tile.width / 2f + dx, tile.height / 2f))
+            })
         }
         release()
         assertTrue(contrast(pages.captureToImage().toPixelMap(), at.x, at.y) < 40)

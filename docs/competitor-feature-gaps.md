@@ -106,7 +106,7 @@
 | 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端阅读与返回已验，使用模拟手柄输入](4.0.0-development.md#用手柄读漫画和小说) |
 | 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，连续滚动与定时翻页](4.0.0-development.md#漫画免手持阅读) |
-| 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端已验收，调节、恢复与放大镜取色](4.0.0-development.md#调整漫画图像显示) |
 | 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端翻页、换章、固定色恢复与像素验收](4.0.0-development.md#根据漫画页面调整留白) |
 | 040 | 缺少入口 | 低清扫描页增强 | 提供去网纹、超分或去压缩瑕疵，可按页比较效果。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |

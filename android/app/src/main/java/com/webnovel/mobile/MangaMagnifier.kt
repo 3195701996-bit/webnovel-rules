@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -97,7 +99,7 @@ internal fun Modifier.mangaLensPage(pages: MangaLensPages?, result: SuccessResul
 @Composable
 internal fun MangaMagnifierViewport(
     enabled: Boolean, loader: ImageLoader, modifier: Modifier = Modifier,
-    contentModifier: Modifier, content: @Composable (MangaLensPages?) -> Unit,
+    imageFilter: ColorFilter?, contentModifier: Modifier, content: @Composable (MangaLensPages?) -> Unit,
 ) {
     val pages = remember(enabled) { if (enabled) MangaLensPages() else null }
     var focus by remember(pages) { mutableStateOf<LensFocus?>(null) }
@@ -153,7 +155,7 @@ internal fun MangaMagnifierViewport(
             val density = LocalDensity.current
             val window = with(density) { mangaLensWindow(active.point.x, active.point.y,
                 size.width, size.height, 128.dp.roundToPx(), 16.dp.toPx()) }
-            MangaLensImage(active, window, loader)
+            MangaLensImage(active, window, loader, imageFilter)
         }
     }
 }
@@ -215,7 +217,7 @@ private suspend fun readLensTiles(file: File, diameter: Float, focus: () -> Lens
  * original file/cached response on IO. The reader never requests an extra network copy. */
 @OptIn(coil.annotation.ExperimentalCoilApi::class)
 @Composable
-private fun MangaLensImage(focus: LensFocus, window: LensRect, loader: ImageLoader) {
+private fun MangaLensImage(focus: LensFocus, window: LensRect, loader: ImageLoader, imageFilter: ColorFilter?) {
     val latest by rememberUpdatedState(focus)
     var tile by remember(focus.page) { mutableStateOf<LensTile?>(null) }
     LaunchedEffect(focus.page, window.width, loader) {
@@ -237,7 +239,9 @@ private fun MangaLensImage(focus: LensFocus, window: LensRect, loader: ImageLoad
         }
     }
     val size = with(LocalDensity.current) { window.width.toDp() }
-    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    val paint = remember(imageFilter) {
+        Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = imageFilter?.asAndroidColorFilter() }
+    }
     Canvas(Modifier.absoluteOffset { IntOffset(window.left.toInt(), window.top.toInt()) }
         .size(size).clip(CircleShape).testTag("manga_magnifier_lens")) {
         drawCircle(Color.DarkGray)

@@ -78,6 +78,39 @@ RED = "rgb(160, 36, 44)"
 GREEN = "rgb(24, 128, 96)"
 
 
+def test_zero_custom_dimming_survives_reload_and_night_mode(reader):
+    page = reader("paged")
+    open_settings(page).select_option("adaptive")
+    expect(page.locator("body")).to_have_css("background-color", RED)
+    slider = page.locator("#bright-slider")
+    overlay = page.locator("#dim-overlay")
+
+    def gutter_rgb():
+        point = {"x": 80, "y": page.viewport_size["height"] // 2, "width": 1, "height": 1}
+        with Image.open(io.BytesIO(page.screenshot(clip=point))) as sample:
+            return sample.getpixel((0, 0))[:3]
+
+    slider.press("Home")
+    expect(slider).to_have_value("0")
+    expect(page.locator("#bright-val")).to_have_text("0%")
+    expect(overlay).to_have_css("opacity", "0")
+
+    page.reload()
+    open_settings(page)
+    expect(slider).to_be_visible()
+    expect(slider).to_have_value("0")
+    expect(overlay).to_have_css("opacity", "0")
+    expect(page.locator("body")).to_have_css("background-color", RED)
+    assert gutter_rgb() == (160, 36, 44)
+    page.get_by_role("button", name="夜间", exact=True).click()
+    expect(overlay).to_have_css("opacity", "0.45")
+    assert all(abs(actual - expected) <= 1 for actual, expected in zip(gutter_rgb(), (88, 20, 24)))
+    page.get_by_role("button", name="自定义", exact=True).click()
+    expect(overlay).to_have_css("opacity", "0")
+    expect(slider).to_have_value("0")
+    assert gutter_rgb() == (160, 36, 44)
+
+
 def test_settings_reuse_decoded_page_and_restore_manual_choice(reader, tmp_path):
     page = reader("paged")
     body = page.locator("body")

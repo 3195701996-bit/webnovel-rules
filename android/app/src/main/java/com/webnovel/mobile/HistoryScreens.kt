@@ -257,6 +257,7 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
                 prefs = prefs.copy(mangaPrefetchPages = it)
                 ReaderPrefs.save(ctx, prefs)
             }
+            MangaImageSettingsButton(rememberMangaImageControls())
             if (prefs.horizontalPaging) {
                 TextButton(onClick = {
                     prefs = prefs.copy(wideSpreads = !prefs.wideSpreads)

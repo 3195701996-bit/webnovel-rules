@@ -656,6 +656,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         return
     }
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    val imageControls = rememberMangaImageControls()
     val handsFree = rememberMangaHandsFree(catalog, current?.id)
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
         history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
@@ -718,10 +719,13 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             )
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                Text("离线阅读 · ${images.size} 张图片来自本机。本次浏览仅作临时记录，退出阅读后清除。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = WnColors.inkDim,
-                    modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
+                Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("离线阅读 · ${images.size} 张图片来自本机。本次浏览仅作临时记录，退出阅读后清除。",
+                        style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
+                        modifier = Modifier.weight(1f).padding(vertical = WnSpace.xs))
+                    MangaImageSettingsButton(imageControls) { handsFree.stop() }
+                }
                 if (history?.isFailure == true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
@@ -734,8 +738,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 }
                 MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
+                    imageFilter = imageControls.filter,
                     contentModifier = Modifier.fillMaxSize()
-                        .scrollingReaderController(listState, !handsFree.menu && images.isNotEmpty(),
+                        .scrollingReaderController(listState, !handsFree.menu && !imageControls.open && images.isNotEmpty(),
                             onChapter = { openChapter(chapterIdx + it) },
                             onMenu = { handsFree.stop(); handsFree.menu = true }, onTurn = handsFree::stop)
                         .graphicsLayer {
@@ -764,7 +769,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                                 modifier = Modifier.fillMaxWidth().background(WnColors.bg),
                                 success = { state ->
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
-                                        .mangaLensPage(lensPages, state.result, fit = false))
+                                        .mangaLensPage(lensPages, state.result, fit = false),
+                                        colorFilter = imageControls.filter)
                                 },
                                 loading = {
                                     Box(Modifier.fillMaxWidth().aspectRatio(0.7f),

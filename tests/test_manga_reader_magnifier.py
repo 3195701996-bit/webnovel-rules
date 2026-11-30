@@ -91,7 +91,7 @@ def atlas(isolated_comic_library, reader_browser):
             cdp.send("Emulation.setDeviceMetricsOverride", dict(width=width, height=820, deviceScaleFactor=1, mobile=True))
             cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
         prefs = json.dumps({"mode": mode, "prefetchPages": 0})
-        page.add_init_script("localStorage.manga_reader_settings = " + json.dumps(prefs))
+        page.add_init_script("localStorage.manga_reader_settings ??= " + json.dumps(prefs))
         query = urlencode(dict(source="local_cbz", cid=imported.json["key"], ch=0, pg=pg, title="北岭测绘手记"))
         page.goto(base + "/manga_reader?" + query)
         expect(page).to_have_title("北岭测绘手记 · 漫画阅读")

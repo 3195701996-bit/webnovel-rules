@@ -34,6 +34,25 @@ data class ReaderPrefs(
 
         private const val FILE = "reader_prefs"
 
+        internal fun mangaImageSettings(ctx: Context): MangaImageSettings {
+            val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            val defaults = MangaImageSettings.Default
+            return MangaImageSettings(
+                contrast = sp.getInt("manga_image_contrast", defaults.contrast),
+                saturation = sp.getInt("manga_image_saturation", defaults.saturation),
+                inverted = sp.getBoolean("manga_image_invert", defaults.inverted),
+            ).bounded()
+        }
+
+        internal fun setMangaImageSettings(ctx: Context, value: MangaImageSettings) {
+            val settings = value.bounded()
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+                .putInt("manga_image_contrast", settings.contrast)
+                .putInt("manga_image_saturation", settings.saturation)
+                .putBoolean("manga_image_invert", settings.inverted)
+                .apply()
+        }
+
         internal fun mangaBackground(ctx: Context): MangaPageBackground {
             val stored = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("manga_background", null)
             return MangaPageBackground.entries.firstOrNull { it.name == stored } ?: MangaPageBackground.Default

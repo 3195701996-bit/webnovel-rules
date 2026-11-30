@@ -1576,6 +1576,7 @@ fun MangaReaderScreen(
     var background by remember { mutableStateOf(ReaderPrefs.mangaBackground(ctx)) }
     var choosingPrefetch by remember { mutableStateOf(false) }
     var choosingBackground by remember { mutableStateOf(false) }
+    val imageControls = rememberMangaImageControls()
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
     val fixedMatte = background.fixedArgb?.let { Color(it) } ?: WnColors.bg
     val paged = prefs.horizontalPaging
@@ -1589,7 +1590,7 @@ fun MangaReaderScreen(
     val handsFree = rememberMangaHandsFree(source, comicId, localCatalog, chapterLoadGeneration, paged, showSpreads)
     val handsFreeAvailable = !loading && error == null && !entryUnavailable && missingOriginal == null &&
         !rebuilding && (pages?.count ?: 0) > 0 && zoom == 1f && readerSeekPage == 0 && !progressSliderDragging &&
-        !showToc && !showPageMarks && !choosingBackground && !choosingDirection
+        !showToc && !showPageMarks && !choosingBackground && !choosingDirection && !imageControls.open
     androidx.compose.runtime.SideEffect {
         if (handsFree.running && (!handsFreeAvailable || controlsVisible)) handsFree.stop()
     }
@@ -1599,8 +1600,9 @@ fun MangaReaderScreen(
     LaunchedEffect(
         controllerControls, controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
         zoom, readerSeekPage, paged, loading, error, pages, choosingPrefetch, choosingDirection, choosingBackground, handsFree.menu,
+        imageControls.open,
     ) {
-        if (!controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || progressSliderDragging || loading || error != null || pages == null) {
+        if (!controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
             return@LaunchedEffect
         }
         delay(READER_CONTROLS_IDLE_HIDE_MS)
@@ -1943,6 +1945,7 @@ fun MangaReaderScreen(
                                 magnifierEnabled = !magnifierEnabled
                                 controlsVisible = false
                             }
+                            MangaImageSettingsButton(imageControls)
                             MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
                                 prefs = prefs.copy(mangaPrefetchPages = it)
                                 ReaderPrefs.save(ctx, prefs)
@@ -2138,11 +2141,11 @@ fun MangaReaderScreen(
                         zoom = next
                         panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
                     }
-                    MangaMagnifierViewport(magnifierEnabled, loader,
+                    MangaMagnifierViewport(magnifierEnabled, loader, imageFilter = imageControls.filter,
                         contentModifier = Modifier.fillMaxSize()
                             .interruptMangaHandsFree(handsFree)
                             .readerController(!showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
-                                !choosingDirection && !handsFree.menu,
+                                !choosingDirection && !handsFree.menu && !imageControls.open,
                                 paged = paged, rtl = rtl, requestFocus = !controlsVisible,
                                 onPage = { step ->
                                     handsFree.stop()
@@ -2220,7 +2223,8 @@ fun MangaReaderScreen(
                                                 MarkMangaPageSettled(i, settled)
                                                 val matte = rememberMangaMatte(background, state.result.drawable)
                                                 SubcomposeAsyncImageContent(Modifier.fillMaxSize().background(matte)
-                                                    .mangaLensPage(lensPages, state.result, fit = true))
+                                                    .mangaLensPage(lensPages, state.result, fit = true),
+                                                    colorFilter = imageControls.filter)
                                             },
                                             loading = {
                                                 Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -2312,7 +2316,8 @@ fun MangaReaderScreen(
                                     }
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth().onSizeChanged { size ->
                                         if (size.width > 0 && size.height > 0) pageRatios[i] = size.width.toFloat() / size.height
-                                    }.background(matte).mangaLensPage(lensPages, state.result, fit = false))
+                                    }.background(matte).mangaLensPage(lensPages, state.result, fit = false),
+                                        colorFilter = imageControls.filter)
                                 },
                                 loading = {
                                     Box(placeholder, Alignment.Center) {
