@@ -185,7 +185,7 @@ for (const rule of styles.matchAll(/\.chap-list\s*\{([^}]*)\}/g)) {
     'responsive chapter-list rules must not restore nested vertical scrolling');
 }
 
-const ctx = {chapters: [], window: {}};
+const ctx = {chapters: [], CID: 'test', window: {}};
 vm.createContext(ctx);
 vm.runInContext(match[0], ctx);
 ctx.setReadingCatalog({
@@ -201,7 +201,7 @@ assert.deepEqual([...ctx.window._dlSet], ['v1']);
 const orderFixture = JSON.parse(fs.readFileSync(path.join(root,
   'android/app/src/test/resources/manga_chapter_order_parity.json'), 'utf8'));
 for (const testCase of orderFixture.cases) {
-  const webContext = {chapters: [], window: {}};
+  const webContext = {chapters: [], CID: 'test', window: {}};
   vm.createContext(webContext);
   vm.runInContext(match[0], webContext);
   const rowById = new Map(testCase.chapters.map(row => [row.id, row]));

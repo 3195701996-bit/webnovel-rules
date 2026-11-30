@@ -107,6 +107,9 @@ import org.json.JSONObject
 internal fun mangaPath(source: String, comicId: String, suffix: String = ""): String =
     "/api/manga/${Uri.encode(source)}/${Uri.encode(comicId)}$suffix"
 
+private fun mangaBookHistoryPath(source: String, comicId: String) =
+    "/api/manga/history?source=${Uri.encode(source)}&comic_id=${Uri.encode(comicId)}"
+
 private fun downloadStartMessage(response: HttpText, success: String): String {
     if (!response.ok) return "创建失败：HTTP ${response.code} ${response.body.take(80)}"
     val favorited = runCatching {
@@ -372,7 +375,7 @@ fun MangaDetailScreen(
             // 本地详情响应自身已携带服务端解析的 resume；不额外等完整历史接口，
             // 避免书架打开本地漫画被与图片无关的网络请求拖慢。
             val hD = if (localCatalog) null else
-                async { gateway.httpText(ep.port, "/api/manga/history?source=${android.net.Uri.encode(source)}&comic_id=${android.net.Uri.encode(comicId)}") }
+                async { gateway.httpText(ep.port, mangaBookHistoryPath(source, comicId)) }
             val favD = if (localCatalog) null else
                 async { gateway.httpText(ep.port, "/api/manga/favorites") }
             val t0 = System.currentTimeMillis()
@@ -1376,6 +1379,18 @@ internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Fl
 
 internal enum class MangaReaderKeyAction { PREVIOUS_PAGE, NEXT_PAGE, PREVIOUS_CHAPTER, NEXT_CHAPTER }
 
+internal fun nextUnreadMangaChapter(
+    catalog: List<MangaChapter>, current: Int, readIds: Set<String>,
+): Int? {
+    val currentId = catalog.getOrNull(current)?.id ?: return null
+    return (current + 1..catalog.lastIndex).firstOrNull { index ->
+        val id = catalog[index].id
+        id.isNotBlank() && id != currentId && id !in readIds
+    }
+}
+
+private enum class MangaReadHistoryState { Loading, Ready, Failed }
+
 /** Keep hardware-key behavior aligned with the web reader without changing touch hit zones. */
 internal fun mangaSpreads(count: Int, pairPages: Boolean, widePages: Set<Int>): List<IntRange> {
     val groups = mutableListOf<IntRange>()
@@ -1469,6 +1484,22 @@ fun MangaReaderScreen(
     var startResolved by remember { mutableIntStateOf(startChapterIndex) }
     /** 本屏已进入（loadChapter 接管）的章节 id——自动保存的写入门槛 */
     var loadedChapterId by remember { mutableStateOf("") }
+    var readIds by remember(source, comicId, ep) { mutableStateOf(emptySet<String>()) }
+    var historyState by remember(source, comicId, ep) { mutableStateOf(MangaReadHistoryState.Loading) }
+    val historyComicId = detail?.comicId?.ifBlank { comicId }
+    LaunchedEffect(source, historyComicId, ep, historyState) {
+        if (historyComicId == null) return@LaunchedEffect
+        if (historyState != MangaReadHistoryState.Loading) return@LaunchedEffect
+        val response = gateway.httpText(ep.port, mangaBookHistoryPath(source, historyComicId))
+        val stored = EngineData.mangaReadChapterIds(response, source, historyComicId)
+        if (stored == null) {
+            historyState = MangaReadHistoryState.Failed
+        } else {
+            // A progress POST can finish while the initial history GET is in flight.
+            readIds = stored + readIds
+            historyState = MangaReadHistoryState.Ready
+        }
+    }
     var startPageResolved by remember { mutableIntStateOf(startPage.coerceAtLeast(1)) }
     // 页码也要跟着身份走：定位到的那一话才是"上次读到的位置"
     LaunchedEffect(startChapterId, startLabel) {
@@ -1595,11 +1626,13 @@ fun MangaReaderScreen(
             .put("title", d.title)
             .toString()
         val r = gateway.httpPost(ep.port, "/api/manga/history", body)
-        return r.ok && !r.body.contains("\"ok\": false") && !r.body.contains("\"ok\":false")
+        val saved = r.ok && runCatching { JSONObject(r.body).opt("ok") == true }.getOrDefault(false)
+        if (saved && ch.id !in readIds) readIds = readIds + ch.id
+        return saved
     }
 
     var chapterLoadGeneration by remember(source, comicId, localCatalog) { mutableIntStateOf(0) }
-    suspend fun loadChapter(idx: Int, explicitPage: Int? = null) {
+    suspend fun loadChapter(idx: Int, explicitPage: Int? = null, firstAvailable: Boolean = false) {
         val d = detail ?: return
         val ch = d.readingChapters.getOrNull(idx) ?: return
         val generation = ++chapterLoadGeneration
@@ -1609,7 +1642,9 @@ fun MangaReaderScreen(
         missingOriginal = null
         liveOriginalPage = requestedPage
         fun restorePage(list: MangaChapterPages) {
-            val slot = list.slotForPage(requestedPage)
+            val target = if (firstAvailable && list.count > 0) list.originalPage(1) else requestedPage
+            val slot = list.slotForPage(target)
+            liveOriginalPage = target
             awaitingBookmarkedPage = false
             missingOriginal = if (slot == null) requestedPage else null
             pageNo = slot ?: 1
@@ -1663,6 +1698,36 @@ fun MangaReaderScreen(
         loading = false
     }
 
+    val catalog = detail?.readingChapters.orEmpty()
+    val nextUnread = remember(catalog, chapterIndex, readIds) {
+        nextUnreadMangaChapter(catalog, chapterIndex, readIds)
+    }
+    val hasFollowingChapter = chapterIndex in 0 until catalog.lastIndex
+    val unreadLabel = when {
+        !hasFollowingChapter -> "后续无未读"
+        historyState == MangaReadHistoryState.Failed -> "重试读取已读记录"
+        historyState == MangaReadHistoryState.Loading -> "正在读取已读记录"
+        nextUnread == null -> "后续无未读"
+        else -> "下一条未读"
+    }
+    val unreadEnabled = !loading && hasFollowingChapter && (
+        historyState == MangaReadHistoryState.Failed ||
+            (historyState == MangaReadHistoryState.Ready && nextUnread != null))
+    fun openNextUnread() {
+        if (historyState == MangaReadHistoryState.Failed) {
+            historyState = MangaReadHistoryState.Loading
+            return
+        }
+        val target = nextUnread ?: return
+        val generation = chapterLoadGeneration
+        scope.launch {
+            saveProgress(chapterIndex, pageNo)
+            if (chapterLoadGeneration != generation) return@launch
+            userNavigated = true
+            loadChapter(target, firstAvailable = true)
+        }
+    }
+
     // 同作品的完整/本地目录是两种不同阅读会话；切换时取消旧加载并取对应目录。
     LaunchedEffect(source, comicId, localCatalog) {
         // 详情缓存命中（详情页预载）→ 零往返直接开章节；否则联网取，失败自动重试 1 次
@@ -1695,19 +1760,22 @@ fun MangaReaderScreen(
         // 0.64.0：起始话**在本屏自己的列表里按身份重新定位**。详情页与阅读器
         // 各自取详情（一个可能来自下载缓存、一个是源站最新），只传下标会在两份
         // 列表不一致时打开别的一话——用户看到的就是"继续阅读打开的又不是记录里那一话"。
-        if (!readerSessionStarted && requireChapterId &&
-            d.readingChapters.none { it.id == startChapterId }) {
+        val requestedId = if (readerSessionStarted) liveChapterId else startChapterId
+        val requestedLabel = if (readerSessionStarted) liveChapterLabel else startLabel
+        val hasIdentity = requestedId.isNotBlank() || requestedLabel.isNotBlank()
+        val fallbackIndex = if (hasIdentity) -1 else startChapterIndex.coerceAtLeast(0)
+        val idx = if (requireChapterId && requestedId.isNotBlank()) {
+            d.readingChapters.indexOfFirst { it.id == requestedId }
+        } else {
+            MangaResumeResolver.resolve(d.readingChapters, requestedId, requestedLabel, fallbackIndex)
+        }
+        if (idx < 0) {
             loading = false
             entryUnavailable = true
             return@LaunchedEffect
         }
-        val idx = if (readerSessionStarted) {
-            MangaResumeResolver.resolve(
-                d.readingChapters, liveChapterId, liveChapterLabel, chapterIndex)
-        } else MangaResumeResolver.resolve(
-            d.readingChapters, startChapterId, startLabel, startChapterIndex)
         startResolved = idx
-        loadChapter(if (idx >= 0) idx else startChapterIndex.coerceAtLeast(0))
+        loadChapter(idx)
     }
 
     // 系统返回（手势/返回键）与顶栏返回按钮必须同样保存进度：此前只有顶栏按钮
@@ -1810,7 +1878,9 @@ fun MangaReaderScreen(
                                 enabled = chapterIndex + 1 < (detail?.readingChapters?.size ?: 0),
                             ) { Text("下一话") }
                         }
-                        Row {
+                        FlowRow {
+                            TextButton(onClick = ::openNextUnread, enabled = unreadEnabled,
+                                modifier = Modifier.testTag("manga_next_unread")) { Text(unreadLabel) }
                             Box {
                                 TextButton(onClick = { choosingBackground = true }) { Text("背景 · " + background.label) }
                                 DropdownMenu(expanded = choosingBackground, onDismissRequest = { choosingBackground = false }) {
@@ -1862,7 +1932,7 @@ fun MangaReaderScreen(
             }
         },
     ) { pad ->
-        Box(Modifier.fillMaxSize().background(bg)) {
+        Box(Modifier.fillMaxSize().background(bg).padding(pad)) {
             val d = detail
             val p = pages
             when {
@@ -2240,6 +2310,8 @@ fun MangaReaderScreen(
                                     },
                                     enabled = chapterIndex + 1 < d.readingChapters.size,
                                 ) { Text("下一话") }
+                                OutlinedButton(onClick = ::openNextUnread, enabled = unreadEnabled,
+                                    modifier = Modifier.testTag("manga_tail_next_unread")) { Text(unreadLabel) }
                             }
                             Spacer(Modifier.height(24.dp))
                         }

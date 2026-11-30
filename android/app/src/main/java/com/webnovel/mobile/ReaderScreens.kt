@@ -68,6 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -536,6 +538,20 @@ private fun DetailHeader(d: BookDetail, p: ReadProgress?, expanded: Boolean, onT
                 Text(if (expanded) "收起简介" else "展开简介", style = MaterialTheme.typography.labelMedium)
             }
         }
+        Spacer(Modifier.height(WnSpace.sm))
+        Text("无障碍信息（出版者声明）", modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall)
+        val publisher = d.publisherAccessibility
+        if (publisher.summary.isNotBlank()) Text(publisher.summary, style = MaterialTheme.typography.bodyMedium)
+        if (publisher.features.isNotEmpty()) {
+            Text("声明特性：" + publisher.features.joinToString("、"), style = MaterialTheme.typography.bodyMedium)
+        }
+        val status = when {
+            publisher.unavailable -> "无法从导入原文件读取声明"
+            publisher.summary.isBlank() && publisher.features.isEmpty() -> "未提供信息"
+            else -> "本机尚未验证这些声明。"
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
         Spacer(Modifier.height(WnSpace.xs))
     }
 }

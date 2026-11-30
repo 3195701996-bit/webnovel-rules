@@ -398,6 +398,12 @@ data class ChapterItem(
     val label: String get() = name.ifBlank { "第 $index 章" }
 }
 
+data class PublisherAccessibility(
+    val summary: String = "",
+    val features: List<String> = emptyList(),
+    val unavailable: Boolean = false,
+)
+
 /**
  * 书籍详情（/api/books/<key>）。
  *
@@ -419,6 +425,7 @@ data class BookDetail(
     val chapters: List<ChapterItem>,
     val localImport: Boolean = false,
     val originalFormat: String? = null,
+    val publisherAccessibility: PublisherAccessibility = PublisherAccessibility(),
 ) {
     /**
      * 继续阅读的落点：有阅读进度就回进度章，否则第一**已下载**章，再否则第 1 章。
@@ -475,7 +482,7 @@ data class MangaResume(
  * 下载缓存里的、阅读器拿到的是源站最新列表），把下标从一屏传给另一屏会在两份列表
  * 不一致时指到别的一话。传身份、各自本地定位，才是稳的。
  *
- * 优先级：章节 id → 章名精确 → 章名归一化 → 话号唯一 → 服务端下标 → 兜底下标。
+ * 先匹配章节 ID，再尝试唯一的同类型章名。仅在调用方提供有效下标时回退。
  */
 object MangaResumeResolver {
     private val NOISE = listOf("第", "話", "话", "章", "回", "集", "卷", "節", "节", "篇")
@@ -497,29 +504,6 @@ object MangaResumeResolver {
         return t.trim()
     }
 
-    /** 从章名里取话号（"第23话"→23.0；"第023話"→23.0）；取不到返回 null */
-    fun labelNumber(text: String): Double? {
-        val half = StringBuilder()
-        for (ch in text) {
-            half.append(if (ch.code in 0xFF10..0xFF19) ('0' + (ch.code - 0xFF10)) else ch)
-        }
-        Regex("(\\d+(?:\\.\\d+)?)").find(half.toString())?.let {
-            return it.groupValues[1].toDoubleOrNull()
-        }
-        // 中文数字（有界：一…九十九）
-        val cjk = mapOf('零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2, '三' to 3,
-            '四' to 4, '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9)
-        val digits = half.filter { it in cjk || it == '十' }
-        if (digits.isEmpty()) return null
-        if ('十' in digits) {
-            val (a, b) = digits.split('十', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-            val tens = if (a.isEmpty()) 1 else (cjk[a.last()] ?: 1)
-            val ones = if (b.isEmpty()) 0 else (cjk[b.last()] ?: 0)
-            return (tens * 10 + ones).toDouble()
-        }
-        return (cjk[digits.last()] ?: 0).toDouble()
-    }
-
     fun resolve(chapters: List<MangaChapter>, chapterId: String, label: String,
                 fallbackIndex: Int): Int {
         if (chapters.isEmpty()) return -1
@@ -527,17 +511,11 @@ object MangaResumeResolver {
             val i = chapters.indexOfFirst { it.id == chapterId }
             if (i >= 0) return i
         }
-        val want = label.trim()
-        if (want.isNotBlank()) {
-            chapters.indexOfFirst { it.label == want }.let { if (it >= 0) return it }
-            val k = labelKey(want)
-            if (k.isNotBlank()) {
-                chapters.indexOfFirst { labelKey(it.label) == k }.let { if (it >= 0) return it }
-            }
-            labelNumber(want)?.let { num ->
-                val same = chapters.indices.filter { labelNumber(chapters[it].label) == num }
-                if (same.isNotEmpty()) return same.first()
-            }
+        if (label.isNotBlank()) {
+            val key = mangaReadIdentityLabel(label)
+            val match = chapters.indices.asSequence().filter { mangaReadIdentityLabel(chapters[it].label) == key }
+                .singleOrNull()
+            if (match != null) return match
         }
         return if (fallbackIndex in chapters.indices) fallbackIndex else -1
     }
@@ -1006,6 +984,8 @@ object EngineData {
             )
         }
         val p = o.optJSONObject("progress") ?: JSONObject()
+        val publisher = o.optJSONObject("publisher_accessibility")
+        val features = publisher?.optJSONArray("features")
         return BookDetail(
             key = o.optString("key"),
             name = o.optString("name"),
@@ -1019,6 +999,13 @@ object EngineData {
             crawlTotal = p.optInt("total"),
             localImport = o.optBoolean("local_import"),
             originalFormat = o.optString("original_format").takeIf { it == "epub" || it == "txt" },
+            publisherAccessibility = PublisherAccessibility(
+                summary = publisher?.opt("summary") as? String ?: "",
+                features = (0 until (features?.length() ?: 0)).mapNotNull { index ->
+                    (features?.optJSONObject(index)?.opt("label") as? String)?.takeIf { it.isNotBlank() }
+                },
+                unavailable = publisher?.optBoolean("unavailable") == true,
+            ),
             chapters = chapters,
         )
     }
@@ -1239,6 +1226,27 @@ object EngineData {
                     }.toSet()
                 } ?: emptySet(),
             )
+        }
+    }
+
+    /** The single-book history endpoint returns no rows for a new reader. */
+    fun mangaReadChapterIds(response: HttpText, source: String, comicId: String): Set<String>? {
+        if (!response.ok) return null
+        val payload = runCatching { JSONObject(response.body) }.getOrNull() ?: return null
+        if (payload.has("error") || payload.optBoolean("recoverable")) return null
+        val history = payload.optJSONArray("history") ?: return null
+        if (history.length() == 0) return emptySet()
+        if (history.length() != 1) return null
+        val book = history.optJSONObject(0) ?: return null
+        val identitySource = book.optString("identity_source").ifBlank { book.optString("source") }
+        if (book.optString("comic_id") != comicId || !sameMangaIdentitySource(identitySource, source)) return null
+        val ids = book.optJSONArray("read_chapter_ids") ?: return null
+        return buildSet {
+            for (i in 0 until ids.length()) {
+                val id = ids.opt(i) as? String ?: return null
+                if (id.isBlank()) return null
+                add(id)
+            }
         }
     }
 

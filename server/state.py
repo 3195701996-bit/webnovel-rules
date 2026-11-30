@@ -10,8 +10,9 @@ import re
 import threading
 import time
 import unicodedata
+from functools import lru_cache
 
-from flask import jsonify, g, request, abort
+from flask import jsonify, g, request, abort, has_request_context
 
 from engine.novel_locations import resume_position
 from engine.source_mgr import (get_by_uid, find_source)
@@ -2169,10 +2170,10 @@ def _load_manga_download_scan_index(source, comic_id, fingerprint):
         if (not isinstance(downloaded, list) or not isinstance(partial, list)
                 or not all(isinstance(value, str) for value in downloaded + partial)):
             return None
-        downloaded = tuple(dict.fromkeys(downloaded))
+        downloaded = dict.fromkeys(downloaded)
         partial = tuple(value for value in dict.fromkeys(partial)
                         if value not in downloaded)
-        return downloaded, partial
+        return tuple(downloaded), partial
     except (OSError, ValueError, TypeError):
         return None
 
@@ -2280,13 +2281,29 @@ def _scan_downloaded_chapters(source, comic_id):
     将章节误认成下载；为了兼容旧版把下载写入缓存根的情况，仅接受其 _info.json
     下载清单明确列出的章节目录。
     """
+    downloaded, _ = _manga_partial_download_snapshot(source, comic_id)
+    return list(downloaded)
+
+
+def _manga_partial_download_snapshot(source, comic_id):
+    """Share one complete/partial verdict within a request and media generation."""
     cache_key = (os.path.realpath(MANGA_DOWNLOADS_DIR),
                  os.path.realpath(MANGA_CACHE_DIR), source, str(comic_id))
-    now = time.monotonic()
-    fingerprint = _manga_download_scan_fingerprint(source, comic_id)
     epoch_key = (source, str(comic_id))
     with _manga_download_scan_lock:
         epoch = _manga_download_scan_epoch.get(epoch_key, 0)
+    if not has_request_context():
+        return _read_manga_download_snapshot(source, comic_id, cache_key, epoch)
+    snapshots = request.environ.setdefault("webnovel.manga_download_snapshots", {})
+    key = (cache_key, epoch)
+    if key not in snapshots:
+        snapshots[key] = _read_manga_download_snapshot(source, comic_id, cache_key, epoch)
+    return snapshots[key]
+
+
+def _read_manga_download_snapshot(source, comic_id, cache_key, epoch):
+    now = time.monotonic()
+    fingerprint = _manga_download_scan_fingerprint(source, comic_id)
     # A verified snapshot must not mask a download currently creating or
     # replacing chapter directories. Starts/resumes invalidate before workers
     # run; this guard also covers the small interval before that invalidation.
@@ -2298,15 +2315,15 @@ def _scan_downloaded_chapters(source, comic_id):
         if (cached and len(cached) > 3
                 and now - cached[0] < _MANGA_DOWNLOAD_SCAN_TTL
                 and cached[1] == fingerprint):
-            return list(cached[2])
+            return cached[2], cached[3]
     disk_snapshot = _load_manga_download_scan_index(source, str(comic_id), fingerprint)
     if disk_snapshot is not None:
         downloaded, partial = disk_snapshot
         with _manga_download_scan_lock:
-            if _manga_download_scan_epoch.get(epoch_key, 0) == epoch:
+            if _manga_download_scan_epoch.get((source, str(comic_id)), 0) == epoch:
                 _manga_download_scan_cache[cache_key] = (
                     now, fingerprint, downloaded, partial)
-                return list(downloaded)
+                return disk_snapshot
     return _scan_downloaded_chapters_strict(source, comic_id, cache_key,
                                             fingerprint, epoch, persist=True)
 
@@ -2331,8 +2348,8 @@ def _manga_download_scan_has_active_task(source, comic_id):
 
 def _scan_downloaded_chapters_strict(source, comic_id, cache_key, fingerprint,
                                      epoch, persist):
-    out = []
-    partial = []
+    out = {}
+    partial = {}
     # copymanga 与 copymanga_web 共用站点/漫画 ID，但历史下载可能落在任一
     # source 目录；详情页必须和书库统计一样合并两边，否则显示“未下载”。
     _sources = [source]
@@ -2412,15 +2429,19 @@ def _scan_downloaded_chapters_strict(source, comic_id, cache_key, fingerprint,
                         # 即便没有任何可用页数清单，也必须拒绝可证实的中间缺号。
                         _sequence_complete = _manga_page_sequence_complete(
                             set(_pages), _expected)
-                        if not _sequence_complete and _n not in partial:
-                            partial.append(_n)
+                        if not _sequence_complete:
+                            partial[_n] = None
                         _has_img = _has_img and _sequence_complete
                 except Exception:
                     _has_img = False
-                if _has_img and _n not in out:
-                    out.append(_n)
+                if _has_img:
+                    out[_n] = None
     downloaded_snapshot = tuple(out)
-    partial_snapshot = tuple(partial)
+    partial_snapshot = tuple(cid for cid in partial if cid not in out)
+    # While a worker writes nested pages, the root fingerprint can stay constant.
+    # Only the request that performed this scan may reuse it.
+    if not persist:
+        return downloaded_snapshot, partial_snapshot
     with _manga_download_scan_lock:
         unchanged = (_manga_download_scan_epoch.get((source, str(comic_id)), 0)
                      == epoch)
@@ -2432,8 +2453,7 @@ def _scan_downloaded_chapters_strict(source, comic_id, cache_key, fingerprint,
                             key=lambda key: _manga_download_scan_cache[key][0])[:64]
             for key in oldest:
                 _manga_download_scan_cache.pop(key, None)
-    if (persist and unchanged and
-            not _manga_download_scan_has_active_task(source, comic_id)):
+    if unchanged and not _manga_download_scan_has_active_task(source, comic_id):
         # Do not bless a snapshot if media changed while verification ran.
         current_fingerprint = _manga_download_scan_fingerprint(source, comic_id)
         if current_fingerprint == fingerprint:
@@ -2447,12 +2467,19 @@ def _scan_downloaded_chapters_strict(source, comic_id, cache_key, fingerprint,
                     _save_manga_download_scan_index(
                         source, str(comic_id), fingerprint,
                         downloaded_snapshot, partial_snapshot)
-    return out
+    return downloaded_snapshot, partial_snapshot
 
 
 def manga_local_media_revision(source, comic_id):
     with _manga_download_scan_lock:
         epoch = _manga_download_scan_epoch.get((source, str(comic_id)), 0)
+    if _manga_download_scan_has_active_task(source, comic_id):
+        # The inbox caches derived repair notices before it asks for a scan.
+        # Nested page writes make those notices valid for this request only.
+        token = object()
+        if has_request_context():
+            token = request.environ.setdefault("webnovel.active_media_revision", token)
+        return epoch, token
     return epoch, _manga_download_scan_fingerprint(source, comic_id)
 
 
@@ -2463,112 +2490,125 @@ def _scan_partial_downloaded_chapters(source, comic_id):
     现存页序连续时，无法证明尾页缺失，因此不把它误归类为“部分下载”。
     普通在线阅读缓存仍需由旧下载清单证明，避免混入用户可见的下载状态。
     """
-    cache_key = (os.path.realpath(MANGA_DOWNLOADS_DIR),
-                 os.path.realpath(MANGA_CACHE_DIR), source, str(comic_id))
-    now = time.monotonic()
-    fingerprint = _manga_download_scan_fingerprint(source, comic_id)
-    with _manga_download_scan_lock:
-        cached = _manga_download_scan_cache.get(cache_key)
-        if (cached and now - cached[0] < _MANGA_DOWNLOAD_SCAN_TTL
-                and cached[1] == fingerprint and len(cached) > 3):
-            return list(cached[3])
-    # Reuse the same strict media validation pass; it also populates complete IDs.
-    _scan_downloaded_chapters(source, comic_id)
-    with _manga_download_scan_lock:
-        cached = _manga_download_scan_cache.get(cache_key)
-        if cached and cached[1] == fingerprint and len(cached) > 3:
-            return list(cached[3])
-    return []
-
-
-def _downloaded_ids_for_chapters(source, comic_id, chapters):
-    """将落盘目录映射到当前详情目录，兼容 APP/Web 返回不同章节 ID。
-
-    拷贝漫画两个通道的 UUID 可能不同；下载目录中的 _info.json 保存了下载时
-    的章节名称，因此在 ID 不一致时用规范化名称进行第二次匹配。
-    """
-    _ids = set(_scan_downloaded_chapters(source, comic_id))
-    _sources = [source]
-    if source == "copymanga":
-        _sources.append("copymanga_web")
-    elif source == "copymanga_web":
-        _sources.append("copymanga")
-    _names = set()
-    for _src in _sources:
-        for _root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR):
-            _p = os.path.join(_root, _src, comic_id, "_info.json")
-            try:
-                with open(_p, encoding="utf-8") as _f:
-                    _info = json.load(_f)
-                for _c in (_info.get("chapters") or []):
-                    if str(_c.get("id")) in _ids and not _c.get("local_archive"):
-                        _name = _manga_chapter_name_key(_c.get("name"))
-                        if _name:
-                            _names.add(_name)
-            except Exception:
-                pass
-    current_names = {}
-    for chapter in chapters or []:
-        name = _manga_chapter_name_key(chapter.get("name"))
-        chapter_id = str(chapter.get("id") or "")
-        if name and chapter_id:
-            current_names.setdefault(name, set()).add(chapter_id)
-    for _c in chapters or []:
-        _chapter_id = str(_c.get("id") or "")
-        _name = _manga_chapter_name_key(_c.get("name"))
-        _same_name_ids = current_names.get(_name, [])
-        if (_chapter_id in _ids
-                or (_name in _names and len(_same_name_ids) == 1)):
-            if _chapter_id:
-                _ids.add(_chapter_id)
-    return _ids
-
-
-def _partial_downloaded_ids_for_chapters(source, comic_id, chapters):
-    """将可证实的部分下载目录映射到当前目录章节 ID（含 CopyManga 别名）。"""
-    disk_ids = set(_scan_partial_downloaded_chapters(source, comic_id))
-    if not disk_ids:
-        return set()
-    sources = [source]
-    if source == "copymanga":
-        sources.append("copymanga_web")
-    elif source == "copymanga_web":
-        sources.append("copymanga")
-    names = set()
-    for src in sources:
-        for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR):
-            path = os.path.join(root, src, comic_id, "_info.json")
-            try:
-                with open(path, encoding="utf-8") as f:
-                    rows = json.load(f).get("chapters") or []
-                for row in rows:
-                    if (isinstance(row, dict) and
-                            str(row.get("id") or "") in disk_ids and
-                            not row.get("local_archive")):
-                        key = _manga_chapter_name_key(row.get("name"))
-                        if key:
-                            names.add(key)
-            except Exception:
-                continue
-    current_names = {}
-    for chapter in chapters or []:
-        key = _manga_chapter_name_key(chapter.get("name"))
-        chapter_id = str(chapter.get("id") or "")
-        if key and chapter_id:
-            current_names.setdefault(key, set()).add(chapter_id)
-    for chapter in chapters or []:
-        chapter_id = str(chapter.get("id") or "")
-        key = _manga_chapter_name_key(chapter.get("name"))
-        if chapter_id and (chapter_id in disk_ids or (key in names and
-                                  len(current_names.get(key, ())) == 1)):
-            disk_ids.add(chapter_id)
-    return disk_ids.intersection(
-        str(chapter.get("id") or "") for chapter in chapters or [])
+    _, partial = _manga_partial_download_snapshot(source, comic_id)
+    return list(partial)
 
 
 def _manga_chapter_name_key(value):
     """Stable chapter-label key for cross-source/legacy-ID matching; empty stays unmatched."""
     return " ".join(unicodedata.normalize("NFKC", str(value or "")).split()).casefold()
+
+
+class _MangaChapterIndex:
+    """Exact IDs include unnamed and archived rows. None marks a conflicting binding."""
+
+    def __init__(self, rows):
+        self.name_by_id = {}
+        self.id_by_name = {}
+        for row in rows:
+            chapter_id = str(row.get("id") or "") if isinstance(row, dict) else ""
+            if not chapter_id:
+                continue
+            name = _manga_chapter_name_key(row.get("name"))
+            previous = self.name_by_id.setdefault(chapter_id, "")
+            if row.get("local_archive") or (name and previous not in ("", name)):
+                self.name_by_id[chapter_id] = None
+            elif name:
+                self.name_by_id[chapter_id] = name
+            if name and self.id_by_name.setdefault(name, chapter_id) != chapter_id:
+                self.id_by_name[name] = None
+
+    def legacy_id(self, chapter_id, saved):
+        """Resolve one current ID only when both catalogs give a one-to-one match."""
+        name = self.name_by_id.get(chapter_id)
+        if not name or self.id_by_name.get(name) != chapter_id:
+            return None
+        old_id = saved.id_by_name.get(name)
+        if (not old_id or saved.name_by_id.get(old_id) != name
+                or old_id in self.name_by_id or chapter_id in saved.name_by_id):
+            return None  # A surviving exact ID already owns that binding.
+        if old_id not in (".", "..") and re.fullmatch(r"[A-Za-z0-9_.-]{1,240}", old_id):
+            return old_id
+        return None
+
+
+def _manga_media_bases(source, comic_id):
+    variants = [source] + [alias for alias in manga_source_aliases(source) if alias != source]
+    return [(root, os.path.join(root, variant, comic_id))
+            for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR) for variant in variants]
+
+
+def _manga_metadata_revision(path):
+    try:
+        stat = os.stat(path)
+        return path, (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    except OSError:
+        return path, None
+
+
+@lru_cache(maxsize=32)
+def _manga_saved_chapter_index(manifests):
+    rows = []
+    ids_by_base = {}
+    for path, revision in manifests:
+        if revision is None:
+            continue
+        info = load_json(path, {})
+        chapters = info.get("chapters") if isinstance(info, dict) else None
+        if isinstance(chapters, list):
+            rows.extend(chapters)
+            ids_by_base[os.path.dirname(path)] = {
+                str(row["id"]) for row in chapters if isinstance(row, dict) and row.get("id")}
+    return _MangaChapterIndex(rows), ids_by_base
+
+
+def _manga_manifest_identities(bases):
+    return _manga_saved_chapter_index(tuple(
+        _manga_metadata_revision(os.path.join(base, "_info.json")) for _, base in bases))
+
+
+def _manga_local_history_catalog(source, comic_id):
+    """Resolve old read labels when only a download manifest survives."""
+    saved, _ = _manga_manifest_identities(_manga_media_bases(source, comic_id))
+    return [{"id": chapter_id, "name": name if saved.id_by_name.get(name) == chapter_id else ""}
+            for chapter_id, name in saved.name_by_id.items()]
+
+
+def _manga_catalog_ids_for_disk_ids(source, comic_id, chapters, disk_ids, complete_ids=frozenset()):
+    """Map one verified status. A complete copy wins over a partial copy under either ID."""
+    if not chapters or not disk_ids:
+        return set()
+    current_ids = {str(row["id"]) for row in chapters if isinstance(row, dict) and row.get("id")}
+    matches = (current_ids & disk_ids) - complete_ids
+    old_ids = (disk_ids | complete_ids) - current_ids
+    if not old_ids:
+        return matches
+    saved, _ = _manga_manifest_identities(_manga_media_bases(source, comic_id))
+    current = _MangaChapterIndex(chapters)
+    for old_id in old_ids:
+        name = saved.name_by_id.get(old_id)
+        chapter_id = current.id_by_name.get(name)
+        if chapter_id is None or current.legacy_id(chapter_id, saved) != old_id:
+            continue
+        if old_id in complete_ids:
+            matches.discard(chapter_id)
+        elif chapter_id not in complete_ids:
+            matches.add(chapter_id)
+    return matches
+
+
+def _downloaded_ids_for_chapters(source, comic_id, chapters):
+    """Keep verified disk IDs for offline callers and add unambiguous current IDs."""
+    disk_ids = set(_scan_downloaded_chapters(source, comic_id))
+    return disk_ids | _manga_catalog_ids_for_disk_ids(source, comic_id, chapters, disk_ids)
+
+
+def _partial_downloaded_ids_for_chapters(source, comic_id, chapters):
+    """Return only current catalog IDs backed by a provably partial download."""
+    complete, partial = _manga_partial_download_snapshot(source, comic_id)
+    if not partial:
+        return set()
+    return _manga_catalog_ids_for_disk_ids(source, comic_id, chapters, set(partial), set(complete))
 
 
 def _manga_media_root(source, comic_id, chapter_id=None):
@@ -2587,89 +2627,70 @@ def _manga_media_root(source, comic_id, chapter_id=None):
     return d_root
 
 
+@lru_cache(maxsize=32)
+def _manga_reader_chapter_index(source, comic_id, detail_revisions, checked_revisions):
+    # A usable requested-source catalog is authoritative. Fall back as a whole
+    # when only the other transport has a catalog; never mix two ID namespaces.
+    payload = None
+    timestamp = 0
+    for path, revision in detail_revisions:
+        if revision is None:
+            continue
+        detail = load_json(path, {})
+        data = detail.get("data") if isinstance(detail, dict) else None
+        if not isinstance(data, dict) or not (data.get("chapters") or data.get("volumes")):
+            continue
+        payload = data
+        try:
+            timestamp = float(detail.get("ts") or 0)
+        except (TypeError, ValueError):
+            pass
+        break
+    if any(rev is not None for _, rev in checked_revisions):
+        payload = _manga_newer_checked_catalog(source, comic_id, timestamp) or payload
+    rows = []
+    if isinstance(payload, dict):
+        for field in ("chapters", "volumes"):
+            if isinstance(payload.get(field), list):
+                rows.extend(payload[field])
+    return _MangaChapterIndex(rows)
+
+
 def _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=False):
-    """返回该章节所有可读的本地目录，按 downloads/当前源优先排序。
-
-    旧版下载可能分散在永久目录、阅读缓存、CopyManga APP/Web 别名中，且
-    同一章节在两个通道的 ID 可能变化。用保存的章节名把当前 ID 映射回旧 ID，
-    让书库的“已下载”判定与阅读器实际找图使用同一身份兼容策略。
-    """
+    """Find exact and proven alias directories in permanent-root/current-source order."""
     source, comic_id, chapter_id = str(source), str(comic_id), str(chapter_id)
-    variants = [source]
-    if source == "copymanga":
-        variants.append("copymanga_web")
-    elif source == "copymanga_web":
-        variants.append("copymanga")
-    roots = (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR)
-    names = set()
-    # 当前详情 ID -> 当前章节名。
-    detail_path = os.path.join(MANGA_CACHE_DIR, source, comic_id, "_info_full.json")
-    try:
-        with open(detail_path, encoding="utf-8") as f:
-            detail = json.load(f)
-        payload = detail.get("data") if isinstance(detail, dict) else {}
-        detail_rows = list((payload or {}).get("chapters") or []) + \
-            list((payload or {}).get("volumes") or [])
-        wanted = next((row for row in detail_rows
-                       if str(row.get("id") or "") == chapter_id), None)
-        name = _manga_chapter_name_key((wanted or {}).get("name"))
-        same_name_ids = {str(row.get("id") or "") for row in detail_rows
-                         if _manga_chapter_name_key(row.get("name")) == name}
-        if name and len(same_name_ids) == 1:
-            names.add(name)
-    except Exception:
-        pass
-    chapter_ids = {chapter_id}
-    metadata = []
-    for variant in variants:
-        for root in roots:
-            base = os.path.join(root, variant, comic_id)
-            try:
-                with open(os.path.join(base, "_info.json"), encoding="utf-8") as f:
-                    rows = json.load(f).get("chapters") or []
-            except Exception:
-                rows = []
-            metadata.append((base, rows))
-    if names:
-        for _base, rows in metadata:
-            matches = {}
-            for row in rows:
-                if row.get("local_archive"):
-                    continue
-                row_name = _manga_chapter_name_key(row.get("name"))
-                row_id = str(row.get("id") or "")
-                if row_name in names and row_id:
-                    matches.setdefault(row_name, set()).add(row_id)
-            for row_name, matching_ids in matches.items():
-                if len(matching_ids) != 1:
-                    continue  # 同名多个 ID 无法安全区分，不跨 ID 猜测
-                row_id = next(iter(matching_ids))
-                if (row_id not in (".", "..")
-                        and re.fullmatch(r"[A-Za-z0-9_.-]{1,240}", row_id)):
-                    chapter_ids.add(row_id)
+    bases = _manga_media_bases(source, comic_id)
+    saved, ids_by_base = _manga_manifest_identities(bases)
+    candidates = [chapter_id]
+    if saved.id_by_name and chapter_id not in saved.name_by_id:
+        details = tuple(_manga_metadata_revision(os.path.join(base, "_info_full.json"))
+                        for root, base in bases if root == MANGA_CACHE_DIR)
+        checked = tuple(_manga_metadata_revision(os.path.join(
+            MANGA_CACHE_DIR, alias, comic_id, "_favorites_catalog.json"))
+            for alias in manga_source_aliases(source))
+        current = _manga_reader_chapter_index(source, comic_id, details, checked)
+        old_id = current.legacy_id(chapter_id, saved)
+        if old_id:
+            candidates.append(old_id)
 
-    result, seen = [], set()
-    # Preserve root and source priority, but include every matching historical ID.
-    for root in roots:
-        for variant in variants:
-            base = os.path.join(root, variant, comic_id)
-            for candidate_id in [chapter_id] + sorted(chapter_ids - {chapter_id}):
-                path = os.path.realpath(os.path.join(base, candidate_id))
-                if path in seen or not os.path.isdir(path):
+    result = []
+    for root, base in bases:
+        for candidate in candidates:
+            if (downloaded_only and root == MANGA_CACHE_DIR
+                    and candidate not in ids_by_base.get(base, ())):
+                continue
+            directory = os.path.join(base, candidate)
+            if not os.path.isdir(directory):
+                continue
+            path = os.path.realpath(directory)
+            if downloaded_only:
+                if not path.startswith(os.path.realpath(root) + os.sep):
                     continue
-                seen.add(path)
+                # A cache manifest attests to this chapter directory only.
+                if root == MANGA_CACHE_DIR and path != os.path.join(os.path.realpath(base), candidate):
+                    continue
+            if path not in result:
                 result.append(path)
-    if downloaded_only:
-        # 不把普通的在线阅读缓存伪装成书库/本地目录内容。旧版缓存根下载则只有
-        # 经 _info.json 清单确认的章节 ID 才保留。
-        downloads_root = os.path.realpath(MANGA_DOWNLOADS_DIR) + os.sep
-        cache_root = os.path.realpath(MANGA_CACHE_DIR) + os.sep
-        # The manifest must belong to this cache directory. A partial download
-        # with the same ID in downloads/ cannot promote ordinary reading cache.
-        legacy = {os.path.join(os.path.realpath(base), str(row.get("id")))
-                  for base, rows in metadata if os.path.realpath(base).startswith(cache_root)
-                  for row in rows if isinstance(row, dict) and str(row.get("id")) in chapter_ids}
-        result = [path for path in result if path.startswith(downloads_root) or path in legacy]
     return result
 
 

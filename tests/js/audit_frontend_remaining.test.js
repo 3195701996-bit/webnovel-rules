@@ -330,6 +330,8 @@ let chapters = [];
 let chIdx = 0;
 let settings = {mode:'scroll', flip:'zone'};
 let LOCAL_CATALOG = false;
+const readChapterIds = new Set();
+let readSetAvailable = false;
 // 0.64.0：续读落点由服务端按章节身份解析（detail.resume），这两个声明位于
 // 被测片段之外，抽取时需补上
 let _resume = null;
@@ -687,7 +689,8 @@ assert.ok(/c\.cover_view \|\| c\.cover/.test(LIB_ALL),
 // → 用户一滚动 saveProgress() 就把 P1 写回服务器，两端进度一起被改掉。
 // 契约：读到服务器历史之前绝不写；读到后按当前进度写；显式点章也要恢复
 // 同话的章内页码；迟到读到时若用户未自行导航则跟随服务器进度。
-const MP_DECL = `let _histReady = false;
+const MP_DECL = `let _pendingScrollSeek = null;
+let _histReady = false;
 let _fallbackChIdx = null;
 let _histTimer = null;
 let chIdx = 0;
@@ -699,6 +702,10 @@ let settings = {mode:'scroll'};
 let window = {_curImgs: [], _nextChImgs: null, scrollY: 0, innerHeight: 800};
 const SOURCE = 'src', CID = 'cid', TITLE = 'T';
 const params = new URLSearchParams('');
+let historyComicId = CID;
+const readChapterIds = new Set();
+let readSetAvailable = false;
+function updateUnreadNavigation() {}
 let _jumped = [];
 function jumpChapter(i) { _jumped.push(i); chIdx = i; }
 let _mpSent = [];

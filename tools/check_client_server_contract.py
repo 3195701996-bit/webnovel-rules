@@ -36,7 +36,7 @@ ENGINE_DATA = os.path.join(ROOT, "android", "app", "src", "main", "java",
 # 说明：只有能自造夹具的接口才纳入；需要联网的（搜索/详情）不在其中。
 ENDPOINTS = {
     "novels":        ("GET", "/api/books", "books"),
-    "bookDetail":    ("GET", "/api/books/{book}", ""),
+    "bookDetail":    ("GET", "/api/books/contract_epub", ""),
     "tasks":         ("GET", "/api/tasks", "tasks"),
     "storageUsage":  ("GET", "/api/storage", ""),
     "backupScope":   ("GET", "/api/backup/scope", ""),
@@ -45,6 +45,7 @@ ENDPOINTS = {
     "sources":       ("GET", "/api/manga/sources", "sources"),
     "bookSources":   ("GET", "/api/sources", "sources"),
     "mangaHistory":  ("GET", "/api/manga/history", ""),
+    "mangaReadChapterIds": ("GET", "/api/manga/history?source=contract-fixture&comic_id=read-set-fixture", ""),
     "mangaFavorites": ("GET", "/api/manga/favorites", "favorites"),
     "mangaFavoritesOrNull": ("GET", "/api/manga/favorites", "favorites"),
     "mangaFavoriteCheckStart": ("POST", "/api/manga/favorites/check-updates", ""),
@@ -117,6 +118,12 @@ CONDITIONAL = {
         "comics[].source_name": "书库列表**不展示** sourceName（书架无消费方）；详情页的 source_name "
                                 "由详情接口提供（/api/manga/<source>/<comic_id> 一直有）",
     },
+    "/api/books/contract_epub": {
+        "publisher_accessibility.unavailable": "仅旧导入 EPUB 缺失原件或校验失败时返回；此样本有出版者声明",
+    },
+    "/api/manga/history": {
+        "recoverable": "历史存储损坏时返回；成功读取的单书记录省略",
+    },
     "/api/books/{book}/chapter/1": {
         "reason": "仅当本章**没有缓存**（downloaded=false）时才带，说明为什么没有正文",
     },
@@ -154,7 +161,7 @@ CHAIN = re.compile(
     r'((?:opt(?:' + OPT_TYPES + r')?\s*\(\s*' + _ARG + _DEFAULT + r'\s*\)\s*\??\.?\s*)+)')
 SEG = re.compile(r'opt(' + OPT_TYPES + r')?\s*\(\s*' + _ARG + _DEFAULT + r'\s*\)')
 ROOT_VAR = re.compile(r'val\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:runCatching\s*\{[^}]*\})?'
-                      r'[^\n]*JSONObject\s*\(\s*body\s*\)')
+                      r'[^\n]*JSONObject\s*\(\s*(?:response\.)?body\s*\)')
 
 
 def parse_requirements(fn_name):
@@ -239,7 +246,7 @@ def parse_requirements(fn_name):
         #    （Kotlin 的 `!!` 也要认，否则元素里的键一个都收不到）
         for vm in re.finditer(r'val\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*'
                               r'([A-Za-z_][A-Za-z0-9_]*)\s*(?:!!|\?)?\s*\.\s*'
-                              r'optJSONObject\s*\(\s*(?:i|it|idx|index)\s*\)', body):
+                              r'optJSONObject\s*\(\s*(?:i|it|idx|index|0)\s*\)', body):
             base = level.get(vm.group(2))
             if base and base[0] == "array":
                 level[vm.group(1)] = ("array", base[1], base[2] if len(base) > 2 else "")
@@ -361,6 +368,15 @@ def _prepare(root):
                             "book_url": "https://t.test/read/1/"},
                    "chapters": chs, "completed": [c["url"] for c in chs[:2]],
                    "failed": {chs[2]["url"]: "源站 403"}}, f, ensure_ascii=False)
+    # A local EPUB exercises the same detail parser plus the nested publisher declaration.
+    imported = os.path.join(data, "books", "contract_epub")
+    os.makedirs(imported, exist_ok=True)
+    with open(os.path.join(imported, "_state.json"), "w", encoding="utf-8") as stream:
+        json.dump({"local_import": {"format": "epub"}, "chapters": chs[:1],
+                   "book": {"name": "排版校样", "publisher_accessibility": {
+                       "summary": "插图附文字描述", "features": ["alternativeText"]}}}, stream)
+    with open(os.path.join(imported, "_progress.json"), "w", encoding="utf-8") as stream:
+        json.dump({"total": 1, "completed": 1, "status": "done"}, stream)
     # 漫画下载目录 + 书库
     md = os.path.join(data, "manga", "downloads", "copymanga", "comic_x", "ch1")
     os.makedirs(md, exist_ok=True)

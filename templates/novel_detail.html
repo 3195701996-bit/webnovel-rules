@@ -55,6 +55,9 @@
 }
 /* 简介 */
 .novel-intro { color:var(--text-dim); font-size:.88rem; line-height:1.7; margin-bottom:16px; white-space:pre-wrap; }
+.publisher-accessibility { margin-bottom:16px; font-size:.88rem; overflow-wrap:anywhere; }
+.publisher-accessibility h2 { font-size:1rem; margin:0 0 4px; }
+.publisher-accessibility p { margin:4px 0; white-space:pre-line; }
 /* 章节列表 */
 .chap-sec { background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:16px; }
 .chap-head { display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; font-size:.95rem; font-weight:700; background:var(--bg); }
@@ -133,6 +136,12 @@
 
   <div class="history-tip" id="history-tip" style="display:none;">🕐 <span id="history-pos"></span></div>
   <div class="novel-intro" id="intro" style="display:none;"></div>
+  <section id="publisher-accessibility" class="publisher-accessibility" aria-labelledby="accessibility-title" hidden>
+    <h2 id="accessibility-title">无障碍信息（出版者声明）</h2>
+    <p id="accessibility-summary" hidden></p>
+    <p id="accessibility-features" hidden></p>
+    <p id="accessibility-status"></p>
+  </section>
 
   <div class="chap-sec" id="chap-sec" style="display:none;">
     <div class="chap-head"><span>章节列表</span><span id="chap-count"></span></div>
@@ -172,6 +181,20 @@ function showShelfLink(item) {
   $('#reading-status').href = '/reading-status?' + query; $('#reading-status').hidden = false;
 }
 function fmtWords(w) { if (!w) return ''; const n = parseInt(w); if (!n) return w; return n >= 10000 ? Math.round(n/10000) + '万字' : n + '字'; }
+function showPublisherAccessibility(declaration) {
+  const summary = $('#accessibility-summary');
+  summary.textContent = declaration?.summary || '';
+  summary.hidden = !summary.textContent;
+  const features = $('#accessibility-features');
+  const labels = (declaration?.features || []).map(feature => feature.label);
+  features.textContent = labels.length ? '声明特性：' + labels.join('、') : '';
+  features.hidden = !features.textContent;
+  const status = $('#accessibility-status');
+  if (declaration?.unavailable) status.textContent = '无法从导入原文件读取声明';
+  else if (summary.hidden && features.hidden) status.textContent = '未提供信息';
+  else status.textContent = '本机尚未验证这些声明。';
+  $('#publisher-accessibility').hidden = false;
+}
 $('#chap-state-filters').hidden = !KEY;
 
 // C04: 目录分段渲染视图（书库/搜索两种模式共用 static/js/toc_render.js）。
@@ -232,12 +255,14 @@ $('#chap-filter-reset').addEventListener('click', () => {
 // ═══════ 书库模式（已下载小说：章节+阅读）═══════
 async function loadLibraryMode() {
   detailToc = null; detailChapters = [];
+  $('#publisher-accessibility').hidden = true;
   $('#chap-filter-summary').textContent = '正在读取目录…';
   $('#chap-filter-reset').hidden = true;
   document.title = NAME || '小说详情';
   $('#title').textContent = NAME || '加载中…';
   try {
     const d = await requestJSON('/api/books/' + encodeURIComponent(KEY));
+    showPublisherAccessibility(d.publisher_accessibility);
     $('#title').textContent = d.name || NAME;
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'novel',key:KEY});
     $('#book-transfer').hidden = false;
@@ -421,6 +446,7 @@ let _srcGen = 0;
 let _srcAbort = null;
 function selectSource(src) {
   if (!src) return;
+  $('#publisher-accessibility').hidden = true;
   showRelatedFor(null);
   showShelfLink({source:src.source_uid,url:src.book_url,title:NAME || src.book_url});
   const gen = ++_srcGen;
@@ -491,6 +517,7 @@ async function loadSearchDetail(src, gen, signal) {
       body: JSON.stringify({source_uid: src.source_uid, book_url: src.book_url})})).json();
     if (gen !== _srcGen) return;   // A04: 已换源，过期详情响应直接丢弃
     if (!d.ok) throw new Error(d.error || '详情获取失败');
+    showPublisherAccessibility(d.publisher_accessibility);
     showRelatedFor({kind:'novel',source:src.source_uid,url:src.book_url,author:d.author});
     // 封面
     if (d.cover) {

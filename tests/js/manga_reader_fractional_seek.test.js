@@ -16,7 +16,7 @@ const wraps = starts.map((_, i) => ({
   getBoundingClientRect() { reads++; return {top: starts[i] - window.scrollY}; },
 }));
 const document = {documentElement: {scrollHeight: 3000}, querySelectorAll: () => wraps};
-const ctx = vm.createContext({window, document, Math});
+const ctx = vm.createContext({window, document, Math, _pendingScrollSeek:null});
 vm.runInContext(`${current}; ${documentTop}; ${offset};`, ctx);
 assert.equal(ctx.currentPage(), 2, 'fractional mobile boundary must not revert to page1');
 assert.equal(ctx.readerPageDocumentTop(wraps[1]), starts[1], 'seek retains fractional document coordinates');

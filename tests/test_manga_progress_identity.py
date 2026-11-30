@@ -934,3 +934,64 @@ def test_fetch_path_detail_carries_identity(client, library_comic, monkeypatch):
     d = r.get_json()
     assert d.get("source") == SRC, d
     assert d.get("comic_id") == CID, d
+
+
+@pytest.mark.parametrize("old,current", [
+    ("24话的店长", "第24話"), ("第24话", "第24话 番外"),
+    ("第一百零一话", "第一话"), ("第1话", "第1卷"),
+    ("第01-02話", "第1话"), ("第3.1话", "第3.11话"), ("第03.1话", "第3.10話"),
+])
+def test_subtitles_and_other_editions_are_not_exact_resume_or_read(old, current):
+    import server.manga_api as mapi
+
+    catalog = [{"id": "new", "name": current}]
+    history = {"chapter_id": "gone", "chapter_label": old}
+    assert not mapi._resolve_reading_position(catalog, history)["exact"]
+    assert "new" not in mapi._manga_read_id_set(history, catalog)
+
+
+def test_identical_labels_across_groups_do_not_enable_automatic_resume():
+    import server.manga_api as mapi
+
+    catalog = [{"id": "a", "name": "第1话", "group": "甲"},
+               {"id": "b", "name": "第01話", "group": "乙"}]
+    result = mapi._resolve_reading_position(catalog, {"chapter_label": "第1话"})
+    assert not result["exact"] and result["note"]
+    assert mapi._resolve_reading_position(catalog, {"chapter_id": "b"})["matched_id"] == "b"
+
+
+def test_single_book_history_keeps_offline_ids_after_online_catalog_changes(client, library_comic, monkeypatch):
+    mapi, root, _, _ = library_comic
+    hist = root / "old-history.json"
+    hist.write_text(json.dumps({f"{SRC}:{CID}": {
+        "read_chapter_ids": ["ch1"], "idx": 0, "chapter_id": "ch1", "chapter_label": "第1话",
+    }}))
+    monkeypatch.setattr(mapi, "MANGA_HISTORY_FILE", str(hist))
+    monkeypatch.setattr(mapi, "_manga_cached_chapters", lambda *_: [{"id": "new", "name": "第1話"}])
+    scoped = client.get("/api/manga/history", query_string={"source": SRC, "comic_id": CID}).json
+    assert set(scoped["history"][0]["read_chapter_ids"]) == {"ch1", "new"}
+    assert client.get("/api/manga/history").json["history"][0]["read_chapter_ids"] == ["new"]
+
+
+def test_local_only_history_migration_survives_label_only_read_and_alias_upgrade(client, library_comic, monkeypatch):
+    mapi, root, dl, _ = library_comic
+    catalog = [{"id": "v1", "name": "第一卷"}, {"id": "ch1", "name": "第01話"},
+               {"id": "ch2", "name": "第02話"}]
+    (dl / SRC / CID / "_info.json").write_text(json.dumps({"chapters": catalog}))
+    hist = root / "legacy.json"
+    hist.write_text(json.dumps({
+        f"{SRC}:{CID}": {"idx": 0, "pos": "第1卷 P2", "ts": 1},
+        f"copymanga:{CID}": {"idx": 1, "pos": "第1话 P2", "ts": 2},
+    }))
+    monkeypatch.setattr(mapi, "MANGA_HISTORY_FILE", str(hist))
+    monkeypatch.setattr(mapi, "_manga_cached_chapters", lambda *_: [])
+    query = {"source": "copymanga", "comic_id": CID}
+    def read_record():
+        return client.get("/api/manga/history", query_string=query).json["history"][0]
+    assert set(read_record()["read_chapter_ids"]) == {"v1", "ch1"}
+    assert client.post("/api/manga/history", json={**query, "idx": 2, "chapter_id": "ch2",
+                                                   "pos": "第2话 P1"}).json["ok"]
+    assert client.post("/api/manga/history", json={**query, "idx": 0, "pos": "第1卷 P3"}).json["ok"]
+    record = read_record()
+    assert record["chapter_id"] == "" and record["chapter_label"] == "第1卷"
+    assert set(record["read_chapter_ids"]) == {"v1", "ch1", "ch2"}

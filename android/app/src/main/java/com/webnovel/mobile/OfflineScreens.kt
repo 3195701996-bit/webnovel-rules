@@ -2,6 +2,7 @@
 
 package com.webnovel.mobile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -319,98 +320,145 @@ internal fun OfflineMangaReaderScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    OfflineFileContent(source to comicId, { OfflineStore.mangaChapters(ctx, source, comicId) }) { chapters ->
-        OfflineMangaContent(source, comicId, chapters, loader, onBack)
+    val root = OfflineStore.runtimeDir(ctx)
+    OfflineFileContent(source to comicId, { OfflineStore.mangaFileCatalog(root, source, comicId) }) { catalog ->
+        var attempt by remember { mutableIntStateOf(0) }
+        val history by produceState<Result<Set<String>>?>(null, catalog, attempt) {
+            value = null
+            value = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(OfflineStore.mangaFileReadIds(root, source, comicId, catalog))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+            }
+        }
+        OfflineMangaContent(catalog, history, loader, onRetryHistory = { attempt++ }, onBack = onBack)
     }
 }
 
 @Composable
-private fun OfflineMangaContent(source: String, comicId: String,
-                                chapters: List<Pair<String, List<java.io.File>>>,
-                                loader: ImageLoader, onBack: () -> Unit) {
+private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history: Result<Set<String>>?,
+                                loader: ImageLoader, onRetryHistory: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var chapterIdx by rememberSaveable(source, comicId) { mutableIntStateOf(0) }
-    val images = chapters.getOrNull(chapterIdx)?.second ?: emptyList()
-    val listState = rememberLazyListState()
-    // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
-    var zoom by remember { mutableStateOf(1f) }
-    var panOffset by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(chapterIdx) { zoom = 1f; panOffset = Offset.Zero }
-    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        val next = (zoom * zoomChange).coerceIn(1f, 5f)
-        zoom = next
-        panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
+    val chapters = catalog.readingChapters
+    var chapterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var visited by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val chapterIdx = remember(chapterId, chapters) { chapters.indexOfFirst { it.id == chapterId }.coerceAtLeast(0) }
+    val current = chapters.getOrNull(chapterIdx)
+    val images = catalog.chapters.getOrNull(chapterIdx)?.second.orEmpty()
+    val nextUnread = remember(history, chapterIdx, visited, chapters) {
+        history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
     }
+    fun openChapter(index: Int) {
+        val target = chapters.getOrNull(index) ?: return
+        // The current chapter counts as visited even when it was opened via ordinary navigation.
+        current?.let { visited = visited + it.id }
+        chapterId = target.id
+    }
+    fun leaveReader() {
+        // The shell retains saveable destination state on pop. End this session on either back action.
+        chapterId = null
+        visited = emptySet()
+        onBack()
+    }
+    BackHandler(onBack = ::leaveReader)
+    // Title, visible pages and navigation controls must switch chapters together.
+    key(current?.id) {
+        val listState = rememberLazyListState()
+        // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
+        var zoom by remember { mutableStateOf(1f) }
+        var panOffset by remember { mutableStateOf(Offset.Zero) }
+        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+            val next = (zoom * zoomChange).coerceIn(1f, 5f)
+            zoom = next
+            panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
+        }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = {
-                Text("离线阅读 · 第 ${chapterIdx + 1}/${chapters.size} 话",
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                }
-            },
-        )
-    }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Text("离线阅读（引擎未就绪）：${images.size} 张图片来自本机",
-                style = MaterialTheme.typography.labelSmall,
-                color = WnColors.inkDim,
-                modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
-            Box(
-                Modifier.fillMaxSize().weight(1f)
-                    .graphicsLayer {
-                        scaleX = zoom; scaleY = zoom
-                        translationX = panOffset.x; translationY = panOffset.y
+        Scaffold(topBar = {
+            TopAppBar(
+                title = {
+                    Text(current?.let { "${it.label} · ${chapterIdx + 1}/${chapters.size}" } ?: "离线阅读",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    IconButton(onClick = ::leaveReader) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
-                    // 只有放大状态才接管手势，否则让 LazyColumn 正常滚动
-                    .transformable(state = transformState, enabled = zoom > 1f)
-                    .pointerInput(chapterIdx) {
-                        detectTapGestures(onDoubleTap = {
-                            if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else { zoom = 2f }
-                        })
-                    },
-            ) {
-            LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages"),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
-                items(images) { f ->
-                    // 与在线阅读器同一排版：按图片原始比例，不写死宽高比
-                    // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
-                    SubcomposeAsyncImage(
-                        model = ImageRequest.Builder(ctx).data(f).build(),
-                        imageLoader = loader,
-                        contentDescription = f.name,
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.fillMaxWidth().background(WnColors.bg),
-                        loading = {
-                            Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
-                                Alignment.Center) {
-                                androidx.compose.material3.CircularProgressIndicator(
-                                    strokeWidth = 2.dp)
-                            }
-                        },
-                        error = {
-                            Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
-                                Alignment.Center) {
-                                Text("图片读取失败", color = WnColors.danger,
-                                    style = MaterialTheme.typography.labelSmall)
-                            }
-                        },
-                    )
+                },
+            )
+        }) { pad ->
+            Column(Modifier.padding(pad).fillMaxSize()) {
+                Text("离线阅读 · ${images.size} 张图片来自本机。本次浏览仅作临时记录，退出阅读后清除。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WnColors.inkDim,
+                    modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
+                if (history?.isFailure == true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).padding(start = WnSpace.md))
+                        TextButton(onClick = onRetryHistory) { Text("重试读取历史") }
+                    }
                 }
-            }
-            }
-            Row(Modifier.fillMaxWidth().padding(WnSpace.md),
-                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                OutlinedButton(onClick = { chapterIdx-- }, enabled = chapterIdx > 0,
-                    modifier = Modifier.weight(1f)) { Text("上一话") }
-                OutlinedButton(onClick = { chapterIdx++ },
-                    enabled = chapterIdx < chapters.size - 1,
-                    modifier = Modifier.weight(1f)) { Text("下一话") }
+                Box(
+                    Modifier.fillMaxSize().weight(1f)
+                        .graphicsLayer {
+                            scaleX = zoom; scaleY = zoom
+                            translationX = panOffset.x; translationY = panOffset.y
+                        }
+                        // 只有放大状态才接管手势，否则让 LazyColumn 正常滚动
+                        .transformable(state = transformState, enabled = zoom > 1f)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = {
+                                if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else { zoom = 2f }
+                            })
+                        },
+                ) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages"),
+                        state = listState,
+                        verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                        items(images) { f ->
+                            // 与在线阅读器同一排版：按图片原始比例，不写死宽高比
+                            // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
+                            SubcomposeAsyncImage(
+                                model = ImageRequest.Builder(ctx).data(f).build(),
+                                imageLoader = loader,
+                                contentDescription = f.name,
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier.fillMaxWidth().background(WnColors.bg),
+                                loading = {
+                                    Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
+                                        Alignment.Center) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            strokeWidth = 2.dp)
+                                    }
+                                },
+                                error = {
+                                    Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
+                                        Alignment.Center) {
+                                        Text("图片读取失败", color = WnColors.danger,
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(WnSpace.md),
+                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                    OutlinedButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0,
+                        modifier = Modifier.weight(1f)) { Text("上一话") }
+                    OutlinedButton(onClick = { openChapter(chapterIdx + 1) },
+                        enabled = chapterIdx < chapters.size - 1,
+                        modifier = Modifier.weight(1f)) { Text("下一话") }
+                    TextButton(onClick = { nextUnread?.let(::openChapter) }, enabled = nextUnread != null,
+                        modifier = Modifier.weight(1f).testTag("offline_manga_next_unread")) {
+                        Text(if (history?.isSuccess == true && nextUnread == null) "后续无未读" else "下一条未读")
+                    }
+                }
             }
         }
     }

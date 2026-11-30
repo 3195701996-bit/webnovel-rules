@@ -1,0 +1,163 @@
+package com.webnovel.mobile
+
+import android.content.ContextWrapper
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil.ImageLoader
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class OfflineMangaNextUnreadUiTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private lateinit var files: File
+    private lateinit var history: File
+    private lateinit var loader: ImageLoader
+    private val savedHistory = """{
+        "copymanga:series":{"idx":99,"read_chapter_ids":["e1"]},
+        "copymanga_web:series":{"pos":"Volume 2 P8"},
+        "other:series":{"read_chapter_ids":["e2"]},
+        "copymanga:other":{"read_chapters":[{"id":"e3"}]}
+    }"""
+
+    @Before fun createFiles() {
+        assertEquals("仅限模拟器", "1", Shell.run("getprop ro.kernel.qemu").trim())
+        files = File(rule.activity.cacheDir, "offline-unread-${UUID.randomUUID()}")
+        val manga = File(files, "runtime/manga")
+        val dir = File(manga, "downloads/copymanga/series").apply { mkdirs() }
+        val rows = listOf("e3" to "第3话", "v2" to "第二卷", "e1" to "第1话",
+            "v1" to "第一卷", "e2" to "第2话", "e4" to "第4话")
+        val chapters = JSONArray()
+        for ((index, row) in rows.withIndex()) {
+            val (id, name) = row
+            chapters.put(JSONObject().put("id", id).put("name", name))
+            val filename = if (id == "e2") "0.jpg" else "0000.jpg"
+            if (id != "e4") File(dir, id).apply { mkdirs() }.resolve(filename)
+                .writeBytes(SelfTestComic.makeJpeg(index))
+        }
+        File(dir, "_info.json").writeText(JSONObject().put("chapters", chapters).toString())
+        history = File(manga, "_history.json")
+        loader = ImageLoader.Builder(rule.activity).build()
+    }
+
+    @After fun cleanup() {
+        if (::loader.isInitialized) loader.shutdown()
+        if (::files.isInitialized) files.deleteRecursively()
+    }
+
+    private fun openReader() {
+        rule.activityRule.scenario.onActivity { activity ->
+            val isolated = object : ContextWrapper(activity) {
+                override fun getFilesDir(): File = files
+            }
+            activity.setContent {
+                var open by remember { mutableStateOf(true) }
+                val holder = rememberSaveableStateHolder()
+                CompositionLocalProvider(LocalContext provides isolated) {
+                    if (open) holder.SaveableStateProvider("offline-series") {
+                        OfflineMangaReaderScreen("copymanga", "series", loader) { open = false }
+                    } else Button(onClick = { open = true }) { Text("重新打开") }
+                }
+            }
+        }
+        at("第一卷 · 1/5")
+    }
+
+    private fun at(label: String) {
+        try {
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("未显示「$label」\n${rule.onRoot().printToString()}", timeout)
+        }
+        rule.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    private fun SemanticsNodeInteraction.tap() =
+        assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+    private fun nextUnread() {
+        val enabled = hasTestTag("offline_manga_next_unread") and isEnabled()
+        rule.waitUntil(10_000) { rule.onAllNodes(enabled).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(enabled).tap()
+    }
+
+    private fun snapshot() = files.walkTopDown().filter { it.isFile }.associate {
+        it.relativeTo(files).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
+    }
+
+    @Test fun fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges() {
+        val runtime = File(files, "runtime")
+        val catalog = OfflineStore.mangaFileCatalog(runtime, "copymanga", "series")
+        fun reads() = OfflineStore.mangaFileReadIds(runtime, "copymanga", "series", catalog)
+        assertEquals(emptySet<String>(), reads())
+        history.writeText("""{"copymanga:series":{"idx":900,"chapter_id":"v2","chapter_label":"第1话",
+            "read_chapter_ids":["e1","e4"],"read_chapters":[{"id":"retired","label":"第三话"}]},
+            "copymanga_web:series":{"idx":80,"chapter_id":null,"pos":"第一卷 P8"}}""")
+        assertEquals(setOf("v1", "v2", "e1", "e3"), reads())
+        history.writeText("""{"copymanga:series":{"read_chapter_ids":"e3"}}""")
+        assertTrue(runCatching { reads() }.isFailure)
+        history.writeText("""{"copymanga:series":{"idx":300}}""")
+        assertEquals(emptySet<String>(), reads())
+    }
+
+    @Test fun mergesStoredAndSessionReadsWithoutWritingFiles() {
+        history.writeText(savedHistory)
+        val original = snapshot()
+        openReader()
+        rule.onNodeWithText("本次浏览仅作临时记录", substring = true).assertIsDisplayed()
+        nextUnread()
+        at("第2话 · 4/5")
+        rule.onNodeWithContentDescription("0.jpg").assertIsDisplayed()
+        rule.onNodeWithText("下一话").tap()
+        at("第3话 · 5/5")
+        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        rule.onNodeWithText("上一话").tap()
+        at("第2话 · 4/5")
+        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled().assertTextContains("后续无未读")
+        rule.onNodeWithContentDescription("返回").tap()
+        rule.onNodeWithText("重新打开").tap()
+        at("第一卷 · 1/5")
+        nextUnread()
+        at("第2话 · 4/5")
+        nextUnread()
+        at("第3话 · 5/5")
+        assertEquals(original, snapshot())
+    }
+
+    @Test fun corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace() {
+        history.writeText(savedHistory + " broken")
+        val damaged = snapshot()
+        openReader()
+        at("本地阅读历史无法读取，仍可逐话阅读。")
+        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        rule.onNodeWithText("下一话").tap()
+        at("第二卷 · 2/5")
+        assertEquals(damaged, snapshot())
+        history.writeText(savedHistory)
+        val repaired = snapshot()
+        rule.onNodeWithText("重试读取历史").tap()
+        nextUnread()
+        at("第2话 · 4/5")
+        assertEquals(repaired, snapshot())
+    }
+}

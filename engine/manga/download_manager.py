@@ -215,49 +215,50 @@ def latest_main_chapter(chapters):
     return numbered or volume or unnamed or (chapters[-1] if chapters else {})
 
 
+def chapter_number(token):
+    """Parse Arabic or common Chinese volume/episode numerals."""
+    try:
+        return float(token)
+    except (TypeError, ValueError):
+        pass
+    digits = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "兩": 2,
+              "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8,
+              "九": 9}
+    if token in ("廿", "卅"):
+        return 20.0 if token == "廿" else 30.0
+    if token.startswith("廿"):
+        return 20.0 + chapter_number(token[1:])
+    if token.startswith("卅"):
+        return 30.0 + chapter_number(token[1:])
+    if "十" not in token and "百" not in token:
+        return float(sum(digits.get(ch, 0) * (10 ** (len(token) - i - 1))
+                         for i, ch in enumerate(token)))
+    total, section, pending = 0, 0, None
+    for ch in token:
+        if ch in digits:
+            pending = digits[ch]
+        elif ch == "十":
+            section += (pending if pending is not None else 1) * 10
+            pending = None
+        elif ch == "百":
+            section += (pending if pending is not None else 1) * 100
+            pending = None
+        else:
+            return float("inf")
+    return float(total + section + (pending or 0))
+
+
 def _sort_chapters(chapters):
     """按章节绝对顺序排序（第X话升序；卷X话按话号主、卷号次；
     附加类（带文字但无话号的休載公告/特別篇/贺图/番外等）排正片之后；
     整卷条目排正片后、附加前；无数字章节排最后）
     修复：'特別篇2'/'休載公告1' 等带文字的章节被兜底数字误当话号插入正片中间"""
-    def _number(token):
-        """Parse Arabic or common Chinese volume/episode numerals."""
-        try:
-            return float(token)
-        except (TypeError, ValueError):
-            pass
-        digits = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "兩": 2,
-                  "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8,
-                  "九": 9}
-        if token in ("廿", "卅"):
-            return 20.0 if token == "廿" else 30.0
-        if token.startswith("廿"):
-            return 20.0 + _number(token[1:])
-        if token.startswith("卅"):
-            return 30.0 + _number(token[1:])
-        if "十" not in token and "百" not in token:
-            return float(sum(digits.get(ch, 0) * (10 ** (len(token) - i - 1))
-                             for i, ch in enumerate(token)))
-        total, section, pending = 0, 0, None
-        for ch in token:
-            if ch in digits:
-                pending = digits[ch]
-            elif ch == "十":
-                section += (pending if pending is not None else 1) * 10
-                pending = None
-            elif ch == "百":
-                section += (pending if pending is not None else 1) * 100
-                pending = None
-            else:
-                return float("inf")
-        return float(total + section + (pending or 0))
-
     def _num_key(ch):
         name = ch.get("name") or ""
         # 话号（第X话/話/回/章/集；繁简都要识别，否则"第01話"被误判为附加）
         numeral = _CHAPTER_NUMERAL
         m = _episode_match(name)
-        ep = _number(m.group(1)) if m else None
+        ep = chapter_number(m.group(1)) if m else None
         # 卷号（第X卷/Vol.X/卷X）
         m2 = _re.search(
             r"(?:第\s*(" + numeral + r")\s*[卷巻]"
@@ -265,7 +266,7 @@ def _sort_chapters(chapters):
             r"|[卷巻]\s*(" + numeral + r"))",
             name, _re.I,
         )
-        vol = _number(next(value for value in m2.groups() if value)) if m2 else 0.0
+        vol = chapter_number(next(value for value in m2.groups() if value)) if m2 else 0.0
         if ep is None:
             if m2:
                 # 整卷条目：无话号有卷号 → 排正片之后、附加之前

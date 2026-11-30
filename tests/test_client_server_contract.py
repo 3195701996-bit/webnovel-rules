@@ -43,6 +43,12 @@ def test_strict_untyped_opt_keys_are_checked_in_local_media_parser():
     assert {"id", "name", "downloaded", "partial"} <= set(result["array"]["media"])
 
 
+def test_reader_history_contract_covers_the_scoped_row_and_its_read_set():
+    _, result = _req("mangaReadChapterIds")
+    assert "recoverable" in result["top"]
+    assert {"comic_id", "source", "identity_source", "read_chapter_ids"} <= set(result["array"]["history"])
+
+
 def test_value_arrays_do_not_become_bogus_keys():
     """`arr.optString(it)` 是取**元素的值**，不是读键名。
 

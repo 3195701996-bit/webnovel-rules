@@ -3,6 +3,7 @@
 import os
 import re
 import json
+import math
 import time
 import uuid
 import unicodedata
@@ -16,7 +17,9 @@ from types import SimpleNamespace
 from flask import Blueprint, jsonify, request, abort, Response
 
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
-from engine.manga.download_manager import _read_library_list, latest_main_chapter, MangaLibraryWriteError
+from engine.manga.download_manager import (
+    _CHAPTER_NUMERAL, _read_library_list, chapter_number, latest_main_chapter, MangaLibraryWriteError,
+)
 from engine.manga.manager import RETIRED_SOURCE_KEYS, local_only_work
 from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
 from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
@@ -48,7 +51,7 @@ from server.state import (
     _manga_search_cache, _MANGA_SEARCH_LOCK, _MANGA_SEARCH_TTL,
     _CHAPTER_IMAGES_CACHE, _CHAPTER_IMAGES_TTL, _known_chapter_pages,
     _local_cover_path, _cover_size_ok, _save_cover_bytes, _manga_total_chapters,
-    _manga_cached_chapters,
+    _manga_cached_chapters, _manga_local_history_catalog,
     _manga_newer_checked_catalog,
     manga_identity_source, manga_source_aliases,
     _manga_stats_get, _manga_stats_request, _manga_stats_note_change,
@@ -1094,20 +1097,50 @@ def _pos_chapter_label(pos):
     return re.sub(r"\s*P\d+\s*$", "", _p).strip()
 
 
-_LABEL_STRIP_RE = re.compile(r"[\s\u3000]+")
-# 同一话的各种写法：第01話 / 第1话 / Ch.1 / 01 … 归一后只剩"可比较的主体"
-_LABEL_NOISE = ("第", "話", "话", "章", "回", "集", "卷", "節", "节", "篇")
-_CJK_DIGITS = {"零": 0, "〇": 0, "一": 1, "壹": 1, "二": 2, "两": 2, "貳": 2,
-               "三": 3, "叁": 3, "四": 4, "肆": 4, "五": 5, "伍": 5, "六": 6,
-               "陆": 6, "七": 7, "柒": 7, "八": 8, "捌": 8, "九": 9, "玖": 9}
+# Match complete ordinal labels only. A title such as "24话的店长" is not 第24话.
+_READ_RANGE = rf"({_CHAPTER_NUMERAL})(?:\s*[-–—~至到]\s*({_CHAPTER_NUMERAL}))?"
+_READ_SUFFIX = re.compile(rf"(?:第\s*)?{_READ_RANGE}\s*(话数|话|章|回|集|卷)")
+_READ_PREFIX = re.compile(rf"(vol(?:ume)?|卷|ch(?:apter)?|episode)\.?\s*{_READ_RANGE}")
+_READ_PLAIN = re.compile(r"([0-9]+(?:\.[0-9]+)?)")
+_READ_VARIANTS = str.maketrans({"話": "话", "巻": "卷", "數": "数"})
 
 
-def _label_key(text):
-    """标签归一化：全角→半角、去空白、统一"话/話"、去掉"第…话"外壳，小写。"""
-    t = _LABEL_STRIP_RE.sub("", unicodedata.normalize("NFKC", str(text or "")))
-    for _n in _LABEL_NOISE:
-        t = t.replace(_n, "")
-    return t.strip().lower()
+def _ordinal_token(token):
+    if token[0].isdecimal():
+        whole, _, fraction = token.partition(".")
+        # A dotted suffix may number installments (3.10 and 3.1 are separate IDs).
+        return (whole.lstrip("0") or "0") + ("." + fraction if fraction else "")
+    number = chapter_number(token) if len(token) <= 9 else math.inf
+    return str(int(number)) if math.isfinite(number) else token
+
+
+def _label_key(label):
+    """Legacy identity preserving ranges, volume type, and any subtitle."""
+    text = " ".join(unicodedata.normalize("NFKC", str(label or "")).split()).casefold()
+    text = text.translate(_READ_VARIANTS)
+    if not text:
+        return ""
+    suffix = _READ_SUFFIX.fullmatch(text)
+    if suffix:
+        start, end, unit = suffix.groups()
+    else:
+        prefix = _READ_PREFIX.fullmatch(text)
+        if prefix:
+            unit, start, end = prefix.groups()
+        elif _READ_PLAIN.fullmatch(text):
+            unit, start, end = "话", text, None
+        else:
+            return "title:" + text
+    kind = "volume" if unit in ("卷", "vol", "volume") else "episode"
+    bounds = _ordinal_token(start)
+    if end:
+        bounds += "-" + _ordinal_token(end)
+    return kind + ":" + bounds
+
+
+def _read_record_key(record):
+    chapter_id = str(record.get("id") or "")
+    return ("id", chapter_id) if chapter_id else ("label", _label_key(record.get("label")))
 
 
 def _manga_identity_rows(mapping, source, comic_id):
@@ -1157,7 +1190,7 @@ def _safe_timestamp(value):
         return 0.0
 
 
-def _merge_identity_values(rows):
+def _merge_identity_values(rows, *, retain_current_read=False):
     """Merge aliases without dropping read identities or newer scalar fields."""
     merged = {}
     read_ids = []
@@ -1166,7 +1199,11 @@ def _merge_identity_values(rows):
     read_keys = set()
     if len(rows) > 1:
         rows = sorted(rows, key=lambda pair: _safe_timestamp(pair[1].get("ts")))
-    for _, value in rows:
+    for i, (_, value) in enumerate(rows):
+        if "idx" in value:
+            # Cursor fields must describe the same read, even across transport aliases.
+            for field in ("chapter_id", "chapter_label", "pos"):
+                merged.pop(field, None)
         merged.update(value)
         stored_ids = value.get("read_chapter_ids") or []
         if not isinstance(stored_ids, (list, tuple, set)):
@@ -1179,11 +1216,21 @@ def _merge_identity_values(rows):
         stored_rows = value.get("read_chapters") or []
         if not isinstance(stored_rows, list):
             stored_rows = []
+        if (retain_current_read or i < len(rows) - 1) and "idx" in value:
+            # Pre-tracking versions kept only this cursor. Preserve it before
+            # a new read or a newer alias replaces it, without inventing earlier reads.
+            cursor_id = str(value.get("chapter_id") or "")
+            cursor_label = value.get("chapter_label") or _pos_chapter_label(value.get("pos"))
+            if cursor_id or cursor_label:
+                stored_rows = [*stored_rows, {"id": cursor_id, "label": cursor_label}]
+            if cursor_id and cursor_id not in read_ids_seen:
+                read_ids_seen.add(cursor_id)
+                read_ids.append(cursor_id)
         for record in stored_rows:
             if not isinstance(record, dict):
                 continue
-            identity = str(record.get("id") or "") or _label_key(record.get("label"))
-            if identity and identity not in read_keys:
+            identity = _read_record_key(record)
+            if identity[1] and identity not in read_keys:
                 read_keys.add(identity)
                 read_rows.append(dict(record))
     if read_ids or any("read_chapter_ids" in value for _, value in rows):
@@ -1231,43 +1278,6 @@ def _manga_read_id_set(history, chapters):
         history.get("pos", "")))
     if latest_id or latest_label:
         records = [*records, {"id": latest_id, "label": latest_label}]
-    def _identity_label(label):
-        text = unicodedata.normalize("NFKC", str(label or ""))
-        key = _label_key(text)
-        number = _label_number(text)
-        # A volume and an episode may share the same ordinal (especially
-        # CopyManga catalogs that expose collected volumes before standalone
-        # chapters). Keep those identities in separate namespaces so a legacy
-        # "第1话" read record can never mark "第1卷" as read after ID changes.
-        is_volume = bool(re.search(r"(?:卷|巻|vol(?:ume)?\.?\s*)", text, re.I))
-        is_episode = bool(re.search(r"(?:话数|話数|话|話|章|回|集)", text))
-        if is_volume and is_episode:
-            # Compound labels are too ambiguous for ordinal-only migration;
-            # only an exact normalized compound label is safe to carry forward.
-            compound = _LABEL_STRIP_RE.sub("", text).casefold()
-            return f"compound:{compound}" if compound else ""
-        # A combined issue is not its first episode/volume. Keep both bounds
-        # when migrating labels, and do not infer that reading one constituent
-        # means the combined unit (or a differently sized range) was read.
-        numeral = r"(?:\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十]+)"
-        bounds = re.search(
-            rf"({numeral})\s*[-–—~～至到]\s*({numeral})\s*"
-            r"(?:话数|話数|话|話|章|回|集|卷|巻)", text)
-        if bounds is None and is_volume:
-            bounds = re.search(
-                rf"\bvol(?:ume)?\.?\s*({numeral})\s*[-–—~～至到]\s*({numeral})",
-                text, re.I)
-        if bounds is not None:
-            start, end = (_label_number(token) for token in bounds.groups())
-            if start is not None and end is not None:
-                kind = "volume" if is_volume else "episode"
-                return f"range:{kind}:{start:g}:{end:g}"
-        if number is not None and is_volume:
-            return f"volume:{number:g}"
-        if number is not None and is_episode:
-            return f"episode:{number:g}"
-        return f"label:{key}" if key else ""
-
     current_ids = {str(chapter.get("id") or "") for chapter in chapters}
     unresolved = []
     for record in records:
@@ -1286,11 +1296,11 @@ def _manga_read_id_set(history, chapters):
     # this O(catalog) fallback only when a legacy record actually needs migration.
     by_label = {}
     for chapter in chapters:
-        label_key = _identity_label(chapter.get("name") or chapter.get("label") or "")
+        label_key = _label_key(chapter.get("name") or chapter.get("label") or "")
         if label_key:
             by_label.setdefault(label_key, []).append(str(chapter.get("id") or ""))
     for record in unresolved:
-        label_key = _identity_label(record.get("label") or "")
+        label_key = _label_key(record.get("label") or "")
         matches = by_label.get(label_key, []) if label_key else []
         if len(matches) == 1 and matches[0]:
             known.add(matches[0])
@@ -1309,16 +1319,8 @@ def _label_number(text):
             return float(m.group(1))
         except Exception:
             return None
-    # 中文数字（有界：只处理 一…九十九 ）
-    _cn = "".join(ch for ch in t if ch in _CJK_DIGITS or ch == "十")
-    if not _cn:
-        return None
-    if "十" in _cn:
-        _a, _, _b = _cn.partition("十")
-        _tens = _CJK_DIGITS.get(_a, 1) if _a else 1
-        _ones = _CJK_DIGITS.get(_b, 0) if _b else 0
-        return float(_tens * 10 + _ones)
-    return float(_CJK_DIGITS.get(_cn[-1], 0))
+    number = re.search(_CHAPTER_NUMERAL, t)
+    return chapter_number(number.group()) if number and len(number.group()) <= 9 else None
 
 
 def _resolve_reading_position(chapters, rec, downloaded=None):
@@ -1335,17 +1337,8 @@ def _resolve_reading_position(chapters, rec, downloaded=None):
     第47话，重进却从第一话开始"；更糟的是阅读器落点后会自动保存，把真实进度
     覆盖成第 1 话（用户 2026-09-17 反馈"刚读完一本，重进就让我从第一话重读"）。
 
-    定位优先级（越靠前越可信）：
-      1. `chapter_id` 完全一致 —— 章节身份，最可靠；
-      2. 章名**精确**一致；
-      3. 归一化后一致（全角/空格/"话|話"/"第…话"外壳差异）；
-      4. **话号唯一**一致（"第47话" ↔ 目录里唯一的 47）—— 视为精确；
-      5. 话号多命中/找不到 → 取话号最接近的一话（近似，带 note）；
-      6. 记录没有可比对的章名时，才退回 `idx`（仍标为近似）；
-      7. 都不行 → index=-1（调用方不得当成"从第一话开始"悄悄处理）。
-
-    返回 dict：index / exact / by / record_label / matched_label / note。
-    `by` 是稳定的定位方式枚举：chapter_id|label|label_key|number|near|idx|none。
+    ID 或唯一同名、同类型章号可以精确续读。重名、仅数字相近和旧下标均
+    返回带提示的近似位置。无法定位时 index=-1。exact 控制客户端是否能自动保存。
     """
     _chs = [c for c in (chapters or []) if isinstance(c, dict)]
     _rec = rec or {}
@@ -1376,28 +1369,18 @@ def _resolve_reading_position(chapters, rec, downloaded=None):
         for i, c in enumerate(_chs):
             if str(c.get("id") or "") == _rid:
                 return _hit(i, "chapter_id", True)
-    # 2) 章名精确
     if _rlabel:
-        for i, c in enumerate(_chs):
-            if _label_of(c) == _rlabel:
-                return _hit(i, "label", True)
-        # 3) 归一化一致
-        _k = _label_key(_rlabel)
-        if _k:
-            for i, c in enumerate(_chs):
-                if _label_key(_label_of(c)) == _k:
-                    return _hit(i, "label_key", True)
-        # 4) 话号唯一
+        key = _label_key(_rlabel)
+        matches = [i for i, c in enumerate(_chs) if _label_key(_label_of(c)) == key]
+        if len(matches) == 1:
+            i = matches[0]
+            return _hit(i, "label" if _label_of(_chs[i]) == _rlabel else "label_key", True)
+        if matches:
+            return _hit(matches[0], "label", False,
+                        f"目录里有 {len(matches)} 个「{_rlabel}」，请选择原来阅读的章节")
+        # Number-only guesses must not silently overwrite the previous position.
         _num = _label_number(_rlabel)
         if _num is not None:
-            _same = [i for i, c in enumerate(_chs)
-                     if _label_number(_label_of(c)) == _num]
-            if len(_same) == 1:
-                return _hit(_same[0], "number", True)
-            if _same:
-                # 多个同号（同话分不同组/版本）：仍比下标可信，但要如实说明
-                return _hit(_same[0], "number", False,
-                            f"目录里有 {len(_same)} 个「{_rlabel}」，已定位到第一个")
             # 5) 找不到同号 → 取最接近的一话
             _nums = [(i, _label_number(_label_of(c))) for i, c in enumerate(_chs)]
             _nums = [(i, n) for i, n in _nums if n is not None]
@@ -3760,6 +3743,8 @@ def api_manga_history():
         return _err_json("查询单部作品需要来源和作品 ID", 400)
     timeline = request.args.get("view") == "timeline"
     if source:
+        source = _safe_seg(source, "漫画源")
+        comic_id = _safe_comic_id(source, comic_id)
         rows = _manga_identity_rows(_raw_history, source, comic_id)
         key = (manga_identity_source(source), _norm_comic_id(source, comic_id))
         groups = {key: rows} if rows else {}
@@ -3780,8 +3765,13 @@ def api_manga_history():
         else:
             merged = _merge_identity_values(rows)
             catalog = _manga_cached_chapters(identity_source, cid)
+            if source and not catalog:
+                catalog = _manga_local_history_catalog(identity_source, cid)
             resolved = _manga_read_id_set(merged, catalog)
-            if catalog:
+            # A single-work reader may display an older local manifest while
+            # the cached online catalog has already dropped some downloaded IDs.
+            # It intersects this set with the catalog it actually displays.
+            if catalog and not source:
                 resolved.intersection_update(str(ch["id"]) for ch in catalog if ch.get("id"))
             merged["read_chapter_ids"] = sorted(resolved)
         src = merged.get("transport_source") or rows[0][0].split(":", 1)[0]
@@ -3809,7 +3799,8 @@ def api_manga_history_save():
     key = f"{source}:{comic_id}"
 
     def _merge(hist):
-        _prev = _manga_identity_record(hist, source, comic_id)
+        _prev = _merge_identity_values(_manga_identity_rows(hist, source, comic_id),
+                                      retain_current_read=True)
         _read_ids = [str(x) for x in (_prev.get("read_chapter_ids") or []) if x]
         _read_chapters = [dict(x) for x in (_prev.get("read_chapters") or [])
                           if isinstance(x, dict)]
@@ -3820,10 +3811,9 @@ def api_manga_history_save():
         _read_label = chapter_label or _pos_chapter_label(pos)
         if chapter_id or _read_label:
             _record = {"id": chapter_id, "label": _read_label}
-            _record_key = chapter_id or _label_key(_read_label)
+            _record_key = _read_record_key(_record)
             _existing = next((i for i, r in enumerate(_read_chapters)
-                              if (str(r.get("id") or "") or
-                                  _label_key(r.get("label") or "")) == _record_key), None)
+                              if _read_record_key(r) == _record_key), None)
             if _existing is None:
                 _read_chapters.append(_record)
             else:
@@ -3838,8 +3828,10 @@ def api_manga_history_save():
                      "read_chapters": _read_chapters,
                      # 旧字段保留（网页端与历史文件向前兼容）
                      "ts": time.time()}
-        if not chapter_id and _prev.get("chapter_id"):
-            updated["chapter_id"] = _prev["chapter_id"]
+        if not chapter_id and _prev.get("chapter_id") and _prev.get("idx") == idx:
+            previous_label = _prev.get("chapter_label") or _pos_chapter_label(_prev.get("pos"))
+            if not _read_label or _label_key(previous_label) == _label_key(_read_label):
+                updated["chapter_id"] = _prev["chapter_id"]
         _store_canonical_identity(hist, source, comic_id, updated)
         return hist
 

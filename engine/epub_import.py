@@ -4,6 +4,10 @@ import base64
 import binascii
 import hashlib
 import posixpath
+import re
+from contextlib import contextmanager
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile, ZipFile
 
@@ -260,21 +264,88 @@ def _cover(archive, package, root, manifest, encrypted):
     return filename, data, ''
 
 
-def original_cover(original, expected_sha256):
-    """Recover a pre-upgrade import's cover from its own unmodified original."""
+def _publisher_accessibility(root):
+    metadata = root.find('{*}metadata')
+    namespace = etree.QName(metadata).namespace
+    meta_tag = f'{{{namespace}}}meta' if namespace else 'meta'
+    prefixes = {'schema': 'http://schema.org/'}
+    prefixes.update(re.findall(r'(\S+):\s+(\S+)', root.get('prefix', '')))
+    summaries, features = {}, {}
+    for meta in metadata.iterfind(meta_tag):
+        if 'refines' in meta.attrib:
+            continue
+        prop = meta.get('property') or meta.get('name', '')
+        prefix, _, term = prop.strip().partition(':')
+        if prefixes.get(prefix) not in ('http://schema.org/', 'https://schema.org/'):
+            continue
+        if term not in ('accessibilitySummary', 'accessibilityFeature'):
+            continue
+        value = _label(meta) if 'property' in meta.attrib else ' '.join(meta.get('content', '').split())
+        if value:
+            target = summaries if term == 'accessibilitySummary' else features
+            target[value] = None
+    return {'summary': '\n'.join(summaries), 'features': list(features)}
+
+
+@contextmanager
+def _verified_archive(original, expected_sha256, purpose):
     with original.open('rb') as stream:
         digest = hashlib.sha256()
         while chunk := stream.read(256 * 1024):
             digest.update(chunk)
         if digest.hexdigest() != expected_sha256:
-            raise ValueError('导入原文件已改变，无法确认封面')
+            raise ValueError(f'导入原文件已改变，无法确认{purpose}')
         stream.seek(0)
         try:
             with ZipFile(stream) as archive:
-                package, root, manifest = _package(archive)
-                return _cover(archive, package, root, manifest, _encrypted_members(archive))
+                yield archive
         except (BadZipFile, NotImplementedError) as exc:
-            raise ValueError('无法读取导入原文件的封面') from exc
+            raise ValueError(f'无法读取导入原文件的{purpose}') from exc
+
+
+def original_cover(original, expected_sha256):
+    """Recover a pre-upgrade import's cover from its own unmodified original."""
+    with _verified_archive(original, expected_sha256, '封面') as archive:
+        package, root, manifest = _package(archive)
+        return _cover(archive, package, root, manifest, _encrypted_members(archive))
+
+
+@lru_cache(maxsize=32)
+def _original_accessibility(original, expected_sha256, file_stamp):
+    # Reuse a verified result across detail requests while the original is unchanged.
+    with _verified_archive(original, expected_sha256, '无障碍声明') as archive:
+        _, root, _ = _package(archive)
+        return _publisher_accessibility(root)
+
+
+_FEATURE_LABELS = {
+    'alternativeText': '替代文本', 'extendedDescriptions': '详细描述',
+    'audioDescription': '音频描述', 'captions': '字幕', 'closedCaptions': '可选字幕',
+    'transcript': '文字记录', 'tableOfContents': '目录', 'structuralNavigation': '按结构导航',
+    'readingOrder': '阅读顺序', 'pageNavigation': '按页导航', 'index': '索引',
+    'displayTransformability': '可调整显示样式', 'largePrint': '大字版',
+    'synchronizedAudioText': '音文同步', 'ttsMarkup': '语音合成标记',
+    'none': '未包含无障碍特性', 'unknown': '特性未知',
+}
+
+
+def detail_accessibility(directory, book, imported):
+    if not isinstance(imported, dict) or imported.get('format') != 'epub':
+        return None
+    declaration = book.get('publisher_accessibility')
+    if not (isinstance(declaration, dict) and isinstance(declaration.get('summary'), str)
+            and isinstance(declaration.get('features'), list)
+            and all(isinstance(code, str) for code in declaration['features'])):
+        original = Path(directory) / 'original.epub'
+        try:
+            if original.is_symlink() or not original.is_file():
+                return {'unavailable': True}
+            stamp = original.stat()
+            declaration = _original_accessibility(original, imported.get('sha256'), (stamp.st_ino, stamp.st_ctime_ns))
+        except (OSError, ValueError):
+            return {'unavailable': True}
+    return {'summary': declaration['summary'],
+            'features': [{'code': code, 'label': _FEATURE_LABELS.get(code, code)} for code in declaration['features']]}
 
 
 def read_epub(original, stage, identity):
@@ -360,6 +431,7 @@ def read_epub(original, stage, identity):
                 if not target.exists():
                     target.write_bytes(data)
             return chapters, {'name': title.strip(), 'author': author,
+                              'publisher_accessibility': _publisher_accessibility(root),
                               'tags': list(dict.fromkeys(_label(n) for n in meta.findall('{*}subject') if _label(n))),
                               'epub_cover': cover_file, 'epub_cover_notice': notice,
                               'language': (meta.findtext('{*}language') or '').strip(),

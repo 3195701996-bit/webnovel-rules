@@ -1,6 +1,8 @@
 package com.webnovel.mobile
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -35,7 +37,7 @@ object OfflineStore {
     // comic root's mtime.
     private data class MangaIndexEntry(
         val fingerprint: List<String>,
-        val chapters: List<Pair<String, List<File>>>,
+        val catalog: MangaFileCatalog,
     )
     private val mangaIndex = ConcurrentHashMap<String, MangaIndexEntry>()
     private const val MANGA_INDEX_LIMIT = 32
@@ -57,19 +59,19 @@ object OfflineStore {
             }
         }
 
-    private fun cachedMangaChapters(
+    internal fun mangaFileCatalog(
         rootDir: File, source: String, comicId: String,
-    ): List<Pair<String, List<File>>> {
+    ): MangaFileCatalog {
         val key = mangaIndexKey(rootDir, source, comicId)
         val fingerprint = mangaFingerprint(rootDir, source, comicId)
-        mangaIndex[key]?.takeIf { it.fingerprint == fingerprint }?.let { return it.chapters }
-        val chapters = scanMangaChapters(rootDir, source, comicId)
-        mangaIndex[key] = MangaIndexEntry(fingerprint, chapters)
+        mangaIndex[key]?.takeIf { it.fingerprint == fingerprint }?.let { return it.catalog }
+        val catalog = scanMangaChapters(rootDir, source, comicId)
+        mangaIndex[key] = MangaIndexEntry(fingerprint, catalog)
         if (mangaIndex.size > MANGA_INDEX_LIMIT) {
             val oldest = mangaIndex.keys.firstOrNull { it != key }
             if (oldest != null) mangaIndex.remove(oldest)
         }
-        return chapters
+        return catalog
     }
 
     internal fun invalidateMangaIndex(root: File, source: String, comicId: String) {
@@ -328,7 +330,7 @@ object OfflineStore {
             }
         }
         val out = identities.mapNotNull { (source, comicId) ->
-            val chapters = cachedMangaChapters(rootDir, source, comicId)
+            val chapters = mangaFileCatalog(rootDir, source, comicId).chapters
             if (chapters.isEmpty()) return@mapNotNull null
             val title = mangaSourceAliases(source).asSequence()
                 .mapNotNull { titles["$it|$comicId"]?.takeIf(String::isNotBlank) }
@@ -351,11 +353,113 @@ object OfflineStore {
 
     internal fun mangaChaptersFrom(
         rootDir: File, source: String, comicId: String,
-    ): List<Pair<String, List<File>>> = cachedMangaChapters(rootDir, source, comicId)
+    ): List<Pair<String, List<File>>> = mangaFileCatalog(rootDir, source, comicId).chapters
+
+    internal class MangaFileCatalog(
+        val chapters: List<Pair<String, List<File>>>,
+        private val labels: Map<String, String>,
+        private val aliases: Map<String, String>,
+    ) {
+        val readingChapters by lazy {
+            chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), "") }
+        }
+        private val localIds by lazy { chapters.mapTo(HashSet()) { it.first } }
+        // Include undownloaded manifest rows when deciding whether an old label is unique.
+        private val byLabel by lazy {
+            labels.entries.groupBy({ mangaReadIdentityLabel(it.value) }, { stableId(it.key) })
+                .mapValues { (_, ids) -> ids.distinct().singleOrNull() }
+        }
+
+        private fun stableId(id: String) = if (id in localIds) id else aliases[id] ?: id
+
+        fun resolveReadId(id: String, label: String): String? {
+            val stable = stableId(id)
+            if (stable in localIds) return stable
+            if (id in labels || label.isBlank()) return null
+            return byLabel[mangaReadIdentityLabel(label)]?.takeIf { it in localIds }
+        }
+    }
+
+    private val jmBookNumber = Regex("""(?:jm)?\s*(\d+)""", RegexOption.IGNORE_CASE)
+
+    internal fun matchesMangaHistoryKey(key: String, source: String, comicId: String): Boolean {
+        val separator = key.indexOf(':')
+        if (separator < 0 || !sameMangaIdentitySource(key.substring(0, separator), source)) return false
+        val stored = key.substring(separator + 1)
+        if (source != "jm") return stored == comicId
+        fun jmId(id: String) = jmBookNumber.matchEntire(id.trim())?.groupValues?.get(1) ?: id.trim()
+        return jmId(stored) == jmId(comicId)
+    }
+
+    /** Read the shared history as a stream. Only the selected work contributes read IDs. */
+    internal fun mangaFileReadIds(
+        rootDir: File, source: String, comicId: String, catalog: MangaFileCatalog,
+    ): Set<String> {
+        val history = File(rootDir, "manga/_history.json")
+        if (!history.exists()) return emptySet()
+        val ids = mutableSetOf<String>()
+        val decoder = Charsets.UTF_8.newDecoder()
+        JsonReader(java.io.InputStreamReader(history.inputStream(), decoder).buffered()).use { reader ->
+            reader.beginObject()
+            while (reader.hasNext()) {
+                if (matchesMangaHistoryKey(reader.nextName(), source, comicId)) {
+                    readMangaHistoryRow(reader) { id, label ->
+                        catalog.resolveReadId(id, label)?.let(ids::add)
+                    }
+                } else reader.skipValue()
+            }
+            reader.endObject()
+            check(reader.peek() == JsonToken.END_DOCUMENT)
+        }
+        return ids
+    }
+
+    private fun readMangaHistoryRow(reader: JsonReader, record: (String, String) -> Unit) {
+        fun optionalText(): String {
+            if (reader.peek() != JsonToken.NULL) return reader.nextString()
+            reader.nextNull()
+            return ""
+        }
+        var currentId = ""
+        var currentLabel = ""
+        var position = ""
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "chapter_id" -> currentId = optionalText()
+                "chapter_label" -> currentLabel = optionalText()
+                "pos" -> position = optionalText()
+                "read_chapter_ids" -> {
+                    reader.beginArray()
+                    while (reader.hasNext()) record(reader.nextString(), "")
+                    reader.endArray()
+                }
+                "read_chapters" -> {
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        var id = ""
+                        var label = ""
+                        reader.beginObject()
+                        while (reader.hasNext()) when (reader.nextName()) {
+                            "id" -> id = optionalText()
+                            "label" -> label = optionalText()
+                            else -> reader.skipValue()
+                        }
+                        reader.endObject()
+                        record(id, label)
+                    }
+                    reader.endArray()
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        record(currentId, currentLabel.ifBlank { position.replace(Regex("""\s*P\d+\s*$"""), "").trim() })
+    }
 
     private fun scanMangaChapters(
         rootDir: File, source: String, comicId: String,
-    ): List<Pair<String, List<File>>> {
+    ): MangaFileCatalog {
         data class MangaRoot(
             val alias: String,
             val dir: File,
@@ -374,8 +478,6 @@ object OfflineStore {
                 MangaRoot(alias, dir, chapterMetadata(dir), legacyCache)
             }
         }
-        if (roots.isEmpty()) return emptyList()
-
         // Use one persisted catalog where available, but gather media from both legacy roots.
         val metadata = LinkedHashMap<String, MangaChapterMetadata>()
         roots.forEach { root -> root.metadata.forEach { (id, row) -> metadata.putIfAbsent(id, row) } }
@@ -422,23 +524,28 @@ object OfflineStore {
         val canonicalIds = roots.filter {
             it.alias == canonicalMangaSource(source) && !it.legacyCache
         }.flatMap { it.metadata.keys }.toSet()
+        val aliasesById = mutableMapOf<String, String>()
         val deduplicated = out.groupBy { (chapterId, _) ->
             val name = metadata[chapterId]?.let { mangaChapterIdentityName(it.sortName) }.orEmpty()
             if (name.isNotEmpty() && name !in ambiguousNames) "name:$name" else "id:$chapterId"
-        }.values.mapNotNull { aliases ->
+        }.mapNotNull { (identity, aliases) ->
             val bestPages = aliases.maxByOrNull { it.second.size } ?: return@mapNotNull null
             val stableId = aliases.firstOrNull { it.first in canonicalIds }?.first
                 ?: bestPages.first
+            if (identity.startsWith("name:")) {
+                idsByNameAndAlias[identity.removePrefix("name:")]?.values?.forEach { ids ->
+                    ids.filter { it != stableId }.forEach { aliasesById[it] = stableId }
+                }
+            }
             stableId to bestPages.second
         }
 
-        if (source == "local_cbz") {
-            return deduplicated.sortedWith(compareBy(
+        val sorted = if (source == "local_cbz") {
+            deduplicated.sortedWith(compareBy(
                 { if (metadata[it.first]?.isVolume == true) 0 else 1 },
                 { metadata[it.first]?.ordinal ?: Int.MAX_VALUE },
             ))
-        }
-        return deduplicated.sortedWith(compareBy<Pair<String, List<File>>>(
+        } else deduplicated.sortedWith(compareBy<Pair<String, List<File>>>(
             { metadata[it.first]?.let { row -> if (row.isVolume) 0 else 1 } ?: 1 },
             { metadata[it.first]?.sortCategory ?: Int.MAX_VALUE },
             { metadata[it.first]?.sortNumber ?: Double.POSITIVE_INFINITY },
@@ -447,6 +554,7 @@ object OfflineStore {
             { metadata[it.first]?.ordinal ?: Int.MAX_VALUE },
             { it.first },
         ))
+        return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById)
     }
 
     private data class MangaChapterMetadata(
@@ -458,12 +566,6 @@ object OfflineStore {
         val sortVolume: Double,
         val sortName: String,
     )
-
-    /** Keep alias matching aligned with the server's NFKC/whitespace/case-fold key. */
-    private fun mangaChapterIdentityName(value: String): String =
-        Normalizer.normalize(value, Normalizer.Form.NFKC)
-            .trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-            .joinToString(" ").lowercase(Locale.ROOT)
 
     /** Use the persisted source catalog for both completeness checks and volume-first reading. */
     private fun chapterMetadata(comicDir: File): Map<String, MangaChapterMetadata> {
@@ -497,18 +599,12 @@ object OfflineStore {
     }
 
     /** Mirrors engine.manga.download_manager._VOL_ONLY_RE (whole-title match only). */
-    private fun isVolumeOnlyTitle(title: String): Boolean {
-        val number = "(?:\\d+|[一二三四五六七八九十百零〇廿卅]+)"
-        val pattern = Regex(
-            "(?:單行本|单行本)?\\s*(?:" +
-                "第\\s*" + number + "\\s*[卷巻]|" +
-                "[卷巻]\\s*" + number + "|" +
-                number + "\\s*[卷巻]|" +
-                "Vol(?:ume)?\\.?\\s*\\d+)\\s*",
-            RegexOption.IGNORE_CASE,
-        )
-        return pattern.matches(title.trim())
-    }
+    private const val VOLUME_NUMBER = """(\d+|[一二三四五六七八九十百零〇廿卅]+)"""
+    private val volumeOnlyTitle = Regex(
+        """(?:單行本|单行本)?\s*(?:第\s*$VOLUME_NUMBER\s*[卷巻]|[卷巻]\s*$VOLUME_NUMBER|""" +
+            """$VOLUME_NUMBER\s*[卷巻]|Vol(?:ume)?\.?\s*(\d+))""", RegexOption.IGNORE_CASE)
+
+    private fun isVolumeOnlyTitle(title: String) = volumeOnlyTitle.matches(title.trim())
 
     private val translatedEpisode = Regex(
         """^\s*(?:[eé]pisode|episodio|エピソード|제)\s*(\d+(?:\.\d+)?)\s*(?:화\s*)?(?=[:：]|$)""", RegexOption.IGNORE_CASE)
@@ -521,6 +617,10 @@ object OfflineStore {
      */
     private fun mangaChapterSortKey(title: String): Triple<Int, Double, Double> {
         val name = title.trim()
+        volumeOnlyTitle.matchEntire(name)?.let { match ->
+            val number = match.groupValues.drop(1).first(String::isNotEmpty)
+            return Triple(1, Double.POSITIVE_INFINITY, parseMangaNumber(number))
+        }
         val numeral = "(?:\\d+(?:\\.\\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
         val episode = Regex("第\\s*($numeral)(?:\\s*[-–—－~～]\\s*$numeral)?\\s*(?:话|話|回|章|集|话数|話数)")
             .find(name)?.groupValues?.getOrNull(1)?.let(::parseMangaNumber)
@@ -551,35 +651,7 @@ object OfflineStore {
                     if (number != null) return Triple(0, number, 0.0)
                 }
         }
-        return Triple(1, Double.POSITIVE_INFINITY, if (isVolumeOnlyTitle(name)) volume else Double.POSITIVE_INFINITY)
-    }
-
-    private fun parseMangaNumber(token: String): Double {
-        token.toDoubleOrNull()?.let { return it }
-        val digits = mapOf('零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2,
-            '兩' to 2, '三' to 3, '四' to 4, '五' to 5, '六' to 6, '七' to 7,
-            '八' to 8, '九' to 9)
-        if (token == "廿") return 20.0
-        if (token == "卅") return 30.0
-        if (token.startsWith("廿")) return 20.0 + parseMangaNumber(token.drop(1))
-        if (token.startsWith("卅")) return 30.0 + parseMangaNumber(token.drop(1))
-        if ('十' !in token && '百' !in token) {
-            return token.mapIndexed { index, char ->
-                (digits[char] ?: return Double.POSITIVE_INFINITY) *
-                    Math.pow(10.0, (token.length - index - 1).toDouble())
-            }.sum()
-        }
-        var section = 0
-        var pending: Int? = null
-        for (char in token) {
-            when {
-                char in digits -> pending = digits.getValue(char)
-                char == '十' -> { section += (pending ?: 1) * 10; pending = null }
-                char == '百' -> { section += (pending ?: 1) * 100; pending = null }
-                else -> return Double.POSITIVE_INFINITY
-            }
-        }
-        return (section + (pending ?: 0)).toDouble()
+        return Triple(1, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY)
     }
 
     /** New manifests require the same complete, zero-based sequence as server.state. */
@@ -645,4 +717,66 @@ object OfflineStore {
         return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") ||
             n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".avif")
     }
+}
+
+private const val READ_NUMBER = """(\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"""
+private const val READ_RANGE = """$READ_NUMBER(?:\s*[-–—~至到]\s*$READ_NUMBER)?"""
+private val suffixOrdinal = Regex("""(?:第\s*)?$READ_RANGE\s*(话数|话|章|回|集|卷)""")
+private val prefixOrdinal = Regex("""(volume|vol|卷|chapter|ch|episode)\.?\s*$READ_RANGE""")
+private val plainOrdinal = Regex("""\d+(?:\.\d+)?""")
+
+/** Complete ordinals may migrate. Keep subtitles, volume type and both range bounds. */
+internal fun mangaReadIdentityLabel(label: String): String {
+    val text = mangaChapterIdentityName(label).replace('話', '话').replace('巻', '卷').replace('數', '数')
+    if (text.isEmpty()) return ""
+    fun ordinal(unit: String, start: String, end: String): String {
+        fun number(value: String): String {
+            if (value.first().isDigit()) {
+                val whole = value.substringBefore('.').trimStart('0').ifEmpty { "0" }
+                return whole + if ('.' in value) "." + value.substringAfter('.') else ""
+            }
+            if (value.length > 9) return value
+            val parsed = parseMangaNumber(value)
+            return if (parsed.isFinite()) parsed.toLong().toString() else value
+        }
+        val kind = if (unit in setOf("卷", "vol", "volume")) "volume" else "episode"
+        return "$kind:" + number(start) + if (end.isEmpty()) "" else "-" + number(end)
+    }
+    suffixOrdinal.matchEntire(text)?.destructured?.let { (start, end, unit) -> return ordinal(unit, start, end) }
+    prefixOrdinal.matchEntire(text)?.destructured?.let { (unit, start, end) -> return ordinal(unit, start, end) }
+    return if (plainOrdinal.matches(text)) ordinal("话", text, "") else "title:$text"
+}
+
+/** Keep alias matching aligned with the server's NFKC/whitespace/case-fold key. */
+private fun mangaChapterIdentityName(value: String): String =
+    Normalizer.normalize(value, Normalizer.Form.NFKC)
+        .trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        .joinToString(" ").lowercase(Locale.ROOT)
+
+private fun parseMangaNumber(token: String): Double {
+    token.toDoubleOrNull()?.let { return it }
+    val digits = mapOf('零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2,
+        '兩' to 2, '三' to 3, '四' to 4, '五' to 5, '六' to 6, '七' to 7,
+        '八' to 8, '九' to 9)
+    if (token == "廿") return 20.0
+    if (token == "卅") return 30.0
+    if (token.startsWith("廿")) return 20.0 + parseMangaNumber(token.drop(1))
+    if (token.startsWith("卅")) return 30.0 + parseMangaNumber(token.drop(1))
+    if ('十' !in token && '百' !in token) {
+        return token.mapIndexed { index, char ->
+            (digits[char] ?: return Double.POSITIVE_INFINITY) *
+                Math.pow(10.0, (token.length - index - 1).toDouble())
+        }.sum()
+    }
+    var section = 0
+    var pending: Int? = null
+    for (char in token) {
+        when {
+            char in digits -> pending = digits.getValue(char)
+            char == '十' -> { section += (pending ?: 1) * 10; pending = null }
+            char == '百' -> { section += (pending ?: 1) * 100; pending = null }
+            else -> return Double.POSITIVE_INFINITY
+        }
+    }
+    return (section + (pending ?: 0)).toDouble()
 }

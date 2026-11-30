@@ -527,7 +527,7 @@ private fun HomeScaffold(
                             push(Dest.Manga(top.source, top.comicId, idx, page,
                                             trusted = exact, note = note,
                                             startChapterId = chId, startLabel = chLabel,
-                                            localCatalog = top.localCatalog))
+                                            requireChapterId = chId.isNotBlank(), localCatalog = top.localCatalog))
                         },
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))

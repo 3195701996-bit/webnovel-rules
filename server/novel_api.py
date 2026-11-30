@@ -1511,7 +1511,7 @@ def api_import_local_book():
 
 @bp.route("/api/books/<book_key>")
 def api_book_detail(book_key):
-
+    from engine.epub_import import detail_accessibility
     book_key = _safe_seg(book_key, "书籍")
     d = os.path.join(BOOKS_DIR, book_key)
     if not os.path.isdir(d):
@@ -1550,6 +1550,7 @@ def api_book_detail(book_key):
         "stale_completed": stale,
         "local_import": bool(imported),
         "original_format": original_format if original_format in ("txt", "epub") else None,
+        "publisher_accessibility": detail_accessibility(d, info, imported),
         # **失败数以磁盘为准**：`_state.json` 里的 failed 可能挂着旧记录
         # （实测：2 章正文其实已下载 1 万字、能正常读，却仍被算作失败 ✗），
         # 于是检查更新会劝用户再下一次已经能读的章。这里剔掉"本机已有正文"的条目。
