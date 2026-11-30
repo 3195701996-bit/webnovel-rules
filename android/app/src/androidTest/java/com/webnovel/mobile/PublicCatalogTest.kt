@@ -119,11 +119,17 @@ class PublicCatalogTest {
         val gateway = EngineGateway(ctx)
         try {
             val port = (gateway.connect() as EngineState.Ready).endpoint.port
-            val url = "https://wolnelektury.pl/media/book/epub/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci.epub"
-            val oldSelection = JSONObject().put("url", url).put("format", "epub").put("title", "旧目录条目")
-            val response = gateway.httpPost(port, "/api/opds/import", oldSelection.toString())
-            assertEquals(response.body.take(160), 400, response.code)
-            assertTrue(JSONObject(response.body).getString("error").isNotBlank())
+            val oldOffers = listOf(
+                "https://wolnelektury.pl/media/book/epub/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci.epub" to "epub",
+                "https://www.gutenberg.org/ebooks/14838.epub.noimages" to "epub",
+                "https://www.gutenberg.org/ebooks/14838.txt.utf-8" to "txt",
+            )
+            for ((url, format) in oldOffers) {
+                val selection = JSONObject().put("url", url).put("format", format).put("title", "旧目录条目")
+                val response = gateway.httpPost(port, "/api/opds/import", selection.toString())
+                assertEquals(response.body.take(160), 400, response.code)
+                assertTrue(JSONObject(response.body).getString("error").contains("该官方版本标为儿童读物"))
+            }
         } finally {
             gateway.close()
         }

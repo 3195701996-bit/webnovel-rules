@@ -31,7 +31,7 @@ XML_BASE = "{http://www.w3.org/XML/1998/namespace}base"
 # Scope by the fetched feed URL, never xml:base, a book title or a claimed self link.
 # Only public catalog endpoints are included (e.g. not Wolne Lektury user shelves).
 _PRESET_PATHS = {
-    "opds-test.pglaf.org": r"/opds/(?:|bookshelves|bookshelf_groups|loccs|subjects|search|publications)",
+    "opds-test.pglaf.org": r"/opds/(?:|bookshelves|bookshelf_groups|loccs|subjects|search|publications|also)",
     "www.textos.info": r"/(?:catalogo|populares|novedades|autor(?:es)?|titulos?|etiquetas?|busqueda)\.atom(?:&.*)?",
     "wolnelektury.pl": r"/opds/(?:|(?:genre|kind|author|epoch|search)(?:/.*)?)",
     "unglue.it": r"/api/opds/(?:epub(?:/.*)?|kw\.[^/]+/?)",
@@ -157,8 +157,14 @@ def _excluded_acquisition(url):
         return fmt in ("epub", "mobi", "pdf") and book in catalog_data.TEXTOS_BOOK_PATHS
     if host == "unglue.it":
         return path in catalog_data.UNGLUE_FILE_PATHS
-    if host == "www.gutenberg.org":
-        match = re.fullmatch(r"/cache/epub/([1-9][0-9]{0,8})/pg\1-images-3\.epub", path)
+    if host in ("www.gutenberg.org", "gutenberg.pglaf.org"):
+        # Publisher RDF lists the /ebooks and /files formats; the public cache
+        # uses the edition number in both the directory and generated filename.
+        number = r"([1-9][0-9]{0,8})"
+        match = re.fullmatch(rf"/cache/epub/{number}/pg\1(?:(?:-images(?:-3)?)?\.epub|\.txt)", path)
+        if not match and host == "www.gutenberg.org":
+            match = (re.fullmatch(rf"/ebooks/{number}\.(?:epub3\.images|epub\.(?:noimages|images)|txt\.utf-8)", path)
+                     or re.fullmatch(rf"/files/{number}/\1(?:-[08])?\.txt", path))
         return bool(match and int(match[1]) in catalog_data.PG_EDITIONS)
     return False
 

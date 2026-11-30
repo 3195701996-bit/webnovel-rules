@@ -338,3 +338,53 @@ def test_detail_title_and_sample_link_do_not_disclose_or_misclassify():
     assert "The Tale of Peter Rabbit" not in json.dumps(parsed)
     data = atom(entry("评论", f'<link href="{WL_EPUB}" type="application/epub+zip" rel="{opds.ACQUIRE}/sample"/>'))
     assert books(opds.read_feed(data, UNG + "epub/")) == ["评论"]
+
+
+def test_gutenberg_also_downloaded_uses_edition_evidence_on_each_page(monkeypatch):
+    monkeypatch.setattr(opds.catalog_data, "PG_EDITIONS", {900000001})
+    url = PG + "also?id=1342"
+    feed = json.dumps({
+        "metadata": {}, "links": [{"rel": "next", "href": "?id=1342&page=2"}],
+        "publications": [
+            {"metadata": {"title": "同名版本", "author": author, "identifier": PG_BOOK + str(n)}}
+            for n, author in [(900000001, "甲"), (900000002, "乙")]
+        ],
+    }).encode()
+    first = opds.read_feed(feed, url)
+    second = opds.read_feed(feed, first["pages"][0]["url"])
+    for page in (first, second):
+        retained, = page["sections"][0]["books"]
+        assert (retained["title"], retained["author"]) == ("同名版本", "乙")
+    assert len(books(opds.read_feed(feed, "https://mine.example/opds/also?id=1342"))) == 2
+
+
+def test_gutenberg_file_aliases_rejected_before_download(tmp_path, monkeypatch):
+    from flask import Flask
+    from server import opds_api
+
+    app = Flask(__name__)
+    app.register_blueprint(opds_api.bp)
+    client = app.test_client()
+    monkeypatch.setattr(opds.catalog_data, "PG_EDITIONS", {900000001})
+    monkeypatch.setattr(opds_api.novel_api, "BOOKS_DIR", str(tmp_path))
+    monkeypatch.setattr(opds, "resource", lambda *args: pytest.fail("attempted download"))
+    host = "https://www.gutenberg.org"
+    n = "900000001"
+    for path, fmt in [
+        (f"/ebooks/{n}.epub3.images", "epub"), (f"/ebooks/{n}.epub.images", "epub"),
+        (f"/ebooks/{n}.epub.noimages", "epub"), (f"/ebooks/{n}.txt.utf-8", "txt"),
+        (f"/files/{n}/{n}-0.txt", "txt"), (f"/cache/epub/{n}/pg{n}-images.epub", "epub"),
+        (f"/cache/epub/{n}/pg{n}.epub", "epub"), (f"/cache/epub/{n}/pg{n}.txt", "txt"),
+    ]:
+        url = host + path
+        response = client.post("/api/opds/import", json={"url": url, "format": fmt, "title": "测试版本"})
+        assert response.status_code == 400 and "官方版本" in response.json["error"]
+        opds.require_available_acquisition(url.replace(n, "900000002"))
+        opds.require_available_acquisition("https://mine.example" + path)
+    mirror = f"https://gutenberg.pglaf.org/cache/epub/{n}/pg{n}.txt"
+    with pytest.raises(ValueError, match="官方版本"):
+        opds.require_available_acquisition(mirror)
+    for path in (f"/files/{n}/900000002-0.txt", f"/cache/epub/{n}/pg900000002.txt",
+                 f"/files/{n}/{n}-commentary.txt", f"/ebooks/{n}.rdf"):
+        opds.require_available_acquisition(host + path)
+    assert not list(tmp_path.iterdir())
