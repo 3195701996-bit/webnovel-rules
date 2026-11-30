@@ -168,7 +168,7 @@ function parseMangaSearchState(search) {
 }
 
 // 多源结果：弹层选择来源
-function pickMangaSource(c, srcs) {
+function pickMangaSource(c, srcs, openSource) {
   const overlay = document.createElement('div');
   overlay.className = 'src-picker';
   const titleId = 'src-picker-title-' + Math.random().toString(36).slice(2);
@@ -204,12 +204,7 @@ function pickMangaSource(c, srcs) {
     if (!b) return;
     const i = parseInt(b.dataset.i, 10);
     close();
-    if (i >= 0) {
-      const s = srcs[i];
-      if (s && s.source && s.id) {
-        location.href = '/manga_detail?source=' + s.source + '&id=' + encodeURIComponent(s.id);
-      } else { toast('该来源缺少信息，请换一个'); }
-    }
+    if (i >= 0) openSource(srcs[i]);
   };
 }
 
@@ -273,15 +268,24 @@ function makeMangaCard(c) {
           </div>
           ${srcNames}
         </div>`;
+      function openSource(source) {
+        if (!source?.source || !source.id) { toast('该结果缺少源信息，请换一个'); return; }
+        const query = editionQuery({source:source.source, id:source.id},
+          source, srcs.length === 1 ? c : null);
+        try {
+          sessionStorage.setItem('manga_detail_search_edition', query.toString());
+          query.delete('author'); query.delete('tags');
+        } catch {} // With storage disabled the link carries its own metadata.
+        location.href = '/manga_detail?' + query;
+      }
       // 多源时点击弹来源选择；单源直接打开
       card.onclick = () => {
         saveScrollPos();
         if (srcs.length > 1) {
           window._mangaPickerReturnFocus = card;
-          pickMangaSource(c, srcs);
+          pickMangaSource(c, srcs, openSource);
         } else {
-          if (!primary || !primary.source || !primary.id) { toast('该结果缺少源信息，请换一个'); return; }
-          location.href = '/manga_detail?source=' + primary.source + '&id=' + encodeURIComponent(primary.id);
+          openSource(primary);
         }
       };
       card.addEventListener('keydown', e => {

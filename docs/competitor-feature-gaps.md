@@ -73,11 +73,11 @@
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 011 | 缺少入口 | 自建书架和收藏分组 | 现有最近、已缓存、收藏等固定入口；用户还需要建立自己的多个分类。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | [已有多分组验收](4.0.0-development.md#自建书架与稍后读) |
-| 012 | 缺少入口 | 由条件自动维护的书架 | 按标签、作者、阅读状态等规则保存动态集合，进出书自动归类。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 012 | 缺少入口 | 由条件自动维护的书架 | 按标签、作者、阅读状态等规则保存动态集合，进出书自动归类。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已验，保存、修订与自动进出分组](4.0.0-development.md#按条件找书并保存智能分组) |
 | 013 | 缺少入口 | 隐藏指定书架 | 可将某些收藏分类隐藏在普通浏览之外；与单机存储解决的需求不同。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，隐藏与恢复](4.0.0-development.md#隐藏分组手动排列与随机选书) |
 | 014 | 缺少入口 | 手动排列作品 | 现有列表有预设排序；可用拖动方式固定自己的阅读顺序。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已验收，拖动及跨页排列](4.0.0-development.md#隐藏分组手动排列与随机选书) |
 | 015 | 缺少入口 | 跨系列阅读清单 | 把多部作品的卷册排成一个具体阅读次序，并可导入 ComicRack 清单。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/readlists/) | 待核验 |
-| 016 | 可深化 | 书库高级检索 | 现有书名、作者、目录查找可继续使用；可补精确短语、排除词等组合查询。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | 待核验 |
+| 016 | 可深化 | 书库高级检索 | 现有书名、作者、目录查找可继续使用；可补精确短语、排除词等组合查询。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | [双端已验，精确短语、排除词与字段组合](4.0.0-development.md#按条件找书并保存智能分组) |
 | 017 | 可深化 | 搜索结果批量收藏 | 现有逐书收藏、下载自动收藏；可直接多选搜索结果加入指定书架。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [已有收件箱与失败重试验收](4.0.0-development.md#从书架直接处理追更) |
 | 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |

@@ -39,6 +39,7 @@
   border:1px solid var(--border); background:var(--bg-elevated); color:var(--text-dim);
   cursor:pointer; font-size:.82rem; transition:.15s; }
 .op-btn:hover { color:var(--text); border-color:var(--accent-2); }
+.op-btn[hidden] { display:none; }
 .op-btn.danger:hover { color:var(--red); border-color:var(--red); }
 .novel-tools { width:100%; }
 .novel-tools > summary { width:fit-content; min-height:44px; list-style:none; }
@@ -109,6 +110,7 @@
       <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
+    <select class="op-btn" id="src-select" style="display:none;max-width:100%" aria-label="切换书源" title="切换书源"></select>
     </div>
   </div>
 
@@ -122,7 +124,6 @@
     <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
     <button class="op-btn" id="clean-btn" type="button">清洗预览</button>
     <button class="op-btn danger" id="del-btn">🗑 删除</button>
-    <select class="op-btn" id="src-select" style="display:none;" title="切换书源"></select>
     <details class="novel-tools" id="novel-tools">
       <summary class="op-btn">更多工具</summary>
       <div class="novel-tools-actions">
@@ -174,10 +175,10 @@ const SRC_UID = params.get('source_uid') || '';
 const BOOK_URL = params.get('book_url') || '';
 // URLSearchParams.get() 已解码一次；二次解码会破坏书名中的字面百分号和编码文本。
 const NAME = params.get('name') || '';
-function showShelfLink(item) {
+function showShelfLink(item, ...metadata) {
   const a = document.getElementById('shelf-picker');
   const query = new URLSearchParams({kind:'novel', ...item});
-  a.href = '/shelves?' + query; a.hidden = false;
+  a.href = '/shelves?' + editionQuery(query, ...metadata); a.hidden = false;
   $('#reading-status').href = '/reading-status?' + query; $('#reading-status').hidden = false;
 }
 function fmtWords(w) { if (!w) return ''; const n = parseInt(w); if (!n) return w; return n >= 10000 ? Math.round(n/10000) + '万字' : n + '字'; }
@@ -267,7 +268,7 @@ async function loadLibraryMode() {
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'novel',key:KEY});
     $('#book-transfer').hidden = false;
     showRelatedFor({kind:'novel',key:KEY,author:d.author});
-    showShelfLink({key:KEY,title:d.name || NAME || KEY});
+    showShelfLink({key:KEY,title:d.name || NAME || KEY}, d);
     $('#sub').textContent = [d.author, d.local_import ? '本地导入' : ('来源：' + (d.source_uid || ''))].filter(Boolean).join(' · ');
     $('#book-progress').textContent = d.done + '/' + d.total + ' 章（' + d.percent + '%）';
     if (d.intro) { $('#intro').textContent = d.intro; $('#intro').style.display = ''; }
@@ -448,7 +449,18 @@ function selectSource(src) {
   if (!src) return;
   $('#publisher-accessibility').hidden = true;
   showRelatedFor(null);
-  showShelfLink({source:src.source_uid,url:src.book_url,title:NAME || src.book_url});
+  const work = {source:src.source_uid, url:src.book_url, title:NAME || src.book_url};
+  const fromLink = src.source_uid === SRC_UID && src.book_url === BOOK_URL ?
+    {author:params.get('author'), tags:params.getAll('tags')} : null;
+  const current = new URLSearchParams(location.search);
+  if (current.get('source_uid') !== src.source_uid || current.get('book_url') !== src.book_url) {
+    history.replaceState(null, '', '/novel_detail?' + editionQuery({
+      source_uid:src.source_uid, book_url:src.book_url, name:work.title}, fromLink, src));
+  }
+  $('#shelf-picker').hidden = true;
+  $('#shelf-picker').removeAttribute('href');
+  $('#reading-status').href = '/reading-status?' + new URLSearchParams({kind:'novel', ...work});
+  $('#reading-status').hidden = false;
   const gen = ++_srcGen;
   if (_srcAbort) _srcAbort.abort();
   _srcAbort = new AbortController();
@@ -458,7 +470,7 @@ function selectSource(src) {
   $('#cover').innerHTML = '📖';
   $('#info-sec').innerHTML = '';
   $('#dl-btn').onclick = null;
-  loadSearchDetail(src, gen, signal);
+  loadSearchDetail(src, gen, signal, work, fromLink);
   loadSearchToc(src, gen, signal);
 }
 
@@ -508,15 +520,16 @@ async function loadSearchToc(src, gen, signal) {
   }
 }
 
-async function loadSearchDetail(src, gen, signal) {
+async function loadSearchDetail(src, gen, signal, work, fromLink) {
   $('#dl-btn').style.display = '';
   $('#dl-btn').disabled = true;
   $('#dl-btn').textContent = '⏳ 获取详情…';
   try {
-    const d = await (await fetch('/api/search-detail', {method:'POST', headers:{'Content-Type':'application/json'}, signal,
-      body: JSON.stringify({source_uid: src.source_uid, book_url: src.book_url})})).json();
+    const d = await requestJSON('/api/search-detail', {method:'POST', signal,
+      body: {source_uid: src.source_uid, book_url: src.book_url}});
     if (gen !== _srcGen) return;   // A04: 已换源，过期详情响应直接丢弃
     if (!d.ok) throw new Error(d.error || '详情获取失败');
+    showShelfLink({...work, title:d.name || work.title}, d, fromLink, src);
     showPublisherAccessibility(d.publisher_accessibility);
     showRelatedFor({kind:'novel',source:src.source_uid,url:src.book_url,author:d.author});
     // 封面
@@ -548,6 +561,7 @@ async function loadSearchDetail(src, gen, signal) {
     };
   } catch (e) {
     if (e.name === 'AbortError' || gen !== _srcGen) return;  // A04: 已换源，旧源错误提示与按钮回退不落地
+    showShelfLink(work, fromLink, src);
     $('#dl-btn').textContent = '↓ 下载本书';
     $('#dl-btn').disabled = false;
     $('#dl-btn').onclick = async () => {

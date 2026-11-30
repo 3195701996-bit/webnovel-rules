@@ -663,10 +663,10 @@ fun MangaDetailScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                             horizontalArrangement = Arrangement.End) {
                             onReadingStatus?.let { edit ->
-                                TextButton(onClick = { edit(shelfManga(d.title, source, comicId, localCatalog)) }) { Text("阅读状态") }
+                                TextButton(onClick = { edit(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("阅读状态") }
                             }
                             onShelves?.let { open ->
-                                TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog)) }) { Text("书架分组") }
+                                TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("书架分组") }
                             }
                             TextButton(onClick = {
                                 scope.launch {

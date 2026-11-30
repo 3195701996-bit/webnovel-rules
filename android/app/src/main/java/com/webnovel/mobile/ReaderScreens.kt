@@ -324,10 +324,10 @@ fun BookDetailScreen(
                                 }
                                 onRelated?.let { RelatedWorksButton(gateway, ep, "novel", key = bookKey, open = it) }
                                 onReadingStatus?.let { edit ->
-                                    TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey)) }) { Text("阅读状态") }
+                                    TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("阅读状态") }
                                 }
                                 onShelves?.let { open ->
-                                    TextButton(onClick = { open(shelfNovel(d.name, key = bookKey)) }) { Text("书架分组") }
+                                    TextButton(onClick = { open(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("书架分组") }
                                 }
                                 TextButton(onClick = { toolsExpanded = !toolsExpanded },
                                     modifier = Modifier.testTag("novel_tools_toggle")) {

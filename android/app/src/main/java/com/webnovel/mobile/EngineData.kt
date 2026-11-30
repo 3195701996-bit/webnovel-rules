@@ -1,6 +1,7 @@
 package com.webnovel.mobile
 
 import android.net.Uri
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** 小说条目（/api/books）：含**阅读进度**字段（读到第几章/章内百分比） */
@@ -157,6 +158,12 @@ data class BookSource(
         }
 }
 
+internal fun JSONObject.bookTags(): List<String> = when (val tags = opt("tags")) {
+    is JSONArray -> (0 until tags.length()).mapNotNull { tags.opt(it) as? String }
+    is String -> tags.split(',', '，', '、', ';', '；', '|')
+    else -> emptyList()
+}.map(String::trim).filter(String::isNotEmpty).distinct()
+
 /** 小说搜索：同书多源（/api/search 的一个 group 里挂着多个源） */
 data class NovelSearchSource(
     val sourceUid: String,
@@ -165,6 +172,7 @@ data class NovelSearchSource(
     val lastChapter: String,
     val chapterCount: Int,
     val wordCount: String,
+    val tags: List<String> = emptyList(),
 )
 
 data class NovelSearchGroup(
@@ -173,6 +181,7 @@ data class NovelSearchGroup(
     val intro: String,
     val cover: String,
     val sources: List<NovelSearchSource>,
+    val tags: List<String> = emptyList(),
 )
 
 /** 搜索总体情况：部分失败/超时源数要如实告诉用户，不能让人以为"就这么少" */
@@ -426,6 +435,7 @@ data class BookDetail(
     val localImport: Boolean = false,
     val originalFormat: String? = null,
     val publisherAccessibility: PublisherAccessibility = PublisherAccessibility(),
+    val tags: List<String> = emptyList(),
 ) {
     /**
      * 继续阅读的落点：有阅读进度就回进度章，否则第一**已下载**章，再否则第 1 章。
@@ -999,6 +1009,7 @@ object EngineData {
             crawlTotal = p.optInt("total"),
             localImport = o.optBoolean("local_import"),
             originalFormat = o.optString("original_format").takeIf { it == "epub" || it == "txt" },
+            tags = o.bookTags(),
             publisherAccessibility = PublisherAccessibility(
                 summary = publisher?.opt("summary") as? String ?: "",
                 features = (0 until (features?.length() ?: 0)).mapNotNull { index ->
@@ -1089,8 +1100,7 @@ object EngineData {
         val partialArr = o.optJSONArray("partial_downloaded")
         val partialDownloaded = (0 until (partialArr?.length() ?: 0))
             .mapNotNull { partialArr?.optString(it) }.toSet() - downloaded
-        val tagsArr = o.optJSONArray("tags")
-        val tags = (0 until (tagsArr?.length() ?: 0)).mapNotNull { tagsArr?.optString(it) }
+        val tags = o.bookTags()
         // 整卷条目（copymanga 系）：与话同构的 id/name/group
         val volArr = o.optJSONArray("volumes")
         val volumes = (0 until (volArr?.length() ?: 0)).mapNotNull { i ->
@@ -1614,6 +1624,7 @@ object EngineData {
                     lastChapter = x.optString("last_chapter"),
                     chapterCount = x.optInt("chapter_count"),
                     wordCount = x.optString("word_count"),
+                    tags = x.bookTags(),
                 )
             }
             NovelSearchGroup(
@@ -1622,6 +1633,7 @@ object EngineData {
                 intro = g.optString("intro"),
                 cover = g.optString("cover"),
                 sources = srcs,
+                tags = g.bookTags(),
             )
         }
         val meta = SearchMeta(
@@ -1640,8 +1652,7 @@ object EngineData {
         val hits = ArrayList<MangaSearchHit>()
         for (i in 0 until (arr?.length() ?: 0)) {
             val r = arr!!.optJSONObject(i) ?: continue
-            val tagsArr = r.optJSONArray("tags")
-            val tags = (0 until (tagsArr?.length() ?: 0)).mapNotNull { tagsArr?.optString(it) }
+            val tags = r.bookTags()
             val title = r.optString("title")
             val author = r.optString("author")
             val cover = r.optString("cover")

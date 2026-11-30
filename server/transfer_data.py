@@ -276,6 +276,7 @@ def validate_personal(meta):
                 try:
                     ident, _ = shelves._entry(group.get("item"))
                     shelves._text(group["item"].get("title"), 1024, "书名")
+                    shelves._shelf_metadata(group["item"])
                 except shelves.ShelfError as exc:
                     raise pack.TransferError("分组作品无效") from exc
                 if ident != identity or (
@@ -333,18 +334,19 @@ def _restore_groups(meta):
         groups = shelves._groups(store)
         for saved in meta["personal"]["shelves"]:
             name = saved["name"]
-            gid = (
-                shelves.BUILTIN
-                if saved["builtin"]
-                else next(
-                    (
-                        gid
-                        for gid, g in groups.items()
-                        if g["name"].casefold() == name.casefold()
-                    ),
-                    None,
-                )
-            )
+            if saved["builtin"]:
+                gid = shelves.BUILTIN
+            else:
+                # A transferred manual membership cannot become a dynamic rule.
+                by_name = {g["name"].casefold(): key for key, g in groups.items()}
+                original = name
+                suffix_index = 1
+                gid = by_name.get(name.casefold())
+                while gid is not None and "rule" in groups[gid]:
+                    suffix = "（导入）" if suffix_index == 1 else f"（导入 {suffix_index}）"
+                    name = original[:48 - len(suffix)] + suffix
+                    gid = by_name.get(name.casefold())
+                    suffix_index += 1
             if gid is None:
                 gid = uuid4().hex
                 groups[gid] = shelves._new(name)
@@ -355,7 +357,7 @@ def _restore_groups(meta):
             if ident not in group["entries"]:
                 group["revision"] += 1
                 group["entries"][ident] = dict(
-                    item, title=saved["item"]["title"], added=group["revision"]
+                    item, **shelves._shelf_metadata(saved["item"]), title=saved["item"]["title"], added=group["revision"]
                 )
         return store
 

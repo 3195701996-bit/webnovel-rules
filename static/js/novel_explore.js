@@ -86,8 +86,8 @@
         if (typeof book.last_chapter === 'string') card.append(node('p', book.last_chapter));
         const actions = node('div', undefined, 'actions');
         const detail = node('a', '查看详情', 'btn');
-        detail.href = '/novel_detail?' + new URLSearchParams({source_uid: selected.uid,
-          book_url: book.book_url, name: typeof book.name === 'string' ? book.name : ''});
+        detail.href = '/novel_detail?' + editionQuery({source_uid: selected.uid,
+          book_url: book.book_url, name: typeof book.name === 'string' ? book.name : ''}, book);
         const sourceUid = selected.uid;
         const download = button('加入书架并下载', async () => {
           if (download.disabled || !window.confirm('加入书架并开始下载《' + heading.textContent + '》？')) return;

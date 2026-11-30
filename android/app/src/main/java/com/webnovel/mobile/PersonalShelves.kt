@@ -23,21 +23,65 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal fun shelfNovel(title: String, key: String = "", source: String = "", url: String = "") =
+private fun JSONObject.withShelfMetadata(author: String, tags: List<String>): String {
+    if (author.isNotBlank()) put("author", author.trim())
+    if (tags.isNotEmpty()) put("tags", JSONArray(tags))
+    return toString()
+}
+
+internal fun shelfNovel(title: String, key: String = "", source: String = "", url: String = "",
+                       author: String = "", tags: List<String> = emptyList()) =
     JSONObject().put("kind", "novel").put("key", key).put("title", title)
-        .put("source", source).put("url", url).toString()
+        .put("source", source).put("url", url).withShelfMetadata(author, tags)
 
-internal fun shelfManga(title: String, source: String, key: String, local: Boolean) =
+internal fun shelfManga(title: String, source: String, key: String, local: Boolean,
+                       author: String = "", tags: List<String> = emptyList()) =
     JSONObject().put("kind", "manga").put("title", title).put("source", source)
-        .put("key", key).put("local", local).toString()
+        .put("key", key).put("local", local).withShelfMetadata(author, tags)
 
-private fun HttpText.shelfResponse(): JSONObject {
+internal fun HttpText.shelfResponse(action: String = "读取分组"): JSONObject {
     val data = runCatching { JSONObject(body) }.getOrNull()
-    if (!ok || data == null) error(data?.optString("error")?.ifBlank { null } ?: "读取分组失败（HTTP $code）")
+    if (!ok || data == null) error(data?.optString("error")?.ifBlank { null } ?: "${action}失败（HTTP $code）")
     return data
 }
 
-private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+internal fun JSONArray.shelfObjects() = (0 until length()).map { getJSONObject(it) }
+
+internal fun shelfEntryKey(work: JSONObject): String = JSONArray()
+    .put(work.getString("kind")).put(work.optString("source")).put(work.getString("key")).toString()
+
+private fun JSONObject.canOpenShelfWork() = optString("kind") == "manga" ||
+    optBoolean("cached") || optString("url").isNotBlank()
+
+internal fun openShelfWork(work: JSONObject, open: (Dest) -> Unit, remote: (JSONObject) -> Unit) {
+    when {
+        work.getString("kind") == "manga" -> open(Dest.MangaDetail(work.getString("source"),
+            work.getString("key"), work.optBoolean("local")))
+        work.optBoolean("cached") -> open(Dest.Detail(work.getString("key")))
+        work.optString("url").isNotBlank() -> remote(work)
+    }
+}
+
+@Composable
+internal fun ShelfWorkButton(work: JSONObject, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val kind = when {
+        work.getString("kind") == "manga" -> if (work.optBoolean("local")) "漫画 · 本地目录" else "漫画"
+        !work.canOpenShelfWork() -> "小说 · 本地文件已移除"
+        !work.optBoolean("cached") -> "小说 · 书源详情"
+        else -> "小说"
+    }
+    val details = listOfNotNull(kind, work.optString("author").takeIf { it.isNotBlank() },
+        shelfStatuses[work.optString("status")], work.optString("source").takeIf { it.isNotBlank() }).joinToString(" · ")
+    TextButton(enabled = enabled && work.canOpenShelfWork(), modifier = modifier, onClick = onClick) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(work.getString("title"))
+            Text(details, style = MaterialTheme.typography.labelSmall)
+            val tags = work.bookTags()
+            if (tags.isNotEmpty()) Text(tags.joinToString(" / "), maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
 
 @Composable
 internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEndpoint, item: JSONObject,
@@ -116,10 +160,10 @@ private fun ShelfMoveHandle(index: Int, offset: Int, count: Int, state: LazyList
 
 @Composable
 internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, itemJson: String,
-                            open: (Dest) -> Unit, close: () -> Unit) {
+                            open: (Dest) -> Unit, close: () -> Unit, initialGroup: String = "") {
     val target = remember(itemJson) { itemJson.takeIf { it.isNotEmpty() }?.let(::JSONObject) }
-    var gid by rememberSaveable(itemJson) { mutableStateOf("") }
-    fun back() { if (gid.isNotEmpty()) gid = "" else close() }
+    var gid by rememberSaveable(itemJson, initialGroup) { mutableStateOf(initialGroup) }
+    fun back() { if (gid.isNotEmpty() && initialGroup.isEmpty()) gid = "" else close() }
     BackHandler(enabled = gid.isNotEmpty()) { back() }
     val activeGroup = gid
     key(activeGroup, itemJson) {
@@ -145,7 +189,8 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
         var undo by rememberSaveable { mutableStateOf("") }
         var remote by remember { mutableStateOf<JSONObject?>(null) }
         val group = payload?.optJSONObject("group")
-        val rows = remember(payload) { payload?.optJSONArray(if (activeGroup.isEmpty()) "groups" else "entries")?.objects().orEmpty() }
+        val smartRule = group?.optJSONObject("rule")
+        val rows = remember(payload) { payload?.optJSONArray(if (activeGroup.isEmpty()) "groups" else "entries")?.shelfObjects().orEmpty() }
         LaunchedEffect(ep, refresh, query, requestedPage, showHidden) {
             loading = true; problem = ""; picked = null
             val path = if (activeGroup.isNotEmpty()) "/api/shelves/${Uri.encode(activeGroup)}?q=${Uri.encode(query)}&page=$requestedPage"
@@ -180,17 +225,13 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                         else -> "分组已就绪"
                     }
                     editor = ""; name = ""
-                    if (op == "delete") gid = "" else refresh++
+                    if (op == "delete") back() else refresh++
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { editor = ""; problem = e.message ?: "保存失败" }
                 finally { saving = false }
             }
         }
-        fun openWork(work: JSONObject) {
-            if (work.getString("kind") == "manga") open(Dest.MangaDetail(work.getString("source"), work.getString("key"), work.optBoolean("local")))
-            else if (work.optBoolean("cached")) open(Dest.Detail(work.getString("key")))
-            else if (work.has("url")) remote = work
-        }
+        fun openWork(work: JSONObject) = openShelfWork(work, open) { remote = it }
         fun drawBook() {
             if (!ready) return
             saving = true
@@ -208,7 +249,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
             }
         }
         picked?.let { work ->
-            val canOpen = work.optString("kind") == "manga" || work.optBoolean("cached") || work.has("url")
+            val canOpen = work.canOpenShelfWork()
             AlertDialog(onDismissRequest = { picked = null }, title = { Text(work.getString("title")) },
                 text = if (canOpen) null else ({ Text("本地文件已移除") }),
                 confirmButton = { if (canOpen) TextButton(onClick = { picked = null; openWork(work) }) { Text("打开作品") } },
@@ -261,6 +302,10 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                             }
                     }
                 } else {
+                    if (smartRule != null) {
+                        Text("智能分组 · " + ShelfRule(smartRule).summary(), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(enabled = ready, onClick = { open(Dest.ShelfSearch(group.toString())) }) { Text("编辑规则") }
+                    }
                     if (group?.optBoolean("builtin") == false) Row {
                         TextButton(enabled = ready, onClick = { name = group.getString("name"); editor = "rename" }) { Text("重命名") }
                         TextButton(enabled = ready, onClick = { editor = "delete" }) { Text("删除分组") }
@@ -271,7 +316,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                         if (group != null) TextButton(enabled = ready, onClick = { change("visibility") }) {
                             Text(if (group.optBoolean("hidden")) "恢复分组显示" else "隐藏分组")
                         }
-                        if (query.isEmpty() && (group?.optInt("count") ?: 0) > 1)
+                        if (smartRule == null && query.isEmpty() && (group?.optInt("count") ?: 0) > 1)
                             TextButton(enabled = ready, onClick = { arranging = !arranging }) { Text(if (arranging) "完成排列" else "排列作品") }
                     }
                     OutlinedTextField(query, { query = it; requestedPage = 1; arranging = false }, label = { Text("在分组中查找") },
@@ -282,45 +327,44 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                     Text(problem, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { refresh++ }) { Text("刷新") }
                 } else if (message.isNotEmpty()) Text(message)
-                if (undo.isNotEmpty()) TextButton(enabled = ready, onClick = { change("add", work = JSONObject(undo), to = undoPosition.takeIf { it > 0 }) }) { Text("撤销移出") }
-                if (ready && activeGroup.isNotEmpty() && rows.isEmpty()) Text(if (query.isEmpty()) "分组为空，可在作品详情中加入。" else "没有匹配的作品")
+                if (smartRule == null && undo.isNotEmpty()) TextButton(enabled = ready, onClick = { change("add", work = JSONObject(undo), to = undoPosition.takeIf { it > 0 }) }) { Text("撤销移出") }
+                if (ready && activeGroup.isNotEmpty() && rows.isEmpty()) Text(when {
+                    query.isNotEmpty() -> "没有匹配的作品"
+                    smartRule != null -> "暂无符合规则的作品，可编辑规则调整范围。"
+                    else -> "分组为空，可在作品详情中加入。"
+                })
             }
             itemsIndexed(rows, key = { _, work -> if (activeGroup.isEmpty()) work.getString("id") else
-                JSONArray().put(work.getString("kind")).put(work.optString("source")).put(work.getString("key")).toString() }) { index, row ->
+                shelfEntryKey(work) }) { index, row ->
                 if (activeGroup.isEmpty()) {
                     val id = row.getString("id")
                     val label = row.getString("name")
+                    val smart = row.optJSONObject("rule") != null
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (target == null) {
                             TextButton(enabled = ready, onClick = { gid = id }, modifier = Modifier.weight(1f)) { Text(label) }
-                            Text((if (row.optBoolean("hidden")) "已隐藏 · " else "") + "${row.getInt("count")} 部")
+                            Text(listOfNotNull("已隐藏".takeIf { row.optBoolean("hidden") }, "智能分组".takeIf { smart },
+                                "${row.getInt("count")} 部").joinToString(" · "))
                         } else {
                             Text(label, modifier = Modifier.weight(1f))
-                            val included = row.getBoolean("contains")
-                            FilterChip(selected = included, enabled = ready,
+                            val included = row.optBoolean("contains")
+                            if (smart) Text(if (included) "智能分组 · 已按规则收录" else "智能分组 · 未匹配",
+                                modifier = Modifier.testTag("shelf_auto_$id"))
+                            else FilterChip(selected = included, enabled = ready,
                                 onClick = { change(if (included) "remove" else "add", id, target) },
                                 label = { Text(if (included) "已加入" else "加入") }, modifier = Modifier.testTag("shelf_toggle_$id"))
                         }
                     }
                 } else {
-                    val manga = row.getString("kind") == "manga"
-                    val cached = row.optBoolean("cached")
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = ready && (manga || cached || row.has("url")), modifier = Modifier.weight(1f),
-                            onClick = { openWork(row) }) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(row.getString("title"))
-                                Text(if (manga) (if (row.optBoolean("local")) "漫画 · 本地目录" else "漫画")
-                                    else if (!cached && !row.has("url")) "本地文件已移除" else "小说", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        if (arranging) {
+                        ShelfWorkButton(row, ready, Modifier.weight(1f)) { openWork(row) }
+                        if (smartRule == null && arranging) {
                             val offset = payload?.optInt("offset") ?: 0
                             ShelfMoveHandle(index, offset, rows.size, listState, ready, { dragTarget = it },
                                 { change("move", work = row, to = it) }, {
                                     position = (offset + index + 1).toString(); moving = row.toString()
                                 })
-                        } else TextButton(enabled = ready, onClick = { change("remove", work = row) }) { Text("移出") }
+                        } else if (smartRule == null) TextButton(enabled = ready, onClick = { change("remove", work = row) }) { Text("移出") }
                     }
                 }
                 if (arranging && dragTarget == index) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary)

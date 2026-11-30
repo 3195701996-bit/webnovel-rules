@@ -303,7 +303,8 @@ internal sealed interface Dest {
     data object History : Dest
     data object MangaInbox : Dest
     data class ReadingStatus(val itemJson: String = "") : Dest
-    data class Shelves(val itemJson: String = "") : Dest
+    data class Shelves(val itemJson: String = "", val groupId: String = "") : Dest
+    data class ShelfSearch(val groupJson: String = "") : Dest
     data object DiscoveryFeed : Dest
     data object SourceGroups : Dest
     data object SavedSearches : Dest
@@ -342,7 +343,8 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.History -> "History"
     Dest.MangaInbox -> "MangaInbox"
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
-    is Dest.Shelves -> "Shelves:" + d.itemJson
+    is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
+    is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
     Dest.DiscoveryFeed -> "DiscoveryFeed"
     Dest.SourceGroups -> "SourceGroups"
     Dest.SavedSearches -> "SavedSearches"
@@ -381,7 +383,8 @@ internal fun encodeDest(dest: Dest): String {
         Dest.History -> value.put("type", "history")
         Dest.MangaInbox -> value.put("type", "manga_inbox")
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
-        is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson)
+        is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson).put("group", dest.groupId)
+        is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
         Dest.DiscoveryFeed -> value.put("type", "discovery_feed")
         Dest.SourceGroups -> value.put("type", "source_groups")
         Dest.SavedSearches -> value.put("type", "saved_searches")
@@ -423,7 +426,8 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "history" -> Dest.History
         "manga_inbox" -> Dest.MangaInbox
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
-        "shelves" -> Dest.Shelves(value.optString("item"))
+        "shelves" -> Dest.Shelves(value.optString("item"), value.optString("group"))
+        "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
         "discovery_feed" -> Dest.DiscoveryFeed
         "source_groups" -> Dest.SourceGroups
         "saved_searches" -> Dest.SavedSearches
@@ -476,7 +480,10 @@ private fun HomeScaffold(
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
-            if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch) stateHolder.removeState(destKey(closed))
+            if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch ||
+                closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
+                stateHolder.removeState(destKey(closed))
+            }
         }
     }
 
@@ -547,7 +554,8 @@ private fun HomeScaffold(
                     is Dest.History -> HistoryScreen(gateway, ready, push, onBack = pop)
                     Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
                     is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
-                    is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop)
+                    is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop, top.groupId)
+                    is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
                     Dest.SourceGroups -> SourceGroupsScreen(gateway, ready, push, pop)
                     Dest.SavedSearches -> SavedSearchList(gateway, ready, push, pop)
@@ -597,6 +605,8 @@ private fun HomeScaffold(
                     actionIconContentColor = WnColors.accent,
                 ),
                 actions = {
+                    if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
+                        modifier = Modifier.testTag("open_shelf_search")) { Text("高级检索") }
                     if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
                         modifier = Modifier.testTag("open_reading_status")) { Text("阅读状态") }
                     if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },

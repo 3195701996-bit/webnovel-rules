@@ -319,7 +319,8 @@ internal fun NovelSearchScreen(
                     RelatedWorksButton(gateway, ep, "novel", source = src.sourceUid, url = src.bookUrl,
                         author = g.author, open = { onOpen(Dest.Detail(it.key)) })
                 },
-                    onShelve = { src -> onOpen(Dest.Shelves(shelfNovel(g.name, source = src.sourceUid, url = src.bookUrl))) },
+                    onShelve = { src -> onOpen(Dest.Shelves(shelfNovel(g.name, source = src.sourceUid,
+                        url = src.bookUrl, author = g.author, tags = src.tags.ifEmpty { g.tags }))) },
                     onAdd = { src ->
                         scope.launch {
                             // 只创建任务，不在这里下载；服务端按 (源, 书地址) 去重
@@ -1033,6 +1034,8 @@ internal fun MangaSearchScreen(
                                      maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        TextButton(onClick = { onOpen(Dest.Shelves(shelfManga(h.title, h.source, h.comicId,
+                            local = false, author = h.author, tags = h.tags))) }) { Text("分组") }
                     }
                 }
             }

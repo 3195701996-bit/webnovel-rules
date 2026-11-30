@@ -26,6 +26,24 @@
 
   function $(s) { return document.querySelector(s); }
 
+  // Callers pass only records for this edition, with detail metadata first.
+  function editionQuery(identity, ...records) {
+    const query = new URLSearchParams(identity);
+    for (const record of records) {
+      if (!record) continue;
+      const authors = [record.author].flat().filter(value => typeof value === 'string' && value.trim());
+      if (authors.length && !query.has('author')) query.set('author', authors.map(a => a.trim()).join('、'));
+      if (!query.has('tags')) {
+        const tags = Array.isArray(record.tags) ? record.tags :
+          typeof record.tags === 'string' ? record.tags.split(/[,，、;；|]/) : [];
+        for (const tag of tags) {
+          if (typeof tag === 'string' && tag.trim()) query.append('tags', tag.trim());
+        }
+      }
+    }
+    return query;
+  }
+
   /* C01: 统一请求辅助 requestJSON(url, opts)。
    *
    * 解决各模板 fetch 后不检查 r.ok / catch 后仍提示成功 / 按钮永久禁用等
@@ -188,5 +206,6 @@
   window.toast = toast;
   window.$ = $;
   window.requestJSON = requestJSON;
+  window.editionQuery = editionQuery;
   window.createPoller = createPoller;
 })();

@@ -1,3 +1,18 @@
+{% macro rule_fields(prefix) -%}
+<div class="rule-fields">
+  <label class="query-field">搜索词
+    <input type="search" name="q" aria-describedby="{{ prefix }}-hint" placeholder="书名、作者或标签">
+  </label>
+  <p class="rule-hint" id="{{ prefix }}-hint">双引号匹配短语，减号排除词。可组合作者和标签，例如 <code>"城市 规划" -年鉴 author:陈明 tag:建筑</code></p>
+  <label>作品类型<select name="kind">
+    <option value="">全部类型</option><option value="novel">小说</option><option value="manga">漫画</option>
+  </select></label>
+  <label>阅读状态<select name="status">
+    <option value="">全部状态</option><option value="reading">在读</option><option value="paused">暂停</option>
+    <option value="dropped">弃读</option><option value="unstarted">未开始（无已知阅读记录）</option>
+  </select></label>
+</div>
+{%- endmacro %}
 <!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>书架分组</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
@@ -13,13 +28,47 @@
 .shelves .shelf-row.drop-target{outline:2px solid var(--accent);outline-offset:-2px}
 .shelves .move-handle{touch-action:none;cursor:grab}.shelves #picked{padding:.5rem 0}
 .shelves dialog{max-width:90vw;background:var(--bg-card);color:inherit;border:1px solid var(--border);border-radius:.7rem}
+.shelves h1,.shelves p,.shelf-row small{overflow-wrap:anywhere}
+.shelves dialog{margin:auto;padding:1.2rem;max-height:90dvh;overflow:auto;background:var(--bg-elevated)}
+.shelves dialog::backdrop{background:rgba(32,42,48,.42)}
+.shelves .rule-form{display:grid;gap:.8rem;margin:1rem 0}
+.shelves #catalog-form{padding:1rem;border:1px solid var(--border);border-radius:var(--radius)}
+.rule-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem .9rem}
+.rule-fields .query-field,.rule-fields .rule-hint{grid-column:1/-1}
+.rule-fields label,#rule-name-label{display:grid;gap:.2rem;font-weight:600}
+.rule-fields input,.rule-fields select,#rule-name{width:100%;min-width:0;min-height:44px;padding:.55rem;border:1px solid var(--border);border-radius:8px;background:var(--bg-elevated);color:inherit;font:inherit}
+.rule-hint,.rule-summary{font-size:.9rem;color:var(--text-secondary)}
+.rule-hint code{white-space:normal;overflow-wrap:anywhere}
+.rule-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.shelves #rule-error[data-error],.shelves #notice[data-error]{color:var(--red)}
+.shelves #rule-dialog{width:min(36rem,92vw)}
+@media(max-width:32rem){.rule-fields{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><main class="shelves">
-<nav><a href="/library" id="back">← 书架</a><span id="management" hidden><button class="btn" id="rename">重命名</button> <button class="btn" id="delete">删除分组</button></span></nav>
+<nav><a href="/library" id="back">← 书架</a><a href="/shelves?view=search" id="catalog-link" hidden>跨书目搜索</a><a href="/shelves" id="groups-link" hidden>书架分组</a><span id="management" hidden><button class="btn" id="rename">重命名</button> <button class="btn" id="delete">删除分组</button></span></nav>
 <h1 id="title">书架分组</h1><p id="subtitle" hidden></p>
+<form class="rule-form" id="catalog-form" method="get" action="/shelves" hidden>
+  <input type="hidden" name="view" value="search">
+  {{ rule_fields('catalog') }}
+  <div class="rule-actions"><button class="btn primary">搜索</button><button class="btn" id="save-search" type="button">保存为智能分组</button></div>
+</form>
+<p class="rule-summary" id="group-rule" hidden></p>
+<dialog id="rule-dialog" aria-labelledby="rule-title">
+  <h2 id="rule-title"></h2>
+  <form class="rule-form" id="rule-form">
+    <label id="rule-name-label">智能分组名称<input name="name" id="rule-name" maxlength="48" required></label>
+    <p class="rule-summary" id="save-summary"></p>
+    <div id="edit-fields">{{ rule_fields('edit') }}</div>
+    <p id="rule-error" role="alert" hidden></p>
+    <div class="rule-actions"><button class="btn primary" id="submit-rule">保存</button>
+      <button class="btn" id="reload-rule" type="button" hidden>载入最新规则</button>
+      <button class="btn" id="cancel-rule" type="button">取消</button></div>
+  </form>
+</dialog>
 <form id="create"><input id="name" aria-label="新分组名称" placeholder="新分组名称" maxlength="48" required><button class="btn">新建分组</button></form>
 <form id="rename-form" hidden><input id="new-name" aria-label="更改分组名称" maxlength="48" required><button class="btn">保存名称</button><button class="btn" type="button" id="cancel-rename">取消</button></form>
 <input type="search" id="search" placeholder="在分组中查找" aria-label="在分组中查找" hidden>
 <div id="shelf-tools" hidden>
+<button class="btn" id="edit-rule" hidden>编辑规则</button>
 <button class="btn" id="pick" hidden>随机选一本</button>
 <button class="btn" id="arrange" aria-pressed="false" hidden>排列作品</button>
 <button class="btn" id="visibility" hidden></button>
@@ -31,4 +80,4 @@
 <button class="btn" type="submit">移动</button><button class="btn" id="cancel-move" type="button">取消</button></form></dialog>
 <p id="notice" role="status"></p><button class="btn" id="retry" hidden>刷新</button><button class="btn" id="undo" hidden>撤销移出</button>
 <div id="rows"></div><footer id="pages" hidden><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></footer>
-</main><script src="/static/js/shelves.js"></script></body></html>
+</main><script src="/static/js/common.js"></script><script src="/static/js/shelves.js"></script></body></html>

@@ -27,6 +27,7 @@
 .ops-row { display:flex; gap:10px; padding:4px 0 10px; flex-wrap:wrap; }
 .op-btn { display:flex; align-items:center; gap:6px; padding:10px 16px; border-radius:10px; border:1px solid var(--border); background:var(--bg-elevated); cursor:pointer; font-size:.9rem; font-weight:600; color:var(--text-secondary); transition:background .15s,border-color .15s,color .15s; }
 .op-btn:hover { filter:brightness(1.1); transform:translateY(-1px); }
+.op-btn[hidden] { display:none; }
 .op-read { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 .op-like:hover { border-color:var(--accent-2); color:var(--text-primary); }
 .op-fav { border-color:color-mix(in srgb,var(--accent) 45%,transparent); color:var(--accent); }
@@ -512,7 +513,16 @@ async function load() {
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'manga',source:SOURCE,key:CID});
     $('#book-transfer').hidden = !(detail.local_import || detail.downloaded?.length || detail.partial_downloaded?.length);
     const workQuery = new URLSearchParams({kind:'manga',source:SOURCE,key:CID,title:detail.title || CID,local:LOCAL_CATALOG ? '1' : '0'});
-    $('#shelf-picker').href = '/shelves?' + workQuery; $('#shelf-picker').hidden = false;
+    let searchItem;
+    try {
+      const saved = new URLSearchParams(sessionStorage.getItem('manga_detail_search_edition') || '');
+      if (saved.get('source') === SOURCE && saved.get('id') === CID) {
+        searchItem = {author:saved.get('author'), tags:saved.getAll('tags')};
+      }
+    } catch {}
+    const shelfQuery = editionQuery(workQuery, detail,
+      {author:params.get('author'), tags:params.getAll('tags')}, searchItem);
+    $('#shelf-picker').href = '/shelves?' + shelfQuery; $('#shelf-picker').hidden = false;
     $('#reading-status').href = '/reading-status?' + workQuery; $('#reading-status').hidden = false;
     $('#subtitle').textContent = detail.sub_title || '';
     // R25: 少章节告警（包子《迷宫饭》简版仅 1 话等）——提示找更完整版本
@@ -536,7 +546,7 @@ async function load() {
     $('#like-btn').style.display = detail.likes ? '' : 'none';
     // 信息区
     renderOptionalInfo($('#info-author'), detail.author, '作者', 'lbl-author');
-    const tags = (detail.tags || []).map(t => `<span class="info-val clickable" data-tag="${esc(t)}">${esc(t)}</span>`).join('');
+    const tags = shelfQuery.getAll('tags').map(t => `<span class="info-val clickable" data-tag="${esc(t)}">${esc(t)}</span>`).join('');
     $('#info-tags').innerHTML = `<span class="info-label lbl-tag">标签</span>${tags || '<span class="info-val">无</span>'}`;
     $('#info-tags').hidden = !tags;
     // B1: 不再用 onclick 内联拼接（esc 的 &#39; 会被 HTML 解码回 ' 导致转义失效），

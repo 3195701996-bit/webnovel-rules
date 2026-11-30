@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 import secrets
 import unicodedata
 from uuid import uuid4
@@ -10,7 +11,7 @@ from urllib.parse import urlsplit
 from flask import Blueprint, jsonify, request
 
 from engine.app_utils import InvalidProgressStore, book_key_of, read_progress_map, update_json
-from server import state
+from server import shelf_rules, state
 
 bp = Blueprint("shelves", __name__)
 BUILTIN = "later"
@@ -84,6 +85,20 @@ def _entry(data):
     return json.dumps(identity, ensure_ascii=False, separators=(",", ":")), item
 
 
+def _shelf_metadata(item):
+    metadata = {}
+    if author := item.get("author"):
+        metadata["author"] = _text(author, 1024, "作者")
+    tags = item.get("tags")
+    if tags:
+        if isinstance(tags, str) and len(tags) <= 4096:
+            tags = [part.strip() for part in re.split(r"[,，、;；|]", tags) if part.strip()]
+        if not isinstance(tags, list) or len(tags) > 64:
+            raise ShelfError("作品标签无效")
+        metadata["tags"] = list(dict.fromkeys(_text(tag, 150, "标签") for tag in tags))
+    return metadata
+
+
 def _new(name):
     return dict(name=name, revision=0, entries={})
 
@@ -94,6 +109,7 @@ def _validate_entries(entries):
             if (_entry(item)[0] != ident or not isinstance(item.get("title"), str)
                     or type(item.get("added")) is not int):
                 raise InvalidProgressStore()
+            _shelf_metadata(item)
         except ShelfError as exc:
             raise InvalidProgressStore() from exc
 
@@ -105,11 +121,18 @@ def _groups(store):
     if not store:
         store.update(version=1, groups={BUILTIN: _new("稍后读")})
     groups = store["groups"]
-    for group in groups.values():
+    for gid, group in groups.items():
         if (not isinstance(group, dict) or not isinstance(group.get("name"), str)
                 or type(group.get("revision")) is not int or type(group.get("hidden", False)) is not bool
                 or not isinstance(group.get("entries"), dict)):
             raise InvalidProgressStore()
+        if "rule" in group:
+            try:
+                group["rule"] = shelf_rules.validate_rule(group["rule"])
+            except ValueError as exc:
+                raise InvalidProgressStore() from exc
+            if gid == BUILTIN or group["entries"] or group.get("order"):
+                raise InvalidProgressStore()
     return groups
 
 
@@ -123,9 +146,29 @@ def _get(groups, gid):
     return groups[gid]
 
 
-def _summary(gid, group, ident):
-    return dict(id=gid, name=group["name"], revision=group["revision"], count=len(group["entries"]),
-                contains=ident in group["entries"], builtin=gid == BUILTIN, hidden=group.get("hidden", False))
+def _rule(data):
+    try:
+        return shelf_rules.validate_rule(data)
+    except ValueError as exc:
+        raise ShelfError(str(exc)) from exc
+
+
+def _catalog(groups):
+    # shelf_catalog also uses the edition-identity and validation helpers in this module.
+    from server.shelf_catalog import catalog_entries
+    return catalog_entries(groups)
+
+
+def _matching(catalog, rule):
+    return {ident: item for ident, item in catalog.items() if shelf_rules.matches(rule, item)}
+
+
+def _summary(gid, group, ident, entries):
+    summary = dict(id=gid, name=group["name"], revision=group["revision"], count=len(entries),
+                   contains=ident in entries, builtin=gid == BUILTIN, hidden=group.get("hidden", False))
+    if "rule" in group:
+        summary["rule"] = group["rule"]
+    return summary
 
 
 @bp.get("/api/shelves")
@@ -134,9 +177,18 @@ def list_shelves():
     identity = {k: request.args[k] for k in ("kind", "key", "source", "url") if k in request.args}
     ident = _entry(identity)[0] if "kind" in identity else None
     include_hidden = request.args.get("include_hidden") == "1"
-    return jsonify(groups=[_summary(gid, group, ident) for gid, group in groups.items()
-                           if include_hidden or not group.get("hidden")],
-                   hidden_count=sum(bool(group.get("hidden")) for group in groups.values()))
+    catalog = None
+    summaries = []
+    for gid, group in groups.items():
+        if group.get("hidden") and not include_hidden:
+            continue
+        entries = group["entries"]
+        if "rule" in group:
+            if catalog is None:
+                catalog = _catalog(groups)
+            entries = _matching(catalog, group["rule"])
+        summaries.append(_summary(gid, group, ident, entries))
+    return jsonify(groups=summaries, hidden_count=sum(bool(group.get("hidden")) for group in groups.values()))
 
 
 def _ordered_keys(group):
@@ -155,7 +207,7 @@ def _ordered_keys(group):
 
 def _display_entry(item):
     row = item.copy()
-    if row["kind"] == "novel":
+    if row["kind"] == "novel" and "cached" not in row:
         row["cached"] = os.path.isfile(os.path.join(state.BOOKS_DIR, _segment(row["key"]), "_state.json"))
     return row
 
@@ -164,31 +216,54 @@ def _query():
     return request.args.get("q", "").casefold().strip()
 
 
+def _page(items):
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        raise ShelfError("页码无效")
+    pages = max(1, math.ceil(len(items) / 40))
+    page = min(page, pages)
+    start = (page - 1) * 40
+    return dict(entries=[_display_entry(item) for item in items[start:start + 40]],
+                total=len(items), offset=start, page=page, pages=pages)
+
+
+def _alphabetical(entries):
+    return [item for _, item in sorted(entries.items(), key=lambda pair: (pair[1]["title"].casefold(), pair[0]))]
+
+
+@bp.get("/api/shelves/search")
+def search_library():
+    rule = _rule({key: request.args.get(key, "") for key in ("q", "kind", "status")})
+    groups = _groups(read_progress_map(_path()))
+    return jsonify(_page(_alphabetical(_matching(_catalog(groups), rule))))
+
+
+def _members(groups, group):
+    if "rule" in group:
+        entries = _matching(_catalog(groups), group["rule"])
+        return entries, _alphabetical(entries)
+    entries = group["entries"]
+    return entries, [entries[key] for key in _ordered_keys(group)]
+
+
 @bp.get("/api/shelves/<gid>/pick")
 def pick_from_shelf(gid):
-    group = _get(_groups(read_progress_map(_path())), gid)
-    entries = group["entries"]
-    _validate_entries(entries)
+    groups = _groups(read_progress_map(_path()))
+    _, items = _members(groups, _get(groups, gid))
     query = _query()
-    choices = [item for item in entries.values() if query in item["title"].casefold()]
+    choices = [item for item in items if query in item["title"].casefold()]
     return jsonify(entry=_display_entry(secrets.choice(choices)) if choices else None, total=len(choices))
 
 
 @bp.get("/api/shelves/<gid>")
 def shelf_contents(gid):
-    group = _get(_groups(read_progress_map(_path())), gid)
-    try:
-        page = max(1, int(request.args.get("page", 1)))
-    except ValueError:
-        raise ShelfError("页码无效")
+    groups = _groups(read_progress_map(_path()))
+    group = _get(groups, gid)
+    entries, items = _members(groups, group)
     query = _query()
-    entries = group["entries"]
-    items = [entries[key] for key in _ordered_keys(group) if query in entries[key]["title"].casefold()]
-    pages = max(1, math.ceil(len(items) / 40))
-    page = min(page, pages)
-    start = (page - 1) * 40
-    output = [_display_entry(item) for item in items[start:start + 40]]
-    return jsonify(group=_summary(gid, group, None), entries=output, total=len(items), offset=start, page=page, pages=pages)
+    result = _page([item for item in items if query in item["title"].casefold()])
+    return jsonify(group=_summary(gid, group, None, entries), **result)
 
 
 @bp.route("/api/shelves", methods=["POST"])
@@ -197,14 +272,16 @@ def change_shelves():
     if not isinstance(data, dict):
         raise ShelfError("分组请求无效")
     op, gid = data.get("op"), data.get("id")
-    if op not in ("create", "rename", "delete", "add", "remove", "visibility", "move"):
+    if op not in ("create", "rename", "delete", "add", "remove", "visibility", "move", "rule"):
         raise ShelfError("分组操作无效")
     if op in ("add", "remove", "move"):
         ident, item = _entry(data.get("item"))
         if op == "add":
             item["title"] = _text(data["item"].get("title"), 1024, "书名")
+            item.update(_shelf_metadata(data["item"]))
     if op in ("create", "rename"):
         name = unicodedata.normalize("NFC", _text(data.get("name"), 48, "分组名"))
+    rule = _rule(data.get("rule")) if op == "rule" or (op == "create" and "rule" in data) else None
     position = data.get("position")
     if (op == "move" or (op == "add" and position is not None)) and (type(position) is not int or position < 1):
         raise ShelfError("请输入有效的位置")
@@ -220,16 +297,28 @@ def change_shelves():
             target = existing or uuid4().hex
             if existing is None:
                 groups[target] = _new(name)
+                if rule is not None:
+                    groups[target]["rule"] = rule
+            elif groups[target].get("rule") != rule:
+                raise ShelfError("已有同名分组，请换一个名字", 409)
         group = _get(groups, target)
         entries = group["entries"]
+        if "rule" in group and op in ("add", "remove", "move"):
+            raise ShelfError("智能分组按筛选条件自动收录作品", 409)
+        if op == "rule" and "rule" not in group:
+            raise ShelfError("此分组使用手动管理", 409)
         if op in ("add", "remove") and ident in entries:
             _validate_entries({ident: entries[ident]})
         if op in ("rename", "delete") and target == BUILTIN:
             raise ShelfError("稍后读是内置分组")
-        if op in ("rename", "delete", "visibility", "move"):
+        if op in ("rename", "delete", "visibility", "move", "rule"):
             if type(data.get("revision")) is not int or data["revision"] != group["revision"]:
                 raise ShelfError("分组已变化，请刷新后重试", 409)
-        if op == "visibility":
+        if op == "rule":
+            if group["rule"] != rule:
+                group["rule"] = rule
+                group["revision"] += 1
+        elif op == "visibility":
             if group.get("hidden", False) != data["hidden"]:
                 group["hidden"] = data["hidden"]
                 group["revision"] += 1
@@ -258,9 +347,14 @@ def change_shelves():
                 group["order"] = order
             entries[ident] = dict(item, added=group["revision"] + 1)
             group["revision"] += 1
-        elif op == "add" and item.get("url") and not entries[ident].get("url"):
-            entries[ident].update(source=item["source"], url=item["url"])
-            group["revision"] += 1
+        elif op == "add":
+            previous = entries[ident]
+            extra = {key: item[key] for key in ("author", "tags") if item.get(key) and not previous.get(key)}
+            if item.get("url") and not previous.get("url"):
+                extra.update(source=item["source"], url=item["url"])
+            if extra:
+                previous.update(extra)
+                group["revision"] += 1
         elif op == "remove" and ident in entries:
             order = _ordered_keys(group)
             result["removed_position"] = order.index(ident) + 1

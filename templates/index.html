@@ -212,10 +212,11 @@ function bindRowEvents(row, g) {
   dbtn.onclick = () => {
     // 全部源传给详情页（换源用）
     try { sessionStorage.setItem('novel_detail_sources', JSON.stringify(g.sources || [])); } catch (e) {}
-    const s = (g.sources || [])[0] || {};
-    location.href = '/novel_detail?source_uid=' + encodeURIComponent(s.source_uid || '')
-      + '&book_url=' + encodeURIComponent(s.book_url || '')
-      + '&name=' + encodeURIComponent(g.name || '');
+    const sources = g.sources || [];
+    const s = sources[sel.selectedIndex] || sources[0];
+    if (!s) return;
+    location.href = '/novel_detail?' + editionQuery({source_uid:s.source_uid, book_url:s.book_url,
+      name:g.name || ''}, s, sources.length === 1 ? g : null);
   };
   const sel = row.querySelector('.src-select');
   sel.onchange = async () => {

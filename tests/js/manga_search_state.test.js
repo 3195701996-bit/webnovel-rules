@@ -82,15 +82,17 @@ class FakeCard {
 }
 const cards = [];
 const cardContext = {
+  URLSearchParams,
   document: {createElement: () => { const card = new FakeCard(); cards.push(card); return card; }},
   esc: value => String(value ?? ''),
   saveScrollPos() {},
   location: {},
   toast() {},
   pickMangaSource() {},
-  window: {},
 };
+cardContext.window = cardContext;
 vm.createContext(cardContext);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../../static/js/common.js'), 'utf8'), cardContext);
 vm.runInContext(`${cardFn}\nglobalThis.make = makeMangaCard;`, cardContext);
 const keyboardCard = cardContext.make({
   id: 'one', source: 'jm', title: '键盘可达作品',
