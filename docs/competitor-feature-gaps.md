@@ -197,7 +197,7 @@
 |---|---|---|---|---|---|
 | 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，漫画宽封面完整展示](4.0.0-development.md#漫画宽封面全景) |
-| 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端搜索、分类和订阅列表的就地操作已验收](4.0.0-development.md#在作品列表中收藏与加入稍后读) |
 | 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
@@ -215,7 +215,7 @@
 | 编号 | 起点 | 读者遇到的场景 | 可交付、可验收的改进 | 一手参照 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 111 | 缺少 | 读到第 30 章，想翻回第 12 章确认一个人名，又想回原段 | 临时翻阅时显示另一章；关闭后保留原文、原屏和续读记录。用户明确点“从这章开始读”才切章。已进入本轮两端小说候选版。 | [Kindle Page Flip](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) · [Kobo Nia 翻书预览](https://cdn.kobo.com/downloads/magento/userguides/KoboNia/Kobo_Nia_User_Guides_%28all_languages%29_June_16_2020_Final/Kobo-Nia-User-Guide-EN-%28English%29.pdf) | 已有临时翻阅；逐端回归见阶段记录 |
-| 112 | 缺少 | 连续跳过三处脚注或检索结果，想按原路返回 | 为本次打开的书保留最近跳转列表，可后退、前进；关闭作品清理临时记录。区别于 045 的长期书签。用 A→B→C→B→A 检验。 | [Libby 最近位置](https://help.libbyapp.com/en-us/6285.htm) | 待核验 |
+| 112 | 缺少 | 连续跳过三处脚注或检索结果，想按原路返回 | 为本次打开的书保留最近跳转列表，可后退、前进；关闭作品清理临时记录。区别于 045 的长期书签。用 A→B→C→B→A 检验。 | [Libby 最近位置](https://help.libbyapp.com/en-us/6285.htm) | [本次阅读的后退、前进与跳转列表已验收](4.0.0-development.md#回到跳转前的段落) |
 | 113 | 缺少 | 想决定睡前要不要读完本章 | 章内按剩余内容估算分钟，可调阅读速度。中文按可读字、拉丁文按词校准，稀疏样本标明估算；切后台不积累阅读时间。 | [calibre 页眉页脚](https://manual.calibre-ebook.com/viewer.html#customizing-the-look-and-feel-of-your-reading-experience) · [wallabag 阅读速度](https://doc.wallabag.org/user/configuration/settings/) | [两端章内估时、调速与前台校准已验收](4.0.0-development.md#本章剩余时间与书架短章筛选) |
 | 114 | 缺少 | 等车只剩五分钟，想从已下载小说中挑一章读 | 在候选章节中按预计用时筛选，只显示此刻能离线打开的内容。用 2、5、20 分钟的样书验证过滤边界；已有阅读时长统计与这种事前筛选各自验收。 | [wallabag 时长筛选](https://doc.wallabag.org/user/filters/) | [两端短章筛选、稳定开章及 Android 离线入口已验收](4.0.0-development.md#本章剩余时间与书架短章筛选) |
 | 115 | 可深化 | 拖动进度条时只有数字，难以找回做过记号的地方 | 在阅读时间线上标出章界和已存的书签；拖动预览标记名，松手确认位置。大字号下相邻标记合并，覆盖一个章节含多个标记。 | [Libby 阅读时间线](https://help.libbyapp.com/en-us/6063.htm) | 待核验 |
