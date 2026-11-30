@@ -493,3 +493,24 @@ def test_private_manual_remains_readable_after_online_edition_is_excluded(tmp_pa
     assert requested == [url]
     assert client.get(f"/api/books/{key}/chapter/1").json["content"].endswith("测站使用同一水准基点复测。")
     assert (tmp_path / key / "original.txt").read_bytes() == raw
+
+
+@pytest.mark.parametrize("encoding", ["json", "atom"])
+def test_reviewed_edition_wins_over_generic_audience_in_public_results(encoding):
+    # Synthetic metadata only. The comparator is a different edition of the same title.
+    official = PG_BOOK + "14838"
+    acquisition = official + ".txt.utf-8"
+    title = "同名作品与出版评论"
+    if encoding == "json":
+        def publication(identifier, files):
+            return {"metadata": {"identifier": identifier, "title": title, "audience": "General"},
+                    "links": [{"rel": opds.ACQUIRE, "href": url, "type": "text/plain"} for url in files]}
+        data = json.dumps({"metadata": {}, "publications": [
+            publication(official, []), publication("", [acquisition]), publication(official + "#commentary", [])]}).encode()
+    else:
+        def publication(identifier, files):
+            return entry(title, "<d:audience>General</d:audience><id>" + identifier + "</id>" + "".join(
+                f'<link rel="{opds.ACQUIRE}" type="text/plain" href="{url}"/>' for url in files))
+        data = atom(publication(official, []) + publication("", [acquisition]) + publication(official + "#commentary", []))
+    assert books(opds.read_feed(data, PG + "also?id=1342")) == [title]
+    assert books(opds.read_feed(data, "https://personal.example/feed")) == [title] * 3

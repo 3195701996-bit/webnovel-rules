@@ -189,7 +189,16 @@ def excluded_official_edition(url):
     return _edition_evidence(url) == "child" or _excluded_acquisition(url)
 
 
-def _publication_children(preset, identifier, subjects, files, dedicated):
+def _publication_children(preset, identifier, subjects, files, dedicated, audience, ages):
+    # Imported feeds can use a generic audience for every row. An exact edition
+    # or full-text acquisition that has already been reviewed still identifies it.
+    evidence = _edition_evidence(identifier)
+    if evidence == "child" or any(_excluded_acquisition(url) for url in files):
+        return True
+    if any(audience):
+        return all(_child_audience(v) for v in audience if v)
+    if ages:
+        return all(_child_age_range(v) for v in ages)
     for scheme, code, label in subjects:
         if scheme == _BISAC and code == "LIT009000":
             return False  # Literary Criticism / Children's & Young Adult Literature
@@ -197,14 +206,12 @@ def _publication_children(preset, identifier, subjects, files, dedicated):
             if any(part in {"history and criticism", "bibliography", "study and teaching"}
                    for part in (label or code).casefold().split(" -- ")[1:]):
                 return False
-    evidence = _edition_evidence(identifier)
-    if evidence in ("retain", "child"):
-        return evidence == "child"
+    if evidence == "retain":
+        return False
     if evidence == "uncorroborated":
         dedicated = False
         subjects = [s for s in subjects if s[0] != _PG_SHELVES]
-    return (dedicated or any(_children_subject(preset, *subject) for subject in subjects)
-            or any(_excluded_acquisition(url) for url in files))
+    return dedicated or any(_children_subject(preset, *subject) for subject in subjects)
 
 
 def _is_full_acquisition(link):
@@ -215,15 +222,12 @@ def _json_children(meta, preset, links, base, dedicated):
     audience = meta.get("audience", meta.get("http://purl.org/dc/terms/audience", []))
     if not isinstance(audience, list):
         audience = [audience]
-    if any(audience):
-        return all(_child_audience(v) for v in audience if v)
-    if meta.get("typicalAgeRange"):
-        return _child_age_range(meta["typicalAgeRange"])
+    ages = [meta["typicalAgeRange"]] if meta.get("typicalAgeRange") else []
     subjects = meta.get("subject")
     headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
                 for item in _items(subjects if isinstance(subjects, list) else [subjects])]
     files = (address(base, link.get("href")) for link in links if _is_full_acquisition(link))
-    return _publication_children(preset, _text(meta.get("identifier")), headings, files, dedicated)
+    return _publication_children(preset, _text(meta.get("identifier")), headings, files, dedicated, audience, ages)
 
 
 def _atom_children(entry, preset, links, dedicated):
@@ -232,15 +236,11 @@ def _atom_children(entry, preset, links, dedicated):
         for node in entry.findall(f"{{{ns}}}audience"):
             types = node.findall(f".//{{{ns}}}audienceType")
             audience.extend([t.text for t in types] or [node.get(_RDF_RESOURCE) or node.text])
-    if any(audience):
-        return all(_child_audience(v) for v in audience if v)
     ages = [node.text for ns in _SCHEMA for node in entry.findall(f"{{{ns}}}typicalAgeRange") if node.text]
-    if ages:
-        return all(_child_age_range(v) for v in ages)
     headings = [(node.get("scheme"), node.get("term", ""), node.get("label", ""))
                 for node in entry.findall(ATOM + "category")]
     files = (link["href"] for link in links if _is_full_acquisition(link))
-    return _publication_children(preset, entry.findtext(ATOM + "id", ""), headings, files, dedicated)
+    return _publication_children(preset, entry.findtext(ATOM + "id", ""), headings, files, dedicated, audience, ages)
 
 
 class CatalogUnavailable(Exception):

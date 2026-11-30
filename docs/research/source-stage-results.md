@@ -202,3 +202,5 @@ Android 的在线书目验收固定选取塞万提斯《Rinconete y Cortadillo�
 旧书目还可能保留最终下载地址。2026-11-30 用 HTTP HEAD 核对了 Unglue.it 的 61 个已排除取书入口，连同同版发布页中的其他格式，共定位 64 个文件的 128 个 GitHub Release 和 CDN 地址。表内仅保存版本、文件名和稳定路径。古登堡 TXT 镜像则同时核对目录中逐位展开的书号和文件名。两个来源均按已确认版本处理，来自相同平台的其他书仍可选取。[官方别名及续核方法](../../engine/opds_acquisition_aliases.py) · [旧目录与跳转回归](../../tests/test_opds_preset_audience.py)
 
 API 36 隔离模拟器关闭 Wi-Fi 与移动数据，通过应用的取书入口重试五个旧 EPUB/TXT 地址，均在读取正文前收到版本已排除的提示，操作前后的书库键集合一致。测试未导入这些作品。[Android 取书回归](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
+内置公共目录有时会在整页作品上使用相同的受众标签。已核实的低龄版本现在同时按作品标识和完整取书地址核对，即使目录标作“一般读者”，也会从结果中移除。用同名评论版本对照，Atom 与 JSON 两种格式均能保留独立的评论条目。测试只使用目录元数据。[公共目录受众回归](../../tests/test_opds_preset_audience.py)
