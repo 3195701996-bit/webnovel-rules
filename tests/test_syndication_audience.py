@@ -98,3 +98,27 @@ def test_localized_publisher_audiences_in_opds_json():
     books = opds.read_feed(json.dumps(data).encode(),
                            "https://opds-test.pglaf.org/opds/search")["sections"][0]["books"]
     assert [book["title"] for book in books] == ["教师用书", "共同研修"]
+
+
+@pytest.mark.parametrize("vocab", ["http://schema.org/", "https://schema.org/"])
+def test_catalog_recognizes_expanded_publisher_fields_without_losing_mixed_audiences(vocab):
+    def edition(title, fields):
+        return {"metadata": {"title": title, **fields}}
+
+    def age_band(low, high):
+        return {vocab + "suggestedMinAge": [{"@value": low}],
+                vocab + "suggestedMaxAge": [{"@value": high}]}
+
+    catalog = {"metadata": {}, "publications": [
+        edition("版本甲", {vocab + "typicalAgeRange": [{"@value": "4–7"}]}),
+        edition("版本乙", {vocab + "audience": [age_band(3, 8)]}),
+        edition("版本丙", {vocab + "audience": [{vocab + "audienceType": [{"@value": "幼兒", "@language": "zh"}]}]}),
+        edition("教师版", {vocab + "typicalAgeRange": [{"@value": "4–7"}],
+                          vocab + "audience": [{vocab + "educationalRole": [{"@value": "teacher"}]}]}),
+        edition("混合年龄版", {vocab + "audience": [age_band(3, 8), age_band(16, 25)]}),
+        edition("开放年龄版", {vocab + "typicalAgeRange": [{"@value": "11-"}]}),
+        edition("设施调查", {"https://publisher.example/typicalAgeRange": [{"@value": "4–7"}]}),
+    ]}
+    books = opds.read_feed(json.dumps(catalog).encode(),
+                           "https://opds-test.pglaf.org/opds/search")["sections"][0]["books"]
+    assert [book["title"] for book in books] == ["教师版", "混合年龄版", "开放年龄版", "设施调查"]

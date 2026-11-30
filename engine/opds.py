@@ -123,10 +123,31 @@ def _children_subject(preset, scheme, code, label):
     return preset == "unglue.it" and not scheme and _children_heading(code)
 
 
+def _schema_values(record, field):
+    """Read a compact or fully qualified Schema.org field, including JSON-LD value arrays."""
+    for namespace in ("", *_SCHEMA):
+        key = namespace + field
+        if key in record:
+            value = record[key]
+            yield from value if isinstance(value, list) else [value]
+
+
+def _json_literal(value):
+    return value.get("@value") if isinstance(value, dict) else value
+
+
+def _json_age_bound(group, field):
+    bounds = [_json_literal(v) for v in _schema_values(group, field)]
+    if not bounds:
+        return None
+    # Conflicting bounds inside a single declaration do not specify one age range.
+    return bounds[0] if all(v == bounds[0] for v in bounds) else ""
+
+
 def _json_audience_labels(value):
     for item in value if isinstance(value, list) else [value]:
         if isinstance(item, dict):
-            fields = [item[k] for k in ("audienceType", "educationalRole") if item.get(k)] or [
+            fields = [v for key in ("audienceType", "educationalRole") for v in _schema_values(item, key) if v] or [
                 item.get("@value") or item.get("@id")]
             for field in fields:
                 yield from _json_audience_labels(field)
@@ -295,13 +316,11 @@ def _json_children(meta, preset, links, base, dedicated):
     for key in _AUDIENCE_FIELDS:
         group = meta.get(key, [])
         audience.extend(group if isinstance(group, list) else [group])
-    ages = meta.get("typicalAgeRange", [])
-    if not isinstance(ages, list):
-        ages = [ages]
-    age_bands = [_child_age_range(age) for age in ages]
+    age_bands = [_child_age_range(_json_literal(age)) for age in _schema_values(meta, "typicalAgeRange")]
     for group in audience:
         if isinstance(group, dict):
-            age_bands.append(_suggested_age_band(group.get("suggestedMinAge"), group.get("suggestedMaxAge")))
+            age_bands.append(_suggested_age_band(_json_age_bound(group, "suggestedMinAge"),
+                                                 _json_age_bound(group, "suggestedMaxAge")))
     subjects = meta.get("subject")
     headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
                 for item in _items(subjects if isinstance(subjects, list) else [subjects])]
