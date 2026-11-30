@@ -1,0 +1,10 @@
+{
+  "uid": "www.aozora.gr.jp",
+  "bookSourceName": "青空文库（日文小说）",
+  "bookSourceGroup": "日本文学",
+  "bookSourceUrl": "https://www.aozora.gr.jp",
+  "bookSourceType": 0,
+  "enabled": true,
+  "ruleSearch": {"checkKeyWord": "走れメロス"},
+  "concurrentRate": "1/1000"
+}

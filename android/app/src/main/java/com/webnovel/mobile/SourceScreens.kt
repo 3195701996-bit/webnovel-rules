@@ -1031,7 +1031,8 @@ internal fun SourceSampleDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy, onClick = { busy = true; attempt++ }) { Text("重新取样") }
+            TextButton(modifier = Modifier.testTag("sample_retry"), enabled = !busy,
+                onClick = { busy = true; attempt++ }) { Text("重新取样") }
         },
         dismissButton = { TextButton(onClick = close) { Text("关闭") } },
     )

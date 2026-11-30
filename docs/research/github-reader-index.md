@@ -1,6 +1,6 @@
 # GitHub 阅读项目逐仓索引
 
-2026-11-30 检索 GitHub 的公开仓库，32 组查询合计 1,851 条命中，按 GitHub repository ID 去重为 **1,515 个候选**。其中 1,483 个有可读取的根目录 README，32 个未取得，77 个仓库已归档。另有项目只发布在 GitLab、商店或厂商网站，见[人工对照](../source-and-project-audit.md)。
+2026-11-30 检索 GitHub 的公开仓库，32 组查询合计 1,851 条命中，按 GitHub repository ID 去重为 **1,515 个候选**。其中 1,483 个有可读取的根目录 README，其余 32 个已逐个补查默认分支、仓库简介和文件目录（3 个 README 为空，29 个没有根目录 README），77 个仓库已归档。另有项目只发布在 GitLab、商店或厂商网站，见[人工对照](../source-and-project-audit.md)。
 
 查询日志保留了命中与抓取数。广义中文检索会返回「全书源代码」、教材、资源合集等无关结果，均保留以供复核。表内“涉及主题”按作者 README 术语检索，包含依赖、比较对象、待办和否定表述。空白表示此次词表没有命中。星数用于说明检索门槛，不能衡量产品质量。候选入选产品对照需要阅读作者文档并找出读者能完成的具体操作。
 
@@ -143,7 +143,7 @@
 | [adhadse/Bookx](https://github.com/adhadse/Bookx) | 阅读客户端 | [README](https://github.com/adhadse/Bookx/blob/cf416502ab4e7c26c281e1ed04d3c5a3cb9b911c/README.md) | OPDS、朗读、格式、注释、电纸书、存档导出 | 89 | GPL-3.0 | — | Q3, Q9, Q10 |
 | [AdityaPatra-dev/Manhua-extractor](https://github.com/AdityaPatra-dev/Manhua-extractor) | 待判定 | [README](https://github.com/AdityaPatra-dev/Manhua-extractor/blob/1a34014c5391472e3245c1eba82ff3eaa81828e8/README.md) | OPDS、格式、电纸书、存档导出 | 1 | MIT | — | Q20 |
 | [Admin6016/qidian_novel_optimization](https://github.com/Admin6016/qidian_novel_optimization) | 待判定 | [README](https://github.com/Admin6016/qidian_novel_optimization/blob/fc53282fe30449e706ad1994560be1c393556368/README.md) | 来源扩展、追更、书架、清洗 | 157 | MIT | — | Q14 |
-| [adolfAn/FBReader_AS](https://github.com/adolfAn/FBReader_AS) | 阅读客户端 | 未取得 | — | 207 | 未标注 | — | Q13 |
+| [adolfAn/FBReader_AS](https://github.com/adolfAn/FBReader_AS) | 阅读客户端 | [仓库目录](https://github.com/adolfAn/FBReader_AS/tree/0a58f4b24556ece2f2d5f3d609471f179998f5b6) · FBReader 2.5.10 的 Android 工程，README 为空 | — | 207 | 未标注 | — | Q13 |
 | [AdollaApp/Adolla](https://github.com/AdollaApp/Adolla) | 阅读客户端 | [README](https://github.com/AdollaApp/Adolla/blob/bf392a850177a349fb1cb3e0ca0253675493cc73/readme.md) | 存档导出 | 317 | GPL-3.0 | — | Q1 |
 | [adreeeyan/baruch](https://github.com/adreeeyan/baruch) | 阅读客户端 | [README](https://github.com/adreeeyan/baruch/blob/eb5d17bb3eaf2507aac3d5772dff24b8cb3303ab/README.md) | 离线、格式 | 67 | GPL-3.0 | — | Q5 |
 | [advanced-go-book-src/book-src](https://github.com/advanced-go-book-src/book-src) | 待判定 | [README](https://github.com/advanced-go-book-src/book-src/blob/f6039450edea723e1d3c31fdae0329fb75e9707f/README.md) | 来源扩展 | 62 | 未标注 | — | Q14 |
@@ -197,7 +197,7 @@
 | [answersolutionsapps/runandread-android](https://github.com/answersolutionsapps/runandread-android) | 阅读客户端 | [README](https://github.com/answersolutionsapps/runandread-android/blob/ba3696dbff8cf1d7177dc85bb634b6368ab0dac6/README.md) | 朗读、格式、注释、无障碍 | 4 | MIT | — | Q32 |
 | [Anxcye/anx-reader](https://github.com/Anxcye/anx-reader) | 阅读客户端 | [README](https://github.com/Anxcye/anx-reader/blob/0c7fc1ad4551f7dbbeba6a6468f69d830957fa2a/README.md) | OPDS、WebDAV、朗读、格式、注释 | 9330 | MIT | — | Q3 |
 | [aoaostar/legado](https://github.com/aoaostar/legado) | 待判定 | [README](https://github.com/aoaostar/legado/blob/7161cd8602403b9cad286a4b8dff09401608fda4/README.md) | 来源扩展、朗读、清洗 | 8106 | 未标注 | — | Q11, Q14 |
-| [aooiuu/z-reader](https://github.com/aooiuu/z-reader) | 阅读客户端 | 未取得 | — | 382 | 未标注 | 已归档 | Q13 |
+| [aooiuu/z-reader](https://github.com/aooiuu/z-reader) | 阅读客户端 | [仓库目录](https://github.com/aooiuu/z-reader/tree/94f8f8fd254d8035440ff750d24c3bb3ff563e88) · VS Code 小说阅读扩展，仓库简介列出 TXT 与 EPUB，README 为空 | — | 382 | 未标注 | 已归档 | Q13 |
 | [ap-atul/mangatain](https://github.com/ap-atul/mangatain) | 阅读客户端 | [README](https://github.com/ap-atul/mangatain/blob/b2c1fb72a4b25693b0b237907b7576fc705f2393/README.md) | — | 28 | Unlicense | — | Q19 |
 | [aplanas/kmanga](https://github.com/aplanas/kmanga) | 阅读客户端 | [README](https://github.com/aplanas/kmanga/blob/61162f09e8c61fa22831aea101b2899a28bf01fc/README.rst) | 电纸书 | 151 | GPL-3.0 | — | Q1 |
 | [applebanana5577-ui/manga-fetch-sync](https://github.com/applebanana5577-ui/manga-fetch-sync) | 采集与下载 | [README](https://github.com/applebanana5577-ui/manga-fetch-sync/blob/0e986e93d245372776a7b32381ac354b4a613f8c/README.md) | 离线 | 114 | 未标注 | — | Q8 |
@@ -218,11 +218,11 @@
 | [atlas-comstock/WechatEducation](https://github.com/atlas-comstock/WechatEducation) | 待判定 | [README](https://github.com/atlas-comstock/WechatEducation/blob/f358b031845e0b64e2a340c2775b66e6bacd6f05/README.md) | — | 90 | 未标注 | — | Q14 |
 | [AULFA/opdsget](https://github.com/AULFA/opdsget) | 待判定 | [README](https://github.com/AULFA/opdsget/blob/7a62db6b11e9847b4bd3e49b812a7b5c4834d434/README.md) | OPDS、格式、下载调度 | 1 | NOASSERTION | — | Q20 |
 | [auto-novel/auto-novel](https://github.com/auto-novel/auto-novel) | 待判定 | [README](https://github.com/auto-novel/auto-novel/blob/54bad223081bad2ac4053e71688b285eed50df4a/README.md) | — | 1370 | GPL-3.0 | — | Q7 |
-| [autobcb/source-skills](https://github.com/autobcb/source-skills) | 待判定 | 未取得 | — | 32 | 未标注 | — | Q14 |
+| [autobcb/source-skills](https://github.com/autobcb/source-skills) | 待判定 | [仓库目录](https://github.com/autobcb/source-skills/tree/70d5ef06e7c8f79b931089e30718060edbca9c76) · 书源生成工具和来源配置 | — | 32 | 未标注 | — | Q14 |
 | [Autsunset/legacode](https://github.com/Autsunset/legacode) | 阅读客户端 | [README](https://github.com/Autsunset/legacode/blob/5c6326c79b5d3ca2ea21743a16cfcdcfa0ad9766/README.md) | 来源扩展、离线、书架、跨设备进度、WebDAV | 1 | MIT | — | Q19 |
 | [Autsunset/legacode-tui](https://github.com/Autsunset/legacode-tui) | 阅读客户端 | [README](https://github.com/Autsunset/legacode-tui/blob/8c6b45990a54487c1c2aeb129eca5b0b8a634772/README.md) | 书架、跨设备进度 | 1 | MIT | — | Q19 |
 | [AvinashSKaranth/epublibDroid](https://github.com/AvinashSKaranth/epublibDroid) | 技术组件 | [README](https://github.com/AvinashSKaranth/epublibDroid/blob/7589d4e765d601971b57d021d7cb9b6719b76735/README.md) | 格式、注释 | 45 | 未标注 | — | Q4 |
-| [avmdv/fopds](https://github.com/avmdv/fopds) | 待判定 | 未取得 | — | 1 | GPL-3.0 | — | Q20 |
+| [avmdv/fopds](https://github.com/avmdv/fopds) | 待判定 | [仓库目录](https://github.com/avmdv/fopds/tree/e0bf3f3efd01fac689c926ac22d4dcab0f490120) · Android OPDS 新书浏览器 | — | 1 | GPL-3.0 | — | Q20 |
 | [awangwang123/jianhao-travel-planner](https://github.com/awangwang123/jianhao-travel-planner) | 待判定 | [README](https://github.com/awangwang123/jianhao-travel-planner/blob/ac54f8a31ff7d040824557edf7587642e2698f2d/README.md) | — | 454 | MIT | — | Q14 |
 | [awesome-kusion/rust-code-book-zh](https://github.com/awesome-kusion/rust-code-book-zh) | 待判定 | [README](https://github.com/awesome-kusion/rust-code-book-zh/blob/cf2029ce3801c101f2e4aa7ac8cdfc2340d8b85d/README.md) | 注释 | 124 | 未标注 | — | Q14 |
 | [azijnwater/Kapla](https://github.com/azijnwater/Kapla) | 阅读客户端 | [README](https://github.com/azijnwater/Kapla/blob/f61919ecd7bb036aa7f58ddf9371bd0f899a80f4/README.md) | 电纸书 | 3 | MIT | — | Q32 |
@@ -270,9 +270,9 @@
 | [booksources/booksources.github.io](https://github.com/booksources/booksources.github.io) | 书源与插件 | [README](https://github.com/booksources/booksources.github.io/blob/149605a3bea2baba8cc378fa93cde98d8ac6395e/README.md) | 来源扩展 | 56 | 未标注 | — | Q14 |
 | [bookstairs/bookstairs](https://github.com/bookstairs/bookstairs) | 自托管书库 | [README](https://github.com/bookstairs/bookstairs/blob/72f427ed4bf1a2c12102683797bb671c2b345111/README.md) | 书架、格式、注释 | 78 | AGPL-3.0 | — | Q4 |
 | [Boomckman/usagi-nightly](https://github.com/Boomckman/usagi-nightly) | 阅读客户端 | [README](https://github.com/Boomckman/usagi-nightly/blob/6ab89ef5adf1e44c05bd3f3442b1d0fb2a147cb3/README.md) | WebDAV、无障碍 | 114 | 未标注 | — | Q1 |
-| [bowarcherhurst476/Easy-Anime-Downloader-2026](https://github.com/bowarcherhurst476/Easy-Anime-Downloader-2026) | 采集与下载 | 未取得 | — | 88 | NOASSERTION | — | Q8 |
+| [bowarcherhurst476/Easy-Anime-Downloader-2026](https://github.com/bowarcherhurst476/Easy-Anime-Downloader-2026) | 采集与下载 | [仓库目录](https://github.com/bowarcherhurst476/Easy-Anime-Downloader-2026/tree/5c615cf069185ab163611acfb10a6d32c17e061a) · 仅见 LICENSE，无法确认可用读者功能 | — | 88 | NOASSERTION | — | Q8 |
 | [bozhouDev/codex-orange-book](https://github.com/bozhouDev/codex-orange-book) | 待判定 | [README](https://github.com/bozhouDev/codex-orange-book/blob/6c72add96c319507da65f963abfd9618d0c9ea0f/README.md) | 格式、存档导出 | 3623 | MIT | — | Q14 |
-| [breaaker/someone-still-here-reader](https://github.com/breaaker/someone-still-here-reader) | 阅读客户端 | 未取得 | — | 1 | 未标注 | — | Q19 |
+| [breaaker/someone-still-here-reader](https://github.com/breaaker/someone-still-here-reader) | 阅读客户端 | [仓库目录](https://github.com/breaaker/someone-still-here-reader/tree/bce7888dffd7219afd7ddf8b192374b161c5eb31) · 单部作品、阅读页面和 GitHub Pages | — | 1 | 未标注 | — | Q19 |
 | [breeze-project-org/Breeze](https://github.com/breeze-project-org/Breeze) | 阅读客户端 | [README](https://github.com/breeze-project-org/Breeze/blob/94e2aab8dabf5fc64bfa41c2226d02399a1230d2/README.md) | 书架、WebDAV、注释、存档导出 | 3195 | MPL-2.0 | — | Q15 |
 | [brendanlefebvre/later-ink](https://github.com/brendanlefebvre/later-ink) | 待判定 | [README](https://github.com/brendanlefebvre/later-ink/blob/c5401f60be6a9a7311df09916affb76a078239e7/README.md) | 跨设备进度、OPDS、格式、电纸书 | 13 | MIT | — | Q20 |
 | [Bristol-Braille/canute-ui](https://github.com/Bristol-Braille/canute-ui) | 阅读客户端 | [README](https://github.com/Bristol-Braille/canute-ui/blob/519c856d567dfdb7b69452c2e4628f69ff774b91/README.md) | — | 37 | GPL-3.0 | — | Q3 |
@@ -288,7 +288,7 @@
 | [BZLZHH/ReadArcade](https://github.com/BZLZHH/ReadArcade) | 阅读客户端 | [README](https://github.com/BZLZHH/ReadArcade/blob/a44f7ad717f70cd57f4913bb956199892c9c6c52/README.md) | 书架 | 1 | MIT | — | Q19 |
 | [c4software/pyopds-server](https://github.com/c4software/pyopds-server) | 待判定 | [README](https://github.com/c4software/pyopds-server/blob/2b163e789b629e89f32ff4195416d2737c773901/README.md) | 跨设备进度、OPDS、朗读、格式、注释、电纸书 | 20 | MIT | — | Q20 |
 | [C9Glax/tranga](https://github.com/C9Glax/tranga) | 待判定 | [README](https://github.com/C9Glax/tranga/blob/e54c980a18e4eeef20e88aa136e73a6a53070d06/README.md) | 离线、家庭漫画库、格式 | 395 | GPL-3.0 | — | Q31 |
-| [caijiahao/springMvcPlusMongo](https://github.com/caijiahao/springMvcPlusMongo) | 待判定 | 未取得 | — | 168 | 未标注 | — | Q14 |
+| [caijiahao/springMvcPlusMongo](https://github.com/caijiahao/springMvcPlusMongo) | 待判定 | [仓库目录](https://github.com/caijiahao/springMvcPlusMongo/tree/ebed1f40abd89e16b58b8bf0a2f8b8d0e1c128c6) · Spring/Mongo 工程，未见读者产品入口 | — | 168 | 未标注 | — | Q14 |
 | [CalmXin/xin-verify-book-source](https://github.com/CalmXin/xin-verify-book-source) | 待判定 | [README](https://github.com/CalmXin/xin-verify-book-source/blob/e6be2afbf96ef48f71bfcbf7b366419aff2076a3/README.md) | 来源扩展 | 154 | 未标注 | — | Q14 |
 | [calvinaquino/LNReader-Android](https://github.com/calvinaquino/LNReader-Android) | 阅读客户端 | [README](https://github.com/calvinaquino/LNReader-Android/blob/ee92430462057b5f0912fe10f9987e508c05a280/readme.md) | 追更、存档导出 | 121 | Apache-2.0 | — | Q24 |
 | [candycat1992/Unity_Shaders_Book](https://github.com/candycat1992/Unity_Shaders_Book) | 待判定 | [README](https://github.com/candycat1992/Unity_Shaders_Book/blob/6b990d0a29f4dcd33de7ae5b27fa436682e5ee04/README.md) | 来源扩展、格式 | 6137 | 未标注 | — | Q14 |
@@ -408,7 +408,7 @@
 | [DieselTech/CBL-ReadingLists](https://github.com/DieselTech/CBL-ReadingLists) | 待判定 | [README](https://github.com/DieselTech/CBL-ReadingLists/blob/bce45c1129203621112faec8c9815832f20b295c/README.md) | 家庭漫画库 | 232 | 未标注 | — | Q31 |
 | [Difegue/LANraragi](https://github.com/Difegue/LANraragi) | 待判定 | [README](https://github.com/Difegue/LANraragi/blob/fd37005832c936c46051b6e1544e7e99ea7d71fd/README.md) | OPDS、格式、存档导出 | 3157 | MIT | — | Q9 |
 | [DIMFLIX/pagepigeon](https://github.com/DIMFLIX/pagepigeon) | 自托管书库 | [README](https://github.com/DIMFLIX/pagepigeon/blob/bfd81966865b0b661939ef0922a9b87336dc202c/README.md) | OPDS、格式、电纸书、存档导出 | 1 | MIT | — | Q20 |
-| [dingdaojun/iOSProgramming4ed](https://github.com/dingdaojun/iOSProgramming4ed) | 待判定 | 未取得 | — | 197 | 未标注 | — | Q14 |
+| [dingdaojun/iOSProgramming4ed](https://github.com/dingdaojun/iOSProgramming4ed) | 待判定 | [仓库目录](https://github.com/dingdaojun/iOSProgramming4ed/tree/01f08c465142ccde2a0e880b9556e972b6ce7a98) · 教学示例或随书资料 | — | 197 | 未标注 | — | Q14 |
 | [dirtyfancy/easemic](https://github.com/dirtyfancy/easemic) | 阅读客户端 | [README](https://github.com/dirtyfancy/easemic/blob/52cf71ec99001d5d879dc28e692560dbe881fd0a/README.md) | 追更、书架、OPDS、WebDAV、家庭漫画库、格式 | 19 | Apache-2.0 | — | Q18, Q20, Q31 |
 | [discodrive-cloud/discodrive](https://github.com/discodrive-cloud/discodrive) | 自托管书库 | [README](https://github.com/discodrive-cloud/discodrive/blob/13bdb1aca8a3afeb27da97f8e9669805742b52f2/README.md) | 跨设备进度、OPDS、WebDAV、格式、注释、电纸书、存档导出 | 4 | NOASSERTION | — | Q20 |
 | [DistriNet/evil-epubs](https://github.com/DistriNet/evil-epubs) | 阅读客户端 | [README](https://github.com/DistriNet/evil-epubs/blob/aa004fc6d2b45a4996f581090a0c079441d04a86/README.md) | 格式 | 33 | MIT | — | Q4 |
@@ -454,7 +454,7 @@
 | [Duy-Thanh/docln](https://github.com/Duy-Thanh/docln) | 阅读客户端 | [README](https://github.com/Duy-Thanh/docln/blob/ab89bc8aecc072e5032de22499d90440b1e81483/README.md) | — | 9 | AGPL-3.0 | — | Q28 |
 | [duyunzhoudyz/dyz-gongwen-skills](https://github.com/duyunzhoudyz/dyz-gongwen-skills) | 待判定 | [README](https://github.com/duyunzhoudyz/dyz-gongwen-skills/blob/cacb65ab7a1b9f75b45223d037781fdc94ca49e2/README.md) | 格式、存档导出 | 997 | NOASSERTION | — | Q14 |
 | [dvaJi/ReaderFront](https://github.com/dvaJi/ReaderFront) | 阅读客户端 | [README](https://github.com/dvaJi/ReaderFront/blob/eb411ccf3a1fcabee8fd2e0c961b0ce060a3767d/README.md) | — | 49 | MIT | — | Q1 |
-| [dybb8999/Windows-kernel-security-and-driver-development-CD](https://github.com/dybb8999/Windows-kernel-security-and-driver-development-CD) | 待判定 | 未取得 | — | 95 | 未标注 | — | Q14 |
+| [dybb8999/Windows-kernel-security-and-driver-development-CD](https://github.com/dybb8999/Windows-kernel-security-and-driver-development-CD) | 待判定 | [仓库目录](https://github.com/dybb8999/Windows-kernel-security-and-driver-development-CD/tree/8ceaf04e14a966355b989f8af05c441289e7a61e) · 教学示例或随书资料 | — | 95 | 未标注 | — | Q14 |
 | [dyphire/KomgaBangumi](https://github.com/dyphire/KomgaBangumi) | 待判定 | [README](https://github.com/dyphire/KomgaBangumi/blob/6d209ada3290e5d51d7a1a22170709f3a839cac1/README.md) | 家庭漫画库 | 149 | MIT | — | Q31 |
 | [dzy466510194-eng/NovelFish-Reader](https://github.com/dzy466510194-eng/NovelFish-Reader) | 阅读客户端 | [README](https://github.com/dzy466510194-eng/NovelFish-Reader/blob/ab3766450dd351e7ed6042e44b9136f6d706cdcc/README.md) | 书架、格式 | 7 | 未标注 | — | Q19 |
 | [e101406/booksources](https://github.com/e101406/booksources) | 待判定 | [README](https://github.com/e101406/booksources/blob/a92d5d5c7759be8fcaf9bb7730b4bc6b0c6abc42/readme.md) | 来源扩展 | 33 | 未标注 | — | Q14 |
@@ -477,7 +477,7 @@
 | [elboletaire/manga-downloader](https://github.com/elboletaire/manga-downloader) | 采集与下载 | [README](https://github.com/elboletaire/manga-downloader/blob/a1f4adbf99140dd8cdf59846e90a1209c296a470/README.md) | 格式、电纸书 | 602 | AGPL-3.0 | — | Q1, Q8 |
 | [elias-sundqvist/obsidian-annotator](https://github.com/elias-sundqvist/obsidian-annotator) | 阅读客户端 | [README](https://github.com/elias-sundqvist/obsidian-annotator/blob/40aa76662d0232c3543da197a3b3f6130519a282/README.md) | 离线、格式、注释、电纸书、存档导出 | 1783 | AGPL-3.0 | — | Q4 |
 | [ellermister/QuickBlog](https://github.com/ellermister/QuickBlog) | 待判定 | [README](https://github.com/ellermister/QuickBlog/blob/90d222942e37bbac5ba9faa217fcf548feb4b333/readme.md) | — | 146 | Apache-2.0 | — | Q14 |
-| [emwzq/example_uvm](https://github.com/emwzq/example_uvm) | 待判定 | 未取得 | — | 66 | 未标注 | — | Q14 |
+| [emwzq/example_uvm](https://github.com/emwzq/example_uvm) | 待判定 | [仓库目录](https://github.com/emwzq/example_uvm/tree/c61c7c68d671989bbf223dd73f78b353256ce965) · 教学示例或随书资料 | — | 66 | 未标注 | — | Q14 |
 | [EnhydrInk/tasogare](https://github.com/EnhydrInk/tasogare) | 阅读客户端 | [README](https://github.com/EnhydrInk/tasogare/blob/86866c4f56c62c74adb8deadcae6b480baa5025d/README.md) | 格式、注释 | 49 | NOASSERTION | — | Q4 |
 | [entr0pia/MyLegadoSource](https://github.com/entr0pia/MyLegadoSource) | 待判定 | [README](https://github.com/entr0pia/MyLegadoSource/blob/c8eb07c675a43a88d084951cee5cfaa96b7fe2ce/README.md) | 来源扩展 | 123 | 未标注 | 已归档 | Q11, Q14 |
 | [envymoon/EdgeNovel](https://github.com/envymoon/EdgeNovel) | 阅读客户端 | [README](https://github.com/envymoon/EdgeNovel/blob/98cb929f9dae02067c4515246432e6f8a31f811b/README.md) | 来源扩展、书架、存档导出 | 12 | 未标注 | — | Q19 |
@@ -560,7 +560,7 @@
 | [gelbphoenix/autocaliweb](https://github.com/gelbphoenix/autocaliweb) | 待判定 | [README](https://github.com/gelbphoenix/autocaliweb/blob/ded96028e8be2c6b0eb185baa3164d1935a50898/README.md) | OPDS、格式、电纸书、存档导出 | 233 | GPL-3.0 | 已归档 | Q9 |
 | [GeorgeBin/AZLibrary](https://github.com/GeorgeBin/AZLibrary) | 待判定 | [README](https://github.com/GeorgeBin/AZLibrary/blob/c38e96c709977309fddd5210cb28a91856e491b8/README.md) | 存档导出 | 153 | 未标注 | — | Q14 |
 | [gerhardsletten/react-reader](https://github.com/gerhardsletten/react-reader) | 阅读客户端 | [README](https://github.com/gerhardsletten/react-reader/blob/70d489366b3b57d89b9a9da7b104c261279d9ca6/README.md) | 格式、注释 | 910 | Apache-2.0 | — | Q4 |
-| [geshili/kBooks](https://github.com/geshili/kBooks) | 待判定 | 未取得 | — | 78 | 未标注 | — | Q14 |
+| [geshili/kBooks](https://github.com/geshili/kBooks) | 待判定 | [仓库目录](https://github.com/geshili/kBooks/tree/9b754cb96dee87473d692a8de437638c3efaacb0) · Kindle 电子书资源合集 | — | 78 | 未标注 | — | Q14 |
 | [getbookshelves/free-ebooks](https://github.com/getbookshelves/free-ebooks) | 阅读客户端 | [README](https://github.com/getbookshelves/free-ebooks/blob/da3fd740d8f3ca8de3a175764fa210c5141ee39a/README.md) | 来源扩展、书架、OPDS、格式、电纸书 | 14 | 未标注 | — | Q20 |
 | [getbookshelves/opds-catalog](https://github.com/getbookshelves/opds-catalog) | 阅读客户端 | [README](https://github.com/getbookshelves/opds-catalog/blob/7526a8a35233eb3094dc5b9e46ce9ffaa859fc75/README.md) | 来源扩展、书架、OPDS、家庭漫画库、格式、电纸书 | 20 | 未标注 | — | Q20 |
 | [getmango/Mango](https://github.com/getmango/Mango) | 自托管书库 | [README](https://github.com/getmango/Mango/blob/7a7d9eb3a1e6b36f46a3b676046b3c85f934939d/README.md) | OPDS、格式 | 1770 | MIT | 已归档 | Q1 |
@@ -573,7 +573,7 @@
 | [Gitxieada/fastapi_tutorial](https://github.com/Gitxieada/fastapi_tutorial) | 待判定 | [README](https://github.com/Gitxieada/fastapi_tutorial/blob/a80a79cf4440669e721b124beb07dbbea2338147/README.md) | — | 81 | MIT | — | Q14 |
 | [Glaube-TY/siyuan-douban](https://github.com/Glaube-TY/siyuan-douban) | 待判定 | [README](https://github.com/Glaube-TY/siyuan-douban/blob/c45a29c8843a627a39f5c5dc828347897de9d65f/README.md) | 书架、注释 | 30 | MIT | — | Q14 |
 | [glimapp/glim](https://github.com/glimapp/glim) | 阅读客户端 | [README](https://github.com/glimapp/glim/blob/8269306066d4fb3161aac28e8684cd95edc7d2d6/README.md) | 格式 | 51 | MIT | — | Q4 |
-| [gloomyfish/mybook-java-imageprocess](https://github.com/gloomyfish/mybook-java-imageprocess) | 待判定 | 未取得 | — | 100 | 未标注 | — | Q14 |
+| [gloomyfish/mybook-java-imageprocess](https://github.com/gloomyfish/mybook-java-imageprocess) | 待判定 | [仓库目录](https://github.com/gloomyfish/mybook-java-imageprocess/tree/58e0ce079e6938e7c018d59095f0ff0e97d6e8ef) · 教学示例或随书资料 | — | 100 | 未标注 | — | Q14 |
 | [gmastergreatee/Fanfiction-Manager](https://github.com/gmastergreatee/Fanfiction-Manager) | 待判定 | [README](https://github.com/gmastergreatee/Fanfiction-Manager/blob/9d4cbabeba5875b53170a07f03cbcef1b43d1348/README.md) | 注释 | 55 | Apache-2.0 | — | Q6 |
 | [gmathi/NovelLibrary](https://github.com/gmathi/NovelLibrary) | 待判定 | [README](https://github.com/gmathi/NovelLibrary/blob/396e219c0bed072886f8fcea1d4a0cf506b0f893/README.md) | 离线、朗读、注释 | 160 | Apache-2.0 | — | Q7 |
 | [gmcert/GMCert](https://github.com/gmcert/GMCert) | 待判定 | [README](https://github.com/gmcert/GMCert/blob/c7436bf1439a7865870d11875acb9d3101616908/README.md) | 存档导出 | 31 | 未标注 | — | Q14 |
@@ -675,7 +675,7 @@
 | [imKeYan/EmbedBooks](https://github.com/imKeYan/EmbedBooks) | 资料或误命中 | [README](https://github.com/imKeYan/EmbedBooks/blob/58f7cead5f57224c2b28eef1edd181ad70597ec1/README.md) | 格式、注释 | 2080 | 未标注 | — | Q14 |
 | [inokoru/yuyue](https://github.com/inokoru/yuyue) | 阅读客户端 | [README](https://github.com/inokoru/yuyue/blob/310bd65201157a1125b4ec4876c89dbca19b86c9/README.md) | 书架、OPDS、WebDAV、家庭漫画库、朗读、格式、注释、存档导出 | 90 | GPL-3.0 | — | Q4 |
 | [internetarchive/bookserver](https://github.com/internetarchive/bookserver) | 待判定 | [README](https://github.com/internetarchive/bookserver/blob/9b778be419337a9b767fa2397d633b79b85226fb/README) | OPDS、格式 | 139 | AGPL-3.0 | — | Q9 |
-| [InukVT/OPDS-Client](https://github.com/InukVT/OPDS-Client) | 待判定 | 未取得 | — | 2 | NOASSERTION | — | Q20 |
+| [InukVT/OPDS-Client](https://github.com/InukVT/OPDS-Client) | 待判定 | [仓库目录](https://github.com/InukVT/OPDS-Client/tree/1e6587f0575f05992802b0f58068aa0fc64d6097) · iOS OPDS 客户端工程 | — | 2 | NOASSERTION | — | Q20 |
 | [iot-security-wiki/IoT-Security-Wiki](https://github.com/iot-security-wiki/IoT-Security-Wiki) | 待判定 | [README](https://github.com/iot-security-wiki/IoT-Security-Wiki/blob/5c33734af35387e03d6d9b0c38bc87cab6951796/README.md) | — | 186 | GPL-3.0 | — | Q14 |
 | [IReaderorg/IReader](https://github.com/IReaderorg/IReader) | 阅读客户端 | [README](https://github.com/IReaderorg/IReader/blob/942a9fc66fea497d2331cae9190de9559445e8fd/README.md) | 来源扩展、离线、朗读、存档导出 | 1007 | Apache-2.0 | — | Q5, Q6 |
 | [isaaclyman/bookoscope](https://github.com/isaaclyman/bookoscope) | 待判定 | [README](https://github.com/isaaclyman/bookoscope/blob/03c3cb11d228581b2769a6fb8acab2a4a1289388/README.md) | 书架、OPDS、家庭漫画库、电纸书 | 10 | NOASSERTION | — | Q20 |
@@ -773,7 +773,7 @@
 | [keefecn/python_practice_of_data_analysis_and_mining](https://github.com/keefecn/python_practice_of_data_analysis_and_mining) | 待判定 | [README](https://github.com/keefecn/python_practice_of_data_analysis_and_mining/blob/5cb8fa4acfa98720bb9d751dcdd7b427b5e8c6dc/README.md) | 来源扩展 | 301 | 未标注 | — | Q14 |
 | [keiji/mangaview](https://github.com/keiji/mangaview) | 阅读客户端 | [README](https://github.com/keiji/mangaview/blob/ea658bee3c89823f0d0260f64266ab925c3602a7/README.md) | — | 40 | Apache-2.0 | — | Q1, Q2 |
 | [Kequans/legado-for-mac-pub](https://github.com/Kequans/legado-for-mac-pub) | 待判定 | [README](https://github.com/Kequans/legado-for-mac-pub/blob/193e09a571e26def7bb6b61a8cae12a6aa796b30/README.md) | 来源扩展、书架、格式、清洗、存档导出 | 70 | 未标注 | — | Q14 |
-| [kettly1260/ycy-cimoc](https://github.com/kettly1260/ycy-cimoc) | 待判定 | 未取得 | — | 88 | 未标注 | — | Q14 |
+| [kettly1260/ycy-cimoc](https://github.com/kettly1260/ycy-cimoc) | 待判定 | [仓库目录](https://github.com/kettly1260/ycy-cimoc/tree/4b97ff7daacd90439f85e50a9c6e25348c78281e) · 异次元漫画来源配置 | — | 88 | 未标注 | — | Q14 |
 | [Kevin-Umali/novel-api](https://github.com/Kevin-Umali/novel-api) | 待判定 | [README](https://github.com/Kevin-Umali/novel-api/blob/8f518cde3e178642b1822be2187fe4b561879d80/README.md) | — | 34 | 未标注 | — | Q6, Q7 |
 | [Kevin-Umali/NovelReader](https://github.com/Kevin-Umali/NovelReader) | 阅读客户端 | [README](https://github.com/Kevin-Umali/NovelReader/blob/fc5c1f5c50c51caf0ecc5c9fc0d255de299ae2ff/README.md) | 朗读、格式 | 30 | 未标注 | — | Q5, Q7, Q24, Q28 |
 | [kevincai100/NarrioAudiobookPlayer-Releases](https://github.com/kevincai100/NarrioAudiobookPlayer-Releases) | 自托管书库 | [README](https://github.com/kevincai100/NarrioAudiobookPlayer-Releases/blob/384cf648a9653c0b868f30fc4b0b173034742cad/README.md) | 书架、WebDAV | 11 | 未标注 | — | Q32 |
@@ -795,7 +795,7 @@
 | [kmworks/kmreader-android](https://github.com/kmworks/kmreader-android) | 阅读客户端 | [README](https://github.com/kmworks/kmreader-android/blob/febeaa457fcf0ea75550bcdaa3409fabce75783d/README.md) | 家庭漫画库、格式 | 13 | MIT | — | Q31 |
 | [kmworks/kmrs](https://github.com/kmworks/kmrs) | 待判定 | [README](https://github.com/kmworks/kmrs/blob/facaa269f778e29195aed6c986e1539018041075/README.md) | 跨设备进度、OPDS、家庭漫画库、格式、电纸书 | 38 | MIT | — | Q9, Q31 |
 | [KNITIPKA/frog-reader](https://github.com/KNITIPKA/frog-reader) | 技术组件 | [README](https://github.com/KNITIPKA/frog-reader/blob/a84ac0074c9b57e761b440d098819e39830e38b7/README.md) | 朗读、格式、注释、电纸书、无障碍、存档导出 | 31 | GPL-3.0 | — | Q3 |
-| [knowledge0603/designPattern](https://github.com/knowledge0603/designPattern) | 待判定 | 未取得 | — | 44 | 未标注 | — | Q14 |
+| [knowledge0603/designPattern](https://github.com/knowledge0603/designPattern) | 待判定 | [仓库目录](https://github.com/knowledge0603/designPattern/tree/45d8f39f0cd0d060b5ec20dc4eff65b024ad67ba) · 教学示例或随书资料 | — | 44 | 未标注 | — | Q14 |
 | [knz75/wisp-player](https://github.com/knz75/wisp-player) | 阅读客户端 | [README](https://github.com/knz75/wisp-player/blob/feaa1744babf75de503b517b88e3c21598033382/README.md) | — | 3 | MIT | — | Q32 |
 | [kodjodevf/mangayomi](https://github.com/kodjodevf/mangayomi) | 阅读客户端 | [README](https://github.com/kodjodevf/mangayomi/blob/0ad144b744b4bf8359f22207409f78335cf7e359/README.md) | 存档导出 | 4586 | Apache-2.0 | — | Q1 |
 | [kolja/orca](https://github.com/kolja/orca) | 待判定 | [README](https://github.com/kolja/orca/blob/d179dd99e97ebc4c2b7dedafda90a5ac044112bd/README.md) | OPDS、格式 | 19 | MIT | — | Q20 |
@@ -821,7 +821,7 @@
 | [kzahed610/Realmheart](https://github.com/kzahed610/Realmheart) | 待判定 | [README](https://github.com/kzahed610/Realmheart/blob/e57e1f7db1b4d79e4716d28e26839826d7552be4/README.md) | — | 80 | GPL-3.0 | — | Q6 |
 | [LaicZhang/awesome-ebooks](https://github.com/LaicZhang/awesome-ebooks) | 待判定 | [README](https://github.com/LaicZhang/awesome-ebooks/blob/3196f53c6be804136ea663ca46b7c2921fb0cd81/README.md) | 格式、注释 | 102 | 未标注 | — | Q14 |
 | [laincat/vensrc](https://github.com/laincat/vensrc) | 阅读客户端 | [README](https://github.com/laincat/vensrc/blob/23e3b887c0d66b4419150f428e0bf6ed2b5ba7f4/README.md) | — | 41 | 未标注 | — | Q2 |
-| [lancyxd/pythoncore3](https://github.com/lancyxd/pythoncore3) | 待判定 | 未取得 | — | 48 | 未标注 | — | Q14 |
+| [lancyxd/pythoncore3](https://github.com/lancyxd/pythoncore3) | 待判定 | [仓库目录](https://github.com/lancyxd/pythoncore3/tree/4c9ceefac54d0bd7255afdb4fcf542e4b6ad3608) · 教学示例或随书资料 | — | 48 | 未标注 | — | Q14 |
 | [landisland/2021InvestAndFinancialManagementSharing](https://github.com/landisland/2021InvestAndFinancialManagementSharing) | 待判定 | [README](https://github.com/landisland/2021InvestAndFinancialManagementSharing/blob/f270c399eb7055b6961c3df6cf3d5cc95d2c9139/README.md) | 书架、注释、电纸书 | 40 | 未标注 | — | Q14 |
 | [lanlankaoyanshan/408Bester](https://github.com/lanlankaoyanshan/408Bester) | 资料或误命中 | [README](https://github.com/lanlankaoyanshan/408Bester/blob/9e7aada2d2f7453c79d2c702389ef2c3987ff305/Readme.md) | 注释 | 1497 | 未标注 | — | Q14 |
 | [Lanqingsong/industrial-machine-vision-100-questions](https://github.com/Lanqingsong/industrial-machine-vision-100-questions) | 待判定 | [README](https://github.com/Lanqingsong/industrial-machine-vision-100-questions/blob/4c6f3236532112bf2e4b002e9403893144f06f91/README.md) | 格式 | 53 | NOASSERTION | — | Q14 |
@@ -861,7 +861,7 @@
 | [Limitless-Soul1/Sard](https://github.com/Limitless-Soul1/Sard) | 阅读客户端 | [README](https://github.com/Limitless-Soul1/Sard/blob/e66d9bc5fda5ca9cdf5e3f0b014368b4d516a589/README.md) | 朗读、格式、注释、无障碍 | 50 | NOASSERTION | — | Q3, Q4 |
 | [lingfengQAQ/webnovel-writer](https://github.com/lingfengQAQ/webnovel-writer) | 待判定 | [README](https://github.com/lingfengQAQ/webnovel-writer/blob/04e485d0d4d34524b83e219be5d0482557c53334/README.md) | 存档导出 | 8105 | GPL-3.0 | — | Q6 |
 | [lingjianfeng/JSBook](https://github.com/lingjianfeng/JSBook) | 待判定 | [README](https://github.com/lingjianfeng/JSBook/blob/736024b43b66e1292d4e948023bdd58a0eef8c74/README.md) | — | 84 | MIT | — | Q14 |
-| [LinkedBear/spring-boot-source-analysis-epubit](https://github.com/LinkedBear/spring-boot-source-analysis-epubit) | 待判定 | 未取得 | — | 56 | 未标注 | — | Q14 |
+| [LinkedBear/spring-boot-source-analysis-epubit](https://github.com/LinkedBear/spring-boot-source-analysis-epubit) | 待判定 | [仓库目录](https://github.com/LinkedBear/spring-boot-source-analysis-epubit/tree/fd68986debcaad786549121dc18e58a87236ec81) · 教学示例或随书资料 | — | 56 | 未标注 | — | Q14 |
 | [linweizhang/manga-stream-vault](https://github.com/linweizhang/manga-stream-vault) | 采集与下载 | [README](https://github.com/linweizhang/manga-stream-vault/blob/84f4cf711215b0439eda91bcbf08dfb542032eaf/README.md) | 朗读、格式、注释 | 115 | 未标注 | — | Q8 |
 | [linxid/Machine_Learning_Study_Path](https://github.com/linxid/Machine_Learning_Study_Path) | 待判定 | [README](https://github.com/linxid/Machine_Learning_Study_Path/blob/558e82d13237114bbb8152483977806fc0c222af/README.md) | 注释 | 851 | 未标注 | — | Q14 |
 | [LinYaoTian/Q_Comic](https://github.com/LinYaoTian/Q_Comic) | 阅读客户端 | [README](https://github.com/LinYaoTian/Q_Comic/blob/eff2d33aec4e8025ca3f84eb7de8b24bbadcdba2/README.md) | — | 119 | 未标注 | — | Q2 |
@@ -1002,7 +1002,7 @@
 | [mwat56/kaliber](https://github.com/mwat56/kaliber) | 待判定 | [README](https://github.com/mwat56/kaliber/blob/cced652decb5d63fc3f6c5b83b794cc7f912b75e/README.md) | OPDS | 66 | GPL-3.0 | — | Q10 |
 | [MxaHub/ReadCat-BookSource](https://github.com/MxaHub/ReadCat-BookSource) | 待判定 | [README](https://github.com/MxaHub/ReadCat-BookSource/blob/5e5cf18b3b30ebb68f38467c57485c0c817a8daa/README.md) | 来源扩展 | 45 | MIT | — | Q14 |
 | [myeti/librarium](https://github.com/myeti/librarium) | 待判定 | [README](https://github.com/myeti/librarium/blob/dbfeec8b667d390af27e407307c91607edf38c7b/README.md) | OPDS、格式、电纸书 | 1 | NOASSERTION | — | Q20 |
-| [myLoveOneTwo/Machine_Learning-2](https://github.com/myLoveOneTwo/Machine_Learning-2) | 待判定 | 未取得 | — | 46 | 未标注 | — | Q14 |
+| [myLoveOneTwo/Machine_Learning-2](https://github.com/myLoveOneTwo/Machine_Learning-2) | 待判定 | [仓库目录](https://github.com/myLoveOneTwo/Machine_Learning-2/tree/a75fe235a988dddf784c8bb0a5ce049043ccd9e9) · 教学示例或随书资料 | — | 46 | 未标注 | — | Q14 |
 | [myrootwxs/inkveil](https://github.com/myrootwxs/inkveil) | 阅读客户端 | [README](https://github.com/myrootwxs/inkveil/blob/4eb493444cf5bec13d593ce25206d311128b0c47/README.md) | 格式 | 1 | MIT | — | Q19 |
 | [N-Combinator/inkshelf](https://github.com/N-Combinator/inkshelf) | 待判定 | [README](https://github.com/N-Combinator/inkshelf/blob/3f75c821b45e2200a5b07db6803bfffefd69b95f/README.md) | OPDS、格式、电纸书 | 9 | MIT | — | Q20 |
 | [N3uralCreativity/comics-downloader](https://github.com/N3uralCreativity/comics-downloader) | 采集与下载 | [README](https://github.com/N3uralCreativity/comics-downloader/blob/40910192f012fe91cf228d8645fb167d67f0ac76/README.md) | 家庭漫画库、格式、下载调度 | 47 | MIT | — | Q8 |
@@ -1027,10 +1027,10 @@
 | [newbiechen1024/NovelReader](https://github.com/newbiechen1024/NovelReader) | 阅读客户端 | [README](https://github.com/newbiechen1024/NovelReader/blob/0b8e281b30beecbc1b91d1deeca30301a88b6f5c/README.md) | — | 1802 | MIT | — | Q13 |
 | [nexhub-app/NexHub](https://github.com/nexhub-app/NexHub) | 待判定 | [README](https://github.com/nexhub-app/NexHub/blob/de35d88a8b974a3958b281a905f4f8b6bac16adb/README.md) | 来源扩展、书架、朗读、存档导出 | 89 | Apache-2.0 | — | Q14 |
 | [nextline-ai/tegnal](https://github.com/nextline-ai/tegnal) | 待判定 | [README](https://github.com/nextline-ai/tegnal/blob/860279ed9bf583ec7285cc0b45cc4c12f5e8cd16/README.md) | 存档导出 | 4 | NOASSERTION | — | Q23 |
-| [ng-nice/code](https://github.com/ng-nice/code) | 待判定 | 未取得 | — | 74 | 未标注 | — | Q14 |
-| [ng-nice/code-book-forum](https://github.com/ng-nice/code-book-forum) | 待判定 | 未取得 | — | 63 | 未标注 | — | Q14 |
+| [ng-nice/code](https://github.com/ng-nice/code) | 待判定 | [仓库目录](https://github.com/ng-nice/code/tree/ea6c967d1b1bc76a3ebbb1b0599a7bee1086e4ae) · 教学示例或随书资料 | — | 74 | 未标注 | — | Q14 |
+| [ng-nice/code-book-forum](https://github.com/ng-nice/code-book-forum) | 待判定 | [仓库目录](https://github.com/ng-nice/code-book-forum/tree/4974464de61fe60862f4e4732cddb996998a86eb) · 教学示例或随书资料 | — | 63 | 未标注 | — | Q14 |
 | [ng-nice/code-front-jet](https://github.com/ng-nice/code-front-jet) | 待判定 | [README](https://github.com/ng-nice/code-front-jet/blob/c4e6247ab84955bce8edb32c76c94e2bcd02dbc6/README.md) | — | 42 | Apache-2.0 | — | Q14 |
-| [NHxD/NHxD](https://github.com/NHxD/NHxD) | 采集与下载 | 未取得 | — | 44 | GPL-3.0 | — | Q8 |
+| [NHxD/NHxD](https://github.com/NHxD/NHxD) | 采集与下载 | [仓库目录](https://github.com/NHxD/NHxD/tree/e7fba071c4dc494e9f413273a0d8c965df56dbe2) · 画廊浏览、下载与管理项目 | — | 44 | GPL-3.0 | — | Q8 |
 | [NightFarmer/SeekBook](https://github.com/NightFarmer/SeekBook) | 技术组件 | [README](https://github.com/NightFarmer/SeekBook/blob/3a42b7d6390bb9a27c17712024f68d8c32432f70/README.md) | 来源扩展 | 111 | 未标注 | — | Q14 |
 | [nikhil1raghav/kindle-send](https://github.com/nikhil1raghav/kindle-send) | 阅读客户端 | [README](https://github.com/nikhil1raghav/kindle-send/blob/8af92954fbd9e25d1d804ce0b6d7ea637cb2e3cf/README.md) | 格式、电纸书 | 283 | AGPL-3.0 | — | Q3 |
 | [nikhilmwarrier/anthology](https://github.com/nikhilmwarrier/anthology) | 阅读客户端 | [README](https://github.com/nikhilmwarrier/anthology/blob/d1950d1499b0e2c6ed046bb8e2c6b642573a5f79/README.md) | — | 53 | AGPL-3.0 | — | Q3 |
@@ -1069,7 +1069,7 @@
 | [Omarshraf/MangaVolt-Archive-Engine](https://github.com/Omarshraf/MangaVolt-Archive-Engine) | 采集与下载 | [README](https://github.com/Omarshraf/MangaVolt-Archive-Engine/blob/d444d83c941a00e626695c0cc1913f94937f3eab/README.md) | 书架、存档导出 | 115 | 未标注 | — | Q8 |
 | [oncealong/apk_dex_shell](https://github.com/oncealong/apk_dex_shell) | 待判定 | [README](https://github.com/oncealong/apk_dex_shell/blob/3b2466363f26a1a4e90d91a9b021fe20f2d3fa75/Readme.md) | — | 43 | 未标注 | — | Q14 |
 | [oolxg/Hanami](https://github.com/oolxg/Hanami) | 采集与下载 | [README](https://github.com/oolxg/Hanami/blob/dfd0e88b9a67deb388053369f8604d240e1ff796/README.md) | — | 200 | MIT | 已归档 | Q1, Q8 |
-| [opds-web/opds-web.github.io](https://github.com/opds-web/opds-web.github.io) | 待判定 | 未取得 | — | 1 | Unlicense | — | Q20 |
+| [opds-web/opds-web.github.io](https://github.com/opds-web/opds-web.github.io) | 待判定 | [仓库目录](https://github.com/opds-web/opds-web.github.io/tree/f15f6dae7aae253e67e51622a9e05ca5683ea0f3) · 网页 OPDS 客户端 | — | 1 | Unlicense | — | Q20 |
 | [openaudible/openaudible](https://github.com/openaudible/openaudible) | 阅读客户端 | [README](https://github.com/openaudible/openaudible/blob/2ad1facc5b207fab7e21aaa8ddc73d575e240ee8/README.md) | 存档导出 | 1866 | Apache-2.0 | — | Q32 |
 | [opendevops-cn/codo-admin](https://github.com/opendevops-cn/codo-admin) | 待判定 | [README](https://github.com/opendevops-cn/codo-admin/blob/4c8324627ec4fb1de756db304b93f6e2bd5e58d4/README.md) | — | 235 | GPL-3.0 | — | Q14 |
 | [ophymx/opds](https://github.com/ophymx/opds) | 待判定 | [README](https://github.com/ophymx/opds/blob/55f05559aff0a442b5a3bbea5f5685c69f3c4162/README.md) | OPDS、家庭漫画库、格式、注释、电纸书 | 1 | MIT | — | Q20 |
@@ -1183,7 +1183,7 @@
 | [rhaleblian/dslibris](https://github.com/rhaleblian/dslibris) | 阅读客户端 | [README](https://github.com/rhaleblian/dslibris/blob/1fbd100ff81b5c677778a4ffd09eb86fded218c1/README.md) | 格式 | 146 | 未标注 | 已归档 | Q3 |
 | [richardr1126/openreader](https://github.com/richardr1126/openreader) | 阅读客户端 | [README](https://github.com/richardr1126/openreader/blob/8ffcd472ee37a74574fef995654741197cbe514f/README.md) | 朗读、格式、注释 | 605 | MIT | — | Q4 |
 | [ricky-theseus/DaisyWriter](https://github.com/ricky-theseus/DaisyWriter) | 待判定 | [README](https://github.com/ricky-theseus/DaisyWriter/blob/afbc34234ee3a6794a6de6886fb85e54f3a97b5a/README.md) | — | 74 | GPL-3.0 | — | Q6 |
-| [RiddyMazumder/PDF-Reader](https://github.com/RiddyMazumder/PDF-Reader) | 待判定 | 未取得 | — | 1 | 未标注 | 已归档 | Q20 |
+| [RiddyMazumder/PDF-Reader](https://github.com/RiddyMazumder/PDF-Reader) | 待判定 | [仓库目录](https://github.com/RiddyMazumder/PDF-Reader/tree/b834136ce97864e5971ea9349ab0975037c84673) · PDF 阅读项目 | — | 1 | 未标注 | 已归档 | Q20 |
 | [rifatislam9/rating-sync](https://github.com/rifatislam9/rating-sync) | 待判定 | [README](https://github.com/rifatislam9/rating-sync/blob/c412e1a966a0a3c10b37d36a477b0445c2a34fef/README.md) | — | 4 | MIT | — | Q31 |
 | [RigleGit/3dslibris](https://github.com/RigleGit/3dslibris) | 阅读客户端 | [README](https://github.com/RigleGit/3dslibris/blob/426ceee73bf263db862a38163837fff72b8033c7/README.md) | 格式 | 201 | NOASSERTION | — | Q1, Q3 |
 | [riimuru/Manga-api](https://github.com/riimuru/Manga-api) | 阅读客户端 | [README](https://github.com/riimuru/Manga-api/blob/a7f67995a49ff30420f0c1dc3e5d33f2eb47d455/README.md) | — | 30 | 未标注 | 已归档 | Q1 |
@@ -1219,7 +1219,7 @@
 | [salviati/gomics](https://github.com/salviati/gomics) | 阅读客户端 | [README](https://github.com/salviati/gomics/blob/9048d815bb34e1ac2ed0c7b583cf5aa9e2e23cc1/README.md) | 格式 | 58 | GPL-3.0 | — | Q2 |
 | [SamLaio/sam-books-lib](https://github.com/SamLaio/sam-books-lib) | 待判定 | [README](https://github.com/SamLaio/sam-books-lib/blob/1d6aa3fdd735117ee0494573101ceaf7cc14e838/README.md) | OPDS、格式、存档导出 | 1 | GPL-3.0 | — | Q20 |
 | [Samuel-Ku/slukhayka](https://github.com/Samuel-Ku/slukhayka) | 阅读客户端 | [README](https://github.com/Samuel-Ku/slukhayka/blob/001c31df6d173948823ba522ed62efed6c40eef9/README.md) | — | 9 | GPL-3.0 | — | Q32 |
-| [sanpii/opds](https://github.com/sanpii/opds) | 待判定 | 未取得 | — | 3 | MIT | — | Q20 |
+| [sanpii/opds](https://github.com/sanpii/opds) | 待判定 | [仓库目录](https://github.com/sanpii/opds/tree/8c4dccdd19430448aac85a988ebfbb7d61a6b4e7) · OPDS 协议相关代码 | — | 3 | MIT | — | Q20 |
 | [saptarshimondal/Comics-Manga-Downloader-Extension](https://github.com/saptarshimondal/Comics-Manga-Downloader-Extension) | 采集与下载 | [README](https://github.com/saptarshimondal/Comics-Manga-Downloader-Extension/blob/e7aff5dccabc5c143ce1faaacadda7c3b10640c7/README.md) | 格式 | 42 | MIT | — | Q8 |
 | [SaraGamal998/manga-stream-vault](https://github.com/SaraGamal998/manga-stream-vault) | 采集与下载 | [README](https://github.com/SaraGamal998/manga-stream-vault/blob/b00764ab1b55a59d8f56646868c87fb39eff26f9/README.md) | 朗读、格式、注释 | 113 | 未标注 | — | Q8 |
 | [Saud-97/TachiyomiS97](https://github.com/Saud-97/TachiyomiS97) | 阅读客户端 | [README](https://github.com/Saud-97/TachiyomiS97/blob/5e9d66ad0032859446a6aa48fc12a054e5ba60a5/README.md) | 存档导出 | 124 | Apache-2.0 | — | Q21 |
@@ -1261,7 +1261,7 @@
 | [silas0729/AuraTunnel](https://github.com/silas0729/AuraTunnel) | 待判定 | [README](https://github.com/silas0729/AuraTunnel/blob/c398eafb027407a5b213a5f975021654ac4b1c7b/README.md) | 存档导出 | 59 | NOASSERTION | — | Q14 |
 | [SilongLi/GuidePageView](https://github.com/SilongLi/GuidePageView) | 待判定 | [README](https://github.com/SilongLi/GuidePageView/blob/db1e27d7dea7856e878a6320d7330593da91e84f/README.md) | — | 98 | MIT | — | Q14 |
 | [SilverMaple/STLSourceCodeNote](https://github.com/SilverMaple/STLSourceCodeNote) | 待判定 | [README](https://github.com/SilverMaple/STLSourceCodeNote/blob/78917978be3db9d4f89d629c10409cf6d31da6ae/README.md) | — | 1037 | 未标注 | — | Q14 |
-| [simdimdim/CB01](https://github.com/simdimdim/CB01) | 阅读客户端 | 未取得 | — | 1 | 未标注 | — | Q19 |
+| [simdimdim/CB01](https://github.com/simdimdim/CB01) | 阅读客户端 | [仓库目录](https://github.com/simdimdim/CB01/tree/f3914a158a47511d8d0023e259374233b1db3c04) · Rust 阅读器相关工作区，含 pagepal 与 bibliotheca | — | 1 | 未标注 | — | Q19 |
 | [simonguo/f2edocs.com](https://github.com/simonguo/f2edocs.com) | 待判定 | [README](https://github.com/simonguo/f2edocs.com/blob/d1c8231315fca6730bab32ddcf5ae0822201eabb/README.md) | — | 70 | 未标注 | 已归档 | Q14 |
 | [singmiya/recsys](https://github.com/singmiya/recsys) | 待判定 | [README](https://github.com/singmiya/recsys/blob/ba6803da798c7effbed6c98e824d1b23f415394c/README.md) | 格式、注释 | 138 | MIT | — | Q14 |
 | [sinyalee/han-man-elegy](https://github.com/sinyalee/han-man-elegy) | 待判定 | [README](https://github.com/sinyalee/han-man-elegy/blob/8bd163c51142518496f2537360a7d5e06a01b69a/README.md) | 格式 | 96 | NOASSERTION | — | Q14 |
@@ -1396,7 +1396,7 @@
 | [vk1cd314/Tsundoku](https://github.com/vk1cd314/Tsundoku) | 阅读客户端 | [README](https://github.com/vk1cd314/Tsundoku/blob/3b3070ce1e2853dc579c905fb95bd30963535d10/README.md) | — | 10 | 未标注 | — | Q18 |
 | [vsh5dvsch7-png/yuedu](https://github.com/vsh5dvsch7-png/yuedu) | 阅读客户端 | [README](https://github.com/vsh5dvsch7-png/yuedu/blob/5b445a360f73411db77e3eb12262803e26b98be5/README.md) | 来源扩展、书架、格式 | 43 | NOASSERTION | — | Q13, Q14 |
 | [vswk001/novel-reader](https://github.com/vswk001/novel-reader) | 阅读客户端 | [README](https://github.com/vswk001/novel-reader/blob/7c1c5d67284c9d05921f5fe51295208fc333be34/README.md) | 离线、书架、朗读、格式、注释、存档导出 | 3 | MIT | — | Q19 |
-| [vuquangchien2208/VQC](https://github.com/vuquangchien2208/VQC) | 技术组件 | 未取得 | — | 37 | 未标注 | — | Q14 |
+| [vuquangchien2208/VQC](https://github.com/vuquangchien2208/VQC) | 技术组件 | [仓库目录](https://github.com/vuquangchien2208/VQC/tree/0654256b35bc376ec5c3ac1ac488a534426ad452) · 网络配置合集 | — | 37 | 未标注 | — | Q14 |
 | [w13630039663-bit/venera-miuix](https://github.com/w13630039663-bit/venera-miuix) | 阅读客户端 | [README](https://github.com/w13630039663-bit/venera-miuix/blob/ca9d73dc6e83cd40ad5fd17acca18e2381eaef9a/README.md) | 追更、书架、格式、存档导出 | 146 | GPL-3.0 | — | Q2, Q15 |
 | [waifu-project/comic](https://github.com/waifu-project/comic) | 阅读客户端 | [README](https://github.com/waifu-project/comic/blob/67826559c30c1ce635fab852e5d93a9f2341efa1/README.md) | — | 781 | NOASSERTION | — | Q15 |
 | [wallaceosmar/Manga-Reader](https://github.com/wallaceosmar/Manga-Reader) | 待判定 | [README](https://github.com/wallaceosmar/Manga-Reader/blob/37c2dfc09f6a4fd7d8bb5343946d2c663c0af704/README.md) | — | 5 | MIT | — | Q26 |
@@ -1442,7 +1442,7 @@
 | [wrecks-code/komga-sync-comic-ratings](https://github.com/wrecks-code/komga-sync-comic-ratings) | 阅读客户端 | [README](https://github.com/wrecks-code/komga-sync-comic-ratings/blob/62a0a77cc27db9cd6e0af5c4430882167bef4100/README.md) | 家庭漫画库、格式 | 4 | MIT | — | Q31 |
 | [wujiuye/JVMByteCodeGitBook](https://github.com/wujiuye/JVMByteCodeGitBook) | 技术组件 | [README](https://github.com/wujiuye/JVMByteCodeGitBook/blob/73736309d1ea2c776cc502bedf1044ce5bdcc804/README.md) | — | 65 | 未标注 | — | Q14 |
 | [wustho/epr](https://github.com/wustho/epr) | 阅读客户端 | [README](https://github.com/wustho/epr/blob/305fb366ca1479e703e3b522fd5fe56b69ba31c6/README.md) | 朗读、格式、注释 | 1419 | MIT | — | Q4 |
-| [wutengfei/ZuoChengyun](https://github.com/wutengfei/ZuoChengyun) | 待判定 | 未取得 | — | 40 | 未标注 | — | Q14 |
+| [wutengfei/ZuoChengyun](https://github.com/wutengfei/ZuoChengyun) | 待判定 | [仓库目录](https://github.com/wutengfei/ZuoChengyun/tree/b34382bd7145f785ed036ca2ad5e5f3d690794d3) · 教学示例或随书资料 | — | 40 | 未标注 | — | Q14 |
 | [wuzhiyi/wzy-warehouse](https://github.com/wuzhiyi/wzy-warehouse) | 待判定 | [README](https://github.com/wuzhiyi/wzy-warehouse/blob/98d75a9cb3e09e7367ffab9f866eb0e5cc717c92/README.md) | — | 159 | 未标注 | — | Q14 |
 | [wxdjs/iFreeTimebookConfigs](https://github.com/wxdjs/iFreeTimebookConfigs) | 待判定 | [README](https://github.com/wxdjs/iFreeTimebookConfigs/blob/ac98b93eccd3c3aa5bdab4e37c20111bae1a1fc6/README.md) | 来源扩展 | 104 | 未标注 | — | Q14 |
 | [WZR0821/Jerreader](https://github.com/WZR0821/Jerreader) | 阅读客户端 | [README](https://github.com/WZR0821/Jerreader/blob/2287265e49d0e831e8e4da16004083ff2e122f67/README.md) | 书架、朗读、格式、注释、存档导出 | 116 | MIT | — | Q3, Q4 |
@@ -1459,7 +1459,7 @@
 | [xiangshazaosha/fangcun](https://github.com/xiangshazaosha/fangcun) | 待判定 | [README](https://github.com/xiangshazaosha/fangcun/blob/0c7f55ad06042595ee5519649eb6e3d93babaa65/README.md) | 存档导出 | 32 | NOASSERTION | — | Q14 |
 | [xiangxiaopenyou/XPYReader](https://github.com/xiangxiaopenyou/XPYReader) | 阅读客户端 | [README](https://github.com/xiangxiaopenyou/XPYReader/blob/33012a2682238e149394706806b851f50564c48c/README.md) | — | 105 | 未标注 | — | Q13 |
 | [XiangxinKong/manhuagui-downloader](https://github.com/XiangxinKong/manhuagui-downloader) | 采集与下载 | [README](https://github.com/XiangxinKong/manhuagui-downloader/blob/6de11cd0f96ef39eb47509371c0d9ab48cdf9761/README.md) | — | 124 | 未标注 | — | Q8 |
-| [xiangyunwan/ReaderApp_Python](https://github.com/xiangyunwan/ReaderApp_Python) | 待判定 | 未取得 | — | 46 | 未标注 | — | Q13, Q14 |
+| [xiangyunwan/ReaderApp_Python](https://github.com/xiangyunwan/ReaderApp_Python) | 待判定 | [仓库目录](https://github.com/xiangyunwan/ReaderApp_Python/tree/88d644ef96e49e4978e13cc619548b2a8f9b55f2) · 小说采集、服务端和 Android 客户端 | — | 46 | 未标注 | — | Q13, Q14 |
 | [xianmin/EveReader](https://github.com/xianmin/EveReader) | 阅读客户端 | [README](https://github.com/xianmin/EveReader/blob/6ecb1a7a8c6c5246fda8aee673d595557ccd4c7c/README.md) | 格式、注释 | 110 | AGPL-3.0 | — | Q3, Q4 |
 | [xiaobaiTech/golangFamily](https://github.com/xiaobaiTech/golangFamily) | 技术组件 | [README](https://github.com/xiaobaiTech/golangFamily/blob/b02f60e29327e8653de86c119a39513de05cb7d7/README.md) | 格式、存档导出 | 6994 | 未标注 | — | Q14 |
 | [xiaofang142/hivemtk](https://github.com/xiaofang142/hivemtk) | 待判定 | [README](https://github.com/xiaofang142/hivemtk/blob/429553042f4a9355f2ed33699a4ec0b20f135509/README.md) | 存档导出 | 247 | AGPL-3.0 | — | Q14 |
@@ -1536,7 +1536,7 @@
 | [zachjesus/pg-search-opds](https://github.com/zachjesus/pg-search-opds) | 待判定 | [README](https://github.com/zachjesus/pg-search-opds/blob/3e7ed5ad41de66d84e27cdf24e8b39cb1448b97e/README.md) | 书架、OPDS | 3 | 未标注 | — | Q20 |
 | [zachstultz/komga-cover-extractor](https://github.com/zachstultz/komga-cover-extractor) | 待判定 | [README](https://github.com/zachstultz/komga-cover-extractor/blob/ceb171b7e6aa0a073bc5e0b8f07a0ee8cdcbd879/README.md) | 家庭漫画库、格式 | 5 | MIT | 已归档 | Q31 |
 | [zanbinxu/shuting](https://github.com/zanbinxu/shuting) | 阅读客户端 | [README](https://github.com/zanbinxu/shuting/blob/b9109f4ba08d052f65f3def3c2c0df7462c71e0a/README.md) | 朗读、格式、注释、存档导出 | 166 | MIT | — | Q3 |
-| [zaohmeing/21-](https://github.com/zaohmeing/21-) | 待判定 | 未取得 | — | 88 | 未标注 | — | Q14 |
+| [zaohmeing/21-](https://github.com/zaohmeing/21-) | 待判定 | [仓库目录](https://github.com/zaohmeing/21-/tree/42de05338193f39981b1a820873a990c959fd6ec) · 仓库目录仅见忽略文件 | — | 88 | 未标注 | — | Q14 |
 | [ZDfordream/FlutterTianYue](https://github.com/ZDfordream/FlutterTianYue) | 阅读客户端 | [README](https://github.com/ZDfordream/FlutterTianYue/blob/c5389750b73a7c0f563786bcc37a2b65f78d9f16/README.md) | — | 1146 | 未标注 | — | Q2 |
 | [Zeal-L/BiliBili-Manga-Downloader](https://github.com/Zeal-L/BiliBili-Manga-Downloader) | 采集与下载 | [README](https://github.com/Zeal-L/BiliBili-Manga-Downloader/blob/d4cbe182267e37971f04fe1d572205cb631f57e6/README.md) | 格式 | 1236 | AGPL-3.0 | — | Q8 |
 | [zengchen666/qingdu-reader](https://github.com/zengchen666/qingdu-reader) | 阅读客户端 | [README](https://github.com/zengchen666/qingdu-reader/blob/9c1fe1fc71a850265c64e315a4560cf439ae97e0/README.md) | 来源扩展、离线、书架、跨设备进度、朗读、格式、下载调度 | 1 | Apache-2.0 | — | Q19 |
@@ -1551,8 +1551,8 @@
 | [zhangxiaohao123/source-code-for-book](https://github.com/zhangxiaohao123/source-code-for-book) | 待判定 | [README](https://github.com/zhangxiaohao123/source-code-for-book/blob/f518185a9a9e3492cd99e4cbf57b9f795215bea2/README.md) | — | 32 | 未标注 | — | Q14 |
 | [ZhanZiyuan/EhViewer](https://github.com/ZhanZiyuan/EhViewer) | 阅读客户端 | [README](https://github.com/ZhanZiyuan/EhViewer/blob/aa1670eb12d82ab13d2b543c7ba79508302ac150/README.md) | — | 91 | GPL-3.0 | — | Q1 |
 | [ZhanZiyuan/tachiyomi](https://github.com/ZhanZiyuan/tachiyomi) | 阅读客户端 | [README](https://github.com/ZhanZiyuan/tachiyomi/blob/a9c7cbf2c43959ae7ad9df3baa2306a254dd57e3/README.md) | 存档导出 | 241 | Apache-2.0 | — | Q21 |
-| [zhaohmng-outlook-com/21-](https://github.com/zhaohmng-outlook-com/21-) | 待判定 | 未取得 | — | 46 | 未标注 | — | Q14, Q16 |
-| [zhaoweih/android-resources](https://github.com/zhaoweih/android-resources) | 待判定 | 未取得 | — | 106 | 未标注 | 已归档 | Q14 |
+| [zhaohmng-outlook-com/21-](https://github.com/zhaohmng-outlook-com/21-) | 待判定 | [仓库页](https://github.com/zhaohmng-outlook-com/21-) · 未见可核验的默认分支内容 | — | 46 | 未标注 | — | Q14, Q16 |
+| [zhaoweih/android-resources](https://github.com/zhaoweih/android-resources) | 待判定 | [仓库目录](https://github.com/zhaoweih/android-resources/tree/6a8ac2b15da610628f1781ca9bd09226d1700d2f) · 教学示例或随书资料 | — | 106 | 未标注 | 已归档 | Q14 |
 | [zhashut/goread](https://github.com/zhashut/goread) | 阅读客户端 | [README](https://github.com/zhashut/goread/blob/c66f81e4847807500e470ad50e803496713d1f6c/README.md) | 来源扩展、书架、朗读、格式 | 641 | 未标注 | — | Q3 |
 | [zhichaosong/easy-coding-example](https://github.com/zhichaosong/easy-coding-example) | 待判定 | [README](https://github.com/zhichaosong/easy-coding-example/blob/9b9bb8e3e903ddf6e46728ce90deb3b7ed5674ba/README.md) | — | 47 | 未标注 | — | Q14 |
 | [zhiyongzou/iRead](https://github.com/zhiyongzou/iRead) | 阅读客户端 | [README](https://github.com/zhiyongzou/iRead/blob/3bf47215223ffdd7d4c2ac61bf1900030f6aa6f0/README.md) | 书架、格式 | 180 | 未标注 | — | Q4 |
@@ -1576,7 +1576,7 @@
 | [zoux86/learning-k8s-source-code](https://github.com/zoux86/learning-k8s-source-code) | 待判定 | [README](https://github.com/zoux86/learning-k8s-source-code/blob/15e9fd4aa46cd3c6cf85b401d8506f9d0c4b2906/README.md) | 注释 | 202 | 未标注 | — | Q14 |
 | [zpc1314521/PCL2](https://github.com/zpc1314521/PCL2) | 技术组件 | [README](https://github.com/zpc1314521/PCL2/blob/bf19e001055b4f6c4898e22a2fe1a9f449b11bc0/README.adoc) | 书架、格式、注释、清洗、无障碍、存档导出 | 135 | MIT | — | Q13, Q14, Q15 |
 | [zprial/wx-book](https://github.com/zprial/wx-book) | 阅读客户端 | [README](https://github.com/zprial/wx-book/blob/a70d704cd893df3665e574876bb3e5240d924c94/README.md) | 追更 | 169 | 未标注 | — | Q13 |
-| [zqzess/MyWebStorage](https://github.com/zqzess/MyWebStorage) | 待判定 | 未取得 | — | 813 | 未标注 | — | Q14 |
+| [zqzess/MyWebStorage](https://github.com/zqzess/MyWebStorage) | 待判定 | [仓库目录](https://github.com/zqzess/MyWebStorage/tree/addc29872abcd3a5b47fe1d93767a476e46c746d) · 香色闺阁来源配置和更新工作流，README 为空 | — | 813 | 未标注 | — | Q14 |
 | [ztimms73/shirizu](https://github.com/ztimms73/shirizu) | 技术组件 | [README](https://github.com/ztimms73/shirizu/blob/80c5978468673e3f5ef1218874e7d0bcb7a2b475/README.md) | — | 55 | GPL-3.0 | — | Q1 |
 | [zuomeizuoyang/legado-reader](https://github.com/zuomeizuoyang/legado-reader) | 阅读客户端 | [README](https://github.com/zuomeizuoyang/legado-reader/blob/645ff426f2f7deb3e923e1231bae075739384a8d/README.md) | 来源扩展、书架、存档导出 | 3 | MIT | — | Q19, Q29 |
 | [ZWolken/Light-Novel-Yuedu-Source](https://github.com/ZWolken/Light-Novel-Yuedu-Source) | 书源与插件 | [README](https://github.com/ZWolken/Light-Novel-Yuedu-Source/blob/907717d38fabbb2bcba85b8cb74699554834a3a0/README.md) | 来源扩展、清洗 | 471 | MIT | — | Q7, Q14 |

@@ -27,6 +27,7 @@ log = logging.getLogger("adapters")
 # 按实际在用的源优先；后续可继续补充
 _REGISTRY = [
     # (uid 前缀 或 域名子串, 模块名)
+    ("www.aozora.gr.jp", "aozora"),
     ("zh.wikisource.org", "wikisource"),
     ("book.sfacg.com", "sfacg"),      # SF轻小说（已删源，适配器备用）
     ("tadu.com", "tadu"),             # 塔读（正文API）

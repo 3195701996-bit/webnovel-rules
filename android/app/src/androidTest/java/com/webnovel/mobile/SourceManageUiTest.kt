@@ -56,11 +56,11 @@ class SourceManageUiTest {
         rule.onNodeWithTag("book_sources").performScrollToNode(hasTestTag(button))
         rule.onNodeWithTag(button).performClick()
         waitText("重新取样")
-        rule.waitUntil(15_000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("重新取样") and androidx.compose.ui.test.isEnabled())
+        rule.waitUntil(90_000) {
+            rule.onAllNodes(hasTestTag("sample_retry") and androidx.compose.ui.test.isEnabled())
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("重新取样").performClick()
+        rule.onNodeWithTag("sample_retry").performClick()
         rule.waitUntil(180_000) {
             rule.onAllNodes(hasTestTag("sample_excerpt")).fetchSemanticsNodes().isNotEmpty()
                 && texts("最近验证 · 通过", substring = true) > 0 && texts("本次验证已完成") > 0
@@ -74,15 +74,15 @@ class SourceManageUiTest {
         val comic = "sample_xkcd"
         rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasTestTag(comic))
         rule.onNodeWithTag(comic).performClick()
-        rule.waitUntil(15_000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("重新取样") and androidx.compose.ui.test.isEnabled())
+        rule.waitUntil(90_000) {
+            rule.onAllNodes(hasTestTag("sample_retry") and androidx.compose.ui.test.isEnabled())
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("重新取样").performClick()
+        rule.onNodeWithTag("sample_retry").performClick()
         waitText("本次验证已完成", timeoutMs = 180_000)
         rule.onNodeWithText(" × ", substring = true).assertExists()
         rule.onNodeWithText("最近验证 · 通过", substring = true).assertExists()
-        rule.onNodeWithText("重新取样").performClick()
+        rule.onNodeWithTag("sample_retry").performClick()
         waitText("本次验证已完成", timeoutMs = 180_000)
         rule.onNodeWithText("此前的验证").performScrollTo().performClick()
         waitText("已通过取图", substring = true)

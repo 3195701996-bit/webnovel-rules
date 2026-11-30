@@ -262,6 +262,7 @@ class Book:
         self.name = ''
         self.author = ''
         self.intro = ''
+        self.language = ''
         self.cover = ''
         self.toc_url = ''
         self.last_chapter = ''
@@ -275,6 +276,7 @@ class Book:
             'name': self.name, 'author': self.author, 'intro': self.intro,
             'cover': self.cover, 'toc_url': self.toc_url,
             'book_url': self.book_url,
+            **({'language': self.language} if self.language else {}),
             'chapter_count': self.chapter_count,
             'last_chapter': self.last_chapter,
             'update_time': self.update_time,

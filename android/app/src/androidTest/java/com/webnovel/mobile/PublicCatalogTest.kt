@@ -15,6 +15,55 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PublicCatalogTest {
+    @Test fun aozoraSampleCatalogAndExport(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa"))
+        assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val port = gateway.currentEndpoint()!!.port
+        val source = "www.aozora.gr.jp"
+        val checkPath = "/api/sources/$source/sample-check"
+        val started = gateway.httpPost(port, checkPath)
+        assertTrue("样章启动失败 ${started.body}", started.ok)
+        val job = JSONObject(started.body).getString("job_id")
+        withTimeout(100_000) {
+            while (true) {
+                val report = JSONObject(gateway.httpText(port, checkPath).body)
+                if (!report.getBoolean("running")) {
+                    assertEquals(job, report.getString("record_job_id"))
+                    assertTrue(report.toString(), report.getString("excerpt").contains("メロスは激怒した"))
+                    break
+                }
+                delay(700)
+            }
+        }
+        val body = JSONObject().put("source_uid", source)
+        val toc = gateway.httpPost(port, "/api/search-toc",
+            body.put("book_url", "https://www.aozora.gr.jp/cards/000148/card789.html").toString())
+        assertTrue(toc.body.take(120), toc.ok)
+        val chapters = JSONObject(toc.body).getJSONArray("chapters")
+        assertEquals(11, chapters.length())
+        assertEquals("十一", chapters.getJSONObject(10).getString("name"))
+        val task = gateway.httpPost(port, "/api/tasks",
+            body.put("book_url", "https://www.aozora.gr.jp/cards/000035/card1567.html").toString())
+        assertTrue(task.body.take(120), task.ok || task.code == 409)
+        val exportPath = "/api/books/www.aozora.gr.jp_0ae89ab838/txt"
+        val preview = withTimeout(100_000) {
+            var ready: JSONObject? = null
+            while (ready == null) {
+                val response = gateway.httpText(port, "$exportPath/preview")
+                if (response.ok) ready = JSONObject(response.body).takeIf { it.optInt("exported_count") == 1 }
+                if (ready == null) delay(800)
+            }
+            ready
+        }
+        val export = gateway.httpText(port, "$exportPath?layout=reader&revision=${preview.getString("revision")}")
+        assertTrue("导出 HTTP ${export.code}", export.ok)
+        assertTrue(export.body.contains("メロスは激怒した"))
+        assertTrue(export.body.contains("勇者は、ひどく赤面した"))
+    }
+
     @Test fun newSourcesDeliverActualContent() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
