@@ -176,6 +176,46 @@ def test_server_keys_cover_tasks_and_progress():
     assert {"idx", "pct", "name"} <= routes["/api/books/*/progress"][0]
 
 
+def test_reading_priority_daily_plan_and_alias_search_contracts_in_real_sources():
+    expected = {
+        "/api/manga/*/*/download/reading-priority": ("MangaScreens.kt", {"chapter_id", "next_id"}),
+        "/api/books/*/daily-plan": ("NovelDailyPlanDialog.kt", {"action", "day", "revision", "target_chars"}),
+        "/api/books/*/text-search": ("NovelLocationsDialog.kt", {"q", "cursor", "han", "aliases"}),
+    }
+    routes = {p: r for p, r in T.server_routes().items() if p in expected}
+    calls = [c for c in T.client_calls() if c[3] in expected]
+    keys_by_path = {path: keys for path, (_, keys) in expected.items()}
+
+    assert {path: keys for path, (keys, _) in routes.items()} == keys_by_path
+    assert {c[3] for c in calls} == expected.keys()
+    for filename, _, method, path, _, keys, resolved, _ in calls:
+        assert (filename, keys) == expected[path]
+        assert method == "httpPost" and resolved
+    assert T.compare(routes, calls, optional={}) == ([], [], keys_by_path)
+
+
+def test_typed_builder_checks_conditional_wire_key_and_ignores_nested_keys():
+    src = 'fun post(hint: Priority) { x.httpPost(p, "/api/x", hint.json()) }'
+    model = ('class Priority {\n'
+             '    fun json(): String = JSONObject().put("chapter", JSONObject().put("id", 1))\n'
+             '        .apply { if (next != null) put("nexxt", next) }.toString()\n'
+             '    fun unrelated() = JSONObject().put("next", 1)\n'
+             '}\n')
+    files = [src, model, model.replace("class Priority", "class Other").replace("nexxt", "next")]
+    def resolve(sources):
+        return T._keys_from_expr("hint.json()", sources, same_file=src, before=src.index(".httpPost"))
+
+    keys, resolved = resolve(files)
+    assert resolved and keys == {"chapter", "nexxt"}
+    calls = [("A.kt", 1, "httpPost", "/api/x", '"/api/x"', keys, resolved, "hint.json()")]
+    problems, unresolved, _ = T.compare({"/api/x": ({"chapter", "next"}, "/api/x")}, calls, optional={})
+    assert not unresolved
+    assert any("服务端不读" in p and "nexxt" in p for p in problems)
+    assert any("读 next，" in p for p in problems)
+    assert resolve([src, model.replace('"nexxt"', 'computedKey')]) == (set(), False)
+    assert resolve([src, model, model]) == (set(), False)
+
+
 def test_txt_chapter_posts_match_each_flask_handler_in_real_sources():
     prefix = "/api/books/*/txt-chapters/"
     expected = {prefix + "preview": {"rule"}, prefix + "apply": {"rule", "revision"}}
@@ -203,3 +243,13 @@ def test_swapped_txt_chapter_requests_flag_revision_on_both_routes():
     assert not unresolved
     assert any(preview in p and "服务端不读" in p and "revision" in p for p in problems)
     assert any(routes[apply][1] in p and "读 revision" in p for p in problems)
+
+
+def test_shared_suffix_resolves_only_unique_literal_constant():
+    expr = "mangaPath(source, comic, PRIORITY_SUFFIX)"
+    const = 'internal const val PRIORITY_SUFFIX = "/download/reading-priority"'
+    path = "/api/manga/*/*/download/reading-priority"
+    assert T._client_path(expr, files=[const]) == path
+    assert T._client_path(expr, files=[const, "fun send(PRIORITY_SUFFIX: String) {}"]) == expr
+    assert T._client_path(expr, files=[const, const]) == expr
+    assert T._client_path(expr, files=[const.replace('"/download/reading-priority"', 'chooseRoute()')]) == expr

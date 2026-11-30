@@ -1594,7 +1594,7 @@ fun MangaReaderScreen(
     // Rotation restores the same chapter. Only suppress a hint that already reached the sender.
     var lastPriorityChapter by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(priorityQueue) {
-        priorityQueue.deliver { hint ->
+        priorityQueue.deliver { hint: MangaReadingPriority ->
             if (hint.chapterId != lastPriorityChapter) {
                 lastPriorityChapter = hint.chapterId
                 gateway.httpPost(ep.port, mangaPath(hint.source, hint.comicId, READING_PRIORITY_SUFFIX), hint.json())

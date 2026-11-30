@@ -26,9 +26,11 @@
 用法：
   PYTHONDONTWRITEBYTECODE=1 ./venv/bin/python tools/check_request_contract.py
 """
+import ast
 import os
 import re
 import sys
+from textwrap import dedent
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLIENT_DIR = os.path.join(ROOT, "android", "app", "src", "main", "java",
@@ -100,6 +102,11 @@ def strip_comments(text):
 
 
 def call_args(src, open_paren):
+    parsed = _call_parts(src, open_paren)
+    return parsed[0] if parsed else None
+
+
+def _call_parts(src, open_paren):
     """顶层逗号切分实参（跳过字符串/嵌套括号）。
 
     从 `open_paren + 1` 开始扫、**depth 从 1 起**：开括号本身不能进第一个实参，
@@ -122,7 +129,7 @@ def call_args(src, open_paren):
             depth -= 1
             if depth == 0:
                 args.append("".join(cur))
-                return [a.strip() for a in args]
+                return [a.strip() for a in args], i + 1
         elif c == "," and depth == 1:
             args.append("".join(cur)); cur = []; i += 1; continue
         cur.append(c); i += 1
@@ -131,7 +138,7 @@ def call_args(src, open_paren):
 
 # ── 服务端 ─────────────────────────────────────────────────────────────
 
-ROUTE_RE = re.compile(r'@bp\.route\(\s*"([^"]+)"\s*(?:,\s*methods=\[([^\]]*)\])?\s*\)')
+ROUTE_RE = re.compile(r'@bp\.(route|post|put|delete)\(\s*"([^"]+)"\s*(?:,\s*methods=\[([^\]]*)\])?\s*\)')
 _SERVER_SRC = {}
 
 
@@ -167,6 +174,12 @@ def _def_body(text, fname):
     return "\n".join(body)
 
 
+def _read_keys(text, var):
+    name = r'\b' + re.escape(var)
+    return (set(re.findall(name + r'\.get\(\s*"([^"]+)"', text))
+            | set(re.findall(name + r'\[\s*"([^"]+)"\s*\]', text)))
+
+
 def _keys_in_text(text, param=None):
     """抽一段函数体里从 request JSON 读的键。
 
@@ -178,16 +191,59 @@ def _keys_in_text(text, param=None):
     vars_ = set()
     for vm in re.finditer(r'(\w+)\s*=\s*request\.get_json\([^)]*\)(?:\s*or\s*\{)?',
                           text):
-        vars_.add(vm.group(1))
+        var = vm.group(1)
+        vars_.add(var)
         seg = text[vm.end():]
-        keys |= set(re.findall(re.escape(vm.group(1)) + r'\.get\(\s*"([^"]+)"', seg))
-        keys |= set(re.findall(re.escape(vm.group(1)) + r'\[\s*"([^"]+)"\s*\]', seg))
+        keys |= _read_keys(seg, var)
+        # A combined POST/GET handler may select its input before reading it.
+        alias = re.search(rf'\b(\w+)\s*=\s*{var}\s+if\s+{var}\s+is not None else request\.args\b', seg)
+        if alias:
+            keys |= _read_keys(seg[alias.end():], alias.group(1))
     keys |= set(re.findall(r'request\.get_json\([^)]*\)[^.\n]*\.get\(\s*"([^"]+)"', text))
     if param:                                  # 跨函数：形参当成"已解析的 body"
         vars_.add(param)
-        keys |= set(re.findall(re.escape(param) + r'\.get\(\s*"([^"]+)"', text))
-        keys |= set(re.findall(re.escape(param) + r'\[\s*"([^"]+)"\s*\]', text))
+        keys |= _read_keys(text, param)
     return keys, vars_
+
+
+def _imported_engine_keys(text, body_vars):
+    """Follow a positional body argument into a directly imported engine function."""
+    keys = set()
+    if not body_vars or "from engine." not in text:
+        return keys
+    tree = ast.parse(dedent(text))
+    imports = {name.asname or name.name: (node.module, name.name)
+               for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+               and node.module and node.module.startswith("engine.")
+               for name in node.names}
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in imports:
+            continue
+        for index, arg in enumerate(call.args):
+            if not isinstance(arg, ast.Name) or arg.id not in body_vars:
+                continue
+            module, name = imports[call.func.id]
+            with open(os.path.join(ROOT, *module.split(".")) + ".py", encoding="utf-8") as f:
+                functions = ast.parse(f.read()).body
+            for fn in functions:
+                if isinstance(fn, ast.FunctionDef) and fn.name == name and index < len(fn.args.args):
+                    keys |= _parameter_keys(fn, fn.args.args[index].arg)
+    return keys
+
+
+def _parameter_keys(fn, param):
+    keys = set()
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+            obj, key = node.value, node.slice
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr == "get" and node.args):
+            obj, key = node.func.value, node.args[0]
+        else:
+            continue
+        if isinstance(obj, ast.Name) and obj.id == param and isinstance(key, ast.Constant) and isinstance(key.value, str):
+            keys.add(key.value)
+    return keys
 
 
 def _delegated_keys(text, body_vars, depth=2):
@@ -232,7 +288,8 @@ def server_routes():
             m = ROUTE_RE.search(line)
             if not m:
                 continue
-            path, methods = m.group(1), (m.group(2) or "GET")
+            decorator, path, methods = m.groups()
+            methods = (methods or "GET") if decorator == "route" else decorator.upper()
             if "POST" not in methods and "PUT" not in methods and "DELETE" not in methods:
                 continue
             # 处理函数 = 装饰器之后第一个 def（可能隔着一个 def 名带参数多行）
@@ -254,6 +311,7 @@ def server_routes():
             text = "\n".join(body)
             keys, body_vars = _keys_in_text(text)
             keys |= _delegated_keys(text, body_vars)
+            keys |= _imported_engine_keys(text, body_vars)
             out[_norm(path)] = (keys, path)
     return out
 
@@ -275,6 +333,59 @@ EMPTY_BODY_ENDPOINTS = {"/api/manga/favorites/check-updates"}
 
 PUT_RE = re.compile(r'\.\s*put\(\s*"([^"]+)"')
 ESC_JSON_RE = re.compile(r'"((?:\{|\[).*?(?:\}|\]))"', re.DOTALL)
+
+
+def _typed_builder_keys(files, source, before, receiver, method):
+    """Trace a typed receiver to one member/extension returning a JSONObject chain."""
+    bindings = re.findall(rf'\b{receiver}\s*:\s*(\w+)|\b(?:val|var)\s+{receiver}\b(?!\s*:)', source[:before])
+    if len(bindings) != 1 or not bindings[0]:
+        return set(), False
+    owner = bindings[0]
+    declarations = []
+    for kt in files:
+        # Only methods on this receiver count. Other models also have a json().
+        scopes = [(kt, owner + r'\.')]
+        for cls in re.finditer(r'\bclass\s+' + owner + r'\b', kt):
+            scopes.append((_capture_stmt(kt, cls.start()), ""))
+        for scope, prefix in scopes:
+            for fn in re.finditer(r'\bfun\s+' + prefix + re.escape(method) + r'\s*\(', scope):
+                declarations.append(_capture_stmt(scope, fn.start()))
+    if len(declarations) != 1:
+        return set(), False
+    # Accept one returned builder, including a nullable expression's else-null
+    # branch. Ignore validation before the return and JSON built by sibling methods.
+    parts = re.split(r'\)\s*:\s*(?:String|JSONObject\??)\s*([={])', declarations[0], maxsplit=1)
+    if len(parts) != 3:
+        return set(), False
+    _, style, body = parts
+    if style == "{":
+        returns = re.split(r'\breturn\b', body)
+        if len(returns) != 2:
+            return set(), False
+        body = returns[1].rstrip().removesuffix("}")
+    body = body.strip()
+    condition = re.match(r'if\s*\(', body)
+    if condition:
+        predicate = _call_parts(body, condition.end() - 1)
+        if not predicate or not re.search(r'\s+else\s+null$', body):
+            return set(), False
+        body = re.sub(r'\s+else\s+null$', '', body[predicate[1]:]).strip()
+    if not body.startswith("JSONObject()"):
+        return set(), False
+    chain = body[len("JSONObject()"):].removesuffix(".toString()").strip()
+    # A final apply { if (...) put(...) } contributes a conditional wire key.
+    optional = re.search(r'\.apply\s*\{\s*if\s*\([^(){}]*\)\s*(put\(.*\))\s*\}$', chain, re.S)
+    if optional:
+        chain = chain[:optional.start()].rstrip() + "." + optional.group(1)
+    keys = set()
+    while chain:
+        put = re.match(r'\.\s*put\(', chain)
+        args = _call_parts(chain, put.end() - 1) if put else None
+        if not args or len(args[0]) != 2 or not re.fullmatch(r'"[\w-]+"', args[0][0]):
+            return set(), False
+        keys.add(args[0][0][1:-1])
+        chain = chain[args[1]:].strip()
+    return keys, True
 
 
 def _keys_from_expr(expr, files, seen=None, same_file=None, before=None, depth=0):
@@ -355,6 +466,11 @@ def _keys_from_expr(expr, files, seen=None, same_file=None, before=None, depth=0
         if "JSONObject(" in seg:
             return set(PUT_RE.findall(seg)), True
         return set(), False
+    helper = re.match(r'(\w+)\.(\w+)\(', e)
+    if helper and same_file:
+        call = _call_parts(e, helper.end() - 1)
+        if call and call[1] == len(e):
+            return _typed_builder_keys(files, same_file, before, *helper.groups())
     return set(), False
 
 
@@ -505,7 +621,7 @@ def client_calls():
             rest = args[1:]
             raw_path = rest[0]
             body = rest[1] if len(rest) > 1 else None
-            path = _client_path(raw_path, src, m.start())
+            path = _client_path(raw_path, src, m.start(), files.values())
             keys, ok = _keys_from_expr(body, list(files.values()), same_file=src,
                                        before=m.start())
             rows.append((fn, src[:m.start()].count("\n") + 1, m.group(1), path,
@@ -513,7 +629,7 @@ def client_calls():
     return rows
 
 
-def _client_path(expr, source="", before=0):
+def _client_path(expr, source="", before=0, files=()):
     e = expr.strip()
     if source and re.fullmatch(r'\w+', e):
         # Resolve an unambiguous immutable URL literal. Keep variable paths or
@@ -525,12 +641,31 @@ def _client_path(expr, source="", before=0):
             value = _resolve_local(source, e, before)
             if value and re.fullmatch(r'"/api/[^"\n]+"', value.strip()):
                 e = value.strip()
-    if "bookPath(" in e:
-        suf = re.findall(r'bookPath\([^,]+,\s*"([^"]*)"', e)
-        return _norm("/api/books/<key>" + (suf[0] if suf else ""))
-    if "mangaPath(" in e:
-        suf = re.findall(r'mangaPath\([^,]+,[^,]+,\s*"([^"]*)"', e)
-        return _norm("/api/manga/<s>/<c>" + (suf[0] if suf else ""))
+    helper = re.match(r'(bookPath|mangaPath)\(', e)
+    if helper:
+        root, required = ("/api/books/<key>", 1) if helper[1] == "bookPath" else ("/api/manga/<s>/<c>", 2)
+        parts = _call_parts(e, helper.end() - 1)
+        if not parts or parts[1] != len(e):
+            return e
+        args = parts[0]
+        if len(args) == required:
+            return _norm(root)
+        if len(args) != required + 1:
+            return e
+        suffix = args[-1]
+        if re.fullmatch(r'[A-Z][A-Z_0-9]*', suffix):
+            # Only a unique top-level literal constant. A shadow or dynamic value
+            # must remain unresolved rather than silently mapping to the base route.
+            code = "\n".join(files)
+            declarations = re.findall(r'\b(?:val|var)\s+' + suffix + r'\b|\b' + suffix + r'\s*:', code)
+            literal = re.search(r'^(?:(?:private|internal|public) )?const val ' + suffix
+                                + r'\s*=\s*("[-/a-zA-Z0-9_]*")\s*$', code, re.M)
+            if len(declarations) != 1 or not literal:
+                return e
+            suffix = literal[1]
+        if re.fullmatch(r'"[^"\n]*"', suffix):
+            return _norm(root + suffix[1:-1])
+        return e
     lits = re.findall(r'"([^"]*)"', e)
     path = "".join(lits) if lits else e
     path = re.sub(r'\$\{[^}]*\}', "*", path)

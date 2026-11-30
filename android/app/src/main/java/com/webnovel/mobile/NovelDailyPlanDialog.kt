@@ -83,7 +83,6 @@ private fun DailyPlanContent(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf(DAILY_PLAN_TARGET.toString()) }
-    val path = bookPath(bookKey, "/daily-plan")
 
     suspend fun checkCurrent() {
         currentCoroutineContext().ensureActive()
@@ -110,7 +109,7 @@ private fun DailyPlanContent(
     }
     suspend fun fetch(): HttpText {
         checkCurrent()
-        return gateway.httpText(ep.port, "$path?day=$day")
+        return gateway.httpText(ep.port, bookPath(bookKey, "/daily-plan?day=$day"))
     }
     suspend fun show(reply: HttpText) {
         checkCurrent()
@@ -123,7 +122,7 @@ private fun DailyPlanContent(
         if (view !== expected) return
         perform {
             val body = expected.command(action, day, target.toIntOrNull())
-            val reply = gateway.httpPost(ep.port, path, body.toString())
+            val reply = gateway.httpPost(ep.port, bookPath(bookKey, "/daily-plan"), body.toString())
             show(reply)
         }
     }

@@ -40,7 +40,7 @@ internal fun NovelLocationsDialog(
     var input by rememberSaveable { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(NovelHanMode.Original) }
-    var searchAliases by remember { mutableStateOf(NovelAliases()) }
+    var searchAliases: NovelAliases by remember { mutableStateOf(NovelAliases()) }
     var cursor by remember { mutableStateOf("") }
     var scanned by remember { mutableIntStateOf(0) }
     var missing by remember { mutableIntStateOf(0) }
