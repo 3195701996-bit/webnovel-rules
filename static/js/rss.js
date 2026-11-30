@@ -274,7 +274,7 @@
     retry.hidden = true;
     status.hidden = false;
     content.replaceChildren();
-    setTitle(issue ? '制作阅读周刊' : fid ? (eid ? '订阅文章' : '订阅目录') : homeTitle);
+    setTitle(issue ? '制作离线期刊' : fid ? (eid ? '订阅文章' : '订阅目录') : homeTitle);
     back.href = eid ? pageURL(fid, unread) : fid || issue ? '/rss' : '/discovery-feed';
     back.textContent = eid ? '← 返回文章列表' : fid || issue ? '← 我的订阅' : '← 发现订阅';
     status.textContent = '正在读取…';

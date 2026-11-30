@@ -159,7 +159,7 @@
 | 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端导出整册、单卷与单话，已用独立解析器校验](4.0.0-development.md#导出带书目信息的漫画) |
 | 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | [双端整书与跨作品内页核对已验](4.0.0-development.md#跨作品核对整书与漫画内页) |
 | 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
-| 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | 待核验 |
+| 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | [双端制作、系统保存与断网翻章已验证](4.0.0-development.md#把多个订阅编成一期离线电子书) |
 | 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
 | 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) | 已测逐章复核与条件恢复；批次检查点待补 |
 | 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |

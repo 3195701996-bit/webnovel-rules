@@ -84,7 +84,7 @@ def newsroom(reader_browser, monkeypatch, tmp_path):
     page.on("console", console)
     page.on("request", observe)
     page.goto(base + "/rss")
-    expect(page.get_by_role("link", name="制作阅读周刊")).to_have_count(0)
+    expect(page.get_by_role("link", name="制作离线期刊")).to_have_count(0)
     for url, source in sources.items():
         page.get_by_label("RSS / Atom 地址").fill(url)
         page.get_by_role("button", name="添加订阅").click()
@@ -106,9 +106,9 @@ def mark(page, base, fid, title):
 
 
 def open_editor(page):
-    page.get_by_role("link", name="制作阅读周刊").click()
-    expect(page.get_by_role("heading", name="制作阅读周刊")).to_be_focused()
-    expect(page).to_have_title("制作阅读周刊 · RSS / Atom 订阅")
+    page.get_by_role("link", name="制作离线期刊").click()
+    expect(page.get_by_role("heading", name="制作离线期刊")).to_be_focused()
+    expect(page).to_have_title("制作离线期刊 · RSS / Atom 订阅")
     expect(page.get_by_label("RSS / Atom 地址")).to_have_count(0)
 
 
@@ -213,7 +213,7 @@ def test_issue_saved_matches_reviewed_rules_and_sample(newsroom, tmp_path, order
         page.go_back()
     else:
         page.get_by_role("link", name="我的订阅", exact=False).click()
-    expect(page.get_by_role("link", name="制作阅读周刊")).to_be_focused()
+    expect(page.get_by_role("link", name="制作离线期刊")).to_be_focused()
     expect(page.get_by_label("期刊名称")).to_have_count(0)
     expect(page.get_by_text("6 篇未读 · 共 7 篇")).to_be_visible()
     expect(page.get_by_text("4 篇未读 · 共 4 篇")).to_be_visible()
@@ -349,7 +349,7 @@ def test_preview_failure_retry_without_sample_and_late_response(newsroom):
     with page.expect_request(lambda req: urlsplit(req.url).path == PREVIEW):
         check.click()
     page.get_by_role("link", name="我的订阅", exact=False).click()
-    expect(page.get_by_role("link", name="制作阅读周刊")).to_be_focused()
+    expect(page.get_by_role("link", name="制作离线期刊")).to_be_focused()
     held[0][0].fulfill(response=held[0][1])
     expect(page).to_have_url(base + "/rss")
     expect(page.get_by_role("status")).to_be_empty()
@@ -367,14 +367,14 @@ def test_selection_order_limit_keyboard_and_back_on_narrow_screen(newsroom):
         assert added.ok
         ids[source] = added.json()["feed"]["id"]
     page.reload()
-    launcher = page.get_by_role("link", name="制作阅读周刊")
+    launcher = page.get_by_role("link", name="制作离线期刊")
     expect(launcher).to_be_visible()
     launcher.focus()
     page.evaluate("scrollTo({top:125, behavior:'instant'})")
     before = page.evaluate("scrollY")
     assert before > 0
     launcher.press("Enter")
-    expect(page.get_by_role("heading", name="制作阅读周刊")).to_be_focused()
+    expect(page.get_by_role("heading", name="制作离线期刊")).to_be_focused()
     checkboxes = page.locator(".issue-feeds input")
     expect(checkboxes).to_have_count(33)
     names = [LAB, PUMP] + [f"测绘记录 {n:02d}" for n in range(30)]
