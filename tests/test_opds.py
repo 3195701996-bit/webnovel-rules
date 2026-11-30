@@ -5,7 +5,7 @@ import json
 import pytest
 
 from engine import opds
-from test_cbz_import import archive, environment, png  # noqa: F401
+from test_cbz_import import archive, png
 from test_epub_import import illustrated_epub
 
 
@@ -14,9 +14,9 @@ GROUP = ROOT + "classics"
 
 
 @pytest.fixture
-def catalog(environment, monkeypatch):
+def catalog(isolated_comic_library, monkeypatch):
     from server import novel_api
-    client, directory = environment
+    client, directory = isolated_comic_library
     books = directory / "books"
     monkeypatch.setattr(novel_api, "BOOKS_DIR", str(books))
     files = [

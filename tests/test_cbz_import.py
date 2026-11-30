@@ -23,30 +23,8 @@ def archive(entries):
     return stream.getvalue()
 
 
-@pytest.fixture
-def environment(tmp_path, monkeypatch):
-    from app import app
-    from server import manga_api as api, state
-    from engine.manga import download_manager as dm
-    for module in (api, state):
-        for name, path in dict(MANGA_DIR=tmp_path, MANGA_DOWNLOADS_DIR=tmp_path / "downloads",
-                               MANGA_CACHE_DIR=tmp_path / "cache", MANGA_LIBRARY_FILE=tmp_path / "library.json",
-                               MANGA_FAV_FILE=tmp_path / "favorites.json", MANGA_HISTORY_FILE=tmp_path / "history.json").items():
-            if hasattr(module, name):
-                monkeypatch.setattr(module, name, str(path))
-    manager = dm.DownloadManager()
-    manager._library_file = str(tmp_path / "library.json")
-    monkeypatch.setattr(api, "_manga_dl", manager)
-    monkeypatch.setattr(dm, "library_change_hook", None)
-    def offline(*args, **kwargs):
-        pytest.fail("imported comic contacted a source adapter")
-    for name in ("_manga_adapter", "_manga_read_adapter"):
-        monkeypatch.setattr(api, name, offline)
-    return app.test_client(), tmp_path
-
-
-def test_offline_comic_lifecycle(environment):
-    client, root = environment
+def test_offline_comic_lifecycle(isolated_comic_library):
+    client, root = isolated_comic_library
     a, b, c = (png(color) for color in ("red", "lime", "blue"))
     xml = '<ComicInfo><Title>合订本</Title><Writer>甲</Writer><Manga>YesAndRightToLeft</Manga><Pages><Page Image="1" Type="FrontCover" DoublePage="true"/></Pages></ComicInfo>'
     raw = archive([("第10话/page2.png", c), ("第2话/page10.png", b), ("第2话/page2.png", a),
@@ -96,9 +74,9 @@ def test_invalid_archive_never_creates_a_library_entry(tmp_path, entries):
     assert not list(tmp_path.glob(".cbz-*"))
 
 
-def test_unnumbered_folder_labels_keep_natural_order_in_detail_and_history(environment):
+def test_unnumbered_folder_labels_keep_natural_order_in_detail_and_history(isolated_comic_library):
     from server.state import _manga_cached_chapters
-    client, _ = environment
+    client, _ = isolated_comic_library
     data = png("white")
     folders = ["合订本/第1卷", "Part10", "Part2"]
     raw = archive([(folder + "/1.png", data) for folder in folders])
@@ -109,9 +87,9 @@ def test_unnumbered_folder_labels_keep_natural_order_in_detail_and_history(envir
     assert [c["name"] for c in _manga_cached_chapters("local_cbz", cid)] == expected
 
 
-def test_named_pages_open_correct_chapter_in_old_and_new_archive(environment, reader_browser):
+def test_named_pages_open_correct_chapter_in_old_and_new_archive(isolated_comic_library, reader_browser):
     from playwright.sync_api import expect
-    client, root = environment
+    client, root = isolated_comic_library
     base, page = reader_browser
     xml = ('<ComicInfo><Manga>YesAndRightToLeft</Manga><Pages>'
            '<Page Image="1" Bookmark="跨页转场" DoublePage="true"/>'
@@ -154,9 +132,9 @@ def test_named_pages_open_correct_chapter_in_old_and_new_archive(environment, re
     assert not client.get(path).json["items"]
 
 
-def test_browser_shelves_reopen_imported_manga_offline(environment, reader_browser, monkeypatch):
+def test_browser_shelves_reopen_imported_manga_offline(isolated_comic_library, reader_browser, monkeypatch):
     from server import state
-    client, root = environment
+    client, root = isolated_comic_library
     monkeypatch.setattr(state, "DATA_DIR", str(root))
     raw = archive([("第一话/1.png", png("red"))])
     comic = client.post("/api/manga/import?filename=小街.cbz", data=raw).json["key"]
@@ -178,8 +156,8 @@ def test_browser_shelves_reopen_imported_manga_offline(environment, reader_brows
     assert client.get("/api/manga/local_cbz/" + comic).json["downloaded"]
 
 
-def test_browser_inspect_duplicate_cover_and_return(environment, reader_browser):
-    client, root = environment
+def test_browser_inspect_duplicate_cover_and_return(isolated_comic_library, reader_browser):
+    client, root = isolated_comic_library
     image = png("red")
     raw = archive([("01/1.png", image), ("01/2.png", png("blue")), ("02/1.png", image)])
     key = client.post("/api/manga/import?filename=扉页.cbz", data=raw).json["key"]
@@ -215,10 +193,10 @@ def test_browser_inspect_duplicate_cover_and_return(environment, reader_browser)
     assert client.get("/api/manga/local_cbz/" + key).json["title"] == "扉页"
 
 
-def test_full_panorama_contains_both_edges_and_returns_to_cover(environment, reader_browser):
+def test_full_panorama_contains_both_edges_and_returns_to_cover(isolated_comic_library, reader_browser):
     from PIL import Image, ImageDraw
     from playwright.sync_api import expect
-    client, _ = environment
+    client, _ = isolated_comic_library
     base, page = reader_browser
     original = Image.new('RGB', (400, 90), 'lime')
     draw = ImageDraw.Draw(original)
@@ -248,11 +226,11 @@ def test_full_panorama_contains_both_edges_and_returns_to_cover(environment, rea
         expect(dialog).to_have_count(0)
 
 
-def test_paused_comic_can_reread_local_chapter_without_rejoining_current(environment, reader_browser, monkeypatch):
+def test_paused_comic_can_reread_local_chapter_without_rejoining_current(isolated_comic_library, reader_browser, monkeypatch):
     from playwright.sync_api import expect
     from server import state
 
-    client, root = environment
+    client, root = isolated_comic_library
     monkeypatch.setattr(state, "DATA_DIR", str(root))
     raw = archive([(f"第{i}话/1.png", png(c)) for i,c in enumerate(("red","green","blue"),1)])
     key = client.post("/api/manga/import?filename=海峡.cbz",data=raw).json["key"]

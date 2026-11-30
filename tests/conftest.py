@@ -86,3 +86,25 @@ def reader_browser():
         server.shutdown()
         worker.join()
         server.server_close()
+
+
+@pytest.fixture
+def isolated_comic_library(tmp_path, monkeypatch):
+    from app import app
+    from server import manga_api as api, state
+    from engine.manga import download_manager as dm
+    for module in (api, state):
+        for name, path in dict(MANGA_DIR=tmp_path, MANGA_DOWNLOADS_DIR=tmp_path / "downloads",
+                               MANGA_CACHE_DIR=tmp_path / "cache", MANGA_LIBRARY_FILE=tmp_path / "library.json",
+                               MANGA_FAV_FILE=tmp_path / "favorites.json", MANGA_HISTORY_FILE=tmp_path / "history.json").items():
+            if hasattr(module, name):
+                monkeypatch.setattr(module, name, str(path))
+    manager = dm.DownloadManager()
+    manager._library_file = str(tmp_path / "library.json")
+    monkeypatch.setattr(api, "_manga_dl", manager)
+    monkeypatch.setattr(dm, "library_change_hook", None)
+    def offline(*args, **kwargs):
+        pytest.fail("imported comic contacted a source adapter")
+    for name in ("_manga_adapter", "_manga_read_adapter"):
+        monkeypatch.setattr(api, name, offline)
+    return app.test_client(), tmp_path
