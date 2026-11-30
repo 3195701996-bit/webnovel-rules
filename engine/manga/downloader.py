@@ -367,17 +367,23 @@ def _downloaded_page_indices(chapter_dir):
 
 
 def _cached_bytes(cp, min_size=4096):
-    """命中阅读缓存则返回字节，否则 None。
-
-    损坏/过小（<=min_size）或图片头非法一律视为未命中（R11 加固）。
-    跟随者复用 leader 结果时可传 min_size=0：那份文件刚由 leader 写入，
-    只需"存在 + 魔数合法"，不套用 4096 阈值，否则窄条图会被误判失败。
-    """
+    """Reuse cached pages, including legitimate small strips accepted by the downloader."""
     try:
-        if os.path.getsize(cp) <= min_size or not _valid_image_header(cp):
+        if not _valid_image_header(cp):
             return None
         with open(cp, 'rb') as f:
-            return f.read()
+            data = f.read()
+        if len(data) <= min_size:
+            if len(data) < 500:
+                return None
+            from .image_validation import page_info
+            try:
+                _, width, height = page_info(data, "缓存页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))
+            except ValueError:
+                return None
+            if min(width, height) <= 1:
+                return None
+        return data
     except OSError:
         return None
 

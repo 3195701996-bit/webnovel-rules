@@ -989,6 +989,19 @@ def api_manga_sources_verify():
     return jsonify({"ok": True, **r}), code
 
 
+@bp.route("/api/manga/sources/<key>/sample-check", methods=["GET", "POST"])
+def api_manga_sample_check(key):
+    from engine.manga import verify
+    if request.method == "POST":
+        if key not in verify.registered_keys():
+            return jsonify(ok=False, error="漫画源未注册"), 404
+        run = verify.start(keys=[key], limit=1, skip_verified_days=0)
+        if not run["started"] and run.get("target_uid") != key:
+            return jsonify(ok=False, error="其他漫画源正在验证，完成后可重试"), 409
+        return jsonify(ok=True, job_id=run["job_id"]), 202
+    return jsonify(ok=True, **verify.sample_check(key))
+
+
 @bp.route("/api/manga/sources/verify/status")
 def api_manga_sources_verify_status():
     from engine.manga import verify as manga_verify
@@ -2105,6 +2118,19 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
             _known0 = _known_chapter_pages(source, comic_id, chapter_id)
             _is_dl0 = any(os.path.normpath(p).startswith(
                 os.path.normpath(MANGA_DOWNLOADS_DIR) + os.sep) for p in _dirs0)
+            if _known0 is None and _is_dl0:
+                for variant in manga_source_aliases(source):
+                    manifest = _read_json(os.path.join(MANGA_DOWNLOADS_DIR, variant, comic_id, "_info.json"), {})
+                    if not isinstance(manifest, dict):
+                        continue
+                    for chapter in manifest.get("chapters") or []:
+                        if isinstance(chapter, dict) and str(chapter.get("id")) == chapter_id:
+                            count = chapter.get("download_page_count")
+                            if isinstance(count, int) and count > 0:
+                                _known0 = count
+                            break
+                    if _known0 is not None:
+                        break
             if _known0 is None:
                 # 旧下载清单缺少页数元数据时，downloads/ 仍代表一次已完成的下载，
                 # 必须保持离线阅读与零回源；缺页/断号已在下载状态扫描中判为未完成。
@@ -2170,7 +2196,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         if pages:
             return jsonify(images=[{"local": True, "url": url} for _, url in pages], count=len(pages),
                            page_numbers=[n for n, _ in pages], source=source, comic_id=comic_id,
-                           chapter_id=chapter_id, local_only=True, partial_local=True)
+                           chapter_id=chapter_id, local_only=True, partial_local=True, expected_count=_known0)
         abort(404, "漫画源不存在且本地没有可读图片")
     try:
         # R49c: 本地优先短路——章节已有本地图片时不再请求源站拿图列表。
@@ -2225,6 +2251,8 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                                "page_numbers": [i + 1 for i in sorted(_idx)],
                                "source": source, "comic_id": comic_id,
                                "chapter_id": chapter_id, "local_only": True}
+                if _known0 and sum(0 <= i < _known0 for i in _idx) < _known0:
+                    _resp_local.update(partial_local=True, expected_count=_known0)
                 if _local_stale:
                     _resp_local["stale_processing"] = True
                     _resp_local["stale_reason"] = (

@@ -1524,6 +1524,7 @@ private fun ListRow(title: String, subtitle: String, modifier: Modifier = Modifi
 internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
                          onOpen: (Dest) -> Unit, diagnosticsOnly: Boolean = false) {
     var sources by remember { mutableStateOf<List<MangaSource>>(emptyList()) }
+    var sampleSource by remember { mutableStateOf<MangaSource?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1653,6 +1654,9 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
                 "依赖：${s.reason.ifBlank { "满足" }}；实测：${s.verifyLabel}") {
                 onOpen(Dest.MangaSource(s.key, s.name))
             }
+            TextButton(onClick = { sampleSource = s }, modifier = Modifier.testTag("sample_${s.key}")) {
+                Text("验证首图")
+            }
         }
         item {
             Spacer(Modifier.height(6.dp))
@@ -1664,6 +1668,13 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
                 color = WnColors.inkDim,
             )
         }
+        }
+    }
+    sampleSource?.let { source ->
+        SourceSampleDialog(gateway, ep, "/api/manga/sources/${Uri.encode(source.key)}/sample-check",
+                           "${source.name} · 验证首图") {
+            sampleSource = null
+            scope.launch { reload() }
         }
     }
 }

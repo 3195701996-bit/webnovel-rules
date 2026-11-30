@@ -438,6 +438,19 @@ def api_sources_verify():
     return jsonify({"ok": True, **r}), code
 
 
+@bp.route("/api/sources/<uid>/sample-check", methods=["GET", "POST"])
+def api_source_sample_check(uid):
+    if request.method == "POST":
+        if get_by_uid(uid) is None:
+            return jsonify(ok=False, error="书源已移除"), 404
+        run = source_verify.start(uids=[uid], limit=1, include_disabled=True,
+                                  skip_verified_days=0)
+        if not run["started"] and run.get("target_uid") != uid:
+            return jsonify(ok=False, error="其他书源正在验证，完成后可重试"), 409
+        return jsonify(ok=True, job_id=run["job_id"]), 202
+    return jsonify(ok=True, **source_verify.sample_check(uid))
+
+
 @bp.route("/api/sources/verify/status")
 def api_sources_verify_status():
     return jsonify({"ok": True, **source_verify.status()})

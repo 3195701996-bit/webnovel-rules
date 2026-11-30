@@ -34,7 +34,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # 默认只测"不依赖桌面浏览器"的源：Playwright 通道不在手机承诺内（指南 §5 停止项）
-DEFAULT_KEYS = ("copymanga", "jm", "mangadex", "baozi", "nhentai", "xkcd")
+DEFAULT_KEYS = ("copymanga", "jm", "mangadex", "baozi", "nhentai", "xkcd", "peppercarrot")
 
 
 def main():

@@ -58,9 +58,10 @@ class MangaSelfCheckUiTest {
     fun failureSurface_offersWorkingSelfCheck() {
         waitText("书架", timeoutMs = 150_000)
         rule.onAllNodesWithText("浏览")[0].performClick()
-        waitText("发现漫画", timeoutMs = 60_000)
+        waitText("搜漫画", timeoutMs = 60_000)
         rule.onAllNodesWithText("搜漫画")[0].performClick()
-        waitText("发现漫画", timeoutMs = 30_000)
+        rule.waitUntil(30_000) { nodes("manga_src_copymanga") > 0 }
+        rule.onNodeWithTag("manga_src_copymanga").performClick()
 
         // 走到"没有结果/失败"这一块（自检入口就在那里）。
         // 为什么要断网：在线时总有源对任何关键词都能返回点东西，
@@ -89,7 +90,8 @@ class MangaSelfCheckUiTest {
         val out = resultText()
         ev("自检结论：${out.take(300)}")
         ev("（本次是断网状态下跑的自检：逐源应在 search 阶段如实失败，而不是假装可用）")
-        assertTrue("自检结论里必须逐源给出结果或失败阶段", out.contains("·"))
+        assertTrue("选中拷贝漫画时只应出现这一源的本轮结果",
+            out.lines().filter { it.startsWith("·") }.singleOrNull()?.contains("拷贝漫画") == true)
         assertTrue("自检结论必须指路导出诊断报告（用户要能把证据发回来）",
             out.contains("导出诊断报告"))
     }

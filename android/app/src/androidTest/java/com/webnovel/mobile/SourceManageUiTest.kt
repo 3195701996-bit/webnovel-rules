@@ -42,6 +42,54 @@ class SourceManageUiTest {
     }
 
     @Test
+    fun sampleCheckReadsClassicAndComicFromSourceScreens() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue(instrumentation.targetContext.packageName.endsWith(".inboxqa"))
+        org.junit.Assume.assumeTrue(androidx.test.platform.app.InstrumentationRegistry.getArguments()
+            .getString("catalogLive") == "true")
+        waitText("设置")
+        rule.onAllNodesWithText("设置")[0].performClick()
+        waitText("书源管理")
+        rule.onAllNodesWithText("书源管理")[0].performScrollTo().performClick()
+        waitText("全部", substring = true)
+        val button = "sample_zh.wikisource.org"
+        rule.onNodeWithTag("book_sources").performScrollToNode(hasTestTag(button))
+        rule.onNodeWithTag(button).performClick()
+        waitText("重新取样")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("重新取样") and androidx.compose.ui.test.isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("重新取样").performClick()
+        rule.waitUntil(180_000) {
+            rule.onAllNodes(hasTestTag("sample_excerpt")).fetchSemanticsNodes().isNotEmpty()
+                && texts("最近验证 · 通过", substring = true) > 0 && texts("本次验证已完成") > 0
+        }
+        ev("Wikisource sample displays text from the chapter")
+        rule.onNodeWithText("关闭").performClick()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitText("漫画源诊断")
+        rule.onNodeWithTag("manga_diagnostics_entry").performScrollTo().performClick()
+        waitText("实测下一批漫画源")
+        val comic = "sample_xkcd"
+        rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasTestTag(comic))
+        rule.onNodeWithTag(comic).performClick()
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("重新取样") and androidx.compose.ui.test.isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("重新取样").performClick()
+        waitText("本次验证已完成", timeoutMs = 180_000)
+        rule.onNodeWithText(" × ", substring = true).assertExists()
+        rule.onNodeWithText("最近验证 · 通过", substring = true).assertExists()
+        rule.onNodeWithText("重新取样").performClick()
+        waitText("本次验证已完成", timeoutMs = 180_000)
+        rule.onNodeWithText("此前的验证").performScrollTo().performClick()
+        waitText("已通过取图", substring = true)
+        ev("xkcd sample shows decoded dimensions and previous successful stage")
+    }
+
+    @Test
     fun sourceManage_filterAndBulkEntrypoints() {
         waitText("书架", timeoutMs = 150_000)
         waitText("设置")

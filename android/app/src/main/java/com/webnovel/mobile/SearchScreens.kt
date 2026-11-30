@@ -66,7 +66,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
+import org.json.JSONArray
 import org.json.JSONObject
+
+internal fun mangaSelfCheckTargets(selected: String, visible: List<String>, failed: Set<String>): List<String> {
+    if (selected.isNotBlank()) return listOf(selected)
+    val visibleKeys = visible.filter { it.isNotBlank() }.distinct()
+    return if (failed.isEmpty()) visibleKeys else visibleKeys.filter { it in failed }
+}
 
 /**
  * 漫画搜索结果按 (source, id) 去重——服务端不去重（同名不同 id 是不同作品），
@@ -558,6 +565,13 @@ internal fun MangaSearchScreen(
     // 失败时的"自检"结果：写在我们能看见失败的地方，用户不必猜到设置里去找
     var selfCheckBusy by remember { mutableStateOf(false) }
     var selfCheckMsg by rememberSaveable { mutableStateOf("") }
+    var selfCheckJob by remember { mutableStateOf<Job?>(null) }
+    fun resetSelfCheck() {
+        selfCheckJob?.cancel()
+        selfCheckJob = null
+        selfCheckBusy = false
+        selfCheckMsg = ""
+    }
 
     val scope = rememberCoroutineScope()
     // 搜索请求使用单调代际：切词/换源/翻页后，迟到的旧 SSE 事件不能再写入新结果。
@@ -619,6 +633,7 @@ internal fun MangaSearchScreen(
         lastOrder = orderKey
         if (changed && (searched || searching || loadingMore ||
                 pageBody.isNotBlank() || streamBody.isNotBlank())) {
+            resetSelfCheck()
             searchGeneration += 1
             searchJob?.cancel()
             searchJob = null
@@ -653,6 +668,7 @@ internal fun MangaSearchScreen(
         // 在启动新协程前固定请求身份并取消前一轮，所有路径共用同一代际守卫。
         searchGeneration += 1
         val requestId = searchGeneration
+        resetSelfCheck()
         searchJob?.cancel()
         searchJob = null
         val requestSource = sourceKey
@@ -784,69 +800,97 @@ internal fun MangaSearchScreen(
      * 用户点一次就能把"卡在哪一层"带回来。
      */
     fun runSelfCheck() {
-        scope.launch {
-            selfCheckBusy = true
-            selfCheckMsg = "正在启动自检…"
-            // skip_verified_days=0：自检要的是**现在**的真实情况，
-            // 不能因为"一周前验过"就跳过（那正是用户来点自检的原因）
-            val start = gateway.httpPost(ep.port, "/api/manga/sources/verify",
-                JSONObject().put("limit", 4)
-                    .put("skip_verified_days", 0)
-                    .put("skip_tested_days", 0).toString())
-            if (start.code != 202 && start.code != 200) {
-                selfCheckMsg = "自检启动失败：HTTP ${start.code} ${start.body.take(80)}"
-                selfCheckBusy = false
-                return@launch
-            }
-            var done = false
-            for (i in 0 until 150) {
-                kotlinx.coroutines.delay(1500)
-                val st = gateway.httpText(ep.port, "/api/manga/sources/verify/status")
-                val o = runCatching { JSONObject(st.body) }.getOrNull() ?: continue
-                selfCheckMsg = "自检中 " + o.optInt("done") + "/" + o.optInt("total") + "：" +
-                    o.optString("current").take(40)
-                if (o.optString("status") == "done") { done = true; break }
-                if (o.optString("status") == "error") {
-                    selfCheckMsg = "自检异常：" + o.optString("error").take(80)
-                    selfCheckBusy = false
+        val targets = mangaSelfCheckTargets(sourceKey, sourceCards.map { it.key }, meta.errors.keys)
+        if (targets.isEmpty()) {
+            selfCheckMsg = "当前没有可自检的漫画源，请在来源管理中查看。"
+            return
+        }
+        val generation = searchGeneration
+        selfCheckBusy = true
+        selfCheckMsg = "正在启动自检…"
+        selfCheckJob = scope.launch {
+            try {
+                val start = gateway.httpPost(ep.port, "/api/manga/sources/verify",
+                    JSONObject().put("keys", JSONArray(targets)).put("limit", targets.size)
+                        .put("skip_verified_days", 0).put("skip_tested_days", 0).toString())
+                if (!start.ok) {
+                    selfCheckMsg = "自检启动失败（HTTP ${start.code}），请重试。"
                     return@launch
                 }
-            }
-            val rr = gateway.httpText(ep.port, "/api/manga/sources/verify/results")
-            val items = runCatching { JSONObject(rr.body).optJSONArray("items") }.getOrNull()
-            val sb = StringBuilder()
-            if (items == null || items.length() == 0) {
-                sb.append("自检没有产出结果（可能是引擎重启过）；可稍后再试")
-            } else {
-                for (i in 0 until items.length()) {
-                    val o = items.optJSONObject(i) ?: continue
-                    val nm = o.optString("name").ifBlank { o.optString("key") }
-                    val status = o.optString("status")
-                    sb.append("· ").append(nm).append("：").append(
-                        when (status) {
-                            "verified" -> "可用（四步都拿到真实数据）"
-                            "partial" -> "部分可用"
-                            "unsupported" -> "缺运行依赖"
-                            "failed" -> "失败"
-                            else -> status
-                        })
-                    val stages = o.optJSONObject("stages")
-                    val firstFail = listOf("search", "detail", "images").firstOrNull { k ->
-                        val stg = stages?.optJSONObject(k)
-                        stg != null && !stg.optBoolean("ok")
-                    }
-                    if (firstFail != null) {
-                        sb.append("（").append(firstFail).append(" 阶段：")
-                            .append(stages!!.optJSONObject(firstFail)!!
-                                .optString("detail").take(70)).append("）")
-                    }
-                    sb.append('\n')
+                val accepted = JSONObject(start.body)
+                if (accepted.optBoolean("already_running")) {
+                    selfCheckMsg = "已有漫画源正在验证，请在完成后重试。"
+                    return@launch
                 }
+                val jobId = accepted.getString("job_id")
+                var finished = false
+                // Each selected source has four bounded network stages.
+                val deadline = android.os.SystemClock.elapsedRealtime() + targets.size * 100_000L + 15_000L
+                while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                    val status = gateway.httpText(ep.port, "/api/manga/sources/verify/status")
+                    if (!status.ok) {
+                        selfCheckMsg = "读取自检进度失败（HTTP ${status.code}），请重试。"
+                        return@launch
+                    }
+                    val state = JSONObject(status.body)
+                    if (state.optString("job_id") != jobId) break
+                    when (state.optString("status")) {
+                        "done" -> { finished = true; break }
+                        "error" -> {
+                            selfCheckMsg = "自检异常：" + state.optString("error").take(100)
+                            return@launch
+                        }
+                    }
+                    selfCheckMsg = "自检中 ${state.optInt("done")}/${state.optInt("total")} " +
+                        state.optString("current").take(40)
+                    kotlinx.coroutines.delay(1500)
+                }
+                val rr = gateway.httpText(ep.port, "/api/manga/sources/verify/results")
+                if (!rr.ok) {
+                    selfCheckMsg = "读取自检结果失败（HTTP ${rr.code}），请重试。"
+                    return@launch
+                }
+                val records = JSONObject(rr.body).optJSONArray("items") ?: JSONArray()
+                val items = (0 until records.length()).mapNotNull { records.optJSONObject(it) }
+                    .filter { it.optString("job_id") == jobId && it.optString("key") in targets }
+                val sb = StringBuilder()
+                if (items.isEmpty()) {
+                    sb.append("自检没有产出结果（可能是引擎重启过）；可稍后再试")
+                } else {
+                    for (o in items) {
+                        val nm = o.optString("name").ifBlank { o.optString("key") }
+                        val status = o.optString("status")
+                        sb.append("· ").append(nm).append("：").append(
+                            when (status) {
+                                "verified" -> "可用（四步都拿到真实数据）"
+                                "partial" -> "部分可用"
+                                "unsupported" -> "缺运行依赖"
+                                "failed" -> "失败"
+                                else -> status
+                            })
+                        val stages = o.optJSONObject("stages")
+                        val firstFail = listOf("search", "detail", "images").firstOrNull { k ->
+                            val stg = stages?.optJSONObject(k)
+                            stg != null && !stg.optBoolean("ok")
+                        }
+                        if (firstFail != null) {
+                            sb.append("（").append(firstFail).append(" 阶段：")
+                                .append(stages!!.optJSONObject(firstFail)!!
+                                    .optString("detail").take(70)).append("）")
+                        }
+                        sb.append('\n')
+                    }
+                }
+                if (!finished && items.size < targets.size) sb.append("本轮尚未取得全部结果，可稍后重试。\n")
+                sb.append("把「设置 → 高级 · 诊断 → 导出诊断报告」发给我们，就能定位卡在哪一层。")
+                selfCheckMsg = sb.toString()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                selfCheckMsg = "读取自检结果失败，请重试。"
+            } finally {
+                if (generation == searchGeneration) selfCheckBusy = false
             }
-            if (!done) sb.append("（自检仍在后台进行，可稍后重跑）")
-            sb.append("把「设置 → 高级 · 诊断 → 导出诊断报告」发给我们，就能定位卡在哪一层。")
-            selfCheckMsg = sb.toString()
-            selfCheckBusy = false
         }
     }
 

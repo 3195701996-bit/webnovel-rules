@@ -1773,6 +1773,7 @@ fun MangaReaderScreen(
                                         .append(detail?.readingChapters?.size ?: 0)
                                     pages?.let {
                                         append(" · $pageNo/").append(it.count).append("页")
+                                        if (it.expectedCount > it.count) append(" · 全章${it.expectedCount}页，本地${it.count}页")
                                         if (it.originalPage(pageNo) != pageNo) append(" · 原第${it.originalPage(pageNo)}页")
                                     }
                                     if (zoom > 1f) {

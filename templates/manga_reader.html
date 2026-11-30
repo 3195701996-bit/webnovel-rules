@@ -831,6 +831,7 @@ async function gotoChapter(i, explicit) {
     // 绝不渲染成"空白章节"（用户会以为图片不加载），而是明确报错 + 可重试
     if (!imgs.length) throw new Error('本章未取到图片（源站限流或暂无内容），请重试');
     imgs.pageNumbers = d.page_numbers;
+    imgs.expectedCount = d.partial_local ? d.expected_count : 0;
     if (imgs.pageNumbers && (imgs.pageNumbers.length !== imgs.length ||
         imgs.pageNumbers.some((n, j, arr) => !Number.isSafeInteger(n) || n < 1 || (j > 0 && n <= arr[j-1])))) {
       throw Error('本地页码清单无效，请刷新章节');
@@ -892,7 +893,7 @@ async function gotoChapter(i, explicit) {
           // Abort 是节省网络的优化；身份/代际校验才是正确性保障（响应可能已在途）。
           if (window._nextChPrefetch !== _prefetch || _renderGen !== _prefetch.generation
               || chIdx !== _prefetch.fromIdx) return;
-          window._nextChImgs = {idx: _pi, images: dd.images || [], page_numbers: dd.page_numbers, double_pages: dd.double_pages, page_direction: dd.page_direction};
+          window._nextChImgs = {idx: _pi, images: dd.images || [], page_numbers: dd.page_numbers, partial_local: dd.partial_local, expected_count: dd.expected_count, double_pages: dd.double_pages, page_direction: dd.page_direction};
           window._nextChPrefetch = null;
         }).catch(()=>{
           if (window._nextChPrefetch === _prefetch) window._nextChPrefetch = null;
@@ -1246,6 +1247,9 @@ let _pageIdx = 0;         // 当前屏首张图片下标（0-based）
 let _touchX = null, _touchY = null;
 
 function renderChapter(imgs, chName) {
+  if (Number.isSafeInteger(imgs.expectedCount) && imgs.expectedCount > imgs.length) {
+    chName += " · 全章 " + imgs.expectedCount + " 页，本地 " + imgs.length + " 页";
+  }
   _renderGen++;                                   // 冻结本代渲染：旧异步回调据此失效
   const gen = _renderGen;
   const chId = (chapters[chIdx] || {}).id || '';  // 冻结本代所属章节 ID

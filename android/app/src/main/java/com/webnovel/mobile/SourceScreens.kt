@@ -153,6 +153,7 @@ fun BookSourceScreen(
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var verifs by remember { mutableStateOf<Map<String, SourceVerification>>(emptyMap()) }
+    var sampleSource by remember { mutableStateOf<BookSource?>(null) }
     var verifyMsg by remember { mutableStateOf<String?>(null) }
     var verifyMeta by remember { mutableStateOf("" to "") }
     var verifySummary by remember { mutableStateOf<EngineData.VerifySummary?>(null) }
@@ -680,6 +681,7 @@ fun BookSourceScreen(
                                     reload()
                                 }
                             },
+                            onSample = { sampleSource = s },
                             onValidate = {
                                 scope.launch {
                                     busy = true
@@ -726,6 +728,13 @@ fun BookSourceScreen(
     }
 
     // 恢复被清理的源：列清楚"将恢复什么、以及不覆盖同名文件"再动手
+    sampleSource?.let { source ->
+        SourceSampleDialog(gateway, ep, "/api/sources/${Uri.encode(source.uid)}/sample-check",
+                           "${source.name} · 验证样章") {
+            sampleSource = null
+            scope.launch { reload() }
+        }
+    }
     if (restoreDialog) {
         AlertDialog(
             onDismissRequest = { if (!restoreBusy) restoreDialog = false },
@@ -822,6 +831,7 @@ private fun BookSourceCard(
     busy: Boolean,
     onToggle: (Boolean) -> Unit,
     onValidate: () -> Unit,
+    onSample: () -> Unit,
     onDelete: () -> Unit,
 ) {
     WnHairlineCard {
@@ -919,6 +929,9 @@ private fun BookSourceCard(
                     border = BorderStroke(1.dp, WnColors.accent),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = WnColors.accent),
                 ) { Text("校验") }
+                TextButton(onClick = onSample, modifier = Modifier.testTag("sample_${s.uid}")) {
+                    Text("验证样章")
+                }
                 // 删除是破坏性操作：danger 色系但样式克制（描边 + 文字，不做填充）
                 OutlinedButton(
                     onClick = onDelete,
@@ -930,6 +943,98 @@ private fun BookSourceCard(
             }
         }
     }
+}
+
+@Composable
+internal fun SourceSampleDialog(
+    gateway: EngineGateway,
+    ep: EngineEndpoint,
+    path: String,
+    title: String,
+    close: () -> Unit,
+) {
+    var showHistory by remember(path) { mutableStateOf(false) }
+    var attempt by remember(path) { mutableStateOf(0) }
+    var record by remember(path) { mutableStateOf<JSONObject?>(null) }
+    var message by remember(path) { mutableStateOf("读取验证记录…") }
+    var busy by remember(path) { mutableStateOf(true) }
+    LaunchedEffect(ep, path, attempt) {
+        busy = true
+        var requestedJob = ""
+        try {
+            if (attempt > 0) {
+                message = "正在启动验证…"
+                val start = gateway.httpPost(ep.port, path)
+                val result = runCatching { JSONObject(start.body) }.getOrNull()
+                if (!start.ok) {
+                    message = result?.optString("error") ?: "启动失败 · HTTP ${start.code}"
+                    return@LaunchedEffect
+                }
+                requestedJob = result?.getString("job_id").orEmpty()
+            }
+            while (true) {
+                val reply = gateway.httpText(ep.port, path)
+                if (!reply.ok) {
+                    message = "读取记录失败 · HTTP ${reply.code}"
+                    break
+                }
+                val current = JSONObject(reply.body)
+                record = current
+                if (!current.getBoolean("running")) {
+                    message = when {
+                        current.optString("job_error").isNotBlank() -> current.getString("job_error")
+                        requestedJob.isNotBlank() && requestedJob != current.optString("record_job_id") ->
+                            "未取得本次验证记录，请重试。"
+                        requestedJob.isNotBlank() -> "本次验证已完成"
+                        current.getJSONArray("lines").length() == 0 -> "尚无样章记录"
+                        else -> ""
+                    }
+                    break
+                }
+                message = "正在取样，可关闭后再查看。"
+                kotlinx.coroutines.delay(1000)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            message = "读取记录失败 · ${error.localizedMessage.orEmpty()}"
+        } finally {
+            busy = false
+        }
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()),
+                   verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                if (message.isNotEmpty()) Text(message)
+                record?.let { row ->
+                    row.optJSONArray("lines")?.let { lines ->
+                        for (i in 0 until lines.length()) Text(lines.getString(i))
+                    }
+                    val title = listOf(row.optString("book"), row.optString("chapter"))
+                        .filter { it.isNotBlank() }.joinToString(" · ")
+                    if (title.isNotBlank()) Text(title, fontWeight = FontWeight.Medium)
+                    row.optString("excerpt").takeIf { it.isNotBlank() }?.let {
+                        Text(it, modifier = Modifier.testTag("sample_excerpt"))
+                    }
+                    row.optJSONArray("history")?.takeIf { it.length() > 0 }?.let { history ->
+                        TextButton(onClick = { showHistory = !showHistory }) {
+                            Text(if (showHistory) "收起验证记录" else "此前的验证")
+                        }
+                        if (showHistory) {
+                            for (i in 0 until history.length()) Text(history.getString(i))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = { busy = true; attempt++ }) { Text("重新取样") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("关闭") } },
+    )
 }
 
 // ── 备份与恢复 ───────────────────────────────────────────────

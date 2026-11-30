@@ -19,6 +19,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 import traceback
 
 from engine import source_verify as _sv
@@ -237,6 +238,7 @@ def verify_one(key, keyword=None, budget=None, caps=None, now=_now):
     }
     ch0 = chapters[0]
     chapter_id = getattr(ch0, "id", "")
+    out["stages"]["detail"]["sample"] = {"id": chapter_id, "name": getattr(ch0, "name", "")}
 
     # 4) 章节图片 URL + 真实取一张图（在线阅读能力的硬证据）
     t2 = time.monotonic()
@@ -259,6 +261,7 @@ def verify_one(key, keyword=None, budget=None, caps=None, now=_now):
 
     t3 = time.monotonic()
     nbytes, berr, fmt, code = 0, "", "", 0
+    width, height = 0, 0
     bytes_trace = ""
     try:
         from engine.manga.downloader import fetch_image_checked
@@ -284,6 +287,9 @@ def verify_one(key, keyword=None, budget=None, caps=None, now=_now):
         if not berr and not fmt:
             # 拿到的不是图片（例如风控 HTML 页）：字节数再大也不算通过
             berr = f"响应不是图片（{nbytes} 字节，文件头 {data[:8].hex()}）"
+        if not berr:
+            from engine.manga.image_validation import page_info
+            _, width, height = page_info(data, "首图", (fmt.upper(),))
     except Exception as e:
         berr = f"{type(e).__name__}: {str(e)[:160]}"
         bytes_trace = _last_frame()
@@ -296,7 +302,8 @@ def verify_one(key, keyword=None, budget=None, caps=None, now=_now):
     else:
         out["stages"]["images"] = {"ok": True, "ms": ms, "count": len(urls),
                                    "bytes": nbytes, "format": fmt, "http": code,
-                                   "detail": f"{len(urls)} 张，首图 {nbytes} 字节（{fmt}）"}
+                                   "width": width, "height": height,
+                                   "detail": f"{len(urls)} 张，首图 {nbytes} 字节（{fmt}，{width} × {height}）"}
     out["status"], out["reason"] = classify(out["stages"])
     return out
 
@@ -312,7 +319,7 @@ def save_merged(data):
     for it in data.get("items") or []:
         k = it.get("key") or ""
         if k:
-            merged[k] = it
+            merged[k] = _sv.merge_verification(merged.get(k), it)
     out = dict(data)
     out["items"] = list(merged.values())
     _sv._atomic_write(VERIFIED_FILE, out)
@@ -347,6 +354,13 @@ def status():
         return dict(_job)
 
 
+def sample_check(key):
+    job = status()
+    rows = (load_results() or {}).get("items", [])
+    item = next((row for row in rows if row.get("key") == key), {})
+    return _sv.sample_report(key, job, item, manga=True)
+
+
 def start(keyword=None, keys=None, limit=None, offset=0, skip_verified_days=7,
           skip_tested_days=0, budget=None, now=_now):
     """启动一次漫画源验证（后台线程）。并发调用返回 already_running。"""
@@ -360,7 +374,7 @@ def start(keyword=None, keys=None, limit=None, offset=0, skip_verified_days=7,
 
     known = {it.get("key") or "": it for it in (load_results() or {}).get("items", [])}
     recent = [k for k in keys_all
-              if _sv._verified_recently(k, skip_verified_days, known)
+              if (skip_verified_days > 0 and _sv._verified_recently(k, skip_verified_days, known))
               or (skip_tested_days > 0 and _sv._tested_recently(k, skip_tested_days, known))]
     pool = [k for k in keys_all if k not in set(recent)]
     never = [k for k in pool if k not in known]
@@ -372,15 +386,20 @@ def start(keyword=None, keys=None, limit=None, offset=0, skip_verified_days=7,
     with _lock:
         if _job.get("status") == "running":
             return {"started": False, "already_running": True, **_job}
-        _job = {"status": "running", "done": 0, "total": len(targets) + len(recent),
+        job_id = uuid.uuid4().hex
+        _job = {"job_id": job_id, "target_uid": targets[0] if keys and len(keys) == len(targets) == 1 else "",
+                "status": "running", "done": 0, "total": len(targets) + len(recent),
                 "current": "", "keyword": keyword or "", "started_at": now(),
                 "finished_at": "", "error": "", "skipped_verified": len(recent),
                 "offset": off}
 
+        accepted = dict(_job)
+
     def _run():
         global _job
         items = [{"key": k, "name": known.get(k, {}).get("name") or k, "status": "skipped",
-                  "reason": f"最近 {skip_verified_days} 天内已验证通过，本轮不重复验证",
+                  "skipped_at": now(),
+                  "reason": "近期已验证，本轮不重复验证",
                   "tested_at": known.get(k, {}).get("tested_at") or now(),
                   "stages": known.get(k, {}).get("stages") or {},
                   "keyword": known.get(k, {}).get("keyword") or ""}
@@ -395,6 +414,7 @@ def start(keyword=None, keys=None, limit=None, offset=0, skip_verified_days=7,
                     items.append({"key": k, "name": k, "status": "failed",
                                   "reason": f"{type(e).__name__}: {str(e)[:100]}",
                                   "tested_at": now(), "stages": {}})
+                items[-1]["job_id"] = job_id
                 with _lock:
                     _job["done"] = len(recent) + i + 1
                 # 增量落盘：批次被系统杀掉也要留下已验结论（同小说验证）
@@ -418,7 +438,7 @@ def start(keyword=None, keys=None, limit=None, offset=0, skip_verified_days=7,
                 _job["finished_at"] = now()
 
     threading.Thread(target=_run, daemon=True, name="manga-source-verify").start()
-    return {"started": True, **status()}
+    return {"started": True, **accepted}
 
 
 def reset_for_tests():

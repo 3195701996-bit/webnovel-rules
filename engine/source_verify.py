@@ -18,6 +18,7 @@ import re
 import os
 import threading
 import time
+import uuid
 
 from engine import neterr as _ne
 from engine.app_utils import StageTimeout, call_bounded, pick_title_match
@@ -307,6 +308,7 @@ def verify_one(src, keyword=None, budget=None, now=_now):
         except Exception:                                        # noqa: BLE001
             _q_ok, _q_probs = True, []
         out["stages"]["content"] = {"ok": True, "ms": ms, "chars": n,
+                                    "excerpt": text.strip()[:120].rstrip(),
                                     "quality_ok": bool(_q_ok),
                                     "quality_issues": _q_probs,
                                     "detail": f"正文 {n} 字"
@@ -425,24 +427,12 @@ def _save(data):
         uid = it.get("uid") or ""
         if uid:
             merged[uid] = it
-    new_uids = []
     for it in (data.get("items") or []):
         uid = it.get("uid") or ""
         if not uid:
             continue
         prev = merged.get(uid)
-        # "本轮跳过"（最近已验证通过/已停用）**不许覆盖**已有结论——
-        # 否则分批跑第二轮时，台账会把"已验证"退回"待验证"，用户看到的是"越跑越差"
-        # （实测踩到：4 个源被 skipped 记录盖掉了已验证结论）。
-        if (it.get("status") == "skipped" and prev
-                and prev.get("status") in ("verified", "partial", "failed", "unsupported")):
-            prev = dict(prev)
-            prev["skipped_at"] = it.get("tested_at") or ""
-            prev["skipped_reason"] = it.get("reason") or ""
-            merged[uid] = prev
-            continue
-        merged[uid] = it
-        new_uids.append(uid)
+        merged[uid] = merge_verification(prev, it)
     out = dict(data)
     out["items"] = list(merged.values())
     # last_batch = 本轮真正去验的源；调用方没给就退化成"本轮写入过的源（不含 skipped）"
@@ -450,6 +440,35 @@ def _save(data):
         out["last_batch"] = [it.get("uid") for it in (data.get("items") or [])
                              if it.get("uid") and it.get("status") != "skipped"]
     return _write_merged(out)
+
+
+def merge_verification(previous, current):
+    if not previous:
+        return current
+    if current.get("status") == "skipped":
+        if previous.get("status") in ("verified", "partial", "failed", "unsupported"):
+            return dict(previous, skipped_at=current.get("skipped_at") or current.get("tested_at", ""),
+                        skipped_reason=current.get("reason", ""))
+        return current
+
+    merged = dict(current)
+    history = list(previous.get("history") or [])
+    # Incremental checkpoints and the final write both include the same observation.
+    if current.get("job_id") and current["job_id"] != previous.get("job_id") and previous.get("status") != "skipped":
+        stages = previous.get("stages") or {}
+        last_ok = next((key for key in ("content", "images", "toc", "detail", "search")
+                        if (stages.get(key) or {}).get("ok")), "")
+        history.insert(0, {"tested_at": previous.get("tested_at", ""),
+                           "status": previous.get("status", ""), "last_ok": last_ok,
+                           "reason": (previous.get("reason") or "")[:200]})
+    if history:
+        merged["history"] = history[:5]
+    if current.get("status") != "verified":
+        last_pass = (previous.get("tested_at") if previous.get("status") == "verified"
+                     else previous.get("last_verified_at"))
+        if last_pass:
+            merged["last_verified_at"] = last_pass
+    return merged
 
 
 def _write_merged(out):
@@ -463,6 +482,56 @@ def _write_merged(out):
 def status():
     with _lock:
         return dict(_job)
+
+
+def sample_check(uid):
+    """Snapshot the selected source only. Old reports may have no excerpt or job ID."""
+    job = status()
+    data = _results if _results is not None else load_results()
+    item = next((row for row in (data or {}).get("items", []) if row.get("uid") == uid), {})
+    return sample_report(uid, job, item, manga=False)
+
+
+def sample_report(uid, job, item, *, manga):
+    own = job.get("target_uid") == uid
+    stages = item.get("stages") or {}
+    content = stages.get("content") or {}
+    labels = {"verified": "通过", "partial": "部分通过", "failed": "失败",
+              "unsupported": "当前环境不支持", "skipped": "已跳过"}
+    lines = []
+    if item:
+        lines.append("最近验证 · " + labels.get(item.get("status"), "未知")
+                     + " · " + (item.get("tested_at") or "时间未知"))
+        steps = ((("search", "搜索"), ("detail", "目录"), ("images", "取图")) if manga else
+                 (("search", "搜索"), ("toc", "目录"), ("content", "正文")))
+        for key, label in steps:
+            stage = stages.get(key)
+            if stage:
+                lines.append(label + " · " + (stage.get("detail") or
+                             ("通过" if stage.get("ok") else "失败")))
+        for detail in (item.get("reason"), item.get("note")):
+            if detail and not any(detail in line for line in lines):
+                lines.append(detail)
+        if item.get("last_verified_at"):
+            lines.append("上次通过 · " + item["last_verified_at"])
+    history = []
+    stage_names = {"search": "搜索", "toc": "目录", "detail": "目录", "content": "正文", "images": "取图"}
+    for row in item.get("history") or []:
+        reached = stage_names.get(row.get("last_ok"))
+        history.append(" · ".join(part for part in (
+            row.get("tested_at"), labels.get(row.get("status"), "未知"),
+            "已通过" + reached if reached else "", row.get("reason")) if part))
+    book = (stages.get("search") or {}).get("sample") or {}
+    chapter_stage = (stages.get("detail") or {}) if manga else content
+    return {
+        "uid": uid, "running": own and job.get("status") == "running",
+        "job_error": job.get("error", "") if own and job.get("status") == "error" else "",
+        "job_id": job.get("job_id", "") if own else "",
+        "record_job_id": item.get("job_id", ""), "lines": lines, "history": history,
+        "book": book.get("title" if manga else "name", ""),
+        "chapter": (chapter_stage.get("sample") or {}).get("name", ""),
+        "excerpt": content.get("excerpt", ""),
+    }
 
 
 def _verified_recently(uid, days, known, now_ts=None):
@@ -530,7 +599,7 @@ def start(keyword=None, uids=None, limit=None, include_disabled=False, offset=0,
     recent, pool = [], []
     for s in all_src:
         uid = s.get("uid") or ""
-        if _verified_recently(uid, skip_verified_days, known) or \
+        if (skip_verified_days > 0 and _verified_recently(uid, skip_verified_days, known)) or \
                 (skip_tested_days > 0 and _tested_recently(uid, skip_tested_days, known)):
             recent.append(s)
         else:
@@ -546,17 +615,21 @@ def start(keyword=None, uids=None, limit=None, include_disabled=False, offset=0,
     with _lock:
         if _job.get("status") == "running":
             return {"started": False, "already_running": True, **_job}
-        _job = {"status": "running", "done": 0, "total": len(targets) + len(recent),
+        job_id = uuid.uuid4().hex
+        _job = {"job_id": job_id, "target_uid": targets[0].get("uid", "") if uids and len(uids) == len(targets) == 1 else "",
+                "status": "running", "done": 0, "total": len(targets) + len(recent),
                 "current": "", "keyword": keyword or "", "started_at": now(),
                 "finished_at": "", "error": "", "skipped_disabled": disabled_n,
                 "skipped_verified": len(recent), "offset": off}
+
+        accepted = dict(_job)
 
     def _run():
         global _job
         items = []
         skipped_items = [{"uid": s.get("uid") or "", "name": s.get("bookSourceName") or "",
-                          "status": "skipped",
-                          "reason": f"最近 {skip_verified_days} 天内已验证通过，本轮不重复验证",
+                          "status": "skipped", "skipped_at": now(),
+                          "reason": "近期已验证，本轮不重复验证",
                           "tested_at": known.get(s.get("uid") or "", {}).get("tested_at") or now(),
                           "stages": known.get(s.get("uid") or "", {}).get("stages") or {},
                           "keyword": known.get(s.get("uid") or "", {}).get("keyword") or ""}
@@ -573,6 +646,7 @@ def start(keyword=None, uids=None, limit=None, include_disabled=False, offset=0,
                                   "status": "failed",
                                   "reason": f"{type(e).__name__}: {str(e)[:100]}",
                                   "tested_at": now(), "stages": {}})
+                items[-1]["job_id"] = job_id
                 with _lock:
                     _job["done"] = len(recent) + i + 1
                 # 每源落盘：长批次（几十个源、数分钟）被系统杀掉时，
@@ -601,7 +675,7 @@ def start(keyword=None, uids=None, limit=None, include_disabled=False, offset=0,
 
     th = threading.Thread(target=_run, daemon=True, name="source-verify")
     th.start()
-    return {"started": True, **status()}
+    return {"started": True, **accepted}
 
 
 def reset_for_tests():

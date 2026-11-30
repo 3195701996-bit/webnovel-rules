@@ -1713,3 +1713,23 @@ body.sources-page .source-row .ops .btn { min-height: 40px; }
 #browse-more { margin:20px 0; }
 #browse-more[hidden] { display:none !important; }
 #hist-list button[hidden], #original-file[hidden] { display:none !important; }
+
+#sample-dialog {
+  width: min(32rem, 92vw);
+  max-height: 84vh;
+  box-sizing: border-box;
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-card);
+  color: var(--text);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#sample-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+#sample-dialog p { margin: .5rem 0; white-space: pre-line; }
+#sample-dialog .sample-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+#manga-samples { margin-block: 1rem; }
+#manga-samples summary { cursor: pointer; }
+.sample-sources { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .75rem; }

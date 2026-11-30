@@ -501,3 +501,94 @@ def test_front_matter_does_not_certify_chapter_content(fake_crawler):
     result = sv.verify_one({"uid": "fixture", "bookSourceName": "样本"})
     assert result["status"] == "partial"
     assert not result["stages"]["content"]["ok"]
+
+
+def test_single_disabled_source_check_through_browser(tmp_path, monkeypatch, reader_browser):
+    import threading
+    from playwright.sync_api import expect
+    from app import app
+    from engine import crawler, source_mgr
+
+    folder = tmp_path / "sources"
+    folder.mkdir()
+    for uid in ("alpha", "beta"):
+        (folder / (uid + ".json")).write_text(json.dumps(_src(uid, uid, enabled=False)))
+    monkeypatch.setattr(source_mgr, "SOURCES_DIR", str(folder))
+    source_mgr.invalidate_sources_cache()
+    visited = []
+    entered, resume = threading.Event(), threading.Event()
+    sample = _FakeCrawler(
+        [dict(name="样本作品", book_url="https://example.com/book")],
+        [dict(name="前言", url="/preface"), dict(name="第一回 正文", url="/one")],
+        "窗外已经下起了雨。" * 40)
+    def make(src):
+        visited.append(src["uid"])
+        entered.set()
+        assert resume.wait(12)
+        return sample
+    monkeypatch.setattr(crawler, "SourceCrawler", make)
+    client = app.test_client()
+    base, page = reader_browser
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.goto(base + "/sources")
+    def open_source(name):
+        page.locator(".source-row").filter(has=page.get_by_text(name, exact=True)).get_by_role(
+            "button", name="验证样章").click()
+    open_source("alpha")
+    dialog = page.get_by_role("dialog")
+    try:
+        dialog.get_by_role("button", name="重新取样").click()
+        assert entered.wait(5)
+        dialog.get_by_text("正在取样", exact=False).wait_for()
+        first = client.post("/api/sources/alpha/sample-check").json["job_id"]
+        assert client.post("/api/sources/beta/sample-check").status_code == 409
+        dialog.get_by_role("button", name="关闭").click()
+        open_source("beta")
+        dialog.get_by_text("尚无样章记录").wait_for()
+    finally:
+        resume.set()
+    dialog.get_by_role("button", name="关闭").click()
+    open_source("alpha")
+    dialog.get_by_text("样本作品 · 第一回 正文").wait_for()
+    expect(dialog.get_by_text("窗外已经下起了雨。", exact=False)).to_be_visible()
+    assert visited == ["alpha"]
+    assert not source_mgr.get_by_uid("alpha")["enabled"]
+    assert client.get("/api/sources/alpha/sample-check").json["record_job_id"] == first
+    sample._raise_at = "toc"
+    dialog.get_by_role("button", name="重新取样").click()
+    dialog.get_by_text("最近验证 · 部分通过", exact=False).wait_for()
+    dialog.get_by_text("上次通过 · ", exact=False).wait_for()
+    expect(dialog.get_by_text("窗外已经下起了雨。", exact=False)).to_have_count(0)
+    dialog.get_by_text("此前的验证").click()
+    expect(dialog.locator("#sample-history")).to_contain_text("已通过正文")
+    history = client.get("/api/sources/alpha/sample-check").json["history"]
+    assert len(history) == 1
+    assert visited == ["alpha", "alpha"]
+    dialog.get_by_role("button", name="关闭").click()
+    page.get_by_role("switch", name="启用/禁用 alpha").click()
+    expect(page.get_by_role("switch", name="启用/禁用 alpha")).to_be_checked()
+    assert source_mgr.get_by_uid("alpha")["enabled"]
+    assert not source_mgr.get_by_uid("beta")["enabled"]
+    assert client.post("/api/sources/removed/sample-check").status_code == 404
+
+
+def test_old_report_does_not_invent_a_sample_chapter():
+    sv._save(dict(items=[dict(uid="s", status="verified", tested_at="old", stages={
+        "toc": {"ok": True, "sample": {"name": "序"}},
+        "content": {"ok": True, "chars": 800}
+    })]))
+    report = sv.sample_check("s")
+    assert report["lines"] and not report["chapter"] and not report["excerpt"]
+
+
+def test_verification_history_distinguishes_attempts_in_the_same_second():
+    row = None
+    for index in range(9):
+        current = {"uid": "a", "job_id": str(index), "status": "partial", "tested_at": "same",
+                   "stages": {"search": {"ok": True}}, "reason": str(index)}
+        row = sv.merge_verification(row, current)
+        row = sv.merge_verification(row, current)
+    skipped = sv.merge_verification(row, {"status": "skipped", "skipped_at": "now"})
+    assert skipped["job_id"] == "8"
+    assert [entry["reason"] for entry in skipped["history"]] == ["7", "6", "5", "4", "3"]
+    assert all(entry["last_ok"] == "search" for entry in skipped["history"])

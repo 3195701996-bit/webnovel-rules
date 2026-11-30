@@ -92,10 +92,15 @@ def fake(monkeypatch):
             def __init__(self, code, data):
                 self.status_code, self.content = code, data
 
+        from io import BytesIO
+        from PIL import Image
+        picture = BytesIO()
+        Image.new("RGB", (16, 12)).save(picture, "JPEG")
+        sample = picture.getvalue().ljust(image_bytes, b"0")[:image_bytes]
         monkeypatch.setattr(dl, "fetch_image_checked",
                             lambda url, headers, timeout=20, **kw:
                             _Resp(image_status, image_data if image_data is not None
-                                  else (b"\xff\xd8\xff" + b"x" * max(0, image_bytes - 3))))
+                                  else sample))
         monkeypatch.setattr(mv, "registered_keys", lambda: registered or ["mangadex"])
     return _install
 
@@ -158,6 +163,13 @@ def test_html_body_masquerading_as_image_is_partial(fake):
     r = mv.verify_one("mangadex")
     assert r["status"] == "partial"
     assert "不是图片" in r["reason"]
+
+
+def test_valid_signature_and_size_do_not_prove_decodable_pixels(fake):
+    fake(image_data=bytes.fromhex("ffd8ff") + b"x" * 9000)
+    row = mv.verify_one("mangadex")
+    assert row["status"] == "partial"
+    assert "无法读取漫画页" in row["stages"]["images"]["detail"]
 
 
 def test_sniff_image_formats():
@@ -260,7 +272,8 @@ def test_start_skips_recently_verified(fake):
         _t.sleep(0.05)
     items = {i["key"]: i["status"] for i in mv.results_payload()["items"]}
     assert items["b"] == "verified"
-    assert items["a"] == "skipped"
+    assert items["a"] == "verified"
+    assert mv.status()["skipped_verified"] == 1
 
 
 # ── HTML 解码/解析助手（本轮新增，包子漫画实测失败后补上）──────────
@@ -333,3 +346,38 @@ def test_baozi_still_parses_classic_markup(monkeypatch):
     monkeypatch.setattr(baozi, "_fetch", lambda url, timeout=15: page)
     d = baozi.Baozi().comic_info("x")
     assert [c.name for c in d.chapters] == ["第1话", "第2话"]   # 页面倒序 → 输出正序
+
+
+def test_comic_sample_via_source_management(fake, reader_browser):
+    from playwright.sync_api import expect
+    from app import app
+
+    fake(registered=["mangadex"])
+    base, page = reader_browser
+    page.goto(base + "/sources")
+    page.get_by_text("漫画源 · 验证首图").click()
+    page.locator("#manga-sample-list").get_by_role("button", name="MangaDex", exact=False).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("button", name="重新取样").click()
+    expect(dialog.get_by_text("16 × 12", exact=False)).to_be_visible()
+    report = app.test_client().get("/api/manga/sources/mangadex/sample-check").json
+    assert report["book"] and report["chapter"] and report["record_job_id"]
+    assert not report["running"] and not report["excerpt"]
+    assert app.test_client().post("/api/manga/sources/missing/sample-check").status_code == 404
+
+
+def test_mobile_webp_with_missing_pillow_codec_requires_real_native_pixels(monkeypatch):
+    from engine import config
+    from engine.manga import image_validation
+    from PIL import features
+    monkeypatch.setattr(config, "IS_MOBILE", True)
+    monkeypatch.setattr(features, "check", lambda key: False)
+    calls = []
+    def decode(data, formats, label):
+        calls.append((data, formats))
+        return ("WEBP", 40, 60) if data.endswith(b"sample") else None
+    monkeypatch.setattr(image_validation, "_native_page_info", decode)
+    assert image_validation.page_info(b"sample", "首图", ("WEBP",)) == ("WEBP", 40, 60)
+    with pytest.raises(ValueError, match="无法读取漫画页"):
+        image_validation.page_info(b"broken", "首图", ("WEBP",))
+    assert calls == [(b"sample", {"WEBP"}), (b"broken", {"WEBP"})]

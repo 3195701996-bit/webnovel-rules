@@ -479,13 +479,14 @@ def test_browser_resumes_same_original_image_after_filling_a_gap(env, tmp_path, 
     for i in (0, 2):
         Image.new("RGB", (420, 1200), (20 * i, 90, 120)).save(chapter / f"{i:04d}.jpg")
     (root / "_info.json").write_text(json.dumps({"title":"样本", "source":"jm", "comic_id":CID,
-                                                  "chapters":[{"id":CH1, "name":"第一话", "group":""}]}))
+                                                  "chapters":[{"id":CH1, "name":"第一话", "group":"", "download_page_count":3}]}))
     reader = base + f"/manga_reader?source=jm&cid={CID}&catalog=local"
     def saved():
         return json.loads(history.read_text())[f"jm:{CID}"]["pos"]
     page.add_init_script("localStorage.setItem('manga_reader_settings', " + json.dumps(json.dumps({"mode":mode})) + ")")
     page.goto(reader + "&ch=0&chapter_id=" + CH1 + "&pg=3")
     expect(page.locator("#reader-page-label")).to_contain_text("原第 3 页")
+    expect(page.locator("#stage .chap-banner").first).to_contain_text("全章 3 页，本地 2 页")
     page.wait_for_function("() => [...document.querySelectorAll('#stage img')].some(i => i.src.includes('/img/2?') && i.naturalWidth > 0)")
     with page.expect_response(lambda res: res.request.method == "POST" and "/api/manga/history" in res.url):
         page.evaluate("saveProgress()")
@@ -571,3 +572,13 @@ def test_browser_page_mark_targets_second_image_of_sparse_spread(env, tmp_path, 
     expect(orphan).to_have_count(0)
     expect(panel.locator("li")).to_have_count(1)
     assert original() == "3"
+
+
+def test_missing_tail_uses_download_manifest_after_url_cache_expires(env):
+    folder = env["dl"] / "jm" / CID
+    _mark_current(_touch_pages(folder / CH1, 4))
+    (folder / "_info.json").write_text(json.dumps({"chapters": [{"id": CH1, "download_page_count": 5}]}))
+    local = env["c"].get(f"/api/manga/jm/{CID}/chapter/{CH1}/urls?catalog=local").get_json()
+    assert local["partial_local"] and local["expected_count"] == 5
+    assert local["page_numbers"] == [1, 2, 3, 4]
+    assert not env["warmed"]

@@ -256,3 +256,15 @@ def test_interactive_follower_promotes_queued_prefetch_leader(dl, monkeypatch):
     assert admitted == ["interactive"]
     assert results["prefetch"][0] == JPEG and results["visible"][0] == JPEG
     assert d._flight == {}
+
+
+def test_small_decodable_strip_survives_repeated_cache_reads(tmp_path):
+    from PIL import Image
+    from engine.manga.downloader import _cached_bytes
+    path = tmp_path / "0004.jpg"
+    Image.new("RGB", (1200, 24), "white").save(path)
+    image = path.read_bytes()
+    assert 500 < len(image) < 4096
+    assert _cached_bytes(path) == _cached_bytes(path) == image
+    path.write_bytes(image[:150] + b"0" * 600)
+    assert _cached_bytes(path) is None

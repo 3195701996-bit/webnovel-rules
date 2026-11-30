@@ -7,16 +7,16 @@ import shutil
 import tempfile
 from collections import defaultdict
 from contextlib import contextmanager
-from io import BytesIO
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
+
+from .image_validation import MAX_PAGE, page_info
 
 
 SOURCE = 'local_cbz'
 PAGE_TYPES = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
 IMAGE_FORMATS = {'JPEG': '.jpg', 'PNG': '.png', 'GIF': '.gif', 'WEBP': '.webp'}
 MAX_ARCHIVE = 1 << 30
-MAX_PAGE = 48 << 20
 
 
 def _natural(name):
@@ -67,21 +67,11 @@ def split_chapters(rows, *, label="name"):
 
 
 def _write_page(archive, entry, directory, index):
-    from PIL import Image
-
     if entry.file_size > MAX_PAGE:
         raise ValueError(f'单页文件过大：{entry.filename}')
     data = archive.read(entry)
-    try:
-        with Image.open(BytesIO(data), formats=tuple(IMAGE_FORMATS)) as image:
-            if image.width * image.height > 32_000_000:
-                raise ValueError(f'单页分辨率过大：{entry.filename}')
-            ext = IMAGE_FORMATS[image.format]
-            image.verify()
-        with Image.open(BytesIO(data)) as image:
-            image.load()
-    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise ValueError(f'无法读取漫画页：{entry.filename}') from exc
+    fmt, _, _ = page_info(data, entry.filename, IMAGE_FORMATS)
+    ext = IMAGE_FORMATS[fmt]
     destination = directory / f'{index:04d}{ext}'
     destination.write_bytes(data)
     return destination

@@ -171,3 +171,10 @@
 | zaimanhua | [模块](https://github.com/keiyoushi/extensions-source/blob/0793b1b5a0c2946436bb65db2dba3b1cc546a85a/src/zh/zaimanhua/build.gradle.kts) |
 | zazhimi | [模块](https://github.com/keiyoushi/extensions-source/blob/0793b1b5a0c2946436bb65db2dba3b1cc546a85a/src/zh/zazhimi/build.gradle.kts) |
 | zerobyw | [模块](https://github.com/keiyoushi/extensions-source/blob/0793b1b5a0c2946436bb65db2dba3b1cc546a85a/src/zh/zerobyw/build.gradle.kts) |
+
+## 作者和数字图书馆直供的来源
+
+| 来源 | 可用数据和验证 | 本项目状态 |
+|---|---|---|
+| Pepper&Carrot | 官方索引包含各集编号、译本和页数。作品网页给出本地化章名、实际图片路径和顺序。 | 已接入共享漫画引擎，中文、英文、法文阅读记录独立。中文第一集在 Android 模拟器验证完整下载。[官方 API](https://www.peppercarrot.com/en/documentation/130_API.html) |
+| 青空文庫 | 2026-11-30 取得官方 UTF-8 压缩书目。按作品 ID 去重得到 17,840 项，其中 5,015 项含 NDC 913、标记著作权状态为「なし」且提供本站 XHTML 地址。太宰治《走れメロス》页面可按 Shift_JIS 解码，移除注音后正文容器有 9,913 个字符（含排版空白）。 | 新增小说源候选。需实现书目缓存、作者与译者去重、日文注音和长篇内部章节定位。尚未纳入可用源数量。[书目入口](https://www.aozora.gr.jp/index_pages/person_all.html) · [作品文件说明](https://www.aozora.gr.jp/guide/nyuumon.html) |

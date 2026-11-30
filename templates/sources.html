@@ -21,10 +21,27 @@
   <div class="spacer"></div>
 </header>
 
+<dialog id="sample-dialog" aria-labelledby="sample-title">
+  <h2 id="sample-title"></h2>
+  <p id="sample-message" role="status"></p>
+  <div id="sample-record"></div>
+  <details id="sample-history" hidden>
+    <summary>此前的验证</summary><div></div>
+  </details>
+  <div class="sample-actions">
+    <button class="btn" id="sample-close" type="button">关闭</button>
+    <button class="btn primary" id="sample-start" type="button">重新取样</button>
+  </div>
+</dialog>
+
 <div class="container">
   <h1 class="page-title">内容来源</h1>
   <p class="page-sub">导入 legado（阅读 App）格式书源，导入时自动校验可用性；支持启用/禁用与重新校验。</p>
 
+  <details id="manga-samples">
+    <summary>漫画源 · 验证首图</summary>
+    <div id="manga-sample-list" class="sample-sources"></div>
+  </details>
   <div class="form-card">
     <h2>📥 导入书源（自动校验）</h2>
     <textarea id="import-area" class="import-textarea" placeholder='粘贴书源 JSON（单个对象、数组，或 {"data":[...]} 包装），例如：&#10;[{"bookSourceName":"苦读书","bookSourceUrl":"https://m.kudushu.org",...}]'></textarea>
@@ -59,6 +76,7 @@
 </div>
 
 <script src="/static/js/common.js"></script>
+<script src="/static/js/source_sample.js"></script>
 <script>
 // R53: 一键检验全部启用书源——后台异步逐源检验，前端轮询实时反馈
 let _checkingAll = false;
@@ -319,6 +337,7 @@ function renderSources() {
         <div class="surl">${esc(s.bookSourceUrl)}</div>
         <div class="sstatus">${validMark}</div>
         <div class="ops">
+          <button class="btn small sample-btn" data-uid="${esc(s.uid)}" data-name="${esc(s.bookSourceName)}">验证样章</button>
           <button class="btn small val-btn" data-uid="${s.uid}">重新校验</button>
           <button class="btn small danger del-btn" data-uid="${s.uid}" data-name="${esc(s.bookSourceName)}">🗑</button>
         </div>`;
@@ -342,6 +361,9 @@ function renderSources() {
       toast('⚠ 操作失败：' + ((e && e.message) || e), 'error');
       sw.disabled = false;   // 失败绝不留下永久禁用
     }
+  });
+  box.querySelectorAll('.sample-btn').forEach(b => {
+    b.onclick = () => openSourceSample(b.dataset.uid, b.dataset.name);
   });
   box.querySelectorAll('.val-btn').forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = '校验中…';
@@ -390,7 +412,7 @@ async function srcAutoRefresh() {
   // 定时器（scheduleSrcPoll）与 visibilitychange 可能同时触发 → 单飞去重。
   // 该锁独立于 loadSources：用户输入/显式重试仍可随时发起新代请求，不被阻塞。
   if (_srcAutoInFlight) return;
-  if (document.hidden) return;   // 后台标签不轮询；回前台时补刷一次
+  if (document.hidden || document.getElementById('sample-dialog')?.open) return;   // 后台标签不轮询；回前台时补刷一次
   _srcAutoInFlight = true;
   try {
     const hasSel = document.querySelectorAll('.sel-check:checked').length > 0;

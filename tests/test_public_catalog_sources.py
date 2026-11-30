@@ -71,3 +71,38 @@ def test_failed_adapter_search_preserves_cause(monkeypatch):
     monkeypatch.setattr(crawler.adapter, "search", blocked)
     with pytest.raises(SSRFBlocked):
         crawler.search("三国演义")
+
+
+def test_peppercarrot_translations_keep_distinct_pages_and_ids(monkeypatch):
+    from engine.manga.peppercarrot import PepperCarrot
+    _load_manga_adapters()
+    src = get_adapter("peppercarrot")
+    monkeypatch.setattr(PepperCarrot, "_expires", 0)
+    monkeypatch.setattr(PepperCarrot, "_catalog", {})
+    index = [
+        {"name": "ep11_Magic", "total_pages": 2, "translated_languages": ["fr"]},
+        {"name": "ep02_Rain", "total_pages": 2, "translated_languages": ["cn", "en"]},
+    ]
+    urls = [f"{src.base}/0_sources/ep02_Rain/low-res/cn_Pepper-and-Carrot_by-David-Revoy_E02P{i:02}.{ext}"
+            for i, ext in enumerate(["jpg", "gif", "jpg"])]
+    pages = [urls[2], urls[0], urls[1], urls[0].replace("/cn_", "/en_")]
+    def get(path):
+        if path.endswith("episodes.json"):
+            return json.dumps(index)
+        if path.endswith("index.html"):
+            return '<a href="/cn/webcomic/ep02_Rain.html">第2集：雨</a>'
+        assert path == "/cn/webcomic/ep02_Rain.html"
+        return "<main>" + "".join(f'<img src="{u}">' for u in pages) + "</main>"
+    monkeypatch.setattr(src, "_get", get)
+    assert [row.id for row in src.search("小辣椒")] == ["cn"]
+    assert not src.search("小辣椒", page=2)
+    assert src.browse("en")[0].id == "en"
+    assert not src.browse("en", page=2)
+    detail = src.comic_info("cn")
+    assert [(c.id, c.name) for c in detail.chapters] == [("2", "第2集：雨")]
+    assert src.images("cn", "2") == urls
+    with pytest.raises(MangaError, match="译本"):
+        src.images("cn", "11")
+    pages.remove(urls[1])
+    with pytest.raises(MangaError, match="页数不符"):
+        src.images("cn", "2")

@@ -58,6 +58,59 @@ class PublicCatalogTest {
         assertTrue(android.graphics.BitmapFactory.decodeFile(picture.absolutePath).width > 0)
     }
 
+    @Test fun pepperCarrotChineseDownloadsEveryPage(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa"))
+        assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val port = gateway.currentEndpoint()!!.port
+        val path = "/api/manga/peppercarrot/cn"
+        val checkPath = "/api/manga/sources/peppercarrot/sample-check"
+        val started = gateway.httpPost(port, checkPath)
+        assertTrue("HTTP ${started.code}: ${started.body}", started.ok)
+        val job = JSONObject(started.body).getString("job_id")
+        withTimeout(145_000) {
+            while (true) {
+                val report = JSONObject(gateway.httpText(port, checkPath).body)
+                if (!report.getBoolean("running")) {
+                    assertEquals(job, report.getString("record_job_id"))
+                    assertTrue(report.toString(), report.getJSONArray("lines").getString(0).contains(" · 通过 · "))
+                    assertTrue(report.getString("chapter").contains("飞行魔药"))
+                    break
+                }
+                delay(700)
+            }
+        }
+        val start = gateway.httpPost(port, "$path/download",
+            JSONObject().put("title", "小辣椒与萝卜头").put("chapters", JSONArray().put("1")).toString())
+        assertTrue(start.ok)
+        withTimeout(160_000) {
+            while (true) {
+                val local = gateway.httpText(port, "$path?catalog=local")
+                if (local.ok && JSONObject(local.body).getJSONArray("downloaded").optString(0) == "1") break
+                delay(750)
+            }
+        }
+        val manifest = JSONObject(gateway.httpText(port, "$path/chapter/1/urls?catalog=local").body)
+        assertTrue(manifest.getBoolean("local_only"))
+        val localPages = manifest.getJSONArray("images")
+        assertEquals(5, localPages.length())
+        for (i in 0 until localPages.length()) {
+            assertTrue(localPages.getJSONObject(i).getBoolean("local"))
+            assertEquals("$path/chapter/1/img/$i?catalog=local", localPages.getJSONObject(i).getString("url"))
+        }
+        val folder = java.io.File(ctx.filesDir, "runtime/manga/downloads/peppercarrot/cn/1")
+        val pages = folder.listFiles().orEmpty().filter { it.name.substringBefore('.').all(Char::isDigit) }
+        assertEquals(5, pages.size)
+        for (page in pages) {
+            val image = android.graphics.BitmapFactory.decodeFile(page.absolutePath)
+            assertTrue(page.name, image != null && image.width > 0)
+            image.recycle()
+        }
+        android.util.Log.i("CatalogAcceptance", "peppercarrot/cn/1 · 5 decoded local files")
+    }
+
     @Test fun surveyConfiguredSources() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
@@ -68,7 +121,12 @@ class PublicCatalogTest {
         val inactive = InstrumentationRegistry.getArguments().getString("catalogInactive") == "true"
         val requested = InstrumentationRegistry.getArguments().getString("catalogUids")
             ?.split(",").orEmpty().filter { it.isNotBlank() }
-        val prefixes = if (inactive || requested.isNotEmpty()) listOf("/api/sources") else listOf("/api/manga/sources", "/api/sources")
+        val prefixes = when {
+            InstrumentationRegistry.getArguments().getString("catalogKind") == "manga" ->
+                listOf("/api/manga/sources")
+            inactive || requested.isNotEmpty() -> listOf("/api/sources")
+            else -> listOf("/api/manga/sources", "/api/sources")
+        }
         for (prefix in prefixes) {
             val body = JSONObject().put("limit", 34).put("skip_verified_days", 0)
             if (requested.isNotEmpty()) {
@@ -80,7 +138,9 @@ class PublicCatalogTest {
                 body.put("include_disabled", true).put("uids", JSONArray(ids))
             }
             if (prefix.contains("manga")) {
-                body.put("keys", JSONArray(listOf("copymanga", "mangadex", "baozi", "jm", "nhentai", "xkcd")))
+                val registered = EngineData.sources(gateway.httpText(port, prefix).body)
+                assertTrue(registered.isNotEmpty())
+                body.put("keys", JSONArray(registered.map { it.key }.distinct()))
             }
             assertTrue(gateway.httpPost(port, "$prefix/verify", body.toString()).ok)
             withTimeout(1_200_000) {
