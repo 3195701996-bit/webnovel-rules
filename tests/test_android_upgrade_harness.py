@@ -355,3 +355,14 @@ def test_empty_proxy_argument_is_not_forwarded(tmp_path):
     assert "phase1_setupState" in calls
     assert "upgradeTestProxy" not in calls
     assert "unbound variable" not in result.stderr
+
+
+def test_offline_rehearsal_selects_separate_instrumentation_and_requires_evidence(tmp_path):
+    apks, adb_log, env = _fixture(tmp_path, avd="ReleaseUpgrade_API35")
+    result = _run(apks, dict(env, UPGRADE_SCENARIO="offline"))
+    assert result.returncode != 0
+    assert "（offline）" in result.stdout
+    calls = adb_log.read_text(encoding="utf-8")
+    assert "OfflineEditionUpgradeTest#phase1_setupState" in calls
+    assert "OfflineEditionUpgradeTest#cleanupAfterFailure" in calls
+    assert "install -r " + str(apks[1]) not in calls

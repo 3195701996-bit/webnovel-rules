@@ -214,7 +214,7 @@ sleep 5
 installed_old="$("${adb_cmd[@]}" shell dumpsys package "$package" | awk 'match($0, /versionCode=[0-9]+/) && !found { print substr($0, RSTART + 12, RLENGTH - 12); found = 1 }' | tr -d '\r')"
 [[ "$installed_old" == "$old_code" ]] || { echo "旧版启动后版本不符：$installed_old" >&2; exit 1; }
 
-echo "[2/5] 在旧版本运行期间建立升级前对照数据（$scenario）"
+echo "[2/5] 在旧版本运行期间建立升级前对照数据（${scenario}）"
 "${adb_cmd[@]}" install -r "$test_apk"
 phase1_started=1
 "${adb_cmd[@]}" logcat -c
