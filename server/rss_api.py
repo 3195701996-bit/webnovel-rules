@@ -1,0 +1,218 @@
+"""Private feed subscriptions and their offline text, separate from the user's books."""
+import os
+import sqlite3
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from flask import Blueprint, jsonify, render_template, request
+
+from engine import rss
+from server import state
+
+bp = Blueprint("rss", __name__)
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS feeds (
+    id TEXT PRIMARY KEY, url TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+    updated_at TEXT NOT NULL, last_checked TEXT NOT NULL, error TEXT NOT NULL DEFAULT '',
+    generation INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS articles (
+    feed TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE, id TEXT NOT NULL,
+    title TEXT NOT NULL, author TEXT NOT NULL, published TEXT NOT NULL, link TEXT NOT NULL,
+    text TEXT NOT NULL, ordinal INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(feed, id)
+);
+CREATE INDEX IF NOT EXISTS rss_order ON articles(feed, published DESC, ordinal DESC);
+CREATE INDEX IF NOT EXISTS rss_read_order ON articles(feed, read, published DESC, ordinal DESC);
+PRAGMA user_version=2;
+"""
+
+_FEEDS = """
+SELECT f.id, f.url, f.title, f.updated_at, f.last_checked, f.error,
+       (SELECT count(*) FROM articles WHERE feed=f.id) AS count,
+       (SELECT count(*) FROM articles WHERE feed=f.id AND read=0) AS unread
+FROM feeds f
+"""
+_FIELDS = "id, title, author, published, link, read"
+
+
+@contextmanager
+def _database(write=False):
+    os.makedirs(state.DATA_DIR, exist_ok=True)
+    with closing(sqlite3.connect(os.path.join(state.DATA_DIR, "rss.sqlite3"), timeout=10)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+            db.executescript(_SCHEMA)
+        with db:
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+
+
+class Missing(Exception):
+    pass
+
+
+@bp.errorhandler(Missing)
+def missing(error):
+    return jsonify(error="订阅或文章已移除"), 404
+
+
+@bp.errorhandler(ValueError)
+def invalid(error):
+    return jsonify(error=str(error)), 400
+
+
+@bp.errorhandler(rss.FeedUnavailable)
+def upstream(error, **details):
+    status = 422 if isinstance(error, rss.ExcludedReadership) else 502
+    return jsonify(error=str(error), **details), status
+
+
+def _feed(db, fid):
+    row = db.execute(_FEEDS + " WHERE f.id=?", (fid,)).fetchone()
+    if row is None:
+        raise Missing
+    return dict(row)
+
+
+def _article(row):
+    if row is None:
+        raise Missing
+    return dict(dict(row), read=bool(row["read"]))
+
+
+def _require_object(data):
+    if not isinstance(data, dict):
+        raise ValueError("请提供有效的请求内容")  # noqa: TRY004 -- HTTP 400 for invalid JSON
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _store(db, fid, title, items):
+    # New undated items have a stable order even after they rotate off the publisher's feed.
+    ordinal = db.execute("SELECT coalesce(max(ordinal),0) FROM articles WHERE feed=?", (fid,)).fetchone()[0]
+    before = db.total_changes
+    db.executemany("""
+        INSERT INTO articles(feed,id,title,author,published,link,text,ordinal)
+        VALUES (:feed,:id,:title,:author,:published,:link,:text,:ordinal)
+        ON CONFLICT(feed,id) DO UPDATE SET
+            title=excluded.title, author=excluded.author, published=excluded.published,
+            link=excluded.link, text=excluded.text
+        WHERE (title,author,published,link,text) IS NOT
+              (excluded.title,excluded.author,excluded.published,excluded.link,excluded.text)
+    """, (dict(item, feed=fid, ordinal=ordinal + index) for index, item in enumerate(reversed(items), 1)))
+    changed = db.total_changes != before
+    now = _now()
+    db.execute("""UPDATE feeds SET updated_at=CASE WHEN title!=? OR ? THEN ? ELSE updated_at END,
+                  title=?,last_checked=?,error='' WHERE id=?""", (title, changed, now, title, now, fid))
+
+
+@bp.get("/rss")
+def page():
+    return render_template("rss.html")
+
+
+@bp.get("/api/rss")
+def subscriptions():
+    with _database() as db:
+        return jsonify(feeds=[dict(row) for row in db.execute(
+            _FEEDS + " ORDER BY f.updated_at DESC, f.title, f.id")])
+
+
+@bp.route("/api/rss", methods=["POST"])
+def subscribe():
+    data = request.get_json(silent=True)
+    _require_object(data)
+    url = rss.subscription_url(data.get("url"))
+    with _database() as db:
+        existing = db.execute("SELECT id FROM feeds WHERE url=?", (url,)).fetchone()
+        if existing:
+            return jsonify(feed=_feed(db, existing["id"]), added=False)
+    title, items = rss.fetch(url)
+    with _database(write=True) as db:
+        fid = uuid4().hex
+        now = _now()
+        inserted = db.execute("""INSERT INTO feeds(id,url,title,updated_at,last_checked) VALUES (?,?,?,?,?)
+                                 ON CONFLICT(url) DO NOTHING""", (fid, url, title, now, now)).rowcount
+        if inserted:
+            _store(db, fid, title, items)
+        else:
+            fid = db.execute("SELECT id FROM feeds WHERE url=?", (url,)).fetchone()["id"]
+        return jsonify(feed=_feed(db, fid), added=bool(inserted)), 201 if inserted else 200
+
+
+@bp.route("/api/rss/<fid>/refresh", methods=["POST"])
+def refresh(fid):
+    with _database(write=True) as db:
+        if not db.execute("UPDATE feeds SET generation=generation+1 WHERE id=?", (fid,)).rowcount:
+            raise Missing
+        url, generation = db.execute("SELECT url,generation FROM feeds WHERE id=?", (fid,)).fetchone()
+    try:
+        title, items = rss.fetch(url)
+        failure = None
+    except rss.FeedUnavailable as exc:
+        failure = exc
+    # A later refresh or an unsubscribe takes precedence over a slow network response.
+    with _database(write=True) as db:
+        current = db.execute("SELECT generation FROM feeds WHERE id=?", (fid,)).fetchone()
+        if current is None:
+            raise Missing
+        if current[0] == generation:
+            if failure is not None:
+                db.execute("UPDATE feeds SET last_checked=?,error=? WHERE id=?", (_now(), str(failure), fid))
+                return upstream(failure, feed=_feed(db, fid))
+            _store(db, fid, title, items)
+        return jsonify(feed=_feed(db, fid))
+
+
+@bp.route("/api/rss/<fid>", methods=["DELETE"])
+def unsubscribe(fid):
+    with _database(write=True) as db:
+        if not db.execute("DELETE FROM feeds WHERE id=?", (fid,)).rowcount:
+            raise Missing
+    return jsonify(ok=True)
+
+
+@bp.get("/api/rss/<fid>/entries")
+def entries(fid):
+    try:
+        offset = int(request.args.get("offset", 0))
+        limit = int(request.args.get("limit", 30))
+    except ValueError:
+        raise ValueError("页码或分页数量无效") from None
+    unread = request.args.get("unread", "0")
+    if not 0 <= offset <= 2**63 - 1 or not 1 <= limit <= 200 or unread not in ("0", "1"):
+        raise ValueError("页码、分页数量或未读筛选无效")
+    with _database() as db:
+        feed = _feed(db, fid)
+        condition = " AND read=0" if unread == "1" else ""
+        rows = db.execute(f"SELECT {_FIELDS} FROM articles WHERE feed=?" + condition +
+                          " ORDER BY published DESC, ordinal DESC LIMIT ? OFFSET ?",
+                          (fid, limit + 1, offset)).fetchall()
+        return jsonify(feed=feed, items=[_article(row) for row in rows[:limit]],
+                       next_offset=offset + limit if len(rows) > limit else None)
+
+
+@bp.get("/api/rss/<fid>/entries/<eid>")
+def article(fid, eid):
+    with _database() as db:
+        row = db.execute(f"SELECT {_FIELDS},text FROM articles WHERE feed=? AND id=?", (fid, eid)).fetchone()
+        return jsonify(entry=_article(row), feed=_feed(db, fid))
+
+
+@bp.route("/api/rss/<fid>/entries/<eid>/read", methods=["POST"])
+def set_read(fid, eid):
+    data = request.get_json(silent=True)
+    _require_object(data)
+    read = data.get("read")
+    if not isinstance(read, bool):
+        raise ValueError("已读状态需为布尔值")  # noqa: TRY004 -- HTTP 400 for invalid JSON
+    with _database(write=True) as db:
+        db.execute("UPDATE articles SET read=? WHERE feed=? AND id=?", (read, fid, eid))
+        row = db.execute(f"SELECT {_FIELDS} FROM articles WHERE feed=? AND id=?", (fid, eid)).fetchone()
+        return jsonify(entry=_article(row), feed=_feed(db, fid))

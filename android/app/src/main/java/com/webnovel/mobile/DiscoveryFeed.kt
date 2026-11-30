@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -105,7 +106,8 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
         })
     }
     Scaffold(topBar = { TopAppBar(title = { Text("发现订阅") },
-        navigationIcon = { TextButton(back) { Text("返回") } }) }) { padding ->
+        navigationIcon = { TextButton(back) { Text("返回") } },
+        actions = { TextButton({ open(Dest.Rss) }, Modifier.testTag("rss_open")) { Text("RSS 订阅") } }) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
                 Row {

@@ -19,6 +19,7 @@ class DestStateTest {
                 trusted = false, note = "目录已更新", startChapterId = "卷/第1卷",
                 startLabel = "第1卷", localCatalog = true),
             Dest.Explore,
+            Dest.Rss,
             Dest.MangaSources,
             Dest.MangaDiagnostics,
             Dest.MangaSource("source/1", "来源 名称"),

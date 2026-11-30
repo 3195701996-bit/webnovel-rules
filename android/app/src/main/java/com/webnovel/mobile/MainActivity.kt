@@ -341,6 +341,7 @@ internal sealed interface Dest {
     data object ShortChapters : Dest
     data class ShortChapter(val key: String, val index: Int, val url: String, val minutes: Int) : Dest
     data object DiscoveryFeed : Dest
+    data object Rss : Dest
     data object SourceGroups : Dest
     data object SavedSearches : Dest
     data class ReplaySearch(val query: String) : Dest
@@ -386,6 +387,7 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.ShortChapters -> "ShortChapters"
     is Dest.ShortChapter -> encodeDest(d)
     Dest.DiscoveryFeed -> "DiscoveryFeed"
+    Dest.Rss -> "Rss"
     Dest.SourceGroups -> "SourceGroups"
     Dest.SavedSearches -> "SavedSearches"
     is Dest.ReplaySearch -> "ReplaySearch:" + d.query
@@ -430,6 +432,7 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.ShortChapter -> value.put("type", "short_chapter").put("key", dest.key)
             .put("index", dest.index).put("url", dest.url).put("minutes", dest.minutes)
         Dest.DiscoveryFeed -> value.put("type", "discovery_feed")
+        Dest.Rss -> value.put("type", "rss")
         Dest.SourceGroups -> value.put("type", "source_groups")
         Dest.SavedSearches -> value.put("type", "saved_searches")
         is Dest.ReplaySearch -> value.put("type", "replay_search").put("query", dest.query)
@@ -479,6 +482,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
                 it.key.isNotBlank() && it.index > 0 && it.url.isNotBlank() && it.minutes in 1..1440
             }
         "discovery_feed" -> Dest.DiscoveryFeed
+        "rss" -> Dest.Rss
         "source_groups" -> Dest.SourceGroups
         "saved_searches" -> Dest.SavedSearches
         "replay_search" -> Dest.ReplaySearch(value.getString("query"))
@@ -543,7 +547,7 @@ private fun HomeScaffold(
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
-                closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates ||
+                closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss ||
                 closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(destKey(closed))
             }
@@ -646,6 +650,7 @@ private fun HomeScaffold(
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop, top.groupId)
                     is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
+                    Dest.Rss -> RssScreen(gateway, ready, pop)
                     Dest.SourceGroups -> SourceGroupsScreen(gateway, ready, push, pop)
                     Dest.SavedSearches -> SavedSearchList(gateway, ready, push, pop)
                     is Dest.ReplaySearch -> {
@@ -1679,6 +1684,7 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
         if (!diagnosticsOnly) {
         item { ListRow("来源分组", "在常用来源中搜索") { onOpen(Dest.SourceGroups) } }
         item { ListRow("发现订阅", "查看已订阅的搜索与分类") { onOpen(Dest.DiscoveryFeed) } }
+        item { ListRow("RSS 订阅", "阅读自己添加的 RSS 或 Atom 信息源", Modifier.testTag("rss_open")) { onOpen(Dest.Rss) } }
         item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
         item { SectionTitle("发现漫画") }
         item {

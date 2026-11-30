@@ -3,6 +3,7 @@
 import json
 import re
 import time
+import unicodedata
 from contextlib import contextmanager
 from copy import deepcopy
 from tempfile import SpooledTemporaryFile
@@ -41,8 +42,26 @@ _PRESET_PATHS = {
 # Edition hosts do not make a reader's shelf a preset catalog.
 _WL_EDITION_HOSTS = {"wolnelektury.pl", "eink.wolnelektury.pl"}
 _SCHEMA = ("http://schema.org/", "https://schema.org/")
+_RSS1 = "{http://purl.org/rss/1.0/}"
 _DC_AUDIENCE = "{http://purl.org/dc/terms/}audience"
 _RDF_RESOURCE = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}resource"
+_AUDIENCE_FIELDS = ("audience", "http://purl.org/dc/terms/audience", *(ns + "audience" for ns in _SCHEMA))
+_AUDIENCE_SCHEMES = {*_AUDIENCE_FIELDS, "age-group", "readership"}
+_AUDIENCE_PREFIX = re.compile(
+    r"^(?:target audience|audience|readership|适读对象|適讀對象|目标读者|目標讀者|受众|受眾)\s*[:：]\s*", re.IGNORECASE)
+_FOR_READERS = re.compile(r"^(?:for\s+|面向\s*|适合\s*|適合\s*)", re.IGNORECASE)
+_OTHER_READERS = re.compile(r"\b(?:adults?|teens?|families|parents?|teachers?|educators?|researchers?|professionals?)\b"
+                            r"|成人|家[长長]|教[师師]|教育工作者|研究者|青少年")
+_CHILD_AUDIENCES = {
+    "child", "children", "kid", "kids", "young children", "toddlers", "preschool", "preschoolers", "preschool children",
+    "primary school children", "elementary school children", "kindergarteners", "niños", "dzieci",
+    "https://ns.editeur.org/onix/en/28/02",
+    "儿童", "兒童", "少儿", "少兒", "幼儿", "幼兒", "婴幼儿", "嬰幼兒", "低龄儿童", "低齡兒童",
+    "学龄前儿童", "學齡前兒童", "学龄前", "學齡前", "小学生", "小學生", "小朋友", "儿童读者", "兒童讀者",
+    "儿童读物", "兒童讀物", "少儿读物", "少兒讀物",
+}
+_GENERIC_AUDIENCES = {"", "general", "general audience", "general readers", "learner", "student",
+                      "一般读者", "一般讀者", "普通读者", "普通讀者"}
 _BISAC = "https://www.bisg.org/#bisac"  # Readium Web Publication Manifest subject.scheme
 _PG_SHELVES = "https://www.gutenberg.org/ebooks/bookshelf/"
 _PG_SUBJECTS = "https://www.gutenberg.org/ebooks/subject/"
@@ -105,7 +124,8 @@ def _children_subject(preset, scheme, code, label):
 def _json_audience_labels(value):
     for item in value if isinstance(value, list) else [value]:
         if isinstance(item, dict):
-            fields = [item[k] for k in ("audienceType", "educationalRole") if item.get(k)] or [item.get("@id")]
+            fields = [item[k] for k in ("audienceType", "educationalRole") if item.get(k)] or [
+                item.get("@value") or item.get("@id")]
             for field in fields:
                 yield from field if isinstance(field, list) else [field]
         else:
@@ -116,10 +136,12 @@ def _child_age_range(value) -> bool | None:
     """Only a closed 0–11 readership band is child-only. None means no usable range."""
     if not isinstance(value, str):
         return None
-    value = value.strip()
+    value = unicodedata.normalize("NFKC", value).strip().casefold()
+    value = re.sub(r"^(?:(?:children|kids)\s+)?(?:ages?|aged)\s+", "", value)
     if re.fullmatch(r"[0-9]{1,3}\s*[-–+]", value):
         return False  # The publisher left the upper age open.
-    match = re.fullmatch(r"([0-9]{1,3})\s*[-–]\s*([0-9]{1,3})", value)
+    match = re.fullmatch(r"([0-9]{1,3})\s*(?:[-–—~至到]|to)\s*([0-9]{1,3})"
+                         r"(?:\s*years(?: old)?|\s*[岁歲](?:的?[儿兒]童|幼[儿兒])?)?", value)
     if not match:
         return None
     lower, upper = map(int, match.groups())
@@ -155,7 +177,7 @@ def _official_path(url):
         if (parts.scheme in ("http", "https") and parts.hostname and
                 parts.netloc.lower() in (parts.hostname, parts.hostname + (":443" if parts.scheme == "https" else ":80"))):
             path = requests.utils.unquote_unreserved(parts.path)
-            if parts.hostname in _WL_EDITION_HOSTS and path.startswith("/") and not path.startswith("//"):
+            if "/." in path and not path.startswith("//"):
                 path = urljoin("/", path)  # Resolve URL dot segments; keep encoded separators distinct.
             return parts.hostname, path
     except (AttributeError, ValueError):
@@ -229,20 +251,13 @@ def excluded_official_edition(url):
     return _edition_evidence(url) == "child" or _excluded_acquisition(url)
 
 
-def _publication_children(preset, identifier, subjects, files, dedicated, audience, age_bands):
-    # Imported feeds can use a generic audience for every row. An exact edition
-    # or full-text acquisition that has already been reviewed still identifies it.
-    evidence = _edition_evidence(identifier)
-    if evidence == "child" or any(_excluded_acquisition(url) for url in files):
-        return True
+def _declared_readership(audience, age_bands, subjects=(), preset="") -> bool | None:
     # Some feeds label every edition "General" alongside more precise book metadata.
     # A learner can be any age. Check the edition's age/subject when that is the only label.
-    generic = {"", "general", "general audience", "learner", "student"}
-    specific_audiences = {value.strip().casefold() for value in audience if isinstance(value, str)} - generic
+    labels = {" ".join(value.casefold().split()) for value in audience if isinstance(value, str)}
+    specific_audiences = {_FOR_READERS.sub("", _AUDIENCE_PREFIX.sub("", label)) for label in labels} - _GENERIC_AUDIENCES
     if specific_audiences:
-        return specific_audiences <= {
-            "children", "preschool children", "niños", "dzieci", "https://ns.editeur.org/onix/en/28/02",
-        }
+        return all(label in _CHILD_AUDIENCES or _child_age_range(label) is True for label in specific_audiences)
     for scheme, code, label in subjects:
         if scheme == _BISAC and code == "LIT009000":
             return False  # Literary Criticism / Children's & Young Adult Literature
@@ -251,8 +266,16 @@ def _publication_children(preset, identifier, subjects, files, dedicated, audien
                    for part in (label or code).casefold().split(" -- ")[1:]):
                 return False
     age_bands = [band for band in age_bands if band is not None]
-    if age_bands:
-        return all(age_bands)
+    return all(age_bands) if age_bands else None
+
+
+def _publication_children(preset, identifier, subjects, files, dedicated, audience, age_bands):
+    evidence = _edition_evidence(identifier)
+    if evidence == "child" or any(_excluded_acquisition(url) for url in files):
+        return True
+    declared = _declared_readership(audience, age_bands, subjects, preset)
+    if declared is not None:
+        return declared
     if evidence == "retain":
         return False
     if evidence == "uncorroborated":
@@ -266,12 +289,15 @@ def _is_full_acquisition(link):
 
 
 def _json_children(meta, preset, links, base, dedicated):
-    audience = meta.get("audience", meta.get("http://purl.org/dc/terms/audience", []))
+    audience = []
+    for key in _AUDIENCE_FIELDS:
+        group = meta.get(key, [])
+        audience.extend(group if isinstance(group, list) else [group])
     ages = meta.get("typicalAgeRange", [])
     if not isinstance(ages, list):
         ages = [ages]
     age_bands = [_child_age_range(age) for age in ages]
-    for group in audience if isinstance(audience, list) else [audience]:
+    for group in audience:
         if isinstance(group, dict):
             age_bands.append(_suggested_age_band(group.get("suggestedMinAge"), group.get("suggestedMaxAge")))
     subjects = meta.get("subject")
@@ -282,12 +308,32 @@ def _json_children(meta, preset, links, base, dedicated):
                                  _json_audience_labels(audience), age_bands)
 
 
-def _atom_children(entry, preset, links, dedicated):
-    audience = [node.get(_RDF_RESOURCE) or node.text for node in entry.findall(_DC_AUDIENCE)]
+def _category_audience(node):
+    scheme = (node.get("scheme") or node.get("domain") or "").strip()
+    label = " ".join((node.get("label") or node.get("term") or node.text or "").casefold().split())
+    if scheme in _AUDIENCE_SCHEMES or (not scheme and _AUDIENCE_PREFIX.match(label)):
+        return label
+    if not scheme and (prefix := _FOR_READERS.match(label)):
+        # A free category such as "for discussion" describes the article's purpose.
+        target = label[prefix.end():]
+        if target in _CHILD_AUDIENCES or _child_age_range(target) is not None or _OTHER_READERS.search(target):
+            return target
+    return None
+
+
+def _xml_audience(element):
+    tags = (_DC_AUDIENCE, "audience", _RSS1 + "audience", ATOM + "audience")
+    audience = [node.get(_RDF_RESOURCE) or node.text for tag in tags for node in element.findall(tag)]
     age_bands = []
+    # A general category can name an article's subject. Only a declared readership
+    # vocabulary or an explicit phrase such as "for kids" identifies its readers.
+    for tag in ("category", _RSS1 + "category", ATOM + "category"):
+        audience.extend(_category_audience(node) for node in element.findall(tag))
     for ns in _SCHEMA:
-        age_bands.extend(_child_age_range(node.text) for node in entry.findall(f"{{{ns}}}typicalAgeRange"))
-        for node in entry.findall(f"{{{ns}}}audience"):
+        age_bands.extend(_child_age_range(node.text) for node in element.findall(f"{{{ns}}}typicalAgeRange"))
+        audience.extend(node.text for field in ("audienceType", "educationalRole")
+                        for node in element.findall(f"{{{ns}}}{field}"))
+        for node in element.findall(f"{{{ns}}}audience"):
             for group in [node, *node.findall(f"{{{ns}}}PeopleAudience")]:
                 age_bands.append(_suggested_age_band(group.findtext(f"{{{ns}}}suggestedMinAge"),
                                                       group.findtext(f"{{{ns}}}suggestedMaxAge")))
@@ -295,6 +341,16 @@ def _atom_children(entry, preset, links, dedicated):
             roles = node.findall(f".//{{{ns}}}educationalRole")
             labels = [field.text for field in types + roles if field.text and field.text.strip()]
             audience.extend(labels or [node.get(_RDF_RESOURCE) or node.text])
+    return audience, age_bands
+
+
+def excluded_syndication_content(element) -> bool:
+    """Check the publisher's readership for this RSS/Atom channel or entry only."""
+    return _declared_readership(*_xml_audience(element)) is True
+
+
+def _atom_children(entry, preset, links, dedicated):
+    audience, age_bands = _xml_audience(entry)
     headings = [(node.get("scheme"), node.get("term", ""), node.get("label", ""))
                 for node in entry.findall(ATOM + "category")]
     files = (link["href"] for link in links if _is_full_acquisition(link))

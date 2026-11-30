@@ -555,6 +555,28 @@ def test_gutenberg_file_aliases_rejected_before_download(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
+def test_saved_acquisition_with_dot_segments_is_checked_before_fetch(tmp_path, monkeypatch):
+    from flask import Flask
+    from server import opds_api
+    from engine.source_mgr import withdrawn_novel_edition
+
+    app = Flask(__name__)
+    app.register_blueprint(opds_api.bp)
+    monkeypatch.setattr(opds_api.novel_api, "BOOKS_DIR", str(tmp_path))
+    monkeypatch.setattr(opds.catalog_data, "PG_EDITIONS", {900000001})
+    monkeypatch.setattr(opds, "resource", lambda *args: pytest.fail("unexpected file request"))
+    base = "https://www.gutenberg.org/cache/epub/900000001/"
+    for path in ("./pg900000001.txt", "back/../pg900000001.txt"):
+        url = base + path
+        assert opds.requests.Request("GET", url).prepare().url == base + "pg900000001.txt"
+        reply = app.test_client().post("/api/opds/import", json={"url": url, "format": "txt"})
+        assert reply.status_code == 400 and "官方版本" in reply.json["error"]
+        assert withdrawn_novel_edition("archive", url)
+    for path in ("./pg900000002.txt", "./field-notes.txt", "back%2F../pg900000001.txt"):
+        opds.require_available_acquisition(base + path)
+    assert not list(tmp_path.iterdir())
+
+
 # Only catalog identifiers and HTTP header values. No publication payload fixtures.
 MIRROR_TXT = "https://gutenberg.pglaf.org/1/4/8/3/14838/14838-0.txt"
 RELEASE_EPUB = "https://github.com/GITenberg/Mammy-s-baby_72695/releases/download/0.1.0/book.epub"

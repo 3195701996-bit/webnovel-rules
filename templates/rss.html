@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <title>RSS / Atom 订阅 · 书架</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    main.rss {max-width:52rem; overflow-wrap:anywhere}
+    .rss [hidden] {display:none!important}
+    .rss h1 {font-size:1.65rem; line-height:1.35; margin:1rem 0 .6rem}
+    .rss h2 {font-size:1.1rem; margin:1.8rem 0 .45rem}
+    .rss .tools {display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin:.6rem 0}
+    .rss .btn, .rss .filter {min-height:44px}
+    .rss input[type=url] {flex:1 1 15rem; min-width:0; padding:.65rem; border:1px solid var(--border); border-radius:var(--radius-sm); font:inherit}
+    .rss .filter {display:inline-flex; align-items:center; gap:.4rem; padding-right:.5rem; cursor:pointer}
+    .rss .rows {list-style:none}
+    .rss .rows li {border-bottom:1px solid var(--border); padding:.55rem 0}
+    .rss .rows a {display:block; min-height:44px; font-weight:650; padding:.45rem 0}
+    .rss small, .rss .meta {display:block; color:var(--text-dim)}
+    .rss [role=status]:not(:empty), .rss .error:not(:empty) {margin:.75rem 0}
+    .rss .error {color:var(--red)}
+    .rss article .meta span {display:inline-block; max-width:100%}
+    .rss article .meta span + span::before {content:'·'; padding:0 .35em}
+    .rss .body {margin:1.4rem 0; line-height:1.85}
+    .rss .body p {white-space:pre-wrap}
+    .rss .body p + p {margin-top:.85rem}
+  </style>
+</head>
+<body>
+<main class="container rss">
+  <a class="btn" id="back" href="/discovery-feed">← 发现订阅</a>
+  <h1 id="title" tabindex="-1">RSS / Atom 订阅</h1>
+  <p role="status" id="status"></p>
+  <button type="button" id="retry" class="btn" hidden>重试</button>
+  <div id="content"></div>
+</main>
+<template id="subscriptions">
+  <section>
+    <form>
+      <label for="address">RSS / Atom 地址</label>
+      <div class="tools">
+        <input id="address" name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" required>
+        <button class="btn primary">添加订阅</button>
+      </div>
+    </form>
+    <h2>我的订阅</h2>
+    <ul class="rows"></ul>
+    <p class="empty">还没有订阅。输入自己的 RSS 或 Atom 地址即可开始阅读。</p>
+  </section>
+</template>
+<template id="entries">
+  <section>
+    <p class="summary"></p>
+    <p class="meta"></p>
+    <p class="error"></p>
+    <div class="tools">
+      <label class="filter"><input type="checkbox"> 仅看未读</label>
+      <button type="button" class="btn refresh">刷新订阅</button>
+      <button type="button" class="btn danger remove">删除订阅</button>
+    </div>
+    <ul class="rows"></ul>
+    <p class="empty" hidden></p>
+    <button type="button" class="btn more" hidden>加载更多</button>
+  </section>
+</template>
+<template id="article">
+  <article>
+    <p class="meta"></p>
+    <div class="body"></div>
+    <div class="tools">
+      <button type="button" class="btn toggle"></button>
+      <a class="btn original" target="_blank" rel="noopener noreferrer" hidden>打开原文（新窗口）</a>
+    </div>
+  </article>
+</template>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/rss.js"></script>
+</body>
+</html>
