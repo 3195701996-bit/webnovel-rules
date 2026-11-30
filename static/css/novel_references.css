@@ -1,0 +1,58 @@
+#novel-references {
+  box-sizing: border-box;
+  width: min(38rem, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 1rem;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+#novel-references::backdrop { background: #0007; }
+#novel-references [hidden] { display: none; }
+#novel-references header { display: flex; align-items: center; gap: .5rem; }
+#novel-references h2 { flex: 1; margin: 0; font-size: 1.15rem; }
+#novel-references form {
+  display: grid;
+  gap: .65rem;
+  padding-block: .8rem;
+  border-bottom: 1px solid var(--border);
+}
+#novel-references label { display: grid; gap: .25rem; min-width: 0; }
+#novel-references .reference-help { margin: 0; color: var(--text-dim); }
+#novel-references .reference-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  gap: .5rem;
+}
+#novel-references :is(textarea, select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: .45rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+#novel-references textarea { overflow-wrap: anywhere; resize: vertical; }
+#novel-references form button { justify-self: start; }
+#novel-references .btn { min-height: 40px; white-space: normal; }
+#reference-original { margin: .8rem 0; }
+#reference-original figcaption { color: var(--text-dim); }
+#reference-original blockquote {
+  margin: .25rem 0;
+  padding-inline-start: .7rem;
+  border-inline-start: 2px solid var(--border);
+  white-space: pre-wrap;
+}
+#novel-references :is(#reference-quote, blockquote, .locations-list p) {
+  font-size: var(--reader-fs);
+  line-height: var(--reader-lh);
+  overflow-wrap: anywhere;
+}
+#novel-references [role=status]:empty, #novel-references ul:empty { margin: 0; }

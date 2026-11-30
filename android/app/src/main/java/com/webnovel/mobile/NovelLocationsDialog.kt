@@ -20,7 +20,7 @@ import org.json.JSONObject
 
 internal data class NovelTextTarget(val paragraph: Int, val character: Int, val quote: String)
 
-private fun HttpText.parsed(): JSONObject {
+internal fun HttpText.parsed(): JSONObject {
     val data = runCatching { JSONObject(body) }.getOrNull()
     if (!ok || data == null) error(data?.optString("error")?.ifBlank { null } ?: "请求失败（HTTP $code）")
     return data
@@ -34,7 +34,7 @@ private fun JSONObject.locations(): List<JSONObject> {
 @Composable
 internal fun NovelLocationsDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, visible: JSONObject?,
-    onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
+    onReferences: () -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -101,13 +101,8 @@ internal fun NovelLocationsDialog(
             val paragraph = resolved.getInt("paragraph")
             val start = resolved.getInt("start")
             val quote = resolved.getString("quote")
-            val line = ch.paragraphs.getOrNull(paragraph) ?: error("段落位置已变化，请重新查找")
-            check(line !in ch.images && quote.isNotEmpty() && start in 0..line.codePointCount(0, line.length)) {
-                "摘录位置已变化，请重新查找"
-            }
-            val character = line.offsetByCodePoints(0, start)
-            check(line.startsWith(quote, character)) { "摘录位置已变化，请重新查找" }
-            onRead(ch, NovelTextTarget(paragraph, character, quote))
+            val target = ch.verifiedExcerpt(paragraph, start, quote) ?: error("摘录位置已变化，请重新查找")
+            onRead(ch, target)
         }
     }
     suspend fun search(append: Boolean) {
@@ -143,6 +138,7 @@ internal fun NovelLocationsDialog(
                     OutlinedTextField(value = input, onValueChange = { input = it.take(240) },
                         label = { Text("查找已下载正文") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row {
+                        TextButton(onClick = onReferences) { Text("段落引用") }
                         TextButton(enabled = !busy && input.isNotBlank(), onClick = { perform { search(false) } }) { Text("查找") }
                         TextButton(enabled = !busy, onClick = { perform { bookmarks() } }) { Text("本书书签") }
                     }

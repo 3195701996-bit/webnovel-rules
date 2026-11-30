@@ -1,0 +1,22 @@
+{
+  "bookKey": "合成测绘_河口水准复测_122",
+  "state": {
+    "book": {"name": "河口水准复测手簿"},
+    "chapters": [
+      {"name": "堤岸闭合测线", "url": "https://fieldbook.invalid/河口/断面?组=甲"}
+    ]
+  },
+  "content": "堤岸闭合测线\n\n立尺前核对水准点编号。\n📐𠀀北站：后视读数为一米，🧭记下方位。\n\n🗺️南岸🔭：📍闭合差为三毫米，记录回测时刻。\n",
+  "desktop": {
+    "paragraph": 1,
+    "start": 5,
+    "quote": "后视读数为一米，🧭记下方位。",
+    "reference": "wnref:1:eyJib29rIjoiZWNjN2FkZmRkZjUzN2Q1YWI5OGZhOTM1MDM5NzdmOTcwODdkNDc2YjQwNjkzMTA3YmFlOTRmNTBhYzY2NGRkMiIsImNoYXB0ZXIiOiJjM2Q5Y2I0MmM3NTFmZWQ5NmY0ZDJhZTgxOWY3ZTRmNTk1NDU0YjEzOTM3YjJiZmQwODAyNTYwNDBlYjBiOGQ3IiwicmV2aXNpb24iOiIyMzA5YjIxODQyYjg0YmM1OWI2ZTI2ZWE4ZTExZWU2MjlhOGY3NTU1MzQxOGU0ZGQxZjg0ZGE5ZWE1YWZkZTVhIiwicGFyYWdyYXBoIjoxLCJzdGFydCI6NSwicXVvdGUiOiLlkI7op4bor7vmlbDkuLrkuIDnsbPvvIzwn6et6K6w5LiL5pa55L2N44CCIn0.ff1d669d35b31758"
+  },
+  "apk": {
+    "paragraph": 2,
+    "start": 6,
+    "quote": "📍闭合差为三毫米，记录回测时刻。",
+    "reference": "wnref:1:eyJib29rIjoiZWNjN2FkZmRkZjUzN2Q1YWI5OGZhOTM1MDM5NzdmOTcwODdkNDc2YjQwNjkzMTA3YmFlOTRmNTBhYzY2NGRkMiIsImNoYXB0ZXIiOiJjM2Q5Y2I0MmM3NTFmZWQ5NmY0ZDJhZTgxOWY3ZTRmNTk1NDU0YjEzOTM3YjJiZmQwODAyNTYwNDBlYjBiOGQ3IiwicmV2aXNpb24iOiIyMzA5YjIxODQyYjg0YmM1OWI2ZTI2ZWE4ZTExZWU2MjlhOGY3NTU1MzQxOGU0ZGQxZjg0ZGE5ZWE1YWZkZTVhIiwicGFyYWdyYXBoIjoyLCJzdGFydCI6NiwicXVvdGUiOiLwn5ON6Zet5ZCI5beu5Li65LiJ5q-r57Gz77yM6K6w5b2V5Zue5rWL5pe25Yi744CCIn0.6e30c91a6521877d"
+  }
+}

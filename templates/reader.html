@@ -239,6 +239,7 @@ html, body { transition: background .2s, color .2s; }
 </style>
 <link rel="stylesheet" href="/static/css/novel_reading_guide.css">
 <link rel="stylesheet" href="/static/css/novel_reading_time.css">
+<link rel="stylesheet" href="/static/css/novel_references.css">
 </head>
 <body>
 <header class="topbar">
@@ -262,6 +263,7 @@ html, body { transition: background .2s, color .2s; }
     </div>
     <button class="btn" id="locations-open" type="button">书签与正文查找</button>
     <div id="publication-entries">
+      <button class="btn small" id="references-open" type="button" aria-haspopup="dialog" aria-controls="novel-references">段落引用</button>
       <button class="btn small" id="jump-history-open" type="button" aria-haspopup="dialog" aria-controls="jump-history">最近跳转</button>
       <button class="btn small" type="button" data-list="pages" aria-haspopup="dialog" hidden>纸书页码</button>
       <button class="btn small" type="button" data-list="landmarks" aria-haspopup="dialog" hidden>书内导航</button>
@@ -423,6 +425,36 @@ html, body { transition: background .2s, color .2s; }
     <button type="button" class="btn small" data-batch="1" hidden>下一组</button>
   </footer>
 </dialog>
+<dialog id="novel-references" aria-labelledby="references-title">
+  <header><h2 id="references-title">段落引用</h2><button type="button" class="btn small" data-close autofocus>关闭</button></header>
+  <form id="reference-create">
+    <p class="reference-help">选择本章段落和起始字符（从 1 计）。引用包含从该处起最多 72 个字符的原文。</p>
+    <div class="reference-fields">
+      <label>引用段落<select id="reference-paragraph" required></select></label>
+      <label>起始字符<input id="reference-start" type="number" min="1" step="1" required></label>
+    </div>
+    <button class="btn" type="submit">复制段落引用</button>
+    <div id="reference-result" hidden>
+      <p id="reference-quote"></p>
+      <label>已生成的段落引用<textarea readonly rows="2" spellcheck="false"></textarea></label>
+    </div>
+  </form>
+  <form id="reference-open">
+    <label>粘贴段落引用<textarea rows="2" placeholder="wnref:1:…" spellcheck="false" required></textarea></label>
+    <button class="btn" type="submit">打开段落引用</button>
+  </form>
+  <figure id="reference-original" aria-labelledby="reference-original-label" hidden>
+    <figcaption id="reference-original-label">原引用</figcaption>
+    <blockquote></blockquote>
+  </figure>
+  <p role="status" aria-atomic="true"></p>
+  <div id="reference-confirm" hidden>
+    <button class="btn" type="button" data-confirm>确认在此版本查找</button>
+    <button class="btn small" type="button" data-cancel>取消</button>
+  </div>
+  <ul class="locations-list" aria-label="引用候选位置"></ul>
+  <button class="btn" type="button" data-more hidden>更多候选位置</button>
+</dialog>
 <dialog id="novel-locations" aria-labelledby="locations-title">
   <header><h2 id="locations-title">书签与正文查找</h2><button class="btn small locations-close" autofocus>关闭</button></header>
   <form><input type="search" maxlength="120" aria-label="查找已下载正文" placeholder="查找已下载正文"><button class="btn">查找</button></form>
@@ -447,6 +479,7 @@ html, body { transition: background .2s, color .2s; }
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
+<script src="/static/js/novel_references.js"></script>
 <script>
 const KEY = {{ book_key | tojson }};
 let BOOK = null;        // 书籍详情（含目录）
@@ -713,6 +746,7 @@ function _postProgress(pos, retried) {
   _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
+  if ($('#novel-references').open) return null;
   const paper = $('#paper');
   if (!paper) return null;
   const pct = readerLayout.progress();
@@ -1150,6 +1184,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     }
   }
   window.addEventListener('scroll', () => {
+    if ($('#novel-references').open) return;
     updateProgress();
     if (_posTimer) clearTimeout(_posTimer);
     _posTimer = setTimeout(savePos, 600);  // 节流保存章内滚动位置
@@ -1294,6 +1329,70 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 })();
 
 
+// Use the verified chapter and the chosen anchor together. Capture history only
+// after validation, while the departure paragraph is still on screen.
+async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位置已变化，请重新查找') {
+  if (!BOOK) throw Error('请等待目录加载完成后重试。');
+  if (ch?.url !== anchor.url || ch.revision !== anchor.revision || !ch.downloaded ||
+      !Number.isSafeInteger(ch.index) || ch.index < 1 || typeof ch.content !== 'string' ||
+      !Number.isSafeInteger(anchor.paragraph) || anchor.paragraph < 0 ||
+      !Number.isSafeInteger(anchor.start) || anchor.start < 0 || typeof anchor.quote !== 'string' || !anchor.quote)
+    throw Error(stale);
+  const line = readableLines(ch)[anchor.paragraph];
+  if (typeof line !== 'string' || Object.hasOwn(ch.images || {}, line)) throw Error(stale);
+  const start = Array.from(line).slice(0, anchor.start).join('').length;
+  if (!line.startsWith(anchor.quote, start)) throw Error(stale);
+  // Some location payloads omit EPUB plate metadata. Reuse it only for the
+  // same local revision, including when revisiting the chapter already open.
+  if (BOOK.original_format === 'epub' && !Array.isArray(ch.unavailable_images)) {
+    const cached = displayedChapter?.url === ch.url && displayedChapter.revision === ch.revision
+      ? displayedChapter : window._chCache.peek(ch.index);
+    if (cached?.url === ch.url && cached.revision === ch.revision) ch.unavailable_images = cached.unavailable_images;
+  }
+  const reordered = await refreshCatalogForChapter(ch, active);
+  if (!active()) return;
+  const origin = jumps.departure();
+  dialog.close();
+  closeReaderToc();
+  _restorePct = 0;
+  window._chCache.invalidateAll();
+  _progressReady = true;
+  currentIdx = ch.index;
+  renderChapter(ch);
+  const p = $('#paper .body').children[anchor.paragraph];
+  const mark = document.createElement('mark');
+  mark.textContent = anchor.quote;
+  p.replaceChildren(line.slice(0, start), mark, line.slice(start + anchor.quote.length));
+  readerLayout.revealMark(mark);
+  p.tabIndex = -1;
+  p.focus({preventScroll:true});
+  const target = {paragraph:anchor.paragraph, offset:start};
+  readingGuide.follow(target);
+  jumps.commit(origin, chapterPosition(readerLayout.measuredAnchor(target)));
+  savePos();
+  if (reordered) publication.refresh();
+}
+
+async function readBookmarkChapter(ch, anchor, active) {
+  if (ch && BOOK?.original_format === 'epub' && !Array.isArray(ch.unavailable_images)) {
+    let response, metadata;
+    const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + ch.index +
+      '?chapter_url=' + encodeURIComponent(ch.url);
+    try {
+      response = await fetch(path, {cache:'no-cache'});
+      if (response.ok) metadata = await response.json();
+    } catch { /* Local metadata can still describe the resolved chapter. */ }
+    if (!active()) return;
+    if (response?.status === 404 || response?.status === 409 ||
+        (metadata && (metadata.url !== ch.url || metadata.revision !== ch.revision)))
+      throw Error('摘录位置已变化，请重新查找');
+    if (metadata?.url === ch.url && metadata.revision === ch.revision) {
+      ch.unavailable_images = metadata.unavailable_images;
+    }
+  }
+  await readLocatedChapter(ch, anchor, active, $('#novel-locations'));
+}
+
 bindNovelLocations({
   key: KEY, beginJump,
   visible() {
@@ -1305,56 +1404,13 @@ bindNovelLocations({
     if (i < 0) i = paras.findLastIndex(p => !p.querySelector('img'));
     return i < 0 ? null : {url:displayedChapter.url, revision:displayedChapter.revision, paragraph:i};
   },
-  async read(ch, anchor, active) {
-    if (ch?.url !== anchor.url || ch.revision !== anchor.revision || !ch.downloaded ||
-        !Number.isSafeInteger(ch.index) || ch.index < 1 || typeof ch.content !== 'string' ||
-        !Number.isInteger(anchor.start) || anchor.start < 0 || !anchor.quote)
-      throw Error('摘录位置已变化，请重新查找');
-    const line = readableLines(ch)[anchor.paragraph];
-    if (typeof line !== 'string' || ch.images?.[line]) throw Error('段落位置已变化，请重新查找');
-    const start = Array.from(line).slice(0, anchor.start).join('').length;
-    if (!line.startsWith(anchor.quote, start)) throw Error('摘录位置已变化，请重新查找');
-    // A resolved EPUB bookmark can carry the text without the unavailable-plate metadata.
-    if (BOOK.original_format === 'epub' && !Array.isArray(ch.unavailable_images)) {
-      let response, metadata;
-      const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + ch.index +
-        '?chapter_url=' + encodeURIComponent(ch.url);
-      try {
-        response = await fetch(path, {cache:'no-cache'});
-        if (response.ok) metadata = await response.json();
-      } catch { /* Local metadata can still describe the resolved chapter. */ }
-      if (!active()) return;
-      if (response?.status === 404 || response?.status === 409 ||
-          (metadata && (metadata.url !== ch.url || metadata.revision !== ch.revision)))
-        throw Error('摘录位置已变化，请重新查找');
-      metadata ??= window._chCache.peek(ch.index);
-      if (metadata?.url === ch.url && metadata.revision === ch.revision) {
-        ch.unavailable_images = metadata.unavailable_images;
-      }
-    }
-    const reordered = await refreshCatalogForChapter(ch, active);
-    if (!active()) return;
-    const origin = jumps.departure();
-    document.querySelector("#novel-locations").close();
-    closeReaderToc();
-    _restorePct = 0;
-    window._chCache.invalidateAll();
-    _progressReady = true;
-    currentIdx = ch.index;
-    renderChapter(ch);
-    const p = document.querySelectorAll('#paper .body > p')[anchor.paragraph];
-    const text = p.firstChild;
-    const range = document.createRange();
-    range.setStart(text, start); range.setEnd(text, start + anchor.quote.length);
-    const mark = document.createElement('mark');
-    range.surroundContents(mark);
-    readerLayout.revealMark(mark);
-    const target = {paragraph:anchor.paragraph, offset:start};
-    readingGuide.follow(target);
-    jumps.commit(origin, chapterPosition(readerLayout.measuredAnchor(target)));
-    savePos();
-    if (reordered) publication.refresh();
-  }
+  read:readBookmarkChapter
+});
+
+bindNovelReferences({
+  key:KEY, beginJump,
+  source:() => ({chapter:displayedChapter, position:readerLayout.capture()}),
+  read:(ch, anchor, active, stale) => readLocatedChapter(ch, anchor, active, $('#novel-references'), stale)
 });
 init();
 </script>

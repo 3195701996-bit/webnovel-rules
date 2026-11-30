@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +63,7 @@ import androidx.compose.runtime.key
 import android.util.LruCache
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -71,6 +73,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -678,6 +682,8 @@ fun NovelReaderScreen(
     var showToc by remember { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showReferences by remember { mutableStateOf(false) }
+    var referenceSource by remember { mutableStateOf<NovelReferenceSource?>(null) }
     var visibleParagraph by remember { mutableIntStateOf(-1) }
     val history = rememberNovelJumpHistory(bookKey)
     var lastReadable by remember { mutableStateOf<NovelJumpPoint?>(null) }
@@ -709,9 +715,17 @@ fun NovelReaderScreen(
         cancelJump()
         showToc = false
         showLocations = false
+        showReferences = false
+        referenceSource = null
         showHistory = false
         showPrefs = false
         preview = null
+    }
+
+    fun openReferences(source: NovelReferenceSource?) {
+        closeNavigation()
+        referenceSource = source
+        showReferences = true
     }
 
     fun currentPoint(): NovelJumpPoint? {
@@ -811,6 +825,11 @@ fun NovelReaderScreen(
         val resolved = position.copy(anchor = position.anchor.copy(index = fresh.index))
         val destination = fresh.jumpPoint(resolved)
         landing = ReaderLanding(NovelReaderPage(++nextLayoutId, result, position = resolved, text = text), destination, selection)
+    }
+
+    fun openExcerpt(fresh: ChapterContent, target: NovelTextTarget) {
+        val anchor = PublicationAnchor(fresh.index, fresh.url, fresh.revision, target.paragraph)
+        prepareLanding(ReaderChapter(fresh), PublicationPosition(anchor, target.character), null, target)
     }
 
     fun finishLanding(candidate: ReaderLanding, percent: Int?) {
@@ -917,7 +936,7 @@ fun NovelReaderScreen(
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
         val current = page?.chapter?.content
-        if (loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
+        if (showReferences || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
             .put("name", name.take(100)).put("chapter_url", current.url).toString()
         val r = gateway.httpPost(ep.port, bookPath(bookKey, "/progress"), body)
@@ -1099,7 +1118,11 @@ fun NovelReaderScreen(
                         restorePct = item.restorePct, targetText = item.text, viewport = item.viewport,
                         position = item.position, allowNext = !cachedOnly,
                         reported = item.chapter.units, markers = item.chapter.markers,
-                        readingVisible = !preparing && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        onReference = if (cachedOnly || preparing || item.chapter.content.url.isBlank() ||
+                            item.chapter.content.revision.isBlank()) null else { paragraph, character ->
+                            item.chapter.content.referenceSource(paragraph, character)?.let(::openReferences)
+                        },
+                        readingVisible = !preparing && !showReferences && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && candidate.page === item) finishLanding(candidate, percent)
@@ -1134,12 +1157,24 @@ fun NovelReaderScreen(
                     JSONObject().put("url", it.url).put("revision", it.revision).put("paragraph", visibleParagraph)
                 }
                 val generation = loadGeneration
-                NovelLocationsDialog(gateway, ep, bookKey, visible, onRead = { fresh, target ->
+                NovelLocationsDialog(gateway, ep, bookKey, visible, onReferences = {
+                    val point = currentPoint()?.position
+                    val character = point?.takeIf { it.anchor.paragraph == visibleParagraph }?.character ?: 0
+                    openReferences(c?.referenceSource(visibleParagraph, character))
+                }, onRead = { fresh, target ->
                     if (showLocations && session == navigationSession && generation == loadGeneration) {
-                        val anchor = PublicationAnchor(fresh.index, fresh.url, fresh.revision, target.paragraph)
-                        prepareLanding(ReaderChapter(fresh), PublicationPosition(anchor, target.character), null, target)
+                        openExcerpt(fresh, target)
                     }
                 }, onClose = { closeNavigation() })
+            }
+            if (showReferences) key(navigationSession) {
+                val session = navigationSession
+                val generation = loadGeneration
+                NovelParagraphReferenceDialog(gateway, ep, bookKey, referenceSource, landing != null, onRead = { fresh, target ->
+                    if (showReferences && session == navigationSession && generation == loadGeneration) {
+                        openExcerpt(fresh, target)
+                    }
+                }, onClose = ::closeNavigation)
             }
             preview?.takeUnless { loading }?.let { (ordinal, url) ->
                 ChapterPreviewDialog(
@@ -1235,10 +1270,12 @@ private fun ChapterBody(
     targetText: NovelTextTarget?, onPositioned: (Int?) -> Unit, onVisible: (Int) -> Unit,
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
     reported: NovelReadingUnits?, markers: Set<String>,
+    onReference: ((Int, Int) -> Unit)?,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
     onNext: () -> Unit,
 ) {
+    val selectReference by rememberUpdatedState(onReference)
     val paras = remember(c) { c.paragraphs }
     key(bookKey, c.url, c.revision, c.index) {
         // LazyColumn item 0 is the title; items 1..size are body paragraphs.
@@ -1375,7 +1412,16 @@ private fun ChapterBody(
                         color = selection.textColor(n + 1, colors.fg, colors.bg),
                         style = prefs.novelTextStyle(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
-                            .novelGuideMark(n + 1, selection, colors.fg),
+                            .novelGuideMark(n + 1, selection, colors.fg)
+                            .then(if (onReference == null) Modifier else Modifier
+                                .pointerInput(n) {
+                                    detectTapGestures(onLongPress = { at ->
+                                        layouts[n + 1]?.let { selectReference?.invoke(n, it.getOffsetForPosition(at)) }
+                                    })
+                                }
+                                .semantics {
+                                    onLongClick(label = "引用这段正文") { selectReference?.invoke(n, 0); true }
+                                }),
                     )
                 }
                 item {

@@ -151,6 +151,12 @@ def search(directory, chapters, query, cursor=""):
         raise LocationError("请输入 1 至 120 个字符")
     urls = chapter_urls(chapters)
     edition = digest("\0".join((query, *urls)))[:24]
+    pattern = re.compile(re.escape(query), re.IGNORECASE)
+    return scan_local_text(directory, chapters, urls, edition, cursor, pattern)
+
+
+def scan_local_text(directory, chapters, urls, edition, cursor, pattern, match_group=0):
+    """Page through cached text in TOC order. Cursors bind the query, edition and TOC."""
     idx, paragraph, start, revision = 1, 0, 0, "-"
     if cursor:
         match = re.fullmatch(r"([0-9a-f]{24}):(\d{1,8}):(\d{1,8}):(\d{1,10}):(-|[0-9a-f]{64})", cursor)
@@ -160,7 +166,6 @@ def search(directory, chapters, query, cursor=""):
         revision = match[5]
         if not 1 <= idx <= len(chapters):
             raise LocationError("翻页位置无效")
-    pattern = re.compile(re.escape(query), re.IGNORECASE)
     ambiguous = ambiguous_cache_keys(urls)
     hits, missing, scanned = [], 0, 0
     next_cursor = None
@@ -176,10 +181,11 @@ def search(directory, chapters, query, cursor=""):
                     continue
                 offset = start if p == first and i == idx else 0
                 for m in pattern.finditer(lines[p], offset):
+                    at, end = m.span(match_group)
                     if len(hits) == PAGE_HITS:
-                        next_cursor = f"{edition}:{i}:{p}:{m.start()}:{ch['revision']}"
+                        next_cursor = f"{edition}:{i}:{p}:{at}:{ch['revision']}"
                         return dict(items=hits, next=next_cursor, searched=scanned, missing=missing, total=len(chapters))
-                    hits.append(location(ch, lines, p, m.start(), m.end()))
+                    hits.append(location(ch, lines, p, at, end))
         else:
             missing += 1
         scanned += 1

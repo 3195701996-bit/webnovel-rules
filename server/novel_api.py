@@ -1904,6 +1904,31 @@ def api_book_text_search(book_key):
                                           request.args.get("cursor", "")))
 
 
+@bp.route("/api/books/<book_key>/references", methods=["POST"])
+def api_create_paragraph_reference(book_key):
+    from engine import novel_references
+    directory, chapters = _location_book(book_key)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise novel_locations.LocationError("缺少正文段落")
+    return jsonify(novel_references.create(directory, chapters, book_key, data.get("anchor")))
+
+
+@bp.route("/api/books/<book_key>/references/resolve", methods=["POST"])
+def api_resolve_paragraph_reference(book_key):
+    from engine import novel_references
+    directory, chapters = _location_book(book_key)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise novel_locations.LocationError("缺少段落引用")
+    try:
+        result = novel_references.resolve(directory, chapters, book_key, data.get("reference"),
+                                          data.get("cursor", ""), data.get("confirm_other_edition", False))
+    except novel_references.OtherEdition as exc:
+        return jsonify(code="other_edition", quote=exc.quote, error=str(exc)), exc.status
+    return jsonify(result)
+
+
 @bp.get("/api/books/<book_key>/publication-navigation")
 def api_book_publication_navigation(book_key):
     from engine.publication_navigation import for_book
