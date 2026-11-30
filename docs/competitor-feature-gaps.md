@@ -4,6 +4,8 @@
 
 **4.0.0 完成条件。** 全部 139 项都需要满足各自的用户操作和适用平台验收。下表的“起点”保留首次调研结论。“4.0.0 验收”跟踪当前交付证据；“待核验”表示仍需检查实现、补齐差距或实际操作。部分场景通过的条目保留未结事项。下方三个组合样机另行核验，不重复计入编号。[阶段构建验收](4.0.0-development.md)
 
+扩展调查新增了逐仓索引、来源对照和七个验收场景。有关联的场景沿用原编号；基础来源在独立清单记录运行结果。[书源与项目扩展调查](source-and-project-audit.md)
+
 ## 从实际使用出发
 
 - **手机上有几十部收藏。** 此前 iQOO 走查记录了 59 部收藏、54 部有未读、64 条下载任务。本次通过 USB 重核已安装包的版本名为 3.0.0。对于这样的书库，启动后最有用的入口是“今天哪些书出了新章，哪些检查失败，点开从哪里读”。单个封面的未读数无法回答全部问题。[真机走查与候选版验证](iteration-backlog.md) · [Komikku 的更新与失败视图](https://github.com/komikku-app/komikku#readme)
@@ -55,7 +57,7 @@
 |---|---|---|---|---|---|
 | 001 | 缺少入口 | 保存并复用搜索 | 能搜书、筛分类；下次还需重选主题、地区和排序。竞品支持保存一组查询条件。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 002 | 缺少入口 | 跨源发现订阅流 | 现有跨源搜索要先输入关键词；多个源的新作、保存的搜索可汇成持续更新的一页。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
-| 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端本地作品跳转已验，来源推荐保留独立入口](4.0.0-development.md#从详情打开相似作品) |
 | 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
 | 005 | 可深化 | 手机上增装漫画源 | 小说支持导入规则，漫画适配器随引擎注册；阅读器可提供独立漫画源扩展的安装、升级、停用。 | [Venera](https://github.com/venera-app/venera#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme) | 待核验 |
 | 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
