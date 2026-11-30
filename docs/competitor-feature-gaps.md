@@ -100,7 +100,7 @@
 | 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 030 | 缺少入口 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) | 待核验 |
 | 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
-| 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | 待核验 |
+| 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，按住图幅放大局部](4.0.0-development.md#漫画局部放大镜) |
 | 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
 | 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [已验收整张扫描跨页的识别与标记版导出](4.0.0-development.md#识别扫描跨页并导出标记版)，独立半页拼接待补 |
 | 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
@@ -149,7 +149,7 @@
 | 064 | 缺少入口 | 把已有文件夹接入书库 | 指定已有媒体目录，程序持续索引新增文件或让用户审核后入库，免逐本导入。 | [BookLore](https://github.com/booklore-app/booklore#readme) | 待核验 |
 | 065 | 缺少入口 | 从局域网或对象存储按需读 | 用 SMB、WebDAV、S3 等直接浏览远端私有文件，打开时取当前书或页面。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 066 | 可深化 | 可导入的正文替换规则 | 现有内置净化、推广审查和原文恢复；可让用户维护或导入自用替换规则，针对特定书源处理误判。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
-| 067 | 缺少入口 | 给不同 TXT 指定分章规则 | 导入用户自己的纯文本后，能调整标题匹配规则重新生成目录。中文数字、番外和卷名是关键用例。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 067 | 缺少入口 | 给不同 TXT 指定分章规则 | 导入用户自己的纯文本后，能调整标题匹配规则重新生成目录。中文数字、番外和卷名是关键用例。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | [双端已验收，按原文行号预览并应用](4.0.0-development.md#按原文行号重新划分本地-txt) |
 | 068 | 可深化 | 导出带结构目录的小说 EPUB | 已有普通及阅读版 TXT；EPUB 可给每章独立文档与导航，降低第三方猜测标题的依赖。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [已有 EPUBCheck 及第三方阅读验证](4.0.0-development.md) |
 | 069 | 缺少入口 | 导出含完整插图的轻小说 | 把封面、章节插图一起离线打包，并校验引用、解码和文件清单。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | [本地 EPUB 封面、插图与清单已验收](4.0.0-development.md#图文小说导出的封面与插图)，在线书源图片采集待补 |
 | 070 | 缺少入口 | 就地更新已经导出的电子书 | 在现有 EPUB 补入新增或修订章节；源内下载的断点续传解决的是另一个环节。 | [nepub](https://github.com/ttk1/nepub#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
