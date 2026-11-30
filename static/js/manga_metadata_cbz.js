@@ -10,6 +10,7 @@ function mountMangaMetadataCbz(trigger, dialog, source, comicId, getDetail) {
   const cancel = form.querySelector('[data-cancel]');
   const status = form.querySelector('[role=status]');
   let controller;
+  let downloadFrame;
 
   trigger.onclick = async () => {
     if (dialog.open) return;
@@ -52,6 +53,49 @@ function mountMangaMetadataCbz(trigger, dialog, source, comicId, getDetail) {
     }
   };
 
+  function removeDownloadFrame() {
+    downloadFrame?.remove();
+    downloadFrame = null;
+  }
+
+  function downloadAttachment(url) {
+    // Attachment responses go to the download manager. Only an inline response (e.g. a
+    // JSON error) commits a document here; load is never a download-completion signal.
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.setAttribute('sandbox', 'allow-same-origin allow-downloads');
+    frame.onload = () => {
+      if (downloadFrame !== frame) return;
+      let reason = '浏览器未收到 CBZ 文件';
+      try {
+        const doc = frame.contentDocument;
+        if (doc?.URL === 'about:blank') return;
+        const code = frame.contentWindow.performance?.getEntriesByType?.('navigation')?.[0]?.responseStatus;
+        if (code >= 400) reason = 'HTTP ' + code;
+        if (doc?.contentType === 'application/json') {
+          const data = JSON.parse((doc.querySelector('pre') || doc.body).textContent);
+          if (data.error) reason = code >= 400 ? reason + ' · ' + data.error : data.error;
+        }
+      } catch { /* Browser-generated error documents may be inaccessible. */ }
+      status.textContent = '导出失败：' + reason;
+      removeDownloadFrame();
+      submit.disabled = false;
+    };
+    downloadFrame = frame;
+    fields.disabled = false;
+    cancel.textContent = '关闭';
+    status.textContent = '准备期间可关闭窗口或更改选项取消。下载开始后，可在浏览器下载列表查看或取消。';
+    frame.src = url;
+    dialog.append(frame);
+  }
+
+  form.onchange = () => {
+    if (!downloadFrame) return;
+    removeDownloadFrame();
+    submit.disabled = false;
+    cancel.textContent = '取消';
+    status.textContent = '';
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     if (!dialog.open || submit.disabled) return;
@@ -62,36 +106,54 @@ function mountMangaMetadataCbz(trigger, dialog, source, comicId, getDetail) {
       .filter(Boolean).join(' · ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     fields.disabled = submit.disabled = true;
     cancel.textContent = '取消';
-    status.textContent = '正在准备 CBZ…';
+    const url = base + '/metadata-cbz?' + query;
+    if (!window.isSecureContext || typeof window.showSaveFilePicker !== 'function' ||
+        typeof window.ReadableStream?.prototype.pipeTo !== 'function') {
+      downloadAttachment(url);
+      return;
+    }
+    const mime = 'application/vnd.comicbook+zip';
+    status.textContent = '请选择保存位置…';
+    let handle;
+    let response;
     try {
-      const response = await fetch(base + '/metadata-cbz?' + query, {signal});
+      handle = await window.showSaveFilePicker({
+        suggestedName: name.slice(0, 100) + '-书目版.cbz',
+        types: [{description:'漫画 CBZ', accept:{[mime]:['.cbz']}}],
+      });
+      if (signal.aborted) return;
+      status.textContent = '正在导出 CBZ…';
+      response = await fetch(url, {signal});
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'HTTP ' + response.status);
+        throw new Error('HTTP ' + response.status + (data.error ? ' · ' + data.error : ''));
       }
-      if (response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/vnd.comicbook+zip')
+      if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== mime)
         throw new Error('服务器未返回 CBZ 文件');
-      const file = await response.blob();
-      if (signal.aborted || !dialog.open) return;
-      if (!file.size) throw new Error('CBZ 文件为空');
-      const url = URL.createObjectURL(file);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name.slice(0, 100) + '-书目版.cbz';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status.textContent = '已交给浏览器下载，可在下载列表查看。';
+      if (!response.body || response.headers.get('Content-Length') === '0')
+        throw new Error('CBZ 文件为空');
+      await response.body.pipeTo(await handle.createWritable(), {signal});
+      if (signal.aborted) return;
+      status.textContent = 'CBZ 已保存。';
       cancel.textContent = '关闭';
     } catch (error) {
-      if (!signal.aborted && dialog.open) status.textContent = '导出失败：' + error.message;
+      if (signal.aborted) return;
+      // An embedded/mobile browser may expose the picker but forbid opening it.
+      // Only switch before requesting the archive; never repack a failed transfer.
+      if (!handle && ['SecurityError', 'NotSupportedError'].includes(error.name)) {
+        downloadAttachment(url);
+        return;
+      }
+      response?.body?.cancel().catch(() => {});
+      status.textContent = error.name === 'AbortError'
+        ? '已取消保存。' : '导出失败：' + error.message;
     } finally {
-      if (!signal.aborted && dialog.open) fields.disabled = submit.disabled = false;
+      if (!signal.aborted && dialog.open && !downloadFrame) fields.disabled = submit.disabled = false;
     }
   };
   function returnToMenu() {
     controller?.abort();
+    removeDownloadFrame();
     dialog.close();
     menu.showModal();
     trigger.focus();
