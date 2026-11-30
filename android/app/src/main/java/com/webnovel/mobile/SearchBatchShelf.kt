@@ -163,7 +163,7 @@ private fun SearchBatchDestination(
         text = {
             Column {
                 if (submitError.isNotBlank()) SearchStatusText(submitError)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).selectableGroup()) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).testTag("search_batch_destinations").selectableGroup()) {
                     val destinations = if (allowFavorite) listOf(mangaFavorite) + groups else groups
                     items(destinations) { target ->
                         val selected = destination == target

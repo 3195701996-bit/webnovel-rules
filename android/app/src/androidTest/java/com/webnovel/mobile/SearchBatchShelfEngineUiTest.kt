@@ -46,6 +46,9 @@ class SearchBatchShelfEngineUiTest {
     private val fixtureDirs = mutableListOf<File>()
     private val requests = CopyOnWriteArrayList<String>()
 
+    @Volatile private var groupsReply: HttpText? = null
+    @Volatile private var batchReply: HttpText? = null
+
     @Before fun connect() {
         assumeTrue("使用隔离测试模拟器", Shell.run("getprop ro.kernel.qemu").trim() == "1")
         engine = EngineGateway(ui.activity.applicationContext)
@@ -95,17 +98,35 @@ class SearchBatchShelfEngineUiTest {
         return dir
     }
 
+    private fun failure(message: String, cause: Throwable? = null): AssertionError {
+        val tree = ui.onAllNodes(isRoot()).printToString(maxDepth = 16)
+        return AssertionError("$message\n$requests\n分组 HTTP ${groupsReply?.code}，批量响应 $batchReply\n$tree", cause)
+    }
+
+    private fun await(description: String, condition: () -> Boolean) {
+        try {
+            ui.waitUntil(30_000, condition)
+        } catch (timeout: ComposeTimeoutException) {
+            throw failure(description, timeout)
+        }
+    }
+
     private fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
-        ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        await("未找到 $matcher") { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
         return ui.onNode(matcher)
     }
 
     private fun click(label: String) =
         find(hasText(label) and hasClickAction() and !hasSetTextAction() and isEnabled()).performClick()
 
-    private fun scrollTo(list: SemanticsMatcher, item: SemanticsMatcher) {
+    private fun scrollTo(list: SemanticsMatcher, item: SemanticsMatcher): SemanticsNodeInteraction {
         val container = find(list)
-        ui.waitUntil(30_000) { runCatching { container.performScrollToNode(item) }.isSuccess }
+        try {
+            container.performScrollToNode(item)
+            return ui.onNode(item and hasAnyAncestor(list)).assertExists()
+        } catch (error: AssertionError) {
+            throw failure("在 $list 中滚动查找 $item 失败", error)
+        }
     }
 
     private fun search(manga: Boolean, groups: JSONArray) {
@@ -121,11 +142,15 @@ class SearchBatchShelfEngineUiTest {
             }
             override suspend fun httpText(port: Int, path: String, auth: Boolean): HttpText {
                 if (path.substringBefore('?') == "/api/shelves") requests.add("GET $path")
-                return engine.httpText(port, path, auth)
+                return engine.httpText(port, path, auth).also {
+                    if (path == "/api/shelves?manual_only=1") groupsReply = it
+                }
             }
             override suspend fun httpPost(port: Int, path: String, json: String?, auth: Boolean): HttpText {
                 requests.add("POST $path")
-                return engine.httpPost(port, path, json, auth)
+                return engine.httpPost(port, path, json, auth).also {
+                    if (path == "/api/shelves/batch") batchReply = it
+                }
             }
         }
         ui.setContent {
@@ -144,22 +169,46 @@ class SearchBatchShelfEngineUiTest {
         find(hasTestTag("${kind}_search_btn") and isEnabled()).performClick()
     }
 
+    private fun submitTo(destination: String, expectedStatus: Int = 200): JSONObject {
+        groupsReply = null
+        batchReply = null
+        click("选择去向")
+        val list = hasTestTag("search_batch_destinations")
+        find(list).assertExists()
+        val loading = hasText("正在读取手动分组…") and hasAnyAncestor(list)
+        await("等待「$destination」的手动分组") {
+            groupsReply != null && ui.onAllNodes(loading).fetchSemanticsNodes().isEmpty()
+        }
+        val groups = checkNotNull(groupsReply)
+        if (groups.code != 200) throw failure("读取手动分组失败：HTTP ${groups.code} ${groups.body}")
+        scrollTo(list, hasText(destination) and isSelectable()).performClick().assertIsSelected()
+        click("确认加入")
+        await("等待「$destination」的批量响应") { batchReply != null }
+        val reply = checkNotNull(batchReply)
+        if (reply.code != expectedStatus) throw failure("「$destination」预期 HTTP $expectedStatus，实际 $reply")
+        return JSONObject(reply.body)
+    }
+
+    private fun checkAdded(destination: String, added: Int, existing: Int) {
+        val result = submitTo(destination)
+        val total = added + existing
+        if (!result.getBoolean("ok") || result.getInt("added") != added ||
+            result.getInt("existing") != existing || result.getInt("total") != total) {
+            throw failure("「$destination」预期新增 $added，已存在 $existing，共 $total 个版本，实际 $result")
+        }
+        find(hasText("已加入「$destination」：新增 $added，已存在 $existing，共 $total 个版本")).assertExists()
+    }
+
     private fun submitTwice(destination: String, vararg editions: SemanticsMatcher) {
         val count = editions.size
         for (attempt in 0..1) {
             click("批量收藏")
             for (edition in editions) {
                 val row = isToggleable() and edition
-                scrollTo(hasTestTag("search_batch_versions"), row)
-                find(row).assertIsOff().performClick()
+                scrollTo(hasTestTag("search_batch_versions"), row).assertIsOff().performClick()
             }
-            click("选择去向")
-            val target = hasText(destination) and isSelectable()
-            scrollTo(hasScrollAction() and hasAnyAncestor(isDialog()), target)
-            find(target).performClick()
-            click("确认加入")
             val added = if (attempt == 0) count else 0
-            find(hasText("新增 $added，已存在 ${count - added}，共 $count 个版本", substring = true))
+            checkAdded(destination, added, count - added)
         }
         val roundTrip = listOf("GET /api/shelves?manual_only=1", "POST /api/shelves/batch")
         assertEquals(roundTrip + roundTrip, requests.toList())
@@ -178,22 +227,14 @@ class SearchBatchShelfEngineUiTest {
         search(false, JSONArray().put(JSONObject().put("name", title).put("sources", JSONArray(sources))))
         click("批量收藏")
         click("全选当前版本")
-        fun submitGroup() {
-            click("选择去向")
-            val radio = hasText(groupName) and isSelectable()
-            scrollTo(hasScrollAction() and hasAnyAncestor(isDialog()), radio)
-            find(radio).performClick()
-            click("确认加入")
-        }
-        submitGroup()
+        val rejected = submitTo(groupName, expectedStatus = 409)
+        assertTrue(rejected.toString(), rejected.getString("error").contains("已退出内置书目"))
         find(hasText("已退出内置书目", substring = true)).assertIsDisplayed()
         assertEquals(0, get("/api/shelves/$id").getInt("total"))
         click("返回选版本")
         val old = isToggleable() and hasText(oldCard)
-        scrollTo(hasTestTag("search_batch_versions"), old)
-        find(old).assertIsOn().performClick()
-        submitGroup()
-        find(hasText("新增 1，已存在 0", substring = true))
+        scrollTo(hasTestTag("search_batch_versions"), old).assertIsOn().performClick()
+        checkAdded(groupName, added = 1, existing = 0)
         assertEquals(currentCard, get("/api/shelves/$id").getJSONArray("entries").getJSONObject(0).getString("url"))
     }
 
@@ -243,13 +284,13 @@ class SearchBatchShelfEngineUiTest {
         find(hasTestTag("novel_search_back")).performClick()
         find(hasTestTag("open_personal_shelves")).performClick()
         val list = hasTestTag("personal_shelves")
-        scrollTo(list, hasText(groupName))
-        click(groupName)
+        find(hasText("新建分组") and isEnabled())
+        scrollTo(list, hasText(groupName) and hasClickAction()).performClick()
+        find(hasText("重命名") and isEnabled())
         fun openEdition(edition: String) {
             val work = hasText(title) and hasText(edition, substring = true) and
                 hasText(author, substring = true) and isEnabled()
-            scrollTo(list, work)
-            find(work).performClick()
+            scrollTo(list, work).performClick()
         }
         openEdition(selected.last())
         find(hasText("书源：${selected.last()}。这本小说还没有本地目录。") and hasAnyAncestor(isDialog()))
@@ -299,7 +340,6 @@ class SearchBatchShelfEngineUiTest {
         find(detail and hasText(title)).assertIsDisplayed()
         find(detail and hasText("✎ $author")).assertIsDisplayed()
         find(detail and hasText("· $source")).assertIsDisplayed()
-        scrollTo(list, hasText(chapter))
-        find(detail and hasText(chapter)).assertIsDisplayed()
+        scrollTo(list, hasText(chapter)).assertIsDisplayed()
     }
 }

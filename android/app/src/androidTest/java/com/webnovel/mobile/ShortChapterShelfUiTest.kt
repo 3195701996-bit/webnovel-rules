@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.filters.SdkSuppress
@@ -34,6 +35,7 @@ class ShortChapterShelfUiTest {
     private lateinit var directory: File
     private var isolatedFiles: File? = null
     private var ownedEngineBook = false
+    private var enginePort: Int? = null
     private var claimedCheck: String? = null
 
     private data class Entry(val name: String, val url: String, val text: String, val missingPlate: String? = null)
@@ -85,6 +87,7 @@ class ShortChapterShelfUiTest {
     }
 
     private fun openShell(state: EngineState, files: File) {
+        enginePort = (state as? EngineState.Ready)?.endpoint?.port
         shelfContext = object : ContextWrapper(ui.activity) {
             override fun getFilesDir() = files
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
@@ -97,8 +100,22 @@ class ShortChapterShelfUiTest {
         }
     }
 
+    private fun failure(message: String, cause: Throwable? = null): AssertionError {
+        val tree = ui.onAllNodes(isRoot()).printToString(maxDepth = 16)
+        val books = enginePort?.let { port ->
+            val reply = runBlocking { gateway.httpText(port, "/api/books") }
+            val rows = EngineData.novels(reply.body)
+            "GET /api/books HTTP ${reply.code}, books=${rows.size}, fixture=${rows.any { it.key == key }}"
+        } ?: "离线书架"
+        return AssertionError("$message\n$key, _state.json=${File(directory, "_state.json").isFile}, $books\n$tree", cause)
+    }
+
     private fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
-        ui.waitUntil(60_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            ui.waitUntil(60_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            throw failure("未找到 $matcher", timeout)
+        }
         return ui.onNode(matcher)
     }
 
@@ -106,12 +123,19 @@ class ShortChapterShelfUiTest {
 
     private fun back() = ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
-    private fun findOnPages(target: SemanticsMatcher): SemanticsNodeInteraction {
+    private fun findOnPages(entry: Entry, chapterIndex: Int): SemanticsNodeInteraction {
+        val list = hasTestTag("short_chapter_results")
+        val itemKey = "${key.length}:$key${entry.url}"
+        val target = hasText(entry.name) and hasText("$title · 第 $chapterIndex 章", substring = true) and hasAnyAncestor(list)
         while (true) {
-            val results = find(hasTestTag("short_chapter_results"))
-            if (runCatching { results.performScrollToNode(target) }.isSuccess) return find(target)
+            val results = find(list)
+            val indexForKey = results.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
+            if (ui.runOnIdle { indexForKey(itemKey) } >= 0) {
+                results.performScrollToKey(itemKey)
+                return find(target).assertIsDisplayed()
+            }
             val next = hasText("下一页") and hasClickAction() and isEnabled()
-            check(ui.onAllNodes(next).fetchSemanticsNodes().isNotEmpty()) { "全部结果中未找到 $target" }
+            if (ui.onAllNodes(next).fetchSemanticsNodes().isEmpty()) throw failure("全部结果中未找到 $target")
             ui.onNode(next).performClick()
         }
     }
@@ -120,21 +144,22 @@ class ShortChapterShelfUiTest {
         val heading = "断面闭合差复核"
         val wrong = entry(1, heading, "南岸起算点采用独立高程基准。")
         val target = entry(2, heading, "北岸校核点的高程来自二等水准网。").copy(missingPlate = "基准图缺失")
+        val ready = runBlocking { gateway.connect() } as EngineState.Ready
         seed(context.filesDir, listOf(wrong, target))
         // Older caches can repeat the title. Only the 600 body characters consume the two-minute budget.
         val extra = "测".repeat(600 - target.text.count(Char::isLetter))
         cache(target).writeText(listOf(heading, heading, requireNotNull(target.missingPlate), target.text, extra)
             .joinToString("\n\n"))
-        val ready = runBlocking { gateway.connect() } as EngineState.Ready
         if (MangaFavoriteStartupCheck.claim(ready.endpoint.instanceId)) claimedCheck = ready.endpoint.instanceId
         openShell(ready, context.filesDir)
         find(hasTestTag("shelf_tab_1")).performClick()
-        find(hasTestTag("shelf_cached_list")).performScrollToNode(hasTestTag("open_short_chapters"))
-        find(hasTestTag("open_short_chapters")).performClick()
+        val cachedList = hasTestTag("shelf_cached_list")
+        val entryButton = hasTestTag("open_short_chapters")
+        find(cachedList).performScrollToNode(entryButton)
+        find(entryButton and hasAnyAncestor(cachedList)).performClick()
         click("2 分钟")
 
-        fun row(index: Int) = hasText(heading) and hasText("$title · 第 $index 章", substring = true)
-        val stale = findOnPages(row(2))
+        val stale = findOnPages(target, 2)
         catalog(listOf(target, wrong))
         stale.performClick()
         find(hasText(target.text) and hasAnyAncestor(hasTestTag("novel_chapter_body"))).assertIsDisplayed()
@@ -147,7 +172,7 @@ class ShortChapterShelfUiTest {
         }
         assertEquals(1, progress.getInt("idx"))
         assertEquals(target.url, progress.getString("chapter_url"))
-        val moved = findOnPages(row(1))
+        val moved = findOnPages(target, 1)
         // Both current speeds are needed to reject this revision: 150/150 + 51/50 > 2 minutes.
         NovelReadingPace(150, 50).save(shelfContext)
         cache(target).writeText(heading + "\n\n" + "测".repeat(150) + "\n" + "datum ".repeat(51))
@@ -156,7 +181,7 @@ class ShortChapterShelfUiTest {
         ui.onNodeWithTag("novel_chapter_body").assertDoesNotExist()
         ui.onNodeWithText("在线获取本章").assertDoesNotExist()
         back()
-        val remaining = findOnPages(row(2))
+        val remaining = findOnPages(wrong, 2)
         check(cache(wrong).delete())
         remaining.performClick()
         find(hasTestTag("short_chapter_unavailable")).assertIsDisplayed()
