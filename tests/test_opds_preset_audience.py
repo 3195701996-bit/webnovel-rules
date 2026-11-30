@@ -705,15 +705,32 @@ def test_sparse_gutenberg_recommendation_outside_child_shelves():
     assert len(books(opds.read_feed(data, "https://personal.example/feed"))) == 2
 
 
-def test_gutenberg_picture_book_snapshot_requires_exact_form_and_preserves_research(monkeypatch):
+def test_reviewed_primary_primer_on_sparse_public_lists():
+    title = "Tower's Little Primer, for the youngest class in primary school"
+    primer = {"metadata": {"identifier": PG_BOOK + "40415", "title": title}}
+    general = {"metadata": {"identifier": PG_BOOK + "1342", "title": "Pride and Prejudice"}}
+    # A separate record with an identical title and no reviewed edition ID.
+    other = {"metadata": {"title": title}}
+    data = json.dumps({"metadata": {}, "publications": [primer, general, other]}).encode()
+    for url in (PG + "also?id=14642", PG + "search?query=Tower%27s+Little+Primer"):
+        assert books(opds.read_feed(data, url)) == ["Pride and Prejudice", title]
+    assert books(opds.read_feed(data, "https://personal.example/feed")) == [title, "Pride and Prejudice", title]
+
+
+def test_gutenberg_snapshot_requires_edition_evidence_and_preserves_research(monkeypatch):
     import gzip
     from tools import check_opds_audience_snapshot as snapshot
 
-    rows = ("Text#,Subjects,Bookshelves,LoCC\n"
-            "100,Picture books for children,,\n"
-            "101,Picture books for children -- History and criticism,,\n"
-            "102,Picture books for children; Illustration -- Study and teaching,,\n"
-            "103,Children,Category: Children & Young Adult Reading,PZ\n")
+    rows = ("Text#,Subjects,Bookshelves,LoCC,Title\n"
+            "100,Picture books for children,,,\n"
+            "101,Picture books for children -- History and criticism,,,\n"
+            "102,Picture books for children; Illustration -- Study and teaching,,,\n"
+            "103,Children,Category: Children & Young Adult Reading,PZ,\n"
+            "104,Readers (Primary),,,Unreviewed edition\n"
+            "105,Readers (Primary); Children's poetry,,,Introductory reader\n"
+            "106,Readers (Primary); Children's poetry; Poetry -- Study and teaching,,,Teacher edition\n"
+            "107,Children's plays,,,Theatre anthology\n"
+            '40415,Readers (Primary),,,"Tower\'s Little Primer, for the youngest class in primary school"\n')
     class Catalog:
         def read(self, filename, url):
             assert filename == "pg_catalog.csv.gz"
@@ -721,8 +738,11 @@ def test_gutenberg_picture_book_snapshot_requires_exact_form_and_preserves_resea
 
     monkeypatch.setattr(snapshot, "SHELVES", {})
     child, retained, _ = snapshot.gutenberg(Catalog())
-    assert child == {100}
-    assert retained == {102}
+    assert child == {100, 105, 40415}
+    assert retained == {102, 106}
+    rows = rows.replace("40415,Readers (Primary)", "40415,Education")
+    with pytest.raises(ValueError, match="40415"):
+        snapshot.gutenberg(Catalog())
 
 
 def test_wolne_separately_published_parts_from_both_reviewed_collections():

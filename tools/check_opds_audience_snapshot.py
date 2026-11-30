@@ -51,6 +51,9 @@ MIXED_OR_ADULT = {
     5835, 18909, 19469, 21266, 31281,  # home/teacher collections or explicit mixed audience
     9542, 15825, 17160, 19923, 22425, 22795, 22917, 23395, 24598, 24884,  # secondary or mixed grades
 }
+# The subtitle on https://www.gutenberg.org/ebooks/40415 names the intended class.
+# The broader Readers (Primary) subject alone does not identify this edition.
+REVIEWED_PRIMARY_READERS = {40415: "Tower's Little Primer, for the youngest class in primary school"}
 
 
 class Sources:
@@ -112,6 +115,22 @@ class Sources:
         print(f"{key}: {len(seen)} page(s), {count} entries")
 
 
+def has_child_readership(subjects):
+    headings = {value.casefold() for value in subjects.split("; ")}
+    if "picture books for children" in headings:
+        return True
+    if "readers (primary)" not in headings:
+        return False
+    # A primary-school reader corroborated by a children's literary form.
+    # The later retain checks still protect research, pedagogy and mixed editions.
+    for heading in headings:
+        form = heading.rsplit(" -- ", 1)[-1].split(", ", 1)[0]
+        if form in {"children's stories", "children's plays", "children's poetry",
+                    "illustrated children's books", "juvenile literature", "juvenile fiction"}:
+            return True
+    return False
+
+
 def gutenberg(sources):
     raw = gzip.decompress(sources.read("pg_catalog.csv.gz", BULK)).decode("utf-8-sig")
     catalog = {int(row["Text#"]): row for row in csv.DictReader(io.StringIO(raw))}
@@ -137,9 +156,14 @@ def gutenberg(sources):
             dedicated_series.update(seen)
     # /opds/also returns edition IDs without subjects. PG subject 3605 is an
     # explicit readership form even when the edition has no children's shelf.
-    picture_books = {n for n, row in catalog.items()
-                     if "Picture books for children" in row["Subjects"].split("; ")}
-    for number in members | picture_books:
+    edition_evidence = {n for n, row in catalog.items()
+                        if has_child_readership(row["Subjects"])}
+    for number, title in REVIEWED_PRIMARY_READERS.items():
+        row = catalog.get(number)
+        if not row or row["Title"] != title or "Readers (Primary)" not in row["Subjects"].split("; "):
+            raise ValueError(f"Review the publisher's title and primary reader classification for PG {number}")
+        edition_evidence.add(number)
+    for number in members | edition_evidence:
         row = catalog[number]
         headings = [s.lower().split(" -- ") for s in row["Subjects"].split("; ")]
         forms = {heading[-1] for heading in headings}
@@ -147,7 +171,7 @@ def gutenberg(sources):
         if (number in MIXED_OR_ADULT or subdivisions & {"history and criticism", "bibliography", "study and teaching"}
                 or forms & {"juvenile and popular literature", "readers (secondary)"}):
             retain.add(number)
-        elif (number in picture_books or number in dedicated_series
+        elif (number in edition_evidence or number in dedicated_series
               or "Category: Children & Young Adult Reading" in row["Bookshelves"].split("; ")
               or "PZ" in row["LoCC"].split("; ")
               or forms & {"juvenile fiction", "juvenile literature", "juvenile poetry", "juvenile drama",

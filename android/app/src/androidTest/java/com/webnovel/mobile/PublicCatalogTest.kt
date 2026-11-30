@@ -164,6 +164,8 @@ class PublicCatalogTest {
             }
             val originalKeys = shelfKeys()
             val oldOffers = listOf(
+                "https://www.gutenberg.org/ebooks/40415.epub3.images" to "epub",
+                "https://www.gutenberg.org/ebooks/26164.txt.utf-8" to "txt",
                 "https://www.gutenberg.org/ebooks/63692.txt.utf-8" to "txt",
                 "https://wolnelektury.pl/media/book/epub/tuwim-kotek.epub" to "epub",
                 "https://wolnelektury.pl/media/book/epub/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci.epub" to "epub",

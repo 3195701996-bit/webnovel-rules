@@ -181,6 +181,10 @@ Android API 36 从来源分组分别搜索日、韩、德、西语译本。从�
 
 ### 内置书目受众调整
 
+2026-12-01 复核古登堡初级读本。第 40415 版《Tower's Little Primer》的出版分类为初级读本，副标题明确指向小学最低年级。另外 11 个版本同时归入初级读本和儿童故事、诗歌或戏剧等类别，已一并补入。对账后的古登堡版本快照含 1,504 个有受众依据的版本。相同题名的私人条目、面向教师的研究版和仅有「初级读本」分类的未核实版本有各自的对照用例。[出版方版本卡](https://www.gutenberg.org/ebooks/40415) · [初级读本主题目录](https://www.gutenberg.org/ebooks/subject/5491) · [快照生成与回归](../../tests/test_opds_preset_audience.py)
+
+使用同一批官方元数据重放，搜索与详情入口中第 40415 版均由 1 条变为 0 条。第 14642 版的 25 条推荐在应用中原有 13 条可见，现在保留 11 条。《傲慢与偏见》等其余作品保持原序。Android API 36 的隔离书库断网后重放旧链接，第 40415 版 EPUB 和第 26164 版 TXT 均在请求书籍和写入书架前返回受众提示。[推荐页](https://opds-test.pglaf.org/opds/also?id=14642) · [Android 旧目录验收](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
 2026-12-01 补查了推荐页与单篇作品的入口。古登堡官方主题 3605 明确标注面向儿童的图画书，补入了 36 个此前只按书架会漏掉的版本。Wolne Lektury 两部已核实的低龄合集另有 38 个单独编目的篇目，补入这些版本后，共有 40 个作品标识及 276 条官方文件地址参与筛选。更新后的内置目录用同名但来源不同的成人测绘手记作对照，仍能导入并原样取回手记。Android API 36 在断网的隔离书库中重放过期目录的取书请求，均在书库写入之前返回受众提示。本次只读取出版方书目元数据。[古登堡版本元数据](https://opds-test.pglaf.org/opds/publications?id=63692) · [Wolne Lektury 合集元数据](https://wolnelektury.pl/api/books/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci/) · [受众与旧链接回归](../../tests/test_opds_preset_audience.py)
 
 古登堡的「下载这本书的人也看过」栏目现已纳入受众筛选。用《傲慢与偏见》的两页官方推荐元数据回放，第一页保留 23/25 条，第二页保留 22/25 条。五条已确认的低龄版本在作品列表生成前移除，其他记录的顺序一致。对已排除版本的五个官方 EPUB、TXT 格式地址逐一提交导入，均在下载前被拒绝。Android API 36 在断开网络后重放旧目录的 EPUB 与 TXT 取书请求，均收到明确的受众提示。此次仅核对书目和文件地址。[官方推荐](https://opds-test.pglaf.org/opds/also?id=1342) · [版本及取书链接回归](../../tests/test_opds_preset_audience.py)
