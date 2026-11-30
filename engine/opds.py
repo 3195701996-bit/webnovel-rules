@@ -75,7 +75,8 @@ def _children_category(url, preset):
     if preset == "opds-test.pglaf.org":
         ids = parse_qs(parts.query).get("id", [])
         return ((parts.path == "/opds/bookshelves" and len(ids) == 1 and ids[0] in catalog_data.PG_CHILD_SHELVES)
-                or (parts.path == "/opds/subjects" and ids == ["1415"]))  # Children's stories
+                # Children's stories; Picture books for children.
+                or (parts.path == "/opds/subjects" and ids in (["1415"], ["3605"])))
     if preset == "www.textos.info":
         # The catalog really uses etiqueta.atom&tag=...&page=2, not just ?tag=...
         path, _, params = parts.path.partition("&")

@@ -649,3 +649,76 @@ def test_reviewed_edition_wins_over_generic_audience_in_public_results(encoding)
         data = atom(publication(official, []) + publication("", [acquisition]) + publication(official + "#commentary", []))
     assert books(opds.read_feed(data, PG + "also?id=1342")) == [title]
     assert books(opds.read_feed(data, "https://personal.example/feed")) == [title] * 3
+
+
+# Metadata only, from /opds/also?id=22582 and /opds/search/?q=Kotek.
+PG_ANIMALS_EPUB = "https://www.gutenberg.org/cache/epub/63692/pg63692-images-3.epub"
+WL_KOTEK = "https://wolnelektury.pl/katalog/lektura/tuwim-kotek/"
+WL_KOTEK_EPUB = "http://wolnelektury.pl/media/book/epub/tuwim-kotek.epub"
+
+
+def test_sparse_gutenberg_recommendation_outside_child_shelves():
+    def pub(number, href):
+        return {"metadata": {"identifier": PG_BOOK + number, "title": "Familiar Animals"},
+                "links": [{"rel": opds.ACQUIRE + "/open-access", "type": "application/epub+zip", "href": href}]}
+
+    private_file = "https://catalog.example/survey.epub"
+    data = json.dumps({"metadata": {}, "publications": [
+        pub("63692", PG_ANIMALS_EPUB), pub("25545", private_file)],
+        "navigation": [{"href": "subjects?id=3605"}, {"href": "bookshelves?id=636"}]}).encode()
+    section, = opds.read_feed(data, PG + "also?id=22582")["sections"]
+    assert [b["files"][0]["url"] for b in section["books"]] == [private_file]
+    assert [n["url"] for n in section["navigation"]] == [PG + "bookshelves?id=636"]
+    assert len(books(opds.read_feed(data, "https://personal.example/feed"))) == 2
+
+
+def test_gutenberg_picture_book_snapshot_requires_exact_form_and_preserves_research(monkeypatch):
+    import gzip
+    from tools import check_opds_audience_snapshot as snapshot
+
+    rows = ("Text#,Subjects,Bookshelves,LoCC\n"
+            "100,Picture books for children,,\n"
+            "101,Picture books for children -- History and criticism,,\n"
+            "102,Picture books for children; Illustration -- Study and teaching,,\n"
+            "103,Children,Category: Children & Young Adult Reading,PZ\n")
+    class Catalog:
+        def read(self, filename, url):
+            assert filename == "pg_catalog.csv.gz"
+            return gzip.compress(rows.encode())
+
+    monkeypatch.setattr(snapshot, "SHELVES", {})
+    child, retained, _ = snapshot.gutenberg(Catalog())
+    assert child == {100}
+    assert retained == {102}
+
+
+def test_wolne_separately_published_parts_from_both_reviewed_collections():
+    def part(slug, identifier):
+        return entry("Kotek", f'<id>{identifier}</id><link rel="{opds.ACQUIRE}" '
+                     f'type="application/epub+zip" href="http://wolnelektury.pl/media/book/epub/{slug}.epub"/>')
+
+    data = atom(part("tuwim-kotek", WL_KOTEK)
+                + part("tuwim-pstryk", WL_KOTEK.replace("tuwim-kotek", "tuwim-pstryk"))
+                + part("keff-o-kotek", WL_KOTEK.replace("tuwim-kotek", "keff-o-kotek")))
+    book, = opds.read_feed(data, WL + "search/?q=Kotek")["sections"][0]["books"]
+    assert book["files"][0]["url"].endswith("/keff-o-kotek.epub")
+    assert len(books(opds.read_feed(data, WL + "user/private/"))) == 3
+
+
+def test_stale_picture_book_and_individual_poem_import_stop_before_network(monkeypatch, tmp_path):
+    import app
+    from server import novel_api, state
+
+    for module in (novel_api, state):
+        monkeypatch.setattr(module, "BOOKS_DIR", str(tmp_path))
+    monkeypatch.setattr(opds, "resource", lambda *args: pytest.fail("unexpected network read"))
+    client = app.app.test_client()
+    for url, fmt in [(PG_ANIMALS_EPUB, "epub"), (PG_BOOK + "63692.txt.utf-8", "txt"),
+                     (WL_KOTEK_EPUB, "epub"), (WL_EINK + "/media/book/txt/tuwim-kotek.txt", "txt")]:
+        r = client.post("/api/opds/import", json={"url": url, "format": fmt, "title": "Kotek"})
+        assert r.status_code == 400 and "官方版本" in r.json["error"]
+    assert not list(tmp_path.iterdir())
+    raw = "第一章 水准复测\n测站以基准点为起点，复核水尺的零位。".encode()
+    local = client.post("/api/books/import?filename=Kotek.txt", data=raw)
+    assert local.status_code == 201
+    assert (tmp_path / local.json["key"] / "original.txt").read_bytes() == raw

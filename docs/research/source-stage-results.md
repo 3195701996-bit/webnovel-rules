@@ -181,6 +181,8 @@ Android API 36 从来源分组分别搜索日、韩、德、西语译本。从�
 
 ### 内置书目受众调整
 
+2026-12-01 补查了推荐页与单篇作品的入口。古登堡官方主题 3605 明确标注面向儿童的图画书，补入了 36 个此前只按书架会漏掉的版本。Wolne Lektury 两部已核实的低龄合集另有 38 个单独编目的篇目，补入这些版本后，共有 40 个作品标识及 276 条官方文件地址参与筛选。更新后的内置目录用同名但来源不同的成人测绘手记作对照，仍能导入并原样取回手记。Android API 36 在断网的隔离书库中重放过期目录的取书请求，均在书库写入之前返回受众提示。本次只读取出版方书目元数据。[古登堡版本元数据](https://opds-test.pglaf.org/opds/publications?id=63692) · [Wolne Lektury 合集元数据](https://wolnelektury.pl/api/books/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci/) · [受众与旧链接回归](../../tests/test_opds_preset_audience.py)
+
 古登堡的「下载这本书的人也看过」栏目现已纳入受众筛选。用《傲慢与偏见》的两页官方推荐元数据回放，第一页保留 23/25 条，第二页保留 22/25 条。五条已确认的低龄版本在作品列表生成前移除，其他记录的顺序一致。对已排除版本的五个官方 EPUB、TXT 格式地址逐一提交导入，均在下载前被拒绝。Android API 36 在断开网络后重放旧目录的 EPUB 与 TXT 取书请求，均收到明确的受众提示。此次仅核对书目和文件地址。[官方推荐](https://opds-test.pglaf.org/opds/also?id=1342) · [版本及取书链接回归](../../tests/test_opds_preset_audience.py)
 
 《悟空和朋友们》按儿童年龄段提供 37 本绘本。Pepper&Carrot 的作者在项目行为准则中写明创作主要面向年轻读者。因此两项均退出默认漫画源，含所有译本。前文保留当时的测试记录，当前漫画来源以本文“漫画”表为准。[绘本书架](https://phg1024.github.io/wukong-and-friends/zh/) · [项目受众说明](https://www.peppercarrot.com/xx/documentation/409_Code_of_Conduct.html)

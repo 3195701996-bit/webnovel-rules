@@ -116,6 +116,7 @@ def gutenberg(sources):
     raw = gzip.decompress(sources.read("pg_catalog.csv.gz", BULK)).decode("utf-8-sig")
     catalog = {int(row["Text#"]): row for row in csv.DictReader(io.StringIO(raw))}
     members = set()
+    dedicated_series = set()
     child = set()
     retain = set()
     for shelf, name in SHELVES.items():
@@ -131,21 +132,30 @@ def gutenberg(sources):
             assert csv_name in shelves, (number, csv_name, shelves)
             file = f"https://www.gutenberg.org/cache/epub/{number}/pg{number}-images-3.epub"
             assert any(l["href"] == file and "acquisition" in l["rel"] for l in pub["links"]), number
-            headings = [s.lower().split(" -- ") for s in row["Subjects"].split("; ")]
-            forms = {heading[-1] for heading in headings}
-            subdivisions = {part for heading in headings for part in heading[1:]}
-            if (number in MIXED_OR_ADULT or subdivisions & {"history and criticism", "bibliography", "study and teaching"}
-                    or forms & {"juvenile and popular literature", "readers (secondary)"}):
-                retain.add(number)
-            elif (shelf in (200, 212, 222, 237, 294)
-                  or "Category: Children & Young Adult Reading" in shelves or "PZ" in row["LoCC"].split("; ")
-                  or forms & {"juvenile fiction", "juvenile literature", "juvenile poetry", "juvenile drama",
-                              "handicraft for boys"}
-                  or any(form.split(", ", 1)[0] in {"children's stories", "children's periodicals", "children's poetry",
-                                                      "children's songs"} for form in forms)):
-                child.add(number)
         members.update(seen)
-    return child - retain, retain, members - child - retain
+        if shelf in (200, 212, 222, 237, 294):
+            dedicated_series.update(seen)
+    # /opds/also returns edition IDs without subjects. PG subject 3605 is an
+    # explicit readership form even when the edition has no children's shelf.
+    picture_books = {n for n, row in catalog.items()
+                     if "Picture books for children" in row["Subjects"].split("; ")}
+    for number in members | picture_books:
+        row = catalog[number]
+        headings = [s.lower().split(" -- ") for s in row["Subjects"].split("; ")]
+        forms = {heading[-1] for heading in headings}
+        subdivisions = {part for heading in headings for part in heading[1:]}
+        if (number in MIXED_OR_ADULT or subdivisions & {"history and criticism", "bibliography", "study and teaching"}
+                or forms & {"juvenile and popular literature", "readers (secondary)"}):
+            retain.add(number)
+        elif (number in picture_books or number in dedicated_series
+              or "Category: Children & Young Adult Reading" in row["Bookshelves"].split("; ")
+              or "PZ" in row["LoCC"].split("; ")
+              or forms & {"juvenile fiction", "juvenile literature", "juvenile poetry", "juvenile drama",
+                          "handicraft for boys"}
+              or any(form.split(", ", 1)[0] in {"children's stories", "children's periodicals", "children's poetry",
+                                                  "children's songs"} for form in forms)):
+            child.add(number)
+    return child, retain, members - child - retain
 
 
 def atom_acquisitions(entry):
@@ -182,19 +192,30 @@ def unglue(sources):
 
 def wolne(sources):
     books, files = set(), set()
-    for slug in POLISH:
+
+    def edition(slug):
+        assert re.fullmatch(r"[a-z0-9-]+", slug)
         url = WL + "api/books/" + slug + "/?format=json"
         detail = json.loads(sources.read(slug + ".json", url))
         assert detail["url"] == WL + f"katalog/lektura/{slug}/"
-        page = unescape(sources.read(slug + ".html", detail["url"]).decode("utf-8"))
-        if "lektura szkolna w klasach I–III szkoły podstawowej" not in " ".join(page.split()):
-            raise ValueError(f"Review the publisher's school-grade statement at {detail['url']}")
         books.add(urlsplit(detail["url"]).path)
         for fmt in ("epub", "mobi", "pdf", "html", "xml", "txt", "fb2"):
             if detail.get(fmt):
                 path = f"/media/book/{fmt}/{slug}.{fmt}"
                 assert detail[fmt] == WL.rstrip("/") + path
                 files.add(path)
+        return detail
+
+    for slug in POLISH:
+        detail = edition(slug)
+        page = unescape(sources.read(slug + ".html", detail["url"]).decode("utf-8"))
+        if "lektura szkolna w klasach I–III szkoły podstawowej" not in " ".join(page.split()):
+            raise ValueError(f"Review the publisher's school-grade statement at {detail['url']}")
+        # Search publishes individual poems as separate books. Require the
+        # publisher's reciprocal edition links before including their formats.
+        for item in detail["children"]:
+            part = edition(item["slug"])
+            assert part["url"] == item["url"] and part["parent"]["url"] == detail["url"]
     return books, files
 
 
