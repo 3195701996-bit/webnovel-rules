@@ -127,7 +127,7 @@ def _archive(out):
         with ZipFile(out, "w", ZIP_STORED) as archive:
             yield archive
         if out.tell() > local_cbz.MAX_ARCHIVE:
-            raise ValueError("导出的漫画包超出 CBZ 容量限制")
+            raise local_cbz.ComicArchiveLimitError("导出的漫画包超出 CBZ 容量限制")
         out.seek(0)
     except BaseException:
         out.seek(0)
@@ -245,7 +245,7 @@ def write_comicinfo_cbz(
             ):
                 raise ValueError("选中的章节缺页，请补齐后导出")
             if total_pages + count + 1 > _MAX_ENTRIES:
-                raise ValueError("导出页数超出 CBZ 限制")
+                raise local_cbz.ComicArchiveLimitError("导出页数超出 CBZ 限制")
             spreads = set(row.get("double_pages") or ())
             name = row.get("name") or ""
             group = row.get("group") or ""
@@ -257,7 +257,7 @@ def write_comicinfo_cbz(
                 data, ext, width, height = _read_page(*pages[index])
                 total_bytes += len(data)
                 if total_bytes > local_cbz.MAX_ARCHIVE:
-                    raise ValueError("导出的漫画包超出 CBZ 容量限制")
+                    raise local_cbz.ComicArchiveLimitError("导出的漫画包超出 CBZ 容量限制")
                 mark = etree.SubElement(
                     marks,
                     "Page",
@@ -399,7 +399,7 @@ def write_imported_comicinfo_cbz(
             or sum(e.file_size for e in members if e is not meta) + len(xml)
             > local_cbz.MAX_ARCHIVE
         ):
-            raise ValueError("导出的漫画包超出 CBZ 限制")
+            raise local_cbz.ComicArchiveLimitError("导出的漫画包超出 CBZ 限制")
         with _archive(out) as dest:
             dest.comment = src.comment
             for index, entry in enumerate(members):

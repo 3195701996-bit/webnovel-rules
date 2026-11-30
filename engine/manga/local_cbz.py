@@ -24,6 +24,10 @@ IMAGE_FORMATS = {'JPEG': '.jpg', 'PNG': '.png', 'GIF': '.gif', 'WEBP': '.webp'}
 MAX_ARCHIVE = 1 << 30
 
 
+class ComicArchiveLimitError(ValueError):
+    """The selected pages exceed the capacity of one portable edition."""
+
+
 def _natural(name):
     # Compare digit runs by magnitude, keeping ZIP insertion order irrelevant.
     def part(token):
@@ -173,7 +177,7 @@ def _page_order(entry):
 def _archive_catalog(archive):
     members = archive.infolist()
     if len(members) > 20000 or sum(i.file_size for i in members) > MAX_ARCHIVE:
-        raise ValueError('CBZ 展开体积或条目数量超过限制')
+        raise ComicArchiveLimitError('CBZ 展开体积或条目数量超过限制')
     grouped = defaultdict(list)
     seen = set()
     meta = None

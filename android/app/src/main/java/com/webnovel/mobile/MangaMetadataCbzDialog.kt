@@ -66,12 +66,12 @@ internal fun MangaMetadataCbzDialog(
                         }
                     }
                     Text("导出范围", style = MaterialTheme.typography.titleSmall)
-                    CbzScopeOption(if (imported) "整册（已导入的原书）" else "整册（所有完整下载的章节）",
+                    MangaExportScopeOption(if (imported) "整册（已导入的原书）" else "整册（所有完整下载的章节）",
                         chapterId == null) { chapterId = null }
                 }
                 items(complete, key = { it.id }) { row ->
                     val label = if (names.getValue(row.name) > 1) "${row.name}（${row.id}）" else row.name
-                    CbzScopeOption(label, chapterId == row.id) { chapterId = row.id }
+                    MangaExportScopeOption(label, chapterId == row.id) { chapterId = row.id }
                 }
                 item {
                     when {
@@ -100,7 +100,7 @@ internal fun MangaMetadataCbzDialog(
 }
 
 @Composable
-private fun CbzScopeOption(label: String, selected: Boolean, choose: () -> Unit) {
+internal fun MangaExportScopeOption(label: String, selected: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = choose)
         .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = selected, onClick = null)

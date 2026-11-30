@@ -337,6 +337,7 @@ fun MangaDetailScreen(
     var confirmRemove by remember { mutableStateOf(false) }
     var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var showEinkExport by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showMetadataCbz by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var coverMode by rememberSaveable(source, comicId) { mutableStateOf("") }
     var showDuplicatePages by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -829,6 +830,7 @@ fun MangaDetailScreen(
                                 ) { Text("导出跨页标记版 CBZ") }
                             }
                             MangaDetailMoreMenu(enabled = !deleting, onMetadata = { showMetadata = true },
+                                onEinkExport = if (!exporting) ({ showEinkExport = true }) else null,
                                 onMetadataCbz = if (!exporting) ({ showMetadataCbz = true }) else null,
                                 onLocalMedia = { showLocalMedia = true },
                                 onDuplicates = { showDuplicatePages = true },
@@ -1297,6 +1299,10 @@ fun MangaDetailScreen(
                     onRead(index, 1, true, "", chapter.id, chapter.label)
                 })
         }
+    }
+    if (showEinkExport) detail?.let { book ->
+        MangaEinkExportDialog(gateway, ep, source, book.comicId.ifBlank { comicId }, book.title,
+            onDismiss = { showEinkExport = false })
     }
     if (showMetadataCbz) MangaMetadataCbzDialog(gateway, ep, source, detail?.comicId ?: comicId,
         detail?.title.orEmpty(), onDismiss = { showMetadataCbz = false }, onSave = ::saveExport)

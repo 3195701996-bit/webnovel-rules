@@ -35,19 +35,20 @@ object Export {
         token: String,
         path: String,
         uri: Uri,
+        readTimeoutMs: Int = if (path.startsWith("/api/transfer/")) 600_000 else 120_000,
     ): ExportResult = withContext(Dispatchers.IO) {
         val url = URL("http://127.0.0.1:$port$path")
         val c = url.openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 8000
             // 打包/重建全文可能较慢，给足读超时
-            c.readTimeout = if (path.startsWith("/api/transfer/")) 600_000 else 120_000
+            c.readTimeout = readTimeoutMs
             c.setRequestProperty("Connection", "close")
             if (token.isNotEmpty()) c.setRequestProperty("X-Mobile-Token", token)
             val code = c.responseCode
             if (code !in 200..299) {
                 val msg = c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                throw IOException("导出失败：HTTP $code" + if (msg.isNotBlank()) " · ${msg.take(160)}" else "")
+                throw IOException("导出失败：HTTP $code" + if (msg.isNotBlank()) " · ${EngineData.httpErrorMessage(msg, maxLength = 160)}" else "")
             }
             val warning = when {
                 c.getHeaderField("X-Export-Stale") == "1" ->

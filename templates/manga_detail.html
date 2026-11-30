@@ -169,6 +169,7 @@
 
 </style>
 <link rel="stylesheet" href="/static/css/manga_detail.css">
+<link rel="stylesheet" href="/static/css/manga_eink_export.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
 </head>
 <body>
@@ -338,6 +339,7 @@
     <a id="export-spread-cbz" hidden download>导出跨页标记版 CBZ</a>
   </div>
   <button type="button" id="export-metadata-cbz" aria-haspopup="dialog">导出带书目信息的 CBZ</button>
+  <button type="button" id="export-eink" aria-haspopup="dialog">导出墨水屏版</button>
   <button type="button" id="check-duplicate-pages">核对本地重复页</button>
   <button type="button" onclick="exportCatalogReport()">导出章节核对信息</button>
   <p>核对信息含作品名和章节 ID，不含图片。分享前请确认内容。</p>
@@ -365,6 +367,55 @@
     </div>
   </form>
 </dialog>
+<dialog id="eink-export" class="detail-more-dialog" aria-labelledby="eink-export-title">
+  <h2 id="eink-export-title">导出墨水屏版</h2>
+  <form>
+    <fieldset disabled>
+      <label class="eink-wide">导出范围
+        <select name="scope"></select>
+      </label>
+      <label class="eink-wide">屏幕预设
+        <select name="preset">
+          <option value="standard" data-width="1072" data-height="1448" data-palette="gray16">标准黑白屏 · 1072 × 1448</option>
+          <option value="compact" data-width="758" data-height="1024" data-palette="gray4">便携黑白屏 · 758 × 1024</option>
+          <option value="large" data-width="1404" data-height="1872" data-palette="gray16">大屏图册 · 1404 × 1872</option>
+          <option value="color" data-width="1264" data-height="1680" data-palette="color">彩色插图 · 1264 × 1680</option>
+          <option value="custom">自定义</option>
+        </select>
+      </label>
+      <label>宽度（像素）
+        <input name="width" type="number" inputmode="numeric" min="320" max="4096" step="1" required value="1072" aria-describedby="eink-dimension-help">
+      </label>
+      <label>高度（像素）
+        <input name="height" type="number" inputmode="numeric" min="320" max="4096" step="1" required value="1448" aria-describedby="eink-dimension-help">
+      </label>
+      <small class="eink-wide" id="eink-dimension-help">宽、高均可填写 320–4096 的整数。</small>
+      <label>色彩模式
+        <select name="palette">
+          <option value="gray16">16 级灰阶</option>
+          <option value="gray4">4 级灰阶</option>
+          <option value="color">保留彩色</option>
+        </select>
+      </label>
+      <label>文件格式
+        <select name="format"><option value="cbz">CBZ</option><option value="epub">EPUB</option></select>
+      </label>
+      <label class="eink-wide">阅读方向
+        <select name="direction">
+          <option value="auto">沿用原书</option>
+          <option value="rtl">从右向左</option>
+          <option value="ltr">从左向右</option>
+        </select>
+      </label>
+    </fieldset>
+    <p role="status" aria-live="polite"></p>
+    <div class="eink-actions">
+      <button type="button" data-close>返回</button>
+      <button type="button" data-reload hidden>重新读取</button>
+      <button type="submit" disabled>开始导出</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="duplicate-pages" class="detail-more-dialog" aria-labelledby="duplicate-title">
   <h2 id="duplicate-title">核对本地重复页</h2><p>封面、扉页也可能重复。可在这里查看图片和各章页码。</p>
   <p role="status" aria-live="polite"></p><div class="duplicates-results"></div>
@@ -374,6 +425,7 @@
 {% include 'related_dialog.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/manga_metadata_cbz.js"></script>
+<script src="/static/js/manga_eink_export.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
@@ -932,6 +984,7 @@ if (!SOURCE || !CID) {
   document.body.insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:var(--red);background:var(--red-soft);border-bottom:1px solid color-mix(in srgb,var(--red) 30%,transparent);">⚠️ 链接参数缺失或无效（source/id）。请 <a href="javascript:history.back()">返回</a> 重新进入。</div>');
 } else {
   mountMangaMetadataCbz($('#export-metadata-cbz'), $('#metadata-cbz'), SOURCE, CID, () => detail);
+  mountMangaEinkExport($('#export-eink'), $('#eink-export'), SOURCE, CID, () => detail);
   mountMangaPersonalMetadata({
     button: $('#edit-manga-metadata'), dialog: $('#manga-metadata'),
     path: '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/personal-metadata',

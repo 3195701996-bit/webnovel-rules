@@ -1,0 +1,38 @@
+#eink-export { width: min(420px, calc(100vw - 24px)); }
+#eink-export fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#eink-export .eink-wide { grid-column: 1 / -1; }
+#eink-export label { min-width: 0; font-size: .9rem; }
+#eink-export small { margin-top: -8px; color: var(--text-secondary); }
+#eink-export :is(select, input) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+}
+#eink-export :is(select, input):focus-visible { outline: 2px solid var(--accent); }
+#eink-export [role=status]:empty { display: none; }
+#eink-export .eink-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+#eink-export button { width: auto; text-align: center; }
+#eink-export button[type=submit] { background: var(--accent); color: var(--on-accent); }
+#eink-export button:disabled { opacity: .55; cursor: default; }

@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.testTag
 @Composable
 internal fun MangaDetailMoreMenu(onRemove: () -> Unit, onCopyCatalog: () -> Unit,
     onMetadata: () -> Unit, enabled: Boolean = true, onLocalMedia: (() -> Unit)? = null, onDuplicates: (() -> Unit)? = null, onTransfer: (() -> Unit)? = null,
-    onMetadataCbz: (() -> Unit)? = null) {
+    onMetadataCbz: (() -> Unit)? = null, onEinkExport: (() -> Unit)? = null) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { expanded = true }, enabled = enabled,
@@ -32,6 +32,8 @@ internal fun MangaDetailMoreMenu(onRemove: () -> Unit, onCopyCatalog: () -> Unit
                 onClick = { expanded = false; onTransfer() })
             DropdownMenuItem(text = { Text("导出带书目信息的 CBZ") }, enabled = onMetadataCbz != null,
                 onClick = { expanded = false; onMetadataCbz?.invoke() })
+            DropdownMenuItem(text = { Text("墨水屏导出") }, enabled = onEinkExport != null,
+                onClick = { expanded = false; onEinkExport?.invoke() })
             if (onDuplicates != null) DropdownMenuItem(text = { Text("核对本地重复页") }, enabled = enabled,
                 onClick = { expanded = false; onDuplicates() })
             DropdownMenuItem(text = { Text("从书库移除") }, enabled = enabled, onClick = {
