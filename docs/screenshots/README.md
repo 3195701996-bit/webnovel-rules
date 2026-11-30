@@ -25,3 +25,5 @@ Android 使用显式开启的 DocumentationGalleryTest，先检查qemu身份；�
 | [小说逐段聚焦](v4-novel-paragraph-focus.png) | Chrome，1180 像素宽。打开自制海图测绘手册，选择长章节中的一个段落。 |
 | [小说段落引用](v4-novel-paragraph-reference.png) | 桌面 Chrome 的勘误引用窗口，保存自制测绘样章中的一句原文。 |
 | [桌面快捷方式](v4-android-reader-shortcuts.png) | Android API 36 系统桌面，长按独立测试包打开最近阅读或小说搜索。 |
+| [按收藏自动下载新章](v4-favorite-auto-download.png) | 桌面 Chrome，1180 像素宽。自制测绘漫画的外业本已开启自动下载，等候首次检查记录目录。 |
+| [漫画书目导出](v4-manga-metadata-cbz.png) | Chrome，320 像素宽。自制测绘漫画包含卷、单话与待补齐章节，可选择导出范围与阅读方向。 |

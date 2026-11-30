@@ -80,7 +80,7 @@
 | 016 | 可深化 | 书库高级检索 | 现有书名、作者、目录查找可继续使用；可补精确短语、排除词等组合查询。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | [双端已验，精确短语、排除词与字段组合](4.0.0-development.md#按条件找书并保存智能分组) |
 | 017 | 可深化 | 搜索结果批量收藏 | 现有逐书收藏、下载自动收藏；可直接多选搜索结果加入指定书架。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验，选版本及重复提交](4.0.0-development.md#从搜索结果批量收藏) |
 | 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [已有收件箱与失败重试验收](4.0.0-development.md#从书架直接处理追更) |
-| 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
+| 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | [双端逐本开启、连续新增与离线读回已验](4.0.0-development.md#自动下载收藏漫画的新章) |
 | 020 | 缺少入口 | 追更时发出作品通知 | 下载进程状态与作品更新是不同事件；新章到达时可从带封面的通知直达作品。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 021 | 可深化 | 作品换源时带走阅读记录 | 已能归并部分旧来源别名、切换小说搜索结果来源；可补用户发起的跨站作品匹配与记录迁移。匹配应可复核。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
 | 022 | 可深化 | 合并不同来源的漫画目录 | 现有卷话排序、同源身份归并已有实现；同作品多源的独占章节仍缺统一目录和冲突选择。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
@@ -156,7 +156,7 @@
 | 071 | 缺少入口 | 在导出书中保留修订记录 | 打开交付给外部阅读器的 EPUB 也能查到历次更新。 | [FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
 | 072 | 可深化 | 按卷、按目标格式组合导出 | 现有导出以 TXT、漫画 ZIP 为主；一本书可同时生成多个输出、分别按卷交付。部分格式依赖 calibre。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme)、[Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
 | 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | 待核验 |
-| 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | 待核验 |
+| 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端导出整册、单卷与单话，已用独立解析器校验](4.0.0-development.md#导出带书目信息的漫画) |
 | 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | 单书重复页已测；跨作品文件待核验 |
 | 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
 | 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | 待核验 |
