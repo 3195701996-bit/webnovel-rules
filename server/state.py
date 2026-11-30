@@ -1283,6 +1283,7 @@ def _load_manga_adapters():
             from engine.manga.baozi import Baozi
             from engine.manga.jm import Jm
             from engine.manga.peppercarrot import PepperCarrot
+            from engine.manga.wukong import WukongFriends
             from engine.manga.xkcd import Xkcd
             from engine.manga.nhentai import Nhentai
             from engine.manga.manager import register_adapter
@@ -1295,6 +1296,7 @@ def _load_manga_adapters():
             register_adapter(Nhentai)
             register_adapter(Xkcd)
             register_adapter(PepperCarrot)
+            register_adapter(WukongFriends)
             # Komiic 适配器已编写（engine/manga/komiic.py），当前网络环境 TLS 中断暂不注册
             _manga_adapters_loaded = True
         except Exception as e:

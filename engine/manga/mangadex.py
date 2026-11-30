@@ -1,13 +1,33 @@
 # -*- coding: utf-8 -*-
 """MangaDex 适配器（公开 API，无需签名）"""
 import json
+import re
 import urllib.parse
 import urllib.request
 
-from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
+from .base import BrowsePage, Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 API = "https://api.mangadex.org"
-UA = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"}
+UA = {"User-Agent": "webnovel_rules (+https://github.com/3195701996-bit/webnovel-rules)", "Accept": "application/json"}
+
+
+def _endpoint(path, **params):
+    return API + path + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+
+
+def _image_base(value):
+    try:
+        parts = urllib.parse.urlsplit(value if isinstance(value, str) else "")
+        host = parts.hostname or ""
+        trusted = host == "uploads.mangadex.org" or re.fullmatch(r"(?:[a-z0-9-]+\.)+mangadex\.network", host)
+        path = parts.path.strip("/")
+        if (parts.scheme == "https" and trusted and parts.username is None and parts.password is None
+                and not parts.query and not parts.fragment and (parts.port is None or parts.port > 0)
+                and (not path or re.fullmatch(r"[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*", path))):
+            return value.rstrip("/")
+    except ValueError:
+        pass
+    raise MangaError("MangaDex 未提供可用的图片服务器")
 
 
 def _get(url, timeout=15):
@@ -17,7 +37,10 @@ def _get(url, timeout=15):
             payload = r.read()
             if payload.lstrip().startswith(b"<"):
                 raise MangaError("MangaDex 返回了网页，当前无法读取 API 数据。请稍后重试。")
-            return json.loads(payload)
+            data = json.loads(payload)
+            if not isinstance(data, dict) or data.get("result") == "error":
+                raise MangaError("MangaDex 返回了错误的 API 响应")
+            return data
     except MangaError:
         raise
     except Exception as e:
@@ -40,7 +63,7 @@ def _cover_of(data):
         if rel.get("type") == "cover_art":
             fn = (rel.get("attributes") or {}).get("fileName")
             if fn:
-                return f"https://mangadex.org/covers/{data['id']}/{fn}.256.jpg"
+                return f"https://uploads.mangadex.org/covers/{data['id']}/{fn}.256.jpg"
     return ""
 
 
@@ -54,14 +77,17 @@ def _authors_of(data):
 class MangaDex(MangaAdapter):
     key = "mangadex"
     name = "MangaDex"
-    version = "1.0.0"
+    version = "1.1.0"
+    check_keyword = "Yotsuba"
     concurrent = 3
 
     def search(self, keyword, page=1):
-        kw = urllib.parse.quote(keyword)
-        url = (f"{API}/manga?title={kw}&limit=30&offset={(page-1)*30}"
-               f"&includes[]=cover_art&includes[]=author&hasAvailableChapters=true")
-        data = _get(url)
+        return self._list(page, title=keyword)
+
+    def _list(self, page, **filters):
+        data = _get(_endpoint("/manga", limit=30, offset=(max(1, page) - 1) * 30,
+                    **{"includes[]": ["cover_art", "author"], "hasAvailableChapters": "true", **filters}))
+        total = data.get("total", 0)
         out = []
         for item in data.get("data", []):
             attrs = item.get("attributes", {})
@@ -72,16 +98,16 @@ class MangaDex(MangaAdapter):
                 tags=[t.get("attributes", {}).get("name", {}).get("en", "")
                       for t in attrs.get("tags", [])],
                 url=f"https://mangadex.org/title/{item['id']}",
-                source_key=self.key))
-        return out
+                source_key=self.key, total=total))
+        return BrowsePage(out, total)
 
     # ── 排行/分类浏览（Legado 的 exploreUrl 在漫画侧没有对应物，
     # 因此由适配器自己声明可用的分类；顺序即界面展示顺序）──
     BROWSE = (
-        ("popular", "按热度", "order[followedCount]=desc"),
-        ("latest", "最近更新", "order[latestUploadedChapter]=desc"),
-        ("new", "新上架", "order[createdAt]=desc"),
-        ("rating", "按评分", "order[rating]=desc"),
+        ("popular", "按热度", "order[followedCount]"),
+        ("latest", "最近更新", "order[latestUploadedChapter]"),
+        ("new", "新上架", "order[createdAt]"),
+        ("rating", "按评分", "order[rating]"),
     )
 
     def categories(self):
@@ -94,54 +120,43 @@ class MangaDex(MangaAdapter):
         contentRating[safe] 会直接 400（本项目探测时踩过）。"""
         order = next((o for k, _, o in self.BROWSE if k == category),
                      self.BROWSE[0][2])
-        url = (f"{API}/manga?limit=30&offset={(page - 1) * 30}"
-               f"&{order}&includes[]=cover_art&includes[]=author"
-               f"&hasAvailableChapters=true"
-               f"&contentRating[]=safe&contentRating[]=suggestive")
-        data = _get(url)
-        out = []
-        for item in data.get("data", []):
-            attrs = item.get("attributes", {})
-            out.append(Comic(
-                id=item["id"], title=_title_of(attrs),
-                author=", ".join(_authors_of(item))[:40],
-                cover=_cover_of(item),
-                tags=[t.get("attributes", {}).get("name", {}).get("en", "")
-                      for t in attrs.get("tags", [])],
-                url=f"https://mangadex.org/title/{item['id']}",
-                source_key=self.key))
-        return out
+        return self._list(page, **{order: "desc", "contentRating[]": ["safe", "suggestive"]})
 
     def comic_info(self, comic_id):
-        d = _get(f"{API}/manga/{comic_id}?includes[]=cover_art&includes[]=artist&includes[]=author")
+        d = _get(_endpoint(f"/manga/{comic_id}", **{"includes[]": ["cover_art", "artist", "author"]}))
         data = d.get("data", {})
         attrs = data.get("attributes", {})
         tags = [t.get("attributes", {}).get("name", {}).get("en", "")
                 for t in attrs.get("tags", [])]
-        # 章节（按卷分组）
-        chs = []
-        try:
-            feed = _get(f"{API}/manga/{comic_id}/feed?limit=500&translatedLanguage[]=zh&translatedLanguage[]=en&order[chapter]=asc")
-            for ch in feed.get("data", []):
-                ca = ch.get("attributes", {})
-                if ca.get("externalUrl"):
-                    continue  # 外部链接章节（无图片托管）
-                num = ca.get("chapter") or "Oneshot"
-                ttl = ca.get("title")
-                name = f"{num}: {ttl}" if ttl else num
-                vol = f"Vol.{ca.get('volume')}" if ca.get("volume") else "No Volume"
-                chs.append(Chapter(id=ch["id"], name=name, group=vol))
-        except Exception:
-            pass
         return ComicDetails(
             id=comic_id, title=_title_of(attrs), cover=_cover_of(data),
             sub_title=self.name, description=attrs.get("description", {}).get("en", ""),
             author=", ".join(_authors_of(data))[:60], tags=tags,
             update_time=attrs.get("updatedAt", ""), upload_time=attrs.get("createdAt", ""),
-            url=f"https://mangadex.org/title/{comic_id}", chapters=chs)
+            url=f"https://mangadex.org/title/{comic_id}", chapters=self.chapters(comic_id))
 
     def chapters(self, comic_id):
-        return self.comic_info(comic_id).chapters
+        chapters, seen = [], set()
+        offset = 0
+        while True:
+            feed = _get(_endpoint(f"/manga/{comic_id}/feed", limit=500, offset=offset,
+                                  **{"translatedLanguage[]": ["zh", "zh-hk", "en"], "order[chapter]": "asc"}))
+            rows = feed["data"]
+            if feed["offset"] != offset or not rows and offset < feed["total"]:
+                raise MangaError("MangaDex 目录分页不完整，请重新检查")
+            for row in rows:
+                identifier = row["id"]
+                attrs = row["attributes"]
+                if identifier in seen or attrs.get("externalUrl"):
+                    continue
+                seen.add(identifier)
+                number = attrs.get("chapter") or "Oneshot"
+                title = f"{number}: {attrs['title']}" if attrs.get("title") else number
+                volume = f"Vol.{attrs['volume']}" if attrs.get("volume") else "No Volume"
+                chapters.append(Chapter(id=identifier, name=title, group=volume))
+            offset += len(rows)
+            if offset >= feed["total"]:
+                return chapters
 
     def images(self, comic_id, chapter_id):
         d = _get(f"{API}/at-home/server/{chapter_id}")
@@ -149,7 +164,12 @@ class MangaDex(MangaAdapter):
         h = ch.get("hash", "")
         files = ch.get("dataSaver") or ch.get("data") or []
         base = "data-saver" if ch.get("dataSaver") else "data"
-        return [f"https://uploads.mangadex.org/{base}/{h}/{f}" for f in files]
+        host = _image_base(d.get("baseUrl"))
+        if not isinstance(h, str) or not re.fullmatch(r"[a-fA-F0-9]+", h) or not isinstance(files, list) or not files or not all(
+                isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|webp|gif)", name, re.I)
+                for name in files):
+            raise MangaError("MangaDex 未提供完整的图片清单")
+        return [f"{host}/{base}/{h}/{filename}" for filename in files]
 
     def image_headers(self, image_url):
         return {"User-Agent": UA["User-Agent"], "Referer": "https://mangadex.org/"}

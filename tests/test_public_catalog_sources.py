@@ -162,3 +162,54 @@ def test_web_discovery_can_select_adapter_without_rule_url(reader_browser):
     page.locator("#btn-search").click()
     expect(page.locator("#search-results")).to_contain_text("120回本")
     expect(page.locator("#search-results")).to_contain_text("70回本")
+
+
+def test_wukong_categories_keep_book_and_page_identity(monkeypatch, reader_browser):
+    from playwright.sync_api import expect
+    from engine.manga.wukong import WukongFriends
+    _load_manga_adapters()
+    ad = get_adapter("wukong_friends")
+    monkeypatch.setattr(WukongFriends, "_expires", 0)
+    monkeypatch.setattr(WukongFriends, "_catalog", {})
+    homepage = """<article data-book data-theme="math" data-age="60" data-friend="sandy" data-search="桃子 peaches">
+        <a class="cover"><img src="../covers/tens.jpg"></a><p class="tag">2 页 · 绘本</p>
+        <h3><a href="books/tens/index.html">十个装一袋</a></h3><p>分桃子</p></article>"""
+    images = ["https://phg1024.github.io/wukong-and-friends-releases/reader/" + name for name in ("b.webp", "a.webp")]
+    responses = {ad.home: homepage}
+    link = ad.home + "books/tens/index.html"
+    def set_pages(urls):
+        responses[link] = f'<link rel="canonical" href="{link}"><script id="reader-data" type="application/json">' + json.dumps(
+            dict(pages=[dict(src=u) for u in urls])) + '</script>'
+    set_pages(images)
+    monkeypatch.setattr(ad.fetcher, "get", lambda url, **kwargs: responses[url])
+    for query in ("Peaches", "十个", "沙僧"):
+        assert ad.search(query)[0].id == "tens"
+    for category in ("theme-math", "friend-sandy", "age-60"):
+        page = ad.browse(category)
+        assert page.total == 1 and page[0].title == "十个装一袋" and not ad.browse(category, 2)
+    assert not ad.browse("theme-sports")
+    detail = ad.comic_info("tens")
+    assert detail.url == link and detail.author == "Peihong Guo" and "CC BY-NC-ND" in detail.sub_title
+    assert detail.chapters[0].id == "tens" and ad.images("tens", "tens") == images
+    with pytest.raises(MangaError):
+        ad.images("tens", "other")
+    responses[link] = responses[link].replace("/books/tens/", "/books/other/")
+    with pytest.raises(MangaError, match="另一本"):
+        ad.images("tens", "tens")
+    for bad in (images[:1], [images[0], "https://other.example/cover.jpg"]):
+        set_pages(bad)
+        with pytest.raises(MangaError):
+            ad.images("tens", "tens")
+
+    base, page = reader_browser
+    page.set_viewport_size({"width": 390, "height": 820})
+    page.goto(base + "/manga")
+    page.get_by_role("button", name="分类", exact=True).click()
+    page.get_by_role("button", name=ad.name).click()
+    page.get_by_role("button", name="学数学", exact=True).click()
+    expect(page.locator("#browse-results")).to_contain_text("十个装一袋")
+    expect(page.get_by_role("button", name="4岁", exact=True)).to_be_hidden()
+    page.get_by_role("button", name="返回分类").click()
+    page.get_by_role("button", name="体育运动").click()
+    expect(page.locator("#browse-status")).to_have_text("该分类暂无漫画")
+    expect(page.locator("#browse-results")).not_to_contain_text("十个装一袋")

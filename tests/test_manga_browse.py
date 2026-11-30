@@ -333,3 +333,81 @@ def test_mangadex_html_response_reports_unavailable_api(monkeypatch):
     monkeypatch.setattr(mangadex.urllib.request, "urlopen", response)
     with pytest.raises(MangaError, match="返回了网页"):
         mangadex.MangaDex().search("sample")
+
+
+def test_mangadex_search_and_browse_encode_catalog_filters(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from engine.manga import mangadex
+
+    requests = []
+    def catalog(url):
+        requests.append(parse_qs(urlsplit(url).query))
+        return {"total": 85, "data": [{"id": "work", "attributes": {"title": {"en": "Example"}},
+                "relationships": [{"type": "cover_art", "attributes": {"fileName": "cover.jpg"}}]}]}
+
+    monkeypatch.setattr(mangadex, "_get", catalog)
+    adapter = mangadex.MangaDex()
+    results = adapter.search("花 & 月", page=2)
+    assert requests[0]["title"] == ["花 & 月"] and requests[0]["offset"] == ["30"]
+    assert requests[0]["includes[]"] == ["cover_art", "author"]
+    assert results.total == results[0].total == 85
+    assert results[0].cover == "https://uploads.mangadex.org/covers/work/cover.jpg.256.jpg"
+    adapter.browse("rating")
+    assert requests[1]["order[rating]"] == ["desc"]
+    assert requests[1]["contentRating[]"] == ["safe", "suggestive"]
+
+
+def test_mangadex_complete_directory_uses_upstream_offsets(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from engine.manga import mangadex
+
+    offsets = []
+    def chapter(identifier, external=False):
+        return {"id": identifier, "attributes": {"chapter": identifier, "volume": "1",
+                "externalUrl": "https://publisher.example/" if external else None}}
+    def pages(url):
+        query = parse_qs(urlsplit(url).query)
+        assert query["translatedLanguage[]"] == ["zh", "zh-hk", "en"]
+        offset = int(query["offset"][0])
+        offsets.append(offset)
+        rows = [chapter("01"), chapter("external", True)] if offset == 0 else [chapter("01"), chapter("02")]
+        return {"offset": offset, "total": 4, "data": rows}
+
+    monkeypatch.setattr(mangadex, "_get", pages)
+    assert [c.id for c in mangadex.MangaDex().chapters("work")] == ["01", "02"]
+    assert offsets == [0, 2]
+
+
+def test_mangadex_incomplete_feed_does_not_replace_directory_with_empty(monkeypatch):
+    from engine.manga import mangadex
+
+    monkeypatch.setattr(mangadex, "_get", lambda url: {"offset": 0, "total": 8, "data": []})
+    with pytest.raises(mangadex.MangaError, match="目录分页"):
+        mangadex.MangaDex().chapters("work")
+
+
+def test_mangadex_uses_chapter_host_and_published_page_order(monkeypatch):
+    from engine.manga import mangadex
+
+    chapter = {"hash": "1a2b", "dataSaver": ["2-Y.jpg", "1-X.jpg"], "data": ["original.png"]}
+    response = {"baseUrl": "https://node1.mangadex.network", "chapter": chapter}
+    monkeypatch.setattr(mangadex, "_get", lambda url: response)
+    adapter = mangadex.MangaDex()
+    assert adapter.images("work", "ch") == [
+        "https://node1.mangadex.network/data-saver/1a2b/2-Y.jpg",
+        "https://node1.mangadex.network/data-saver/1a2b/1-X.jpg"]
+    response["baseUrl"] = "https://uploads.mangadex.org/"
+    del chapter["dataSaver"]
+    assert adapter.images("work", "ch") == ["https://uploads.mangadex.org/data/1a2b/original.png"]
+    response["baseUrl"] = "https://node.mangadex.network:44300/ab12/ef34"
+    assert adapter.images("work", "ch") == ["https://node.mangadex.network:44300/ab12/ef34/data/1a2b/original.png"]
+    for host in ("https://other.example", "https://node.mangadex.network@other.example", "http://node.mangadex.network"):
+        response["baseUrl"] = host
+        with pytest.raises(mangadex.MangaError, match="图片服务器"):
+            adapter.images("work", "ch")
+    response["baseUrl"] = "https://uploads.mangadex.org"
+    for field, value in (("data", []), ("data", ["../wrong.png"]), ("hash", None)):
+        monkeypatch.setitem(chapter, field, value)
+        with pytest.raises(mangadex.MangaError, match="图片清单"):
+            adapter.images("work", "ch")
+        monkeypatch.setitem(chapter, field, "1a2b" if field == "hash" else ["original.png"])

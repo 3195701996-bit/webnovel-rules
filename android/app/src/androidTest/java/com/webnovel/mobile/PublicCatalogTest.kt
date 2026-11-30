@@ -256,6 +256,93 @@ class PublicCatalogTest {
         assertTrue(android.graphics.BitmapFactory.decodeFile(picture.absolutePath).width > 0)
     }
 
+    @Test fun mangaDexSearchOpensRealPage(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val ep = requireNotNull(gateway.currentEndpoint())
+        suspend fun get(path: String): JSONObject {
+            val response = gateway.httpText(ep.port, path)
+            assertTrue("HTTP ${response.code} ${response.body.take(200)}", response.ok)
+            return JSONObject(response.body)
+        }
+        val results = get("/api/manga/search?source=mangadex&q=Yotsuba").getJSONArray("results")
+        assertTrue("搜索应返回作品", results.length() > 0)
+        val work = results.getJSONObject(0)
+        val path = "/api/manga/mangadex/" + work.getJSONArray("sources").getJSONObject(0).getString("id")
+        val chapters = get(path).getJSONArray("chapters")
+        assertTrue("作品应有章节", chapters.length() > 0)
+        val chapter = chapters.getJSONObject(0).getString("id")
+        val pages = get("$path/chapter/$chapter/urls").getJSONArray("images")
+        assertTrue("章节应有图片", pages.length() > 0)
+        val conn = java.net.URL("http://127.0.0.1:${ep.port}$path/chapter/$chapter/img/0").openConnection() as java.net.HttpURLConnection
+        try {
+            conn.connectTimeout = 5000
+            conn.readTimeout = 50000
+            conn.setRequestProperty("X-Mobile-Token", ep.token)
+            assertEquals("图片响应", 200, conn.responseCode)
+            val image = requireNotNull(conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) })
+            assertTrue(image.width > 0 && image.height > 0)
+            android.util.Log.i("CatalogAcceptance", "MangaDex ${work.getString("title")} · ${results.length()} works · ${chapters.length()} chapters · ${pages.length()} pages · ${image.width}x${image.height}")
+            image.recycle()
+        } finally { conn.disconnect() }
+    }
+
+    @Test fun wukongPictureBookBrowseAndOfflineRead(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val port = gateway.currentEndpoint()!!.port
+        suspend fun get(path: String): JSONObject {
+            val result = gateway.httpText(port, path)
+            assertTrue("$path HTTP ${result.code}: ${result.body.take(240)}", result.ok)
+            return JSONObject(result.body)
+        }
+        val uid = "wukong_friends"
+        val (slug, title, topic) = if (InstrumentationRegistry.getArguments().getString("pictureBook") == "computing")
+            Triple("repeat-four-times", "重复四次", "theme-computing")
+        else Triple("wukongs-bags-of-ten", "十个装一袋", "theme-math")
+        val results = get("/api/manga/search?source=$uid&q=" + android.net.Uri.encode(title)).getJSONArray("results")
+        assertTrue((0 until results.length()).any { results.getJSONObject(it).getString("title") == title })
+        val category = get("/api/manga/browse?source=$uid&category=$topic")
+        val works = category.getJSONArray("results")
+        val work = (0 until works.length()).map(works::getJSONObject).first { it.getString("id") == slug }
+        assertEquals(title, work.getString("title"))
+        val path = "/api/manga/$uid/$slug"
+        val detail = get(path)
+        assertEquals(slug, detail.getJSONArray("chapters").getJSONObject(0).getString("id"))
+        val start = gateway.httpPost(port, "$path/download", JSONObject().put("title", work.getString("title"))
+            .put("chapters", JSONArray().put(slug)).toString())
+        assertTrue(start.body.take(240), start.ok)
+        withTimeout(180_000) {
+            while (true) {
+                val local = gateway.httpText(port, "$path?catalog=local")
+                if (local.ok && JSONObject(local.body).optJSONArray("downloaded")?.optString(0) == slug) break
+                delay(750)
+            }
+        }
+        val manifest = get("$path/chapter/$slug/urls?catalog=local")
+        assertTrue(manifest.getBoolean("local_only"))
+        val pages = manifest.getJSONArray("images")
+        assertEquals(18, pages.length())
+        val directory = java.io.File(ctx.filesDir, "runtime/manga/downloads/$uid/$slug/$slug")
+        val files = directory.listFiles().orEmpty().filter { it.name.substringBefore('.').all(Char::isDigit) }
+        assertEquals(pages.length(), files.size)
+        for (i in 0 until pages.length()) {
+            val item = pages.getJSONObject(i)
+            assertTrue(item.getBoolean("local"))
+            assertEquals("$path/chapter/$slug/img/$i?catalog=local", item.getString("url"))
+        }
+        for (file in files) {
+            val image = requireNotNull(android.graphics.BitmapFactory.decodeFile(file.absolutePath))
+            assertTrue(image.width > 0 && image.height > 0)
+            image.recycle()
+        }
+        android.util.Log.i("CatalogAcceptance", "$uid · $topic → $title → ${files.size} local pages decoded")
+    }
+
     @Test fun pepperCarrotChineseDownloadsEveryPage(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
