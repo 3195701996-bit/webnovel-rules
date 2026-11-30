@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -46,6 +48,18 @@ internal data class ShelfRule(val q: String, val kind: String, val status: Strin
     companion object {
         val saver = listSaver<ShelfRule, String>(save = { listOf(it.q, it.kind, it.status) },
             restore = { ShelfRule(it[0], it[1], it[2]) })
+    }
+}
+
+internal data class ShelfSearchRow(val entry: JSONObject, val work: AdvisoryWork?, val editionLabel: String)
+
+internal fun shelfSearchRows(page: JSONObject): List<ShelfSearchRow> {
+    val entries = page.getJSONArray("entries").shelfObjects()
+    val titleCounts = entries.groupingBy { it.optString("title") }.eachCount()
+    return entries.map { entry ->
+        val work = entry.shelfAdvisoryWork()
+        val sameTitle = titleCounts.getValue(entry.optString("title")) > 1
+        ShelfSearchRow(entry, work, if (sameTitle) work?.edition?.label.orEmpty() else "")
     }
 }
 
@@ -145,9 +159,9 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
     }
 
     val result = payload
-    val entries = remember(result) { result?.getJSONArray("entries")?.shelfObjects().orEmpty() }
-    val works = remember(entries) { entries.associateWith { it.shelfAdvisoryWork() } }
-    val readings = rememberAdvisories(gateway, ep, works.values.filterNotNull())
+    val rows = remember(result) { result?.let(::shelfSearchRows).orEmpty() }
+    val works = remember(rows) { rows.mapNotNull { it.work } }
+    val readings = rememberAdvisories(gateway, ep, works)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !saving, onClick = back) { Text("← 返回") }
@@ -185,16 +199,18 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
                         TextButton(onClick = { refresh++ }) { Text("重试检索") }
                     }
                     result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    entries.isNotEmpty() -> Text("共 ${result.getInt("total")} 部作品")
+                    rows.isNotEmpty() -> Text("共 ${result.getInt("total")} 部作品")
                     rule == ShelfRule(null) -> Text("书架中还没有可检索的作品")
                     else -> Text("没有符合条件的作品，可调整检索词、类型或阅读状态。")
                 }
             }
-            items(entries, key = ::shelfEntryKey) { work ->
-                ShelfWorkButton(work, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
-                    openShelfWork(work, open) { remote = it }
+            items(rows, key = { shelfEntryKey(it.entry) }) { row ->
+                Column(Modifier.fillMaxWidth().testTag("shelf_search_row").semantics { isTraversalGroup = true }) {
+                    ShelfWorkButton(row.entry, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                        openShelfWork(row.entry, open) { remote = it }
+                    }
+                    AdvisoryStatus(readings, row.work, row.editionLabel)
                 }
-                AdvisoryStatus(readings, works[work])
                 HorizontalDivider()
             }
             if (result != null && result.getInt("pages") > 1) item {

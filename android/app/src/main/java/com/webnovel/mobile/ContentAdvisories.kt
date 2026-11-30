@@ -73,16 +73,20 @@ internal fun BookDetail.advisoryWork() =
     else advisoryWork("novel", sourceUid, bookUrl, contentTopics)
 
 internal fun JSONObject.shelfAdvisoryWork(): AdvisoryWork? {
-    val source = optString("source")
-    val kind = optString("kind")
+    val kind = opt("kind") as? String ?: return null
+    val source = if (has("source")) opt("source") as? String ?: return null else ""
     // A saved shelf can contain reader-edited tags. Only evidence with known provenance travels from it.
     val topics = explicitTopics(this).orEmpty()
+    if (kind == "novel" && source.isNotEmpty() && source != "local") {
+        val url = opt("url") as? String ?: return null
+        return advisoryWork(kind, source, url, topics)
+    }
+    val key = opt("key") as? String ?: return null
     return when {
-        kind == "manga" -> advisoryWork(kind, source, optString("key"), topics)
-        kind != "novel" -> null
-        source == "local" || (source.isBlank() && optString("url").isBlank()) ->
-            advisoryWork(kind, "local", optString("key"), topics)
-        else -> advisoryWork(kind, source, optString("url"), topics)
+        kind == "manga" -> advisoryWork(kind, source, key, topics)
+        kind == "novel" && (source == "local" || !has("url") || opt("url") == "") ->
+            advisoryWork(kind, "local", key, topics)
+        else -> null
     }
 }
 

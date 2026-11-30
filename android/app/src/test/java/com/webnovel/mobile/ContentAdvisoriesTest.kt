@@ -131,6 +131,70 @@ class ContentAdvisoriesTest {
             error("No source request is required")
     }
 
+    @Test fun shelfSearchBatchesExplicitEvidenceForTheDisplayedEditions() = runBlocking {
+        val page = JSONObject("""{
+            "page":1,"pages":1,"total":5,"entries":[
+              {"kind":"novel","title":"港务交接记录","key":"west-copy","source":"west","url":"$url","cached":true,
+               "tags":["私人书架分类"],"content_topics":[{"origin":"source","topic":"$survey"}]},
+              {"kind":"novel","title":"港务交接记录","key":"east-copy","source":"east","url":"$url","cached":true,
+               "tags":["$survey"]},
+              {"kind":"novel","title":"测量手册","key":"local-manual","cached":true,"tags":["私人书架分类"],
+               "content_topics":[{"origin":"publisher","topic":"$survey"}]},
+              {"kind":"manga","title":"港务图册","key":"atlas","source":"mangadex","local":true,
+               "content_topics":[{"origin":"community","topic":"$survey"}]},
+              {"kind":"manga","title":"港务图册","key":"atlas","source":"local_cbz","local":true,
+               "tags":["$survey"],"content_topics":[]}
+            ]}""")
+        val rows = shelfSearchRows(page)
+        val expected = listOf(
+            AdvisoryEdition("novel", "west", url), AdvisoryEdition("novel", "east", url),
+            AdvisoryEdition("novel", "local", "local-manual"),
+            AdvisoryEdition("manga", "mangadex", "atlas"), AdvisoryEdition("manga", "local_cbz", "atlas"),
+        )
+        val works = rows.map { requireNotNull(it.work) }
+        assertEquals(expected, works.map { it.edition })
+        assertEquals(listOf("west · $url", "east · $url", "", "mangadex · atlas", "local_cbz · atlas"),
+            rows.map { it.editionLabel })
+
+        val gateway = LocalApi()
+        gateway.evaluateReply = { batch ->
+            val origins = listOf("source", null, "publisher", "community", null)
+            val results = JSONArray()
+            assertEquals(expected.size, batch.length())
+            for (i in expected.indices) {
+                val row = batch.getJSONObject(i)
+                assertEquals(expected[i], AdvisoryEdition(row.getString("kind"), row.getString("source"), row.getString("id")))
+                val evidence = row.getJSONArray("evidence")
+                val origin = origins[i]
+                if (origin == null) {
+                    assertEquals(0, evidence.length())
+                    results.put(result("unknown"))
+                } else {
+                    assertEquals(1, evidence.length())
+                    assertEquals(origin, evidence.getJSONObject(0).getString("origin"))
+                    assertEquals(survey, evidence.getJSONObject(0).getString("topic"))
+                    results.put(result("matched", JSONArray().put(JSONObject().put("topic", survey)
+                        .put("origins", JSONArray().put(origin)))))
+                }
+            }
+            JSONObject().put("enabled", true).put("results", results)
+        }
+        val readings = AdvisoryApi(gateway, 7890).evaluate(works)
+        assertEquals(listOf("matched", "unknown", "matched", "matched", "unknown"), works.map { readings.getValue(it).status })
+        assertEquals(1, gateway.posts.size)
+    }
+
+    @Test fun shelfSearchRejectsMalformedOrPartialEditionLocators() {
+        val base = JSONObject().put("kind", "novel").put("title", "港务记录").put("key", "saved-edition")
+        fun novel() = JSONObject(base.toString())
+        assertNull(novel().put("url", url).shelfAdvisoryWork())
+        assertNull(novel().put("source", JSONObject.NULL).shelfAdvisoryWork())
+        assertNull(novel().put("source", "west").put("url", 123).shelfAdvisoryWork())
+        assertNull(novel().put("source", "west").shelfAdvisoryWork())
+        assertNull(novel().put("kind", "manga").put("source", "mangadex").put("key", JSONObject.NULL).shelfAdvisoryWork())
+        assertNull(novel().put("kind", "manga").put("key", "atlas").shelfAdvisoryWork())
+    }
+
     @Test fun orderedBatchesReturnOnlyTheirOwnResultsAndRenderEveryOrigin() = runBlocking {
         val gateway = LocalApi()
         val works = (1..401).map { AdvisoryWork(AdvisoryEdition("manga", "press", "atlas-$it"),
