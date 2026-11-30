@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chaquo.python.Python
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -207,6 +208,30 @@ class ContentAdvisoriesDeviceTest {
         }
     }
 
+    private fun savedNovel(source: String, vararg sourceTopics: String): SelfTestBook {
+        val key = Python.getInstance().getModule("engine.app_utils")
+            .callAttr("book_key_of", source, catalog.url).toString()
+        val saved = SelfTestBook(key)
+        saved.create()
+        cleanup += { saved.cleanupFixtureOnly() }
+        val file = File(ui.activity.filesDir, "runtime/books/$key/_state.json")
+        val state = JSONObject(file.readText())
+        val topics = JSONArray()
+        sourceTopics.forEach { topics.put(JSONObject().put("origin", "source").put("topic", it)) }
+        state.getJSONObject("book").put("name", catalog.novel).put("author", "沈工")
+            .put("source_uid", source).put("book_url", catalog.url).put("content_topics", topics)
+            .put("tags", JSONArray(listOf(survey, shift)))
+        file.writeText(state.toString())
+        return saved
+    }
+
+    private fun searchShelf(title: String) {
+        click(tag("open_shelf_search"))
+        val query = waitFor(hasSetTextAction() and hasAnyAncestor(tag("shelf_search_list")))
+        query.performTextReplacement(title)
+        query.performImeAction()
+    }
+
     @Test fun novelGroupedSearchCategoryAndSavedEdition() {
         val a = edition("novel", catalog.primary, catalog.url)
         val b = edition("novel", catalog.alternate, catalog.url)
@@ -249,15 +274,9 @@ class ContentAdvisoriesDeviceTest {
         click(text(catalog.novel))
         shown(status("matched", shift, "个人备注") and dialog)
 
-        // Model an existing download from the second catalog, with its own local directory key.
-        val saved = SelfTestBook("survey-${catalog.run}")
-        saved.create()
-        cleanup += { saved.cleanupFixtureOnly() }
-        val state = File(ui.activity.filesDir, "runtime/books/${saved.bookKey}/_state.json")
-        val obj = JSONObject(state.readText())
-        obj.getJSONObject("book").put("name", catalog.novel).put("author", "沈工")
-            .put("source_uid", catalog.alternate).put("book_url", catalog.url)
-        state.writeText(obj.toString())
+        // The directories use the same URL hash and different source UIDs, as real downloads do.
+        savedNovel(catalog.primary, survey)
+        val saved = savedNovel(catalog.alternate)
         catalog.freezeSources()
         back()
         back()
@@ -265,7 +284,25 @@ class ContentAdvisoriesDeviceTest {
         back()
         ui.activityRule.scenario.recreate()
         ui.openCachedShelf()
-        click(text(catalog.novel))
+        searchShelf(catalog.novel)
+        shown(text("共 2 部作品"))
+        val firstRow = tag("shelf_search_row") and hasAnyDescendant(status("matched", catalog.primary, catalog.url))
+        val secondRow = tag("shelf_search_row") and hasAnyDescendant(status("matched", catalog.alternate, catalog.url))
+        val note = status("matched", shift, "个人备注")
+        scrollList("shelf_search_list", firstRow)
+        shown(sourceMatch and hasAnyAncestor(firstRow))
+        assertFalse(exists(note and hasAnyAncestor(firstRow)))
+        scrollList("shelf_search_list", secondRow)
+        shown(note and hasAnyAncestor(secondRow))
+        assertFalse(exists(sourceMatch and hasAnyAncestor(secondRow)))
+        capture("novel-shelf", a, b)
+        click(text(catalog.novel) and hasAnyAncestor(firstRow))
+        scrollList("book_detail_list", sourceMatch)
+        shown(sourceMatch)
+        assertFalse(exists(note))
+        back()
+        scrollList("shelf_search_list", secondRow)
+        click(text(catalog.novel) and hasAnyAncestor(secondRow))
         scrollList("book_detail_list", status("matched"))
         shown(status("matched", shift, "个人备注"))
         personal(b, listOf(shift), emptyList())
@@ -377,10 +414,7 @@ class ContentAdvisoriesDeviceTest {
         inspect(work, "matched", shift)
 
         back()
-        click(tag("open_shelf_search"))
-        val query = waitFor(hasSetTextAction() and hasAnyAncestor(tag("shelf_search_list")))
-        query.performTextReplacement(title)
-        query.performImeAction()
+        searchShelf(title)
         val shelfMatch = status("matched", "$survey（出版资料）", "$shift（个人备注）")
         scrollList("shelf_search_list", shelfMatch)
         shown(shelfMatch)
