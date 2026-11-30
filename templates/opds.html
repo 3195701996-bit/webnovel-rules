@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>在线书目 · 书架</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="icon" href="data:,">
+<style>
+main.catalog {max-width:52rem;margin:auto;padding:1.25rem clamp(1rem,4vw,2rem);overflow-wrap:anywhere}
+.catalog h1 {font-size:1.6rem;margin:1rem 0}.catalog h2 {font-size:1.15rem;margin:1.3rem 0 .5rem}
+.catalog form,.catalog .actions {display:flex;gap:.5rem;flex-wrap:wrap;margin:.7rem 0}
+.catalog input {flex:1;min-width:10rem;padding:.55rem;font:inherit}
+.catalog article {border-bottom:1px solid var(--border);padding:.7rem 0}
+.catalog article p {margin:.25rem 0}.catalog a.btn,.catalog button {min-height:44px}
+.catalog [hidden] {display:none!important}
+</style></head>
+<body><main class="catalog">
+<a class="btn" id="back" href="/library">← 书架</a>
+<h1 id="title">在线书目</h1>
+<div id="home" hidden><div class="actions" id="presets"></div>
+<form id="address"><input name="url" type="url" aria-label="OPDS 书目地址" placeholder="https://…" required><button class="btn">打开书目</button></form></div>
+<form id="search" hidden><input name="query" aria-label="检索此书目" required><button class="btn">搜索书目</button></form>
+<details id="facets" hidden><summary>筛选与排序</summary><div></div></details>
+<p id="status" role="status"></p><button id="retry" class="btn" hidden>重试</button>
+<div id="results"></div><nav class="actions" id="pages" aria-label="书目翻页"></nav>
+</main><script src="/static/js/opds.js"></script></body></html>

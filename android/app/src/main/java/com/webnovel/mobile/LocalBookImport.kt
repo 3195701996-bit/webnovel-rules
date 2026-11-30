@@ -45,6 +45,7 @@ internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGate
             "application/x-cbz", "application/zip", "application/octet-stream")) }, enabled = !busy) {
             Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ")
         }
+        OpdsCatalogButton(gateway, endpoint, onImported)
         BookTransferButton(gateway, endpoint, onImported = onImported)
         if (message.isNotEmpty()) Text("导入失败：$message")
     }

@@ -1462,8 +1462,12 @@ def _cbz_info(comic_id):
 
 @bp.post("/api/manga/import")
 def api_import_cbz():
+    return import_cbz_stream(request.args.get("filename", ""), request.stream)
+
+
+def import_cbz_stream(filename, stream):
     try:
-        with prepare_archive(MANGA_DOWNLOADS_DIR, request.args.get("filename", ""), request.stream) as archive:
+        with prepare_archive(MANGA_DOWNLOADS_DIR, filename, stream) as archive:
             stage, directory, info = archive
             cid = info["comic_id"]
             key = _manga_dl_key(CBZ_SOURCE, cid)

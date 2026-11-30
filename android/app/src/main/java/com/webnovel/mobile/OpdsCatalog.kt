@@ -1,0 +1,164 @@
+package com.webnovel.mobile
+
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private fun JSONArray?.objects(): List<JSONObject> =
+    (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
+
+private fun HttpText.catalogData(): JSONObject {
+    val data = runCatching { JSONObject(body) }.getOrNull()
+    if (!ok || data == null) error(data?.optString("error")?.ifBlank { null } ?: "读取书目失败（HTTP $code）")
+    return data
+}
+
+@Composable
+internal fun OpdsCatalogButton(gateway: EngineGateway, endpoint: EngineEndpoint, onOpen: (Dest) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text("在线书目") }
+    if (open) OpdsBrowser(gateway, endpoint, { open = false }) { dest ->
+        open = false
+        onOpen(dest)
+    }
+}
+
+@Composable
+private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () -> Unit, onOpen: (Dest) -> Unit) {
+    var history by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val current = history.lastOrNull().orEmpty()
+    val location = remember(current) { Uri.parse(current) }
+    val preferences = LocalContext.current.getSharedPreferences("opds", 0)
+    var address by rememberSaveable { mutableStateOf(preferences.getString("address", "").orEmpty()) }
+    var showFacets by rememberSaveable(current) { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var result by remember(current, retry) { mutableStateOf<JSONObject?>(null) }
+    var message by remember(current, retry) { mutableStateOf("") }
+    var acquiring by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val holder = rememberSaveableStateHolder()
+    fun visit(url: String, query: String = "") {
+        val request = Uri.Builder().appendQueryParameter("url", url.trim()).appendQueryParameter("query", query).build().toString()
+        if (request != current) history = ArrayList(history + request)
+    }
+    fun back() {
+        if (acquiring) return
+        if (history.isEmpty()) close() else history = ArrayList(history.dropLast(1))
+    }
+    LaunchedEffect(current, retry) {
+        try {
+            result = if (current.isEmpty()) gateway.httpText(ep.port, "/api/opds/catalogs").catalogData()
+                else gateway.httpPost(ep.port, "/api/opds/browse", JSONObject().put("url", location.getQueryParameter("url"))
+                    .put("query", location.getQueryParameter("query")).toString()).catalogData()
+            if (current.isNotEmpty() && location.getQueryParameter("url") == address.trim()) {
+                preferences.edit().putString("address", address.trim()).apply()
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { message = error.message ?: "读取书目失败" }
+    }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
+                Row {
+                    TextButton(enabled = !acquiring, onClick = ::back) { Text("← 返回") }
+                }
+                Text(result?.optString("title")?.ifBlank { null } ?: "在线书目",
+                    style = MaterialTheme.typography.headlineSmall)
+                if (result == null && message.isEmpty() || acquiring) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (message.isNotBlank()) {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    if (result == null) TextButton(onClick = { retry++ }) { Text("重试") }
+                }
+                holder.SaveableStateProvider(current) {
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (current.isEmpty()) {
+                            items(result?.optJSONArray("catalogs").objects()) { item ->
+                                OutlinedButton(onClick = { visit(item.getString("url")) }) { Text(item.getString("title")) }
+                            }
+                            item {
+                                OutlinedTextField(address, { address = it }, singleLine = true,
+                                    label = { Text("OPDS 书目地址") }, modifier = Modifier.fillMaxWidth())
+                                TextButton(enabled = address.isNotBlank(), onClick = { visit(address) }) { Text("打开书目") }
+                            }
+                        }
+                        val search = result?.optString("search").orEmpty()
+                        if (search.isNotBlank()) item {
+                            var term by rememberSaveable { mutableStateOf(location.getQueryParameter("query").orEmpty()) }
+                            OutlinedTextField(term, { term = it }, singleLine = true, label = { Text("检索此书目") },
+                                modifier = Modifier.fillMaxWidth())
+                            TextButton(enabled = term.isNotBlank() && !acquiring, onClick = { visit(search, term.trim()) }) { Text("搜索书目") }
+                        }
+                        val facets = result?.optJSONArray("facets").objects()
+                        if (facets.isNotEmpty()) item {
+                            TextButton(onClick = { showFacets = !showFacets }) {
+                                Text(if (showFacets) "收起筛选与排序" else "筛选与排序")
+                            }
+                        }
+                        if (showFacets) for (group in facets) {
+                            item { Text(group.getString("title"), style = MaterialTheme.typography.titleMedium) }
+                            items(group.optJSONArray("choices").objects()) { choice ->
+                                TextButton(enabled = !acquiring, onClick = { visit(choice.getString("url")) }) {
+                                    Text((if (choice.optBoolean("active")) "✓ " else "") + choice.getString("title"))
+                                }
+                            }
+                        }
+                        val sections = result?.optJSONArray("sections").objects()
+                        if (current.isNotEmpty() && result != null && sections.all {
+                                it.optJSONArray("books").objects().isEmpty() && it.optJSONArray("navigation").objects().isEmpty()
+                            }) item { Text("书目当前没有匹配的作品") }
+                        for (section in sections) {
+                            val title = section.optString("title")
+                            if (title.isNotBlank()) item { Text(title, style = MaterialTheme.typography.titleMedium) }
+                            items(section.optJSONArray("navigation").objects()) { nav ->
+                                TextButton(enabled = !acquiring, onClick = { visit(nav.getString("url")) }) { Text(nav.getString("title")) }
+                            }
+                            items(section.optJSONArray("books").objects()) { book ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                    Text(book.getString("title"), style = MaterialTheme.typography.titleMedium)
+                                    if (book.optString("author").isNotEmpty()) Text(book.getString("author"))
+                                    val files = book.optJSONArray("files").objects()
+                                    if (files.isEmpty()) Text("此项暂无可直接导入的版本")
+                                    for (file in files) {
+                                        OutlinedButton(enabled = !acquiring, onClick = {
+                                            acquiring = true; message = ""
+                                            scope.launch {
+                                                try {
+                                                    val args = JSONObject().put("url", file.getString("url")).put("format", file.getString("format"))
+                                                        .put("title", book.getString("title"))
+                                                    val data = gateway.httpPost(ep.port, "/api/opds/import", args.toString()).catalogData()
+                                                    val source = data.optString("source")
+                                                    val key = data.getString("key")
+                                                    onOpen(if (source.isEmpty()) Dest.Detail(key) else Dest.MangaDetail(source, key, localCatalog = true))
+                                                } catch (cancelled: CancellationException) { throw cancelled }
+                                                catch (error: Exception) { message = error.message ?: "导入失败" }
+                                                finally { acquiring = false }
+                                            }
+                                        }) { Text((if (file.optBoolean("sample")) "下载试读 · " else "加入书架 · ") + file.getString("title")) }
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+                        items(result?.optJSONArray("pages").objects()) { page ->
+                            OutlinedButton(enabled = !acquiring, onClick = { visit(page.getString("url")) }) { Text(page.getString("title")) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

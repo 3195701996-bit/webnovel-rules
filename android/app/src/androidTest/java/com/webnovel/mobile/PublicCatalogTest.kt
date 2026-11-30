@@ -15,6 +15,77 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PublicCatalogTest {
+    @Test fun publicOpdsDownloadsAndReopens(): Unit = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val ctx = instrumentation.targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val port = gateway.currentEndpoint()!!.port
+        suspend fun post(path: String, data: JSONObject): JSONObject {
+            val res = gateway.httpPost(port, "/api/opds/$path", data.toString())
+            assertTrue("HTTP ${res.code}: ${res.body.take(200)}", res.ok)
+            return JSONObject(res.body)
+        }
+        fun at(url: String) = JSONObject().put("url", url)
+        val root = post("browse", at("https://www.textos.info/catalogo.atom"))
+        val nav = root.getJSONArray("sections").getJSONObject(0).getJSONArray("navigation")
+        val url = (0 until nav.length()).map(nav::getJSONObject).first { it.getString("url").endsWith("/populares.atom") }.getString("url")
+        val works = post("browse", at(url)).getJSONArray("sections").getJSONObject(0).getJSONArray("books")
+        val book = (0 until works.length()).map(works::getJSONObject).first { it.getJSONArray("files").length() > 0 }
+        val choice = book.getJSONArray("files").getJSONObject(0).put("title", book.getString("title"))
+        val key = post("import", choice).getString("key")
+        assertEquals(false, post("import", choice).getBoolean("created"))
+        val detail = JSONObject(gateway.httpText(port, "/api/books/$key").body)
+        assertTrue(detail.getBoolean("local_import"))
+        assertEquals(detail.getJSONArray("chapters").length(), detail.getInt("done"))
+        var characters = 0
+        for (index in 1..detail.getInt("done")) {
+            val chapter = JSONObject(gateway.httpText(port, "/api/books/$key/chapter/$index").body)
+            characters = chapter.getString("content").trim().length
+            if (characters >= 300) break
+        }
+        assertTrue("需核对实际正文", characters >= 300)
+        android.util.Log.i("CatalogAcceptance", "OPDS ${book.getString("title")} · ${detail.getInt("done")} chapters · $characters characters")
+    }
+
+    @Test fun publicOpdsComicHasLocalPages(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val ep = gateway.currentEndpoint()!!
+        val browse = gateway.httpPost(ep.port, "/api/opds/browse",
+            JSONObject().put("url", "https://demo.codex-reader.app/opds/v2.0/").toString())
+        assertTrue(browse.body.take(200), browse.ok)
+        val sections = JSONObject(browse.body).getJSONArray("sections")
+        val book = (0 until sections.length()).map { sections.getJSONObject(it).getJSONArray("books") }
+            .first { it.length() > 0 }.getJSONObject(0)
+        val file = book.getJSONArray("files").getJSONObject(0)
+        assertEquals("cbz", file.getString("format"))
+        val imported = gateway.httpPost(ep.port, "/api/opds/import", file.put("title", book.getString("title")).toString())
+        assertTrue(imported.body.take(200), imported.ok)
+        val path = "/api/manga/local_cbz/" + JSONObject(imported.body).getString("key")
+        val detail = JSONObject(gateway.httpText(ep.port, "$path?catalog=local").body)
+        val chapter = detail.getJSONArray("chapters").getJSONObject(0).getString("id")
+        val manifest = JSONObject(gateway.httpText(ep.port, "$path/chapter/$chapter/urls?catalog=local").body)
+        val pages = manifest.getJSONArray("images")
+        assertTrue(manifest.getBoolean("local_only") && pages.length() > 1)
+        for (i in listOf(0, pages.length() - 1)) {
+            val link = pages.getJSONObject(i).getString("url")
+            check(link.startsWith("$path/chapter/"))
+            val conn = java.net.URL("http://127.0.0.1:${ep.port}$link").openConnection() as java.net.HttpURLConnection
+            try {
+                conn.setRequestProperty("X-Mobile-Token", ep.token)
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                val image = requireNotNull(conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) })
+                assertTrue("本地页 $i", image.width > 0)
+                image.recycle()
+            } finally { conn.disconnect() }
+        }
+        android.util.Log.i("CatalogAcceptance", "OPDS CBZ ${book.getString("title")} · ${pages.length()} pages · first and last decoded")
+    }
+
     @Test fun aozoraSampleCatalogAndExport(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))

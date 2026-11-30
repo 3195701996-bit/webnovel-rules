@@ -330,7 +330,11 @@ class EngineGateway(private val appContext: Context) : MangaSearchGateway {
         try {
             c.requestMethod = method
             c.connectTimeout = 8000
-            c.readTimeout = if (method == "POST") 45000 else 30000
+            c.readTimeout = when {
+                path == "/api/opds/import" -> 180_000
+                method == "POST" -> 45_000
+                else -> 30_000
+            }
             c.setRequestProperty("Connection", "close")
             if (auth && token.isNotEmpty()) c.setRequestProperty("X-Mobile-Token", token)
             NetState.header(appContext).takeIf { it.isNotEmpty() }

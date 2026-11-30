@@ -80,6 +80,7 @@ from server import net_api as _net_api
 from server import reading_status as _reading_status
 from server import related as _related
 from server import shelves as _shelves
+from server import opds_api as _opds_api
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
 app.register_blueprint(_novel_api.bp)
@@ -90,6 +91,7 @@ app.register_blueprint(_shelves.bp)
 app.register_blueprint(_related.bp)
 app.register_blueprint(_reading_status.bp)
 app.register_blueprint(_transfer_api.bp)
+app.register_blueprint(_opds_api.bp)
 
 
 # 覆盖修复事务恢复（2026-09-10）：崩溃在"旧目录改名备份"与"暂存改名正式"

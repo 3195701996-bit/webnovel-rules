@@ -1,0 +1,142 @@
+from contextlib import contextmanager
+from io import BytesIO
+import json
+
+import pytest
+
+from engine import opds
+from test_cbz_import import archive, environment, png  # noqa: F401
+from test_epub_import import illustrated_epub
+
+
+ROOT = "https://books.example/catalog/"
+GROUP = ROOT + "classics"
+
+
+@pytest.fixture
+def catalog(environment, monkeypatch):
+    from server import novel_api
+    client, directory = environment
+    books = directory / "books"
+    monkeypatch.setattr(novel_api, "BOOKS_DIR", str(books))
+    files = [
+        {"href": "novel", "rel": opds.ACQUIRE + "/open-access", "type": "application/epub+zip"},
+        {"href": "sample", "rel": opds.ACQUIRE + "/sample", "type": "text/plain"},
+        {"href": "paid", "rel": opds.ACQUIRE + "/buy", "type": "application/epub+zip"},
+    ]
+    group = {"metadata": {"title": "古典选读"},
+             "links": [{"rel": "search", "href": "find{?query,title,author}", "templated": True},
+                       {"rel": "next", "href": "page2"}],
+             "facets": [{"metadata": {"title": "排序"}, "links": [
+                 {"rel": "self", "title": "原顺序", "href": "classics"},
+                 {"title": "按题名", "href": "sorted"}]}],
+             "publications": [{"metadata": {"title": "作品甲", "author": [{"name": "作者甲"}]}, "links": files},
+                              {"metadata": {"title": "作品乙"}, "links": [
+                                  {"href": "comic", "rel": opds.ACQUIRE, "type": "application/vnd.comicbook+zip"}]}]}
+    atom = '<feed xmlns="http://www.w3.org/2005/Atom" xml:base="../catalog/"><title>书目</title>' \
+           '<entry><title>选读</title><link rel="http://opds-spec.org/subsection" href="classics" ' \
+           'type="application/atom+xml"/></entry></feed>'
+    image = png("blue")
+    resources = {ROOT: ("application/atom+xml", atom.encode()),
+                 GROUP: ("application/opds+json", json.dumps(group).encode()),
+                 ROOT + "sorted": ("application/opds+json", json.dumps(group).encode()),
+                 ROOT + "novel": ("application/epub+zip", illustrated_epub()),
+                 ROOT + "comic": ("application/vnd.comicbook+zip", archive([("1.png", image)])),
+                 ROOT + "sample": ("text/plain", "试读正文".encode()),
+                 ROOT + "bad": ("application/octet-stream", b"<!DOCTYPE html><html>Login</html>")}
+    calls = []
+
+    @contextmanager
+    def fetch(url, limit, seconds):
+        calls.append(url)
+        if url not in resources:
+            raise opds.CatalogUnavailable("上游书目暂时不可用")
+        ct, data = resources[url]
+        yield url, ct, BytesIO(data)
+
+    monkeypatch.setattr(opds, "CATALOGS", [dict(title="测试书库", url=ROOT)])
+    monkeypatch.setattr(opds, "resource", fetch)
+    return client, calls, resources, image
+
+
+def test_books_are_downloaded_only_after_selection(catalog):
+    client, calls, resources, image = catalog
+    def browse(**payload):
+        return client.post("/api/opds/browse", json=payload)
+    def acquire(book, file):
+        return client.post("/api/opds/import", json={**file, "title": book["title"]})
+    nav = browse(url=ROOT).json["sections"][0]["navigation"]
+    assert nav == [dict(title="选读", url=GROUP)]
+    feed = browse(url=nav[0]["url"]).json
+    a, b = feed["sections"][0]["books"]
+    assert a["author"] == "作者甲" and [f["sample"] for f in a["files"]] == [False, True]
+    assert calls == [ROOT, GROUP]
+    find = opds.search_url(feed["search"], "甲 & 乙")
+    resources[find] = resources[GROUP]
+    assert browse(url=feed["search"], query="甲 & 乙").status_code == 200
+    assert calls[-1] == find and "%26" in find
+    assert feed["pages"] == [dict(title="下一页", url=ROOT + "page2")]
+    assert browse(url=feed["pages"][0]["url"]).status_code == 502
+    novel = acquire(a, a["files"][0])
+    assert novel.status_code == 201 and acquire(a, a["files"][0]).status_code == 200
+    n = "/api/books/" + novel.json["key"]
+    assert "图后文字" in client.get(n + "/chapter/1").json["content"]
+    assert "故事结束" in client.get(n + "/chapter/3").json["content"]
+    comic = acquire(b, b["files"][0])
+    assert comic.status_code == 201 and acquire(b, b["files"][0]).json["created"] is False
+    c = "/api/manga/local_cbz/" + comic.json["key"]
+    ch = client.get(c).json["chapters"][0]["id"]
+    pages = client.get(c + "/chapter/" + ch + "/urls?catalog=local").json
+    assert client.get(pages["images"][0]["url"]).data == image
+    assert client.post("/api/opds/import", json=dict(url=ROOT+"bad", format="txt")).status_code == 400
+    assert client.get(n + "/original").data == resources[ROOT + "novel"][1]
+
+
+def test_public_feed_handles_invalid_links_and_xml():
+    assert opds.address("", "http://127.0.0.1/feed") == ""
+    assert opds.address("", "https://name:pass@books.example/feed") == ""
+    for body in (b"<!DOCTYPE feed><feed xmlns='http://www.w3.org/2005/Atom'/>", b"<html/>", b'{}'):
+        with pytest.raises(ValueError):
+            opds.read_feed(body, ROOT)
+    assert opds.search_url(ROOT + "find/{searchTerms}", "a/b") == ROOT + "find/a%2Fb"
+
+
+def test_mobile_web_catalog_to_offline_reader(catalog, reader_browser):
+    from playwright.sync_api import expect
+    _, calls, _, _ = catalog
+    base, page = reader_browser
+    page.set_viewport_size({"width": 390, "height": 720})
+    page.goto(base + "/library")
+    page.get_by_role("link", name="在线书目").click()
+    page.get_by_role("link", name="测试书库").click()
+    page.get_by_role("link", name="选读").click()
+    expect(page.get_by_text("作品甲")).to_be_visible()
+    assert calls == [ROOT, GROUP]
+    expect(page.get_by_role("link", name="按题名")).to_be_hidden()
+    page.get_by_text("筛选与排序").click()
+    assert page.get_by_role("link", name="原顺序").get_attribute("aria-current") == "true"
+    page.get_by_role("link", name="按题名").click()
+    expect(page.get_by_text("作品甲")).to_be_visible()
+    page.get_by_role("button", name="加入书架 · EPUB").click()
+    page.get_by_role("link", name="打开作品").click()
+    page.locator("#read-btn").click()
+    expect(page.locator("#paper")).to_contain_text("图后文字")
+    assert calls == [ROOT, GROUP, ROOT + "sorted", ROOT + "novel"]
+
+
+def test_atom_opensearch_fetches_descriptor_only_on_search(catalog):
+    client, calls, resources, _ = catalog
+    kind, original = resources[ROOT]
+    search = b'<link rel="search" type="application/opensearchdescription+xml" href="opensearch.xml"/>'
+    resources[ROOT] = kind, original.replace(b"</feed>", search + b"</feed>")
+    descriptor = ROOT + "opensearch.xml"
+    resources[descriptor] = ("application/xml", b'<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">'
+                             b'<Url type="text/html" template="https://site.example/{searchTerms}"/>'
+                             b'<Url type="application/atom+xml" template="buscar?q={searchTerms}"/>'
+                             b'</OpenSearchDescription>')
+    query = ROOT + "buscar?q=a%2Fb"
+    resources[query] = resources[GROUP]
+    feed = client.post("/api/opds/browse", json={"url": ROOT}).json
+    assert calls == [ROOT] and feed["search"] == descriptor
+    result = client.post("/api/opds/browse", json={"url": descriptor, "query": "a/b"})
+    assert result.status_code == 200 and calls == [ROOT, descriptor, query]
