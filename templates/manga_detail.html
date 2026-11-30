@@ -226,6 +226,24 @@
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
+    <section id="favorite-auto-download" aria-labelledby="auto-download-title" hidden>
+      <div class="auto-download-row">
+        <label id="auto-download-title" for="auto-download-switch">自动下载新章</label>
+        <button id="auto-download-switch" type="button" class="op-btn" role="switch" aria-checked="false"
+          aria-labelledby="auto-download-title" aria-describedby="auto-download-help" disabled hidden></button>
+      </div>
+      <p id="auto-download-help" hidden>开启后，下次<a href="/manga_inbox">检查收藏</a>会记住当前目录，以后只下载新增章节。</p>
+      <p id="auto-download-status" role="status" aria-live="polite"></p>
+      <div class="auto-download-actions" hidden>
+        <a href="/manga_inbox">检查收藏</a>
+        <a href="/tasks_page">下载页</a>
+        <details>
+          <summary>下载范围</summary>
+          <p>只下载首次发现、能确认是新增的章节和番外。已下载的章节、需要核对的同名章节和旧章节都会跳过。关闭后，已有任务仍可在下载页管理。</p>
+        </details>
+      </div>
+      <button type="button" class="op-btn" data-retry hidden>重新读取设置</button>
+    </section>
   </div>
 
   <!-- 4. 功能按钮区（下载/继续阅读） -->
@@ -337,6 +355,7 @@
 <script src="/static/js/manga_description.js"></script>
 <script src="/static/js/manga_local_manager.js"></script>
 <script src="/static/js/manga_update_preview.js"></script>
+<script src="/static/js/manga_favorite_auto_download.js"></script>
 <script src="/static/js/manga_chapter_tools.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -354,6 +373,8 @@ let chapterObserver = null;
 let chapterReadIndices = new Set();
 let detail = null;
 let readingHistoryReady = false;
+const syncAutoDownload = mountMangaFavoriteAutoDownload(
+  $('#favorite-auto-download'), $('.op-fav'), SOURCE, CID);
 
 function renderOptionalInfo(row, value, label, labelClass) {
   const text = String(value || '').trim();
@@ -523,6 +544,7 @@ async function loadReadingHistory() {
 }
 async function load() {
   setLoading(true);
+  syncAutoDownload(false);
   // 自动重试（最多 3 次）：拷贝漫画等源间歇性风控时提升成功率
   let lastErr = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -755,27 +777,28 @@ function openReader(idx, pg) {
 }
 async function toggleFav() {
   const btn = document.querySelector('.op-fav');
+  if (btn.disabled) return;
   const isFav = btn.dataset.fav === '1';
+  if (isFav) syncAutoDownload(false);
   try {
-    if (isFav) {
-      await requestJSON('/api/manga/favorites/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID),
-        {method: 'DELETE', button: btn});
-      btn.dataset.fav = '0';
-      btn.style.opacity = '.6';
-      btn.innerHTML = '🔖 收藏';
-      alert('已取消收藏');
-    } else {
-      await requestJSON('/api/manga/favorites', {method: 'POST', button: btn,
+    const result = isFav
+      ? await requestJSON('/api/manga/favorites/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID),
+        {method: 'DELETE', button: btn})
+      : await requestJSON('/api/manga/favorites', {method: 'POST', button: btn,
         body: {source: SOURCE, comic_id: CID, ...sourceMetadata()}});
-      btn.dataset.fav = '1';
-      btn.style.opacity = '1';
-      btn.innerHTML = '🔖 已收藏';
-      alert('已加入收藏');
-    }
+    if (result.ok === false) throw new Error(result.error || '收藏操作未完成');
+    renderFavorite(btn, !isFav);
+    alert(isFav ? '已取消收藏' : '已加入收藏');
   } catch (e) {
-    // 非 2xx / 业务失败：不改动收藏态 UI，如实提示（不再假成功）
+    if (isFav) renderFavorite(btn, true);
     alert('收藏操作失败：' + ((e && e.message) || e));
   }
+}
+function renderFavorite(btn, isFav) {
+  btn.dataset.fav = isFav ? '1' : '0';
+  btn.style.opacity = isFav ? '1' : '.6';
+  btn.innerHTML = isFav ? '🔖 已收藏' : '🔖 收藏';
+  syncAutoDownload(isFav && !LOCAL_CATALOG && !detail.local_only && !detail.gone);
 }
 function sourceMetadata() {
   // Only source-hosted cover addresses belong in favorites and download jobs.
@@ -794,22 +817,40 @@ async function loadFavState() {
   const btn = document.querySelector('.op-fav');
   const errorBox = document.getElementById('favorite-error');
   const errorText = document.getElementById('favorite-error-text');
+  const retry = errorBox.querySelector('button');
+  if (retry.disabled) return;
+  retry.disabled = true;
   btn.disabled = true;
+  syncAutoDownload(false);
   try {
-    const r = await fetch('/api/manga/favorites');
+    const path = '/api/manga/favorites/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID);
+    let r = await fetch(path, {cache:'no-store'});
+    const useList = r.status === 404 || r.status === 405;
+    if (useList) r = await fetch('/api/manga/favorites', {cache:'no-store'});
     const d = await r.json();
     if (!r.ok || d.recoverable) throw new Error(d.error || `HTTP ${r.status}`);
-    const isFav = (d.favorites||[]).some(f => IDENTITY_SOURCE(f.identity_source || f.source) === IDENTITY_SOURCE(SOURCE) && f.comic_id === CID);
-    btn.dataset.fav = isFav ? '1' : '0';
-    btn.style.opacity = isFav ? '1' : '.6';
-    btn.innerHTML = isFav ? '🔖 已收藏' : '🔖 收藏';
+    if (useList ? !Array.isArray(d.favorites) : typeof d.favorite !== 'boolean')
+      throw new Error('服务器返回的收藏状态不完整');
+    const isFav = useList ? d.favorites.some(f => IDENTITY_SOURCE(f.identity_source || f.source)
+      === IDENTITY_SOURCE(SOURCE) && f.comic_id === CID) : d.favorite;
+    renderFavorite(btn, isFav);
     btn.disabled = false;
     errorBox.style.display = 'none';
   } catch(e) {
     errorText.textContent = `收藏状态暂不可用：${String(e.message || e)}`;
     errorBox.style.display = 'block';
+  } finally {
+    retry.disabled = false;
   }
 }
+// Returning from the inbox or another tab can change both membership and the baseline.
+function refreshVisibleFavorite() {
+  if (!document.hidden && detail && !$('.op-fav').disabled) loadFavState();
+}
+document.addEventListener('visibilitychange', refreshVisibleFavorite);
+window.addEventListener('pageshow', event => {
+  if (event.persisted) refreshVisibleFavorite();
+});
 function showMore() {
   if (!detail) return;
   $('#detail-more-status').textContent = '';

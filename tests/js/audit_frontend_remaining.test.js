@@ -277,6 +277,7 @@ const mdSandbox = {
   requestJSON: (url, opts) => new Promise((resolve, reject) => { mdReq = { url, opts, resolve, reject }; }),
   alert: (m) => { mdAlerts.push(m); },
   SOURCE: 'src1', CID: 'cid1',
+  LOCAL_CATALOG: false, syncAutoDownload() {},
   detail: { title: 'T', cover: 'C' },
 };
 vm.createContext(mdSandbox);

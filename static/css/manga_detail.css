@@ -25,6 +25,29 @@
 #start-btn { background:transparent; border-color:transparent; color:var(--text-secondary); }
 .op-btn { min-height:44px; border-radius:8px; font-size:14px; font-weight:500; }
 .op-btn:hover { transform:none; filter:none; background:var(--bg-hover); }
+#favorite-auto-download {
+  flex-basis:100%; min-width:0; box-sizing:border-box; padding:4px 12px;
+  border-inline-start:2px solid var(--border); color:var(--text-primary);
+}
+#favorite-auto-download .auto-download-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
+#auto-download-title { display:flex; align-items:center; min-height:44px; font-weight:600; cursor:pointer; }
+#favorite-auto-download [role=switch] { min-width:5em; justify-content:center; }
+#favorite-auto-download [role=switch]::before {
+  content:""; width:28px; height:16px; border-radius:8px;
+  background:radial-gradient(circle at var(--thumb-x, 8px) center, white 5px, transparent 5.5px) currentColor;
+}
+#favorite-auto-download [aria-checked=true] { --thumb-x:20px; color:var(--accent); border-color:var(--accent); }
+#favorite-auto-download p { margin:4px 0; max-width:52em; color:var(--text-secondary); font-size:.875rem; line-height:1.6; overflow-wrap:anywhere; }
+#favorite-auto-download p:empty { display:none; }
+#favorite-auto-download a { color:var(--accent); text-decoration:underline; }
+#auto-download-help a { display:inline-block; line-height:24px; }
+#favorite-auto-download .auto-download-actions { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 18px; }
+.auto-download-actions > a, .auto-download-actions summary {
+  display:inline-flex; align-items:center; min-height:44px; font-size:.875rem;
+}
+.auto-download-actions summary { cursor:pointer; display:list-item; align-content:center; }
+.auto-download-actions details[open] { flex-basis:100%; }
+#favorite-auto-download [hidden] { display:none; }
 .history-tip { background:transparent; border:0; border-radius:0; padding:8px 0; margin:8px 0; color:var(--text-secondary); font-size:14px; }
 .info-sec { border:0; border-radius:0; background:transparent; padding:12px 0 24px; margin:16px 0 0; display:flex; gap:8px 24px; flex-wrap:wrap; }
 .info-sec .sec-title { display:none; }
@@ -60,6 +83,9 @@
   .manga-head .sub, #desc { font-size:14px !important; }
   .detail-wrap > .fn-row { grid-column:1/-1; grid-row:2; margin-top:20px; }
   .detail-wrap > .ops-row { grid-column:1/-1; grid-row:3; }
+  #favorite-auto-download { padding-inline:10px; }
+  #favorite-auto-download .auto-download-row { max-width:32rem; }
+  #auto-download-title { flex:1; }
   .chap-head .sec-title { font-size:22px; }
   #chapters .chap-item { padding:12px 4px; font-size:15px; }
   .info-sec { padding-bottom:20px; margin-top:8px; }
