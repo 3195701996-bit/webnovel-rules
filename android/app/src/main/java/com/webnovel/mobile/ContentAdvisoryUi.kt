@@ -16,17 +16,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-
-// All open surfaces discard their local evaluations after a write, including a list behind a dialog.
-private var advisoryRevision by mutableIntStateOf(0)
 
 internal class AdvisoryReadings {
     val results = mutableStateMapOf<AdvisoryWork, AdvisoryResult>()
     var error by mutableStateOf("")
     var retry by mutableIntStateOf(0)
+    private var lastRevision = -1L
+
+    suspend fun observe(api: AdvisoryApi, works: List<AdvisoryWork>) {
+        api.revisions.collectLatest { revision ->
+            error = ""
+            if (lastRevision != revision) {
+                results.clear()
+                lastRevision = revision
+            }
+            results.keys.retainAll(works.toSet())
+            val missing = works.filterNot(results::containsKey)
+            if (missing.isEmpty()) return@collectLatest
+            try {
+                val fresh = api.evaluate(missing)
+                currentCoroutineContext().ensureActive()
+                if (api.revisions.value == revision) results.putAll(fresh)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "核对失败" }
+        }
+    }
 }
 
 @Composable
@@ -37,18 +57,11 @@ internal fun rememberAdvisories(gateway: MangaSearchGateway, ep: EngineEndpoint,
         if (wasPaused) resumeCount++
         onPauseOrDispose { wasPaused = true }
     }
-    val readings = remember(gateway, ep, advisoryRevision, resumeCount) { AdvisoryReadings() }
+    val api = remember(gateway, ep) { AdvisoryApi(gateway, ep.port) }
+    val readings = remember(api, resumeCount) { AdvisoryReadings() }
     LaunchedEffect(readings, works, readings.retry) {
-        readings.error = ""
-        readings.results.keys.retainAll(works.toSet())
-        val missing = works.filterNot(readings.results::containsKey)
-        if (missing.isEmpty()) return@LaunchedEffect
-        try {
-            val result = AdvisoryApi(gateway, ep.port).evaluate(missing)
-            currentCoroutineContext().ensureActive()
-            readings.results.putAll(result)
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { readings.error = failure.message ?: "核对失败" }
+        // A save in the dialog must wake this screen even if the launcher window hasn't drawn another frame.
+        withContext(Dispatchers.Main.immediate) { readings.observe(api, works) }
     }
     return readings
 }
@@ -171,7 +184,7 @@ private fun AdvisoryEditor(gateway: MangaSearchGateway, ep: EngineEndpoint, work
                         conflict = ArrayList(changed.latest)
                         error = changed.message.orEmpty()
                     } catch (failure: Exception) { error = failure.message ?: "保存失败，请重试" }
-                    finally { saving = false; advisoryRevision++ }
+                    finally { saving = false }
                 }
             }, enabled = !saving && previous != null && topics.isSuccess && conflict == null,
                 modifier = Modifier.testTag("advisory_save")) { Text(if (saving) "保存中…" else "保存") } },

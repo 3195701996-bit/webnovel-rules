@@ -1,6 +1,9 @@
 package com.webnovel.mobile
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -137,16 +140,25 @@ private fun JSONObject.strings(key: String): List<String> {
 
 internal class AdvisoryConflict(val latest: List<String>) : Exception("其他页面已修改这些题材，请核对后再保存")
 
+private val advisoryRevision = MutableStateFlow(0L)
+
 internal class AdvisoryApi(private val gateway: MangaSearchGateway, private val port: Int) {
+    val revisions: StateFlow<Long> get() = advisoryRevision
+
     suspend fun preferences(): List<String> =
         gateway.httpText(port, "$ADVISORY_PATH/preferences").shelfResponse("读取提示偏好").strings("topics")
 
     suspend fun save(edition: AdvisoryEdition?, topics: List<String>, previous: List<String>): List<String> {
         val body = (edition?.json() ?: JSONObject()).put("topics", JSONArray(topics)).put("previous", JSONArray(previous))
         val path = if (edition == null) "preferences" else "personal"
-        val response = gateway.httpPut(port, "$ADVISORY_PATH/$path", body.toString())
-        if (response.code == 409) throw AdvisoryConflict(JSONObject(response.body).strings("topics"))
-        return response.shelfResponse("保存题材").strings("topics")
+        try {
+            val response = gateway.httpPut(port, "$ADVISORY_PATH/$path", body.toString())
+            if (response.code == 409) throw AdvisoryConflict(JSONObject(response.body).strings("topics"))
+            return response.shelfResponse("保存题材").strings("topics")
+        } finally {
+            // Publish before the editor can close. A conflict or interrupted reply also warrants a fresh read.
+            advisoryRevision.update { it + 1 }
+        }
     }
 
     suspend fun evaluate(works: List<AdvisoryWork>): Map<AdvisoryWork, AdvisoryResult> =

@@ -1,6 +1,10 @@
 package com.webnovel.mobile
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -249,6 +253,35 @@ class ContentAdvisoriesTest {
         assertTrue(runCatching { api.evaluate(listOf(work)) }.isFailure)
         gateway.evaluateReply = { JSONObject().put("enabled", true).put("results", JSONArray().put(result("matched"))) }
         assertTrue(runCatching { api.evaluate(listOf(work)) }.isFailure)
+    }
+
+    @Test fun mountedDetailEvaluatesAgainWhenSeparateEditorSaves() = runBlocking {
+        val gateway = LocalApi()
+        val detail = AdvisoryApi(gateway, 7890)
+        val editor = AdvisoryApi(gateway, 7890)
+        val work = AdvisoryWork(AdvisoryEdition("novel", "local", "harbour-manual"), listOf(ContentTopic("publisher", survey)))
+        gateway.evaluateReply = {
+            val enabled = gateway.puts.isNotEmpty()
+            val match = JSONObject().put("topic", survey).put("origins", JSONArray().put("publisher"))
+            val row = if (enabled) result("matched", JSONArray().put(match)) else result("off")
+            JSONObject().put("enabled", enabled).put("results", JSONArray().put(row))
+        }
+        val readings = AdvisoryReadings()
+        val observer = launch { readings.observe(detail, listOf(work)) }
+        suspend fun waitForStatus(status: String) = withTimeout(5000) {
+            while (readings.results[work]?.status != status) delay(1)
+        }
+        try {
+            waitForStatus("off")
+            val before = detail.revisions.value
+            editor.save(null, listOf(survey), emptyList())
+            assertTrue(detail.revisions.value > before)
+            waitForStatus("matched")
+            assertEquals("题材提示 · $survey（出版资料）", readings.results.getValue(work).label())
+            assertEquals(2, gateway.posts.size)
+        } finally {
+            observer.cancelAndJoin()
+        }
     }
 
     @Test fun preferenceAndEditionWritesUsePreviousSnapshotAndExposeConflicts() = runBlocking {
