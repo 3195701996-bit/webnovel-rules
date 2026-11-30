@@ -1908,6 +1908,19 @@ def _prefetch_next_chapter_images(source, comic_id, chapter_id):
 _COVER_EXTS = (".webp", ".jpg", ".jpeg", ".png", ".gif", ".avif")
 
 
+def _cover_size_ok(data):
+    if len(data) >= 1000:
+        return True
+    if not data:
+        return False
+    from engine.epub_assets import raster_info
+    try:
+        raster_info(data, '封面')
+        return True
+    except ValueError:
+        return False
+
+
 def _local_cover_path(source, comic_id):
     """本地封面文件路径（downloads 优先，其次 _cache）；没有则 None。
 
@@ -1921,8 +1934,12 @@ def _local_cover_path(source, comic_id):
             for _ext in _COVER_EXTS:
                 _p = os.path.join(base, "cover" + _ext)
                 try:
-                    if (source == "local_cbz" and _is_manga_image_file(_p)) or os.path.getsize(_p) > 1000:   # 同图片缓存判定：过小视为坏文件
+                    size = os.path.getsize(_p)
+                    if size >= 1000 or (source == "local_cbz" and _is_manga_image_file(_p)):
                         return _p
+                    with open(_p, "rb") as cover:
+                        if _cover_size_ok(cover.read(1000)):
+                            return _p
                 except OSError:
                     continue
     return None
@@ -1948,7 +1965,7 @@ def _save_cover_bytes(source, comic_id, data):
 
     落盘失败（磁盘满/只读）只记日志并返回 None——调用方回内存字节即可，
     不影响本次显示。"""
-    if not data or len(data) < 1000:
+    if not data or not _cover_size_ok(data):
         return None
     base = _manga_media_root(source, comic_id)
     ext = _cover_ext_of(data)

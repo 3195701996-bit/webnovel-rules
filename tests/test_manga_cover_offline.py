@@ -108,7 +108,7 @@ def test_local_cover_in_downloads_dir_preferred(env):
 
 
 def test_local_cover_path_ignores_tiny_file(env):
-    """> 1000B 才算有效封面（与图片缓存同一标准），坏文件不得顶替"""
+    """短小而无法解码的文件不得顶替封面。"""
     p = os.path.join(str(env["cache"]), SRC, CID, "cover.jpg")
     with open(p, "wb") as f:
         f.write(b"\xff\xd8" + b"\x00" * 100)      # 过小
@@ -118,6 +118,19 @@ def test_local_cover_path_ignores_tiny_file(env):
 
 
 # ── 2. 本地没有封面时的行为 ──────────────────────────────────
+def test_small_decodable_cover_served_offline(env):
+    from io import BytesIO
+    from PIL import Image
+    buffer = BytesIO()
+    Image.new("RGB", (320, 70), "tomato").save(buffer, format="PNG")
+    encoded = buffer.getvalue()
+    assert len(encoded) < 1000
+    assert env["st"]._save_cover_bytes(SRC, CID, encoded).endswith("cover.png")
+    response = env["c"].get(_cover_url() + "?catalog=local")
+    assert response.status_code == 200 and response.data == encoded
+    response.close()
+
+
 def test_no_local_no_remote_returns_404(env):
     r = env["c"].get(_cover_url())
     assert r.status_code == 404

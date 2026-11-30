@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -302,6 +304,7 @@ fun MangaDetailScreen(
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var coverMode by rememberSaveable(source, comicId) { mutableStateOf("") }
     var showDuplicatePages by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showLocalMedia by remember(source, comicId) { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -491,6 +494,26 @@ fun MangaDetailScreen(
         }
     }
 
+    val openCover = detail?.let { d ->
+        when (coverMode) {
+            "catalog" -> mangaDetailCoverUrl(coverUrl(ep.imagePort, d.source, d.comicId), localCatalog)
+            "source" -> if (localCatalog) "" else remoteCoverUrl(ep, d.source, d.cover)
+            else -> ""
+        }
+    }.orEmpty()
+    if (openCover.isNotEmpty()) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { coverMode = "" },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+                TextButton(onClick = { coverMode = "" }) { Text("关闭完整封面") }
+                SubcomposeAsyncImage(model = openCover, imageLoader = loader, contentDescription = "完整封面",
+                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("full_cover"),
+                    loading = { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() } },
+                    error = { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("封面加载失败") } })
+            }
+        }
+    }
+
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(detail?.title ?: "漫画详情", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -521,10 +544,10 @@ fun MangaDetailScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md,
                             vertical = WnSpace.lg).clip(WnCardShape)
                             .background(WnColors.surface).padding(WnSpace.md)) {
+                            val localCover = mangaDetailCoverUrl(coverUrl(ep.imagePort, d.source, d.comicId), localCatalog)
                             SubcomposeAsyncImage(
-                                model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                                    .data(mangaDetailCoverUrl(
-                                        coverUrl(ep.imagePort, d.source, d.comicId), localCatalog))
+                                model = ImageRequest.Builder(ctx)
+                                    .data(localCover)
                                     .crossfade(true)
                                     .build(),
                                 imageLoader = loader,
@@ -532,6 +555,10 @@ fun MangaDetailScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.width(110.dp).aspectRatio(0.72f)
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
+                                success = {
+                                    SubcomposeAsyncImageContent(modifier = Modifier.fillMaxSize().testTag("open_full_cover")
+                                        .clickable(onClickLabel = "查看完整封面") { coverMode = "catalog" })
+                                },
                                 loading = { Box(Modifier.fillMaxSize()) },
                                 error = {
                                     // 非书库漫画（搜索/浏览进来的）per-comic 封面可能没有：
@@ -547,6 +574,10 @@ fun MangaDetailScreen(
                                             contentDescription = d.title,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
+                                            success = {
+                                                SubcomposeAsyncImageContent(modifier = Modifier.fillMaxSize().testTag("open_full_cover")
+                                                    .clickable(onClickLabel = "查看完整封面") { coverMode = "source" })
+                                            },
                                             loading = { Box(Modifier.fillMaxSize()) },
                                             error = { Box(Modifier.fillMaxSize(), Alignment.Center) {
                                                 Text("暂无封面",

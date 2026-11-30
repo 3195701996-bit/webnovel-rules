@@ -46,7 +46,7 @@ from server.state import (
     _sort_split_chapters,
     _manga_search_cache, _MANGA_SEARCH_LOCK, _MANGA_SEARCH_TTL,
     _CHAPTER_IMAGES_CACHE, _CHAPTER_IMAGES_TTL, _known_chapter_pages,
-    _local_cover_path, _save_cover_bytes, _manga_total_chapters,
+    _local_cover_path, _cover_size_ok, _save_cover_bytes, _manga_total_chapters,
     _manga_cached_chapters,
     _manga_newer_checked_catalog,
     manga_identity_source, manga_source_aliases,
@@ -473,7 +473,7 @@ def _warm_proxy_covers(source, urls):
                     u, _h, timeout=12, source=source, priority="prefetch")
                 _d = getattr(_r, "content", b"") or b""
                 if int(getattr(_r, "status_code", 0) or 0) == 200 and \
-                        len(_d) > 1000 and sniff_image(_d):
+                        _cover_size_ok(_d) and sniff_image(_d):
                     _cover_proxy_put(u, _d)
             except Exception:
                 pass
@@ -2386,7 +2386,7 @@ def _fetch_cover_to_local(source, comic_id, url, timeout=20):
                   "Chrome/124.0.0.0 Safari/537.36")
     r = fetch_image_checked(url, _h, timeout=timeout, source=source,
                             priority="prefetch")
-    if r.status_code != 200 or len(r.content) < 1000:
+    if r.status_code != 200 or not _cover_size_ok(r.content):
         return None
     return _save_cover_bytes(source, comic_id, r.content)
 
@@ -2477,7 +2477,7 @@ def api_manga_cover(source, comic_id):
         except Exception:
             _h = {}
     _r = fetch_image_checked(_url, _h, timeout=20, source=source)
-    if _r.status_code != 200 or len(_r.content) < 1000:
+    if _r.status_code != 200 or not _cover_size_ok(_r.content):
         abort(502, "封面获取失败")
     return send_file(_io.BytesIO(_r.content), mimetype="image/webp",
                      max_age=86400)
@@ -2509,9 +2509,10 @@ def _cover_proxy_get(url):
     """命中缓存则返回 (bytes, 路径)；否则 (None, None)。"""
     _p = os.path.join(_COVER_PROXY_DIR, _cover_proxy_key(url) + ".img")
     try:
-        if os.path.getsize(_p) > 1000:
-            with open(_p, "rb") as f:
-                return f.read(), _p
+        with open(_p, "rb") as f:
+            data = f.read(_COVER_PROXY_MAX_BYTES + 1)
+        if len(data) <= _COVER_PROXY_MAX_BYTES and _cover_size_ok(data):
+            return data, _p
     except OSError:
         pass
     return None, None
@@ -2648,7 +2649,7 @@ def api_manga_cover_proxy():
         status = int(getattr(r, "status_code", 0) or 0)
         if status != 200:
             return _err_json(f"封面获取失败：源站返回 HTTP {status}", 502)
-        if len(data) < 1000:
+        if not _cover_size_ok(data):
             return _err_json(f"封面获取失败：数据过小（{len(data)} 字节）", 502)
         if len(data) > _COVER_PROXY_MAX_BYTES:
             return _err_json(f"封面过大（{len(data)} 字节），已拒绝代理", 502)

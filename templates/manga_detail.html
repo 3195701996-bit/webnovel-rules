@@ -89,8 +89,10 @@
   border-radius:8px; color:var(--accent); background:transparent; cursor:pointer; }
 .chap-more:hover { background:var(--bg-hover); }
 /* 全屏封面查看 */
-.cover-overlay { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; align-items:center; justify-content:center; z-index:99; cursor:zoom-out; }
-.cover-overlay img { max-width:92vw; max-height:92vh; border-radius:8px; }
+.cover-overlay { box-sizing:border-box; width:100vw; height:100dvh; max-width:none; max-height:none; padding:12px; border:0; margin:0; background:var(--bg-base); color:var(--text-primary); }
+.cover-overlay[open] { display:flex; flex-direction:column; align-items:stretch; }
+.cover-overlay button { align-self:flex-start; min-height:44px; }
+.cover-overlay img { flex:1; width:100%; min-height:0; object-fit:contain; }
 /* ── 加载进度条动画 ── */
 .loading-bar-wrap { position:fixed; top:0; left:0; right:0; height:4px; z-index:1000; display:none; box-shadow:0 1px 6px color-mix(in srgb,var(--accent) 30%,transparent); }
 .loading-bar-wrap.show { display:block; }
@@ -201,7 +203,7 @@
   <style>@keyframes skel { 0%{background-position:200% 0} 100%{background-position:-200% 0} }</style>
   <!-- 2. 封面与标题区 -->
   <div class="manga-head">
-    <img id="cover" class="cover" alt="cover" loading="lazy" decoding="async" onclick="viewCover()">
+    <img id="cover" class="cover" alt="查看完整封面" role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" onclick="viewCover()">
     <div class="hi">
       <div id="title" class="title"></div>
       <div id="subtitle" class="sub"></div>
@@ -266,7 +268,10 @@
     <div class="catalog-empty" id="catalog-empty" hidden></div>
   </div>
 </div>
-<div id="cover-overlay" class="cover-overlay" style="display:none;" onclick="this.style.display='none'"></div>
+<dialog id="cover-overlay" class="cover-overlay" aria-label="完整封面">
+  <button class="op-btn" type="button" autofocus onclick="this.closest('dialog').close()">关闭完整封面</button>
+  <img alt="完整封面" decoding="async" onclick="this.closest('dialog').close()">
+</dialog>
 <dialog id="detail-more" class="detail-more-dialog" aria-labelledby="detail-more-title">
   <h2 id="detail-more-title">更多操作</h2>
   <button type="button" onclick="copyDetailValue('title')">复制标题</button>
@@ -666,9 +671,13 @@ function viewCover() {
   const url = detailCoverUrl();
   if (!url) return;
   const o = $('#cover-overlay');
-  o.innerHTML = `<img src="${esc(url)}">`;
-  o.style.display = 'flex';
+  o.querySelector('img').src = url;
+  o.showModal();
 }
+$('#cover').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); viewCover(); }
+});
+$('#cover-overlay').addEventListener('close', () => $('#cover').focus({preventScroll:true}));
 function startRead() { if (chapters.length) openReader(0); }
 async function continueRead() {
   if (!readingHistoryReady || !chapters.length) return;

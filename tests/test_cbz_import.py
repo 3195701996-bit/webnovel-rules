@@ -213,3 +213,36 @@ def test_browser_inspect_duplicate_cover_and_return(environment, reader_browser)
     assert not dialog.is_visible()
     assert history.read_bytes() == before
     assert client.get("/api/manga/local_cbz/" + key).json["title"] == "扉页"
+
+
+def test_full_panorama_contains_both_edges_and_returns_to_cover(environment, reader_browser):
+    from PIL import Image, ImageDraw
+    from playwright.sync_api import expect
+    client, _ = environment
+    base, page = reader_browser
+    original = Image.new('RGB', (400, 90), 'lime')
+    draw = ImageDraw.Draw(original)
+    draw.rectangle((0, 0, 79, 89), fill='red')
+    draw.rectangle((320, 0, 399, 89), fill='blue')
+    data = BytesIO()
+    original.save(data, format='PNG')
+    cid = client.post('/api/manga/import?filename=panorama.cbz', data=archive([('cover.png',data.getvalue())])).json['key']
+    page.goto(base + '/manga_detail?source=local_cbz&catalog=local&id=' + cid)
+    button = page.get_by_role('button',name='查看完整封面')
+    for width, height in [(390, 800), (980, 460)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        button.focus()
+        page.keyboard.press('Enter')
+        dialog = page.get_by_role('dialog',name='完整封面')
+        preview = dialog.get_by_role('img',name='完整封面')
+        preview.evaluate('img => img.decode()')
+        with Image.open(BytesIO(preview.screenshot())) as rendered:
+            left = rendered.getpixel((rendered.width // 10, rendered.height // 2))
+            right = rendered.getpixel((rendered.width * 9 // 10, rendered.height // 2))
+            assert left[:3] == (255,0,0) and right[:3] == (0,0,255)
+        if width < height:
+            page.keyboard.press('Escape')
+        else:
+            dialog.get_by_role('button',name='关闭完整封面').click()
+        expect(button).to_be_focused()
+        expect(dialog).to_have_count(0)

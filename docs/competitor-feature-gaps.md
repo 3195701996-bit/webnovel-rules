@@ -194,7 +194,7 @@
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
-| 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，漫画宽封面完整展示](4.0.0-development.md#漫画宽封面全景) |
 | 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
