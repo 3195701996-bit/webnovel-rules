@@ -102,7 +102,8 @@
       <div class="sub" id="sub"></div>
       <div class="info-sec" id="info-sec"></div>
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
-      <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
+      <a class="op-btn" id="reading-status" hidden>阅读状态</a>
+    <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     </div>
   </div>
 
@@ -163,7 +164,9 @@ const BOOK_URL = params.get('book_url') || '';
 const NAME = params.get('name') || '';
 function showShelfLink(item) {
   const a = document.getElementById('shelf-picker');
-  a.href = '/shelves?' + new URLSearchParams({kind:'novel', ...item}); a.hidden = false;
+  const query = new URLSearchParams({kind:'novel', ...item});
+  a.href = '/shelves?' + query; a.hidden = false;
+  $('#reading-status').href = '/reading-status?' + query; $('#reading-status').hidden = false;
 }
 function fmtWords(w) { if (!w) return ''; const n = parseInt(w); if (!n) return w; return n >= 10000 ? Math.round(n/10000) + '万字' : n + '字'; }
 $('#chap-state-filters').hidden = !KEY;

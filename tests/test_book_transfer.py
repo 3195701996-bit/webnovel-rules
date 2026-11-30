@@ -96,6 +96,7 @@ def test_novel_roundtrip_two_editions_and_originals(libraries):
     hidden = client.post("/api/shelves", json=dict(op="create", name="私人藏书")).json["id"]
     revision = client.post("/api/shelves", json=dict(op="add", id=hidden, item=work)).json["revision"]
     assert client.post("/api/shelves", json=dict(op="visibility", id=hidden, revision=revision, hidden=True)).json["ok"]
+    assert client.post("/api/reading-status", json=dict(item=work,status="paused",revision=0)).status_code == 200
     short = export(client, kind="novel", key=key)
     with ZipFile(BytesIO(short)) as archive:
         assert ".reclean-originals" not in archive.read("manifest.json").decode()
@@ -110,6 +111,8 @@ def test_novel_roundtrip_two_editions_and_originals(libraries):
     assert confirm(client, pending).status_code == 200
     assert client.get(f"/api/books/{key}/original").data == raw
     assert client.get(f"/api/books/{other}/original").data == b"another edition"
+    assert client.get("/api/reading-status",query_string=work).json["status"] == "paused"
+    assert client.get("/api/reading-status",query_string=dict(work,key=other)).json["status"] == "untracked"
     assert (target / "books" / key / filename).read_text() == text + "\n补记。"
     assert client.get(f"/api/books/{key}/progress").json["pct"] == 63
     assert len(client.get(f"/api/books/{key}/bookmarks").json["items"]) == 1
@@ -177,6 +180,8 @@ def test_manga_transfer_keeps_skipped_chapter(libraries):
         client.post(url + "/bookmarks/" + mark, json={"note": "这里"}).status_code
         == 200
     )
+    work = dict(kind="manga", key=key, source="local_cbz", title="四话", local=True)
+    assert client.post("/api/reading-status", json=dict(item=work,status="paused",revision=0)).status_code == 200
     package = export(client, kind="manga", key=key, source="local_cbz")
     target = use("to")
     receipt = stage(client, package)
@@ -191,8 +196,11 @@ def test_manga_transfer_keeps_skipped_chapter(libraries):
     ]
     assert set(rec["read_chapter_ids"]) == {chapters[i]["id"] for i in (0, 2)}
     assert client.get(url + "/bookmarks").json["items"][0]["note"] == "这里"
+    assert client.get("/api/reading-status",query_string=work).json["status"] == "paused"
+    assert client.post("/api/reading-status", json=dict(item=work,status="dropped",revision=1)).status_code == 200
     again = stage(client, package)
     assert again["status"] == "identical" and confirm(client, again).json["ok"]
+    assert client.get("/api/reading-status",query_string=work).json["status"] == "dropped"
 
 
 def test_mutation_and_interruption_before_publish(libraries, monkeypatch):

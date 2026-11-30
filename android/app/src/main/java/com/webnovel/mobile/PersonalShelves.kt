@@ -40,6 +40,33 @@ private fun HttpText.shelfResponse(): JSONObject {
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
 @Composable
+internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEndpoint, item: JSONObject,
+                                      close: () -> Unit, queued: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { if (!sending) close() },
+        title = { Text(item.getString("title")) },
+        text = { Column {
+            Text("书源：${item.getString("source")}。这本小说还没有本地目录。")
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+        } },
+        confirmButton = { TextButton(enabled = !sending, onClick = {
+            sending = true
+            scope.launch {
+                try {
+                    val body = JSONObject().put("source_uid", item.getString("source")).put("book_url", item.getString("url"))
+                    gateway.httpPost(ep.port, "/api/tasks", body.toString()).shelfResponse()
+                    queued()
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) { error = failure.message ?: "提交下载失败" }
+                finally { sending = false }
+            }
+        }) { Text(if (sending) "正在提交…" else "下载到书库") } },
+        dismissButton = { TextButton(enabled = !sending, onClick = close) { Text("返回") } })
+}
+
+@Composable
 private fun ShelfMoveHandle(index: Int, offset: Int, count: Int, state: LazyListState, enabled: Boolean,
                             onTarget: (Int?) -> Unit, onMove: (Int) -> Unit, onChoose: () -> Unit) {
     val move by rememberUpdatedState(onMove)
@@ -194,20 +221,9 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                 } }, dismissButton = { TextButton(onClick = { editor = "" }, enabled = !saving) { Text("取消") } })
         }
         remote?.let { item ->
-            AlertDialog(onDismissRequest = { if (!saving) remote = null }, title = { Text(item.getString("title")) },
-                text = { Text("书源：${item.optString("source")}。这本小说还没有本地目录。") },
-                confirmButton = { TextButton(enabled = !saving, onClick = {
-                    saving = true
-                    scope.launch {
-                        try {
-                            val b = JSONObject().put("source_uid", item.getString("source")).put("book_url", item.getString("url"))
-                            gateway.httpPost(ep.port, "/api/tasks", b.toString()).shelfResponse()
-                            message = "已提交下载，可在下载页查看进度。"; remote = null; refresh++
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) { remote = null; problem = e.message ?: "提交失败" }
-                        finally { saving = false }
-                    }
-                }) { Text("下载到书库") } }, dismissButton = { TextButton(onClick = { remote = null }) { Text("返回") } })
+            DownloadRemoteNovelDialog(gateway, ep, item, close = { remote = null }, queued = {
+                remote = null; message = "已提交下载，可在下载页查看进度。"; refresh++
+            })
         }
         val title = when { target != null -> "保存到书架分组"; activeGroup.isEmpty() -> "书架分组"; else -> group?.optString("name") ?: "分组作品" }
         LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().testTag("personal_shelves"),

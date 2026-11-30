@@ -273,7 +273,7 @@ object Backup {
 
     /** 白名单：相对数据目录的路径。目录项按前缀匹配 sources/ 下的 .json */
     private val FIXED_FILES = listOf(
-        "book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "manga/_bookmarks.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
+        "book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "reading_status.json", "manga/_bookmarks.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
     )
 
     /** 备份范围（写进清单，也与界面/服务端 /api/backup/scope 同一口径） */
@@ -282,6 +282,7 @@ object Backup {
         "book_progress.json（小说阅读进度）",
         "novel_bookmarks.json（小说段落书签）",
         "novel_cleaning_exceptions.json（小说章节清洗例外）",
+        "reading_status.json（作品阅读状态）",
         "personal_shelves.json（自建书架与稍后读）",
         "manga/_bookmarks.json（漫画原页书签与备注）",
         "manga/_library.json（漫画书库）",

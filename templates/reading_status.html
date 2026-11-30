@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阅读状态</title><link rel="stylesheet" href="/static/css/style.css">
+<style>
+main{margin:0 auto;max-width:44rem;padding:1.25rem}
+h1{font-size:1.6rem;overflow-wrap:anywhere}
+#filters,footer,#choices{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+button,a.btn{min-height:44px}
+button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+input{width:100%;margin:.9rem 0;padding:.65rem;background:var(--bg-card);color:inherit;border:1px solid var(--border);border-radius:.5rem}
+article{display:flex;align-items:center;gap:.65rem;justify-content:space-between;padding:.65rem 0;border-bottom:1px solid var(--border)}
+article div{min-width:0;overflow-wrap:anywhere} article small{display:block;color:var(--text-secondary)} article button{flex-shrink:0}
+footer{justify-content:center;margin:1rem} [hidden]{display:none!important}
+</style></head><body><main>
+<nav><a href="/library" id="back">← 书架</a></nav>
+<h1 id="title">阅读状态</h1>
+<nav id="filters" aria-label="阅读状态"></nav>
+<input type="search" id="query" placeholder="按书名查找" aria-label="按书名查找">
+<p id="message" role="status"></p><button id="retry" class="btn" hidden>刷新</button>
+<div id="choices"></div><section id="entries"></section>
+<footer id="pages" hidden><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></footer>
+</main><script src="/static/js/reading_status.js"></script></body></html>

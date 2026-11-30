@@ -282,6 +282,7 @@ fun MangaDetailScreen(
     /** 书架入口只显示本地实盘目录；搜索/历史/收藏使用完整源站目录。 */
     localCatalog: Boolean = false,
     onShelves: ((String) -> Unit)? = null,
+    onReadingStatus: ((String) -> Unit)? = null,
 ) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -650,6 +651,9 @@ fun MangaDetailScreen(
                         val res = d.resume
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                             horizontalArrangement = Arrangement.End) {
+                            onReadingStatus?.let { edit ->
+                                TextButton(onClick = { edit(shelfManga(d.title, source, comicId, localCatalog)) }) { Text("阅读状态") }
+                            }
                             onShelves?.let { open ->
                                 TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog)) }) { Text("书架分组") }
                             }

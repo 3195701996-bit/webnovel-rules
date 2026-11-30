@@ -217,6 +217,7 @@
   <div class="ops-row">
     <button class="op-btn op-read" id="start-btn" onclick="startRead()">▶ 开始</button>
     <button class="op-btn op-like" id="like-btn">♥ <span id="like-num"></span></button>
+    <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
   </div>
@@ -507,8 +508,9 @@ async function load() {
     $('#title').textContent = detail.title;
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'manga',source:SOURCE,key:CID});
     $('#book-transfer').hidden = !(detail.local_import || detail.downloaded?.length || detail.partial_downloaded?.length);
-    $('#shelf-picker').href = '/shelves?' + new URLSearchParams({kind:'manga',source:SOURCE,key:CID,title:detail.title || CID,local:LOCAL_CATALOG ? '1' : '0'});
-    $('#shelf-picker').hidden = false;
+    const workQuery = new URLSearchParams({kind:'manga',source:SOURCE,key:CID,title:detail.title || CID,local:LOCAL_CATALOG ? '1' : '0'});
+    $('#shelf-picker').href = '/shelves?' + workQuery; $('#shelf-picker').hidden = false;
+    $('#reading-status').href = '/reading-status?' + workQuery; $('#reading-status').hidden = false;
     $('#subtitle').textContent = detail.sub_title || '';
     // R25: 少章节告警（包子《迷宫饭》简版仅 1 话等）——提示找更完整版本
     const warnEl = document.getElementById('few-chapters-warning');

@@ -106,6 +106,7 @@ fun BookDetailScreen(
     onBack: () -> Unit,
     onRead: (Int, Int, String) -> Unit,
     onShelves: ((String) -> Unit)? = null,
+    onReadingStatus: ((String) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember { mutableStateOf<BookDetail?>(null) }
@@ -313,6 +314,9 @@ fun BookDetailScreen(
                                             .weight(1f)
                                             .testTag("reclean_button"),
                                     ) { Text(if (cleaning) "统计中…" else "净化正文") }
+                                }
+                                onReadingStatus?.let { edit ->
+                                    TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey)) }) { Text("阅读状态") }
                                 }
                                 onShelves?.let { open ->
                                     TextButton(onClick = { open(shelfNovel(d.name, key = bookKey)) }) { Text("书架分组") }

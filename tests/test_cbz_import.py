@@ -246,3 +246,33 @@ def test_full_panorama_contains_both_edges_and_returns_to_cover(environment, rea
             dialog.get_by_role('button',name='关闭完整封面').click()
         expect(button).to_be_focused()
         expect(dialog).to_have_count(0)
+
+
+def test_paused_comic_can_reread_local_chapter_without_rejoining_current(environment, reader_browser, monkeypatch):
+    from playwright.sync_api import expect
+    from server import state
+
+    client, root = environment
+    monkeypatch.setattr(state, "DATA_DIR", str(root))
+    raw = archive([(f"第{i}话/1.png", png(c)) for i,c in enumerate(("red","green","blue"),1)])
+    key = client.post("/api/manga/import?filename=海峡.cbz",data=raw).json["key"]
+    path = "/api/manga/local_cbz/" + key
+    chapters = client.get(path).json["chapters"]
+    for index in (0,2):
+        client.post("/api/manga/history",json=dict(source="local_cbz",comic_id=key,
+            title="海峡",chapter_id=chapters[index]["id"],idx=index,pos="1"))
+    base, page = reader_browser
+    page.goto(base + "/manga_detail?catalog=local&source=local_cbz&id=" + key)
+    page.get_by_role("link",name="阅读状态").click()
+    page.get_by_role("button",name="暂停",exact=True).click()
+    expect(page.get_by_role("status")).to_have_text("当前状态 · 暂停")
+    page.goto(base + "/reading-status?status=paused")
+    page.get_by_role("link",name="海峡").click()
+    page.locator("#chapters .chap-item").filter(has_text=chapters[0]["name"]).click()
+    page.wait_for_function("key => [...document.querySelectorAll('#stage img')].some(i => i.src.includes(key) && i.naturalWidth)",arg=chapters[0]["id"])
+    page.goto(base + "/reading-status?status=paused")
+    expect(page.get_by_role("link",name="海峡")).to_be_visible()
+    rec = client.get("/api/manga/history",query_string=dict(source="local_cbz",comic_id=key)).json["history"][0]
+    assert rec["chapter_id"] == chapters[0]["id"]
+    assert set(rec["read_chapter_ids"]) == {chapters[i]["id"] for i in (0,2)}
+    assert client.get(path+"/original").data == raw

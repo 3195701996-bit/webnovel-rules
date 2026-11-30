@@ -6,8 +6,8 @@ import json
 from uuid import uuid4
 
 from engine import book_transfer as pack
-from engine.app_utils import atomic_write, read_progress_map, update_json
-from server import manga_api, manga_inbox, shelves, state
+from engine.app_utils import InvalidProgressStore, atomic_write, read_progress_map, update_json
+from server import manga_api, manga_inbox, reading_status, shelves, state
 
 
 def roots(meta):
@@ -142,11 +142,13 @@ def _slots(meta):
     data = Path(state.DATA_DIR)
     if meta["kind"] == "novel":
         return dict(
+            intent=reading_status.path(),
             progress=data / "book_progress.json",
             bookmarks=data / "novel_bookmarks.json",
             keep=data / "novel_cleaning_exceptions.json",
         )
     return dict(
+        intent=reading_status.path(),
         history=Path(manga_api.MANGA_HISTORY_FILE),
         favorite=Path(manga_api.MANGA_FAV_FILE),
         bookmarks=Path(state.MANGA_DIR) / "_bookmarks.json",
@@ -154,6 +156,11 @@ def _slots(meta):
 
 
 def _record(store, slot, meta):
+    if slot == "intent":
+        ident = shelves._entry(meta)[0]
+        if ident in store:
+            reading_status.validate_record(ident, store[ident])
+        return store.get(ident)
     if meta["kind"] == "manga":
         if slot in ("favorite", "history"):
             for alias in state.manga_source_aliases(meta["source"]):
@@ -275,6 +282,11 @@ def validate_personal(meta):
                     group["builtin"] and group["name"] != "稍后读"
                 ):
                     raise pack.TransferError("分组记录与作品不一致")
+        elif slot == "intent":
+            try:
+                reading_status.validate_record(shelves._entry(meta)[0], value)
+            except InvalidProgressStore as exc:
+                raise pack.TransferError("阅读状态与作品不符") from exc
         elif slot == "subscription":
             favorite = data.get("favorite")
             sub = (
@@ -388,6 +400,9 @@ def restore_records(meta):
                     )
                 else:
                     return store
+            if slot == "intent":
+                store[shelves._entry(meta)[0]] = merged
+                return store
             if meta["kind"] == "manga" and slot in ("history", "favorite"):
                 return manga_api._store_canonical_identity(
                     store, meta["source"], meta["key"], merged

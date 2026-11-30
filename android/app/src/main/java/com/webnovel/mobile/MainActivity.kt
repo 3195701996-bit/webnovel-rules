@@ -302,6 +302,7 @@ internal sealed interface Dest {
     data object ReaderPrefs : Dest
     data object History : Dest
     data object MangaInbox : Dest
+    data class ReadingStatus(val itemJson: String = "") : Dest
     data class Shelves(val itemJson: String = "") : Dest
     data object NovelSearch : Dest
     /** 漫画搜索：可带预置源/排序（从单源页"在此源搜索"进来时用） */
@@ -336,6 +337,7 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.ReaderPrefs -> "ReaderPrefs"
     Dest.History -> "History"
     Dest.MangaInbox -> "MangaInbox"
+    is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> "Shelves:" + d.itemJson
     Dest.NovelSearch -> "NovelSearch"
     is Dest.MangaSearch -> "MangaSearch:${d.sourceKey}:${d.order}:${d.presetKeyword}"
@@ -370,6 +372,7 @@ internal fun encodeDest(dest: Dest): String {
         Dest.ReaderPrefs -> value.put("type", "reader_prefs")
         Dest.History -> value.put("type", "history")
         Dest.MangaInbox -> value.put("type", "manga_inbox")
+        is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson)
         Dest.NovelSearch -> value.put("type", "novel_search")
         is Dest.MangaSearch -> value.put("type", "manga_search").put("source", dest.sourceKey)
@@ -407,6 +410,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "reader_prefs" -> Dest.ReaderPrefs
         "history" -> Dest.History
         "manga_inbox" -> Dest.MangaInbox
+        "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"))
         "novel_search" -> Dest.NovelSearch
         "manga_search" -> Dest.MangaSearch(value.optString("source"), value.optString("order"),
@@ -492,7 +496,8 @@ private fun HomeScaffold(
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
                         onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url)) },
-                        onShelves = { push(Dest.Shelves(it)) })
+                        onShelves = { push(Dest.Shelves(it)) },
+                        onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
                         top.pct, onBack = pop, startUrl = top.url)
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
@@ -505,7 +510,8 @@ private fun HomeScaffold(
                         },
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))
-                        }, localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) })
+                        }, localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) },
+                        onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Manga -> MangaReaderScreen(gateway, ready, top.source, top.comicId,
                         top.index, top.page, loader, onBack = pop,
                         startTrusted = top.trusted, resumeNote = top.note,
@@ -518,6 +524,7 @@ private fun HomeScaffold(
                         top.name, push, onBack = pop)
                     is Dest.History -> HistoryScreen(gateway, ready, push, onBack = pop)
                     Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
+                    is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop)
                     is Dest.NovelSearch -> NovelSearchScreen(gateway, ready, push, onBack = pop)
                     is Dest.MangaSearch -> MangaSearchScreen(gateway, ready, loader, push,
@@ -556,6 +563,8 @@ private fun HomeScaffold(
                     actionIconContentColor = WnColors.accent,
                 ),
                 actions = {
+                    if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
+                        modifier = Modifier.testTag("open_reading_status")) { Text("阅读状态") }
                     if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },
                         modifier = Modifier.testTag("open_personal_shelves")) { Text("书架分组") }
                 },
