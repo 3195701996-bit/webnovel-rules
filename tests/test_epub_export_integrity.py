@@ -12,8 +12,26 @@ from PIL import Image
 
 from engine import reader_export
 from engine.app_utils import cache_key_of
+from engine.epub_export import EpubWriter
 from engine.epub_export_integrity import check_export_integrity
 from engine.reader_export import build_reader_export
+
+
+def test_large_article_stream_keeps_paragraphs_attribution_and_source_link():
+    data = BytesIO()
+    line = '测量 < 2 & 复核'
+    body = (line + '\r\n') * 12000 + '末段\u2028复核完成'
+    with ZipFile(data, 'w') as archive:
+        writer = EpubWriter(archive)
+        writer.chapter('巡检', body, {}, byline='甲组 · 现场记录', original_url='https://works.example/?a=1&b=2')
+        writer.finish('survey', '现场记录', '', '')
+    with ZipFile(data) as archive:
+        doc = etree.fromstring(archive.read('EPUB/chapter-1.xhtml'))
+    paragraphs = doc.findall('.//{http://www.w3.org/1999/xhtml}p')
+    assert paragraphs[0].text == '甲组 · 现场记录'
+    assert [p.text for p in paragraphs[1:-3]] == [line] * 12000
+    assert [p.text for p in paragraphs[-3:-1]] == ['末段', '复核完成']
+    assert paragraphs[-1][0].get('href') == 'https://works.example/?a=1&b=2'
 
 
 @pytest.fixture

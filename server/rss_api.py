@@ -1,14 +1,18 @@
 """Private feed subscriptions and their offline text, separate from the user's books."""
 import os
+import re
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from tempfile import SpooledTemporaryFile
 from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify, render_template, request, send_file
 
 from engine import rss
 from server import state
+from server.rss_issue import IssueError, IssueRules, make_issue
 
 bp = Blueprint("rss", __name__)
 
@@ -115,6 +119,43 @@ def _store(db, fid, title, items):
 @bp.get("/rss")
 def page():
     return render_template("rss.html")
+
+
+@bp.errorhandler(IssueError)
+def issue_error(error):
+    return jsonify(error=str(error)), error.status
+
+
+@bp.get("/api/rss/issue/preview")
+def issue_preview():
+    rules = IssueRules.from_query(request.args)
+    with _database() as db:
+        response = jsonify(make_issue(db, rules))
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.get("/api/rss/issue.epub")
+def issue_epub():
+    rules = IssueRules.from_query(request.args)
+    revision = request.args.get("revision", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", revision):
+        raise ValueError("请先预览本期内容")
+    artifact = SpooledTemporaryFile(max_size=2 << 20)  # noqa: SIM115 -- the response owns the stream on success
+    try:
+        with _database() as db, ZipFile(artifact, "w", ZIP_DEFLATED) as archive:
+            make_issue(db, rules, archive=archive, revision=revision)
+        length = artifact.tell()
+        artifact.seek(0)
+        name = re.sub(r'[/\\:*?"<>|]', "_", rules.title).strip(" .") or "阅读期刊"
+        response = send_file(artifact, mimetype="application/epub+zip", as_attachment=True,
+                             download_name=name + ".epub", conditional=False, etag=False)
+        response.content_length = length
+        response.cache_control.no_store = True
+        return response
+    except BaseException:
+        artifact.close()
+        raise
 
 
 @bp.get("/api/rss")

@@ -1,15 +1,17 @@
 """EPUB 3 packaging for locally cached novel chapters."""
 
-from datetime import datetime, timezone
-from html import escape
 import re
 import uuid
+from datetime import datetime, timezone
+from html import escape
+from io import TextIOWrapper
 from zipfile import ZIP_STORED
 
 from .epub_assets import MEDIA_TYPES
 
-
 _INVALID_XML = re.compile(r'[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
+# Same boundaries as str.splitlines(), without allocating every line of a long article.
+_LINE = re.compile(r'[^\r\n\v\f\x1c-\x1e\x85\u2028\u2029]+')
 # Keep identifiers and longer numbers intact. Short ASCII numbers in Japanese
 # prose are read horizontally within a single character cell (tate-chu-yoko).
 _SHORT_NUMBER = re.compile(r'(?<![0-9A-Za-z０-９])([0-9]{1,2})(?![0-9A-Za-z０-９])')
@@ -44,13 +46,36 @@ def _visible_text(value, vertical):
                    for index, piece in enumerate(_SHORT_NUMBER.split(value)))
 
 
-def _page(title, body, language, vertical):
+def _page_start(title, language, vertical):
     style = '<link rel="stylesheet" type="text/css" href="vertical.css"/>' if vertical else ''
     return ('<?xml version="1.0" encoding="utf-8"?>'
             '<html xmlns="http://www.w3.org/1999/xhtml" '
             f'lang="{language}" xml:lang="{language}" '
             'xmlns:epub="http://www.idpf.org/2007/ops"><head>'
-            f'<title>{_xml(title)}</title>{style}</head><body>{body}</body></html>')
+            f'<title>{_xml(title)}</title>{style}</head><body>')
+
+
+def _page(title, body, language, vertical):
+    return _page_start(title, language, vertical) + body + '</body></html>'
+
+
+def _chapter_markup(heading, text, images, language, vertical, byline, original_url):
+    yield _page_start(heading, language, vertical)
+    yield f'<h1>{_visible_text(heading, vertical)}</h1>'
+    if byline:
+        yield f'<p>{_xml(byline)}</p>'
+    for match in _LINE.finditer(text):
+        line = match.group()
+        stripped = line.strip()
+        picture = images.get(stripped)
+        if picture:
+            alt = '' if picture.get('decorative') else picture.get('alt') or '插图'
+            yield f'<p><img src="assets/{picture["file"]}" alt="{_xml(alt)}"/></p>'
+        elif stripped:
+            yield f'<p>{_visible_text(line, vertical)}</p>'
+    if original_url:
+        yield f'<p><a href="{_xml(original_url)}">打开原文</a></p>'
+    yield '</body></html>'
 
 
 class EpubWriter:
@@ -74,23 +99,36 @@ class EpubWriter:
         self.archive.writestr('EPUB/assets/' + filename, data, compress_type=ZIP_STORED)
         self.images[filename] = MEDIA_TYPES[filename.rsplit('.', 1)[1]]
 
-    def chapter(self, heading, text, images):
+    def chapter(self, heading, text, images, *, byline='', original_url=''):
         cid = f'chapter-{len(self.chapters) + 1}'
         self.chapters.append((cid, heading))
-        parts = []
-        for line in text.splitlines():
-            picture = images.get(line.strip())
-            if picture:
-                alt = '' if picture.get('decorative') else picture.get('alt') or '插图'
-                parts.append(f'<p><img src="assets/{picture["file"]}" alt="{_xml(alt)}"/></p>')
-            elif line.strip():
-                parts.append(f'<p>{_visible_text(line, self.vertical)}</p>')
-        paragraphs = ''.join(parts)
-        self.archive.writestr(f'EPUB/{cid}.xhtml', _page(heading, f'<h1>{_visible_text(heading, self.vertical)}</h1>{paragraphs}', self.language, self.vertical))
+        path = f'EPUB/{cid}.xhtml'
+        parts = _chapter_markup(heading, text, images, self.language, self.vertical, byline, original_url)
+        # A single ZIP write is cheaper for ordinary chapters. Stream large bulletins
+        # to avoid keeping both the expanded paragraph list and its joined XHTML in RAM.
+        if len(text) <= 65536:
+            self.archive.writestr(path, ''.join(parts))
+        else:
+            with self.archive.open(path, 'w') as member, TextIOWrapper(member, encoding='utf-8', newline='') as page:
+                page.writelines(parts)
 
-    def finish(self, book_key, title, author, cover_file):
-        toc = ''.join(f'<li><a href="{cid}.xhtml">{_visible_text(heading, self.vertical)}</a></li>'
-                      for cid, heading in self.chapters)
+    def finish(self, book_key, title, author, cover_file, *, sections=()):
+        entries = [f'<li><a href="{cid}.xhtml">{_visible_text(heading, self.vertical)}</a></li>'
+                   for cid, heading in self.chapters]
+        if sections:
+            offset = 0
+            groups = []
+            for name, count in sections:
+                if count <= 0:
+                    raise ValueError('目录分组缺少章节')
+                links = ''.join(entries[offset:offset + count])
+                groups.append(f'<li><span>{_xml(name)}</span><ol>{links}</ol></li>')
+                offset += count
+            if offset != len(entries):
+                raise ValueError('目录分组与章节数量不一致')
+            toc = ''.join(groups)
+        else:
+            toc = ''.join(entries)
         self.archive.writestr('EPUB/nav.xhtml',
                               _page('目录', f'<nav epub:type="toc"><h1>目录</h1><ol>{toc}</ol></nav>', self.language, self.vertical))
         items = ''.join(f'<item id="{cid}" href="{cid}.xhtml" media-type="application/xhtml+xml"/>'
