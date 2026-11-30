@@ -222,6 +222,7 @@ internal fun OfflineNovelReaderScreen(
 private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: List<Int>,
                                 total: Int, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val prefs = remember(ctx) { ReaderPrefs.load(ctx) }
     var index by rememberSaveable(novelKey) {
         mutableIntStateOf(if (startIndex == 0 || downloaded.contains(startIndex)) startIndex
                           else (downloaded.firstOrNull() ?: startIndex))
@@ -269,12 +270,12 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
                         }
                     } else {
                         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"),
-                            contentPadding = PaddingValues(WnSpace.lg)) {
+                            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = WnSpace.lg)) {
                             items(chapter.paragraphs) { para ->
                                 val picture = chapter.images[para]
                                 if (picture != null) NovelIllustrationView(novelKey, picture)
-                                else Text(para, style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(bottom = 10.dp))
+                                else Text(para, style = prefs.novelTextStyle(),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap))
                             }
                         }
                     }

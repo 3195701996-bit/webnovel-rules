@@ -87,3 +87,37 @@ def test_browser_restores_position_and_protects_removed_chapter(library, reader_
     assert (record["chapter_url"], record["pct"]) == ("a", 0)
     page.goto(base + "/reader/sample?ch=42&chapter_url=a")
     expect(page.locator("#paper h1")).to_have_text("开篇")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_reader_typography_survives_reload_and_keeps_paragraph(library, reader_browser, width):
+    base, page = reader_browser
+    page.set_viewport_size({"width": width, "height": 720})
+    page.goto(base + "/reader/sample")
+    paper = page.locator("#paper")
+    paragraph = paper.locator(".body > p").nth(65)
+    paragraph.wait_for()
+    page.locator("#m-settings" if width == 390 else "#desktop-settings").click()
+    # Put the same paragraph through a reflow as a reader far into a chapter.
+    paragraph.evaluate("""p => {
+        p.scrollIntoView({block:'start',behavior:'instant'});
+        const edge = Math.max(0,document.querySelector('.topbar').getBoundingClientRect().bottom);
+        window.scrollBy({top:p.getBoundingClientRect().top-edge+4,behavior:'instant'})
+    }""")
+    for key, value in [('gap', '2em'), ('margin', '40px'), ('weight', '700'), ('align', 'start')]:
+        page.locator('#novel-' + key).select_option(value)
+    def check_styles():
+        assert paper.evaluate("el=>getComputedStyle(el).paddingLeft") == "40px"
+        actual = paragraph.evaluate("""p => { const s = getComputedStyle(p); return [
+            s.fontWeight,s.textAlign,parseFloat(s.marginBlockEnd)/parseFloat(s.fontSize)] }""")
+        assert actual == ['700', 'start', 2]
+    check_styles()
+    assert paragraph.evaluate("""p => {
+        const edge = Math.max(0,document.querySelector('.topbar').getBoundingClientRect().bottom)
+        const b = p.getBoundingClientRect(); return b.top <= edge+1 && b.bottom >= edge
+    }""")
+    page.reload()
+    paragraph.wait_for()
+    check_styles()
+    page.locator("#m-settings" if width == 390 else "#desktop-settings").click()
+    assert page.locator("#novel-margin").input_value() == "40px"

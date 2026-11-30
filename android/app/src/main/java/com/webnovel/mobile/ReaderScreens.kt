@@ -877,12 +877,14 @@ private fun ChapterPreviewDialog(
             when {
                 current?.downloaded == true -> {
                     val paragraphs = remember(current) { current.paragraphs }
-                    LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 460.dp),
+                        contentPadding = PaddingValues(horizontal = prefs.marginDp.dp),
+                        verticalArrangement = Arrangement.spacedBy(prefs.paragraphGap)) {
                         items(paragraphs) { text ->
                             val picture = current.images[text]
                             if (picture != null) NovelIllustrationView(bookKey, picture)
-                            else Text(text, color = colors.fg, fontSize = prefs.fontSizeSp.sp,
-                                lineHeight = (prefs.fontSizeSp * prefs.lineHeightMul).sp)
+                            else Text(text, color = colors.fg, style = prefs.novelTextStyle(),
+                                modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -968,7 +970,7 @@ private fun ChapterBody(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("novel_chapter_body"),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = 16.dp),
         ) {
             item {
                 Text(
@@ -995,9 +997,8 @@ private fun ChapterBody(
                         if (hit != null) matchLineOffset = layout.getLineTop(layout.getLineForOffset(start)).toInt()
                     },
                     color = colors.fg,
-                    fontSize = prefs.fontSizeSp.sp,
-                    lineHeight = (prefs.fontSizeSp * prefs.lineHeightMul).sp,
-                    modifier = Modifier.padding(bottom = (prefs.fontSizeSp * 0.5f).dp),
+                    style = prefs.novelTextStyle(),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap),
                 )
             }
             item {
@@ -1147,7 +1148,7 @@ private fun PrefsOverlay(
                 }
             }
             HorizontalDivider(color = WnColors.line)
-            Column(Modifier.fillMaxSize().padding(WnSpace.lg)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(WnSpace.lg)) {
                 Text("字号 ${prefs.fontSizeSp}", color = WnColors.ink,
                      style = MaterialTheme.typography.bodyMedium)
                 Slider(
@@ -1165,6 +1166,7 @@ private fun PrefsOverlay(
                     valueRange = ReaderPrefs.MIN_LINE..ReaderPrefs.MAX_LINE,
                 )
                 Spacer(Modifier.height(WnSpace.md))
+                NovelTypographyControls(prefs, onChange)
                 Text("主题", color = WnColors.ink, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(WnSpace.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {

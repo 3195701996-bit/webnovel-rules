@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
@@ -96,6 +98,42 @@ class ReaderUiAcceptanceTest {
         assertFalse("自检书目录未清理干净", book.exists())
         assertEquals("阅读进度里有自检残留", 0, book.progressEntryCount())
         ev("清理完成 残留=${book.progressEntryCount()}")
+    }
+
+    @Test
+    fun customTypographyPersistsAndReflowsBody() {
+        rule.openCachedShelf()
+        clickText(SelfTestBook.BOOK_NAME)
+        clickText("开始阅读")
+        waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
+        rule.onNodeWithContentDescription("阅读设置").performClick()
+        rule.onNodeWithText("详细排版").performScrollTo().performClick()
+        fun setSlider(tag: String, value: Float) {
+            rule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(value) }
+        }
+        setSlider("novel_type_gap", 6f)
+        setSlider("novel_type_margin", 36f)
+        setSlider("novel_type_weight", 700f)
+        rule.onNodeWithText("两端对齐").performScrollTo().performClick()
+        clickText("关闭")
+        val prefs = ReaderPrefs.load(rule.activity)
+        assertEquals(6, prefs.paragraphGapQuarters)
+        assertEquals(36, prefs.marginDp)
+        assertEquals(700, prefs.bodyWeight)
+        assertTrue(prefs.justified)
+        fun checkBody() {
+            waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            rule.onNodeWithText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val style = layouts.single().layoutInput.style
+            assertEquals(700, style.fontWeight?.weight)
+            assertEquals(androidx.compose.ui.text.style.TextAlign.Justify, style.textAlign)
+        }
+        checkBody()
+        rule.activityRule.scenario.recreate()
+        checkBody()
     }
 
     @Test

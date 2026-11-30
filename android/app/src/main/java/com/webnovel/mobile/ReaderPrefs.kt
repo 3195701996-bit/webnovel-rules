@@ -20,6 +20,10 @@ data class ReaderPrefs(
     /** 漫画阅读方向：false=纵向连续（默认），true=横向翻页 */
     val horizontalPaging: Boolean = false,
     val wideSpreads: Boolean = false,
+    val paragraphGapQuarters: Int = 2,
+    val marginDp: Int = 20,
+    val bodyWeight: Int = 400,
+    val justified: Boolean = false,
 ) {
     companion object {
         const val MIN_FONT = 14
@@ -54,6 +58,10 @@ data class ReaderPrefs(
                 theme = theme,
                 horizontalPaging = sp.getBoolean("manga_paged", false),
                 wideSpreads = sp.getBoolean("manga_wide_spreads", false),
+                paragraphGapQuarters = sp.getInt("paragraph_gap_quarters", 2).coerceIn(0, 8),
+                marginDp = sp.getInt("text_margin_dp", 20).coerceIn(8, 40),
+                bodyWeight = sp.getInt("body_weight", 400).coerceIn(400, 700),
+                justified = sp.getBoolean("justify_body", false),
             )
         }
 
@@ -64,6 +72,10 @@ data class ReaderPrefs(
                 .putString("theme", p.theme.name)
                 .putBoolean("manga_paged", p.horizontalPaging)
                 .putBoolean("manga_wide_spreads", p.wideSpreads)
+                .putInt("paragraph_gap_quarters", p.paragraphGapQuarters.coerceIn(0, 8))
+                .putInt("text_margin_dp", p.marginDp.coerceIn(8, 40))
+                .putInt("body_weight", p.bodyWeight.coerceIn(400, 700))
+                .putBoolean("justify_body", p.justified)
                 .apply()
         }
     }

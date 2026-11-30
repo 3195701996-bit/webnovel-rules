@@ -124,7 +124,7 @@
 | 046 | 缺少入口 | 带批注的划线 | 保存具体文本选区、颜色和个人想法，按书或章节查回。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme) | 待核验 |
 | 047 | 缺少入口 | 导出笔记与摘录卡片 | 可集中导出 Markdown 等格式，或生成适合分享的图卡。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | 待核验 |
 | 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 单书命中与定位已测；跨书已读范围待补 |
-| 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | 待核验 |
+| 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | Web 和 Android 已支持四项设置。[验收](4.0.0-development.md#小说正文排版) |
 | 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | 待核验 |
 | 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |

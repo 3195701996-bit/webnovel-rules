@@ -34,6 +34,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -170,7 +172,7 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
             navigationIcon = { TextButton(onClick = onBack) { Text("← 返回") } },
         )
     }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().padding(WnSpace.lg)) {
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(WnSpace.lg)) {
             WnSectionHeader("小说排版")
             Spacer(Modifier.height(WnSpace.xs))
             Text("字号 ${prefs.fontSizeSp}", style = MaterialTheme.typography.bodyMedium,
@@ -196,6 +198,7 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
                 valueRange = ReaderPrefs.MIN_LINE..ReaderPrefs.MAX_LINE,
             )
             Spacer(Modifier.height(WnSpace.md))
+            NovelTypographyControls(prefs) { next -> prefs = next; ReaderPrefs.save(ctx, next) }
             Text("主题", style = MaterialTheme.typography.bodyMedium,
                  color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(WnSpace.xs))

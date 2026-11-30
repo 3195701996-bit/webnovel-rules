@@ -170,6 +170,22 @@ html, body { transition: background .2s, color .2s; }
 .locations-list p { white-space:pre-line; margin:.45rem 0; }
 .locations-list button { margin-right:.4rem; }
 .locations-more[hidden] { display:none; }
+
+#paper .body, #preview-body {
+  font-size: var(--reader-fs);
+  line-height: var(--reader-lh);
+  font-weight: var(--novel-weight, 400);
+  text-align: var(--novel-align, justify);
+}
+#paper { padding-inline: var(--novel-margin, 52px); }
+#paper .body p, #preview-body p { margin-block-end: var(--novel-gap, 1.6em); }
+#preview-body { padding-inline: var(--novel-margin, 0); }
+.settings-sheet { max-height: min(84dvh, calc(100dvh - 76px)); overflow-y: auto; overscroll-behavior: contain; }
+.settings-row select { flex: 1; min-width: 0; }
+@media (max-width: 768px) {
+  #paper { padding-inline: var(--novel-margin, 16px); }
+  #paper .body p, #preview-body p { margin-block-end: var(--novel-gap, 1.5em); }
+}
 </style>
 </head>
 <body>
@@ -234,6 +250,40 @@ html, body { transition: background .2s, color .2s; }
       <button data-lh-val="2.3" aria-pressed="false">宽松</button>
     </div>
   </div>
+  <label class="settings-row">
+    <span class="label">段距</span>
+    <select id="novel-gap" data-type-setting="gap">
+      <option value="auto">默认</option>
+      <option value="0.5em">紧凑</option>
+      <option value="1em">一行</option>
+      <option value="2em">两行</option>
+    </select>
+  </label>
+  <label class="settings-row">
+    <span class="label">页边距</span>
+    <select id="novel-margin" data-type-setting="margin">
+      <option value="auto">默认</option>
+      <option value="12px">窄 · 12 px</option>
+      <option value="24px">中 · 24 px</option>
+      <option value="40px">宽 · 40 px</option>
+    </select>
+  </label>
+  <label class="settings-row">
+    <span class="label">字重</span>
+    <select id="novel-weight" data-type-setting="weight">
+      <option value="400">常规</option>
+      <option value="500">中等</option>
+      <option value="600">偏粗</option>
+      <option value="700">粗体</option>
+    </select>
+  </label>
+  <label class="settings-row">
+    <span class="label">对齐</span>
+    <select id="novel-align" data-type-setting="align">
+      <option value="justify">两端对齐</option>
+      <option value="start">起始对齐</option>
+    </select>
+  </label>
   <div class="settings-row">
     <span class="label">主题</span>
     <div class="group" id="m-theme-group">
@@ -851,7 +901,46 @@ document.addEventListener('visibilitychange', () => {
   const SET_KEY = 'reader_settings';
   let settings = { fs: 17, lh: 1.9, theme: 'light' };
   try { settings = Object.assign(settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) {}
-  function applySettings() {
+  const typeSettings = Array.from(document.querySelectorAll('[data-type-setting]'));
+  for (const select of typeSettings) {
+    const key = select.dataset.typeSetting;
+    if (!Array.from(select.options).some(option => option.value === settings[key])) {
+      settings[key] = select.options[0].value;
+    }
+    select.value = settings[key];
+    select.onchange = () => {
+      settings[key] = select.value;
+      applySettings(true);
+    };
+  }
+  const size = Number(settings.fs);
+  settings.fs = Number.isFinite(size) ? Math.min(24, Math.max(14, Math.round(size))) : 17;
+  if (![1.6, 1.9, 2.3].includes(Number(settings.lh))) settings.lh = 1.9;
+  if (!['light', 'sepia', 'dark'].includes(settings.theme)) settings.theme = 'light';
+  function readingAnchor() {
+    if (!window.scrollY) return null;
+    const edge = Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
+    const paragraphs = document.querySelectorAll('#paper .body > p');
+    let start = 0, end = paragraphs.length;
+    while (start < end) {
+      const mid = (start + end) >>> 1;
+      if (paragraphs[mid].getBoundingClientRect().bottom <= edge) start = mid + 1;
+      else end = mid;
+    }
+    if (start === paragraphs.length) return null;
+    const element = paragraphs[start], box = element.getBoundingClientRect();
+    if (box.top > edge) return null;
+    return {element, edge, fraction: (edge - box.top) / Math.max(1, box.height)};
+  }
+  function applySettings(keepPosition = false) {
+    const anchor = keepPosition ? readingAnchor() : null;
+    for (const select of typeSettings) {
+      const key = select.dataset.typeSetting;
+      const property = '--novel-' + key;
+      const style = document.documentElement.style;
+      if (settings[key] === 'auto') style.removeProperty(property);
+      else style.setProperty(property, settings[key]);
+    }
     document.documentElement.style.setProperty('--reader-fs', settings.fs + 'px');
     document.documentElement.style.setProperty('--reader-lh', (settings.lh || 1.9));
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -866,16 +955,20 @@ document.addEventListener('visibilitychange', () => {
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', String(active));
     });
+    if (anchor) {
+      const box = anchor.element.getBoundingClientRect();
+      window.scrollBy({top: box.top + box.height * anchor.fraction - anchor.edge, behavior: 'instant'});
+    }
     try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {}
   }
   const fsDec = $m('#m-fs-dec'), fsInc = $m('#m-fs-inc');
-  if (fsDec) fsDec.onclick = () => { settings.fs = Math.max(14, settings.fs - 1); applySettings(); };
-  if (fsInc) fsInc.onclick = () => { settings.fs = Math.min(24, settings.fs + 1); applySettings(); };
+  if (fsDec) fsDec.onclick = () => { settings.fs = Math.max(14, settings.fs - 1); applySettings(true); };
+  if (fsInc) fsInc.onclick = () => { settings.fs = Math.min(24, settings.fs + 1); applySettings(true); };
   document.querySelectorAll('#m-theme-group button').forEach(b => {
-    b.onclick = () => { settings.theme = b.dataset.themeVal; applySettings(); };
+    b.onclick = () => { settings.theme = b.dataset.themeVal; applySettings(true); };
   });
   document.querySelectorAll('#m-lh-group button').forEach(b => {
-    b.onclick = () => { settings.lh = parseFloat(b.dataset.lhVal); applySettings(); };
+    b.onclick = () => { settings.lh = parseFloat(b.dataset.lhVal); applySettings(true); };
   });
   let lastSettingsTrigger = null;
   function toggleSheet(open) {

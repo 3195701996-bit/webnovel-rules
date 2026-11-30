@@ -41,7 +41,7 @@
 |---|---|---|
 | 青空文庫リーダー（smartglass-lab） | 在小屏按页读青空作品，字库外的字从原站图片编号恢复成 Unicode。 | 本项目已在青空适配器按 JIS X 0213 面区点恢复文字。无法识别的图片保留原站文字说明；已测试第一、第二字面各一例。[作者说明](https://github.com/smartglass-lab/aozora-reader) |
 | ッツ Ebook Reader | 可调节注音显示，在阅读器内使用 Yomitan 等词典扩展。 | 当前青空的纯文本阅读与导出保留汉字。可选注音与查词需要额外保存原文结构并保持阅读位置稳定。[项目说明](https://github.com/ttu-ttu/ebook-reader) |
-| AozoraEpub3 | 输出横排或竖排 EPUB，可给 Kobo 段落添加书签定位编号。 | 关联 058。要验证导出的日文 EPUB 能在外部阅读器切换排版，并在重开后回到原段。[作者说明](https://github.com/hmdev/AozoraEpub3) |
+| AozoraEpub3 | 输出横排或竖排 EPUB，可给 Kobo 段落添加书签定位编号。 | 058 已实测两端导出竖排 EPUB，并在 Foliate 引擎中往返翻章。Kobo 重开后恢复原段仍待验。[作者说明](https://github.com/hmdev/AozoraEpub3) |
 | ayati/novel_downloader | 导出 EPUB 时写入来源名称与底本地址；分享已在历史中的链接时可直接查更。 | 本项目已有下载、历史和查更。待核对分享旧链接时能否认回书架版本，以及导出后能否找到同一底本。[作者说明](https://github.com/ayati/novel_downloader) |
 | Aozora Viewer | 在同一桌面阅读器中搜索青空文库、竖排阅读与朗读。 | 青空搜索和本地正文已接入。跨端的日文语音选择、停止后恢复原句与竖排阅读仍需验收。[项目说明](https://github.com/c1t0d0s0/aozora-viewer) |
 
