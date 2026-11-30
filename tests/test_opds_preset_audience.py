@@ -388,3 +388,108 @@ def test_gutenberg_file_aliases_rejected_before_download(tmp_path, monkeypatch):
                  f"/files/{n}/{n}-commentary.txt", f"/ebooks/{n}.rdf"):
         opds.require_available_acquisition(host + path)
     assert not list(tmp_path.iterdir())
+
+
+# Only catalog identifiers and HTTP header values. No publication payload fixtures.
+MIRROR_TXT = "https://gutenberg.pglaf.org/1/4/8/3/14838/14838-0.txt"
+RELEASE_EPUB = "https://github.com/GITenberg/Mammy-s-baby_72695/releases/download/0.1.0/book.epub"
+ASSET_EPUB = ("https://release-assets.githubusercontent.com/github-production-release-asset/"
+              "756893893/1eb22cdb-9ca6-41a3-9510-77208118c4ef")
+SIBLING_EPUB = "https://github.com/GITenberg/De-Hazen-en-de-Kabouters_51416/releases/download/0.1.0/book.epub"
+
+
+@pytest.mark.parametrize("hops", [0, 2], ids=["old-direct-link", "redirect-chain"])
+@pytest.mark.parametrize(("target", "fmt"), [(MIRROR_TXT, "txt"), (RELEASE_EPUB, "epub"),
+                                             (ASSET_EPUB + "?download=1", "epub"), (SIBLING_EPUB, "epub")])
+def test_official_format_alias_stops_before_body_or_library_write(target, fmt, hops, monkeypatch, tmp_path):
+    from flask import Flask
+    from requests import Response
+    from server import opds_api
+
+    app = Flask(__name__)
+    app.register_blueprint(opds_api.bp)
+    monkeypatch.setattr(opds_api.novel_api, "BOOKS_DIR", str(tmp_path))
+    monkeypatch.setattr(opds, "url_is_public_resolved", lambda url: (True, ""))
+    monkeypatch.setattr(opds, "pin_curl_session", lambda session, url: None)
+    monkeypatch.setattr(opds, "proxy_dict", lambda: {})
+    redirects = ["https://catalog.example/archive", "https://catalog.example/format"][:hops]
+    chain = [*redirects, target]
+    gets = []
+
+    def headers_only(session, url, **kwargs):
+        gets.append(url)
+        response = Response()
+        response._content_consumed = True
+        if url in redirects:
+            response.status_code = 302
+            response.headers["Location"] = chain[chain.index(url) + 1]
+        else:
+            response.status_code = 410  # No payload even if the guard regresses.
+        return response
+
+    monkeypatch.setattr(opds.requests.Session, "get", headers_only)
+    reply = app.test_client().post("/api/opds/import", json={"url": chain[0], "format": fmt, "title": "旧目录记录"})
+    assert reply.status_code == 400 and "官方版本" in reply.json["error"], (gets, reply.json)
+    assert gets == redirects
+    assert not list(tmp_path.iterdir())
+
+
+def test_official_file_aliases_keep_other_editions_and_private_feeds(monkeypatch):
+    retained = [
+        "https://gutenberg.pglaf.org/2/5/5/4/25545/25545-0.txt",
+        MIRROR_TXT.replace("/1/4/8/3/", "/1/4/8/4/"), MIRROR_TXT.replace("14838-0.txt", "LICENSE.txt"),
+        MIRROR_TXT.replace("14838-0.txt", "14839-0.txt"), MIRROR_TXT.replace("gutenberg.pglaf.org", "mine.example"),
+        RELEASE_EPUB.replace("0.1.0", "0.2.0"), RELEASE_EPUB.replace("/GITenberg/", "/other/"),
+        RELEASE_EPUB.replace("book.epub", "study.epub"), ASSET_EPUB.replace("756893893", "756893894"),
+        ASSET_EPUB.replace("1eb22cdb", "2eb22cdb"), ASSET_EPUB.replace("release-assets.githubusercontent.com", "mine.example"),
+    ]
+    def record(url):
+        return {"metadata": {"title": "同名资料"}, "links": [
+            {"rel": opds.ACQUIRE, "type": "text/plain" if url.endswith(".txt") else "application/epub+zip", "href": url}]}
+
+    urls = [MIRROR_TXT, RELEASE_EPUB, ASSET_EPUB, *retained]
+    data = json.dumps({"metadata": {}, "publications": [record(url) for url in urls]}).encode()
+    for feed, expected in [(PG + "search", retained), ("https://mine.example/opds", urls)]:
+        rows = opds.read_feed(data, feed)["sections"][0]["books"]
+        assert [book["files"][0]["url"] for book in rows] == expected
+    for url in retained:
+        opds.require_available_acquisition(url)
+    # Removing the upstream file from the reviewed set also releases its aliases.
+    monkeypatch.setattr(opds.catalog_data, "UNGLUE_FILE_PATHS", set())
+    for url in (RELEASE_EPUB, ASSET_EPUB, SIBLING_EPUB):
+        opds.require_available_acquisition(url)
+
+
+def test_private_manual_remains_readable_after_online_edition_is_excluded(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from io import BytesIO
+
+    import app
+    from server import novel_api, state
+
+    for module in (novel_api, state):
+        monkeypatch.setattr(module, "BOOKS_DIR", str(tmp_path))
+    edition = "900000001"
+    url = f"https://gutenberg.pglaf.org/9/0/0/0/0/0/0/0/{edition}/{edition}-0.txt"
+    raw = "第一章 水准校正\n测站使用同一水准基点复测。".encode()
+    requested = []
+
+    @contextmanager
+    def fixture_file(address, limit, seconds):
+        requested.append(address)
+        yield address, "text/plain", BytesIO(raw)
+
+    monkeypatch.setattr(opds, "resource", fixture_file)
+    client = app.app.test_client()
+    payload = {"url": url, "format": "txt", "title": "测绘手册"}
+    response = client.post("/api/opds/import", json=payload)
+    assert response.status_code == 201, response.json
+    key = response.json["key"]
+
+    # Model an upgrade of the online audience snapshot after a private import.
+    monkeypatch.setattr(opds.catalog_data, "PG_EDITIONS", {int(edition)})
+    response = client.post("/api/opds/import", json=payload)
+    assert response.status_code == 400 and "官方版本" in response.json["error"]
+    assert requested == [url]
+    assert client.get(f"/api/books/{key}/chapter/1").json["content"].endswith("测站使用同一水准基点复测。")
+    assert (tmp_path / key / "original.txt").read_bytes() == raw

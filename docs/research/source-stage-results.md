@@ -198,3 +198,7 @@ Android 的在线书目验收固定选取塞万提斯《Rinconete y Cortadillo�
 四个内置 OPDS 公共目录按可核实的受众字段、出版分类、专属栏目和版本标识筛选。古登堡计划的儿童图画书架与儿童教学书架、textos.info 的儿童故事标签、Wolne Lektury 出版方标注为小学一至三年级的诗集、Unglue.it 的儿童图画书分类都在复核范围内。打开旧页面中已确认版本的官方取书链接也会检查，返回原因后才能继续选择其他作品。带有研究或评论分类的学术书、综合儿童与青少年的书架和私人 OPDS 都有保留用例。上游缺少明确资料时，普通标题或“适合所有人”不足以认定作品专为低龄读者创作。[儿童图画书架](https://www.gutenberg.org/ebooks/bookshelf/22) · [textos.info 出版分类](https://www.textos.info/cesar-vallejo/paco-yunque) · [波兰站年级说明](https://wolnelektury.pl/katalog/lektura/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci/) · [按目录与版本回归](../../tests/test_opds_preset_audience.py)
 
 2026-11-30 对账记录中，古登堡的 17 个书架共 30 页，确认 1,456 个版本；另保留 24 个研究或混合版本、256 个缺乏佐证的版本。textos.info 三个分类去重后为 434 个版本。Wolne Lektury 确认 2 部小学读物，Unglue.it 的儿童图画书分类核对到 61 个作品标识。上游新增或改版后可用工具重新抓取元数据，对照当前标识，再审核差异。已有证据缓存可以离线复验。[版本快照](../../engine/opds_audience_data.py) · [对账工具](../../tools/check_opds_audience_snapshot.py)
+
+旧书目还可能保留最终下载地址。2026-11-30 用 HTTP HEAD 核对了 Unglue.it 的 61 个已排除取书入口，连同同版发布页中的其他格式，共定位 64 个文件的 128 个 GitHub Release 和 CDN 地址。表内仅保存版本、文件名和稳定路径。古登堡 TXT 镜像则同时核对目录中逐位展开的书号和文件名。两个来源均按已确认版本处理，来自相同平台的其他书仍可选取。[官方别名及续核方法](../../engine/opds_acquisition_aliases.py) · [旧目录与跳转回归](../../tests/test_opds_preset_audience.py)
+
+API 36 隔离模拟器关闭 Wi-Fi 与移动数据，通过应用的取书入口重试五个旧 EPUB/TXT 地址，均在读取正文前收到版本已排除的提示，操作前后的书库键集合一致。测试未导入这些作品。[Android 取书回归](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)

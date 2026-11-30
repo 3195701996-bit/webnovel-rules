@@ -119,10 +119,19 @@ class PublicCatalogTest {
         val gateway = EngineGateway(ctx)
         try {
             val port = (gateway.connect() as EngineState.Ready).endpoint.port
+            suspend fun shelfKeys(): Set<String> {
+                val response = gateway.httpText(port, "/api/books")
+                assertTrue(response.ok)
+                val books = JSONObject(response.body).getJSONArray("books")
+                return (0 until books.length()).map { books.getJSONObject(it).getString("key") }.toSet()
+            }
+            val originalKeys = shelfKeys()
             val oldOffers = listOf(
                 "https://wolnelektury.pl/media/book/epub/tuwim-lokomotywa-i-inne-wiersze-dla-dzieci.epub" to "epub",
                 "https://www.gutenberg.org/ebooks/14838.epub.noimages" to "epub",
                 "https://www.gutenberg.org/ebooks/14838.txt.utf-8" to "txt",
+                "https://gutenberg.pglaf.org/1/4/8/3/14838/14838-0.txt" to "txt",
+                "https://github.com/GITenberg/Mammy-s-baby_72695/releases/download/0.1.0/book.epub" to "epub",
             )
             for ((url, format) in oldOffers) {
                 val selection = JSONObject().put("url", url).put("format", format).put("title", "旧目录条目")
@@ -130,6 +139,7 @@ class PublicCatalogTest {
                 assertEquals(response.body.take(160), 400, response.code)
                 assertTrue(JSONObject(response.body).getString("error").contains("该官方版本标为儿童读物"))
             }
+            assertEquals(originalKeys, shelfKeys())
         } finally {
             gateway.close()
         }

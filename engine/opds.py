@@ -13,6 +13,7 @@ import requests
 
 from . import opds_audience_data as catalog_data
 from .netproxy import proxy_dict
+from .opds_acquisition_aliases import unglue_redirect_source
 from .urlsec import pin_curl_session, url_is_public, url_is_public_resolved
 
 CATALOGS = [
@@ -165,8 +166,17 @@ def _excluded_acquisition(url):
         if not match and host == "www.gutenberg.org":
             match = (re.fullmatch(rf"/ebooks/{number}\.(?:epub3\.images|epub\.(?:noimages|images)|txt\.utf-8)", path)
                      or re.fullmatch(rf"/files/{number}/\1(?:-[08])?\.txt", path))
+        if not match and host == "gutenberg.pglaf.org":
+            # Official mirror index, e.g. /1/4/8/3/14838/ lists 14838-0.txt.
+            # LICENSE.txt and other material in that directory are independent.
+            directory, _, filename = path.rpartition("/")
+            match = re.fullmatch(rf"{number}(?:-[08])?\.txt", filename)
+            if match:
+                edition = match[1]
+                if directory != f"/{'/'.join(edition[:-1] or '0')}/{edition}":
+                    return False
         return bool(match and int(match[1]) in catalog_data.PG_EDITIONS)
-    return False
+    return unglue_redirect_source(host, path) in catalog_data.UNGLUE_FILE_PATHS
 
 
 def require_available_acquisition(url):
