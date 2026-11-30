@@ -1,7 +1,11 @@
 package com.webnovel.mobile
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
+import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.Log
@@ -11,7 +15,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -34,7 +41,7 @@ data class RestoreReport(
 )
 
 /**
- * 备份与恢复：只处理**用户数据与配置**，不打包书籍正文与漫画图片。
+ * 备份与恢复：只处理**用户数据与配置**，不打包书籍正文与漫画章节图片。
  *
  * 备什么：
  *   sources 目录下的 .json          书源配置与启用状态
@@ -42,6 +49,7 @@ data class RestoreReport(
  *   manga/_library.json     漫画书库条目
  *   manga/_history.json     漫画阅读位置
  *   manga/_favorites.json   漫画收藏与更新基准
+ *   manga/_personal_metadata/<sha256>.json  漫画个人资料及可选封面
  * 打包时同时写 manifest.json：格式版本、创建时间、文件大小与 SHA-256。
  *
  * 安全约束（恢复时必须守）：
@@ -50,7 +58,7 @@ data class RestoreReport(
  *   - 完整校验后才写入；提交前在私有磁盘保存新数据、不可变 journal 与旧文件快照，
  *     异常时回滚，进程被杀后由引擎启动前扫描恢复，避免一半新一半旧。
  *
- * 范围说明：书籍正文与漫画图片体积大且可重新下载，因此不在此备份范围内；
+ * 范围说明：书籍正文与漫画章节图片体积大且可重新下载，因此不在此备份范围内；
  * 界面对此必须明说，不能让用户以为"备份=整库离线可读"。
  */
 object Backup {
@@ -103,9 +111,9 @@ object Backup {
                         failures += "$relative: invalid journal path"
                         continue
                     }
-                    val target = File(dataDir, relative)
                     val oldFile = File(transaction, "$index.old")
                     try {
+                        val target = restoreTarget(dataDir, relative)
                         if (row.optBoolean("existed")) {
                             if (!oldFile.isFile) {
                                 val expected = row.optString("old_sha256")
@@ -267,7 +275,10 @@ object Backup {
     // decompressed input, not only the ZIP's compressed size, to prevent zip bombs/OOM.
     private const val MAX_CONFIG_ENTRIES = 128 // includes the manifest
     private const val MAX_SUBSCRIPTIONS = 2048
-    private const val MAX_ARCHIVE_ENTRIES = MAX_CONFIG_ENTRIES + MAX_SUBSCRIPTIONS
+    private const val MAX_PERSONAL_RECORDS = 2048
+    private const val MAX_ARCHIVE_ENTRIES = MAX_CONFIG_ENTRIES + MAX_SUBSCRIPTIONS + MAX_PERSONAL_RECORDS
+    private val personalPath = Regex("$PERSONAL_DIR/[a-f0-9]{64}[.]json")
+    private const val MAX_RECORD_BYTES = 6 * 1024 * 1024 // manga_metadata.read_record
     private val subscriptionPath = Regex("manga/_subscriptions/[a-f0-9]{64}[.]json")
     private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
     private const val MAX_FILE_BYTES = 16 * 1024 * 1024
@@ -293,6 +304,7 @@ object Backup {
         "manga/_history.json（漫画阅读历史）",
         "manga/_favorites.json（漫画收藏与更新基准）",
         "manga/_subscriptions/（逐章追更记录）",
+        "$PERSONAL_DIR/（漫画个人显示名、简介、版本身份、修订号及可选封面，单张最多 4 MiB）",
     )
     private val EXCLUDES = listOf(
         "小说目录、书名作者修复记录、正文缓存、原始TXT与清洗前原文存档（不在配置备份内；修复记录与存档不可由重新下载等价恢复）",
@@ -315,13 +327,26 @@ object Backup {
         File(dir, "manga/_subscriptions").listFiles { f ->
             f.isFile && subscriptionPath.matches(rel(dir, f))
         }?.sortedBy { it.name }?.let(out::addAll)
+        val metadata = File(dir, PERSONAL_DIR)
+        if (metadata.canonicalFile == File(dir.canonicalFile, PERSONAL_DIR) && metadata.isDirectory) {
+            val records = metadata.listFiles() ?: throw IOException("无法列出漫画个人资料")
+            records.filter { personalPath.matches(rel(dir, it)) &&
+                it.canonicalFile == File(metadata.canonicalFile, it.name) && it.isFile }
+                .sortedBy { it.name }.let(out::addAll)
+        }
         return out
     }
 
-    private fun rel(dir: File, f: File): String = f.absolutePath.removePrefix(dir.absolutePath + File.separator)
+    // A hash-shaped name (or its parent directory) may itself be a symlink.
+    private fun restoreTarget(dir: File, path: String): File {
+        val file = File(dir, path)
+        if (personalPath.matches(path) && file.canonicalFile != File(dir.canonicalFile, path)) {
+            throw IOException("漫画个人资料路径异常：$path")
+        }
+        return file
+    }
 
-    private fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun rel(dir: File, f: File): String = f.absolutePath.removePrefix(dir.absolutePath + File.separator)
 
     private fun sha256File(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -343,7 +368,7 @@ object Backup {
         if (rel.contains("..")) return false
         if (rel.contains(':')) return false          // 盘符/协议
         val normalized = rel.replace('\\', '/')
-        if (normalized in FIXED_FILES || subscriptionPath.matches(rel)) return true
+        if (normalized in FIXED_FILES || subscriptionPath.matches(rel) || personalPath.matches(rel)) return true
         return normalized.startsWith("sources/") && normalized.endsWith(".json") &&
             !normalized.removePrefix("sources/").contains('/')
     }
@@ -362,8 +387,9 @@ object Backup {
         BundledSources.ensure(ctx, File(dir, "sources"))
         val files = collectFiles(dir)
         if (files.isEmpty()) throw IOException("没有可备份的数据（书源与阅读进度都是空的）")
-        val subscriptions = files.count { subscriptionPath.matches(rel(dir, it)) }
-        checkEntryLimits(files.size + 1 - subscriptions, subscriptions)
+        val counts = EntryCounts()
+        counts.add(MANIFEST)
+        files.forEach { counts.add(rel(dir, it)) }
         val srcCount = BundledSources.count(File(dir, "sources"))
         val warning = if (srcCount == 0) {
             "书源目录为空：备份里没有书源配置（可能 APK 未内置书源）"
@@ -379,6 +405,9 @@ object Backup {
         val snapshots = ArrayList<StagedFile>(files.size)
         val copyBuffer = ByteArray(8192)
         files.forEachIndexed { index, source ->
+            val path = rel(dir, source)
+            val personal = personalPath.matches(path)
+            val byteLimit = if (personal) MAX_RECORD_BYTES else MAX_FILE_BYTES
             val staged = File(snapshotDir, "${index}.snapshot")
             val digest = MessageDigest.getInstance("SHA-256")
             var size = 0L
@@ -389,7 +418,7 @@ object Backup {
                         if (n < 0) break
                         size += n
                         filesBytes += n
-                        if (size > MAX_FILE_BYTES) throw IOException("备份文件过大：${rel(dir, source)}")
+                        if (size > byteLimit) throw IOException("备份文件过大：$path")
                         if (filesBytes > MAX_TOTAL_BYTES) {
                             throw IOException("备份数据超过 ${MAX_TOTAL_BYTES / (1024 * 1024)} MiB 上限")
                         }
@@ -399,7 +428,8 @@ object Backup {
                 }
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            snapshots += StagedFile(rel(dir, source), staged, size, hash)
+            if (personal) validatePersonalBackup(path, staged.readBytes())
+            snapshots += StagedFile(path, staged, size, hash)
         }
         val manifest = JSONObject().apply {
             put("format", FORMAT)
@@ -414,7 +444,8 @@ object Backup {
                 put("includes", JSONArray(INCLUDES))
                 put("excludes", JSONArray(EXCLUDES))
                 put("note", "备份是配置与进度，不是离线全文副本；" +
-                    "不含正文、图片、原始TXT与清洗前原文存档；需要保留的文本请另行导出，离线阅读不等于备份。")
+                    "不含正文、章节图片、原始TXT与清洗前原文存档；需要保留的文本请另行导出。" +
+                    "个人封面按 Base64 文本大小计入，所有文件和清单解压后合计最多 ${MAX_TOTAL_BYTES / (1024 * 1024)} MiB。")
             })
             put("entries", JSONArray().apply {
                 snapshots.forEach { snapshot ->
@@ -493,11 +524,10 @@ object Backup {
     suspend fun restore(ctx: Context, uri: Uri): RestoreReport = withContext(Dispatchers.IO) {
         val dir = dataDir(ctx)
         val payload = LinkedHashMap<String, ByteArray>()
-        var manifest: JSONObject? = null
+        var manifestBytes: ByteArray? = null
         var firstBadPath: String? = null
         val seenNames = HashSet<String>()
-        var configCount = 0
-        var subscriptionCount = 0
+        val counts = EntryCounts()
         var totalBytes = 0L
         val accountBytes: (Long) -> Unit = { count ->
             totalBytes += count
@@ -510,20 +540,18 @@ object Backup {
                 var e: ZipEntry? = zis.nextEntry
                 while (e != null) {
                     val name = e.name
-                    if (subscriptionPath.matches(name)) subscriptionCount++ else configCount++
-                    checkEntryLimits(configCount, subscriptionCount)
+                    counts.add(name)
                     if (!seenNames.add(name)) throw IOException("备份包含重复路径：$name")
                     if (name == MANIFEST) {
-                        val bytes = readEntryBounded(zis, MAX_MANIFEST_BYTES, name, accountBytes)
-                        manifest = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
-                            ?: throw IOException("备份清单损坏（$MANIFEST 不是合法 JSON）")
+                        manifestBytes = readEntryBounded(zis, MAX_MANIFEST_BYTES, name, accountBytes)
                     } else if (!isAllowedPath(name)) {
                         // 先记下不合规路径并**丢弃其内容**（不占内存），
                         // 等读完再决定报错顺序：外来的 zip 更该先告诉用户"这不是本应用的备份"
                         if (firstBadPath == null) firstBadPath = name
                         drainEntryBounded(zis, accountBytes)
                     } else {
-                        payload[name] = readEntryBounded(zis, MAX_FILE_BYTES, name, accountBytes)
+                        val limit = if (personalPath.matches(name)) MAX_RECORD_BYTES else MAX_FILE_BYTES
+                        payload[name] = readEntryBounded(zis, limit, name, accountBytes)
                     }
                     zis.closeEntry()
                     e = zis.nextEntry
@@ -531,7 +559,13 @@ object Backup {
             }
         } ?: throw IOException("无法读取所选文件")
 
-        val m = manifest ?: throw IOException("这不是本应用的备份：缺少 $MANIFEST")
+        val rawManifest = manifestBytes ?: throw IOException("这不是本应用的备份：缺少 $MANIFEST")
+        val hasPersonalRecords = payload.keys.any(personalPath::matches)
+        val m = try {
+            if (hasPersonalRecords) strictBackupObject(rawManifest) else JSONObject(String(rawManifest, Charsets.UTF_8))
+        } catch (e: Exception) {
+            throw IOException("备份清单损坏（$MANIFEST 不是合法 JSON）", e)
+        }
         firstBadPath?.let { throw IOException("备份包含不允许的路径，已拒绝恢复：$it") }
         val fmt = m.optInt("format", 0)
         if (fmt != FORMAT) throw IOException("备份格式版本不支持：$fmt（当前支持 $FORMAT）")
@@ -545,20 +579,29 @@ object Backup {
         val plan = mutableListOf<Pair<File, ByteArray>>()
         var skipped = 0
         val declaredPaths = HashSet<String>()
-        var declaredSubscriptions = 0
+        val declaredCounts = EntryCounts()
+        declaredCounts.add(MANIFEST)
         for (i in 0 until entries.length()) {
             val o = entries.optJSONObject(i) ?: throw IOException("备份清单第 ${i + 1} 项格式无效")
             val path = o.optString("path")
             if (!isAllowedPath(path)) throw IOException("清单里有不允许的路径：$path")
-            if (subscriptionPath.matches(path)) declaredSubscriptions++
-            checkEntryLimits(i + 2 - declaredSubscriptions, declaredSubscriptions)
+            declaredCounts.add(path)
+            val personal = personalPath.matches(path)
             if (!declaredPaths.add(path)) throw IOException("清单包含重复路径：$path")
             val bytes = payload[path]
             if (bytes == null) {
+                if (personal || hasPersonalRecords) throw IOException("备份缺失清单中的文件：$path")
                 if (path == "source_groups.json") throw IOException("备份缺失 source_groups.json")
                 if (subscriptionPath.matches(path)) throw IOException("备份缺失追更记录文件")
                 skipped++
                 continue
+            }
+            if (hasPersonalRecords) {
+                val size = o.opt("size")
+                val hash = o.opt("sha256")
+                if ((size !is Int && size !is Long) || hash !is String || hash.isEmpty()) {
+                    throw IOException("备份清单缺少大小或校验值：$path")
+                }
             }
             if (o.has("size") && o.optLong("size", -1L) != bytes.size.toLong()) {
                 throw IOException("备份文件大小与清单不一致：$path")
@@ -568,8 +611,10 @@ object Backup {
                 throw IOException("备份内容校验失败（SHA-256 不一致）：$path")
             }
             if (path == "source_groups.json") validateSourceGroupBackup(bytes)
-            plan.add(File(dir, path) to bytes)
+            if (personal) validatePersonalBackup(path, bytes)
+            plan.add(restoreTarget(dir, path) to bytes)
         }
+        if (hasPersonalRecords && declaredPaths != payload.keys) throw IOException("备份文件与清单不一致")
         if (plan.isEmpty()) throw IOException("备份里没有可恢复的文件")
 
         // 2) Stage both new payloads and rollback copies on disk before changing any live
@@ -582,9 +627,21 @@ object Backup {
         report
     }
 
-    private fun checkEntryLimits(configs: Int, subscriptions: Int) {
-        if (configs > MAX_CONFIG_ENTRIES || subscriptions > MAX_SUBSCRIPTIONS) {
-            throw IOException("备份条目过多（配置最多 $MAX_CONFIG_ENTRIES 项，追更记录最多 $MAX_SUBSCRIPTIONS 部）")
+    internal class EntryCounts {
+        private var configs = 0
+        private var subscriptions = 0
+        private var personalRecords = 0
+
+        fun add(path: String) {
+            when {
+                personalPath.matches(path) -> personalRecords++
+                subscriptionPath.matches(path) -> subscriptions++
+                else -> configs++
+            }
+            if (configs > MAX_CONFIG_ENTRIES || subscriptions > MAX_SUBSCRIPTIONS || personalRecords > MAX_PERSONAL_RECORDS) {
+                throw IOException("备份条目过多（配置含清单最多 $MAX_CONFIG_ENTRIES 项，" +
+                    "追更记录最多 $MAX_SUBSCRIPTIONS 部，漫画个人资料最多 $MAX_PERSONAL_RECORDS 部）")
+            }
         }
     }
 
@@ -626,32 +683,50 @@ object Backup {
     }
 }
 
+private fun sha256(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
 // JsonReader enforces delimiters in strict mode. Some Android releases still accept
 // unknown string escapes, raw controls or uppercase literals that Python's json rejects.
-private val sourceGroupJsonToken = Regex(
+private val strictJsonToken = Regex(
     """[{}\[\]:, \t\r\n]++|true|false|null|""" +
     """-?(?:0|[1-9][0-9]*+)(?:\.[0-9]++)?(?:[eE][+-]?[0-9]++)?|""" +
     """["](?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+["]"""
 ).toPattern()
 
+private fun strictBackupObject(bytes: ByteArray, flat: Boolean = false): JSONObject {
+    val text = bytes.decodeToString(throwOnInvalidSequence = true)
+    // Android's JSONObject accepts comments, unquoted names and trailing input.
+    // The engine opens the file as UTF-8 and expects a single JSON document.
+    val tokens = strictJsonToken.matcher(text)
+    var offset = 0
+    while (offset < text.length) {
+        require(tokens.region(offset, text.length).lookingAt())
+        offset = tokens.end()
+    }
+    JsonReader(text.reader()).use { reader ->
+        reader.isLenient = false
+        if (flat) {
+            reader.beginObject()
+            while (reader.hasNext()) {
+                reader.nextName()
+                val type = reader.peek()
+                require(type == JsonToken.STRING || type == JsonToken.NUMBER)
+                reader.skipValue()
+            }
+            reader.endObject()
+        } else {
+            reader.skipValue()
+        }
+        require(reader.peek() == JsonToken.END_DOCUMENT)
+    }
+    return JSONObject(text)
+}
+
 /** Validate the bytes the engine will read. Keep recoverable numeric member names intact for it. */
 private fun validateSourceGroupBackup(bytes: ByteArray) {
     try {
-        val text = bytes.decodeToString(throwOnInvalidSequence = true)
-        // Android's JSONObject accepts comments, unquoted names and trailing input.
-        // The engine opens the file as UTF-8 and expects a single JSON document.
-        val tokens = sourceGroupJsonToken.matcher(text)
-        var offset = 0
-        while (offset < text.length) {
-            require(tokens.region(offset, text.length).lookingAt())
-            offset = tokens.end()
-        }
-        JsonReader(text.reader()).use { reader ->
-            reader.isLenient = false
-            reader.skipValue()
-            require(reader.peek() == JsonToken.END_DOCUMENT)
-        }
-        validateSourceGroupSchema(JSONObject(text))
+        validateSourceGroupSchema(strictBackupObject(bytes))
     } catch (e: Exception) {
         throw IOException("备份中的 source_groups.json 无法读取或格式不兼容", e)
     }
@@ -676,4 +751,146 @@ internal fun validateSourceGroupSchema(store: JSONObject) {
             require(name is String || name is Number)
         }
     }
+}
+
+private const val PERSONAL_DIR = "manga/_personal_metadata"
+private const val MAX_PERSONAL_COVER = 4 * 1024 * 1024
+private val personalFields = setOf("source", "comic_id", "revision", "title", "description", "cover_b64")
+private val coverBase64 = Regex("[A-Za-z0-9+/]*+={0,2}")
+private val prefixedJmId = Regex("""(?i)jm[\s\p{Z}\u001c-\u001f\u0085]*\p{Nd}+""")
+
+// Python json.dumps([source, comic_id], ensure_ascii=False, separators=(",", ":")).
+// Android and JVM JSONObject.quote disagree on which Unicode characters to escape.
+private fun identityJsonString(value: String) = buildString {
+    append('"')
+    for (c in value) when (c) {
+        '"', '\\' -> append('\\').append(c)
+        '\b' -> append("\\b")
+        '\u000c' -> append("\\f")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        in '\u0000'..'\u001f' -> append("\\u").append(c.code.toString(16).padStart(4, '0'))
+        else -> append(c)
+    }
+    append('"')
+}
+
+/** Mirrors manga_metadata.record_path / validate_record. Preserve the original JSON bytes on disk. */
+internal fun validatePersonalMetadataSchema(path: String, record: JSONObject): String {
+    require(record.keys().asSequence().toSet() == personalFields)
+    val source = record.get("source") as? String ?: throw IllegalArgumentException("source")
+    val comic = record.get("comic_id") as? String ?: throw IllegalArgumentException("comic_id")
+    // Identity strings are hash input only. Only the allowlisted hash path is opened.
+    require(source == OfflineStore.canonicalMangaSource(source))
+    if (source == "jm") {
+        require(comic == comic.trim { it.isWhitespace() || it == '\u0085' } && !prefixedJmId.matches(comic))
+    }
+    val identity = "[${identityJsonString(source)},${identityJsonString(comic)}]"
+    val digest = sha256(identity.encodeToByteArray(throwOnInvalidSequence = true))
+    require(path == "$PERSONAL_DIR/$digest.json")
+
+    val revision = record.get("revision")
+    require((revision is Int || revision is Long) && (revision as Number).toLong() in 1 until (1L shl 53))
+    fun text(field: String, limit: Int): String {
+        val value = record.get(field) as? String ?: throw IllegalArgumentException(field)
+        require(value.codePointCount(0, value.length) <= limit)
+        return value
+    }
+    require(text("title", 256).none { it.code < 32 })
+    require(text("description", 8000).none { it.code < 32 && it !in "\n\r\t" })
+    val cover = record.get("cover_b64") as? String ?: throw IllegalArgumentException("cover_b64")
+    require(cover.length <= 4 * ((MAX_PERSONAL_COVER + 2) / 3) && cover.length % 4 == 0)
+    require(coverBase64.matches(cover))
+    val padding = when {
+        cover.endsWith("==") -> 2
+        cover.endsWith('=') -> 1
+        else -> 0
+    }
+    require(cover.length / 4 * 3 - padding <= MAX_PERSONAL_COVER)
+    return cover
+}
+
+private fun validatePersonalBackup(path: String, bytes: ByteArray) {
+    try {
+        val cover = validatePersonalMetadataSchema(path, strictBackupObject(bytes, flat = true))
+        if (cover.isNotEmpty()) validatePersonalCoverImage(Base64.decode(cover, Base64.NO_WRAP))
+    } catch (e: Exception) {
+        throw IOException("备份中的漫画个人资料损坏或与作品不匹配：$path", e)
+    }
+}
+
+private fun validatePersonalCoverImage(data: ByteArray) {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    require(width > 0 && height > 0 && width.toLong() * height <= 32_000_000)
+    // Native decoders can display partial images. Check the container as well as the pixels.
+    when (bounds.outMimeType) {
+        "image/png" -> validatePersonalPng(data)
+        "image/jpeg" -> require(hasJpegEndOfImage(data))
+        "image/webp" -> {
+            val riffSize = ByteBuffer.wrap(data, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL
+            require(riffSize + 8 <= data.size)
+        }
+        else -> throw IllegalArgumentException("封面格式")
+    }
+
+    // Keep the validation bitmap small even for a highly compressed 32 MP cover.
+    val sample = Integer.highestOneBit((maxOf(width, height) / 1024).coerceAtLeast(1))
+    if (Build.VERSION.SDK_INT >= 28) {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { decoder, _, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(sample)
+        }.recycle()
+    } else {
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size, options)).recycle()
+    }
+}
+
+// Skip length-delimited JPEG segments: EXIF may contain a thumbnail with its own EOI.
+// A complete main image may also be followed by application data.
+private fun hasJpegEndOfImage(data: ByteArray): Boolean {
+    var offset = 2 // SOI was recognized by BitmapFactory.
+    var sawScan = false
+    while (offset < data.size) {
+        while (offset < data.size && data[offset] != 0xff.toByte()) offset++
+        while (offset < data.size && data[offset] == 0xff.toByte()) offset++
+        if (offset >= data.size) break
+        val marker = data[offset++].toInt() and 0xff
+        when (marker) {
+            0xd9 -> return sawScan
+            0x00, 0x01, in 0xd0..0xd7 -> continue // stuffed byte, TEM or restart
+        }
+        if (offset + 2 > data.size) break
+        val length = ((data[offset].toInt() and 0xff) shl 8) or (data[offset + 1].toInt() and 0xff)
+        if (length !in 2..data.size - offset) break
+        if (marker == 0xda) sawScan = true
+        offset += length
+    }
+    return false
+}
+
+// Pillow verifies PNG chunk CRCs; manga_metadata._image also requires a final IEND.
+private fun validatePersonalPng(data: ByteArray) {
+    val png = ByteBuffer.wrap(data)
+    png.position(8) // BitmapFactory already identified the PNG signature.
+    val crc = CRC32()
+    while (png.remaining() >= 12) {
+        val length = png.int
+        require(length in 0..png.remaining() - 8)
+        val typeOffset = png.position()
+        val type = png.int
+        crc.reset()
+        crc.update(data, typeOffset, 4 + length)
+        png.position(png.position() + length)
+        require(png.int == crc.value.toInt())
+        if (type == 0x49454e44) { // IEND
+            require(length == 0 && !png.hasRemaining())
+            return
+        }
+    }
+    throw IllegalArgumentException("PNG 封面不完整")
 }

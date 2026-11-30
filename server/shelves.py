@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from flask import Blueprint, jsonify, request
 
 from engine.app_utils import InvalidProgressStore, book_key_of, read_progress_map, update_json
-from server import shelf_rules, state
+from server import manga_metadata, shelf_rules, state
 
 bp = Blueprint("shelves", __name__)
 BUILTIN = "later"
@@ -176,11 +176,12 @@ def list_shelves():
     groups = _groups(read_progress_map(_path()))
     identity = {k: request.args[k] for k in ("kind", "key", "source", "url") if k in request.args}
     ident = _entry(identity)[0] if "kind" in identity else None
-    include_hidden = request.args.get("include_hidden") == "1"
+    manual_only = request.args.get("manual_only") == "1"
+    include_hidden = not manual_only and request.args.get("include_hidden") == "1"
     catalog = None
     summaries = []
     for gid, group in groups.items():
-        if group.get("hidden") and not include_hidden:
+        if (manual_only and "rule" in group) or (group.get("hidden") and not include_hidden):
             continue
         entries = group["entries"]
         if "rule" in group:
@@ -244,7 +245,14 @@ def _members(groups, group):
         entries = _matching(_catalog(groups), group["rule"])
         return entries, _alphabetical(entries)
     entries = group["entries"]
-    return entries, [entries[key] for key in _ordered_keys(group)]
+    items = [entries[key] for key in _ordered_keys(group)]
+    overrides = manga_metadata.collection_values()
+    for index, item in enumerate(items):
+        if item["kind"] == "manga":
+            values = overrides(item["source"], item["key"])
+            if values["revision"]:
+                items[index] = manga_metadata.display_row(item["source"], item["key"], item.copy(), values=values)
+    return entries, items
 
 
 @bp.get("/api/shelves/<gid>/pick")
@@ -266,6 +274,99 @@ def shelf_contents(gid):
     return jsonify(group=_summary(gid, group, None, entries), **result)
 
 
+def _work_to_add(raw, *, with_cover=False):
+    ident, work = _entry(raw)
+    title = _text(raw.get("title"), 1024, "书名")
+    if work["kind"] == "manga":
+        cover = _text(raw["cover"], 8192, "封面地址") if with_cover and raw.get("cover") else ""
+        title, cover = manga_metadata.source_inputs(work["source"], work["key"], title, cover)
+        if cover:
+            work["cover"] = cover
+    work["title"] = title or work["key"]
+    work.update(_shelf_metadata(raw))
+    return ident, work
+
+
+def _add_work(group, ident, item, position=None):
+    """Return True only for a new membership. Never move an existing edition on retry."""
+    entries = group["entries"]
+    if ident not in entries:
+        if position is not None:
+            order = _ordered_keys(group)
+            order.insert(min(position - 1, len(order)), ident)
+            group["order"] = order
+        group["revision"] += 1
+        entries[ident] = dict(item, added=group["revision"])
+        return True
+    previous = entries[ident]
+    _validate_entries({ident: previous})
+    extra = {key: item[key] for key in ("author", "tags") if item.get(key) and not previous.get(key)}
+    if item.get("url") and not previous.get("url"):
+        extra.update(source=item["source"], url=item["url"])
+    if extra:
+        previous.update(extra)
+        group["revision"] += 1
+    return False
+
+
+def _selected_editions(raw_items, favorite):
+    from engine.manga.manager import local_only_work
+    from engine.source_mgr import withdrawn_novel_edition
+
+    if not isinstance(raw_items, list) or not raw_items:
+        raise ShelfError("请至少选择一个作品版本")
+    works = {}
+    for raw in raw_items:
+        ident, work = _work_to_add(raw, with_cover=favorite)
+        if work["kind"] == "manga":
+            if local_only_work(work["source"], work["key"]):
+                raise ShelfError("所选作品已退出在线书目，请刷新搜索结果", 409)
+            if ":" in work["source"]:
+                raise ShelfError("漫画源标识无效")
+        elif favorite:
+            raise ShelfError("漫画收藏仅支持漫画，请选择书架分组")
+        elif work.get("url") and withdrawn_novel_edition(work["source"], work["url"]):
+            raise ShelfError("所选版本已退出内置书目，请刷新搜索结果", 409)
+        works.setdefault(ident, work)
+    return works
+
+
+@bp.route("/api/shelves/batch", methods=["POST"])
+def save_selected_editions():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ShelfError("批量收藏请求无效")
+    favorite = data.get("favorite", False)
+    if type(favorite) is not bool or (favorite and "id" in data) or (not favorite and not data.get("id")):
+        raise ShelfError("请选择一个收藏位置")
+    works = _selected_editions(data.get("items"), favorite)
+    try:
+        if favorite:
+            from server import manga_api
+            try:
+                added = manga_api.add_search_favorites(works.values())
+            except InvalidProgressStore as exc:
+                raise ShelfError("漫画收藏无法读取，请检查备份", 409) from exc
+        else:
+            added = 0
+
+            def collect(store):
+                nonlocal added
+                group = _get(_groups(store), data["id"])
+                if "rule" in group or group.get("hidden"):
+                    raise ShelfError("该分组不可加入，请重新选择收藏位置", 409)
+                # The normal shelf puts new entries at the front. Reverse insertion
+                # makes a batch appear there in the reader's selection order.
+                for ident, item in reversed(works.items()):
+                    added += _add_work(group, ident, item)
+                return store
+
+            update_json(_path(), collect, default={}, require_mapping=True)
+    except OSError:
+        raise ShelfError("收藏保存失败，请检查可用存储空间", 500)
+    return jsonify(ok=True, added=added, existing=len(works) - added, total=len(works))
+
+
 @bp.route("/api/shelves", methods=["POST"])
 def change_shelves():
     data = request.get_json(silent=True)
@@ -274,11 +375,10 @@ def change_shelves():
     op, gid = data.get("op"), data.get("id")
     if op not in ("create", "rename", "delete", "add", "remove", "visibility", "move", "rule"):
         raise ShelfError("分组操作无效")
-    if op in ("add", "remove", "move"):
+    if op == "add":
+        ident, item = _work_to_add(data.get("item"))
+    elif op in ("remove", "move"):
         ident, item = _entry(data.get("item"))
-        if op == "add":
-            item["title"] = _text(data["item"].get("title"), 1024, "书名")
-            item.update(_shelf_metadata(data["item"]))
     if op in ("create", "rename"):
         name = unicodedata.normalize("NFC", _text(data.get("name"), 48, "分组名"))
     rule = _rule(data.get("rule")) if op == "rule" or (op == "create" and "rule" in data) else None
@@ -307,7 +407,7 @@ def change_shelves():
             raise ShelfError("智能分组按筛选条件自动收录作品", 409)
         if op == "rule" and "rule" not in group:
             raise ShelfError("此分组使用手动管理", 409)
-        if op in ("add", "remove") and ident in entries:
+        if op == "remove" and ident in entries:
             _validate_entries({ident: entries[ident]})
         if op in ("rename", "delete") and target == BUILTIN:
             raise ShelfError("稍后读是内置分组")
@@ -340,21 +440,8 @@ def change_shelves():
                     raise ShelfError("已有同名分组", 409)
                 group["name"] = name
                 group["revision"] += 1
-        elif op == "add" and ident not in entries:
-            if position is not None:
-                order = _ordered_keys(group)
-                order.insert(min(position - 1, len(order)), ident)
-                group["order"] = order
-            entries[ident] = dict(item, added=group["revision"] + 1)
-            group["revision"] += 1
         elif op == "add":
-            previous = entries[ident]
-            extra = {key: item[key] for key in ("author", "tags") if item.get(key) and not previous.get(key)}
-            if item.get("url") and not previous.get("url"):
-                extra.update(source=item["source"], url=item["url"])
-            if extra:
-                previous.update(extra)
-                group["revision"] += 1
+            _add_work(group, ident, item, position)
         elif op == "remove" and ident in entries:
             order = _ordered_keys(group)
             result["removed_position"] = order.index(ident) + 1

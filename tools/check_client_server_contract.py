@@ -488,6 +488,17 @@ def main():
     stub_sources()
     import app as appmod
     c = appmod.app.test_client()
+    # A real personal cover populates the library display URL used by Android.
+    from io import BytesIO
+    from PIL import Image
+    cover = BytesIO()
+    Image.new("RGB", (8, 10), (42, 70, 87)).save(cover, format="PNG")
+    cover.seek(0)
+    saved = c.post("/api/manga/copymanga/comic_x/personal-metadata", data={
+        "revision": "0", "title": "", "description": "", "cover_file": (cover, "cover.png"),
+    })
+    if saved.status_code != 200:
+        raise RuntimeError("契约样本无法保存漫画个人封面")
     # 写一条阅读进度：/progress 只有存在记录时才返回 idx/pct/name
     c.post("/api/books/src_deadbeef/progress",
            json={"idx": 2, "pct": 30, "name": "第2章"})

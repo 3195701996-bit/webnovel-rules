@@ -174,6 +174,11 @@ def require_available_acquisition(url):
         raise ValueError("该官方版本标为儿童读物，无法从在线书目导入")
 
 
+def excluded_official_edition(url):
+    """Recognize a withdrawn book card or download still held by an older online result."""
+    return _edition_evidence(url) == "child" or _excluded_acquisition(url)
+
+
 def _publication_children(preset, identifier, subjects, files, dedicated):
     for scheme, code, label in subjects:
         if scheme == _BISAC and code == "LIT009000":

@@ -138,6 +138,7 @@ internal fun NovelSearchFilters(
     expanded: Boolean, toggle: () -> Unit, enabled: Boolean,
     sources: List<Pair<String, String>>, source: String, type: String, sort: String,
     setSource: (String) -> Unit, setType: (String) -> Unit, setSort: (String) -> Unit,
+    resultActions: @Composable () -> Unit,
 ) {
     val types = listOf("all" to "全部类型", "name" to "书名", "author" to "作者")
     val orders = listOf("default" to "相关性", "update" to "最近更新", "word" to "字数最多")
@@ -151,6 +152,7 @@ internal fun NovelSearchFilters(
         Text(if (expanded) "修改条件后点搜索" else summary, Modifier.weight(1f),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+        resultActions()
     }
     if (expanded) {
         SearchFilterRow("来源", source, sources, enabled, setSource)

@@ -190,3 +190,41 @@
   #search-results .ops .src-select { flex-basis: 100%; margin: 0; }
   .discovery-links { gap: 4px; }
 }
+
+.batch-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:8px 0; }
+.batch-tools:not(:has(+ [role=region] :is(.search-result, .manga-card))) { display:none; }
+.batch-tools .btn, .search-batch .btn { min-height:44px; }
+.search-batch {
+  width:min(38rem, calc(100% - 16px)); max-height:calc(100dvh - 16px);
+  margin:auto; padding:16px; color:var(--text); background:var(--bg);
+  border:1px solid var(--border); border-radius:12px; overflow:auto;
+}
+.search-batch[open] { display:flex; flex-direction:column; gap:8px; }
+.search-batch::backdrop { background:rgba(18, 30, 38, .5); }
+.search-batch header, .search-batch footer, .batch-all, .batch-versions > div {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+}
+.search-batch h2 { font-size:1.2rem; }
+.search-batch .batch-hint, .batch-all span, .batch-versions small { color:var(--text-dim); font-size:.85rem; }
+.batch-all { justify-content:flex-start; min-height:44px; }
+.batch-all span { margin-left:auto; }
+.search-batch input[type=checkbox] { flex:none; width:18px; height:18px; accent-color:var(--accent); }
+.batch-versions {
+  min-height:4.5rem; max-height:43dvh; overflow:auto; overscroll-behavior:contain;
+  border-block:1px solid var(--border);
+}
+.batch-versions > div + div { border-top:1px solid var(--border); }
+.batch-versions label { display:flex; gap:10px; align-items:center; flex:1; min-width:0; padding:8px 0; cursor:pointer; }
+.batch-versions strong, .batch-versions small { display:block; overflow-wrap:anywhere; }
+.batch-versions .batch-id { font-size:.75rem; }
+.batch-versions a { display:grid; place-items:center; min-width:44px; min-height:44px; }
+.search-batch form { display:grid; gap:8px; }
+.search-batch form label { display:grid; gap:4px; font-weight:600; }
+.search-batch form :is(input,select) {
+  width:100%; min-width:0; min-height:44px; padding:6px 8px;
+  font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:8px;
+}
+.search-batch [hidden], .batch-error:empty { display:none; }
+.search-batch .batch-error { color:var(--red); overflow-wrap:anywhere; }
+.search-batch footer { justify-content:flex-end; }
+.search-batch :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }

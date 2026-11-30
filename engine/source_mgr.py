@@ -22,6 +22,15 @@ from .config import SOURCES_DIR  # noqa: F401  # 保留模块级名供测试 mon
 _UID_RE = re.compile(r"^[A-Za-z0-9\u4e00-\u9fff._-]{1,80}$")
 
 
+def withdrawn_novel_edition(source_uid, book_url):
+    """Apply current built-in catalog decisions when replaying a saved online result."""
+    from .adapters.aozora import is_catalog_card
+    from .opds import excluded_official_edition
+
+    return ((source_uid == "www.aozora.gr.jp" and not is_catalog_card(book_url))
+            or excluded_official_edition(book_url))
+
+
 def _safe_uid(uid):
     """净化并校验书源 UID：非法（含 .. / 路径分隔符 / 超长）返回 None"""
     if not uid or not isinstance(uid, str):

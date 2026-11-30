@@ -1276,7 +1276,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                     "${visibleFavorites[i].source}:${visibleFavorites[i].comicId}"
                                 }) { i ->
                                     val f = visibleFavorites[i]
-                                    FavoriteCard(f, loader, onRetry = {
+                                    FavoriteCard(f, ep, loader, onRetry = {
                                         scope.launch {
                                             val path = "/api/manga/favorites/check-updates/" +
                                                 Uri.encode(f.source) + "/" + Uri.encode(f.comicId)
@@ -1337,8 +1337,7 @@ private fun ShelfHistMangaRow(h: EngineData.MangaHistory, ep: EngineEndpoint,
             horizontalArrangement = Arrangement.spacedBy(WnSpace.md),
         ) {
             WnCoverImage(
-                url = ep.imageOrigin + "/api/manga/${android.net.Uri.encode(h.source)}" +
-                    "/${android.net.Uri.encode(h.comicId)}/cover",
+                url = ep.imageOrigin + h.coverPath.ifBlank { mangaPath(h.source, h.comicId, "/cover") },
                 contentDescription = h.title,
                 loader = loader,
                 modifier = Modifier.width(56.dp).height(76.dp),
@@ -1504,14 +1503,14 @@ internal fun mangaFavoriteUnreadBadgeLabel(unreadCount: Int): String? =
     unreadCount.takeIf { it > 0 }?.let { "未读 $it" }
 
 @Composable
-private fun FavoriteCard(f: MangaFavorite, loader: ImageLoader, onRetry: () -> Unit,
+private fun FavoriteCard(f: MangaFavorite, ep: EngineEndpoint, loader: ImageLoader, onRetry: () -> Unit,
                          onUnread: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.clickable { onClick() }) {
         Box(Modifier.clip(RoundedCornerShape(6.dp))) {
             if (f.cover.isBlank()) {
                 WnNoCover(Modifier.fillMaxWidth().aspectRatio(0.75f))
             } else {
-                SubcomposeAsyncImage(model = f.cover, contentDescription = f.title,
+                SubcomposeAsyncImage(model = remoteCoverUrl(ep, f.source, f.cover), contentDescription = f.title,
                     imageLoader = loader, modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     error = { WnNoCover(Modifier.fillMaxSize()) })

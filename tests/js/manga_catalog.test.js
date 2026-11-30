@@ -161,7 +161,7 @@ assert.match(reader, /showHistoryLoadError[\s\S]*?重试读取历史/,
 const searchScreenAt = androidSearch.indexOf('internal fun MangaSearchScreen(');
 assert.ok(searchScreenAt >= 0, 'Android manga search screen must remain discoverable');
 const mangaSearchScreen = androidSearch.slice(searchScreenAt);
-assert.match(mangaSearchScreen, /Scaffold\s*\{\s*pad\s*->\s*LazyColumn\(/,
+assert.match(mangaSearchScreen, /Scaffold(?:\([^\n]*\))?\s*\{\s*pad\s*->\s*LazyColumn\(/,
   'Android manga search header and results must share one vertically scrolling container');
 assert.equal((mangaSearchScreen.match(/LazyColumn\s*\(/g) || []).length, 1,
   'Android manga search must not introduce a second nested vertical lazy list');

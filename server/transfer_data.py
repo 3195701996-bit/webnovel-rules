@@ -6,8 +6,8 @@ import json
 from uuid import uuid4
 
 from engine import book_transfer as pack
-from engine.app_utils import InvalidProgressStore, atomic_write, read_progress_map, update_json
-from server import manga_api, manga_inbox, reading_status, shelves, state
+from engine.app_utils import InvalidProgressStore, atomic_write, read_progress_map, text_write_lock, update_json
+from server import manga_api, manga_inbox, manga_metadata, reading_status, shelves, state
 
 
 def roots(meta):
@@ -183,6 +183,13 @@ def _personal(meta):
         value = _record(read_progress_map(path), slot, meta)
         if value is not None:
             personal[slot] = value
+    if meta["kind"] == "manga":
+        try:
+            display = manga_metadata.read_record(meta["source"], meta["key"])
+        except (ValueError, OSError) as exc:
+            raise pack.TransferError("本机漫画个人资料无法读取", 409) from exc
+        if display is not None:
+            personal["display"] = display
     sub = personal.get("favorite", {}).get("inbox_subscription")
     if sub:
         path = manga_inbox.snapshot_path(
@@ -256,7 +263,7 @@ def validate_personal(meta):
     data = meta.get("personal")
     if not isinstance(data, dict) or set(data) - (
         set(_slots(meta))
-        | ({"shelves", "subscription"} if meta["kind"] == "manga" else {"shelves"})
+        | ({"shelves", "subscription", "display"} if meta["kind"] == "manga" else {"shelves"})
     ):
         raise pack.TransferError("随书记录无效")
     for slot, value in data.items():
@@ -283,6 +290,11 @@ def validate_personal(meta):
                     group["builtin"] and group["name"] != "稍后读"
                 ):
                     raise pack.TransferError("分组记录与作品不一致")
+        elif slot == "display":
+            try:
+                manga_metadata.validate_record(value, meta["source"], meta["key"])
+            except (ValueError, RecursionError) as exc:
+                raise pack.TransferError("漫画个人资料或封面与作品不符") from exc
         elif slot == "intent":
             try:
                 reading_status.validate_record(shelves._entry(meta)[0], value)
@@ -418,5 +430,11 @@ def restore_records(meta):
             return store
 
         update_json(path, mutate, {}, require_mapping=True)
+    if "display" in meta["personal"]:
+        path = manga_metadata.record_path(meta["source"], meta["key"])
+        with text_write_lock(path):
+            # An explicitly cleared edition also has a record. Keep that local decision.
+            if not path.exists():
+                atomic_write(path, meta["personal"]["display"])
     if meta["personal"].get("shelves"):
         _restore_groups(meta)

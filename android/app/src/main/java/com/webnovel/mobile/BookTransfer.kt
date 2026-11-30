@@ -25,7 +25,7 @@ private fun HttpText.transferJson(): JSONObject {
 
 private fun recordNames(array: JSONArray?): String {
     val names = mapOf("progress" to "续读位置","bookmarks" to "书签与备注","history" to "漫画进度与已读章节",
-        "favorite" to "收藏记录","keep" to "清洗例外","intent" to "阅读状态", "shelves" to "书架分组","subscription" to "追更目录")
+        "favorite" to "收藏记录","keep" to "清洗例外","intent" to "阅读状态", "shelves" to "书架分组","subscription" to "追更目录", "display" to "个人漫画资料与封面")
     return (0 until (array?.length() ?: 0)).mapNotNull { names[array?.optString(it)] }.joinToString("、")
 }
 

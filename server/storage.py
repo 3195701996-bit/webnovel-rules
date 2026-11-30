@@ -222,6 +222,7 @@ BACKUP_INCLUDE = [
     {"what": "已保存的搜索", "why": "保留关键词、来源和分类筛选"},
     {"what": "阅读状态", "why": "保留各版本的在读、暂停和弃读选择"},
     {"what": "自建书架分组与稍后读", "why": "保存作品所属分组和选定版本"},
+    {"what": "漫画个人资料与自选封面", "why": "保留读者为具体版本设置的显示名、简介和封面"},
     {"what": "漫画书库、阅读历史与收藏", "why": "保留本地作品清单、阅读位置及追更/未读基准"},
 ]
 BACKUP_EXCLUDE = [
@@ -264,11 +265,13 @@ def backup_scope():
             total_bytes += sz
             progress_files.append({"name": rel, "bytes": sz})
 
-    inbox_dir = os.path.join(DATA_DIR, "manga", "_subscriptions")
-    if os.path.isdir(inbox_dir):
-        with os.scandir(inbox_dir) as entries:
+    for category in ("_subscriptions", "_personal_metadata"):
+        directory = os.path.join(DATA_DIR, "manga", category)
+        if not os.path.isdir(directory) or os.path.islink(directory):
+            continue
+        with os.scandir(directory) as entries:
             for entry in entries:
-                if re.fullmatch(r"[a-f0-9]{64}[.]json", entry.name) and entry.is_file():
+                if re.fullmatch(r"[a-f0-9]{64}[.]json", entry.name) and entry.is_file(follow_symlinks=False):
                     size = _file_size(entry.path)
                     total_bytes += size
                     progress_files.append({"name": os.path.relpath(entry.path, DATA_DIR), "bytes": size})
@@ -284,7 +287,7 @@ def backup_scope():
         "exclude_detail": {c["category"]: by.get(c["category"], 0)
                            for c in BACKUP_EXCLUDE},
         "excluded_total_bytes": sum(by.get(c["category"], 0) for c in BACKUP_EXCLUDE),
-        "note": "备份是配置与进度，不是离线全文副本；不含正文、图片、原始TXT与清洗前原文存档。需要保留的文本请另行导出；离线阅读不等于备份。",
+        "note": "备份是配置与进度，不是离线全文副本；不含正文、章节图片、原始TXT与清洗前原文存档。需要保留的文本请另行导出；离线阅读不等于备份。",
     }
 
 

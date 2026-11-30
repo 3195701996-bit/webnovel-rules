@@ -28,7 +28,7 @@ from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
-from server import manga_inbox
+from server import manga_inbox, manga_metadata
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
     _err_response, _err_json, _safe_seg, _safe_str_arg, _safe_int_arg, _safe_comic_id,
@@ -1518,6 +1518,7 @@ def api_manga_detail(source, comic_id):
         下标去猜——下标在目录变化后会指向别的一话（用户 2026-09-17 反馈）。
         """
         if isinstance(_payload, dict):
+            _payload = dict(_payload)  # Single-flight callers can share the raw adapter result.
             _payload.setdefault("source", source)
             _payload.setdefault("comic_id", comic_id)
             _payload.setdefault("identity_source", manga_identity_source(source))
@@ -1572,6 +1573,24 @@ def api_manga_detail(source, comic_id):
                 except Exception as _e:
                     print(f"[manga-detail] 续读解析失败（忽略）: "
                           f"{type(_e).__name__}: {_e}", flush=True)
+            if _local_catalog and not (archived or source == CBZ_SOURCE):
+                _payload.update(manga_metadata.source_fields(source, comic_id))
+            _payload["description"] = (_payload.get("description") or _payload.get("intro")
+                                       or _payload.get("desc") or "")
+            for field in ("title", "description", "cover"):
+                _payload["original_" + field] = _payload.get(field) or ""
+            values = manga_metadata.display_values(source, comic_id)
+            for field in ("title", "description"):
+                if values[field]:
+                    _payload[field] = values[field]
+            if values["description"]:
+                for alias in ("intro", "desc"):
+                    if alias in _payload:
+                        _payload[alias] = values["description"]
+            if values["cover"]:
+                if _payload["original_cover"] and _payload["original_cover"] == _payload.get("cover_view"):
+                    _payload["original_cover"] += "&original=1"
+                _payload["cover_url"] = _payload["cover_view"] = values["cover"]
         return _payload
 
 
@@ -1693,6 +1712,7 @@ def api_manga_detail(source, comic_id):
                     # （用户 2026-09-16 反馈，实测复现）。
                     "id": comic_id, "comic_id": comic_id,
                     "title": _li.get("title") or comic_id,
+                    "description": _li.get("description") or "",
                     "cover": _li.get("cover") or "",
                     "source": source,
                     "source_name": (ad.name if ad else
@@ -1745,6 +1765,7 @@ def api_manga_detail(source, comic_id):
         return jsonify(_ensure_identity({
             "id": comic_id, "comic_id": comic_id,
             "title": (_li.get("title") if isinstance(_li, dict) else None) or comic_id,
+            "description": (_li.get("description") if isinstance(_li, dict) else "") or "",
             "cover": (_li.get("cover") if isinstance(_li, dict) else "") or "",
             "source": source,
             "source_name": "拷贝漫画(旧数据)" if source == "copymanga" else source,
@@ -2413,6 +2434,10 @@ def _library_cover_url(source, comic_id):
     只有书库记录时，搜索/浏览进来的漫画（还没加入书库）永远拿不到封面，
     详情页只好显示"无封面"——而这些漫画刚拉过详情，封面地址就在详情缓存里。
     """
+    if manga_metadata.display_values(source, comic_id)["revision"]:
+        updated = manga_metadata.source_fields(source, comic_id).get("cover", "")
+        if manga_metadata.source_cover_url(updated):
+            return updated
     try:
         lib = _read_json(MANGA_LIBRARY_FILE, []) or []
     except Exception:
@@ -2426,14 +2451,14 @@ def _library_cover_url(source, comic_id):
                 continue
             if x.get("source") in _want and str(x.get("comic_id")) == str(comic_id):
                 u = (x.get("cover") or "").strip()
-                if u.lower().startswith(("http://", "https://")):
+                if manga_metadata.source_cover_url(u):
                     return u
     # 详情缓存兜底（browse/search 进详情时刚写过）
     try:
         _p = os.path.join(MANGA_DIR, "_cache", source, str(comic_id), "_info_full.json")
         _c = _read_json(_p, {}) or {}
         u = ((_c.get("data") or {}).get("cover") or "").strip()
-        if u.lower().startswith(("http://", "https://")):
+        if manga_metadata.source_cover_url(u):
             return u
     except Exception:
         pass
@@ -2516,6 +2541,13 @@ def api_manga_cover(source, comic_id):
     """漫画封面：本地优先（**离线可看**），本地没有则回源一次并落盘"""
     source = _safe_seg(source, "漫画源")
     comic_id = _safe_comic_id(source, comic_id)
+    if request.args.get("original") != "1":
+        try:
+            personal_cover = manga_metadata.cover_response(source, comic_id)
+        except (OSError, ValueError, RecursionError):
+            personal_cover = None
+        if personal_cover is not None:
+            return personal_cover
     _hit = _serve_local_cover(source, comic_id)
     if _hit is not None:
         return _hit
@@ -2896,6 +2928,8 @@ def api_manga_library():
             _hist = json.load(_f) or {}
     except Exception:
         _hist = {}
+    overrides = manga_metadata.collection_values()
+    personal_revisions = 0
     for _c in out:
         _h = _manga_identity_record(_hist, _c.get("source", ""),
                                     _c.get("comic_id", ""))
@@ -2954,11 +2988,15 @@ def api_manga_library():
         _cs, _cc = _c.get("source", ""), str(_c.get("comic_id", ""))
         if local_only_work(_cs, _cc):
             _c["cover"] = ""
+        values = overrides(_cs, _cc)
+        manga_metadata.display_row(_cs, _cc, _c, values=values)
+        personal_revisions += values["revision"]
         _remote = (_c.get("cover") or "").strip()
         _has_local = bool(_local_cover_path(_cs, _cc)) if (_cs and _cc) else False
-        _c["cover_view"] = (f"/api/manga/{_cs}/{_cc}/cover"
-                            if (_cs and _cc and (_has_local or _remote)) else "")
-        if _remote and not _has_local:
+        if not values["cover"]:
+            _c["cover_view"] = (f"/api/manga/{_cs}/{_cc}/cover"
+                                if (_cs and _cc and (_has_local or _remote)) else "")
+        if not _has_local and not values["cover"] and manga_metadata.source_cover_url(_remote):
             # 本地还没有封面 → 后台补齐（打开一次书库，之后离线也有封面）
             _warm_items.append({"source": _cs, "comic_id": _cc,
                                 "_cover_url": _remote})
@@ -2969,7 +3007,7 @@ def api_manga_library():
     except Exception:
         pass
     # B03: 轻量快照附全局 revision——客户端据此判断无变化时跳过重绘
-    return jsonify({"comics": out, "rev": manga_library_revision()})
+    return jsonify({"comics": out, "rev": manga_library_revision() + personal_revisions})
 
 
 _duplicate_scan_slots = threading.BoundedSemaphore(2)
@@ -3352,11 +3390,13 @@ def api_manga_download_start(source, comic_id):
     comic_id = _safe_comic_id(source, comic_id)
     data = request.get_json(silent=True) or {}
     title = data.get("title", comic_id)
+    title, cover = manga_metadata.source_inputs(source, comic_id, title, data.get("cover", ""))
+    title = title or comic_id
     chapters = data.get("chapters") or []  # 章节选择下载（可选）
     _invalidate_manga_download_scan(source, comic_id)
     # R68: 启动即带封面——避免书库/任务 cover 为空导致封面缺失
     key, status = _manga_dl.start(source, comic_id, title, chapters=chapters,
-                                  cover=data.get("cover", ""))
+                                  cover=cover)
     if status == "source_retired":
         return _err_json("作品已退出在线目录，已下载章节可离线阅读", 404)
     if status == "deleting":
@@ -3364,7 +3404,7 @@ def api_manga_download_start(source, comic_id):
     if status in ("selection_busy", "stopping"):
         return _err_json("当前下载仍在运行或停止中；请先暂停并等待任务停稳，再提交需要合并的章节", 409)
     try:
-        _manga_auto_favorite(source, comic_id, title, data.get("cover", ""))
+        _manga_auto_favorite(source, comic_id, title, cover)
         return jsonify({"ok": True, "status": status, "favorited": True})
     except Exception as e:
         print(f"[manga-favorite] 下载已启动但自动收藏失败: {type(e).__name__}", flush=True)
@@ -3616,12 +3656,14 @@ def api_manga_download_new(source, comic_id):
     """增量下载新章节（配合 check-update）"""
     data = request.get_json(silent=True) or {}
     title = data.get("title", comic_id)
+    title, cover = manga_metadata.source_inputs(source, comic_id, title, data.get("cover", ""))
+    title = title or comic_id
     new_chapters = data.get("new_chapters") or []
     if not new_chapters:
         return _err_json("无新章节")
     _invalidate_manga_download_scan(source, comic_id)
     key, status = _manga_dl.start(source, comic_id, title, chapters=new_chapters,
-                                  cover=data.get("cover", ""))
+                                  cover=cover)
     if status == "source_retired":
         return _err_json("作品已退出在线目录，已下载章节可离线阅读", 404)
     if status == "deleting":
@@ -3629,7 +3671,7 @@ def api_manga_download_new(source, comic_id):
     if status in ("selection_busy", "stopping"):
         return _err_json("当前下载仍在运行或停止中；请先暂停并等待任务停稳，再提交需要合并的章节", 409)
     try:
-        _manga_auto_favorite(source, comic_id, title, data.get("cover", ""))
+        _manga_auto_favorite(source, comic_id, title, cover)
         return jsonify({"ok": True, "status": status, "favorited": True})
     except Exception as e:
         print(f"[manga-favorite] 增量下载已启动但自动收藏失败: {type(e).__name__}",
@@ -3753,6 +3795,7 @@ def api_manga_history():
     ordered = sorted(groups, key=lambda key: max(_safe_timestamp(v.get("ts"))
                                                 for _, v in groups[key]), reverse=True)
     items = []
+    overrides = manga_metadata.collection_values() if not source else manga_metadata.display_values
     for identity_source, cid in (ordered if timeline else ordered[:50]):
         rows = groups[(identity_source, cid)]
         if timeline:
@@ -3775,6 +3818,7 @@ def api_manga_history():
                 resolved.intersection_update(str(ch["id"]) for ch in catalog if ch.get("id"))
             merged["read_chapter_ids"] = sorted(resolved)
         src = merged.get("transport_source") or rows[0][0].split(":", 1)[0]
+        manga_metadata.display_row(src, cid, merged, values=overrides(src, cid))
         items.append({**merged, "source": src, "identity_source": identity_source,
                       "source_aliases": list(manga_source_aliases(src)), "comic_id": cid})
     return jsonify({"history": items, "total": len(groups)})
@@ -3796,7 +3840,7 @@ def api_manga_history_save():
         return _err_json("参数不完整")
     # 不归一化会让 jm123 与 123 各存一条进度，表现为"续读位置丢失"
     comic_id = _norm_comic_id(source, comic_id)
-    key = f"{source}:{comic_id}"
+    title, _ = manga_metadata.source_inputs(source, comic_id, title)
 
     def _merge(hist):
         _prev = _merge_identity_values(_manga_identity_rows(hist, source, comic_id),
@@ -3818,7 +3862,7 @@ def api_manga_history_save():
                 _read_chapters.append(_record)
             else:
                 _read_chapters[_existing] = _record
-        updated = {"idx": idx, "pos": pos, "title": title,
+        updated = {"idx": idx, "pos": pos, "title": title or _prev.get("title") or comic_id,
                      # 章名兜底：客户端没给 chapter_label 时，从 pos 里取
                      "chapter_id": chapter_id,
                      "chapter_label": _read_label,
@@ -3877,6 +3921,37 @@ def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
     return True
 
 
+def add_search_favorites(works):
+    """Save the selected editions together; an existing subscription keeps its timestamps and read state."""
+    added = 0
+
+    def collect(store):
+        nonlocal added
+        if any(":" not in key or not isinstance(row, dict) for key, row in store.items()):
+            raise InvalidProgressStore("漫画收藏记录格式异常")
+        indexed = _manga_identity_index(store)
+        now = time.time()
+        for work in works:
+            transport, comic_id = work["source"], work["key"]
+            source = manga_identity_source(transport)
+            rows = indexed.get((source, comic_id))
+            if rows:
+                # Leave legacy aliases in place. Fill missing labels without
+                # changing the source used for a previous download or subscription.
+                _, row = max(rows, key=lambda pair: _safe_timestamp(pair[1].get("ts")))
+                for field in ("title", "author", "tags", "cover"):
+                    if work.get(field) and not any(data.get(field) for _, data in rows):
+                        row[field] = work[field]
+            else:
+                row = {key: work[key] for key in ("title", "author", "tags", "cover") if work.get(key)}
+                store[f"{source}:{comic_id}"] = dict(row, ts=now, transport_source=transport)
+                added += 1
+        return store
+
+    update_json(MANGA_FAV_FILE, collect, default={}, require_mapping=True)
+    return added
+
+
 def _favorite_unread(history, chapters):
     known = _manga_read_id_set(history, chapters)
     unread_ids = set()
@@ -3913,6 +3988,7 @@ def api_manga_favorites():
         return error
     items = []
     history = _manga_identity_index(hist)
+    overrides = manga_metadata.collection_values()
     for identity, rows in _manga_identity_index(fav).items():
         identity_source, cid = identity
         src = rows[0][0].split(":", 1)[0]
@@ -3949,7 +4025,7 @@ def api_manga_favorites():
                 _manga_stats_request(src, cid)
         if local_only_work(src, cid):
             v["cover"] = ""
-        items.append({"source": v.get("transport_source") or src,
+        row = {"source": v.get("transport_source") or src,
                       "identity_source": identity_source,
                       "source_aliases": list(manga_source_aliases(src)),
                       "comic_id": cid, **v,
@@ -3963,7 +4039,8 @@ def api_manga_favorites():
                       "first_unread_id": str(first.get("id") or ""),
                       "first_unread_label": first.get("name") or "",
                       "latest_chapter_id": latest_id,
-                      "latest_chapter_label": latest_label})
+                      "latest_chapter_label": latest_label}
+        items.append(manga_metadata.display_row(src, cid, row, values=overrides(src, cid)))
     # 优先按源站作品更新时间排序；不可解析时退到最近一次检查/收藏时间。
     from engine.app_utils import _parse_time
     items.sort(key=lambda x: (
@@ -4045,7 +4122,7 @@ def api_manga_inbox():
                 continue
             favorite = _merge_identity_values(rows)
             transport = favorite.get("transport_source") or rows[0][0].split(":", 1)[0]
-            title = str(favorite.get("title") or cid)
+            title = manga_metadata.display_row(source, cid, {"title": str(favorite.get("title") or cid)})["title"]
             if query:
                 display = SOURCE_REQUIREMENTS.get(source, {}).get("name", "")
                 haystack = " ".join((title, source, _manga_adapter_name(transport), display))
@@ -4294,6 +4371,7 @@ def api_manga_favorites_add():
         return _err_json("参数不完整")
     source = _safe_seg(source, "漫画源")
     comic_id = _safe_comic_id(source, comic_id)
+    title, cover = manga_metadata.source_inputs(source, comic_id, title, cover)
     try:
         _manga_auto_favorite(source, comic_id, title, cover, touch=True)
     except Exception as e:

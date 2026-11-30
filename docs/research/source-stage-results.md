@@ -187,7 +187,7 @@ Android API 36 从来源分组分别搜索日、韩、德、西语译本。从�
 
 青空文库随包索引从 6,254 张作品卡调整为 5,014 张。1,239 张有儿童 K 分类，另有 1 张虽标一般日本小说 913，作品卡记载初刊为《幼稚園と家庭　毎日のお話》。索引生成时按整张作品卡合并分类和初刊依据，适用于同书多位作者的记录。[《赤い蝋燭》作品卡](https://www.aozora.gr.jp/cards/000121/card627.html)保留 65 张译者已知的作品卡。保留下来的 1,741 张卡缺少初刊资料，按已知分类处理，不从书名推断读者年龄。检索、按读音浏览和按更新时间浏览共用同一份索引。中文维基文库新增《三侠五义》、李百川《绿野仙踪》与《好逑传》，目前为 24 个古典小说版本。[青空索引生成器](../../tools/build_aozora_catalog.py) · [中文新增版本及验收](wikisource-catalog-verification.md)
 
-升级后重新检索会使用当前书目。旧订阅中保存的命中按来源与作品卡检查，其他来源的同名书仍可显示。[订阅快照回归](../../tests/test_discovery_feed.py)
+升级后重新检索会使用当前书目。旧订阅按来源、官方作品卡和已核对的取书地址作判断，其他来源的同名书仍可显示。新订阅在截取前 20 条结果前排除这些版本，部分来源超时时也会检查沿用的旧结果。Android 隔离应用实测从旧搜索全选两个版本，收到排除提示时分组仍为空，返回取消选中已排除版本后成功加入另一部作品。测试使用书目元数据。[订阅快照回归](../../tests/test_discovery_feed.py) · [批量收藏回归](../../tests/test_batch_shelves.py) · [Android 操作](../../android/app/src/androidTest/java/com/webnovel/mobile/SearchBatchShelfEngineUiTest.kt)
 
 在隔离 Android 应用中放入两个退出来源的旧格式本地章节。新版目录对二者均只列出已有章节，通过应用自身图片接口取回的文件与原文件逐字节相同，两份样图均能以预期尺寸解码。[设备回归](../../android/app/src/androidTest/java/com/webnovel/mobile/ArchivedMangaDeviceTest.kt) · [书库、收藏及历史入口回归](../../tests/test_retired_manga_sources.py)
 

@@ -30,6 +30,14 @@ def _change(fn):
     return update_json(saved._path(), apply, default={}, require_mapping=True)
 
 
+def _withdrawn(manga, source, key):
+    if manga:
+        from engine.manga.manager import local_only_work
+        return local_only_work(source, key)
+    from engine.source_mgr import withdrawn_novel_edition
+    return withdrawn_novel_edition(source, key)
+
+
 def _rows(payload, query):
     kind = query["kind"]
     manga = kind.startswith("manga")
@@ -51,11 +59,13 @@ def _rows(payload, query):
             if (source, key) in seen:
                 continue
             seen.add((source, key))
+            if _withdrawn(manga, source, key):
+                continue
             rows.append(dict(key=key, source=source, title=title, author=group.get("author") or "",
                              source_name=edition.get("source_name") or source))
             if len(rows) == ROW_LIMIT:
                 return rows
-    if payload[field] and not rows:
+    if payload[field] and not seen:
         raise ValueError("来源返回的作品缺少可用的标识")
     return rows
 
@@ -105,7 +115,8 @@ def _read_snapshot(item):
                 raise ValueError("部分或全部来源未返回，暂时无法确认结果")
             seen = {(row["source"], row["key"]) for row in rows}
             for row in item["subscription"]["rows"]:
-                if (not failed or row["source"] in failed) and (row["source"], row["key"]) not in seen:
+                if ((not failed or row["source"] in failed) and (row["source"], row["key"]) not in seen
+                        and not _withdrawn(item["query"]["kind"].startswith("manga"), row["source"], row["key"])):
                     rows.append(row)
             return rows[:ROW_LIMIT], "部分来源未返回"
         return rows, ""
@@ -133,13 +144,8 @@ def _public(key, item):
     result = saved._present(key, item)
     feed = item["subscription"]
     kind = item["query"]["kind"]
-    works = feed["rows"]
-    if kind.startswith("manga"):
-        from engine.manga.manager import local_only_work
-        works = [row for row in works if not local_only_work(row["source"], row["key"])]
-    else:
-        from engine.adapters.aozora import is_catalog_card
-        works = [row for row in works if row["source"] != "www.aozora.gr.jp" or is_catalog_card(row["key"])]
+    manga = kind.startswith("manga")
+    works = [row for row in feed["rows"] if not _withdrawn(manga, row["source"], row["key"])]
     error = feed["error"]
     if not works and feed["rows"] and not error:
         error = "上次结果中的作品已移出内置书目"

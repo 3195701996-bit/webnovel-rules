@@ -228,6 +228,8 @@ def test_browser_reaches_public_catalog_from_discovery_and_opens_exact_novel(cli
      ["353", "mankexingqitian-zhiyinmanke"]),
     ("novel", [("www.aozora.gr.jp", "https://www.aozora.gr.jp/cards/000121/card628.html"),
                ("www.aozora.gr.jp", "https://www.aozora.gr.jp/cards/000035/card1567.html"),
+               ("legacy", "https://www.gutenberg.org/ebooks/14838"),
+               ("legacy", "https://www.gutenberg.org/cache/epub/14838/pg14838-images-3.epub"),
                ("custom", "https://example.org/628")],
      ["https://www.aozora.gr.jp/cards/000035/card1567.html", "https://example.org/628"]),
 ])
@@ -242,3 +244,29 @@ def test_upgrade_hides_withdrawn_editions_in_prior_feed(client, kind, works, exp
     assert [row["key"] for row in item["rows"]] == expected
     assert item["id"] == key
     assert discovery_feed._load()[key]["subscription"]["rows"] == prior
+
+
+def test_refresh_excludes_withdrawn_editions_before_saving_or_truncating(client, monkeypatch):
+    from server import discovery_feed
+    key = save(client, dict(kind="novel", q="档案"), "文献检索")
+    follow(client, key)
+    excluded = "https://www.gutenberg.org/ebooks/14838"
+    allowed = [f"https://press.example/archive/{i}" for i in range(25)]
+
+    def result(source, url):
+        return {"name": "版本记录", "sources": [{"source_uid": source, "book_url": url}]}
+
+    payload = {"groups": [result("old", excluded)] + [result("press", url) for url in allowed]}
+    monkeypatch.setattr(discovery_feed, "_lookup", lambda query: payload)
+    assert [r["key"] for r in refresh(client, key).json["item"]["rows"]] == allowed[:20]
+    assert [r["key"] for r in discovery_feed._load()[key]["subscription"]["rows"]] == allowed[:20]
+
+    prior = dict(source="old", key=excluded, title="旧版收藏", author="", source_name="old")
+    discovery_feed._change(lambda store: store[key]["subscription"].update(rows=[prior]))
+    payload.update(groups=[result("press", allowed[0])], errors={"old": "暂时无法访问"})
+    assert refresh(client, key).json["item"]["error"]
+    assert [r["key"] for r in discovery_feed._load()[key]["subscription"]["rows"]] == allowed[:1]
+    payload.update(groups=[result("old", excluded)], errors={})
+    item = refresh(client, key).json["item"]
+    assert item["success"] and not item["rows"] and not item["error"]
+    assert not discovery_feed._load()[key]["subscription"]["rows"]

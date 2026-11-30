@@ -66,6 +66,10 @@
       <p id="src-status"></p>
     </section>
     <div id="status" class="search-status"></div>
+    <div class="batch-tools">
+      <button id="batch-open" class="btn" type="button" aria-haspopup="dialog">批量收藏</button>
+      <span id="batch-notice" role="status"></span>
+    </div>
     <div id="results" class="grid-c" role="region" aria-label="漫画搜索结果"></div>
   </div>
   <div id="favorite-check-status" class="favorite-check-status" role="status" aria-live="polite" hidden></div>
@@ -81,6 +85,7 @@
 </div>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/saved_searches.js"></script>
+<script src="/static/js/search_batch.js"></script>
 <script>
 // R51: 源选择与当前标签页持久化——用户手动选的源(含"全部源")优先于
 // 默认禁漫;从详情页回退/重载后保持原样,不再被拉回默认源重搜
@@ -175,7 +180,11 @@ function pickMangaSource(c, srcs, openSource) {
   overlay.innerHTML = `<div class="src-picker-box" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
     <div class="src-picker-title" id="${titleId}">${esc(c.title)}</div>
     <div class="src-picker-sub">选择来源打开</div>
-    ${srcs.map((s, i) => `<button class="src-picker-btn" data-i="${i}">${esc(s.source_name || s.source || ('来源' + (i + 1)))}</button>`).join('')}
+    ${srcs.map((s, i) => {
+      const label = s.source_name || s.source || ('来源' + (i + 1));
+      const sameLabel = srcs.some(other => other !== s && (other.source_name || other.source) === label);
+      return `<button class="src-picker-btn" data-i="${i}">${esc(label)}${sameLabel ? ' · ' + esc(s.id) : ''}</button>`;
+    }).join('')}
     <button class="src-picker-btn cancel" data-i="-1">取消</button>
   </div>`;
   document.body.appendChild(overlay);
@@ -280,7 +289,8 @@ function makeMangaCard(c) {
       }
       // 多源时点击弹来源选择；单源直接打开
       card.onclick = () => {
-        saveScrollPos();
+        if (card.parentElement?.id === 'results') rememberMangaResults();
+        else saveScrollPos();
         if (srcs.length > 1) {
           window._mangaPickerReturnFocus = card;
           pickMangaSource(c, srcs, openSource);
@@ -296,15 +306,22 @@ function makeMangaCard(c) {
     return card;
 }
 
+function rememberMangaResults() {
+  saveScrollPos();
+  cacheMangaSearch(SEARCH.q, SEARCH.src, SEARCH.order, SEARCH.page, SEARCH.list);
+}
+
 // 追加渲染（去重）；返回新增数量
 function appendResults(list, box) {
   let added = 0;
   (list || []).forEach(c => {
-    const src0 = (c.sources && c.sources[0]) || {};
+    const src0 = (c.sources && c.sources[0]) || c;
     const key = (src0.source || '') + '|' + (src0.id || c.id || c.title);
     if (SEARCH.rendered.has(key)) return;
     SEARCH.rendered.add(key);
-    box.appendChild(makeMangaCard(c));
+    const card = makeMangaCard(c);
+    card._searchGroup = c;
+    box.appendChild(card);
     added++;
   });
   return added;
@@ -381,6 +398,7 @@ async function fetchPage(page) {
       Array.from(box.children).forEach(el => {
         if (el.id !== 'manga-pager') el.remove();
       });
+      $('#batch-notice').textContent = '';
       SEARCH.page = page;
       SEARCH.rendered = new Set();
       appendResults(list, box);
@@ -512,6 +530,7 @@ async function search(silent, fromSaved = false) {
     ? document.getElementById('order').value : 'mr';
   saveLastSrc();   // R51: 搜索即记忆所选源(回退/重载后保持,不落回默认禁漫)
   if (!silent) {
+    $('#batch-notice').textContent = '';
     SEARCH.q = q; SEARCH.src = src; SEARCH.order = ord; SEARCH.page = 1;
     SEARCH.list = []; SEARCH.rendered = new Set(); SEARCH.hasMore = true; SEARCH.fetching = false;
     if (pagerEl) { pagerEl.remove(); pagerEl = null; }
@@ -560,7 +579,7 @@ async function search(silent, fromSaved = false) {
         // 漫画按源分组不去重是设计意图，判重键与非流式路径一致）
         const groups = d.groups || [];
         const newGroups = groups.filter(g => {
-          const s0 = (g.sources && g.sources[0]) || {};
+          const s0 = (g.sources && g.sources[0]) || g;
           return !SEARCH.rendered.has((s0.source || '') + '|' + (s0.id || g.id || g.title));
         });
         if (newGroups.length) {
@@ -774,7 +793,7 @@ async function loadFavs() {
         <a class="fav-open-link" href="/manga_detail?source=${encodeURIComponent(c.source || '')}&id=${encodeURIComponent(c.comic_id || '')}"
            aria-label="打开《${esc(c.title || c.comic_id)}》">
           <div class="cover-wrap">
-            <img src="${esc(c.cover || '')}" loading="lazy" onerror="this.onerror=null;this.src='';this.classList.add('error')">
+            <img src="${esc(c.cover_url || c.cover_view || c.cover || '')}" loading="lazy" onerror="this.onerror=null;this.src='';this.classList.add('error')">
             ${Number(c.unread_count || 0) > 0 ? `<span class="fav-unread-badge">未读 ${Number(c.unread_count)}</span>` : ''}
           </div>
           <div class="mc-info">
@@ -942,6 +961,7 @@ async function loadHist() {
   } catch(e) { if (ticket !== historyRequest) return; box.innerHTML = `<div role="alert" style="text-align:center;color:var(--red);">${esc(e.message || '历史加载失败')}<br><button class="btn" onclick="loadHist()">重试</button></div>`; }
 }
 // 初始化：恢复上次标签页(搜索/收藏/历史)；仅搜索页执行搜索状态恢复
+mountSearchBatch('manga', $('#results'), rememberMangaResults);
 let _initTab = 'search';
 try {
   const t = sessionStorage.getItem(TAB_KEY);

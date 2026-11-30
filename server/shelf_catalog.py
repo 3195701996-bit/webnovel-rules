@@ -12,6 +12,7 @@ from engine.manga.manager import local_only_work
 from server import (
     manga_api,
     manga_inbox,
+    manga_metadata,
     novel_api,
     reading_status,
     related,
@@ -233,6 +234,7 @@ def catalog_entries(groups) -> dict[str, dict]:
             meta = _comic_metadata(folder / "_info.json")
             if meta:
                 merge({"kind": "manga", "source": source.name, "key": folder.name, "local": True}, meta)
+    overrides = manga_metadata.collection_values()
     cache_sources = {path.name: path for path in _folders(manga_api.MANGA_CACHE_DIR)}
     for row in entries.values():
         if row["kind"] != "manga":
@@ -248,4 +250,5 @@ def catalog_entries(groups) -> dict[str, dict]:
                 if meta:
                     # Cache fields fill gaps; the saved title and local catalog take precedence.
                     _describe(row, meta, overwrite=False)
+        manga_metadata.display_row(row["source"], row["key"], row, values=overrides(row["source"], row["key"]))
     return entries

@@ -561,6 +561,7 @@ data class MangaDetail(
     val comicId: String,
     val identitySource: String,
     val title: String,
+    /** 收藏、下载可回传的源站封面，不含本机展示路径。 */
     val cover: String,
     val author: String,
     val intro: String,
@@ -577,6 +578,9 @@ data class MangaDetail(
     /** Strict shelf catalog; online details may mix local pages with remote chapters. */
     val localOnly: Boolean = false,
     val recommendations: List<RelatedWork> = emptyList(),
+    val coverDisplayPath: String = "",
+    val originalTitle: String? = null,
+    val originalDescription: String? = null,
 ) {
     /** 阅读目录：卷漫画没有普通 chapters，卷本身就是可下载/可阅读单元。 */
     val readingChapters: List<MangaChapter> by lazy(LazyThreadSafetyMode.NONE) {
@@ -836,6 +840,11 @@ object EngineData {
         }
     }
 
+    /** Display URLs can identify a local override. Keep the unmodified source URL for mutations. */
+    private fun JSONObject.mangaCoverForDisplay(): String =
+        optString("cover_url").ifBlank { optString("cover_view") }
+            .ifBlank { optString("local_cover_view") }.ifBlank { optString("cover") }
+
     fun manga(body: String): List<MangaItem> {
         val arr = runCatching { JSONObject(body).optJSONArray("comics") }.getOrNull() ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
@@ -847,7 +856,7 @@ object EngineData {
                 sourceName = o.optString("source_name"),
                 localImages = o.optInt("local_images"),
                 status = o.optString("status"),
-                coverPath = o.optString("cover_view"),
+                coverPath = o.optString("cover_url").ifBlank { o.optString("cover_view") },
                 readIdx = o.optInt("read_idx"),
                 readPos = o.optString("read_pos"),
                 readTotal = o.optInt("read_total"),
@@ -880,7 +889,7 @@ object EngineData {
             val comicId = x.optString("comic_id")
             if (source.isBlank() || comicId.isBlank()) return null
             parsed += MangaFavorite(source, comicId,
-                x.optString("title"), x.optString("cover"), x.optDouble("ts"),
+                x.optString("title"), x.mangaCoverForDisplay(), x.optDouble("ts"),
                 x.optInt("unread_count"), x.optString("latest_chapter_label"),
                 x.optString("update_time"),
                 x.optString("identity_source").ifBlank { source },
@@ -1121,9 +1130,12 @@ object EngineData {
             comicId = o.optString("comic_id").ifBlank { o.optString("id") },
             identitySource = o.optString("identity_source").ifBlank { o.optString("source") },
             title = o.optString("title"),
-            cover = o.optString("cover"),
+            cover = o.optString("original_cover", o.optString("cover")).takeUnless(::isLocalMangaCover).orEmpty(),
+            originalTitle = o.opt("original_title") as? String,
+            originalDescription = o.opt("original_description") as? String,
+            coverDisplayPath = o.mangaCoverForDisplay(),
             author = o.optString("author"),
-            intro = o.optString("intro").ifBlank { o.optString("desc") }.ifBlank { o.optString("description") },
+            intro = o.optString("description").ifBlank { o.optString("intro") }.ifBlank { o.optString("desc") },
             tags = tags,
             chapters = chapters,
             volumes = volumes,
@@ -1214,7 +1226,7 @@ object EngineData {
     data class MangaHistory(val source: String, val comicId: String, val idx: Int,
                             val pos: String, val title: String, val ts: Double,
                             val readChapterIds: Set<String> = emptySet(),
-                            val identitySource: String = source)
+                            val identitySource: String = source, val coverPath: String = "")
 
     /** 漫画阅读历史：与网页端共用 _history.json，因此两端可以互相续读 */
     fun mangaHistory(body: String): List<MangaHistory> {
@@ -1228,6 +1240,7 @@ object EngineData {
                 idx = o.optInt("idx", -1),
                 pos = o.optString("pos"),
                 title = o.optString("title"),
+                coverPath = o.mangaCoverForDisplay().takeIf(::isLocalMangaCover).orEmpty(),
                 ts = o.optDouble("ts", 0.0),
                 identitySource = o.optString("identity_source").ifBlank { o.optString("source") },
                 readChapterIds = o.optJSONArray("read_chapter_ids")?.let { ids ->

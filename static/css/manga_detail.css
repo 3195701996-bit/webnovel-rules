@@ -72,3 +72,30 @@
 #duplicate-pages [hidden] { display: none; }
 .duplicates-results li button { overflow-wrap: anywhere; }
 .duplicates-results li button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+
+#manga-metadata {
+  width:min(32rem, calc(100vw - 24px)); max-height:calc(100dvh - 24px);
+  box-sizing:border-box; overflow:auto; overscroll-behavior:contain; margin:auto; padding:clamp(16px, 4vw, 24px);
+  border:1px solid var(--border); border-radius:12px; background:var(--bg-elevated); color:var(--text-primary);
+}
+#manga-metadata::backdrop { background:rgba(32,42,48,.4); }
+#manga-metadata h2 { margin:0; font-size:1.25rem; }
+#manga-metadata p { margin:6px 0 12px; line-height:1.5; overflow-wrap:anywhere; }
+#manga-metadata .metadata-hint, #manga-metadata .metadata-cover-state { font-size:.875rem; color:var(--text-secondary); }
+#manga-metadata fieldset { border:0; padding:0; margin:0; min-width:0; }
+#manga-metadata label { display:block; margin:14px 0 5px; font-weight:600; }
+#manga-metadata input, #manga-metadata textarea { width:100%; min-width:0; max-width:100%; box-sizing:border-box; font:inherit; color:inherit; }
+#manga-metadata input[type=text], #manga-metadata textarea {
+  border:1px solid var(--border); border-radius:8px; padding:10px; background:var(--bg-base);
+}
+#manga-metadata textarea { display:block; resize:vertical; }
+#manga-metadata .metadata-cover-row { display:flex; align-items:flex-start; gap:12px; margin-bottom:12px; }
+#manga-metadata .metadata-cover-row > div { flex:1; min-width:0; }
+#manga-metadata img { width:64px; height:88px; object-fit:contain; background:var(--bg-base); border-radius:4px; }
+#manga-metadata input[type=file]::file-selector-button { min-height:44px; cursor:pointer; }
+#manga-metadata .btn { min-height:44px; }
+#manga-metadata .metadata-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+#manga-metadata [role=status]:empty { display:none; }
+#manga-metadata [role=status].error { color:var(--red); }
+#manga-metadata [hidden] { display:none; }
+.manga-head .title, #desc { overflow-wrap:anywhere; }

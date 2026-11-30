@@ -288,3 +288,17 @@ def test_guards_surface_readable_error_over_http(client, store, monkeypatch):
                     json={"scope": "book_chapters", "key": key, "chapters": [1]})
     assert r.status_code == 400
     assert cp.is_file()
+
+
+def test_backup_scope_counts_only_regular_personal_comic_records(client, tmp_path, monkeypatch):
+    from server import storage
+    monkeypatch.setattr(storage, "DATA_DIR", str(tmp_path))
+    directory = tmp_path / "manga" / "_personal_metadata"
+    directory.mkdir(parents=True)
+    record = directory / ("2" * 64 + ".json")
+    record.write_bytes(b'{"title":"port"}')
+    (directory / "staged.tmp").write_bytes(b"not in backup")
+    (directory / ("3" * 64 + ".json")).symlink_to(record)
+    report = client.get("/api/backup/scope").json
+    picked = [row for row in report["include_detail"]["progress_files"] if "_personal_metadata" in row["name"]]
+    assert picked == [dict(name="manga/_personal_metadata/" + record.name, bytes=record.stat().st_size)]

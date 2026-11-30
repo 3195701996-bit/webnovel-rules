@@ -548,7 +548,7 @@ async function loadMangaLibrary() {
     const msig = JSON.stringify(list.map(c => [c.source, c.comic_id, c.status,
       c.dl_done, c.dl_total, c.dl_images, c.local_images, c.local_scan_pending,
       c.missing_images,
-      c.title, c.cover, c.downloaded_at, c.read_pos, c.read_page,
+      c.title, c.cover, c.cover_view, c.downloaded_at, c.read_pos, c.read_page,
       c.read_idx, c.read_ratio, c.last_read_ts]));
     if (msig === _mangaSig) return list;
     _mangaSig = msig;

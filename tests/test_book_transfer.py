@@ -436,3 +436,56 @@ def test_downloaded_novel_source_cover_transfers_and_exports_offline(libraries, 
         filename, = [name for name in saved.namelist() if name.startswith('EPUB/assets/')]
         assert saved.read(filename) == raw.getvalue()
     response.close()
+
+
+def test_personal_comic_cover_and_text_transfer_without_overwriting_local_edits(libraries):
+    from PIL import Image
+    from server import manga_metadata
+    client, use = libraries
+    use("from")
+    png = BytesIO()
+    Image.new("RGB", (27, 39), (44, 81, 126)).save(png, format="PNG")
+    cover = png.getvalue()
+    book = BytesIO()
+    with ZipFile(book, "w") as archive:
+        archive.writestr("1/1.png", cover)
+    key = client.post("/api/manga/import?filename=航运图志.cbz", data=book.getvalue()).json["key"]
+    url = f"/api/manga/local_cbz/{key}/personal-metadata"
+    edited = client.post(url, data={"revision": "0", "title": "航运档案", "description": "港区实地记录",
+                    "cover_file": (BytesIO(cover), "port.png")})
+    assert edited.status_code == 200, edited.data
+
+    def package():
+        return export(client, kind="manga", source="local_cbz", key=key)
+
+    raw = package()
+    use("to")
+    pending = stage(client, raw)
+    assert "display" in pending["records"] and confirm(client, pending).json["ok"]
+    target = client.get(url).json
+    assert target["title"] == "航运档案" and target["description"] == "港区实地记录"
+    assert client.get(target["cover"]).data == cover
+    restored = manga_metadata.record_path("local_cbz", key)
+    assert restored.is_file()
+    cleared = client.post(url, data={"revision": str(target["revision"]),
+                              "title": "", "description": "", "remove_cover": "1"}, content_type="multipart/form-data")
+    assert cleared.status_code == 200, cleared.data
+    after_clear = restored.read_bytes()
+    repeat = stage(client, raw)
+    assert repeat["status"] == "identical" and "display" in repeat["conflicts"]
+    assert confirm(client, repeat).json["ok"] and restored.read_bytes() == after_clear
+    assert not client.get(url).json["cover"]
+
+    # Replay a package with valid content checksums but a personal record for a different edition.
+    altered = BytesIO()
+    with ZipFile(BytesIO(raw)) as source, ZipFile(altered, "w") as dest:
+        for filename in source.namelist():
+            body = source.read(filename)
+            if filename == "manifest.json":
+                manifest = json.loads(body)
+                manifest["personal"]["display"]["comic_id"] = "different"
+                body = json.dumps(manifest).encode()
+            dest.writestr(filename, body)
+    use("third")
+    assert client.post("/api/transfer/import", data=altered.getvalue()).status_code == 400
+    assert not manga_metadata.record_path("local_cbz", key).exists()

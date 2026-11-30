@@ -7,7 +7,7 @@ from functools import lru_cache
 from flask import Blueprint, jsonify, request
 
 from engine.app_utils import InvalidProgressStore, read_progress_map, update_json
-from server import manga_api, novel_api, shelves, state
+from server import manga_api, manga_metadata, novel_api, shelves, state
 
 bp = Blueprint("reading_status", __name__)
 STATES = ("reading", "paused", "dropped")
@@ -171,6 +171,10 @@ def get_status():
     if wanted == "reading":
         for ident, entry in _historical_rows(excluded=store):
             rows.append(dict(entry, status="reading", revision=0))
+    overrides = manga_metadata.collection_values()
+    for row in rows:
+        if row["kind"] == "manga":
+            manga_metadata.display_row(row["source"], row["key"], row, values=overrides(row["source"], row["key"]))
     query = request.args.get("q", "").strip().casefold()
     matches = sorted(
         (r for r in rows if query in r["title"].casefold()),
@@ -197,6 +201,9 @@ def change_status():
         raise shelves.ShelfError("阅读状态版本无效")
     ident, item = shelves._entry(data.get("item"))
     item["title"] = shelves._text(data["item"].get("title"), 1024, "书名")
+    if item["kind"] == "manga":
+        title, _ = manga_metadata.source_inputs(item["source"], item["key"], item["title"])
+        item["title"] = title or item["key"]
     result = {}
 
     def change(store):

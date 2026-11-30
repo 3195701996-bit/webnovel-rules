@@ -67,6 +67,10 @@
   </section>
 
   <div class="search-status" id="search-status" style="display:none;"></div>
+  <div class="batch-tools">
+    <button id="batch-open" class="btn" type="button" aria-haspopup="dialog">批量收藏</button>
+    <span id="batch-notice" role="status"></span>
+  </div>
   <div id="search-results" role="region" aria-label="小说搜索结果"></div>
 
   <nav class="discovery-links" aria-label="小说服务">
@@ -79,6 +83,7 @@
 
 <script src="/static/js/common.js"></script>
 <script src="/static/js/saved_searches.js"></script>
+<script src="/static/js/search_batch.js"></script>
 {# 局域网地址发现只在桌面网页需要：手机 App 里本机就是 127.0.0.1，
    加载它只会弹出"当前页面地址已失效"的误报（截图里那条就是这个）。
    App 打开网页诊断时带 ?mobile=1，明确不加载。#}
@@ -126,6 +131,12 @@ async function loadSources() {
 // A03: 稳定 group key -> 卡片 DOM 的索引。新增/更新/收尾重排都经它定位卡片；
 // 任何整盒重绘（骨架屏/空态/缓存恢复）处必须同步 clear，避免指向已 detach 节点。
 const _rowIndex = new Map();
+const returnEdition = history.state?.novelEdition;
+
+function rememberNovelResults() {
+  const q = new URLSearchParams(location.search).get('q');
+  if (q) cacheNovelSearch(q, Array.from(document.querySelectorAll('#search-results .search-result'), row => row._searchGroup));
+}
 
 // 卡片主体 HTML（新增与更新共用模板）。selIdx = 「选择来源」下拉选中项，
 // 缺省为主源（章节最全者，服务端 sources 已按章节数降序，通常为 0）。
@@ -136,8 +147,10 @@ function groupRowHTML(g, selIdx) {
   const _mainIdx = _maxCount > 0 ? srcs.findIndex(s => (s.chapter_count || 0) === _maxCount) : 0;
   selIdx = (typeof selIdx === 'number' && selIdx >= 0 && selIdx < srcs.length) ? selIdx : _mainIdx;
   const mainSrc = srcs[selIdx] || {};
+  const sourceLabel = s => srcs.some(other => other !== s && other.source_name === s.source_name)
+    ? (s.source_name || s.source_uid) + ' · ' + s.book_url : (s.source_name || s.source_uid || '');
   const srcOpts = srcs.map((s, i) =>
-    `<option value="${i}"${i === selIdx ? ' selected' : ''}>${esc(s.source_name)}${s.chapter_count ? '（约' + s.chapter_count + '章）' : ''}</option>`).join('');
+    `<option data-label="${esc(sourceLabel(s))}" value="${i}"${i === selIdx ? ' selected' : ''}>${esc(sourceLabel(s))}${s.chapter_count ? '（约' + s.chapter_count + '章）' : ''}</option>`).join('');
   const detailBits = [];
   if (mainSrc.last_chapter) detailBits.push('最新章节：' + esc(mainSrc.last_chapter.slice(0, 24)));
   if (mainSrc.chapter_count) detailBits.push('约 ' + mainSrc.chapter_count + ' 章');
@@ -175,7 +188,9 @@ function groupRowHTML(g, selIdx) {
 function renderGroup(g, box) {
   const row = document.createElement('div');
   row.className = 'search-result';
-  row.innerHTML = groupRowHTML(g);
+  row._searchGroup = g;
+  const index = (g.sources || []).findIndex(s => s.source_uid === returnEdition?.source && s.book_url === returnEdition?.url);
+  row.innerHTML = groupRowHTML(g, index);
   box.appendChild(row);
   row._fp = GroupMerge.groupFingerprint(g);
   _rowIndex.set(GroupMerge.groupKey(g), row);
@@ -183,11 +198,11 @@ function renderGroup(g, box) {
 }
 
 // A03 更新语义：同 key 分组内容变化（晚到来源补齐/元数据变化）时原地重建
-// 卡片内容——不移动位置（搜索进行中不打断用户），并保留用户已选 source_uid。
+// 卡片内容并保留已选版本；同一个来源可以有多个不同的作品 URL。
 function updateGroupRow(row, g) {
   const btn = row.querySelector('.crawl-btn');
-  const keepUid = btn ? (btn.dataset.src || '') : '';
-  const selIdx = GroupMerge.reselectSourceIndex(g.sources, keepUid, -1);
+  const selIdx = (g.sources || []).findIndex(s => s.source_uid === btn.dataset.src && s.book_url === btn.dataset.url);
+  row._searchGroup = g;
   row.innerHTML = groupRowHTML(g, selIdx);
   bindRowEvents(row, g);
   row._fp = GroupMerge.groupFingerprint(g);
@@ -215,6 +230,8 @@ function bindRowEvents(row, g) {
     const sources = g.sources || [];
     const s = sources[sel.selectedIndex] || sources[0];
     if (!s) return;
+    rememberNovelResults();
+    history.replaceState({...history.state, novelEdition:{source:s.source_uid, url:s.book_url, y:scrollY}}, '');
     location.href = '/novel_detail?' + editionQuery({source_uid:s.source_uid, book_url:s.book_url,
       name:g.name || ''}, s, sources.length === 1 ? g : null);
   };
@@ -222,6 +239,8 @@ function bindRowEvents(row, g) {
   sel.onchange = async () => {
     const s = (g.sources || [])[parseInt(sel.value, 10)];
     if (!s) return;
+    const selected = sel.value;
+    const option = sel.selectedOptions[0];
     btn.dataset.src = s.source_uid;
     btn.dataset.url = s.book_url;
     let dline = row.querySelector('.src-detail-line');
@@ -237,6 +256,7 @@ function bindRowEvents(row, g) {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({source_uid: s.source_uid, book_url: s.book_url})}, 15000);
       const d = await r.json();
+      if (!sel.isConnected || sel.value !== selected) return;
       if (d.ok) {
         const bits = [];
         if (d.chapter_count) bits.push('共 ' + d.chapter_count + ' 章');
@@ -244,7 +264,7 @@ function bindRowEvents(row, g) {
         if (d.update_time) bits.push('更新：' + esc(d.update_time));
         if (d.word_count) bits.push('字数：' + esc(d.word_count));
         dline.textContent = bits.length ? bits.join('｜') : '（该书源未提供更多信息）';
-        if (d.chapter_count) sel.options[sel.selectedIndex].text = s.source_name + '（' + d.chapter_count + ' 章）';
+        if (d.chapter_count) option.text = option.dataset.label + '（' + d.chapter_count + ' 章）';
       }
     } catch (e) {}
     try {
@@ -252,8 +272,9 @@ function bindRowEvents(row, g) {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({source_uid: s.source_uid, book_url: s.book_url})}, 12000);
       const d2 = await r2.json();
+      if (!sel.isConnected || sel.value !== selected) return;
       if (d2.ok && d2.chapter_count) {
-        sel.options[sel.selectedIndex].text = s.source_name + '（' + d2.chapter_count + ' 章）';
+        option.text = option.dataset.label + '（' + d2.chapter_count + ' 章）';
         const bits = [];
         if (d2.chapter_count) bits.push('共 ' + d2.chapter_count + ' 章');
         if (d2.last_chapter) bits.push('最新章节：' + esc(d2.last_chapter.slice(0, 26)));
@@ -275,15 +296,16 @@ function _loadTocForRow(row) {
   if (!sel || !crawlBtn || !sel.options.length) return;
   if (row.dataset.tocLoaded) return;
   row.dataset.tocLoaded = '1';
-  const sname = sel.options[0].text.split('（')[0];
+  const option = sel.selectedOptions[0];
+  const sname = option.dataset.label;
   return (async () => {
     try {
       const r = await fetchTimeout('/api/search-toc-count', {method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({source_uid: crawlBtn.dataset.src, book_url: crawlBtn.dataset.url})}, 12000);
       const d = await r.json();
-      if (!d.ok || !d.chapter_count) return;
-      sel.options[0].text = sname + '（' + d.chapter_count + ' 章）';
+      if (!d.ok || !d.chapter_count || !sel.isConnected || sel.selectedOptions[0] !== option) return;
+      option.text = sname + '（' + d.chapter_count + ' 章）';
       const bits = [];
       if (d.chapter_count) bits.push('共 ' + d.chapter_count + ' 章');
       if (d.last_chapter) bits.push('最新章节：' + esc(d.last_chapter.slice(0, 24)));
@@ -388,6 +410,7 @@ async function doNovelSearch(q, silent) {
   const st = $('#search-status');
   let skeletonShown = false;
   if (!silent) {
+    $('#batch-notice').textContent = '';
     resetTocObserver();  // P0-5: 全新搜索，旧行将整体替换，先丢弃旧观察
     box.innerHTML = renderSkeletons(4);
     _rowIndex.clear();   // A03: 整盒重绘，同步丢弃 DOM 索引
@@ -410,7 +433,7 @@ async function doNovelSearch(q, silent) {
   // 只更新数据、不重绘（收尾快照统一校准），避免打断选源等交互。
   const upsert = (g, isFinal) => {
     const key = GroupMerge.groupKey(g);
-    const merged = GroupMerge.mergeGroup(groupMap.get(key), g);
+    const merged = GroupMerge.mergeGroup(groupMap.get(key) || _rowIndex.get(key)?._searchGroup, g);
     groupMap.set(key, merged);
     const row = _rowIndex.get(key);
     if (!row || !row.isConnected) {
@@ -579,6 +602,7 @@ function renderHistory() {
 
 // ── 键盘快捷键：/ 聚焦搜索框，Esc 取消搜索 ──
 document.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
   const tag = (document.activeElement || {}).tagName || '';
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
   if (e.key === '/' && !typing) {
@@ -657,6 +681,7 @@ function initRestoreSearch() {
     box.innerHTML = '';
     _rowIndex.clear();  // A03: 整盒重绘，同步丢弃 DOM 索引（renderGroup 会重建登记）
     saved.groups.forEach(g => renderGroup(g, box));
+    if (returnEdition) window.scrollTo(0, returnEdition.y);
     const st = $('#search-status');
     st.style.display = 'flex';
     setSearchStatus(st, '', '已恢复上次结果（' + saved.groups.length + ' 本，后台刷新中…）', false);
@@ -681,6 +706,7 @@ if (searchOptionsViewport.addEventListener) {
 
 // loadSources 将网络失败收敛为 false 而非 reject；所以等待筛选器初始化不会
 // 因来源故障阻断缓存/URL 搜索状态恢复。
+mountSearchBatch('novel', $('#search-results'), rememberNovelResults);
 loadSources().then(() => setTimeout(initRestoreSearch, 50));
 renderHistory();
 // 输入框聚焦/有内容时隐藏 "/" 快捷键提示

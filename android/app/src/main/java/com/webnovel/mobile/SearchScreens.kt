@@ -189,6 +189,8 @@ internal fun NovelSearchScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val (groups, meta) = remember(body) { EngineData.novelSearch(body) }
+    var batch by remember(ep) { mutableStateOf<List<SearchShelfVersion>?>(null) }
+    var preview by remember(ep) { mutableStateOf<JSONObject?>(null) }
     val details = remember(body) {
         runCatching { JSONObject(body).optJSONObject("errors").sourceErrors() }.getOrDefault("")
     }
@@ -270,6 +272,19 @@ internal fun NovelSearchScreen(
         }
     }
     val interrupted = pending && !searching
+    batch?.let { snapshot ->
+        SearchBatchShelfDialog(snapshot, "「$submitted」已显示的结果", false, searchGateway, ep,
+            close = { batch = null }, completed = { feedback ->
+                batch = null
+                scope.launch { snackbar.showSnackbar(feedback) }
+            })
+    }
+    preview?.let { work ->
+        DownloadRemoteNovelDialog(searchGateway, ep, work, close = { preview = null }, queued = {
+            preview = null
+            scope.launch { snackbar.showSnackbar("已提交下载，进度见「下载」页") }
+        })
+    }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize().padding(horizontal = WnSpace.md)
@@ -293,7 +308,11 @@ internal fun NovelSearchScreen(
                         listOf("" to "全部源") + sourceOptions, source, type, sort,
                         { if (source != it) { clearResults(); source = it } },
                         { if (type != it) { clearResults(); type = it } },
-                        { if (sort != it) { clearResults(); sort = it } })
+                        { if (sort != it) { clearResults(); sort = it } }) {
+                        if (groups.isNotEmpty()) SearchBatchButton {
+                            batch = groups.flatMap { group -> group.sources.map { group.shelfVersion(it) } }
+                        }
+                    }
                     if (sourceError) TextButton(onClick = { sourceAttempt++ }) { Text("重新读取来源") }
                     if (msg.isNotBlank()) SearchStatusText(msg)
                     if (searching) {
@@ -319,6 +338,7 @@ internal fun NovelSearchScreen(
                     RelatedWorksButton(gateway, ep, "novel", source = src.sourceUid, url = src.bookUrl,
                         author = g.author, open = { onOpen(Dest.Detail(it.key)) })
                 },
+                    onPreview = { src -> preview = g.shelfVersion(src).item },
                     onShelve = { src -> onOpen(Dest.Shelves(shelfNovel(g.name, source = src.sourceUid,
                         url = src.bookUrl, author = g.author, tags = src.tags.ifEmpty { g.tags }))) },
                     onAdd = { src ->
@@ -345,6 +365,7 @@ internal fun NovelSearchScreen(
 @Composable
 private fun NovelGroupCard(
     g: NovelSearchGroup, related: @Composable (NovelSearchSource) -> Unit,
+    onPreview: (NovelSearchSource) -> Unit,
     onShelve: (NovelSearchSource) -> Unit, onAdd: (NovelSearchSource) -> Unit,
 ) {
     var allSources by rememberSaveable { mutableStateOf(false) }
@@ -396,6 +417,9 @@ private fun NovelGroupCard(
                     ) { Text("加入书架") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onPreview(src) }, modifier = Modifier.semantics {
+                        contentDescription = "查看${g.name}详情（${src.sourceName.ifBlank { src.sourceUid }}）"
+                    }) { Text("查看详情") }
                     TextButton(onClick = { onShelve(src) }) { Text("分组") }
                     related(src)
                 }
@@ -812,10 +836,19 @@ internal fun MangaSearchScreen(
         }
     }
     val interrupted = pendingPage > 0 && !searching && !loadingMore
+    val snackbar = remember { SnackbarHostState() }
+    var batch by remember(ep) { mutableStateOf<List<SearchShelfVersion>?>(null) }
+    batch?.let { snapshot ->
+        SearchBatchShelfDialog(snapshot, "「$submitted」第 $page 页已显示的结果", true, gateway, ep,
+            close = { batch = null }, completed = { feedback ->
+                batch = null
+                scope.launch { snackbar.showSnackbar(feedback) }
+            })
+    }
     val details = remember(meta.errors, errorsText) {
         meta.errors.entries.joinToString("\n") { (key, reason) -> "$key：$reason" }.ifBlank { errorsText }
     }
-    Scaffold { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad).fillMaxSize()
                 .padding(horizontal = WnSpace.md)
@@ -846,6 +879,9 @@ internal fun MangaSearchScreen(
                                  mangaSearchOrders.find { it.first == orderKey && selected?.supportsOrder == true }?.second)
                                  .joinToString(" · "),
                              Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+                        if (hits.isNotEmpty() && !loadingMore) SearchBatchButton {
+                            batch = hits.map { it.shelfVersion() }
+                        }
                     }
                     if (sourceError) TextButton(onClick = { sourceAttempt++ }) { Text("重新读取来源") }
                     if (showSources) {

@@ -151,8 +151,13 @@ internal fun mangaFavoriteMutationResult(
     )
 }
 
-private fun coverUrl(port: Int, source: String, comicId: String): String =
-    "http://127.0.0.1:$port" + mangaPath(source, comicId, "/cover")
+internal fun isLocalMangaCover(url: String): Boolean = url.startsWith("/") && !url.startsWith("//")
+
+private fun MangaDetail.primaryCover(ep: EngineEndpoint, localCatalog: Boolean): String {
+    val catalogPath = mangaPath(source, comicId, "/cover")
+    val path = coverDisplayPath.takeIf(::isLocalMangaCover) ?: catalogPath
+    return ep.imageOrigin + mangaDetailCoverUrl(path, localCatalog && path.substringBefore('?') == catalogPath)
+}
 
 internal fun mangaDetailCoverUrl(url: String, localCatalog: Boolean): String =
     if (localCatalog) enforceLocalCatalog(url) else url
@@ -251,6 +256,13 @@ internal object MangaReadCache {
         urls.remove(uk(source, comicId, chapterId, true))
     }
 
+    fun invalidateMetadata(source: String, comicId: String) = synchronized(lock) {
+        for (alias in OfflineStore.mangaSourceAliases(source)) {
+            details.remove(dk(alias, comicId, false))
+            details.remove(dk(alias, comicId, true))
+        }
+    }
+
     /** Download completion/deletion changes local-vs-network image routing. */
     fun invalidate(source: String, comicId: String) = synchronized(lock) {
         details.remove(dk(source, comicId, false))
@@ -267,7 +279,7 @@ internal object MangaReadCache {
  * 而禁漫图床校验 Referer（直连 403）——所以必须由服务端带该源的防盗链头去取。
  */
 internal fun remoteCoverUrl(ep: EngineEndpoint, source: String, url: String): String =
-    if (url.isBlank()) "" else
+    if (url.isBlank()) "" else if (isLocalMangaCover(url)) ep.imageOrigin + url else
         ep.imageOrigin + "/api/manga/cover?source=" + android.net.Uri.encode(source) +
             "&url=" + android.net.Uri.encode(url)
 
@@ -311,6 +323,7 @@ fun MangaDetailScreen(
     var favoriteBusy by remember(source, comicId) { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var coverMode by rememberSaveable(source, comicId) { mutableStateOf("") }
     var showDuplicatePages by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -366,8 +379,10 @@ fun MangaDetailScreen(
         }
     }
 
+    var reloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun reload() {
-        scope.launch {
+        reloadJob?.cancel()
+        reloadJob = scope.launch {
             loading = true; error = null
             // 详情获取失败自动重试 1 次——但**只在快速失败时**重试（间歇风控的
             // 瞬时失败大多能自愈）；首次已等满 ~30s 超时说明链路不通，再重试
@@ -504,7 +519,7 @@ fun MangaDetailScreen(
 
     val openCover = detail?.let { d ->
         when (coverMode) {
-            "catalog" -> mangaDetailCoverUrl(coverUrl(ep.imagePort, d.source, d.comicId), localCatalog)
+            "catalog" -> d.primaryCover(ep, localCatalog)
             "source" -> if (localCatalog) "" else remoteCoverUrl(ep, d.source, d.cover)
             else -> ""
         }
@@ -541,7 +556,7 @@ fun MangaDetailScreen(
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                d == null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
+                d == null || error != null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
                     Text(error ?: "漫画不存在", color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(WnSpace.md))
                     Button(onClick = { reload() }) { Text("重试") }
@@ -552,7 +567,7 @@ fun MangaDetailScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md,
                             vertical = WnSpace.lg).clip(WnCardShape)
                             .background(WnColors.surface).padding(WnSpace.md)) {
-                            val localCover = mangaDetailCoverUrl(coverUrl(ep.imagePort, d.source, d.comicId), localCatalog)
+                            val localCover = d.primaryCover(ep, localCatalog)
                             SubcomposeAsyncImage(
                                 model = ImageRequest.Builder(ctx)
                                     .data(localCover)
@@ -571,7 +586,7 @@ fun MangaDetailScreen(
                                 error = {
                                     // 非书库漫画（搜索/浏览进来的）per-comic 封面可能没有：
                                     // 回落按源站地址取图的代理，再失败才显示"无封面"
-                                    val fb = if (localCatalog) "" else
+                                    val fb = if (localCatalog || isLocalMangaCover(d.coverDisplayPath)) "" else
                                         remoteCoverUrl(ep, d.source, d.cover)
                                     if (fb.isNotBlank()) {
                                         SubcomposeAsyncImage(
@@ -678,7 +693,7 @@ fun MangaDetailScreen(
                                             "/api/manga/favorites/${Uri.encode(d.source)}/${Uri.encode(d.comicId)}")
                                         else gateway.httpPost(ep.port, "/api/manga/favorites",
                                             JSONObject().put("source", d.source)
-                                                .put("comic_id", d.comicId).put("title", d.title)
+                                                .put("comic_id", d.comicId).put("title", d.originalTitle ?: d.title)
                                                 .put("cover", d.cover).toString())
                                         val result = mangaFavoriteMutationResult(r, !before, before)
                                         favoritedState = result.favorited
@@ -799,7 +814,7 @@ fun MangaDetailScreen(
                                 },
                                 enabled = !exporting && !deleting && (source == "local_cbz" || d.downloadedCount > 0),
                             ) { Text(if (exporting) "导出中…" else if (source == "local_cbz") "保存原 CBZ" else "导出 ZIP") }
-                            MangaDetailMoreMenu(enabled = !deleting,
+                            MangaDetailMoreMenu(enabled = !deleting, onMetadata = { showMetadata = true },
                                 onLocalMedia = { showLocalMedia = true },
                                 onDuplicates = { showDuplicatePages = true },
                                 onTransfer = if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())
@@ -828,7 +843,7 @@ fun MangaDetailScreen(
                                         scope.launch {
                                             // 只提交"未下载的话"这一份清单，服务端据此增量下载
                                             val body = org.json.JSONObject()
-                                                .put("title", d.title)
+                                                .put("title", d.originalTitle ?: d.title)
                                                 .put("cover", d.cover)
                                                 .put("chapters", org.json.JSONArray(
                                                     missing.map { it.id }))
@@ -858,7 +873,7 @@ fun MangaDetailScreen(
                                             val missing = u.missingIds.distinct()
                                             scope.launch {
                                                 val body = org.json.JSONObject()
-                                                    .put("title", d.title).put("cover", d.cover)
+                                                    .put("title", d.originalTitle ?: d.title).put("cover", d.cover)
                                                     .put("chapters", org.json.JSONArray(missing))
                                                     .toString()
                                                 val rr = gateway.httpPost(ep.port,
@@ -928,7 +943,7 @@ fun MangaDetailScreen(
                                             val ids = d.readingChapters.filter { selected.contains(it.id) }
                                                 .map { it.id }
                                             val body = org.json.JSONObject()
-                                                .put("title", d.title)
+                                                .put("title", d.originalTitle ?: d.title)
                                                 .put("cover", d.cover)
                                                 .put("chapters", org.json.JSONArray(ids))
                                                 .toString()
@@ -1265,6 +1280,15 @@ fun MangaDetailScreen(
                     onRead(index, 1, true, "", chapter.id, chapter.label)
                 })
         }
+    }
+    if (showMetadata) detail?.let { current ->
+        MangaPersonalMetadataDialog(gateway, ep, source, comicId, current, loader, localCatalog,
+            onDismiss = { showMetadata = false }, onSaved = {
+                showMetadata = false
+                MangaReadCache.invalidateMetadata(source, comicId)
+                actionMsg = "漫画资料已保存"
+                reload()
+            })
     }
     // 删除选中话/整卷的确认弹窗：写清删什么、不删什么
     if (showTransfer) BookTransferButton(gateway, ep, "manga", comicId, source, onDismiss = { showTransfer = false })
@@ -1623,7 +1647,7 @@ fun MangaReaderScreen(
             .put("chapter_id", ch.id)
             .put("chapter_label", ch.label)
             .put("pos", EngineData.mangaPos(ch.label, pages?.originalPage(page) ?: liveOriginalPage))
-            .put("title", d.title)
+            .put("title", d.originalTitle ?: d.title)
             .toString()
         val r = gateway.httpPost(ep.port, "/api/manga/history", body)
         val saved = r.ok && runCatching { JSONObject(r.body).opt("ok") == true }.getOrDefault(false)

@@ -220,6 +220,7 @@
     <button class="op-btn op-read" id="start-btn" onclick="startRead()">▶ 开始</button>
     <button class="op-btn op-like" id="like-btn">♥ <span id="like-num"></span></button>
     <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
+    <button class="op-btn" type="button" id="edit-manga-metadata" aria-haspopup="dialog" disabled>编辑漫画资料</button>
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
@@ -272,6 +273,35 @@
     <div class="catalog-empty" id="catalog-empty" hidden></div>
   </div>
 </div>
+<dialog id="manga-metadata" aria-labelledby="manga-metadata-heading">
+  <form>
+    <h2 id="manga-metadata-heading">编辑漫画资料</h2>
+    <p class="metadata-hint">显示名和简介留空时沿用原始资料。</p>
+    <fieldset disabled>
+      <label for="personal-title">个人显示名</label>
+      <input id="personal-title" name="title" type="text">
+      <label for="personal-description">简介</label>
+      <textarea id="personal-description" name="description" rows="3"></textarea>
+      <label for="personal-cover">封面</label>
+      <div class="metadata-cover-row">
+        <img alt="封面预览" hidden>
+        <div>
+          <input id="personal-cover" name="cover_file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="personal-cover-formats">
+          <p class="metadata-hint" id="personal-cover-formats">JPEG、PNG 或 WebP，最大 4 MiB。</p>
+          <p class="metadata-cover-state"></p>
+          <button type="button" class="btn" data-clear-cover hidden>恢复原封面</button>
+        </div>
+      </div>
+      <button type="button" class="btn" data-reset>恢复全部原始资料</button>
+    </fieldset>
+    <p role="status" aria-live="polite"></p>
+    <button type="button" class="btn" data-reload hidden>重新读取</button>
+    <div class="metadata-actions">
+      <button type="button" class="btn" data-cancel>取消</button>
+      <button type="submit" class="btn primary" disabled>保存</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="cover-overlay" class="cover-overlay" aria-label="完整封面">
   <button class="op-btn" type="button" autofocus onclick="this.closest('dialog').close()">关闭完整封面</button>
   <img alt="完整封面" decoding="async" onclick="this.closest('dialog').close()">
@@ -298,6 +328,7 @@
 {% include 'related_dialog.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
 <script src="/static/js/manga_local_manager.js"></script>
 <script src="/static/js/manga_update_preview.js"></script>
@@ -507,6 +538,7 @@ async function load() {
       original.href = '/api/manga/local_cbz/' + encodeURIComponent(CID) + '/original';
       original.hidden = false;
     }
+    $('#edit-manga-metadata').disabled = false;
     document.title = detail.title + ' · 漫画详情';
     $('#nav-title').textContent = '漫画详情';
     $('#title').textContent = detail.title;
@@ -536,7 +568,7 @@ async function load() {
       }
     }
     if (descriptionCleanup) descriptionCleanup();
-    descriptionCleanup = mountMangaDescription($('#desc'), $('#desc-toggle'), detail.description);
+    descriptionCleanup = mountMangaDescription($('#desc'), $('#desc-toggle'), detail.description || detail.intro);
     const cover = $('#cover');
     const coverUrl = detailCoverUrl();
     cover.hidden = !coverUrl;
@@ -565,7 +597,7 @@ async function load() {
     const downloaded = new Set(detail.downloaded || []);
     const partialDownloaded = new Set(detail.partial_downloaded || []);
     mountMangaLocalManager(document.getElementById('local-manager'), detail, SOURCE, CID, load);
-    if (SOURCE !== 'local_cbz') mountMangaUpdatePreview(document.getElementById('update-preview'), detail, SOURCE, CID);
+    if (SOURCE !== 'local_cbz') mountMangaUpdatePreview(document.getElementById('update-preview'), sourceMetadata(), SOURCE, CID);
     for (const id of downloaded) partialDownloaded.delete(id);
     const dlCount = readingUnits.filter(c => downloaded.has(c.id)).length;
     const partialCount = readingUnits.filter(c => partialDownloaded.has(c.id)).length;
@@ -726,7 +758,7 @@ async function toggleFav() {
       alert('已取消收藏');
     } else {
       await requestJSON('/api/manga/favorites', {method: 'POST', button: btn,
-        body: {source: SOURCE, comic_id: CID, title: detail.title, cover: detail.cover}});
+        body: {source: SOURCE, comic_id: CID, ...sourceMetadata()}});
       btn.dataset.fav = '1';
       btn.style.opacity = '1';
       btn.innerHTML = '🔖 已收藏';
@@ -736,6 +768,19 @@ async function toggleFav() {
     // 非 2xx / 业务失败：不改动收藏态 UI，如实提示（不再假成功）
     alert('收藏操作失败：' + ((e && e.message) || e));
   }
+}
+function sourceMetadata() {
+  // Only source-hosted cover addresses belong in favorites and download jobs.
+  const cover = detail.original_cover ?? detail.cover ?? '';
+  let remoteCover = '';
+  if (/^https?:\/\//i.test(cover)) {
+    try {
+      const url = new URL(cover);
+      const personalCover = url.pathname.startsWith('/api/manga/') && url.pathname.endsWith('/personal-metadata/cover');
+      if (url.origin !== location.origin && !personalCover) remoteCover = cover;
+    } catch {}
+  }
+  return {title: detail.original_title || detail.title, cover: remoteCover};
 }
 async function loadFavState() {
   const btn = document.querySelector('.op-fav');
@@ -800,9 +845,10 @@ function downloadAll() {
     alert('无法暂存当前目录，请检查浏览器存储权限后重试。');
     return;
   }
+  const metadata = sourceMetadata();
   location.href = '/manga_download?source=' + SOURCE + '&cid=' + encodeURIComponent(CID)
-    + '&title=' + encodeURIComponent(detail.title)
-    + '&cover=' + encodeURIComponent(detail.cover || '') + '&selection=visible';
+    + '&title=' + encodeURIComponent(metadata.title)
+    + '&cover=' + encodeURIComponent(metadata.cover) + '&selection=visible';
 }
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
@@ -810,6 +856,11 @@ if (!SOURCE || !CID) {
   if (sk) sk.style.display = 'none';
   document.body.insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:var(--red);background:var(--red-soft);border-bottom:1px solid color-mix(in srgb,var(--red) 30%,transparent);">⚠️ 链接参数缺失或无效（source/id）。请 <a href="javascript:history.back()">返回</a> 重新进入。</div>');
 } else {
+  mountMangaPersonalMetadata({
+    button: $('#edit-manga-metadata'), dialog: $('#manga-metadata'),
+    path: '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/personal-metadata',
+    getDetail: () => detail, getOriginalCover: () => detail.cover_url ? '' : detailCoverUrl(),
+  });
   load();
 }
 </script>
