@@ -166,25 +166,25 @@ html, body { transition: background .2s, color .2s; }
 #publication-entries button { margin-bottom:8px; }
 #publication-entries [hidden], #reader-pages[hidden], #publication-back[hidden],
 #publication-dialog [hidden] { display:none; }
-#publication-dialog {
+.reader-jump-dialog {
   width:min(30rem,94vw); max-height:80dvh; margin:auto; padding:1rem; border-radius:12px;
   border:1px solid var(--border); background:var(--bg-card); color:var(--text);
 }
-#publication-dialog[open] { display:flex; flex-direction:column; gap:.6rem; }
-#publication-dialog::backdrop { background:#0007; }
-#publication-dialog header, #publication-dialog form, #publication-dialog footer,
+.reader-jump-dialog[open] { display:flex; flex-direction:column; gap:.6rem; }
+.reader-jump-dialog::backdrop { background:#0007; }
+.reader-jump-dialog header, .reader-jump-dialog form, .reader-jump-dialog footer,
 #reader-pages { display:flex; align-items:center; gap:.5rem; }
-#publication-dialog h2 { flex:1; margin:0; font-size:1.15rem; }
-#publication-dialog input { flex:1; min-width:0; padding:.6rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); }
-#publication-dialog ul { list-style:none; margin:0; padding:0; overflow:auto; overscroll-behavior:contain; }
-#publication-dialog li button {
+.reader-jump-dialog h2 { flex:1; margin:0; font-size:1.15rem; }
+.reader-jump-dialog input { flex:1; min-width:0; padding:.6rem; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); }
+.reader-jump-dialog :is(ul,ol) { list-style:none; margin:0; padding:0; overflow:auto; overscroll-behavior:contain; }
+.reader-jump-dialog li button {
   width:100%; display:flex; align-items:center; justify-content:space-between; gap:.5rem;
   padding:.6rem; min-height:44px; text-align:start; overflow-wrap:anywhere; cursor:pointer;
   background:transparent; color:var(--text); border:0; border-bottom:1px solid var(--border);
 }
-#publication-dialog li button:hover, #publication-dialog li button:focus-visible { background:var(--bg-hover); }
-#publication-dialog small { flex:none; color:var(--text-dim); }
-#publication-dialog [role=status] { margin:0; color:var(--text-dim); font-size:.85rem; }
+.reader-jump-dialog li button:hover, .reader-jump-dialog li button:focus-visible { background:var(--bg-hover); }
+.reader-jump-dialog small { flex:none; color:var(--text-dim); }
+.reader-jump-dialog [role=status] { margin:0; color:var(--text-dim); font-size:.85rem; }
 #publication-return { position:fixed; left:12px; bottom:14px; z-index:74; max-width:min(90vw,26rem); }
 #publication-back-status:not(:empty) { display:block; padding:.4rem; background:var(--bg-card); }
 #paper.paged { min-height:0; padding-block:12px; }
@@ -202,12 +202,13 @@ html, body { transition: background .2s, color .2s; }
 #reader-pages { justify-content:center; }
 #reader-pages output { min-width:6rem; text-align:center; font-variant-numeric:tabular-nums; }
 @media (max-width:768px) {
-  body:has(#publication-dialog[open]) :is(.reader-side, #toc-overlay) { display:none; }
+  body:has(.reader-jump-dialog[open]) :is(.reader-side, #toc-overlay) { display:none; }
   #publication-return { bottom:calc(76px + env(safe-area-inset-bottom)); }
   #paper.paged + .reader-tools { flex-direction:column; }
   #paper.paged .reader-flow { height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
   #paper.paged img { max-height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
 }
+#jump-history li [aria-current] { font-weight:700; color:var(--accent); }
 #locations-open { margin:0 10px 8px; }
 #novel-locations { width:min(38rem,92vw); max-height:80dvh; box-sizing:border-box; border:1px solid var(--border); border-radius:12px; background:var(--bg); color:var(--text); }
 #novel-locations::backdrop { background:#0006; }
@@ -261,6 +262,7 @@ html, body { transition: background .2s, color .2s; }
     </div>
     <button class="btn" id="locations-open" type="button">书签与正文查找</button>
     <div id="publication-entries">
+      <button class="btn small" id="jump-history-open" type="button" aria-haspopup="dialog" aria-controls="jump-history">最近跳转</button>
       <button class="btn small" type="button" data-list="pages" aria-haspopup="dialog" hidden>纸书页码</button>
       <button class="btn small" type="button" data-list="landmarks" aria-haspopup="dialog" hidden>书内导航</button>
       <button class="btn small" id="publication-retry" type="button" hidden>重新加载原书导航</button>
@@ -397,7 +399,21 @@ html, body { transition: background .2s, color .2s; }
     <p id="pace-status" role="status"></p>
   </section>
 </dialog>
-<dialog id="publication-dialog" aria-labelledby="publication-title">
+<dialog class="reader-jump-dialog" id="chapter-retry" aria-labelledby="chapter-retry-title">
+  <header><h2 id="chapter-retry-title">章节下载</h2><button class="btn small" type="button" data-close autofocus>关闭</button></header>
+  <p role="status"></p>
+  <button class="btn primary" id="btn-retry" type="button">爬取本章</button>
+</dialog>
+
+<dialog class="reader-jump-dialog" id="jump-history" aria-labelledby="jump-history-title">
+  <header><h2 id="jump-history-title">最近跳转</h2><button type="button" class="btn small" data-close autofocus>关闭</button></header>
+  <footer><button type="button" class="btn small" data-step="-1" disabled>后退</button>
+    <button type="button" class="btn small" data-step="1" disabled>前进</button></footer>
+  <ol></ol>
+  <p role="status"></p>
+</dialog>
+
+<dialog class="reader-jump-dialog" id="publication-dialog" aria-labelledby="publication-title">
   <header><h2 id="publication-title">出版物导航</h2><button type="button" class="btn small" data-close>关闭</button></header>
   <form><input type="search" autocomplete="off"><button class="btn small">定位</button></form>
   <p role="status"></p>
@@ -428,6 +444,7 @@ html, body { transition: background .2s, color .2s; }
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
 <script src="/static/js/novel_reading_time.js"></script>
+<script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
 <script>
@@ -509,10 +526,7 @@ async function init() {
       a.title = c.name + '（下载失败，可点击重爬）';
       a.onclick = () => {
         if ($('#peek-mode').checked) { toast('仅可临时翻阅已下载章节'); return; }
-        $('#paper').innerHTML = '<div class="loading">⚠ 本章下载失败' +
-          (c.failed_reason ? '：' + escapeHtml(c.failed_reason) : '') +
-          '<br><button class="btn primary" id="btn-retry">🔄 重新爬取本章</button></div>';
-        $('#btn-retry').onclick = () => retryChapter(c.index);
+        offerChapterRetry(c);
       };
     } else if (c.downloaded) {
       a.className = 'ch' + cls;
@@ -533,9 +547,7 @@ async function init() {
       a.title = c.name + '（未开始爬取）';
       a.onclick = () => {
         if ($('#peek-mode').checked) { toast('仅可临时翻阅已下载章节'); return; }
-        $('#paper').innerHTML = '<div class="loading">📄 本章尚未爬取<br>' +
-          '<button class="btn primary" id="btn-retry">🔄 爬取本章</button></div>';
-        $('#btn-retry').onclick = () => retryChapter(c.index);
+        offerChapterRetry(c);
       };
     }
     return a;
@@ -665,7 +677,13 @@ function requireChapterChoice(message = '上次阅读的章节无法唯一定位
   currentIdx = 0;
   displayedChapter = null;
 }
-function chooseChapter(idx, url) {
+function chooseChapter(idx, url, revision) {
+  if (!url || (!displayedChapter && !revision)) return turnChapter(idx, url);
+  const target = {index:idx, url, revision, paragraph:-1};
+  return readJump(target, () => true, closeReaderToc, {chapterStart:true})
+    .catch(error => toast(error.message, 'error'));
+}
+function turnChapter(idx, url) {
   _progressReady = true;
   _restorePct = 0;
   return goto(idx, url);
@@ -920,12 +938,17 @@ async function previewChapter(idx) {
   const readButton = $('#preview-read');
   readButton.disabled = true;
   readButton.onclick = null;
-  $('#preview-title').textContent = BOOK.chapters[idx - 1].name;
+  const entry = BOOK.chapters[idx - 1];
+  $('#preview-title').textContent = entry.name;
   body.textContent = '正在读取…';
   previewDialog.showModal();
   try {
     const chapter = await window._chCache.get(idx);
     if (!previewDialog.open || ticket !== previewRequest) return;
+    if (entry.url && chapter.url !== entry.url) {
+      body.textContent = '目录已变化，请刷新后重新选择';
+      return;
+    }
     if (!chapter.downloaded) {
       body.textContent = chapter.reason || '本章尚未下载';
       return;
@@ -935,15 +958,15 @@ async function previewChapter(idx) {
     } else body.textContent = chapter.content;
     body.scrollTop = 0;
     readButton.disabled = false;
-    readButton.onclick = () => { previewDialog.close(); chooseChapter(idx, chapter.url); };
+    readButton.onclick = () => { previewDialog.close(); chooseChapter(idx, chapter.url, chapter.revision); };
   } catch {
     if (previewDialog.open && ticket === previewRequest) body.textContent = '读取失败，可返回目录重试';
   }
 }
 $('#preview-close').onclick = () => previewDialog.close();
 
-$('#btn-prev').onclick = () => { if (currentIdx > 1) chooseChapter(currentIdx - 1, BOOK.chapters[currentIdx - 2]?.url); };
-$('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total) chooseChapter(currentIdx + 1, BOOK.chapters[currentIdx]?.url); };
+$('#btn-prev').onclick = () => { if (currentIdx > 1) turnChapter(currentIdx - 1, BOOK.chapters[currentIdx - 2]?.url); };
+$('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total) turnChapter(currentIdx + 1, BOOK.chapters[currentIdx]?.url); };
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
       document.querySelector('dialog[open]') || $('#m-sheet').classList.contains('open') ||
@@ -954,35 +977,42 @@ document.addEventListener('keydown', e => {
   if (!readerLayout.turn(direction)) $(direction < 0 ? '#btn-prev' : '#btn-next').click();
 });
 
+// Keep the successfully opened text and its scroll position while offering a
+// retry for a missing chapter. Closing this prompt cancels the pending UI work.
+const retryDialog = $('#chapter-retry');
+retryDialog.querySelector('[data-close]').onclick = () => retryDialog.close();
+function offerChapterRetry(ch) {
+  const status = retryDialog.querySelector('[role=status]');
+  status.textContent = ch.failed ? '本章下载失败' + (ch.failed_reason ? '：' + ch.failed_reason : '') : '本章尚未爬取';
+  const button = $('#btn-retry');
+  button.disabled = false;
+  button.textContent = ch.failed ? '重新爬取本章' : '爬取本章';
+  button.onclick = () => retryChapter(ch.index);
+  retryDialog.showModal();
+}
 async function retryChapter(idx) {
-  const paper = $('#paper');
-  paper.innerHTML = '<div class="loading"><span class="spinner"></span>正在重新爬取本章…</div>';
+  const pending = beginJump();
+  const current = () => pending() && retryDialog.open;
+  const status = retryDialog.querySelector('[role=status]');
+  const button = $('#btn-retry');
+  button.disabled = true;
+  status.textContent = '正在重新爬取本章…';
   try {
     const r = await fetch('/api/books/' + KEY + '/chapter/' + idx, {method: 'POST'});
     const d = await r.json();
-    if (!r.ok) {
-      paper.innerHTML = '<div class="loading">⚠ ' + (d.error || '重爬失败') +
-        '<br><button class="btn primary" id="btn-retry">🔄 再试一次</button></div>';
-      const b = $('#btn-retry');
-      if (b) b.onclick = () => retryChapter(idx);
-      return;
-    }
-    // 重爬成功：显示内容并刷新目录状态
-    const paras = d.content.split(/\n+/).filter(s => s.trim());
-    paper.innerHTML = '<h1>' + escapeHtml(d.name) + '</h1><div class="body">'
-      + paras.map(p => '<p>' + escapeHtml(p.trim()) + '</p>').join('')
-      + '</div>';
+    if (!r.ok) throw Error(d.error || '重爬失败');
+    if (!current()) return;
+    retryDialog.close();
     toast('✓ 本章重爬成功（' + d.length + ' 字）', 'ok');
-    if (window._chCache) window._chCache.invalidate(idx);  // C05: 重爬后该章缓存失效
-    await init();  // 刷新目录状态（失败→已下载）；init 内会整书失效缓存（正文版本已变）
-  } catch (e) {
-    paper.innerHTML = '<div class="loading">⚠ 重爬请求失败: ' + e +
-      '<br><button class="btn primary" id="btn-retry">🔄 再试一次</button></div>';
-    const b = $('#btn-retry');
-    if (b) b.onclick = () => retryChapter(idx);
+    if (window._chCache) window._chCache.invalidate(idx);
+    await init();
+  } catch (error) {
+    if (!current()) return;
+    status.textContent = error.message;
+    button.textContent = '再试一次';
+    button.disabled = false;
   }
 }
-
 
 // 进度同步补读：网络重连（手机端切换 WiFi/流量）或回到前台时，
 // 若还没读到服务器进度就补读一次；读到之前绝不写服务器（见 _progressReady）
@@ -999,43 +1029,82 @@ document.addEventListener('visibilitychange', () => {
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); });
 const readingTime = bindNovelReadingTime(readerLayout);
 const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
-const publication = bindPublicationNavigation({
-  key:KEY,
-  position() {
-    const anchor = readerLayout.capture();
-    if (!anchor || !displayedChapter?.url || !displayedChapter.revision) return null;
-    return {...anchor, index:currentIdx, url:displayedChapter.url, revision:displayedChapter.revision};
-  },
-  async read(target, active, beforeRender) {
-    const seq = ++_gotoSeq;
-    const current = () => active() && seq === _gotoSeq;
-    const stale = '目标位置已变更，请刷新阅读器后重新选择';
-    const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + target.index +
-      '?chapter_url=' + encodeURIComponent(target.url);
+function closeReaderToc() {
+  const toggle = $('#toc-toggle');
+  if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
+}
+
+function chapterPosition(anchor) {
+  if (!anchor || !displayedChapter?.url || !displayedChapter.revision) return null;
+  return {...anchor, character:readerLayout.characterNumber(anchor), index:currentIdx, title:displayedChapter.name,
+    url:displayedChapter.url, revision:displayedChapter.revision};
+}
+
+let jumpIntent = 0;
+function beginJump() {
+  const seq = ++_gotoSeq, intent = ++jumpIntent;
+  return () => seq === _gotoSeq && intent === jumpIntent;
+}
+// Opening another reader surface dismisses a pending explicit jump even if the
+// new surface is closed before its response arrives. Initial resume is independent.
+document.addEventListener('beforetoggle', event => {
+  if (event.target.tagName === 'DIALOG' && event.newState === 'open') ++jumpIntent;
+}, true);
+
+async function readJump(target, active, close, {selection, chapterStart = false} = {}) {
+  const pending = beginJump();
+  const current = () => pending() && active();
+  const stale = '目标位置已变更，请刷新阅读器后重新选择';
+  const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + target.index +
+    '?chapter_url=' + encodeURIComponent(target.url);
+  let ch, reordered;
+  try {
     const response = await fetch(path, {cache:'no-store'});
     if (!current()) return;
     if (!response.ok) throw Error(response.status === 409 || response.status === 404 ? stale : '章节读取失败，请重试');
-    const ch = await response.json();
+    ch = await response.json();
     if (!current()) return;
-    if (ch.url !== target.url || ch.revision !== target.revision || !ch.downloaded ||
-        typeof ch.content !== 'string' || !Number.isInteger(ch.index) || ch.index < 1 ||
-        (target.paragraph >= 0 && target.paragraph >= readableLines(ch).length)) throw Error(stale);
-    const reordered = await refreshCatalogForChapter(ch, current);
-    if (!current()) return;
-    beforeRender();
-    _restorePct = 0;
-    _progressReady = true;
-    if (displayedChapter?.url !== ch.url || displayedChapter.revision !== ch.revision ||
-        currentIdx !== ch.index || !$('#paper .reader-flow')) {
-      window._chCache.invalidate(ch.index);
-      currentIdx = ch.index;
-      renderChapter(ch);
-    }
+    if (ch.url !== target.url || (target.revision && target.revision !== ch.revision) ||
+        !ch.downloaded || typeof ch.content !== 'string' || !Number.isSafeInteger(ch.index) || ch.index < 1)
+      throw Error(stale);
+    const line = target.paragraph === -1 ? ch.name : readableLines(ch)[target.paragraph];
+    if (typeof line !== 'string' || (target.offset != null &&
+        (!Number.isInteger(target.offset) || target.offset < 0 || target.offset >= line.length))) throw Error(stale);
+    reordered = await refreshCatalogForChapter(ch, current);
+  } catch (error) {
+    if (current()) throw error;
+    return;
+  }
+  if (!current()) return;
+  const origin = jumps.departure();
+  close();
+  _restorePct = 0;
+  _progressReady = true;
+  if (chapterStart || displayedChapter?.url !== ch.url || displayedChapter.revision !== ch.revision ||
+      currentIdx !== ch.index || !$('#paper .reader-flow')) {
+    window._chCache.invalidate(ch.index);
+    currentIdx = ch.index;
+    renderChapter(ch);
+  }
+  if (!chapterStart) {
     readerLayout.place(target, true);
     readingGuide.follow(target);
-    savePos();
-    if (reordered) publication.refresh();
   }
+  const destination = chapterStart ? null : chapterPosition(readerLayout.measuredAnchor(target));
+  jumps.commit(origin, destination, selection);
+  savePos();
+  if (chapterStart) {
+    preloadChapter(currentIdx + 1);
+    preloadChapter(currentIdx - 1);
+  }
+  if (reordered) publication.refresh();
+}
+const jumps = bindNovelJumpHistory({read:readJump, closeToc:closeReaderToc,
+  capture:() => chapterPosition(readerLayout.capture())});
+const publication = bindPublicationNavigation({key:KEY, read:readJump, closeToc:closeReaderToc});
+window.addEventListener('pagehide', () => {
+  ++jumpIntent;
+  jumps.clear();
 });
 matchMedia('(min-width:769px)').addEventListener('change', event => {
   if (event.matches && BOOK) publication.load();
@@ -1050,6 +1119,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 
   // 移动端目录抽屉
   function setToc(open) {
+    if (open) ++jumpIntent;
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
     if (side) side.classList.toggle('open', open);
     if (overlay) overlay.classList.toggle('active', open);
@@ -1169,6 +1239,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   });
   let lastSettingsTrigger = null;
   function toggleSheet(open) {
+    if (open) ++jumpIntent;
     const s = $m('#m-sheet'), mask = $m('#m-mask');
     if (s) s.classList.toggle('open', open);
     if (mask) mask.classList.toggle('open', open);
@@ -1224,7 +1295,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 
 
 bindNovelLocations({
-  key: KEY,
+  key: KEY, beginJump,
   visible() {
     if (!displayedChapter?.revision) return null;
     const visible = readerLayout.capture();
@@ -1235,28 +1306,38 @@ bindNovelLocations({
     return i < 0 ? null : {url:displayedChapter.url, revision:displayedChapter.revision, paragraph:i};
   },
   async read(ch, anchor, active) {
+    if (ch?.url !== anchor.url || ch.revision !== anchor.revision || !ch.downloaded ||
+        !Number.isSafeInteger(ch.index) || ch.index < 1 || typeof ch.content !== 'string' ||
+        !Number.isInteger(anchor.start) || anchor.start < 0 || !anchor.quote)
+      throw Error('摘录位置已变化，请重新查找');
     const line = readableLines(ch)[anchor.paragraph];
-    if (typeof line !== 'string') throw Error('段落位置已变化，请重新查找');
+    if (typeof line !== 'string' || ch.images?.[line]) throw Error('段落位置已变化，请重新查找');
     const start = Array.from(line).slice(0, anchor.start).join('').length;
     if (!line.startsWith(anchor.quote, start)) throw Error('摘录位置已变化，请重新查找');
-    const reordered = await refreshCatalogForChapter(ch, active);
-    if (!active()) return;
     // A resolved EPUB bookmark can carry the text without the unavailable-plate metadata.
     if (BOOK.original_format === 'epub' && !Array.isArray(ch.unavailable_images)) {
-      let metadata = window._chCache.peek(ch.index);
+      let response, metadata;
       const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + ch.index +
         '?chapter_url=' + encodeURIComponent(ch.url);
       try {
-        const response = await fetch(path, {cache:'no-cache'});
+        response = await fetch(path, {cache:'no-cache'});
         if (response.ok) metadata = await response.json();
-      } catch { /* Use the cached metadata if it belongs to the resolved text. */ }
+      } catch { /* Local metadata can still describe the resolved chapter. */ }
       if (!active()) return;
+      if (response?.status === 404 || response?.status === 409 ||
+          (metadata && (metadata.url !== ch.url || metadata.revision !== ch.revision)))
+        throw Error('摘录位置已变化，请重新查找');
+      metadata ??= window._chCache.peek(ch.index);
       if (metadata?.url === ch.url && metadata.revision === ch.revision) {
         ch.unavailable_images = metadata.unavailable_images;
       }
     }
+    const reordered = await refreshCatalogForChapter(ch, active);
+    if (!active()) return;
+    const origin = jumps.departure();
     document.querySelector("#novel-locations").close();
-    ++_gotoSeq; _restorePct = 0;
+    closeReaderToc();
+    _restorePct = 0;
     window._chCache.invalidateAll();
     _progressReady = true;
     currentIdx = ch.index;
@@ -1267,10 +1348,10 @@ bindNovelLocations({
     range.setStart(text, start); range.setEnd(text, start + anchor.quote.length);
     const mark = document.createElement('mark');
     range.surroundContents(mark);
-    const toggle = document.querySelector('#toc-toggle');
-    if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
     readerLayout.revealMark(mark);
-    readingGuide.follow({paragraph:anchor.paragraph, offset:start});
+    const target = {paragraph:anchor.paragraph, offset:start};
+    readingGuide.follow(target);
+    jumps.commit(origin, chapterPosition(readerLayout.measuredAnchor(target)));
     savePos();
     if (reordered) publication.refresh();
   }

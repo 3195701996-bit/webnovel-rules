@@ -1,4 +1,5 @@
 """Locations in cached novel text. All offsets on disk are Unicode code points."""
+from functools import lru_cache
 import hashlib
 import re
 from pathlib import Path
@@ -85,9 +86,33 @@ def chapter_payload(chapters, index, content):
                 prev=index - 1 if index > 1 else None, next=index + 1 if index < len(chapters) else None)
 
 
-def local_chapter(directory, chapters, index):
-    url = chapters[index - 1].get("url")
-    if not url:
+def chapter_urls(chapters):
+    """Keep ordinals even if an old catalog has a damaged or empty row."""
+    return tuple(entry["url"] if isinstance(entry, dict) and isinstance(entry.get("url"), str)
+                 else "" for entry in chapters)
+
+
+@lru_cache(maxsize=16)
+def ambiguous_cache_keys(urls):
+    # Legacy cache filenames drop URL prefixes and replace punctuation. A unique
+    # full URL can therefore still open a different chapter's file.
+    seen = set()
+    ambiguous = set()
+    for url in urls:
+        if url:
+            key = cache_key_of(url)
+            if key in seen:
+                ambiguous.add(key)
+            seen.add(key)
+    return frozenset(ambiguous)
+
+
+def local_chapter(directory, chapters, index, *, urls=None, ambiguous=None):
+    urls = chapter_urls(chapters) if urls is None else urls
+    url = urls[index - 1]
+    if ambiguous is None:
+        ambiguous = ambiguous_cache_keys(urls)
+    if not url or cache_key_of(url) in ambiguous:
         return None
     try:
         body = (Path(directory) / (cache_key_of(url) + ".cache")).read_text(encoding="utf-8")
@@ -124,7 +149,8 @@ def search(directory, chapters, query, cursor=""):
     query = query.strip()
     if not 1 <= len(query) <= 120:
         raise LocationError("请输入 1 至 120 个字符")
-    edition = digest("\0".join([query] + [c.get("url", "") for c in chapters]))[:24]
+    urls = chapter_urls(chapters)
+    edition = digest("\0".join((query, *urls)))[:24]
     idx, paragraph, start, revision = 1, 0, 0, "-"
     if cursor:
         match = re.fullmatch(r"([0-9a-f]{24}):(\d{1,8}):(\d{1,8}):(\d{1,10}):(-|[0-9a-f]{64})", cursor)
@@ -135,10 +161,11 @@ def search(directory, chapters, query, cursor=""):
         if not 1 <= idx <= len(chapters):
             raise LocationError("翻页位置无效")
     pattern = re.compile(re.escape(query), re.IGNORECASE)
+    ambiguous = ambiguous_cache_keys(urls)
     hits, missing, scanned = [], 0, 0
     next_cursor = None
     for i in range(idx, min(len(chapters) + 1, idx + PAGE_CHAPTERS)):
-        page = local_chapter(directory, chapters, i)
+        page = local_chapter(directory, chapters, i, urls=urls, ambiguous=ambiguous)
         if i == idx and revision != "-" and (not page or page[0]["revision"] != revision):
             raise LocationError("查找中的正文已变化，请重新查找", 409)
         if page:
@@ -164,10 +191,14 @@ def search(directory, chapters, query, cursor=""):
 def resolve(directory, chapters, anchor, cursor=""):
     if not isinstance(anchor, dict) or not isinstance(anchor.get("url"), str) or not anchor["url"]:
         raise LocationError("章节标识缺失")
-    indexes = [i for i, c in enumerate(chapters, 1) if c.get("url") == anchor["url"]]
+    urls = chapter_urls(chapters)
+    indexes = [i for i, url in enumerate(urls, 1) if url == anchor["url"]]
     if len(indexes) != 1:
         raise LocationError("章节已移除或标识重复，请从目录重新选择", 409)
-    page = local_chapter(directory, chapters, indexes[0])
+    ambiguous = ambiguous_cache_keys(urls)
+    if cache_key_of(anchor["url"]) in ambiguous:
+        raise LocationError("多个目录项共用同一份本地正文，无法确认原章节", 409)
+    page = local_chapter(directory, chapters, indexes[0], urls=urls, ambiguous=ambiguous)
     if not page:
         raise LocationError("本章正文当前未保存在本机", 409)
     offset = 0

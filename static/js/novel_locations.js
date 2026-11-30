@@ -1,5 +1,5 @@
 // Shared location responses use Unicode code points. DOM text ranges use UTF-16.
-function bindNovelLocations({key, visible, read}) {
+function bindNovelLocations({key, visible, read, beginJump}) {
   const dialog = document.querySelector('#novel-locations');
   const input = dialog.querySelector('input');
   const rows = dialog.querySelector('.locations-list');
@@ -37,8 +37,10 @@ function bindNovelLocations({key, visible, read}) {
     if (id === requestId) await marks(id, '已保存书签');
   }
   async function choose(anchor, id, intent, continuation = '') {
+    const pending = intent === 'read' ? beginJump() : () => true;
+    const active = () => id === requestId && dialog.open && pending();
     const result = await request('/locations/resolve', 'POST', {anchor, read:intent === 'read', cursor:continuation});
-    if (id !== requestId) return;
+    if (!active()) return;
     if (result.count !== 1) {
       if (!continuation) reset('');
       result.items.forEach(a => row(a, false, intent));
@@ -49,8 +51,7 @@ function bindNovelLocations({key, visible, read}) {
     }
     if (intent === 'save') await save(result.items[0], id);
     else {
-      await read(result.chapter, result.items[0], () => id === requestId);
-      if (id === requestId) dialog.close();
+      await read(result.chapter, result.items[0], active);
     }
   }
   function row(a, bookmark, intent) {

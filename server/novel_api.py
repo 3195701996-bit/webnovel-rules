@@ -1799,13 +1799,17 @@ def api_book_chapter(book_key, idx):
     if idx < 1 or idx > len(chapters):
         abort(404, "章节序号越界")
     entry = chapters[idx - 1]
-    key = _cache_key(entry.get("url", ""))
+    urls = novel_locations.chapter_urls(chapters)
+    # Some early local imports used the single file ".cache" with an index-only chapter.
+    # Keep ordinal reading available when ownership of that file is unambiguous.
+    if not isinstance(entry, dict) or (not urls[idx - 1] and urls.count("") != 1):
+        return _err_json("本地目录缺少唯一的章节标识，请重新选择章节", 409)
+    key = _cache_key(urls[idx - 1])
+    if key in novel_locations.ambiguous_cache_keys(urls):
+        return _err_json("多个目录项共用同一份本地正文，无法确认原章节", 409)
     cp = os.path.join(d, key + ".cache")
-    if guarded:
-        matches = sum(1 for ch in chapters if isinstance(ch, dict) and isinstance(ch.get("url"), str)
-                      and _cache_key(ch["url"]) == key)
-        if matches != 1 or os.path.islink(cp) or not os.path.isfile(cp):
-            return _err_json("本地章节无法确认，请刷新短章列表", 409)
+    if guarded and (os.path.islink(cp) or not os.path.isfile(cp)):
+        return _err_json("本地章节无法确认，请刷新短章列表", 409)
     try:
         st = os.stat(cp)
     except OSError:

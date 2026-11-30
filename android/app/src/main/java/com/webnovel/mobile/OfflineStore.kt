@@ -9,6 +9,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
+import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -125,6 +126,7 @@ object OfflineStore {
         /** 已下载的章节序号（升序）：离线阅读只在这些章之间跳 */
         val downloadedIndices: List<Int> = emptyList(),
         val needsSelection: Boolean = false,
+        val ambiguousLegacyCache: Boolean = false,
     ) {
         /** 打开时从哪一章开始：优先上次读到且已下载，否则第一章已下载 */
         val startIndex: Int
@@ -143,6 +145,7 @@ object OfflineStore {
                     append(if (author.isBlank()) "佚名" else author)
                     append(" · 已下载 ").append(downloadedCount).append("/")
                         .append(chapterCount).append(" 章")
+                    if (ambiguousLegacyCache) append(" · 旧缓存无法唯一定位")
                     if (idx in 1..chapterCount && lastChapterName.isNotBlank()) {
                         append(" · 读到 ").append(lastChapterName)
                     }
@@ -212,46 +215,53 @@ object OfflineStore {
             val state = readJson(File(dir, "_state.json")) ?: continue
             val info = novelDisplayInfo(dir, state)
             val chapters = state.optJSONArray("chapters") ?: JSONArray()
-            val downloadedIdx = downloadedChapterIndices(dir, chapters)
-            if (downloadedIdx.isEmpty()) continue
+            val catalog = OfflineNovelCatalog(dir, chapters)
+            val downloadedIdx = catalog.downloaded.keys.toList()
+            if (downloadedIdx.isEmpty() && !catalog.hasAmbiguousLegacyCache) continue
             val record = progress?.optJSONObject(dir.name)
-            val oldIndex = record?.optInt("idx", record.optInt("index", 0)) ?: 0
-            val url = record?.opt("chapter_url") as? String ?: ""
-            val lastNameRecord = (record?.opt("name") as? String).orEmpty().trim().take(100)
-            val positions = 0 until chapters.length()
-            fun name(i: Int) = chapters.optJSONObject(i)?.optString("name").orEmpty().trim().take(100)
-            val byIdentity = url.isNotEmpty() || (lastNameRecord.isNotEmpty() && positions.any { name(it).isNotEmpty() })
-            val lastIndex = when {
-                url.isNotEmpty() -> positions.singleOrNull { chapters.optJSONObject(it)?.optString("url") == url }?.plus(1) ?: 0
-                byIdentity -> {
-                    val matches = positions.filter { name(it) == lastNameRecord }
-                    val heading = Regex("""(第[0-9]+章)\s+.+""").matchEntire(lastNameRecord)?.groupValues?.get(1)
-                    val match = if (matches.isEmpty() && heading != null) positions.singleOrNull { name(it) == heading }
-                                else matches.singleOrNull()
-                    match?.plus(1) ?: 0
-                }
-                else -> oldIndex
-            }
-            // 章名优先用进度记录里的原话（它就是用户上次看到的那一章），
-            // 记录里没有才回退到目录里对应序号的章名
-            val lastName = lastNameRecord.ifBlank {
-                if (lastIndex in 1..chapters.length()) {
-                    chapters.optJSONObject(lastIndex - 1)?.optString("name") ?: ""
-                } else ""
-            }
+            val resume = novelResume(chapters, record)
             out.add(OfflineNovel(
                 key = dir.name,
                 name = info.optString("name").ifBlank { dir.name },
                 author = info.optString("author"),
                 chapterCount = chapters.length(),
                 downloadedCount = downloadedIdx.size,
-                lastIndex = lastIndex,
-                lastChapterName = if (url.isNotEmpty() && lastIndex > 0) name(lastIndex - 1) else lastName,
-                needsSelection = byIdentity && lastIndex == 0,
+                lastIndex = resume.index,
+                lastChapterName = resume.title,
+                needsSelection = resume.needsSelection || catalog.unreadableLegacy(resume.index) ||
+                    (resume.index == 0 && catalog.hasAmbiguousLegacyCache),
+                ambiguousLegacyCache = catalog.hasAmbiguousLegacyCache,
                 downloadedIndices = downloadedIdx,
             ))
         }
         return out
+    }
+
+    private data class NovelResume(val index: Int, val title: String, val byIdentity: Boolean) {
+        val needsSelection get() = byIdentity && index == 0
+    }
+
+    private fun novelResume(chapters: JSONArray, record: JSONObject?): NovelResume {
+        val oldIndex = record?.optInt("idx", record.optInt("index", 0)) ?: 0
+        val url = record?.opt("chapter_url") as? String ?: ""
+        val lastNameRecord = (record?.opt("name") as? String).orEmpty().trim().take(100)
+        val positions = 0 until chapters.length()
+        fun name(i: Int) = chapters.optJSONObject(i)?.optString("name").orEmpty().trim().take(100)
+        val byIdentity = url.isNotEmpty() || (lastNameRecord.isNotEmpty() && positions.any { name(it).isNotEmpty() })
+        val lastIndex = when {
+            url.isNotEmpty() -> positions.singleOrNull { chapters.optJSONObject(it)?.optString("url") == url }?.plus(1) ?: 0
+            byIdentity -> {
+                val matches = positions.filter { name(it) == lastNameRecord }
+                val heading = Regex("""(第[0-9]+章)\s+.+""").matchEntire(lastNameRecord)?.groupValues?.get(1)
+                val match = if (matches.isEmpty() && heading != null) positions.singleOrNull { name(it) == heading }
+                            else matches.singleOrNull()
+                match?.plus(1) ?: 0
+            }
+            else -> oldIndex
+        }
+        val title = if (url.isNotEmpty() && lastIndex > 0) name(lastIndex - 1)
+                    else lastNameRecord.ifBlank { name(lastIndex - 1) }
+        return NovelResume(lastIndex, title, byIdentity)
     }
 
     /** 离线读一章：返回正文（章节名 + 内容），没有缓存返回 null（界面照实说"这一章没下载"） */
@@ -282,25 +292,100 @@ object OfflineStore {
         }
     }
 
-    internal fun readNovelSnapshotFrom(root: File, key: String, index: Int): OfflineNovelSnapshot? {
+    internal data class OfflineNovelRow(val index: Int, val url: String, val title: String)
+
+    /** Old imports can have one unnamed .cache. More than one possible owner makes it unreadable. */
+    internal class OfflineNovelCatalog(private val dir: File, private val chapters: JSONArray) {
+        val total = chapters.length()
+        val downloaded: Map<Int, OfflineNovelRow>
+        private val legacyIndices: Set<Int>
+        val hasAmbiguousLegacyCache: Boolean
+
+        init {
+            val available = linkedMapOf<Int, OfflineNovelRow>()
+            val owners = HashMap<String, Int>()
+            val legacy = mutableSetOf<Int>()
+            for (i in 0 until total) {
+                val entry = chapters.optJSONObject(i) ?: continue
+                val url = if (entry.isNull("url")) "" else (entry.opt("url") as? String ?: continue).ifBlank { "" }
+                val filename = cacheKeyOf(url)
+                val index = i + 1
+                if (url.isEmpty()) legacy.add(index)
+                val previous = owners.put(filename, index)
+                if (previous != null) {
+                    available.remove(previous)
+                    continue
+                }
+                val cache = File(dir, "$filename.cache")
+                if (cache.isFile && cache.length() > 0) {
+                    available[index] = OfflineNovelRow(index, url, entry.optString("name"))
+                }
+            }
+            downloaded = available
+            legacyIndices = legacy
+            val unnamed = File(dir, ".cache")
+            hasAmbiguousLegacyCache = legacy.size > 1 && unnamed.isFile && unnamed.length() > 0
+        }
+
+        fun unreadableLegacy(index: Int) = index in legacyIndices && index !in downloaded
+
+        fun startRow(suggestedIndex: Int): OfflineNovelRow? {
+            if (suggestedIndex == 0) return null
+            val record = dir.parentFile?.parentFile?.let(::readProgress)?.optJSONObject(dir.name)
+            val resume = novelResume(chapters, record)
+            if (resume.needsSelection || unreadableLegacy(resume.index)) return null
+            val index = if (resume.byIdentity) resume.index else suggestedIndex
+            if (unreadableLegacy(index)) return null
+            return downloaded[index] ?: downloaded.values.firstOrNull()
+        }
+
+        fun read(index: Int): OfflineNovelSnapshot? =
+            downloaded[index]?.let { readNovelSnapshot(dir, chapters, it) }
+
+        fun resolve(row: OfflineNovelRow): OfflineNovelRow? = if (row.url.isEmpty()) {
+            downloaded[row.index]?.takeIf { it == row }
+        } else downloaded.values.firstOrNull { it.url == row.url }
+
+        fun read(row: OfflineNovelRow): OfflineNovelSnapshot? =
+            resolve(row)?.let { readNovelSnapshot(dir, chapters, it) }
+    }
+
+    internal fun novelCatalogFrom(root: File, key: String): OfflineNovelCatalog {
         val dir = File(File(root, "books"), key)
-        val state = readJson(File(dir, "_state.json")) ?: return null
-        val chapters = state.optJSONArray("chapters") ?: return null
-        if (index < 1 || index > chapters.length()) return null
-        val entry = chapters.optJSONObject(index - 1) ?: return null
-        val url = entry.optString("url")
-        val name = entry.optString("name")
+        val chapters = readJson(File(dir, "_state.json"))?.optJSONArray("chapters") ?: JSONArray()
+        return OfflineNovelCatalog(dir, chapters)
+    }
+
+    internal fun readNovelSnapshotFrom(root: File, key: String, index: Int): OfflineNovelSnapshot? =
+        novelCatalogFrom(root, key).read(index)
+
+    private fun readNovelSnapshot(dir: File, chapters: JSONArray, row: OfflineNovelRow): OfflineNovelSnapshot? {
+        val (index, url, name) = row
+        val entry = chapters.getJSONObject(index - 1)
         val f = File(dir, cacheKeyOf(url) + ".cache")
         if (!f.isFile || f.length() == 0L) return null
         val raw = try {
+            if (f.canonicalFile != File(dir.canonicalFile, f.name)) return null
             openNovelUtf8(f).use { it.readText() }
         } catch (_: IOException) {
             return null
         }
+        if (raw.isBlank()) return null
+        val images = novelIllustrations(entry.optJSONObject("images"))
+        // A marker changing between a wrapped paragraph and an illustration changes its layout.
+        val metadata = JSONArray().put(name)
+        for ((marker, image) in images.toSortedMap()) {
+            metadata.put(JSONArray().put(marker).put(image.file).put(image.width).put(image.height)
+                .put(image.alt).put(image.decorative))
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(metadata.toString().toByteArray(Charsets.UTF_8))
+        digest.update(0)
+        val revision = digest.digest(raw.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
         val body = raw.removePrefix(name + "\n\n")
         val chapter = ChapterContent(index, name, true, body, index.takeIf { it > 1 }?.minus(1),
             index.takeIf { it < chapters.length() }?.plus(1), chapters.length(),
-            images = novelIllustrations(entry.optJSONObject("images")), url = url)
+            images = images, url = url, revision = revision)
         return OfflineNovelSnapshot(chapter, novelImageMarkers(entry))
     }
 
@@ -324,16 +409,8 @@ object OfflineStore {
         return downloadedChapterIndices(dir, chapters)
     }
 
-    private fun downloadedChapterIndices(dir: File, chapters: JSONArray): List<Int> {
-        val out = ArrayList<Int>()
-        for (i in 0 until chapters.length()) {
-            val url = chapters.optJSONObject(i)?.optString("url") ?: continue
-            if (url.isBlank()) continue
-            val f = File(dir, cacheKeyOf(url) + ".cache")
-            if (f.isFile && f.length() > 0) out.add(i + 1)
-        }
-        return out
-    }
+    private fun downloadedChapterIndices(dir: File, chapters: JSONArray): List<Int> =
+        OfflineNovelCatalog(dir, chapters).downloaded.keys.toList()
 
     // ── 漫画 ──
 

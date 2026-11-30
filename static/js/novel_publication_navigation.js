@@ -1,6 +1,6 @@
 // Publication labels are opaque strings (e.g. "iv", "42", "A-2"). The list is
 // only a directory: every use, including Return, verifies a fresh chapter.
-function bindPublicationNavigation({key, position, read}) {
+function bindPublicationNavigation({key, read, closeToc}) {
   const sidebar = document.querySelector('#publication-entries');
   const dialog = document.querySelector('#publication-dialog');
   const title = dialog.querySelector('h2');
@@ -10,13 +10,10 @@ function bindPublicationNavigation({key, position, read}) {
   const earlier = dialog.querySelector('[data-batch="-1"]');
   const later = dialog.querySelector('[data-batch="1"]');
   const retry = document.querySelector('#publication-retry');
-  const back = document.querySelector('#publication-back');
-  const backStatus = document.querySelector('#publication-back-status');
   const triggers = [...sidebar.querySelectorAll('[data-list]')];
-  const history = [];
   const batch = 40;
   let catalog = null, loading = false, generation = 0;
-  let kind, filtered, start, origin;
+  let kind, filtered, start;
   let intent = 0;
 
   function valid(item) {
@@ -50,7 +47,6 @@ function bindPublicationNavigation({key, position, read}) {
     ++generation;
     ++intent;
     if (dialog.open) dialog.close();
-    backStatus.textContent = '';
     catalog = null;
     loading = false;
     for (const button of triggers) button.hidden = true;
@@ -68,7 +64,7 @@ function bindPublicationNavigation({key, position, read}) {
       context.textContent = '第 ' + item.index + ' 章 · ' +
         (item.paragraph === -1 ? '章标题' : '第 ' + (item.paragraph + 1) + ' 段');
       button.append(context);
-      button.onclick = () => jump(item, false);
+      button.onclick = () => jump(item);
       const row = document.createElement('li');
       row.append(button);
       fragment.append(row);
@@ -92,8 +88,6 @@ function bindPublicationNavigation({key, position, read}) {
 
   function open(button) {
     ++intent;
-    backStatus.textContent = '';
-    origin = position();
     kind = button.dataset.list;
     title.textContent = button.textContent;
     input.value = '';
@@ -104,28 +98,20 @@ function bindPublicationNavigation({key, position, read}) {
     input.focus({preventScroll:true});
   }
 
-  async function jump(target, returning) {
+  async function jump(target) {
     const ticket = ++intent;
-    const active = () => intent === ticket && (returning
-      ? !document.querySelector('dialog[open], #m-sheet.open, .reader-side.open')
-      : dialog.open);
-    const message = returning ? backStatus : status;
+    const active = () => intent === ticket && dialog.open;
     const pending = '正在核对章节…';
-    message.textContent = pending;
+    status.textContent = pending;
     try {
       await read(target, active, () => {
-        if (!returning) dialog.close();
-        const toggle = document.querySelector('#toc-toggle');
-        if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
-        if (returning) history.pop();
-        else if (origin) history.push(origin);
-        back.hidden = !history.length;
-        backStatus.textContent = '';
+        dialog.close();
+        closeToc();
       });
     } catch (error) {
-      if (active()) message.textContent = error.message;
+      if (active()) status.textContent = error.message;
     } finally {
-      if (ticket === intent && message.textContent === pending) message.textContent = '';
+      if (ticket === intent && status.textContent === pending) status.textContent = '';
     }
   }
 
@@ -136,12 +122,11 @@ function bindPublicationNavigation({key, position, read}) {
     event.preventDefault();
     const query = normalized(input.value);
     const exact = filtered.filter(item => normalized(item.label) === query);
-    if (query && exact.length === 1) jump(exact[0], false);
+    if (query && exact.length === 1) jump(exact[0]);
     else if (filtered.length) list.querySelector('button').focus();
   };
   earlier.onclick = () => { ++intent; start -= batch; draw(); list.querySelector('button').focus(); };
   later.onclick = () => { ++intent; start += batch; draw(); list.querySelector('button').focus(); };
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
-  back.onclick = () => jump(history[history.length - 1], true);
   return {refresh, load};
 }

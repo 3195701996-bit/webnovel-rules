@@ -698,14 +698,14 @@ data class ChapterContent(
      * 阅读器已经把章节名作为标题单独渲染，这里去掉重复的首行（仅当与章节名完全一致时），
      * 避免正文开头再出现一次标题。
      */
-    val paragraphs: List<String>
-        get() {
-            val all = content.split('\n').map { line -> line.trim { it.isWhitespace() || it == '\u0085' } }.filter { it.isNotEmpty() }
-            val head = name.trim()
-            return if (skipTitle ?: (head.isNotEmpty() && all.firstOrNull() == head)) {
-                all.drop(1)
-            } else all
-        }
+    val paragraphs: List<String> by lazy {
+        // The body is immutable. Layout, anchors and time estimates reuse the same paragraph offsets.
+        val all = content.splitToSequence('\n').map { line ->
+            line.trim { it.isWhitespace() || it == '\u0085' }
+        }.filter(String::isNotEmpty).toList()
+        val skip = skipTitle ?: (name.isNotBlank() && all.firstOrNull() == name.trim())
+        if (skip && all.isNotEmpty()) all.subList(1, all.size) else all
+    }
 }
 
 /**

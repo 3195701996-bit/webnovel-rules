@@ -231,3 +231,25 @@ def test_each_ambiguous_candidate_can_be_selected(book, monkeypatch):
         assert chosen['count'] == 1 and chosen['items'] == [point]
     write(1, '又一次编辑')
     assert choose(first['next']).status_code == 409
+
+
+def test_conflicting_cache_filename_cannot_replay_an_old_jump_or_bookmark(book):
+    client, root, directory, chapters, save, _ = book
+    uri = chapters[0]["url"]
+    read = client.get(root + "/chapter/1", query_string={"chapter_url": uri})
+    assert read.status_code == 200
+    selected = client.get(root + "/text-search?q=起点").json["items"][0]
+    conflict = {"name": "修订稿", "url": uri.replace("/1", "?1")}
+    assert conflict["url"] != uri and cache_key_of(conflict["url"]) == cache_key_of(uri)
+    save([conflict, *chapters])
+    before = (directory / "_state.json").read_bytes()
+    for i, url in ((1, conflict["url"]), (2, uri)):
+        stale = client.get(root + f"/chapter/{i}", query_string={"chapter_url": url},
+                           headers={"If-None-Match": read.headers["ETag"]})
+        assert stale.status_code == 409
+    assert client.post(root + "/locations/resolve", json={"anchor": selected, "read": True}).status_code == 409
+    assert client.get(root + "/text-search?q=起点").json["items"] == []
+    assert client.get(root + "/text-search?q=第二处").json["items"][0]["url"] == chapters[1]["url"]
+    assert (directory / "_state.json").read_bytes() == before
+    save(chapters)
+    assert client.post(root + "/locations/resolve", json={"anchor": selected, "read": True}).json["count"] == 1

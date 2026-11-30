@@ -56,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
@@ -69,6 +68,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -611,6 +612,33 @@ private data class ReaderChapter(
     val markers: Set<String> = content.images.keys,
 )
 
+private data class NovelReaderPage(
+    val layoutId: Int,
+    val chapter: ReaderChapter,
+    val restorePct: Int = 0,
+    val position: PublicationPosition? = null,
+    val text: NovelTextTarget? = null,
+    val viewport: PublicationViewport = PublicationViewport(),
+)
+
+private data class HistorySelection(val index: Int, val expected: NovelJumpPoint)
+
+private data class ReaderJumpRequest(
+    val index: Int, val url: String,
+    val position: PublicationPosition? = null,
+    val selection: HistorySelection? = null,
+    val allowMissing: Boolean = false,
+)
+
+// A verified chapter is laid out behind the dialog. The current page stays mounted
+// until scrollToItem has placed the requested text and the history move is accepted.
+private data class ReaderLanding(
+    val page: NovelReaderPage, val destination: NovelJumpPoint, val selection: HistorySelection?,
+)
+
+private fun chapterPath(bookKey: String, index: Int, url: String) =
+    bookPath(bookKey, "/chapter/$index?chapter_url=${Uri.encode(url)}")
+
 private suspend fun readerChapter(body: String): ReaderChapter? = withContext(Dispatchers.Default) {
     val content = EngineData.chapter(body) ?: return@withContext null
     val json = JSONObject(body)
@@ -632,15 +660,17 @@ fun NovelReaderScreen(
     startUrl: String = "",
     cachedOnly: Boolean = false,
     timeBudgetMinutes: Int? = null,
-) {
+) = key(bookKey, startIndex, cachedOnly) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var prefs by remember { mutableStateOf(ReaderPrefs.load(ctx)) }
     val guide = rememberNovelGuideSettings()
     var index by rememberSaveable(bookKey) { mutableIntStateOf(startIndex.coerceAtLeast(1)) }
     var liveUrl by rememberSaveable(bookKey) { mutableStateOf(startUrl) }
-    var loaded by remember { mutableStateOf<ReaderChapter?>(null) }
-    val chapter = loaded?.content
+    var activeLayoutId by rememberSaveable { mutableIntStateOf(0) }
+    var nextLayoutId by remember { mutableIntStateOf(activeLayoutId) }
+    var page by remember { mutableStateOf<NovelReaderPage?>(null) }
+    val chapter = page?.chapter?.content
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var crawling by remember { mutableStateOf(false) }
@@ -649,16 +679,15 @@ fun NovelReaderScreen(
     var showPrefs by remember { mutableStateOf(false) }
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     var visibleParagraph by remember { mutableIntStateOf(-1) }
-    var textTarget by remember { mutableStateOf<NovelTextTarget?>(null) }
-    val viewport = remember(bookKey) { PublicationViewport() }
-    var publicationPosition by remember { mutableStateOf<PublicationPosition?>(null) }
-    var pendingJump by remember { mutableStateOf<PublicationJump?>(null) }
-    val returnPositions = remember(bookKey) { mutableStateListOf<PublicationPosition>() }
-    var tocOrigin by remember { mutableStateOf<PublicationPosition?>(null) }
-    var captureError by remember { mutableStateOf(false) }
-    var jumpGeneration by remember { mutableIntStateOf(0) }
-    var previewIndex by rememberSaveable(bookKey) { mutableStateOf<Int?>(null) }
-    var initialPosition by remember { mutableIntStateOf(startPct) }
+    val history = rememberNovelJumpHistory(bookKey)
+    var lastReadable by remember { mutableStateOf<NovelJumpPoint?>(null) }
+    var showHistory by remember { mutableStateOf(false) }
+    var pendingJump by remember { mutableStateOf<ReaderJumpRequest?>(null) }
+    var navigationSession by remember { mutableIntStateOf(0) }
+    var jumpAttempt by remember { mutableIntStateOf(0) }
+    var jumpError by remember { mutableStateOf<String?>(null) }
+    var landing by remember { mutableStateOf<ReaderLanding?>(null) }
+    var preview by rememberSaveable(bookKey) { mutableStateOf<Pair<Int, String>?>(null) }
     var posPct by rememberSaveable(bookKey) { mutableIntStateOf(startPct) }
     val cache = remember(bookKey) { LruCache<Int, ReaderChapter>(6) }
     var loadGeneration by remember(bookKey) { mutableIntStateOf(0) }
@@ -669,24 +698,65 @@ fun NovelReaderScreen(
     var retryUrl by remember { mutableStateOf(startUrl) }
     var retryPct by remember { mutableIntStateOf(startPct) }
 
-    /** 读一章：先用内存缓存，未命中再请求；正文只有 downloaded=true 才作数 */
-    suspend fun load(idx: Int, restore: Int = 0, expected: String = "") {
+    fun cancelJump() {
+        pendingJump = null
+        landing = null
+        jumpError = null
+    }
+
+    fun closeNavigation() {
+        navigationSession++
+        cancelJump()
         showToc = false
+        showLocations = false
+        showHistory = false
+        showPrefs = false
+        preview = null
+    }
+
+    fun currentPoint(): NovelJumpPoint? {
+        if (loading || error != null) return null
+        val current = page ?: return null
+        val position = current.viewport.capture?.invoke() ?: return null
+        return current.chapter.content.jumpPoint(position)
+    }
+
+    fun requestJump(request: ReaderJumpRequest) {
+        cancelJump()
+        if (request.url.isBlank()) {
+            jumpError = "原章节缺少稳定标识，请重新选择。"
+            return
+        }
+        pendingJump = request
+        jumpAttempt++
+    }
+
+    fun visit(row: Int, point: NovelJumpPoint) {
+        val anchor = point.position.anchor
+        requestJump(ReaderJumpRequest(anchor.index, anchor.url, point.position, HistorySelection(row, point)))
+    }
+
+    /** 读一章：先用内存缓存，未命中再请求；正文只有 downloaded=true 才作数 */
+    suspend fun load(idx: Int, restore: Int = 0, expected: String = "", reopening: Boolean = false) {
+        if (!reopening) {
+            currentPoint()?.let { lastReadable = it }
+            closeNavigation()
+        }
         retryIndex = idx; retryUrl = expected; retryPct = restore
-        textTarget = null
-        publicationPosition = null
         visibleParagraph = -1
         val generation = ++loadGeneration
-        loading = true; error = null; crawlMsg = null
+        loading = true; error = null; crawlMsg = null; crawling = false
         if (cachedOnly && (startUrl.isBlank() || timeBudgetMinutes !in 1..1440)) {
             error = "筛选条件或原章节标识已失效，请返回重新选择"
             loading = false
             return
         }
+        val layoutId = if (reopening) activeLayoutId else ++nextLayoutId
         val hit = cache[idx]?.takeIf { !cachedOnly && (expected.isEmpty() || it.content.url == expected) }
         if (hit != null) {
-            initialPosition = restore; posPct = restore
-            loaded = hit; index = idx; liveUrl = hit.content.url; loading = false
+            posPct = restore
+            activeLayoutId = layoutId
+            page = NovelReaderPage(layoutId, hit, restore); index = idx; liveUrl = hit.content.url; loading = false
             return
         }
         val pace = if (cachedOnly) NovelReadingPace.load(ctx) else null
@@ -718,41 +788,120 @@ fun NovelReaderScreen(
             error = "加载失败：HTTP ${r.code}" + if (r.body.isNotBlank()) " · ${r.body.take(120)}" else ""
         } else {
             if (c.index != idx) cache.evictAll()
-            loaded = result; index = c.index; liveUrl = c.url
-            initialPosition = restore
+            activeLayoutId = layoutId
+            page = NovelReaderPage(layoutId, result, restore); index = c.index; liveUrl = c.url
             posPct = restore
             if (c.downloaded) cache.put(c.index, result)
         }
         loading = false
     }
 
-    fun openVerifiedChapter(fresh: ChapterContent, text: NovelTextTarget?, position: PublicationPosition?) {
-        val generation = ++loadGeneration
-        val cached = cache[fresh.index]
-        val result = if (cached?.content == fresh) cached else ReaderChapter(fresh)
+    fun openLegacyChapter(ordinal: Int) {
+        scope.launch {
+            // The selected row has no URL to check against a previously prefetched ordinal.
+            cache.remove(ordinal)
+            load(ordinal)
+        }
+    }
+
+    fun prepareLanding(
+        result: ReaderChapter, position: PublicationPosition, selection: HistorySelection?, text: NovelTextTarget? = null,
+    ) {
+        val fresh = result.content
+        val resolved = position.copy(anchor = position.anchor.copy(index = fresh.index))
+        val destination = fresh.jumpPoint(resolved)
+        landing = ReaderLanding(NovelReaderPage(++nextLayoutId, result, position = resolved, text = text), destination, selection)
+    }
+
+    fun finishLanding(candidate: ReaderLanding, percent: Int?) {
+        if (landing !== candidate) return
+        if (percent == null) {
+            landing = null
+            jumpError = "章节排版已变化，无法定位到原阅读位置。"
+            return
+        }
+        val current = page?.chapter?.content
+        val canCaptureOrigin = !loading && error == null && current?.downloaded == true && current.url.isNotBlank()
+        val origin = if (canCaptureOrigin) currentPoint() else lastReadable
+        val selection = candidate.selection
+        if (origin == null && (canCaptureOrigin || selection != null)) {
+            landing = null
+            jumpError = "无法记录当前阅读位置，请重新选择。"
+            return
+        }
+        if (origin != null) {
+            if (selection == null) history.record(origin, candidate.destination)
+            else if (!history.move(selection.index, selection.expected, origin, candidate.destination)) {
+                landing = null
+                jumpError = "跳转记录已变化，请重新选择。"
+                return
+            }
+        }
+        val next = candidate.page
+        val fresh = next.chapter.content
+        loadGeneration++
+        crawling = false
         cache.evictAll()
-        cache.put(fresh.index, result)
-        textTarget = text
-        publicationPosition = position
-        jumpGeneration++
-        initialPosition = 0
-        val paragraph = position?.anchor?.paragraph ?: text?.paragraph ?: -1
-        posPct = (paragraph.coerceAtLeast(0) * 100L / fresh.paragraphs.size.coerceAtLeast(1)).toInt()
-        loaded = result
+        cache.put(fresh.index, next.chapter)
+        activeLayoutId = next.layoutId
+        page = next
+        posPct = percent
         liveUrl = fresh.url
         index = fresh.index
+        visibleParagraph = -1
         loading = false
         error = null
-        // Search and publication callbacks carry ChapterContent without the raw counting metadata.
-        // Display their verified anchor immediately. Only attach counts for the identical revision.
-        if (result.units == null && fresh.url.isNotBlank()) scope.launch {
-            val path = bookPath(bookKey, "/chapter/${fresh.index}?chapter_url=${Uri.encode(fresh.url)}")
-            val r = gateway.httpText(ep.port, path)
-            val measured = if (r.ok) readerChapter(r.body) else null
-            if (generation == loadGeneration && measured?.content == fresh) {
-                cache.put(fresh.index, measured)
-                loaded = measured
+        closeNavigation()
+    }
+
+    // Guard every explicit jump with its URL, including the first directory selection
+    // and preview confirmation. A prefetch keyed by the old TOC index cannot verify it.
+    LaunchedEffect(pendingJump, jumpAttempt) {
+        val request = pendingJump ?: return@LaunchedEffect
+        val generation = loadGeneration
+        val r = gateway.httpText(ep.port, chapterPath(bookKey, request.index, request.url))
+        val result = if (r.ok) readerChapter(r.body) else null
+        if (pendingJump !== request || loadGeneration != generation) return@LaunchedEffect
+        val fresh = result?.content
+        val position = request.position
+        when {
+            r.code == 409 || r.code == 404 -> jumpError = "原章节已移除或无法唯一定位，请重新选择。"
+            result == null || fresh == null -> jumpError = "章节加载失败（HTTP ${r.code}）"
+            fresh.url != request.url || fresh.index < 1 -> jumpError = "章节内容或位置已变化，请重新选择。"
+            request.allowMissing && !fresh.downloaded -> {
+                currentPoint()?.let { lastReadable = it }
+                loadGeneration++
+                cache.evictAll()
+                crawling = false
+                activeLayoutId = ++nextLayoutId
+                page = NovelReaderPage(activeLayoutId, result)
+                index = fresh.index
+                liveUrl = fresh.url
+                posPct = 0
+                loading = false
+                error = null
+                crawlMsg = null
+                closeNavigation()
             }
+            !fresh.downloaded || fresh.revision.isBlank() ||
+                position != null && !position.matchesText(fresh) ->
+                jumpError = "章节内容或位置已变化，请重新选择。"
+            else -> prepareLanding(result, position ?: PublicationPosition(
+                PublicationAnchor(fresh.index, fresh.url, fresh.revision, -1)), request.selection)
+        }
+    }
+
+    // Location resolution includes the verified text but may omit reading-time metadata.
+    val displayed = page
+    LaunchedEffect(displayed?.viewport) {
+        if (displayed?.text == null || displayed.chapter.units != null) return@LaunchedEffect
+        val generation = loadGeneration
+        val fresh = displayed.chapter.content
+        val r = gateway.httpText(ep.port, chapterPath(bookKey, fresh.index, fresh.url))
+        val measured = if (r.ok) readerChapter(r.body) else null
+        if (generation == loadGeneration && page === displayed && measured?.content == fresh) {
+            cache.put(fresh.index, measured)
+            page = displayed.copy(chapter = measured)
         }
     }
 
@@ -767,7 +916,7 @@ fun NovelReaderScreen(
 
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
-        val current = loaded?.content
+        val current = page?.chapter?.content
         if (loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
             .put("name", name.take(100)).put("chapter_url", current.url).toString()
@@ -775,8 +924,8 @@ fun NovelReaderScreen(
         return r.ok && !r.body.contains("\"ok\": false") && !r.body.contains("\"ok\":false")
     }
 
-    LaunchedEffect(bookKey, startIndex) { load(index, posPct, liveUrl) }
-    LaunchedEffect(index, chapter?.downloaded) {
+    LaunchedEffect(bookKey, startIndex) { load(index, posPct, liveUrl, reopening = true) }
+    LaunchedEffect(page?.viewport) {
         val c = chapter ?: return@LaunchedEffect
         if (c.downloaded && c.index == index) {
             saveProgress(index, posPct, c.name)
@@ -789,6 +938,7 @@ fun NovelReaderScreen(
     // 此时用手势退出就把最后读到的位置丢了（退出再进回到很早的位置）。
     // 漫画阅读器 2026-09-17 修过同一处（MangaScreens.kt），小说侧当时没对齐。
     BackHandler {
+        closeNavigation()
         // 保存限时等待 1.5s：引擎线程被占满时无界等待会把退出冻住
         // （与漫画阅读器同一修复）；实时记录几乎总已落盘，不丢进度
         scope.launch {
@@ -799,15 +949,14 @@ fun NovelReaderScreen(
         }
     }
     BackHandler(enabled = showToc || showPrefs) {
-        showToc = false
-        showPrefs = false
+        closeNavigation()
     }
     // 切后台/锁屏也要保存：Android 可能在之后随时冻结进程，那时协程不会再跑
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
             if (ev == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                scope.launch { saveProgress(index, posPct, loaded?.content?.name.orEmpty()) }
+                scope.launch { saveProgress(index, posPct, page?.chapter?.content?.name.orEmpty()) }
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -827,7 +976,7 @@ fun NovelReaderScreen(
                     },
                     navigationIcon = {
                         // 与系统返回手势同一语义：先保存进度再退出（限时 1.5s，不冻退出）
-                        IconButton(onClick = { scope.launch {
+                        IconButton(onClick = { closeNavigation(); scope.launch {
                             kotlinx.coroutines.withTimeoutOrNull(1500) {
                                 saveProgress(index, posPct, chapter?.name ?: "")
                             }
@@ -841,12 +990,12 @@ fun NovelReaderScreen(
                         }
                     },
                     actions = {
-                        if (!cachedOnly) TextButton(onClick = { showLocations = true }) { Text("书签/查找") }
-                        if (!cachedOnly) TextButton(onClick = {
-                            tocOrigin = viewport.capture?.invoke()
-                            showToc = true
-                        }) { Text("目录") }
-                        IconButton(onClick = { showPrefs = true }) {
+                        if (!cachedOnly && !loading) {
+                            NovelJumpHistoryButton(onClick = { closeNavigation(); showHistory = true })
+                            TextButton(onClick = { closeNavigation(); showLocations = true }) { Text("书签/查找") }
+                            TextButton(onClick = { closeNavigation(); showToc = true }) { Text("目录") }
+                        }
+                        IconButton(onClick = { closeNavigation(); showPrefs = true }) {
                             Icon(
                                 Icons.Outlined.TextFields,
                                 contentDescription = "阅读设置",
@@ -872,12 +1021,15 @@ fun NovelReaderScreen(
                             Text("上一章")
                         }
                         val progress = "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
-                        if (returnPositions.isEmpty()) {
+                        if (cachedOnly || history.cursor <= 0) {
                             Text(progress, style = MaterialTheme.typography.labelMedium, color = WnColors.inkDim,
                                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                         } else {
-                            TextButton(modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp),
-                                onClick = { pendingJump = PublicationJump(returnPositions.last(), origin = null) }) {
+                            TextButton(enabled = !loading, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp),
+                                onClick = {
+                                    val row = history.cursor - 1
+                                    history.entries.getOrNull(row)?.let { visit(row, it) }
+                                }) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(progress, style = MaterialTheme.typography.labelMedium, color = WnColors.inkDim)
                                     Text("返回原阅读位置")
@@ -916,9 +1068,11 @@ fun NovelReaderScreen(
                     reason = c?.reason.orEmpty(),
                     onFetch = {
                         scope.launch {
+                            val generation = loadGeneration
                             crawling = true; crawlMsg = null
                             // 与桌面端同一语义：POST 会真的去抓这一章（可能失败，不假装成功）
                             val r = gateway.httpPost(ep.port, bookPath(bookKey, "/chapter/$index"))
+                            if (generation != loadGeneration) return@launch
                             val ok = r.ok && EngineData.recoveredContent(r.body) != null
                             crawling = false
                             if (ok) { cache.remove(index); load(index, posPct, liveUrl) }
@@ -928,66 +1082,83 @@ fun NovelReaderScreen(
                     },
                     onRetry = { scope.launch { load(index, posPct, liveUrl) } },
                 )
-                else -> ChapterBody(
-                    bookKey = bookKey, c = c, prefs = prefs, colors = bg, guide = guide.value,
-                    restorePct = initialPosition, targetText = textTarget, jumpGeneration = jumpGeneration,
-                    viewport = viewport, position = publicationPosition, allowNext = !cachedOnly,
-                    reported = loaded?.units, markers = loaded?.markers ?: c.images.keys,
-                    readingVisible = !showToc && !showPrefs && !showLocations && previewIndex == null &&
-                        pendingJump == null && !captureError,
-                    onVisible = { visibleParagraph = it },
-                    onPos = { pct -> posPct = pct },
-                    onDebouncedSave = { pct -> saveProgress(c.index, pct, c.name) },
-                    onNext = { c.next?.let { n -> scope.launch { load(n) } } },
-                )
+            }
+
+            // Keep the old list and its measured viewport until the new list is positioned.
+            // The candidate keeps its Compose key on promotion, including its exact scroll.
+            val current = page
+            val candidate = landing
+            val pages = listOfNotNull(current?.takeIf { !loading && error == null && it.chapter.content.downloaded },
+                candidate?.page)
+            for (item in pages) key(item.layoutId) {
+                val preparing = item === candidate?.page
+                val veil = if (preparing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier
+                Box(veil.fillMaxSize()) {
+                    ChapterBody(
+                        bookKey = bookKey, c = item.chapter.content, prefs = prefs, colors = bg, guide = guide.value,
+                        restorePct = item.restorePct, targetText = item.text, viewport = item.viewport,
+                        position = item.position, allowNext = !cachedOnly,
+                        reported = item.chapter.units, markers = item.chapter.markers,
+                        readingVisible = !preparing && !showToc && !showPrefs && !showLocations && !showHistory &&
+                            preview == null && pendingJump == null && jumpError == null,
+                        onPositioned = { percent ->
+                            if (candidate != null && candidate.page === item) finishLanding(candidate, percent)
+                        },
+                        onVisible = { if (page?.viewport === item.viewport) visibleParagraph = it },
+                        onPos = { if (page?.viewport === item.viewport) posPct = it },
+                        onDebouncedSave = { pct -> page?.viewport === item.viewport &&
+                            saveProgress(item.chapter.content.index, pct, item.chapter.content.name) },
+                        onNext = { item.chapter.content.next?.let { n -> scope.launch { load(n) } } },
+                    )
+                }
             }
 
             if (showToc) {
                 TocOverlay(
                     gateway = gateway, ep = ep, bookKey = bookKey,
-                    current = index, onClose = { showToc = false },
-                    onPick = { item -> showToc = false; scope.launch { load(item.index, expected = item.url) } },
-                    onPreview = { i -> showToc = false; previewIndex = i },
+                    current = index, onClose = { closeNavigation() },
+                    onPick = { item ->
+                        if (item.url.isBlank()) openLegacyChapter(item.index)
+                        else requestJump(ReaderJumpRequest(item.index, item.url, allowMissing = !item.downloaded))
+                    },
+                    onPreview = { item -> showToc = false; preview = item.index to item.url },
                     onPublicationPick = { target ->
-                        val origin = tocOrigin ?: viewport.capture?.invoke()
-                        if (origin == null) captureError = true
-                        else pendingJump = PublicationJump(PublicationPosition(target), origin)
+                        if (currentPoint() == null) jumpError = "请先打开可读章节，再使用原书导航。"
+                        else requestJump(ReaderJumpRequest(target.index, target.url, PublicationPosition(target)))
                     },
                 )
             }
-            if (showLocations) {
+            if (showLocations && !loading) key(navigationSession) {
+                val session = navigationSession
                 val visible = c?.takeIf { !loading && error == null && it.revision.isNotEmpty() && visibleParagraph >= 0 }?.let {
                     JSONObject().put("url", it.url).put("revision", it.revision).put("paragraph", visibleParagraph)
                 }
+                val generation = loadGeneration
                 NovelLocationsDialog(gateway, ep, bookKey, visible, onRead = { fresh, target ->
-                    openVerifiedChapter(fresh, target, null)
-                    showLocations = false
-                }, onClose = { showLocations = false })
+                    if (showLocations && session == navigationSession && generation == loadGeneration) {
+                        val anchor = PublicationAnchor(fresh.index, fresh.url, fresh.revision, target.paragraph)
+                        prepareLanding(ReaderChapter(fresh), PublicationPosition(anchor, target.character), null, target)
+                    }
+                }, onClose = { closeNavigation() })
             }
-            if (captureError) {
-                AlertDialog(onDismissRequest = { captureError = false }, title = { Text("无法记录当前位置") },
-                    text = { Text("请先打开可读章节，再使用原书导航。") },
-                    confirmButton = { TextButton(onClick = { captureError = false }) { Text("关闭") } })
-            }
-            pendingJump?.let { jump ->
-                PublicationJumpDialog(jump, gateway, ep, bookKey, onRead = { fresh ->
-                    if (jump.origin != null) returnPositions.add(jump.origin)
-                    else returnPositions.removeAt(returnPositions.lastIndex)
-                    openVerifiedChapter(fresh, null, jump.position)
-                    showToc = false
-                    pendingJump = null
-                }, onDismiss = { pendingJump = null })
-            }
-            previewIndex?.let { target ->
+            preview?.takeUnless { loading }?.let { (ordinal, url) ->
                 ChapterPreviewDialog(
-                    gateway, ep, bookKey, target, cache[target], prefs, bg,
-                    onClose = { previewIndex = null },
+                    gateway, ep, bookKey, ordinal, url, prefs, bg, onClose = { closeNavigation() },
                     onRead = { selected ->
-                        cache.put(selected.content.index, selected)
-                        previewIndex = null
-                        scope.launch { load(selected.content.index, expected = selected.content.url) }
+                        if (url.isBlank()) openLegacyChapter(ordinal)
+                        else {
+                            val anchor = PublicationAnchor(selected.index, selected.url, selected.revision, -1)
+                            requestJump(ReaderJumpRequest(selected.index, selected.url, PublicationPosition(anchor)))
+                        }
                     },
                 )
+            }
+            if (showHistory) {
+                NovelJumpHistoryDialog(history, ::visit, onDismiss = { closeNavigation() },
+                    busy = pendingJump != null && jumpError == null, error = jumpError)
+            } else if (pendingJump != null || jumpError != null) {
+                PublicationJumpDialog(jumpError, canRetry = pendingJump != null,
+                    onRetry = { jumpError = null; jumpAttempt++ }, onDismiss = ::cancelJump)
             }
             if (showPrefs) {
                 PrefsOverlay(
@@ -1003,47 +1174,49 @@ fun NovelReaderScreen(
 
 @Composable
 private fun ChapterPreviewDialog(
-    gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, index: Int,
-    cached: ReaderChapter?, prefs: ReaderPrefs, colors: ReaderColors,
-    onClose: () -> Unit, onRead: (ReaderChapter) -> Unit,
+    gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, index: Int, url: String,
+    prefs: ReaderPrefs, colors: ReaderColors,
+    onClose: () -> Unit, onRead: (ChapterContent) -> Unit,
 ) {
-    var chapter by remember(bookKey, index) { mutableStateOf(cached) }
-    var error by remember(bookKey, index) { mutableStateOf<String?>(null) }
-    LaunchedEffect(bookKey, index) {
-        if (chapter == null) {
-            val r = gateway.httpText(ep.port, bookPath(bookKey, "/chapter/$index"))
-            chapter = if (r.ok) readerChapter(r.body) else null
-            if (chapter == null) error = "读取失败，可返回目录重试"
-        }
+    var current by remember(index, url) { mutableStateOf<ChapterContent?>(null) }
+    var error by remember(index, url) { mutableStateOf<String?>(null) }
+    LaunchedEffect(bookKey, index, url) {
+        val path = if (url.isBlank()) bookPath(bookKey, "/chapter/$index") else chapterPath(bookKey, index, url)
+        val r = gateway.httpText(ep.port, path)
+        val result = if (r.ok) readerChapter(r.body)?.content else null
+        val matches = result != null && if (url.isBlank()) result.index == index && result.url.isBlank()
+            else result.index > 0 && result.url == url
+        if (!matches) error = "读取失败，可返回目录重试"
+        else current = result
     }
-    val current = chapter?.content
+    val content = current
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = colors.bg,
-        title = { Text(current?.name ?: "临时翻阅", color = colors.fg) },
+        title = { Text(content?.name ?: "临时翻阅", color = colors.fg) },
         text = {
             when {
-                current?.downloaded == true -> {
-                    val paragraphs = remember(current) { current.paragraphs }
+                content?.downloaded == true -> {
+                    val paragraphs = remember(content) { content.paragraphs }
                     LazyColumn(Modifier.heightIn(max = 460.dp),
                         contentPadding = PaddingValues(horizontal = prefs.marginDp.dp),
                         verticalArrangement = Arrangement.spacedBy(prefs.paragraphGap)) {
                         items(paragraphs) { text ->
-                            val picture = current.images[text]
+                            val picture = content.images[text]
                             if (picture != null) NovelIllustrationView(bookKey, picture)
                             else Text(text, color = colors.fg, style = prefs.novelTextStyle(),
                                 modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
-                current != null -> Text(current.reason.ifBlank { "本章尚未下载" }, color = colors.dim)
+                content != null -> Text(content.reason.ifBlank { "本章尚未下载" }, color = colors.dim)
                 error != null -> Text(error!!, color = colors.dim)
                 else -> CircularProgressIndicator()
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("回到原处", color = colors.fg) } },
         confirmButton = {
-            Button(onClick = { chapter?.let(onRead) }, enabled = current?.downloaded == true) {
+            Button(onClick = { content?.let(onRead) }, enabled = content?.downloaded == true) {
                 Text("从这章开始读")
             }
         },
@@ -1059,7 +1232,7 @@ private fun ChapterBody(
     colors: ReaderColors,
     guide: NovelGuidePrefs,
     restorePct: Int,
-    targetText: NovelTextTarget?, jumpGeneration: Int, onVisible: (Int) -> Unit,
+    targetText: NovelTextTarget?, onPositioned: (Int?) -> Unit, onVisible: (Int) -> Unit,
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
     reported: NovelReadingUnits?, markers: Set<String>,
     onPos: (Int) -> Unit,
@@ -1067,10 +1240,10 @@ private fun ChapterBody(
     onNext: () -> Unit,
 ) {
     val paras = remember(c) { c.paragraphs }
-    key(bookKey, c.url, c.revision, c.index, jumpGeneration) {
+    key(bookKey, c.url, c.revision, c.index) {
         // LazyColumn item 0 is the title; items 1..size are body paragraphs.
         val units = restorePct.coerceIn(0, 100).toLong() * paras.size
-        val target = (position?.anchor?.paragraph ?: targetText?.paragraph)?.plus(1)
+        val target = position?.anchor?.paragraph?.plus(1)
             ?: if (restorePct > 0) 1 + (units / 100).toInt() else 0
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
         val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
@@ -1078,7 +1251,8 @@ private fun ChapterBody(
             viewport.capture = capture@{
                 val item = listState.firstVisibleItemIndex
                 val anchor = PublicationAnchor(c.index, c.url, c.revision, item - 1)
-                if (item !in 0..paras.size || c.url.isBlank() || c.revision.isBlank()) return@capture null
+                if (item !in 0..paras.size || c.url.isBlank() || c.revision.isBlank() ||
+                    listState.layoutInfo.visibleItemsInfo.none { it.index == item }) return@capture null
                 val offset = listState.firstVisibleItemScrollOffset
                 val layout = layouts[item]
                 when {
@@ -1094,37 +1268,51 @@ private fun ChapterBody(
             onDispose { viewport.capture = null }
         }
 
+        fun progressPercent(): Int? {
+            val first = listState.firstVisibleItemIndex
+            val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size
+            return when {
+                size == null -> null
+                !listState.canScrollForward -> 100
+                first == 0 || paras.isEmpty() -> 0
+                else -> {
+                    val offset = listState.firstVisibleItemScrollOffset.toDouble() / size.coerceAtLeast(1)
+                    ((first - 1 + offset) * 100 / paras.size).roundToInt().coerceIn(0, 99)
+                }
+            }
+        }
+
         var extraEndPadding by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
+        var positioned by remember { mutableStateOf(position == null) }
         LaunchedEffect(position) {
             if (position == null) return@LaunchedEffect
+            listState.scrollToItem(target)
+            val targetItem = snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target } }
+                .filterNotNull().first()
             val offset = when {
                 position.character == 0 && position.offsetPx == 0 -> 0
                 paras.getOrNull(target - 1) in c.images -> position.offsetPx
                 else -> position.scrollOffset(snapshotFlow { layouts[target] }.filterNotNull().first())
-            }
+            }.coerceIn(0, (targetItem.size - 1).coerceAtLeast(0))
             listState.scrollToItem(target, offset)
-            // At the end of a short chapter LazyColumn normally aligns the footer.
-            // Add only the space necessary to put this requested line at the reading edge.
             val layout = listState.layoutInfo
-            val placed = layout.visibleItemsInfo.firstOrNull { it.index == target } ?: return@LaunchedEffect
-            val shortfall = placed.offset + offset
-            if (!listState.canScrollForward && shortfall > 0) {
-                val required = layout.afterContentPadding + shortfall
-                extraEndPadding = shortfall
+            val placed = layout.visibleItemsInfo.firstOrNull { it.index == target }
+            if (placed != null && !listState.canScrollForward && placed.offset + offset > 0) {
+                val last = layout.visibleItemsInfo.last()
+                // When the entire chapter fits, first fill unused space below the footer.
+                val unused = (layout.viewportEndOffset - last.offset - last.size - layout.afterContentPadding).coerceAtLeast(0)
+                extraEndPadding = unused + placed.offset + offset
+                val required = layout.afterContentPadding + extraEndPadding
                 snapshotFlow { listState.layoutInfo.afterContentPadding }.first { it >= required }
                 listState.scrollToItem(target, offset)
             }
+            positioned = listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == offset
+            onPositioned(if (positioned) progressPercent() else null)
         }
 
-        var matchLineOffset by remember { mutableStateOf<Int?>(null) }
-        LaunchedEffect(targetText) {
-            if (targetText != null) {
-                val offset = snapshotFlow { matchLineOffset }.filterNotNull().first()
-                listState.scrollToItem(target, offset)
-            }
-        }
-        LaunchedEffect(c) {
+        LaunchedEffect(c, positioned) {
+            if (!positioned) return@LaunchedEffect
             snapshotFlow {
                 listState.layoutInfo.visibleItemsInfo.firstOrNull {
                     it.index in 1..paras.size && paras[it.index - 1] !in c.images
@@ -1132,30 +1320,19 @@ private fun ChapterBody(
             }.collectLatest { onVisible(it) }
         }
 
-        LaunchedEffect(c.index, paras.size) {
+        LaunchedEffect(c.index, paras.size, positioned) {
+            if (!positioned) return@LaunchedEffect
             // Wait for measurement before publishing progress. A single long paragraph
             // can span many screens, so restore its pixel offset as well as its index.
             val visible = snapshotFlow { listState.layoutInfo.visibleItemsInfo }
                 .first { it.isNotEmpty() }
             val fraction = units % 100
             val item = visible.firstOrNull { it.index == target }
-            if (targetText == null && fraction > 0 && item != null && listState.firstVisibleItemIndex == target &&
+            if (position == null && fraction > 0 && item != null && listState.firstVisibleItemIndex == target &&
                 listState.firstVisibleItemScrollOffset == 0) {
                 listState.scrollToItem(target, (fraction * item.size / 100).toInt())
             }
-            snapshotFlow {
-                val first = listState.firstVisibleItemIndex
-                val size = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.size
-                when {
-                    size == null -> null
-                    !listState.canScrollForward -> 100
-                    first == 0 || paras.isEmpty() -> 0
-                    else -> {
-                        val offset = listState.firstVisibleItemScrollOffset.toDouble() / size.coerceAtLeast(1)
-                        ((first - 1 + offset) * 100 / paras.size).roundToInt().coerceIn(0, 99)
-                    }
-                }
-            }.filterNotNull().collectLatest { pct ->
+            snapshotFlow { progressPercent() }.filterNotNull().collectLatest { pct ->
                 onPos(pct)
                 delay(1200)          // 停下 1.2s 再写，避免滚动过程中连续请求
                 onDebouncedSave(pct)
@@ -1186,7 +1363,7 @@ private fun ChapterBody(
                     DisposableEffect(n) { onDispose { layouts.remove(n + 1) } }
                     val picture = c.images[p]
                     val hit = targetText?.takeIf { it.paragraph == n }
-                    val start = if (hit == null) 0 else p.offsetByCodePoints(0, hit.start)
+                    val start = hit?.character ?: 0
                     if (picture != null) NovelIllustrationView(bookKey, picture)
                     else Text(
                         buildAnnotatedString {
@@ -1194,10 +1371,7 @@ private fun ChapterBody(
                             if (hit != null) addStyle(SpanStyle(background = Color(0xFFFFDC77), color = Color.Black),
                                 start, start + hit.quote.length)
                         },
-                        onTextLayout = { layout ->
-                            layouts[n + 1] = layout
-                            if (hit != null) matchLineOffset = layout.getLineTop(layout.getLineForOffset(start)).toInt()
-                        },
+                        onTextLayout = { layouts[n + 1] = it },
                         color = selection.textColor(n + 1, colors.fg, colors.bg),
                         style = prefs.novelTextStyle(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
@@ -1278,7 +1452,7 @@ private fun TocOverlay(
     current: Int,
     onClose: () -> Unit,
     onPick: (ChapterItem) -> Unit,
-    onPreview: (Int) -> Unit,
+    onPreview: (ChapterItem) -> Unit,
     onPublicationPick: (PublicationAnchor) -> Unit,
 ) {
     var preview by rememberSaveable { mutableStateOf(false) }
@@ -1344,7 +1518,7 @@ private fun TocOverlay(
                     items(chapters, key = { it.index }) { c ->
                         Row(
                             Modifier.fillMaxWidth().clickable(enabled = !preview || c.downloaded) {
-                                if (preview) onPreview(c.index) else onPick(c)
+                                if (preview) onPreview(c) else onPick(c)
                             }
                                 .padding(horizontal = WnSpace.lg, vertical = WnSpace.md),
                             verticalAlignment = Alignment.CenterVertically,

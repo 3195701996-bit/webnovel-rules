@@ -99,6 +99,20 @@ function bindNovelReaderLayout(onTurn) {
     return element.getClientRects()[0];
   }
 
+  function characterNumber({paragraph, offset}) {
+    if (paragraph < 0 || offset == null) return null;
+    if (offset === 0) return 1;
+    const text = paragraphAt(paragraph).textContent;
+    // Readers count Unicode characters. DOM Range offsets use UTF-16 units.
+    return Array.from(text.slice(0, offset)).length + 1;
+  }
+
+  function measuredAnchor({paragraph, offset, fraction}) {
+    const rect = rectFor(paragraphAt(paragraph), offset);
+    return {paragraph, offset, fraction,
+      inset: paged ? 0 : rect.top + (fraction || 0) * rect.height - edge()};
+  }
+
   function place(anchor, focus = false) {
     const element = paragraphAt(anchor.paragraph);
     if (!element) return;
@@ -183,5 +197,5 @@ function bindNovelReaderLayout(onTurn) {
   }
 
   const reflowPosition = () => paged && flow?.isConnected ? pageAnchor : capture();
-  return {capture, reflowPosition, place, turn, setMode, rendered, progress, revealMark};
+  return {capture, characterNumber, measuredAnchor, reflowPosition, place, turn, setMode, rendered, progress, revealMark};
 }

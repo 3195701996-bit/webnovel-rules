@@ -51,7 +51,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,12 +62,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
+import com.webnovel.mobile.OfflineStore.OfflineNovelRow
 import coil.ImageLoader
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -213,118 +223,255 @@ internal fun OfflineShelfContent(
     }
 }
 
+private class OfflineNovelPage(
+    val snapshot: OfflineStore.OfflineNovelSnapshot,
+    val position: PublicationPosition? = null,
+    val alternateSlot: Boolean = false,
+) {
+    val viewport = PublicationViewport()
+}
+
+private const val ambiguousLegacyMessage = "多个旧章节共用同一份正文缓存，无法唯一定位。"
+private val ChapterContent.diskRow get() = OfflineNovelRow(index, url, name)
+private val offlineRowSaver = listSaver<OfflineNovelRow?, Any>(
+    save = { row -> row?.let { listOf(it.index, it.url, it.title) }.orEmpty() },
+    restore = { OfflineNovelRow(it[0] as Int, it[1] as String, it[2] as String) },
+)
+
+private class OfflineNovelJump(
+    val row: OfflineNovelRow,
+    val fromToc: Boolean = false,
+    val historyIndex: Int = -1,
+    val expected: NovelJumpPoint? = null,
+)
+
 /** 离线小说阅读器：正文来自本地缓存文件（不经过引擎） */
 @Composable
-internal fun OfflineNovelReaderScreen(
-    novelKey: String,
-    startIndex: Int,
-    onBack: () -> Unit,
-) {
+internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    OfflineFileContent(novelKey, {
-        OfflineStore.novelDownloadedIndices(ctx, novelKey) to OfflineStore.novelChapterCount(ctx, novelKey)
-    }) { (downloaded, total) ->
-        OfflineNovelContent(novelKey, startIndex, downloaded, total, onBack)
+    val root = OfflineStore.runtimeDir(ctx)
+    val sessionState = rememberSaveableStateHolder()
+    fun closeBook() {
+        // The shelf reuses this book's navigation key. Drop its saved URL, scroll and dialogs
+        // on an actual close, while keeping normal Activity state restoration during a visit.
+        sessionState.removeState(novelKey)
+        onBack()
+    }
+    BackHandler(onBack = ::closeBook)
+    sessionState.SaveableStateProvider(novelKey) {
+        var opened by rememberSaveable(stateSaver = offlineRowSaver) { mutableStateOf<OfflineNovelRow?>(null) }
+        val readCatalog = remember(root, novelKey) { { OfflineStore.novelCatalogFrom(root, novelKey) } }
+        OfflineFileContent(novelKey, {
+            val catalog = readCatalog()
+            val row = opened ?: catalog.startRow(startIndex)
+            catalog to row?.let(catalog::read)
+        }) { (initialCatalog, initialSnapshot) ->
+            LaunchedEffect(initialSnapshot) { if (opened == null) opened = initialSnapshot?.chapter?.diskRow }
+            OfflineNovelContent(novelKey, initialCatalog, initialSnapshot, readCatalog,
+                onOpened = { opened = it }, onBack = ::closeBook)
+        }
     }
 }
 
 @Composable
-private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: List<Int>,
-                                total: Int, onBack: () -> Unit) {
+internal fun OfflineNovelContent(
+    novelKey: String, initialCatalog: OfflineStore.OfflineNovelCatalog,
+    initialSnapshot: OfflineStore.OfflineNovelSnapshot?, readCatalog: () -> OfflineStore.OfflineNovelCatalog,
+    onOpened: (OfflineNovelRow) -> Unit, onBack: () -> Unit,
+) {
     val ctx = LocalContext.current
     val prefs = remember(ctx) { ReaderPrefs.load(ctx) }
-    var index by rememberSaveable(novelKey) {
-        mutableIntStateOf(if (startIndex == 0 || downloaded.contains(startIndex)) startIndex
-                          else (downloaded.firstOrNull() ?: startIndex))
-    }
     val guide = rememberNovelGuideSettings()
-    var showGuide by rememberSaveable(novelKey) { mutableStateOf(false) }
-    var showToc by rememberSaveable(novelKey) { mutableStateOf(startIndex == 0) }
-    var chapterTitle by remember(index) { mutableStateOf("") }
+    val history = rememberNovelJumpHistory(novelKey)
+    var catalog by remember { mutableStateOf(initialCatalog) }
+    var current by remember { mutableStateOf(initialSnapshot?.let { OfflineNovelPage(it) }) }
+    var request by remember { mutableStateOf<OfflineNovelJump?>(null) }
+    var candidate by remember { mutableStateOf<OfflineNovelPage?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showToc by rememberSaveable { mutableStateOf(current == null) }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    val chapter = current?.snapshot?.chapter
+    val rows = remember(catalog) { catalog.downloaded.values.toList() }
+    val visibleRow = remember(catalog, chapter) { rows.indexOf(chapter?.diskRow?.let(catalog::resolve)) }
+
+    fun clearRequest() {
+        request = null
+        candidate = null
+        error = null
+    }
+    fun navigate(jump: OfflineNovelJump) {
+        clearRequest()
+        request = jump
+    }
+    fun fail(message: String) {
+        clearRequest()
+        error = message
+    }
+    LaunchedEffect(showToc) {
+        if (!showToc) return@LaunchedEffect
+        val before = catalog
+        val fresh = withContext(Dispatchers.IO) { readCatalog() }
+        if (showToc && request == null && catalog === before) catalog = fresh
+    }
+    LaunchedEffect(request) {
+        val jump = request ?: return@LaunchedEffect
+        val (fresh, target) = withContext(Dispatchers.IO) {
+            val latest = readCatalog()
+            latest to latest.read(jump.row)
+        }
+        if (request !== jump) return@LaunchedEffect
+        catalog = fresh
+        if (target == null) {
+            fail("该章节缓存已失效或目录无法唯一定位，请重新选择。")
+            return@LaunchedEffect
+        }
+        val saved = jump.expected?.position
+        val dest = target.chapter
+        if (saved != null && (saved.anchor.url != dest.url || saved.anchor.revision != dest.revision)) {
+            fail("章节内容已变更，无法返回这处位置。")
+            return@LaunchedEffect
+        }
+        if (jump.fromToc && chapter != null && chapter.revision == dest.revision &&
+            fresh.resolve(chapter.diskRow) == dest.diskRow) {
+            clearRequest()
+            showToc = false
+            return@LaunchedEffect
+        }
+        candidate = OfflineNovelPage(target, saved?.copy(anchor = saved.anchor.copy(index = dest.index)),
+            alternateSlot = current?.let { it.snapshot.chapter.url == dest.url && !it.alternateSlot } == true)
+    }
+    fun finish(jump: OfflineNovelJump, page: OfflineNovelPage, reached: PublicationPosition?) {
+        if (request !== jump || candidate !== page) return
+        if (reached == null) {
+            fail("无法准确定位到这处正文，请重新选择。")
+            return
+        }
+        val source = current
+        val stablePair = source != null && source.snapshot.chapter.url.isNotEmpty() &&
+            page.snapshot.chapter.url.isNotEmpty()
+        if (jump.expected != null || (jump.fromToc && stablePair)) {
+            val dest = page.snapshot.chapter.jumpPoint(reached)
+            // A history visit from an unaddressed chapter keeps the last addressable departure point.
+            val origin = if (stablePair) {
+                source.viewport.capture?.invoke()?.let { source.snapshot.chapter.jumpPoint(it) }
+            } else history.entries.getOrNull(history.cursor)
+            if (origin == null) {
+                fail("当前阅读位置尚未就绪，请重试。")
+                return
+            }
+            if (jump.expected != null) {
+                if (!history.move(jump.historyIndex, jump.expected, origin, dest)) {
+                    fail("这条跳转记录已失效，请重新选择。")
+                    return
+                }
+            } else history.record(origin, dest)
+        }
+        current = page
+        onOpened(page.snapshot.chapter.diskRow)
+        clearRequest()
+        showToc = false
+        showHistory = false
+    }
 
     Scaffold(topBar = {
         TopAppBar(
-            title = {
-                Text(chapterTitle.ifBlank { if (index == 0) "选择已下载章节" else "第 $index 章" },
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
+            title = { Text(chapter?.name?.ifBlank { "第 ${chapter.index} 章" } ?: "选择已下载章节",
+                maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { clearRequest(); onBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
             },
             actions = {
-                TextButton(onClick = { showToc = true },
+                NovelJumpHistoryButton { clearRequest(); showHistory = true }
+                TextButton(onClick = { clearRequest(); showToc = true },
                     modifier = Modifier.testTag("offline_toc")) { Text("目录") }
-                IconButton(onClick = { showGuide = true }) {
+                IconButton(onClick = { clearRequest(); showGuide = true }) {
                     Icon(Icons.Outlined.TextFields, contentDescription = "阅读辅助")
                 }
             },
         )
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (index == 0) {
-                Text("原章节无法唯一定位，请打开目录选择要读的章节。", Modifier.padding(WnSpace.lg))
-                return@Column
+            if (chapter != null) {
+                val index = rows.getOrNull(visibleRow)?.index
+                Text("离线阅读（引擎未就绪）：正文来自本机缓存，${index ?: "—"} / ${catalog.total}",
+                    style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
+                    modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
             }
-            Text("离线阅读（引擎未就绪）：正文来自本机缓存，$index / $total",
-                style = MaterialTheme.typography.labelSmall,
-                color = WnColors.inkDim,
-                modifier = Modifier.padding(horizontal = WnSpace.md, vertical = WnSpace.xs))
             Box(Modifier.weight(1f)) {
-                OfflineFileContent(index, { OfflineStore.readNovelSnapshot(ctx, novelKey, index) }) { snapshot ->
-                    val chapter = snapshot?.chapter
-                    LaunchedEffect(chapter) { chapterTitle = chapter?.name.orEmpty() }
-                    if (chapter == null) {
-                        Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
-                            Text("这一章没有下载到本机", style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.height(6.dp))
-                            Text("离线模式只能读已下载的章节（已下载 ${downloaded.size} 章）。" +
-                                "等引擎恢复后可以补下载。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WnColors.inkDim)
-                        }
-                    } else {
-                        OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, visible = !showGuide && !showToc,
-                            markers = snapshot.imageMarkers)
+                if (current == null) {
+                    val message = when {
+                        catalog.hasAmbiguousLegacyCache -> ambiguousLegacyMessage
+                        rows.isEmpty() -> "本机没有可读的已下载章节。等引擎恢复后可以补下载。"
+                        else -> "原章节无法唯一定位，请打开目录选择要读的章节。"
+                    }
+                    Text(message, Modifier.padding(WnSpace.lg))
+                }
+                // Measure the destination beneath the current page. Cancelling an IO read
+                // or layout leaves the original scroll state, content and cursor intact.
+                for (page in listOfNotNull(current, candidate)) key(page.snapshot.chapter.url, page.alternateSlot) {
+                    val staging = page === candidate
+                    val jump = request
+                    val layer = if (staging) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
+                                else Modifier.zIndex(1f)
+                    Box(layer.fillMaxSize()) {
+                        OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value,
+                            visible = !staging && !showToc && !showGuide && !showHistory,
+                            markers = page.snapshot.imageMarkers, viewport = page.viewport, position = page.position,
+                            onPositioned = if (staging && jump != null) { reached -> finish(jump, page, reached) } else null)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(WnSpace.md),
-                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                val prev = downloaded.lastOrNull { it < index }
-                val next = downloaded.firstOrNull { it > index }
-                OutlinedButton(onClick = { prev?.let { index = it } }, enabled = prev != null,
-                    modifier = Modifier.weight(1f)) { Text("上一章") }
-                OutlinedButton(onClick = { next?.let { index = it } }, enabled = next != null,
-                    modifier = Modifier.weight(1f)) { Text("下一章") }
+            if (!showToc && !showHistory) error?.let { Text(it, Modifier.padding(horizontal = WnSpace.md)) }
+            if (chapter != null) {
+                val prev = rows.getOrNull(visibleRow - 1)
+                val next = if (visibleRow < 0) null else rows.getOrNull(visibleRow + 1)
+                Row(Modifier.fillMaxWidth().padding(WnSpace.md),
+                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                    OutlinedButton(onClick = { prev?.let { navigate(OfflineNovelJump(it)) } }, enabled = prev != null,
+                        modifier = Modifier.weight(1f)) { Text("上一章") }
+                    OutlinedButton(onClick = { next?.let { navigate(OfflineNovelJump(it)) } }, enabled = next != null,
+                        modifier = Modifier.weight(1f)) { Text("下一章") }
+                }
             }
         }
     }
     if (showGuide) {
-        AlertDialog(
-            onDismissRequest = { showGuide = false },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) { NovelGuideControls(guide) }
+        AlertDialog(onDismissRequest = { showGuide = false },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { NovelGuideControls(guide) } },
+            confirmButton = { TextButton(onClick = { showGuide = false }) { Text("关闭") } })
+    }
+    if (showHistory) {
+        NovelJumpHistoryDialog(history,
+            onPick = { index, point ->
+                val anchor = point.position.anchor
+                navigate(OfflineNovelJump(OfflineNovelRow(anchor.index, anchor.url, point.title),
+                    historyIndex = index, expected = point))
             },
-            confirmButton = { TextButton(onClick = { showGuide = false }) { Text("关闭") } },
-        )
+            onDismiss = { clearRequest(); showHistory = false }, busy = request != null, error = error)
     }
     if (showToc) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showToc = false },
-            title = { Text("已下载章节（$total 章中 ${downloaded.size} 章）") },
+        val close = { clearRequest(); showToc = false }
+        AlertDialog(onDismissRequest = close,
+            title = { Text("已下载章节（${catalog.total} 章中 ${catalog.downloaded.size} 章）") },
             text = {
-                LazyColumn(Modifier.height(320.dp).testTag("offline_toc_list")) {
-                    items(downloaded) { i ->
-                        TextButton(onClick = { index = i; showToc = false }) {
-                            Text("第 $i 章", maxLines = 1)
+                Column {
+                    error?.let { Text(it) }
+                    if (catalog.hasAmbiguousLegacyCache) {
+                        Text(ambiguousLegacyMessage)
+                    }
+                    LazyColumn(Modifier.height(320.dp).testTag("offline_toc_list")) {
+                        items(rows, key = { if (it.url.isEmpty()) it.index else it.url }) { row ->
+                            TextButton(onClick = { navigate(OfflineNovelJump(row, fromToc = true)) }) {
+                                Text("第 ${row.index} 章", maxLines = 1)
+                            }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showToc = false }) { Text("关闭") } },
-        )
+            confirmButton = { TextButton(onClick = close) { Text("关闭") } })
     }
 }
 
@@ -353,17 +500,79 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
 private fun OfflineNovelChapterBody(
     novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs, visible: Boolean,
     markers: Set<String> = chapter.images.keys,
+    viewport: PublicationViewport? = null, position: PublicationPosition? = null,
+    onPositioned: ((PublicationPosition?) -> Unit)? = null,
 ) {
     val paragraphs = remember(chapter) { NovelReadingTime.bodyParagraphs(chapter.content, chapter.name) }
-    val listState = rememberLazyListState()
+    val target = (position?.anchor?.paragraph ?: 0).coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val ink = LocalContentColor.current
     val paper = MaterialTheme.colorScheme.background
+    var extraEndPx by remember { mutableIntStateOf(0) }
+    val extraEnd = with(LocalDensity.current) { extraEndPx.toDp() }
+    DisposableEffect(viewport, chapter) {
+        viewport?.capture = capture@{
+            val item = listState.firstVisibleItemIndex
+            val offset = listState.firstVisibleItemScrollOffset
+            val anchor = PublicationAnchor(chapter.index, chapter.url, chapter.revision,
+                if (paragraphs.isEmpty()) -1 else item)
+            if (paragraphs.isEmpty()) return@capture PublicationPosition(anchor)
+            if (item !in paragraphs.indices || listState.layoutInfo.visibleItemsInfo.none { it.index == item }) {
+                return@capture null
+            }
+            if (offset == 0 || paragraphs[item] in chapter.images) {
+                PublicationPosition(anchor, offsetPx = offset)
+            } else {
+                val layout = layouts[item] ?: return@capture null
+                val line = layout.getLineForVerticalPosition(offset.toFloat())
+                PublicationPosition(anchor, layout.getLineStart(line), offset - layout.getLineTop(line).roundToInt())
+            }
+        }
+        onDispose { viewport?.capture = null }
+    }
+    LaunchedEffect(viewport) {
+        val ready = onPositioned ?: return@LaunchedEffect
+        if (paragraphs.isNotEmpty()) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+        }
+        if (position == null) {
+            ready(viewport?.capture?.invoke())
+            return@LaunchedEffect
+        }
+        if (paragraphs.isEmpty() && position.anchor.paragraph == -1) {
+            ready(position)
+            return@LaunchedEffect
+        }
+        val text = paragraphs.getOrNull(position.anchor.paragraph)
+        if (text == null || position.character !in 0..text.length) {
+            ready(null)
+            return@LaunchedEffect
+        }
+        listState.scrollToItem(target)
+        val offset = when {
+            position.character == 0 && position.offsetPx == 0 -> 0
+            text in chapter.images -> position.offsetPx
+            else -> position.scrollOffset(snapshotFlow { layouts[target] }.filterNotNull().first())
+        }
+        listState.scrollToItem(target, offset)
+        val info = listState.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == target }
+        val shortfall = (item?.offset ?: 0) + offset
+        if (!listState.canScrollForward && item != null && shortfall > 0) {
+            val required = info.afterContentPadding + shortfall
+            extraEndPx = shortfall
+            snapshotFlow { listState.layoutInfo.afterContentPadding }.first { it >= required }
+            listState.scrollToItem(target, offset)
+        }
+        ready(position.takeIf { listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == offset })
+    }
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
     NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
-        firstParagraphItem = 0, visible = visible, ink = ink, countMarkers = markers) { selection ->
+        firstParagraphItem = 0, visible = visible, ink = ink, countMarkers = markers, positioned = position != null) { selection ->
         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"), state = listState,
-            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = WnSpace.lg)) {
+            contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp,
+                top = WnSpace.lg, bottom = WnSpace.lg + extraEnd)) {
             itemsIndexed(paragraphs) { index, paragraph ->
                 val picture = chapter.images[paragraph]
                 if (picture != null) NovelIllustrationView(novelKey, picture)

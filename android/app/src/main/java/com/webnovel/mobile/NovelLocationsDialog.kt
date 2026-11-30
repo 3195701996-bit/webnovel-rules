@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-internal data class NovelTextTarget(val paragraph: Int, val start: Int, val quote: String)
+internal data class NovelTextTarget(val paragraph: Int, val character: Int, val quote: String)
 
 private fun HttpText.parsed(): JSONObject {
     val data = runCatching { JSONObject(body) }.getOrNull()
@@ -92,12 +92,22 @@ internal fun NovelLocationsDialog(
         if (intent == "save") save(resolved)
         else {
             val ch = EngineData.chapter(data.getJSONObject("chapter").toString()) ?: error("章节正文不可用")
-            val target = NovelTextTarget(resolved.getInt("paragraph"), resolved.getInt("start"), resolved.getString("quote"))
-            val line = ch.paragraphs.getOrNull(target.paragraph) ?: error("段落位置已变化，请重新查找")
-            val offset = if (target.start in 0..line.codePointCount(0, line.length))
-                line.offsetByCodePoints(0, target.start) else -1
-            check(offset >= 0 && line.startsWith(target.quote, offset)) { "摘录位置已变化，请重新查找" }
-            onRead(ch, target)
+            check(ch.downloaded && ch.index > 0 && ch.url.isNotBlank() && ch.revision.isNotBlank() &&
+                (!a.has("url") || a.getString("url") == ch.url) &&
+                (!resolved.has("url") || resolved.getString("url") == ch.url) &&
+                (!resolved.has("revision") || resolved.getString("revision") == ch.revision)) {
+                "章节内容或位置已变化，请重新查找"
+            }
+            val paragraph = resolved.getInt("paragraph")
+            val start = resolved.getInt("start")
+            val quote = resolved.getString("quote")
+            val line = ch.paragraphs.getOrNull(paragraph) ?: error("段落位置已变化，请重新查找")
+            check(line !in ch.images && quote.isNotEmpty() && start in 0..line.codePointCount(0, line.length)) {
+                "摘录位置已变化，请重新查找"
+            }
+            val character = line.offsetByCodePoints(0, start)
+            check(line.startsWith(quote, character)) { "摘录位置已变化，请重新查找" }
+            onRead(ch, NovelTextTarget(paragraph, character, quote))
         }
     }
     suspend fun search(append: Boolean) {
