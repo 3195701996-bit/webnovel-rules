@@ -154,19 +154,20 @@ def test_source_import_missing_url(client):
     assert r.get_json()["imported"] == 0
 
 
-def test_source_validate_toggle_delete(client):
-    r = client.get("/api/sources")
-    srcs = r.get_json()["sources"]
-    target = next((s for s in srcs if "测试源" in s.get("bookSourceName", "")), None)
-    if target is None:
-        pytest.skip("测试源未导入")
-    uid = target["uid"]
-    assert client.post(f"/api/sources/{uid}/validate").status_code == 200
+def test_source_validate_toggle_delete(client, tmp_path, monkeypatch):
+    from engine import source_mgr
+
+    monkeypatch.setattr(source_mgr, "SOURCES_DIR", str(tmp_path))
+    uid = _import_test_source(client)
+    assert uid
+    validated = client.post(f"/api/sources/{uid}/validate")
+    assert validated.status_code == 200 and validated.get_json()["ok"]
     r = client.post(f"/api/sources/{uid}/toggle", json={"enabled": False})
     assert r.status_code == 200 and r.get_json()["enabled"] is False
     r = client.post(f"/api/sources/{uid}/toggle", json={"enabled": True})
     assert r.status_code == 200 and r.get_json()["enabled"] is True
     assert client.delete(f"/api/sources/{uid}").status_code == 200
+    assert client.post(f"/api/sources/{uid}/validate").status_code == 404
 
 
 def test_source_validate_404(client):
@@ -275,11 +276,18 @@ def test_books_list(client):
     assert "books" in r.get_json()
 
 
-def test_book_detail(client):
-    r = client.get("/api/books/kudushu_0d4248c198")
-    if r.status_code == 404:
-        pytest.skip("测试书不存在")
-    assert r.get_json()["total"] >= 0
+def test_book_detail(client, tmp_path, monkeypatch):
+    from server import novel_api
+
+    monkeypatch.setattr(novel_api, "BOOKS_DIR", str(tmp_path))
+    raw = "第一章 测量\n核对控制网。\n第二章 复核\n复查闭合差。".encode()
+    imported = client.post("/api/books/import?filename=survey.txt", data=raw)
+    assert imported.status_code == 201
+    key = imported.get_json()["key"]
+    response = client.get(f"/api/books/{key}")
+    assert response.status_code == 200
+    book = response.get_json()
+    assert (book["key"], book["total"], book["done"]) == (key, 2, 2)
 
 
 def test_book_chapter(client):
