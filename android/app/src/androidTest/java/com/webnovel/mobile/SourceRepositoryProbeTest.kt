@@ -19,7 +19,10 @@ class SourceRepositoryProbeTest {
         val gateway = EngineGateway(ctx)
         val ep = (gateway.connect() as EngineState.Ready).endpoint
         val api = "/api/sources/repositories"
-        val url = "https://raw.githubusercontent.com/XIU2/Yuedu/426b24f59aa763ee0f2d9cc094612d2ef42c8293/shuyuan"
+        val shuxiang = InstrumentationRegistry.getArguments().getString("sourceCollection") == "shuxiang"
+        val url = if (shuxiang)
+            "https://raw.githubusercontent.com/aikankankanhhh998/shuxiangzhijiayuan/af4209e5cc687d773a2d98d0f56ef8cb00a80d40/All.json"
+        else "https://raw.githubusercontent.com/XIU2/Yuedu/426b24f59aa763ee0f2d9cc094612d2ef42c8293/shuyuan"
         val listing = JSONObject(gateway.httpText(ep.port, api).body).getJSONArray("saved")
         val wasSaved = (0 until listing.length()).any { listing.getJSONObject(it).getString("url") == url }
         val response = gateway.httpPost(ep.port, api, JSONObject().put("url", url).toString())
@@ -28,7 +31,7 @@ class SourceRepositoryProbeTest {
         val id = snapshot.getString("id")
         try {
             val list = snapshot.getJSONArray("items")
-            assertEquals(22, list.length())
+            assertEquals(if (shuxiang) 34 else 22, list.length())
             for (i in 0 until list.length()) {
                 val row = list.getJSONObject(i)
                 if (row.getString("state") == "unsupported") continue
