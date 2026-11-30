@@ -3,7 +3,9 @@ package com.webnovel.mobile
 import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chaquo.python.Python
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -53,6 +55,32 @@ class OfflineEditionUpgradeTest {
         return values
     }
 
+    private suspend fun assertPaused(gateway: EngineGateway, port: Int) {
+        val response = gateway.httpText(port,"/api/manga/download/status?source=mangadex&cid=$comicId")
+        assertTrue(response.ok)
+        val task = JSONObject(response.body)
+        assertTrue(task.optString("status") in setOf("paused","stopped"))
+        assertEquals("user_pause",task.getString("stop_kind"))
+        assertEquals(SelfTestComic.CH3_ID, task.getJSONArray("chapters").getString(0))
+    }
+
+    private suspend fun queueAndPause(gateway: EngineGateway, port: Int) {
+        // Keep the old engine's real worker queued while exercising its ordinary
+        // start/pause endpoints, independently of whether an external source is up.
+        val module = Python.getInstance().getModule("engine.manga.download_manager")
+        val parallel = requireNotNull(module.get("MAX_PARALLEL")).toInt()
+        module.put("MAX_PARALLEL",0)
+        try {
+            val start = JSONObject().put("title",SelfTestComic.TITLE)
+                .put("chapters",JSONArray().put(SelfTestComic.CH3_ID))
+            assertTrue(gateway.httpPost(port,"/api/manga/mangadex/$comicId/download",start.toString()).ok)
+            assertTrue(gateway.httpPost(port,"/api/manga/download/pause?source=mangadex&cid=$comicId","{}").ok)
+            assertPaused(gateway,port)
+        } finally {
+            module.put("MAX_PARALLEL",parallel)
+        }
+    }
+
     @Test fun phase1_setupState() = runBlocking {
         val gateway = EngineGateway(ctx)
         val port = endpoint(gateway)
@@ -68,6 +96,7 @@ class OfflineEditionUpgradeTest {
                 .put("chapter_label", if (index == 0) SelfTestComic.CH1_NAME else SelfTestComic.CH3_NAME).put("pos","1")
             assertTrue(gateway.httpPost(port,"/api/manga/history",entry.toString()).ok)
         }
+        queueAndPause(gateway,port)
         val before = hashes()
         check(before.keys().asSequence().count { it.endsWith(".jpg") } >= 2)
         evidence.writeText(before.toString())
@@ -96,11 +125,14 @@ class OfflineEditionUpgradeTest {
         val preview = gateway.httpText(port,"/api/transfer/preview?kind=manga&source=mangadex&key=$comicId")
         assertTrue(preview.ok)
         assertEquals(3,JSONObject(preview.body).getInt("chapters"))
+        assertPaused(gateway,port)
         cleanup()
-        println("UPGRADE_EVIDENCE 阶段 2 通过并清理完成：媒体、正文、续读、跳读和收藏经同签名覆盖升级保留")
+        println("UPGRADE_EVIDENCE 阶段 2 通过并清理完成：媒体、正文、续读、跳读、收藏和用户暂停的任务经同签名覆盖升级保留")
     }
 
     private fun cleanup() {
+        if (Python.isStarted()) Python.getInstance().getModule("server.manga_api")
+            .get("_manga_dl")?.callAttr("delete","mangadex:$comicId")
         novel.cleanupFixtureOnly()
         comic.cleanupFixtureOnly()
         if (evidence.exists()) check(evidence.delete())
