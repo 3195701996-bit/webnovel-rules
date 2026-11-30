@@ -251,8 +251,8 @@
 
 | 编号 | 入表状态 | 用户任务 | 可验收的改进 | 功能依据 | 4.0.0 验收 |
 |---|---|---|---|---|---|
-| 130 | 缺少入口 | 对方在看纸书，告诉我翻到第 42 页 | 识别出版方的 page-list，能用原标号跳到段落并返回。改变字号后定位相同。无纸书页码的书隐藏入口。 | [Thorium Desktop 阅读导航](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | 待核验 |
-| 131 | 可深化 | 目录有几百项，想直接跳过前言到正文，或回查插图表 | 在现有目录旁展示书中实际声明的 landmarks，按目标锚点打开。普通小说目录和导航都指向同一正文时只显示一次。 | [Thorium 的 landmarks](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | 待核验 |
+| 130 | 缺少入口 | 对方在看纸书，告诉我翻到第 42 页 | 识别出版方的 page-list，能用原标号跳到段落并返回。改变字号后定位相同。无纸书页码的书隐藏入口。 | [Thorium Desktop 阅读导航](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | [双端已验，含原书页码、字号变化与返程](4.0.0-development.md#按纸书页码和书内导航跳转) |
+| 131 | 可深化 | 目录有几百项，想直接跳过前言到正文，或回查插图表 | 在现有目录旁展示书中实际声明的 landmarks，按目标锚点打开。普通小说目录和导航都指向同一正文时只显示一次。 | [Thorium 的 landmarks](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | [双端已验，含正文捷径和重复目录项](4.0.0-development.md#按纸书页码和书内导航跳转) |
 | 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | [双端已验，含出版者声明、缺省与旧书](4.0.0-development.md#开书前查看出版者无障碍信息) |
 | 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | 待核验 |
 

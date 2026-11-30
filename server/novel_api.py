@@ -1841,6 +1841,18 @@ def api_book_text_search(book_key):
                                           request.args.get("cursor", "")))
 
 
+@bp.get("/api/books/<book_key>/publication-navigation")
+def api_book_publication_navigation(book_key):
+    from engine.publication_navigation import for_book
+    directory = os.path.join(BOOKS_DIR, _safe_seg(book_key, "书籍"))
+    state = load_book_state(os.path.join(directory, "_state.json"))
+    if not state:
+        raise novel_locations.LocationError("本机没有这本书", 404)
+    response = jsonify(for_book(directory, state))
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.route("/api/books/<book_key>/locations/resolve", methods=["POST"])
 def api_book_resolve_location(book_key):
     directory, chapters = _location_book(book_key)

@@ -123,6 +123,38 @@ def _stage(token):
     return directory
 
 
+def _valid_novel_metadata(book):
+    from engine.publication_navigation import valid_target
+
+    if not isinstance(book, dict):
+        return False
+    scalar_fields = {"name", "author", "intro", "cover", "toc_url", "book_url", "chapter_count",
+                     "last_chapter", "update_time", "word_count", "source_uid", "language",
+                     "page_direction", "epub_cover_notice"}
+    for key, value in book.items():
+        if key in scalar_fields:
+            if isinstance(value, (list, dict)):
+                return False
+        elif key == "epub_cover":
+            if not isinstance(value, str) or (value and not pack.ASSET_NAME.fullmatch(value)):
+                return False
+        elif key == "tags":
+            if not isinstance(value, list) or not all(isinstance(tag, str) for tag in value):
+                return False
+        elif key == "publisher_accessibility":
+            if not (isinstance(value, dict) and set(value) == {"summary", "features"}
+                    and isinstance(value["summary"], str) and isinstance(value["features"], list)
+                    and all(isinstance(feature, str) for feature in value["features"])):
+                return False
+        elif key == "publication_navigation":
+            if not (isinstance(value, dict) and set(value) == {"pages", "landmarks"}
+                    and all(isinstance(items, list) and all(map(valid_target, items)) for items in value.values())):
+                return False
+        else:
+            return False
+    return True
+
+
 def _validate(meta, directory):
     identity = _identity(meta)
     if identity["key"] != meta["key"] or type(meta.get("originals")) is not bool:
@@ -144,27 +176,7 @@ def _validate(meta, directory):
         raise pack.TransferError("作品目录无效")
     meta["chapters"] = len(catalog["chapters"])
     if novel:
-        book = catalog.get("book")
-        fields = {
-            "name",
-            "author",
-            "intro",
-            "cover",
-            "toc_url",
-            "book_url",
-            "chapter_count",
-            "last_chapter",
-            "update_time",
-            "word_count",
-            "source_uid",
-            "language",
-            "page_direction",
-        }
-        if (
-            not isinstance(book, dict)
-            or set(book) - fields
-            or any(isinstance(v, (list, dict)) for v in book.values())
-        ):
+        if not _valid_novel_metadata(catalog.get("book")):
             raise pack.TransferError("小说元数据包含不支持的字段")
         completed = catalog.get("completed", [])
         failed = catalog.get("failed", {})

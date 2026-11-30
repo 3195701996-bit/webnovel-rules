@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import posixpath
 import re
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +16,7 @@ from lxml import etree
 
 from .app_utils import cache_key_of
 from .epub_assets import MEDIA_TYPES, raster_info
+from .novel_locations import chapter_payload
 
 
 _BLOCKS = set('address article aside blockquote dd div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 '
@@ -78,8 +80,48 @@ def _label(node):
     return ' '.join(''.join(node.itertext()).split())
 
 
+def _add_link(links, base, ref, label, semantics=''):
+    ref = ref.strip()
+    if not ref or not label:
+        return
+    try:
+        member, fragment = _link(base, ref)
+    except ValueError:
+        # A malformed optional shortcut must not invalidate a readable book.
+        return
+    if member:
+        links.append(((member, fragment), label, semantics))
+
+
+def _add_ncx_navigation(archive, path, labels, pages, need_pages):
+    need_toc = not labels
+    try:
+        if not path:
+            raise ValueError('EPUB 导航需要本地目录文件')
+        root = _xml(archive, path)
+    except (ValueError, BadZipFile, NotImplementedError):
+        if need_toc:
+            raise
+        return  # A broken optional NCX must not disable a valid EPUB 3 TOC.
+    if need_toc:
+        for point in root.xpath('//*[local-name()="navPoint"]'):
+            refs = point.xpath('./*[local-name()="content"]/@src')
+            names = point.xpath('./*[local-name()="navLabel"]')
+            if refs and names:
+                labels.setdefault(_link(path, refs[0]), _label(names[0]))
+    if need_pages:
+        for point in root.xpath('//*[local-name()="pageList"]/*[local-name()="pageTarget"]'):
+            refs = point.xpath('./*[local-name()="content"]/@src')
+            names = point.xpath('./*[local-name()="navLabel"]')
+            if refs and names:
+                _add_link(pages, path, refs[0], _label(names[0]))
+
+
 def _navigation(archive, manifest, spine):
     labels = {}
+    links = {'pages': [], 'landmarks': []}
+    has_toc = False
+    has_page_list = False
     nav = next((entry for entry in manifest.values() if 'nav' in entry[2].split()), None)
     if nav:
         path = nav[0]
@@ -88,27 +130,36 @@ def _navigation(archive, manifest, spine):
         root = _xml(archive, path, html=True)
         for part in root.xpath('//*[local-name()="nav"]'):
             kind = part.get('{http://www.idpf.org/2007/ops}type') or part.get('epub:type', '')
-            if 'toc' in kind.split() or part.get('role') == 'doc-toc':
+            kinds = kind.split()
+            if not has_toc and ('toc' in kinds or part.get('role') == 'doc-toc'):
+                has_toc = True
                 for anchor in part.xpath('.//*[local-name()="a"][@href]'):
                     labels.setdefault(_link(path, anchor.get('href')), _label(anchor))
-                break
-    if not labels:
-        ncx = manifest.get(spine.get('toc')) or next(
-            (entry for entry in manifest.values() if entry[1] == 'application/x-dtbncx+xml'), None)
+            if 'page-list' in kinds or 'doc-pagelist' in part.get('role', '').split():
+                group = 'pages'
+                has_page_list = True
+            elif 'landmarks' in kinds:
+                group = 'landmarks'
+            else:
+                continue
+            # A nav marked hidden still declares navigation for reading systems.
+            for anchor in part.xpath('.//*[local-name()="a"][@href]'):
+                label = _label(anchor) or ' '.join((anchor.get('aria-label') or
+                                                     ' '.join(anchor.xpath('.//@alt'))).split())
+                semantics = anchor.get('{http://www.idpf.org/2007/ops}type') or anchor.get('epub:type', '')
+                _add_link(links[group], path, anchor.get('href'), label, semantics)
+    if not labels or not has_page_list:
+        ncx_type = 'application/x-dtbncx+xml'
+        ncx = manifest.get(spine.get('toc'))
+        if not ncx or (labels and ncx[1] != ncx_type):
+            ncx = next((entry for entry in manifest.values() if entry[1] == ncx_type), None)
         if ncx:
-            path = ncx[0]
-            if not path:
-                raise ValueError('EPUB 导航需要本地目录文件')
-            for point in _xml(archive, path).xpath('//*[local-name()="navPoint"]'):
-                refs = point.xpath('./*[local-name()="content"]/@src')
-                names = point.xpath('./*[local-name()="navLabel"]')
-                if refs and names:
-                    labels.setdefault(_link(path, refs[0]), _label(names[0]))
+            _add_ncx_navigation(archive, ncx[0], labels, links['pages'], not has_page_list)
     by_file = {}
     for (member, fragment), title in labels.items():
         if member and title:
             by_file.setdefault(member, {})[fragment] = title
-    return by_file
+    return by_file, links
 
 
 def _image(archive, member, assets, cached):
@@ -134,6 +185,8 @@ def _inline_image(ref, assets, cached):
     mime, _, encoding = header[5:].lower().partition(';')
     if not comma or mime not in MEDIA_TYPES.values() or encoding != 'base64':
         return None
+    if assets is None:
+        return {}  # Only the marker in the original chapter cache is needed.
     # The containing XHTML already has a 16 MiB uncompressed limit.
     try:
         data = base64.b64decode(''.join(encoded.split()), validate=True)
@@ -145,22 +198,60 @@ def _inline_image(ref, assets, cached):
     return cached[key]
 
 
-def _sections(root, labels, default, image_for):
+_HIDDEN_STYLE = re.compile(r'(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))'
+                           r'\s*(?:!\s*important\s*)?(?:;|$)', re.I)
+
+
+def _target_nodes(root, wanted):
+    """Match fragments document-wide, including duplicates outside the readable body."""
+    if not wanted:
+        return {}
+    matches = {}
+    for node in root.xpath('//*[@id or @xml:id or @name]'):
+        aliases = {node.get('id'), node.get('{http://www.w3.org/XML/1998/namespace}id')}
+        if _name(node) == 'a':
+            aliases.add(node.get('name'))
+        for fragment in aliases & wanted:
+            matches[fragment] = None if fragment in matches else node
+    targets = defaultdict(list)
+    for fragment, node in matches.items():
+        if node is not None and not any(n.get('hidden') is not None or
+                                        n.get('aria-hidden', '').strip().lower() == 'true' or
+                                        _HIDDEN_STYLE.search(n.get('style', ''))
+                                        for n in (node, *node.iterancestors())):
+            targets[node].append(fragment)
+    return targets
+
+
+def _sections(root, labels, default, image_for, wanted):
     """Split at navigation anchors in document order, retaining text before the first anchor."""
     body = next(iter(root.xpath('//*[local-name()="body"]')), root)
     heading = next(iter(body.xpath('.//*[local-name()="h1" or local-name()="h2"]')), None)
     title = labels.get('') or (_label(heading) if heading is not None else '') or default
     sections, blocks, inline = [], [], []
     anchors = set()
+    targets = _target_nodes(root, wanted - {''})
+    pending, positions = {}, {}
+
+    def bind_pending(line):
+        for fragments in pending.values():
+            for fragment in fragments:
+                positions[fragment] = line
+        pending.clear()
+
+    def emit(block):
+        if pending:
+            bind_pending(len(blocks))
+        blocks.append(block)
 
     def flush():
         text = ' '.join(''.join(inline).split())
         if text:
-            blocks.append(text)
+            emit(text)
         inline.clear()
 
     def visit(node):
-        nonlocal title, blocks
+        nonlocal title, blocks, positions, pending
         tag = _name(node)
         if not tag or tag in {'script', 'style', 'head', 'nav', 'noscript'} or node.get('hidden') is not None:
             return
@@ -169,20 +260,28 @@ def _sections(root, labels, default, image_for):
             anchors.add(fragment)
             flush()
             if blocks:
-                sections.append((title, blocks))
-                blocks = []
+                sections.append((title, blocks, positions))
+                blocks, positions = [], {}
+            if pending:
+                # A wrapper can begin with the next TOC heading. An empty
+                # sibling left at the end of the previous chapter cannot.
+                pending = {n: pending[n] for n in node.iterancestors() if n in pending}
             title = labels[fragment]
-        if tag in _BLOCKS or tag == 'br':
+        if tag in _BLOCKS or tag in ('br', 'img', 'image'):
             flush()
+        paragraph_start = (len(sections), len(blocks)) if tag == 'p' and targets else None
+        if node in targets:
+            pending[node] = targets[node]
         if tag in ('img', 'image'):
-            flush()
             ref = node.get('src') or node.get('href') or node.get('{http://www.w3.org/1999/xlink}href')
             if ref:
                 alt = node.get('alt')
                 picture = image_for(ref, ' '.join(alt.split()) if alt else '')
                 if isinstance(picture, dict) and (alt == '' or node.get('role') in ('presentation', 'none')):
                     picture['decorative'] = True
-                blocks.append(picture)
+                emit(picture)
+            else:
+                pending.pop(node, None)
         else:
             if node.text:
                 inline.append(node.text)
@@ -192,11 +291,22 @@ def _sections(root, labels, default, image_for):
                     inline.append(child.tail)
         if tag in _BLOCKS:
             flush()
+            if pending and paragraph_start is not None and blocks and paragraph_start < (len(sections), len(blocks)):
+                # An inline marker can also follow the last image or line break.
+                bind_pending(len(blocks) - 1)
+            if pending and tag in ('article', 'section', 'aside'):
+                # An unrendered marker inside a finished section has no line there.
+                pending = {n: pending[n] for n in node.iterancestors() if n in pending}
 
     visit(body)
     flush()
     if blocks:
-        sections.append((title, blocks))
+        sections.append((title, blocks, positions))
+    if sections:
+        # The XHTML document and its root/body IDs address the chapter heading.
+        for node in (root, body):
+            for fragment in targets.get(node, ()):
+                sections[0][2][fragment] = -1
     return sections
 
 
@@ -348,77 +458,148 @@ def detail_accessibility(directory, book, imported):
             'features': [{'code': code, 'label': _FEATURE_LABELS.get(code, code)} for code in declaration['features']]}
 
 
+def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_files, encrypted):
+    path, kind, _ = entry
+    if path in encrypted:
+        raise ValueError('此 EPUB 正文已加密，无法导入')
+
+    def image_for(ref, alt):
+        if ref[:5].lower() == 'data:':
+            image = _inline_image(ref, assets, image_files)
+            if image is None:
+                return {'unavailable': '内嵌插图格式暂未支持', 'alt': alt}
+            return {**image, 'alt': alt}
+        member, _ = _link(path, ref)
+        if not member:
+            return {'unavailable': '外部插图未收录', 'alt': alt}
+        if member in encrypted:
+            raise ValueError('此 EPUB 插图已加密，无法导入')
+        image = _image(archive, member, assets, image_files) if assets is not None else {}
+        return {**image, 'alt': alt}
+
+    if kind in MEDIA_TYPES.values():
+        title = titles.get('') or f'第{next_index}页'
+        image = _image(archive, path, assets, image_files) if assets is not None else {}
+        return [(title, [{**image, 'alt': title}], {})]
+    if kind not in ('application/xhtml+xml', 'text/html', 'image/svg+xml'):
+        raise ValueError(f'此 EPUB 的正文格式暂未支持：{kind}')
+    sections = _sections(_xml(archive, path, html=True), titles, posixpath.basename(path).rsplit('.', 1)[0],
+                         image_for, wanted)
+    if not sections and kind == 'image/svg+xml':
+        raise ValueError('暂不支持此 EPUB 的矢量排版页')
+    return sections
+
+
+def _chapter_cache(title, url, blocks):
+    chapter = {'name': title, 'url': url}
+    images, lines, unavailable = {}, [], []
+    reserved = {block for block in blocks if isinstance(block, str)}
+    serial = 0
+    for block in blocks:
+        if isinstance(block, str):
+            lines.append(block)
+        elif 'unavailable' in block:
+            label = block['unavailable'] + ('：' + block['alt'] if block['alt'] else '')
+            note = '〔' + label + '〕'
+            unavailable.append(note)
+            lines.append(note)
+        else:
+            while True:
+                serial += 1
+                marker = f'〔插图 {serial}〕'
+                if marker not in reserved:
+                    break
+            images[marker] = block
+            lines.append(marker)
+    if lines == [title]:
+        chapter['title_only'] = True
+    if unavailable:
+        chapter['unavailable_images'] = unavailable
+    if images:
+        chapter['images'] = images
+    return chapter, '\n'.join(lines)
+
+
+def _publication_links(links, positions, chapters, toc):
+    result = {'pages': [], 'landmarks': []}
+    for kind, entries in links.items():
+        seen = set()
+        for target, label, semantics in entries:
+            if target not in positions:
+                continue
+            index, paragraph, revision, at_start = positions[target]
+            chapter = chapters[index - 1]
+            if kind == 'landmarks' and at_start:
+                member, fragment = target
+                first_heading = index == 1 and (paragraph == -1 or fragment in toc.get(member, {}))
+                if first_heading or label.casefold() == chapter['name'].casefold() or semantics.split() == ['chapter']:
+                    continue
+            key = (index, paragraph, label if kind == 'pages' else None)
+            if key not in seen:
+                seen.add(key)
+                result[kind].append(dict(label=label, url=chapter['url'], index=index,
+                                         paragraph=paragraph, revision=revision))
+    return result
+
+
+def _read_spine(archive, manifest, spine, identity, stage):
+    toc, links = _navigation(archive, manifest, spine)
+    entries = [manifest.get(item.get('idref')) for item in spine.findall('{*}itemref')]
+    counts = Counter(entry[0] for entry in entries if entry)
+    wanted = defaultdict(set)
+    for group in links.values():
+        for (member, fragment), _, _ in group:
+            if counts[member] == 1:
+                wanted[member].add(fragment)
+    if stage is None:
+        # Preceding spine items can split into zero or more chapters, so count
+        # them up to the last referenced document. No links means no body reads.
+        stop = max((i for i, entry in enumerate(entries, 1) if entry and entry[0] in wanted), default=0)
+        entries = entries[:stop]
+    assets = stage / 'assets' if stage is not None else None
+    encrypted = _encrypted_members(archive) if entries else set()
+    chapters, positions, image_files = [], {}, {}
+    for entry in entries:
+        if not entry or not entry[0]:
+            raise ValueError('EPUB 目录引用了缺失的正文')
+        path = entry[0]
+        fragments = wanted.get(path, set())
+        sections = _spine_sections(archive, entry, toc.get(path, {}), len(chapters) + 1,
+                                   fragments, assets, image_files, encrypted)
+        for number, (title, blocks, offsets) in enumerate(sections):
+            index = len(chapters) + 1
+            url = f'urn:webnovel:local:{identity}:{index}'
+            if number == 0 and '' in fragments:
+                offsets[''] = -1
+            if stage is None and not offsets:
+                chapters.append({'name': title, 'url': url})
+                continue
+            chapter, content = _chapter_cache(title, url, blocks)
+            chapters.append(chapter)
+            if stage is not None:
+                (stage / (cache_key_of(url) + '.cache')).write_text(content, encoding='utf-8')
+            if offsets:
+                payload = chapter_payload(chapters, index, content)
+                for fragment, line in offsets.items():
+                    paragraph = max(-1, line - int(payload['skip_title']))
+                    positions[path, fragment] = index, paragraph, payload['revision'], line <= 0
+    return chapters, _publication_links(links, positions, chapters, toc), encrypted
+
+
+def read_publication_navigation(archive: ZipFile, identity: str):
+    """Project a verified original EPUB onto its original reader cache coordinates."""
+    _, root, manifest = _package(archive)
+    _, navigation, _ = _read_spine(archive, manifest, root.find('{*}spine'), identity, None)
+    return navigation
+
+
 def read_epub(original, stage, identity):
     try:
         with ZipFile(original) as archive:
             package, root, manifest = _package(archive)
             meta = root.find('{*}metadata')
             spine = root.find('{*}spine')
-            labels = _navigation(archive, manifest, spine)
-            encrypted = _encrypted_members(archive)
-            chapters, image_files = [], {}
-            for item in spine.findall('{*}itemref'):
-                entry = manifest.get(item.get('idref'))
-                if not entry or not entry[0]:
-                    raise ValueError('EPUB 目录引用了缺失的正文')
-                path, kind, _ = entry
-                if path in encrypted:
-                    raise ValueError('此 EPUB 正文已加密，无法导入')
-                def image_for(ref, alt):
-                    if ref[:5].lower() == 'data:':
-                        image = _inline_image(ref, stage / 'assets', image_files)
-                        if image is None:
-                            return {'unavailable': '内嵌插图格式暂未支持', 'alt': alt}
-                        return {**image, 'alt': alt}
-                    member, _ = _link(path, ref)
-                    if not member:
-                        return {'unavailable': '外部插图未收录', 'alt': alt}
-                    if member in encrypted:
-                        raise ValueError('此 EPUB 插图已加密，无法导入')
-                    return {**_image(archive, member, stage / 'assets', image_files), 'alt': alt}
-
-                titles = labels.get(path, {})
-                if kind in MEDIA_TYPES.values():
-                    title = titles.get('') or f'第{len(chapters) + 1}页'
-                    picture = {**_image(archive, path, stage / 'assets', image_files), 'alt': title}
-                    sections = [(title, [picture])]
-                elif kind in ('application/xhtml+xml', 'text/html', 'image/svg+xml'):
-                    sections = _sections(_xml(archive, path, html=True), titles,
-                                         posixpath.basename(path).rsplit('.', 1)[0], image_for)
-                    if not sections and kind == 'image/svg+xml':
-                        raise ValueError('暂不支持此 EPUB 的矢量排版页')
-                else:
-                    raise ValueError(f'此 EPUB 的正文格式暂未支持：{kind}')
-                for title, blocks in sections:
-                    url = f'urn:webnovel:local:{identity}:{len(chapters) + 1}'
-                    images, lines, unavailable = {}, [], []
-                    reserved = {block for block in blocks if isinstance(block, str)}
-                    serial = 0
-                    for block in blocks:
-                        if isinstance(block, str):
-                            lines.append(block)
-                        elif 'unavailable' in block:
-                            label = block['unavailable'] + ('：' + block['alt'] if block['alt'] else '')
-                            note = '〔' + label + '〕'
-                            unavailable.append(note)
-                            lines.append(note)
-                        else:
-                            while True:
-                                serial += 1
-                                marker = f'〔插图 {serial}〕'
-                                if marker not in reserved:
-                                    break
-                            images[marker] = block
-                            lines.append(marker)
-                    (stage / (cache_key_of(url) + '.cache')).write_text('\n'.join(lines), encoding='utf-8')
-                    chapter = {'name': title, 'url': url}
-                    if lines == [title]:
-                        chapter['title_only'] = True
-                    if unavailable:
-                        chapter['unavailable_images'] = unavailable
-                    if images:
-                        chapter['images'] = images
-                    chapters.append(chapter)
+            chapters, navigation, encrypted = _read_spine(archive, manifest, spine, identity, stage)
             if not chapters:
                 raise ValueError('EPUB 没有可阅读的章节')
             title = meta.findtext('{*}title') or ''
@@ -431,6 +612,7 @@ def read_epub(original, stage, identity):
                 if not target.exists():
                     target.write_bytes(data)
             return chapters, {'name': title.strip(), 'author': author,
+                              'publication_navigation': navigation,
                               'publisher_accessibility': _publisher_accessibility(root),
                               'tags': list(dict.fromkeys(_label(n) for n in meta.findall('{*}subject') if _label(n))),
                               'epub_cover': cover_file, 'epub_cover_notice': notice,

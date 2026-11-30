@@ -67,6 +67,45 @@ def confirm(client, preview):
     )
 
 
+def test_imported_epub_can_move_to_another_library_with_original_navigation(libraries):
+    from test_publication_navigation_api import annotated_book
+    client, use = libraries
+    use("from")
+    raw = annotated_book()
+    key = client.post("/api/books/import?filename=考察记录.epub", data=raw).json["key"]
+    package = export(client, kind="novel", key=key)
+    use("to")
+    assert confirm(client, stage(client, package)).status_code == 200
+    url = "/api/books/" + key
+    assert client.get(url + "/original").data == raw
+    nav = client.get(url + "/publication-navigation").json
+    target, = [p for p in nav["pages"] if p["label"] == "42"]
+    chapter = client.get(url + "/chapter/" + str(target["index"])).json
+    assert (chapter["url"], chapter["revision"]) == (target["url"], target["revision"])
+    assert target["paragraph"] == 1 and "追加调查" in chapter["content"]
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("epub_cover", "../outside.png"),
+    ("tags", [{"label": "unexpected object"}]),
+    ("publisher_accessibility", {"summary": "说明", "features": {"other": "value"}}),
+    ("publication_navigation", {"pages": [{}], "landmarks": []}),
+    ("unknown_field", "value"),
+])
+def test_malformed_publication_fields_are_rejected_before_transfer(libraries, field, value):
+    client, use = libraries
+    root = use("from")
+    key = client.post("/api/books/import?filename=test.txt", data="记录。".encode()).json["key"]
+    path = root / "books" / key / "_state.json"
+    state = json.loads(path.read_bytes())
+    state["book"][field] = value
+    path.write_text(json.dumps(state), encoding="utf-8")
+    raw = export(client, kind="novel", key=key)
+    dest = use("to")
+    assert client.post("/api/transfer/import", data=raw).status_code == 400
+    assert not (dest / "books" / key).exists()
+
+
 def test_novel_roundtrip_two_editions_and_originals(libraries):
     client, use = libraries
     root = use("from")
