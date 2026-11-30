@@ -218,6 +218,7 @@ def usage():
 BACKUP_INCLUDE = [
     {"what": "书源配置与启用状态", "why": "丢了要重新一个个加；源站变化后未必找得回来"},
     {"what": "小说阅读进度与段落书签（读到第几章/章内位置）", "why": "丢了要从头找位置"},
+    {"what": "已保存的搜索", "why": "保留关键词、来源和分类筛选"},
     {"what": "阅读状态", "why": "保留各版本的在读、暂停和弃读选择"},
     {"what": "自建书架分组与稍后读", "why": "保存作品所属分组和选定版本"},
     {"what": "漫画书库、阅读历史与收藏", "why": "保留本地作品清单、阅读位置及追更/未读基准"},
@@ -252,7 +253,7 @@ def backup_scope():
 
     progress_files = []
     total_bytes = src_bytes
-    for rel in ("book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "reading_status.json", os.path.join("manga", "_bookmarks.json"),
+    for rel in ("book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "saved_searches.json", "reading_status.json", os.path.join("manga", "_bookmarks.json"),
                 os.path.join("manga", "_library.json"),
                 os.path.join("manga", "_history.json"),
                 os.path.join("manga", "_favorites.json")):

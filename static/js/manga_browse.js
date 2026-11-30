@@ -53,7 +53,10 @@
       }));
       const heading = document.createElement('h3');
       heading.textContent = source.categories.find(c => c.key === state.category)?.name || '分类结果';
-      categories.append(heading);
+      categories.append(heading, button('保存此分类', () => SavedSearches.save({
+        kind: 'manga_category', source: source.key, source_name: source.name, name: heading.textContent,
+        category: state.category, ...state.filters,
+      })));
       if (state.source === 'copymanga') {
         const groups = [
           ['region', [['', '全部地区'], ['0', '日漫'], ['1', '韩漫'], ['2', '美漫']]],
@@ -113,6 +116,20 @@
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.manga?.sources)) throw new Error(data.error || '分类源加载失败');
       state.sources = data.manga.sources;
+      const replay = new URLSearchParams(location.search);
+      if (replay.get('replay') === '1' && replay.has('category')) {
+        const source = state.sources.find(s => s.key === replay.get('source'));
+        const entry = source?.categories.find(c => c.key === replay.get('category'));
+        if (!entry) {
+          state.source = source?.key || ''; initialized = true; render();
+          el('browse-more').hidden = true;
+          status('保存的来源或分类暂不可用，可重新选择。'); return;
+        }
+        state.source = source.key; state.category = entry.key;
+        state.filters = {region: replay.get('region') || '', status: replay.get('status') || '',
+          ordering: replay.get('ordering') || '-datetime_updated'};
+        initialized = true; await loadPage(); return;
+      }
       try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
         const source = state.sources.find(s => s.key === saved?.source);

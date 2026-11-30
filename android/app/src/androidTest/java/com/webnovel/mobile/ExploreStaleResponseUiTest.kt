@@ -17,6 +17,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Controlled old HTTP response after category navigation; isolated emulator only. */
@@ -42,7 +44,9 @@ class ExploreStaleResponseUiTest {
     }
     private fun texts(value: String) = rule.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().size
     private fun open(oldFails: Boolean, sameCategory: Boolean = false, systemBack: Boolean = false,
-                     manga: Boolean = false) {
+                     manga: Boolean = false, replay: JSONObject? = null) {
+        val requested = AtomicReference("")
+        val mangaKey = replay?.optString("source") ?: "mangadex"
         server = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
         Thread {
             while (!server.isClosed) {
@@ -53,11 +57,12 @@ class ExploreStaleResponseUiTest {
                             val input = socket.getInputStream().bufferedReader()
                             val request = input.readLine().orEmpty()
                             while (!input.readLine().isNullOrEmpty()) { }
+                            if (request.contains("/api/manga/browse?") || request.contains("/api/explore?")) requested.set(request)
                             val old = request.contains("url=%2Fold") && oldCalls.incrementAndGet() == 1
                             if (old) { oldStarted.countDown(); check(releaseOld.await(10, TimeUnit.SECONDS)) }
                             val body = (when {
-                                manga && request.contains("/sources ") -> """{"sources":[],"manga":{"sources":[{"key":"mangadex","name":"隔离漫画源","categories":[{"name":"漫画隔离分类","key":"fixture","group":"题材"}]}]}}"""
-                                manga -> """{"results":[{"id":"fixture","title":"漫画结果","source":"mangadex","source_name":"隔离漫画源"}],"total":1,"total_pages":1,"has_more":false}"""
+                                manga && request.contains("/sources ") -> """{"sources":[],"manga":{"sources":[{"key":"$mangaKey","name":"隔离漫画源","categories":[{"name":"漫画隔离分类","key":"fixture","group":"题材"}]}]}}"""
+                                manga -> """{"results":[{"id":"fixture","title":"漫画结果","source":"$mangaKey","source_name":"隔离漫画源"}],"total":1,"total_pages":1,"has_more":false}"""
                                 request.contains("/sources ") -> """{"sources":[{"uid":"fixture","name":"隔离榜单源","categories":[{"title":"旧榜单","url":"/old"},{"title":"新榜单","url":"/new"}]}]}"""
                                 old && oldFails -> """{"error":"过期失败说明"}"""
                                 else -> """{"books":[{"name":"${if (old) "旧作品" else "新作品"}","book_url":"/book","source_uid":"fixture"}]}"""
@@ -79,9 +84,22 @@ class ExploreStaleResponseUiTest {
             MaterialTheme {
                 androidx.activity.compose.BackHandler { parentBacks.incrementAndGet() }
                 ExploreScreen(gateway, EngineEndpoint("fixture", server.localPort, ""), loader, {},
-                    { parentBacks.incrementAndGet() })
+                    { parentBacks.incrementAndGet() }, replay)
             }
         } }
+        if (replay != null) {
+            rule.waitUntil(10_000) { texts(if (manga) "漫画结果" else "新作品") > 0 }
+            val args = android.net.Uri.parse(requested.get().split(" ")[1])
+            assertEquals("1", args.getQueryParameter("page"))
+            assertEquals(replay.getString("source"), args.getQueryParameter("source"))
+            if (manga) {
+                for (field in listOf("category", "ordering", "region", "status"))
+                    assertEquals(replay.getString(field), args.getQueryParameter(field))
+            } else assertEquals(replay.getString("category"), args.getQueryParameter("url"))
+            rule.onNodeWithContentDescription("返回").performClick()
+            assertEquals(1, parentBacks.get())
+            return
+        }
         if (manga) {
             rule.waitUntil(10_000) { texts("漫画隔离分类") > 0 }
             rule.onNodeWithText("漫画隔离分类").performClick()
@@ -125,6 +143,12 @@ class ExploreStaleResponseUiTest {
             assertEquals("榜单结果和源菜单逐层返回", 0, parentBacks.get())
         }
     }
+    @Test fun savedCopyMangaFiltersAreSentOnTheFirstRequest() = open(false, manga = true,
+        replay = JSONObject().put("kind", "manga_category").put("source", "copymanga").put("category", "fixture")
+            .put("region", "1").put("status", "1").put("ordering", "popular"))
+    @Test fun savedNovelRankingOpensItsExactUrl() = open(false,
+        replay = JSONObject().put("kind", "novel_category").put("source", "fixture").put("category", "/new"))
+
     @Test fun oldSuccessCannotReplaceNewCategory() = open(false)
     @Test fun oldFailureCannotHideNewCategory() = open(true)
     @Test fun reenteringSameCategoryStillRejectsPreviousVisitResponse() = open(false, sameCategory = true)

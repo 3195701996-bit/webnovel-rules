@@ -75,6 +75,10 @@
         section.append(wrap); $('explore-menu').append(section);
       });
     } else {
+      $('explore-menu').append(button('保存此榜单', () => SavedSearches.save({
+        kind: 'novel_category', source: selected.uid, source_name: selected.name,
+        category: category.url, name: category.title,
+      })));
       books.forEach(book => {
         const card = node('article', undefined, 'card explore-book');
         const heading = node('h2', typeof book.name === 'string' && book.name ? book.name : '未命名作品');
@@ -125,6 +129,7 @@
     books = []; page = 1; ended = false;
     status(selected ? '选择一个分类或榜单。' : sources.length ? '先选择来源。' : '当前没有声明榜单规则的小说来源。');
     draw();
+    if (!category && params.get('replay') === '1') status('保存的来源或榜单暂不可用，可重新选择。');
     if (category) {
       const target = Number(params.get('page') || 1);
       loadPage(Number.isSafeInteger(target) && target > 0 && target <= 10000 ? target : 1, false);

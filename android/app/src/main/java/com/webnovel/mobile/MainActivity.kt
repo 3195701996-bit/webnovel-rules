@@ -304,6 +304,8 @@ internal sealed interface Dest {
     data object MangaInbox : Dest
     data class ReadingStatus(val itemJson: String = "") : Dest
     data class Shelves(val itemJson: String = "") : Dest
+    data object SavedSearches : Dest
+    data class ReplaySearch(val query: String) : Dest
     data object NovelSearch : Dest
     /** 漫画搜索：可带预置源/排序（从单源页"在此源搜索"进来时用） */
     data class MangaSearch(val sourceKey: String = "", val order: String = "",
@@ -339,6 +341,8 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.MangaInbox -> "MangaInbox"
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> "Shelves:" + d.itemJson
+    Dest.SavedSearches -> "SavedSearches"
+    is Dest.ReplaySearch -> "ReplaySearch:" + d.query
     Dest.NovelSearch -> "NovelSearch"
     is Dest.MangaSearch -> "MangaSearch:${d.sourceKey}:${d.order}:${d.presetKeyword}"
     is Dest.OfflineNovel -> "OfflineNovel:${d.key}"
@@ -374,6 +378,8 @@ internal fun encodeDest(dest: Dest): String {
         Dest.MangaInbox -> value.put("type", "manga_inbox")
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson)
+        Dest.SavedSearches -> value.put("type", "saved_searches")
+        is Dest.ReplaySearch -> value.put("type", "replay_search").put("query", dest.query)
         Dest.NovelSearch -> value.put("type", "novel_search")
         is Dest.MangaSearch -> value.put("type", "manga_search").put("source", dest.sourceKey)
             .put("order", dest.order).put("keyword", dest.presetKeyword)
@@ -412,6 +418,8 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "manga_inbox" -> Dest.MangaInbox
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"))
+        "saved_searches" -> Dest.SavedSearches
+        "replay_search" -> Dest.ReplaySearch(value.getString("query"))
         "novel_search" -> Dest.NovelSearch
         "manga_search" -> Dest.MangaSearch(value.optString("source"), value.optString("order"),
             value.optString("keyword"))
@@ -456,7 +464,7 @@ private fun HomeScaffold(
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
-            if (closed is Dest.Novel || closed is Dest.Manga) stateHolder.removeState(destKey(closed))
+            if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch) stateHolder.removeState(destKey(closed))
         }
     }
 
@@ -528,6 +536,16 @@ private fun HomeScaffold(
                     Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
                     is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop)
+                    Dest.SavedSearches -> SavedSearchList(gateway, ready, push, pop)
+                    is Dest.ReplaySearch -> {
+                        val query = remember(top.query) { JSONObject(top.query) }
+                        when (query.optString("kind")) {
+                            "novel" -> NovelSearchScreen(gateway, ready, push, pop, query)
+                            "manga" -> MangaSearchScreen(gateway, ready, loader, push, pop,
+                                query.optString("source"), query.optString("order"), query.getString("q"), true)
+                            else -> ExploreScreen(gateway, ready, loader, push, pop, query)
+                        }
+                    }
                     is Dest.NovelSearch -> NovelSearchScreen(gateway, ready, push, onBack = pop)
                     is Dest.MangaSearch -> MangaSearchScreen(gateway, ready, loader, push,
                         onBack = pop,
@@ -1537,6 +1555,7 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
                verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!diagnosticsOnly) {
+        item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
         item { SectionTitle("发现漫画") }
         item {
             ListRow("搜漫画", "按作品名或作者查找，选择喜欢的来源") {

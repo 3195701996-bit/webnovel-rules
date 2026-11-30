@@ -150,6 +150,7 @@ SOURCE_REQUIREMENTS = {
     },
     "wukong_friends": {"name": "悟空和朋友们（中文绘本）", "api": ["requests", "lxml"]},
     "peppercarrot": {"name": "Pepper&Carrot（小辣椒与萝卜头）", "api": ["requests", "lxml"]},
+    "xkcd_tw": {"name": "xkcd（繁中译本）", "api": ["requests", "lxml"]},
     "xkcd": {"name": "xkcd（英文短篇）", "api": ["requests", "lxml"]},
     "mangadex": {"name": "MangaDex", "api": ["requests"], "image_soft": ["curl_cffi"]},
     "nhentai": {

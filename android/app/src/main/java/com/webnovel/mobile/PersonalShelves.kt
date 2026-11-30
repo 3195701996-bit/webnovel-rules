@@ -236,6 +236,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                 if (target != null) Text(target.optString("title"), style = MaterialTheme.typography.titleMedium)
                 if (activeGroup.isEmpty()) {
                     Row {
+                        if (target == null) TextButton(onClick = { open(Dest.SavedSearches) }) { Text("已保存的搜索") }
                         TextButton(onClick = { name = ""; editor = "create" }, enabled = ready) { Text("新建分组") }
                         if ((payload?.optInt("hidden_count") ?: 0) > 0 || showHidden)
                             TextButton(enabled = ready, onClick = { showHidden = !showHidden }) {

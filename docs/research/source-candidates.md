@@ -183,4 +183,6 @@
 | 悟空和朋友们 | 作者中文书架有 37 部绘本，作品页提供有顺序的图片清单。 | 双端已接入。移动端完整下载两本、各 18 页，保留署名与许可。[中文书架](https://phg1024.github.io/wukong-and-friends/zh/) · [作者许可](https://phg1024.github.io/wukong-and-friends/zh/license.html) |
 | Wolne Lektury | 波兰数字图书馆有公开 OPDS 和按书名检索的 OpenSearch。 | 双端书目已接入，Android 验证 EPUB 导入与正文。[官方书目](https://wolnelektury.pl/opds/) |
 | Unglue.it | 官方书目提供可获取的 EPUB。 | 双端书目已接入，Android 验证《Lagos_2060》的本地正文。[服务说明](https://unglue.it/api/help) |
-| CQD 的 xkcd 中文翻译 | 中文站目录按原作编号识别到 697 项。第 353 幅译图可解码，1036 × 1176 像素。 | 译本候选，仍需建立与原版的对应和逐项署名。当前只计内置 xkcd 适配器。[翻译项目](https://github.com/CQD/xkcd.tw) · [中文站](https://xkcd.tw/) |
+| CQD 的 xkcd 中文翻译 | 中文站目录按原作编号识别到 697 项。第 353 幅译图可解码，1036 × 1176 像素。 | 已作为独立繁中源接入，按原作编号对应并显示作者与译者。692 篇进入静态阅读目录，模拟器已完整下载并解码第 353 篇。[验收](source-stage-results.md#xkcd-繁中译本)[翻译项目](https://github.com/CQD/xkcd.tw) · [中文站](https://xkcd.tw/) |
+
+古登堡已有在线书目入口。用两部中文小说复查该入口，OPDS 按书名检索分别返回《吶喊》（27166）和《海上花列傳》（26872），语种为 zh，每部均有独立的 EPUB3 获取链接。本轮桌面网络取这两个 EPUB 时 TLS 连接提前关闭，保留为待验的中文正文样本。它们归入现有古登堡目录。[鲁迅作品目录](https://www.gutenberg.org/ebooks/author/26193) · [《海上花列傳》出版记录](https://www.gutenberg.org/ebooks/26872)

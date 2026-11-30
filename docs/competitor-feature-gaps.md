@@ -55,7 +55,7 @@
 
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
-| 001 | 缺少入口 | 保存并复用搜索 | 能搜书、筛分类；下次还需重选主题、地区和排序。竞品支持保存一组查询条件。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 001 | 缺少入口 | 保存并复用搜索 | 能搜书、筛分类；下次还需重选主题、地区和排序。竞品支持保存一组查询条件。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端可保存、重开和移除搜索与分类](4.0.0-development.md#保存搜索与分类条件) |
 | 002 | 缺少入口 | 跨源发现订阅流 | 现有跨源搜索要先输入关键词；多个源的新作、保存的搜索可汇成持续更新的一页。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端本地作品跳转已验，来源推荐保留独立入口](4.0.0-development.md#从详情打开相似作品) |
 | 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |

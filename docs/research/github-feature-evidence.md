@@ -45,6 +45,14 @@
 | 040 图片增强 | 2 |
 | 127 有声书入库 | 2 |
 
+## 保存检索条件的实现对照
+
+| 项目 | 读取的上游实现 | 与本项目的对应 |
+|---|---|---|
+| TachiyomiSY | [搜索表与按源读取](https://github.com/jobobby04/TachiyomiSY/blob/5c77cad3039dc846943196beb97cba586d470efe/data/src/main/sqldelight/tachiyomi/data/saved_search.sq#L3-L18) 持久化来源、名称、查询词及筛选条件。 | 001 按作品类型、来源和条件识别同一查询。 |
+| Komikku | [订阅表与排序](https://github.com/komikku-app/komikku/blob/15610e67e4a13e20f104bc515923ddcdc6a92fdc/data/src/main/sqldelight/tachiyomi/data/feed_saved_search.sq#L3-L31) 单独记录来源、已保存查询引用、是否全局和显示顺序。 | 002 需要跨源聚合、刷新和顺序控制，独立于 001 验收。 |
+| Venera | [传入来源选项](https://github.com/venera-app/venera/blob/a0eba914f4c2a84ac1bc925adec2baabe920b9be/lib/pages/search_page.dart#L43-L63) 并在[结果页核对来源定义](https://github.com/venera-app/venera/blob/a0eba914f4c2a84ac1bc925adec2baabe920b9be/lib/pages/search_result_page.dart#L118-L151)。 | 本项目重开前核对最新来源或分类，失效时提示并允许返回。 |
+
 ## 按仓库核对
 
 | 仓库 | 用途初筛 | 作者文档中的功能线索 |

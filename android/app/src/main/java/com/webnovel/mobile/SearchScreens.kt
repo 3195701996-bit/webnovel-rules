@@ -247,9 +247,25 @@ internal fun NovelSearchScreen(
     ep: EngineEndpoint,
     onOpen: (Dest) -> Unit,
     onBack: () -> Unit,
+    replay: JSONObject? = null,
 ) {
     // P0-E：查询词与最近一次结果（原始响应）跨页面进出恢复，返回时结果还在
-    var keyword by rememberSaveable { mutableStateOf("") }
+    var keyword by rememberSaveable { mutableStateOf(replay?.optString("q").orEmpty()) }
+    var source by rememberSaveable { mutableStateOf(replay?.optString("source").orEmpty()) }
+    var type by rememberSaveable { mutableStateOf(replay?.optString("type") ?: "all") }
+    var sort by rememberSaveable { mutableStateOf(replay?.optString("sort") ?: "default") }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var sourceOptions by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var sourceAttempt by remember { mutableIntStateOf(0) }
+    var sourceError by remember { mutableStateOf(false) }
+    var sourcesReady by remember { mutableStateOf(false) }
+    LaunchedEffect(ep, sourceAttempt) {
+        val response = gateway.httpText(ep.port, "/api/sources")
+        sourceError = !response.ok
+        if (response.ok) sourceOptions = EngineData.bookSources(response.body)
+            .filter { it.enabled && it.supportsSearch }.map { it.uid to it.name }
+        sourcesReady = true
+    }
     var body by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var searched by rememberSaveable { mutableStateOf(false) }
@@ -282,12 +298,18 @@ internal fun NovelSearchScreen(
             msg = "请输入关键词"
             return
         }
+        if (source.isNotBlank() && sourceOptions.none { it.first == source }) {
+            msg = "所选来源暂不可用，可重新选择来源。"; return
+        }
+        val params = Uri.Builder().appendQueryParameter("q", q).appendQueryParameter("type", type)
+            .appendQueryParameter("sort", sort).apply { if (source.isNotEmpty()) appendQueryParameter("source", source) }
+            .build().encodedQuery
         scope.launch {
             searching = true; msg = ""
             streamGroups = ""; streamErrors = ""
             streamDone = 0; streamTotal = 0; streamCached = false
             streamOffline = false
-            val path = "/api/search/stream?q=${Uri.encode(q)}"
+            val path = "/api/search/stream?$params"
             val code = gateway.streamEvents(ep.port, path) { evt ->
                 val fin = evt.optBoolean("finished")
                 if (fin) {
@@ -323,7 +345,7 @@ internal fun NovelSearchScreen(
             if (code !in 200..299) {
                 // 流式不可用 → 明确回落阻塞端点（不静默失败）
                 msg = "流式搜索不可用（HTTP $code），已改用一次性搜索"
-                val r = gateway.httpText(ep.port, "/api/search?q=${Uri.encode(q)}")
+                val r = gateway.httpText(ep.port, "/api/search?$params")
                 if (!r.ok) {
                     msg = "搜索失败：HTTP ${r.code}" +
                         if (r.body.isNotBlank()) " · ${r.body.take(120)}" else ""
@@ -337,8 +359,18 @@ internal fun NovelSearchScreen(
         }
     }
 
+    LaunchedEffect(sourcesReady) {
+        if (replay != null && sourcesReady && !searched && !searching) doSearch()
+    }
     Scaffold(topBar = {
         TopAppBar(
+            actions = {
+                SaveSearchButton(gateway, ep, "保存搜索", keyword.isNotBlank()) {
+                    JSONObject().put("kind", "novel").put("q", keyword).put("source", source)
+                        .put("source_name", sourceOptions.find { it.first == source }?.second.orEmpty())
+                        .put("type", type).put("sort", sort)
+                }
+            },
             title = { Text("小说搜索", maxLines = 1) },
             navigationIcon = { TextButton(onClick = onBack) { Text("← 返回") } },
         )
@@ -360,6 +392,13 @@ internal fun NovelSearchScreen(
                     modifier = Modifier.testTag("novel_search_btn")) {
                     Text(if (searching) "搜索中…" else "搜索")
                 }
+            }
+            TextButton(onClick = { showFilters = !showFilters }) { Text("筛选与排序") }
+            if (showFilters) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                QueryFilter("来源", source, listOf("" to "全部源") + sourceOptions, !searching) { source = it }
+                QueryFilter("搜索类型", type, listOf("all" to "全部类型", "name" to "书名", "author" to "作者"), !searching) { type = it }
+                QueryFilter("排序", sort, listOf("default" to "相关性", "update" to "最近更新", "word" to "字数最多"), !searching) { sort = it }
+                if (sourceError) TextButton(onClick = { sourceAttempt++ }) { Text("重新读取来源") }
             }
             // 流式进度：让用户看到结果正陆续到达，而不是盯着转圈（小说端此前要等最慢源）
             if (searching && streamTotal > 0) {
@@ -530,6 +569,7 @@ internal fun MangaSearchScreen(
     presetOrder: String = "",
     // 从详情页点作者/标签进来：带上关键词并自动搜索（对齐 web 端标签跳转）
     presetKeyword: String = "",
+    savedReplay: Boolean = false,
 ) {
     // P0-E：查询词与"已加载页的原始响应"必须能跨页面进出恢复。
     // 保存原始 JSON 而不是解析后的对象：省掉自定义 Saver，且恢复时复用同一套
@@ -895,8 +935,11 @@ internal fun MangaSearchScreen(
     }
 
     // 详情页点作者/标签进来：自动搜索一次（从返回栈恢复时不重搜）
-    LaunchedEffect(Unit) {
-        if (presetKeyword.isNotBlank() && !searched && !searching) doSearch(1)
+    LaunchedEffect(if (savedReplay && presetSource.isNotEmpty()) sourcesLoaded else true) {
+        if (presetKeyword.isNotBlank() && !searched && !searching) {
+            if (!savedReplay || sourceKey.isBlank() || sourceCards.any { it.key == sourceKey }) doSearch(1)
+            else msg = "保存的来源暂不可用，可重新选择来源。"
+        }
     }
 
     Scaffold { pad ->
@@ -942,9 +985,11 @@ internal fun MangaSearchScreen(
                                     Text(if (searching) "重新搜索" else "搜索")
                                 }
                             }
-                            Text("支持源站实时搜索 · 已下载内容可离线阅读",
-                                style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
-                                modifier = Modifier.padding(top = WnSpace.sm, start = WnSpace.xs))
+                            SaveSearchButton(gateway, ep, "保存搜索", keyword.isNotBlank()) {
+                                JSONObject().put("kind", "manga").put("q", keyword).put("source", sourceKey)
+                                    .put("source_name", sourceCards.find { it.key == sourceKey }?.name.orEmpty())
+                                    .put("order", orderKey)
+                            }
                         }
                     }
                     Spacer(Modifier.height(WnSpace.md))
@@ -992,8 +1037,8 @@ internal fun MangaSearchScreen(
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val orders = listOf("" to "默认", "mr" to "最新", "mv" to "最多浏览",
-                                    "mp" to "最多图片", "tf" to "今日最多", "tr" to "本周最多",
-                                    "md" to "本月最多", "pa" to "最多喜欢")
+                                    "mp" to "最多图片", "tf" to "最多点赞", "tr" to "评分",
+                                    "md" to "评论")
                                 for ((k, label) in orders) {
                                     WnFilterChip(
                                         selected = orderKey == k,

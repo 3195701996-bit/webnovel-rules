@@ -57,6 +57,7 @@
       <option value="md">评论</option>
     </select>
     <button class="btn primary" onclick="search()">搜索</button>
+    <button class="btn" type="button" id="save-manga-query">保存搜索</button>
     <button class="btn" onclick="setCopymangaToken()" title="配置拷贝漫画登录 Token（降低风控权重）">🔑 Token</button>
   </div>
   <div id="src-status" style="color:var(--text-dim);font-size:.78rem;margin-bottom:8px;"></div>
@@ -75,11 +76,18 @@
   </section>
 </div>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/saved_searches.js"></script>
 <script>
 // R51: 源选择与当前标签页持久化——用户手动选的源(含"全部源")优先于
 // 默认禁漫;从详情页回退/重载后保持原样,不再被拉回默认源重搜
 const SRC_KEY = 'manga_src_last_v1';
 const TAB_KEY = 'manga_tab_v1';
+const savedParams = new URLSearchParams(location.search);
+const replaySearch = savedParams.get('replay') === '1';
+document.getElementById('save-manga-query').onclick = () => SavedSearches.save({
+  kind: 'manga', q: $('#q').value, source: $('#src').value,
+  source_name: $('#src').selectedOptions[0]?.textContent || '', order: $('#order').value,
+});
 function onSrcChange() {
   saveLastSrc();
   toggleSortSel();
@@ -112,8 +120,8 @@ async function loadSources() {
     const p = new URLSearchParams(location.search);
     const urlSrc = p.get('source');
     const okOpt = v => v === '' || Array.from(sel.options).some(o => o.value === v);
-    if (urlSrc && okOpt(urlSrc)) {
-      sel.value = urlSrc;
+    if ((urlSrc || replaySearch) && okOpt(urlSrc || '')) {
+      sel.value = urlSrc || '';
     } else if (!urlSrc) {
       let last = null;
       try { last = localStorage.getItem(SRC_KEY); } catch (e) {}
@@ -144,7 +152,7 @@ function parseMangaSearchState(search) {
   const params = new URLSearchParams(search || '');
   const rawPage = Number.parseInt(params.get('page') || '1', 10);
   const rawOrder = params.get('order') || 'mr';
-  const allowedOrders = new Set(['mr', 'mv', 'mp', 'tf', 'tr', 'md', 'pa']);
+  const allowedOrders = new Set(['mr', 'mv', 'mp', 'tf', 'tr', 'md']);
   return {
     q: params.get('q') || '',
     src: params.get('source') || '',
@@ -463,12 +471,12 @@ function announceManga(msg) {
   live.textContent = msg;
 }
 
-async function search(silent) {
+async function search(silent, fromSaved = false) {
   const q = $('#q').value.trim();
   if (!q) return;
   // 禁漫码直达：JM1234567 与 1234567 是同一部漫画（前缀仅书写差异，
   // 数字部分才是 album ID），两种写法等价处理。
-  if (!silent) {
+  if (!silent && !fromSaved) {
     const code = parseJmCode(q);
     // 纯数字可能是普通书名（如 "1998"），仅在"全部源"或已选 jm 时询问；
     // 带 JM 前缀属明确意图，任何源下都识别
@@ -660,7 +668,10 @@ function initRestoreSearch() {
   $('#q').value = urlQ;
   SEARCH.q = urlQ; SEARCH.src = selSrc; SEARCH.order = selSrc === 'jm' ? urlState.order : 'mr';
   SEARCH.page = urlState.page;
-  const cacheOk = saved && saved.q === urlQ && saved.src === selSrc &&
+  if (replaySearch && urlState.src !== selSrc) {
+    $('#status').textContent = '保存的来源暂不可用，可重新选择来源。'; return;
+  }
+  const cacheOk = !replaySearch && saved && saved.q === urlQ && saved.src === selSrc &&
     (saved.order || 'mr') === SEARCH.order && (saved.page || 1) === SEARCH.page &&
     saved.list && saved.list.length;
   // 命中同词同源缓存 → 立即渲染，不等待网络
@@ -681,6 +692,7 @@ function initRestoreSearch() {
       }
     } catch (e) {}
   }
+  if (replaySearch) { search(false, true); return; }
   search(true);  // 静默刷新；空结果不会覆盖已显示内容
 }
 async function setCopymangaToken() {
@@ -925,6 +937,7 @@ try {
   const t = sessionStorage.getItem(TAB_KEY);
   if (t === 'fav' || t === 'hist' || t === 'browse') _initTab = t;
 } catch (e) {}
+if (replaySearch) _initTab = savedParams.has('category') ? 'browse' : 'search';
 loadSources().then(() => {
   // 每次打开漫画工作区检查一次收藏更新；检查完成后收藏页自动回读新状态。
   checkFavoriteUpdates();

@@ -16,7 +16,7 @@ const stored = new Map();
 const requests = [];
 let fail = false;
 const context = {
-  window: {}, AbortController, URLSearchParams, console,
+  window: {}, location: { search: '' }, AbortController, URLSearchParams, console,
   document: { getElementById: get, createElement: () => new Node() },
   sessionStorage: { getItem: k => stored.get(k), setItem: (k, v) => stored.set(k, v) },
   makeMangaCard: row => Object.assign(new Node(), { row }),
@@ -41,10 +41,11 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
   assert.equal(get('browse-categories').children[1].children[0].textContent, '主题');
   get('browse-categories').children[1].children[1].children[0].click(); await tick();
   assert.equal(get('browse-results').children.length, 1);
-  get('browse-categories').children[3].children[1].click(); await tick();
+  const filter = label => get('browse-categories').children.flatMap(n => n.children).find(n => n.textContent === label);
+  filter('日漫').click(); await tick();
   assert.match(requests.at(-1), /region=0/);
   assert.match(requests.at(-1), /page=1/, '筛选必须重新从第一页加载');
-  get('browse-categories').children[5].children[3].click(); await tick();
+  filter('热度正序').click(); await tick();
   assert.match(requests.at(-1), /ordering=popular/);
   assert.match(requests.at(-1), /region=0/, '排序不得丢失地区条件');
   fail = true; get('browse-more').click(); await tick();

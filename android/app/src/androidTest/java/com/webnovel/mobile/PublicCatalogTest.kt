@@ -289,6 +289,51 @@ class PublicCatalogTest {
         } finally { conn.disconnect() }
     }
 
+    @Test fun translatedStripDownloadsAndOpensInLocalCatalog(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            val ep = requireNotNull(gateway.currentEndpoint())
+            suspend fun get(path: String): JSONObject {
+                val res = gateway.httpText(ep.port, path)
+                assertTrue("$path ${res.code} ${res.body.take(160)}", res.ok)
+                return JSONObject(res.body)
+            }
+            val uid = "xkcd_tw"
+            val search = EngineData.mangaSearch(get("/api/manga/search?source=$uid&q=Python").toString()).first
+            assertTrue(search.any { it.source == uid && it.comicId == "353" && it.title == "Python" })
+            val catalog = get("/api/manga/browse?source=$uid&category=oldest&page=2")
+            assertTrue(catalog.getJSONArray("results").length() > 0)
+            val path = "/api/manga/$uid/353"
+            assertEquals("353", get(path).getJSONArray("chapters").getJSONObject(0).getString("id"))
+            val download = gateway.httpPost(ep.port, "$path/download",
+                JSONObject().put("title", "Python").put("chapters", JSONArray().put("353")).toString())
+            assertTrue(download.body, download.ok)
+            withTimeout(90_000) {
+                while (true) {
+                    val local = gateway.httpText(ep.port, "$path?catalog=local")
+                    if (local.ok && JSONObject(local.body).optJSONArray("downloaded")?.optString(0) == "353") break
+                    delay(500)
+                }
+            }
+            val manifest = get("$path/chapter/353/urls?catalog=local")
+            assertTrue(manifest.getBoolean("local_only"))
+            val images = manifest.getJSONArray("images")
+            assertEquals(1, images.length())
+            val url = images.getJSONObject(0).getString("url")
+            val conn = java.net.URL("http://127.0.0.1:${ep.port}$url").openConnection() as java.net.HttpURLConnection
+            try {
+                conn.setRequestProperty("X-Mobile-Token", ep.token)
+                val image = requireNotNull(conn.inputStream.use(android.graphics.BitmapFactory::decodeStream))
+                assertEquals(1036, image.width)
+                assertEquals(1176, image.height)
+                image.recycle()
+            } finally { conn.disconnect() }
+        } finally { gateway.close() }
+    }
+
     @Test fun wukongPictureBookBrowseAndOfflineRead(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")

@@ -60,6 +60,7 @@
       <a data-q="中律十二">作者·中律十二</a>
     <span class="label" id="search-hint" style="margin-left:auto;"></span>
     </div>
+    <button class="btn small" id="save-query" type="button">保存搜索</button>
     <div class="hist-row" id="hist-row" style="display:none;"></div>
   </div>
 
@@ -75,6 +76,7 @@
 </div>
 
 <script src="/static/js/common.js"></script>
+<script src="/static/js/saved_searches.js"></script>
 {# 局域网地址发现只在桌面网页需要：手机 App 里本机就是 127.0.0.1，
    加载它只会弹出"当前页面地址已失效"的误报（截图里那条就是这个）。
    App 打开网页诊断时带 ?mobile=1，明确不加载。#}
@@ -365,6 +367,9 @@ function saveSearchState() {
   history.replaceState(null, '', '?' + params.toString());
 }
 
+$('#save-query').onclick = () => SavedSearches.save({kind: 'novel', q: $('#search-q').value,
+  source: $('#search-source').value, source_name: $('#search-source').selectedOptions[0]?.textContent || '',
+  type: $('#search-type').value, sort: $('#search-sort').value});
 $('#btn-search').onclick = async (ev) => {
   const q = $('#search-q').value.trim();
   if (!q) { toast('请输入书名或作者', 'error'); return; }
@@ -654,6 +659,12 @@ function initRestoreSearch() {
   if (p.get('source')) $('#search-source').value = p.get('source');
   if (p.get('type')) $('#search-type').value = p.get('type');
   if (p.get('sort')) $('#search-sort').value = p.get('sort');
+  if (p.get('replay') === '1') {
+    if (p.get('source') && $('#search-source').value !== p.get('source')) {
+      $('#search-hint').textContent = '保存的来源暂不可用，可重新选择来源。'; return;
+    }
+    doNovelSearch(targetQ, false); return;
+  }
   if (saved && saved.q === targetQ && saved.groups && saved.groups.length) {
     const box = $('#search-results');
     box.innerHTML = '';

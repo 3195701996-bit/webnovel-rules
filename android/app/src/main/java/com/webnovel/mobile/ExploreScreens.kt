@@ -80,14 +80,17 @@ internal fun ExploreScreen(
     loader: ImageLoader,
     onOpen: (Dest) -> Unit,
     onBack: () -> Unit,
+    replay: JSONObject? = null,
 ) {
+    val novelReplay = replay?.takeIf { it.optString("kind") == "novel_category" }
+    val mangaReplay = replay?.takeIf { it.optString("kind") == "manga_category" }
     // P0-E：源清单、选中的源/分类、已加载书单都保存"原始响应 + 选择标识"，
     // 从详情或结果页返回时原样恢复（含滚动位置，由 SaveableStateHolder 恢复
     // rememberLazyListState）。保存原始响应而不是解析后的对象：恢复逻辑与首次
     // 解析走同一套防御式解析器，不需要自定义 Saver。
     var sourcesBody by rememberSaveable { mutableStateOf("") }
-    var currentUid by rememberSaveable { mutableStateOf("") }
-    var categoryUrl by rememberSaveable { mutableStateOf("") }
+    var currentUid by rememberSaveable { mutableStateOf(novelReplay?.optString("source").orEmpty()) }
+    var categoryUrl by rememberSaveable { mutableStateOf(novelReplay?.optString("category").orEmpty()) }
     var bookPages by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var loading by remember { mutableStateOf(true) }
     var loadingBooks by remember { mutableStateOf(false) }
@@ -118,9 +121,9 @@ internal fun ExploreScreen(
     }
     // 选中的漫画分类（源 + 分类）：同样按"标识"保存，非空时进入独立结果视图。
     // 不做成"结果追加在当前列表下方"——19 个分类按钮之后的结果等于没显示。
-    var mangaSelSrc by rememberSaveable { mutableStateOf("") }
+    var mangaSelSrc by rememberSaveable { mutableStateOf(mangaReplay?.optString("source").orEmpty()) }
     var categorySourceKey by rememberSaveable { mutableStateOf("") }
-    var mangaSelCat by rememberSaveable { mutableStateOf("") }
+    var mangaSelCat by rememberSaveable { mutableStateOf(mangaReplay?.optString("category").orEmpty()) }
     val mangaSel: Pair<EngineData.MangaBrowseSource, ExploreCategory>? =
         remember(mangaSources, mangaSelSrc, mangaSelCat) {
             val ms = mangaSources.firstOrNull { it.key == mangaSelSrc }
@@ -175,7 +178,16 @@ internal fun ExploreScreen(
         }
     }
 
+    LaunchedEffect(sourcesBody) {
+        if (replay != null && sourcesBody.isNotBlank()) {
+            if (novelReplay != null && current != null && category != null) {
+                if (bookPages.isEmpty()) loadBooks(current, category, 1)
+            } else if (mangaSel == null) error = "保存的来源或分类暂不可用，请返回选择其他搜索。"
+        }
+    }
+
     fun navigateBack() {
+        if (replay != null) { onBack(); return }
         bookRequestGeneration.incrementAndGet()
         loadingBooks = false
         error = ""; msg = ""
@@ -210,7 +222,11 @@ internal fun ExploreScreen(
                 }
             },
             actions = {
-                if (category != null) {
+                if (category != null && current != null) {
+                    SaveSearchButton(gateway, ep, "保存榜单") {
+                        JSONObject().put("kind", "novel_category").put("source", current.uid)
+                            .put("source_name", current.name).put("name", category.title).put("category", category.url)
+                    }
                     TextButton(onClick = {
                         current?.let { c -> category?.let { k -> loadBooks(c, k, page + 1) } }
                     }, enabled = !loadingBooks) { Text("下一页") }
@@ -229,7 +245,7 @@ internal fun ExploreScreen(
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 // 漫画分类结果：独立一屏（自己的加载/失败/空态自己说明）
                 mangaSel != null -> MangaBrowseResultsScreen(
-                    gateway, ep, loader, mangaSel.first, mangaSel.second, onOpen)
+                    gateway, ep, loader, mangaSel.first, mangaSel.second, onOpen, mangaReplay)
                 // error 现在是 String（可保存）：必须用 isNotBlank 判断，
                 // 写成 `!= null` 会恒为真 → 整页被错误屏盖住（实测踩到）
                 error.isNotBlank() -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
@@ -450,6 +466,7 @@ internal fun MangaBrowseResultsScreen(
     src: EngineData.MangaBrowseSource,
     cat: ExploreCategory,
     onOpen: (Dest) -> Unit,
+    replay: JSONObject? = null,
 ) {
     // P0-E：结果按"已加载页的原始响应"保存——从详情返回时结果还在、
     // 页码与滚动位置（rememberLazyListState 由 SaveableStateHolder 恢复）也在。
@@ -458,10 +475,11 @@ internal fun MangaBrowseResultsScreen(
     var page by rememberSaveable(src.key, cat.url) { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(true) }
     var more by remember { mutableStateOf(false) }
-    var region by rememberSaveable(src.key, cat.url) { mutableStateOf("") }
-    var status by rememberSaveable(src.key, cat.url) { mutableStateOf("") }
+    var region by rememberSaveable(src.key, cat.url) { mutableStateOf(replay?.optString("region").orEmpty()) }
+    var status by rememberSaveable(src.key, cat.url) { mutableStateOf(replay?.optString("status").orEmpty()) }
     var ordering by rememberSaveable(src.key, cat.url) {
-        mutableStateOf(Uri.parse("https://local/?${cat.url}").getQueryParameter("ordering") ?: "-datetime_updated")
+        mutableStateOf(replay?.optString("ordering")?.takeIf { it.isNotBlank() }
+            ?: Uri.parse("https://local/?${cat.url}").getQueryParameter("ordering") ?: "-datetime_updated")
     }
     val filterKey = "$region|$status|$ordering"
     var currentFilter by remember { mutableStateOf(filterKey) }
@@ -515,28 +533,35 @@ internal fun MangaBrowseResultsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (src.key == "copymanga") {
-            // Collapse controls into one menu so a small phone retains room for results.
-            var expanded by remember { mutableStateOf(false) }
-            Box(Modifier.padding(horizontal = WnSpace.md)) {
-                OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("browse_filters")) {
-                    Text("筛选与排序")
-                }
-                androidx.compose.material3.DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                    val groups = listOf(
-                        Triple("region", region, listOf("" to "全部地区", "0" to "日漫", "1" to "韩漫", "2" to "美漫")),
-                        Triple("status", status, listOf("" to "全部状态", "0" to "连载中", "1" to "已完结", "2" to "短篇")),
-                        Triple("ordering", ordering, listOf("-datetime_updated" to "时间倒序", "datetime_updated" to "时间正序", "-popular" to "热度倒序", "popular" to "热度正序")),
-                    )
-                    groups.forEach { (key, selected, options) ->
-                        options.forEach { (value, label) ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text((if (selected == value) "✓ " else "") + label) },
-                                onClick = { expanded = false; changeFilter(key, value) },
-                                modifier = Modifier.testTag("browse_filter_${key}_$value"),
-                            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SaveSearchButton(gateway, ep, "保存分类") {
+                JSONObject().put("kind", "manga_category").put("source", src.key).put("source_name", src.name)
+                    .put("category", cat.url).put("name", cat.title).put("region", region)
+                    .put("status", status).put("ordering", ordering)
+            }
+            if (src.key == "copymanga") {
+                // Collapse controls into one menu so a small phone retains room for results.
+                var expanded by remember { mutableStateOf(false) }
+                Box(Modifier.padding(horizontal = WnSpace.md)) {
+                    OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("browse_filters")) {
+                        Text("筛选与排序")
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        val groups = listOf(
+                            Triple("region", region, listOf("" to "全部地区", "0" to "日漫", "1" to "韩漫", "2" to "美漫")),
+                            Triple("status", status, listOf("" to "全部状态", "0" to "连载中", "1" to "已完结", "2" to "短篇")),
+                            Triple("ordering", ordering, listOf("-datetime_updated" to "时间倒序", "datetime_updated" to "时间正序", "-popular" to "热度倒序", "popular" to "热度正序")),
+                        )
+                        groups.forEach { (key, selected, options) ->
+                            options.forEach { (value, label) ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text((if (selected == value) "✓ " else "") + label) },
+                                    onClick = { expanded = false; changeFilter(key, value) },
+                                    modifier = Modifier.testTag("browse_filter_${key}_$value"),
+                                )
+                            }
+                            androidx.compose.material3.HorizontalDivider()
                         }
-                        androidx.compose.material3.HorizontalDivider()
                     }
                 }
             }

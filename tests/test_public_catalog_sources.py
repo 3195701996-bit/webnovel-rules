@@ -213,3 +213,37 @@ def test_wukong_categories_keep_book_and_page_identity(monkeypatch, reader_brows
     page.get_by_role("button", name="体育运动").click()
     expect(page.locator("#browse-status")).to_have_text("该分类暂无漫画")
     expect(page.locator("#browse-results")).not_to_contain_text("十个装一袋")
+
+
+def test_traditional_xkcd_version_identity_pagination_and_complete_static_pages(monkeypatch):
+    from engine.manga.xkcd_tw import XkcdTraditional
+    _load_manga_adapters()
+    adapter = get_adapter('xkcd_tw')
+    catalog = {str(i): dict(id=i, title=f'小熊 {i}', img_url=f'/strip/{i}.png',
+                            translate_time=f'2020-03-{1 + i % 28:02}') for i in range(1, 36)}
+    catalog['1'].update(caption='圖說', comment='由<a href="/x">譯者</a>補充', link='/strip/1_large.png')
+    catalog['31']['template'] = 'interactive.twig'
+    catalog['32']['img_url'] = '/strip/32.gif'
+    catalog['33']['img_url'] = '/strip/11.png'
+    catalog['34']['img_url'] = 'https://other.example/image'
+    catalog['35']['id'] = 2
+    monkeypatch.setattr(XkcdTraditional, '_expires', 0)
+    monkeypatch.setattr(XkcdTraditional, '_catalog', {})
+    calls = []
+    def fetch(url, **kwargs):
+        calls.append(url)
+        return json.dumps(catalog)
+    monkeypatch.setattr(adapter.fetcher, 'get', fetch)
+    assert [c.id for c in adapter.browse('oldest')] == [str(i) for i in range(1, 31)]
+    assert adapter.browse('translated').total == 30
+    assert adapter.search('小熊', 2) == []
+    detail = adapter.comic_info(1)
+    assert [c.id for c in detail.chapters] == ['1']
+    assert detail.url == 'https://xkcd.tw/1'
+    assert 'https://xkcd.com/1/' in detail.description and '由譯者補充' in detail.description
+    assert adapter.images(1, 1) == ['https://xkcd.tw/strip/1_large.png']
+    with pytest.raises(MangaError):
+        adapter.images(1, 2)
+    with pytest.raises(MangaError):
+        adapter.comic_info(32)
+    assert calls == ['https://xkcd.tw/api/strips.json']

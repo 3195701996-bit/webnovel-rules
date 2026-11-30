@@ -135,6 +135,7 @@ data class BookSource(
     val verifyStale: Boolean = false,
     val verifyCounts: org.json.JSONObject? = null,
     val rollbackRevision: String = "",
+    val supportsSearch: Boolean = true,
 ) {
     /** 一句话说明这个源现在到底是什么状态（给卡片直接用） */
     val availabilityLabel: String
@@ -958,6 +959,7 @@ object EngineData {
                 verifyStale = o.optBoolean("verify_stale", false),
                 verifyCounts = o.optJSONObject("verify_counts"),
                 rollbackRevision = o.optString("rollback_revision"),
+                supportsSearch = o.optBoolean("supports_search", o.optString("searchUrl").isNotBlank()),
             )
         }
     }
