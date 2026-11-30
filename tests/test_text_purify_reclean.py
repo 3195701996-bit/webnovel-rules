@@ -781,3 +781,43 @@ def test_numbered_references_at_start_of_prose_survive_next_to_real_headers():
     ]
     source = "\n".join(["第十一章 来信", *paragraphs, "小书亭app"])
     assert clean_text(source).splitlines() == paragraphs
+
+
+def test_vertical_epub_preserves_spine_and_combines_only_short_numbers(client, book):
+    from io import BytesIO
+    from zipfile import ZipFile
+    from lxml import etree
+    from engine.app_utils import cache_key_of
+
+    key, directory, chapters, _ = book
+    url = f'/api/books/{key}/epub'
+    sentence = '今日は12月3日。2026年・A23B・全角１２・<本文> & 続き。'
+    (directory / (cache_key_of(chapters[0]['url']) + '.cache')).write_text(sentence)
+    horizontal = client.get(url + '/preview').json
+    vertical = client.get(url + '/preview?vertical=1').json
+    assert horizontal['vertical'] is False and vertical['vertical'] is True
+    assert horizontal['revision'] != vertical['revision']
+    assert client.get(url, query_string={'revision': vertical['revision']}).status_code == 409
+    assert client.get(url + '/preview?vertical=true').status_code == 400
+    assert client.get(f'/api/books/{key}/txt/preview?vertical=1').status_code == 400
+    with client.get(url, query_string={'vertical': 1, 'revision': vertical['revision']}) as response:
+        assert response.status_code == 200
+        with ZipFile(BytesIO(response.data)) as archive:
+            opf = etree.fromstring(archive.read('EPUB/package.opf'))
+            spine = opf.find('{*}spine')
+            assert spine.get('page-progression-direction') == 'rtl'
+            nav = etree.fromstring(archive.read('EPUB/nav.xhtml'))
+            hrefs = [a.get('href') for a in nav.findall('.//{*}a')]
+            assert hrefs == [item.get('idref') + '.xhtml' for item in spine]
+            for path in ['nav.xhtml', *hrefs]:
+                root = etree.fromstring(archive.read('EPUB/' + path))
+                assert root.find('.//{*}link').get('href') == 'vertical.css'
+            css = archive.read('EPUB/vertical.css').decode()
+            assert 'writing-mode: vertical-rl' in css and 'text-combine-upright: all' in css
+            p = etree.fromstring(archive.read('EPUB/' + hrefs[0])).find('.//{*}p')
+            assert ''.join(p.itertext()) == sentence
+            assert [s.text for s in p.findall('{*}span')] == ['12', '3']
+    with client.get(url, query_string={'revision': horizontal['revision']}) as response:
+        with ZipFile(BytesIO(response.data)) as archive:
+            assert 'EPUB/vertical.css' not in archive.namelist()
+            assert b'class="tcy"' not in archive.read('EPUB/chapter-1.xhtml')

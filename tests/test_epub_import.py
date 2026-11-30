@@ -208,11 +208,15 @@ def test_chrome_save_epub_with_cover_used_twice_in_body(reader_browser, tmp_path
     page.get_by_text('更多工具', exact=True).click()
     page.get_by_role('button', name='导出电子书').click()
     page.get_by_role('combobox').select_option('epub')
+    vertical = page.get_by_label('竖排阅读（从右向左翻页）')
+    vertical.check()
     page.get_by_role('button', name='生成预览').click()
     page.get_by_text('含原书封面 · 正文插图 2 处 · 图像文件 1 个').wait_for()
     with page.expect_download() as event:
         page.get_by_role('button', name='保存阅读版').click()
     with ZipFile(event.value.path()) as archive:
+        assert 'EPUB/vertical.css' in archive.namelist()
+        assert b'page-progression-direction="rtl"' in archive.read('EPUB/package.opf')
         covers = etree.fromstring(archive.read('EPUB/package.opf')).xpath('//*[@properties="cover-image"]/@href')
         assert covers == ['assets/' + ASSET]
         assert archive.read('EPUB/' + covers[0]) == PNG

@@ -6,10 +6,10 @@
     dialog.setAttribute('aria-labelledby', title.id);
     const note = document.createElement('p'); note.textContent = '连续章节编号、标准标题；只生成导出副本，不修改缓存、原始TXT或阅读记录。';
     const controls = document.createElement('div');
-    function option(text, checked) {
+    function option(text, checked, parent = controls) {
       const label = document.createElement('label'); label.className = 'novel-recovery-row';
       const input = document.createElement('input'); input.type = 'checkbox'; input.checked = checked;
-      const span = document.createElement('span'); span.textContent = text; label.append(input, span); controls.append(label); return input;
+      const span = document.createElement('span'); span.textContent = text; label.append(input, span); parent.append(label); return input;
     }
     const clean = option('去除正文中的已知广告', true);
     const omit = option('排除明确推广独立页（仅影响本次导出）', false);
@@ -19,6 +19,9 @@
       const item = document.createElement('option'); item.value = value; item.textContent = label; format.append(item);
     }
     format.value = 'txt'; formatLabel.append(format); controls.append(formatLabel);
+    const epubOptions = document.createElement('div');
+    controls.append(epubOptions);
+    const vertical = option('竖排阅读（从右向左翻页）', false, epubOptions);
     const content = document.createElement('div'); content.className = 'novel-cleaning-content';
     const status = document.createElement('p'); status.setAttribute('role', 'status');
     const actions = document.createElement('div'); actions.className = 'novel-cleaning-actions';
@@ -27,14 +30,16 @@
     actions.append(close, preview, save); dialog.append(title, note, controls, content, status, actions); document.body.append(dialog);
     const base = () => '/api/books/' + encodeURIComponent(key) + '/' + format.value;
     let busy = false, report = null;
-    const options = () => `clean=${clean.checked ? 1 : 0}&omit_promotions=${omit.checked ? 1 : 0}`;
+    const options = () => `clean=${clean.checked ? 1 : 0}&omit_promotions=${omit.checked ? 1 : 0}` +
+      (format.value === 'epub' ? `&vertical=${vertical.checked ? 1 : 0}` : '');
     const line = text => { const p = document.createElement('p'); p.textContent = text; content.append(p); };
     function sync() {
-      for (const b of [button, close, preview, clean, omit, format]) b.disabled = busy;
+      epubOptions.hidden = format.value !== 'epub';
+      for (const b of [button, close, preview, clean, omit, format, vertical]) b.disabled = busy;
       save.disabled = busy || !report;
     }
     function invalidate() { report = null; content.replaceChildren(); status.textContent = '选项已变化，请重新预览。'; sync(); }
-    clean.onchange = omit.onchange = format.onchange = invalidate;
+    clean.onchange = omit.onchange = vertical.onchange = format.onchange = invalidate;
     button.onclick = () => {
       if (busy || dialog.open) return;
       report = null; content.replaceChildren(); status.textContent = '先核对预览，再保存文件。'; sync(); dialog.showModal(); close.focus();
@@ -47,7 +52,8 @@
       busy = true; report = null; content.replaceChildren(); status.textContent = '正在生成本地预览…'; sync();
       try {
         const data = await request(base() + '/preview?' + options(), {timeout: 120000});
-        if (data.ok !== true || data.clean !== clean.checked || data.omit_promotions !== omit.checked ||
+        if ((format.value === 'epub' && data.vertical !== vertical.checked) ||
+            data.ok !== true || data.clean !== clean.checked || data.omit_promotions !== omit.checked ||
             typeof data.revision !== 'string' || !/^[0-9a-f]{64}$/.test(data.revision)) throw new Error('预览版本或选项无效');
         for (const [count, rows] of [['exported_count', 'chapters'], ['omitted_count', 'omitted'], ['missing_count', 'missing']]) {
           if (!Number.isInteger(data[count]) || data[count] < 0 || !Array.isArray(data[rows]) || data[rows].length !== data[count]) throw new Error('预览数量不一致');

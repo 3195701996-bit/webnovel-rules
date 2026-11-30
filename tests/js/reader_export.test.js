@@ -20,7 +20,7 @@ class Element {
   root.mountReaderExport({button, key: '书/1', name: () => '书名', request: async (path) => {
     previewPath = path;
     requests++;
-    return {ok: true, revision: 'a'.repeat(64), clean: true, omit_promotions: false,
+    return {ok: true, vertical: path.includes('vertical=1'), revision: 'a'.repeat(64), clean: true, omit_promotions: false,
       exported_count: 1, omitted_count: 0, missing_count: 0, omitted: [], missing: [],
       chapters: [{heading: '第1章 测试', source_index: 1}]};
   }});
@@ -39,6 +39,11 @@ class Element {
   const format = controls.children[2].children[0];
   format.value = 'epub'; format.onchange(); assert(save.disabled);
   await preview.onclick(); assert(previewPath.includes('/epub/preview?'));
+  const epubOptions = controls.children[3];
+  assert(!epubOptions.hidden);
+  const vertical = epubOptions.children[0].children[0];
+  vertical.checked = true; vertical.onchange(); assert(save.disabled);
+  await preview.onclick(); assert(previewPath.includes('vertical=1') && !save.disabled);
   root.showSaveFilePicker = async options => {
     assert.equal(options.suggestedName, '书名-阅读版.epub');
     assert(options.types[0].accept['application/epub+zip']);
@@ -46,11 +51,13 @@ class Element {
   };
   let piped = false;
   root.fetch = async path => {
-    assert(path.includes('/epub?'));
+    assert(path.includes('/epub?') && path.includes('vertical=1'));
     return {ok: true, headers: {get: () => 'application/epub+zip'}, body: {pipeTo: async () => { piped = true; }}};
   };
   await save.onclick(); assert(writableCalls === 1 && piped);
   controls.children[0].children[0].checked = false;
   controls.children[0].children[0].onchange(); assert(save.disabled);
+  format.value = 'txt'; format.onchange(); assert(epubOptions.hidden);
+  await preview.onclick(); assert(!previewPath.includes('vertical='));
   console.log('reader export: preview/cancel/options invalidation/stale409/no target truncation/content-type guard passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

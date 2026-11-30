@@ -410,6 +410,52 @@ covers._fetch = sample
     }
 
     @Test
+    fun verticalEpubSavesThroughSystemPicker() {
+        val title = "QA-vertical-" + System.currentTimeMillis()
+        val stateFile = File(bookDir, "_state.json")
+        val state = JSONObject(stateFile.readText())
+        state.getJSONObject("book").put("name", title).put("language", "ja")
+        stateFile.writeText(state.toString())
+        File(bookDir, cacheKeyOf(URL1) + ".cache").writeText("今日は12月。本文の終わり。")
+        val outputPath = "/sdcard/Download/$title-阅读版.epub"
+        val temp = File(ctx.cacheDir, "$title.epub")
+        try {
+            rule.activityRule.scenario.recreate()
+            rule.openCachedShelf()
+            rule.waitUntil(60_000) { texts(title) > 0 }
+            rule.onAllNodesWithText(title)[0].performScrollTo().performClick()
+            expandNovelTools()
+            rule.onNodeWithTag("reader_edition_button").performScrollTo().performClick()
+            assertEquals(0, nodes("reader_edition_vertical"))
+            rule.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
+            rule.onNodeWithTag("reader_edition_confirm").performClick()
+            rule.waitUntil(30_000) { texts("保存阅读版") > 0 }
+            rule.onNodeWithTag("reader_edition_vertical").performScrollTo().performClick()
+            assertEquals(0, texts("保存阅读版"))
+            rule.onNodeWithTag("reader_edition_confirm").performClick()
+            rule.waitUntil(30_000) { texts("保存阅读版") > 0 }
+            rule.onNodeWithTag("reader_edition_confirm").performClick()
+            rule.pickDocumentNode { it.viewIdResourceName == "android:id/button1" }
+            rule.waitUntil(30_000) { texts("已导出 ", substring = true) > 0 }
+            val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation
+                .executeShellCommand("cat $outputPath")
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            java.util.zip.ZipFile(temp).use { zip ->
+                fun entry(name: String) = zip.getInputStream(zip.getEntry("EPUB/$name"))
+                    .bufferedReader().use { it.readText() }
+                assertTrue(entry("package.opf").contains("page-progression-direction=\"rtl\""))
+                assertTrue(entry("vertical.css").contains("writing-mode: vertical-rl"))
+                assertTrue(entry("chapter-1.xhtml").contains("class=\"tcy\">12</span>月"))
+            }
+        } finally {
+            temp.delete()
+            Shell.run("rm -f $outputPath")
+        }
+    }
+
+    @Test
     fun ui_readerEditionPreviewInvalidatesOptionsAndStreamsWithoutCacheWrites() {
         val cache = File(bookDir, cacheKeyOf(URL2) + ".cache")
         val before = cache.readBytes()

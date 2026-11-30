@@ -2400,12 +2400,15 @@ def _reader_edition(book_key, preview=False, output_format="txt"):
         return _err_json("clean与omit_promotions必须为0或1", 400)
     if not preview and not re.fullmatch(r'[0-9a-f]{64}', revision):
         return _err_json("请先预览阅读版，再提交预览版本导出", 400)
+    vertical = request.args.get("vertical", "0")
+    if vertical not in ("0", "1") or (vertical == "1" and output_format != "epub"):
+        return _err_json("竖排选项仅适用于 EPUB，取值为 0 或 1", 400)
     book = state.get("book") or {}
     name = re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key))
     try:
         artifact, report = build_reader_export(d, state.get("chapters") or [], preserve=kept_ids(d),
                                               clean=clean == "1", omit_promotions=omit == "1",
-                                              preview=preview, output_format=output_format, book_key=book_key,
+                                              preview=preview, output_format=output_format, vertical=vertical == "1", book_key=book_key,
                                               book_title=name, author=str(book.get("author") or ""),
                                               language=book.get("language") or "",
                                               page_direction=book.get("page_direction") or "",

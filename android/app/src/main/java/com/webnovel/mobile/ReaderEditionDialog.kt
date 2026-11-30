@@ -21,12 +21,14 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
     // the dialog must require a fresh read-only check before opening SAF.
     var clean by rememberSaveable(bookKey) { mutableStateOf(true) }
     var omit by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var vertical by rememberSaveable(bookKey) { mutableStateOf(false) }
     var format by rememberSaveable(bookKey) { mutableStateOf("txt") }
     var busy by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var status by remember { mutableStateOf("先预览，再保存；不会修改原文缓存或原始TXT。") }
     val base = "/api/books/${Uri.encode(bookKey)}/$format"
-    val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}"
+    val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}" +
+        (if (format == "epub") "&vertical=${if (vertical) 1 else 0}" else "")
     val preview = report
     suspend fun refreshPreview(fetchCover: Boolean = false) {
         busy = true
@@ -40,6 +42,7 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
             require(response.ok) { "HTTP ${response.code} ${response.body.take(120)}" }
             val data = JSONObject(response.body)
             require(data.opt("ok") == true && data.opt("clean") == clean && data.opt("omit_promotions") == omit) { "预览选项不一致" }
+            require(format != "epub" || data.opt("vertical") == vertical) { "预览排版与选择不一致" }
             require(Regex("[0-9a-f]{64}").matches(data.getString("revision"))) { "预览版本无效" }
             for (name in listOf("exported", "omitted", "missing")) {
                 val count = data.getInt("${name}_count")
@@ -85,6 +88,14 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
                             }
                         }, label = { Text(label) }, modifier = Modifier.testTag("reader_edition_format_$value"))
                     }
+                }
+                if (format == "epub") {
+                    FilterChip(
+                        selected = vertical, enabled = !busy,
+                        onClick = { vertical = !vertical; report = null; status = "排版已变更，请重新预览。" },
+                        label = { Text("竖排阅读（从右向左翻页）") },
+                        modifier = Modifier.testTag("reader_edition_vertical"),
+                    )
                 }
                 Text("使用连续章节编号及标准标题，原始目录和阅读记录不变。", style = MaterialTheme.typography.bodySmall)
                 Row {

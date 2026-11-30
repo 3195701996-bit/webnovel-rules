@@ -133,7 +133,7 @@
 | 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
 | 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
-| 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | 待核验 |
+| 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | Web、Android 导出已测。Foliate 实际翻章并验证日文竖排和短数字纵中横。[验收](4.0.0-development.md#东亚竖排-epub) |
 | 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
 | 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
 | 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | 待核验 |

@@ -55,7 +55,7 @@ def _export_cover(book_dir, book, imported):
 
 
 def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False, preview=False,
-                        output_format="txt", book_key="", book_title="", author="", language="", page_direction="", preserve=frozenset(),
+                        output_format="txt", book_key="", book_title="", author="", language="", page_direction="", vertical=False, preserve=frozenset(),
                         book_metadata=None, local_import=None):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
@@ -84,7 +84,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         archive = epub = None
         if output is not None and output_format == "epub":
             archive = resources.enter_context(ZipFile(output, "w", compression=ZIP_DEFLATED))
-            epub = EpubWriter(archive, language, page_direction)
+            epub = EpubWriter(archive, language, page_direction, vertical=vertical)
         if output_format == "epub":
             cover_file, cover_bytes, notice = _export_cover(book_dir, book_metadata or {}, local_import or {})
             digest.update(json.dumps(['cover', cover_file, notice], ensure_ascii=False).encode())
@@ -183,7 +183,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             output.seek(0)
         resources.pop_all()
         if output_format == "epub":
-            image_report.update(illustration_count=image_count, image_file_count=len(included_images),
+            image_report.update(vertical=vertical, illustration_count=image_count, image_file_count=len(included_images),
                                 unavailable_image_count=unavailable_count)
             digest.update(json.dumps(image_report, sort_keys=True).encode())
         return output, {**image_report, 'revision': digest.hexdigest(), 'exported_count': len(exported),
