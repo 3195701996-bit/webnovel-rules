@@ -81,6 +81,7 @@ from server import reading_status as _reading_status
 from server import related as _related
 from server import shelves as _shelves
 from server import opds_api as _opds_api
+from server.source_repository_api import bp as _source_repository_bp
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
 app.register_blueprint(_novel_api.bp)
@@ -91,6 +92,7 @@ app.register_blueprint(_shelves.bp)
 app.register_blueprint(_related.bp)
 app.register_blueprint(_reading_status.bp)
 app.register_blueprint(_transfer_api.bp)
+app.register_blueprint(_source_repository_bp)
 app.register_blueprint(_opds_api.bp)
 
 

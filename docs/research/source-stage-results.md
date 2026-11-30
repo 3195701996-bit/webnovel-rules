@@ -100,3 +100,26 @@ Pepper&Carrot 以译本作为作品身份，以官方集数作为章节身份。
 ### 青空文库
 
 官方书目快照按作品卡编号区分版本。离线索引压缩约 184 KiB；同一作品的著者和译者分别归并。短篇《走れメロス》在 Android 模拟器经共享引擎取样得到 9,891 字，生成阅读版 TXT 后核对了开篇和结尾。《吾輩は猫である》在模拟器由同一目录接口取得 11 章。用官方《こころ》文件额外核验了 110 个小节，标题保留上中下卷以区分反复出现的“一”。5,015 是索引条目数。本轮未逐本下载验收。[官方书目](https://www.aozora.gr.jp/index_pages/person_all.html) · [《走れメロス》底本](https://www.aozora.gr.jp/cards/000035/card1567.html) · [《吾輩は猫である》底本](https://www.aozora.gr.jp/cards/000148/card789.html)
+
+## 公共书目取回正文
+
+同一台 API 36 模拟器从应用的书目列表进入，由内置引擎请求上游并导入 EPUB，再通过本地章节接口核对内容。目录项数包含书籍附带的前后页。
+
+| 书目 | 选书方式 | 本地取回结果 |
+|---|---|---|
+| [Wolne Lektury](https://wolnelektury.pl/opds/) | 读取官方 OpenSearch 说明，按书名检索《Latarnik》 | 14 个目录项。找到含该作品开篇的章节，13,188 字符。 |
+| [Unglue.it](https://unglue.it/api/help) | 从 EPUB 书目选取《Lagos_2060》 | 20 个目录项。核对小说《Amphibian Attack》所在章节，67,294 字符。 |
+
+## 外部小说规则合集
+
+Android 实际加载 XIU2 的 22 项清单。当前引擎在取样前判定 17 项需要其他能力，剩余 5 项各自运行搜索、目录、正文探针。本轮的 5 项均在搜索阶段停止。模拟器环境与测试时间会影响结果，读者可在仓库条目中重新取样。各条结果按规则内容保存，更新后的规则需要重新验证。[作者清单](https://github.com/XIU2/Yuedu/blob/426b24f59aa763ee0f2d9cc094612d2ef42c8293/shuyuan) · [设备探针](../../android/app/src/androidTest/java/com/webnovel/mobile/SourceRepositoryProbeTest.kt)
+
+| 来源 | 本次搜索结果 |
+|---|---|
+| 得奇小说网 | 15 秒阶段超时 |
+| 快书网 | TLS 连接失败 |
+| 天天看小说 | HTTP 403 |
+| 手机小说 | 搜索结果为空 |
+| 就爱文学 | 读取超时 |
+
+另在 Android 打开 Venera 的索引，筛选 MangaDex 后得到需要插件运行时的提示。此公共索引的 33 项仅计入候选。

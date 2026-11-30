@@ -134,6 +134,7 @@ data class BookSource(
     val failedStageLabel: String = "",
     val verifyStale: Boolean = false,
     val verifyCounts: org.json.JSONObject? = null,
+    val rollbackRevision: String = "",
 ) {
     /** 一句话说明这个源现在到底是什么状态（给卡片直接用） */
     val availabilityLabel: String
@@ -956,6 +957,7 @@ object EngineData {
                 failedStageLabel = o.optString("failed_stage_label"),
                 verifyStale = o.optBoolean("verify_stale", false),
                 verifyCounts = o.optJSONObject("verify_counts"),
+                rollbackRevision = o.optString("rollback_revision"),
             )
         }
     }

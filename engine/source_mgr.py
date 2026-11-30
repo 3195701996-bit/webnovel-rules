@@ -4,6 +4,7 @@ import os
 import re
 import json
 import copy
+from functools import wraps
 import time
 import uuid
 import threading
@@ -73,6 +74,40 @@ def _atomic_write(path, data):
 _SOURCES_CACHE_LOCK = threading.Lock()
 _SOURCES_CACHE = None          # list[dict] | None
 _SOURCES_FINGERPRINT = None    # tuple((name, mtime_ns, size), ...) | None
+
+
+_WRITE_LOCK = threading.RLock()
+
+
+def _serialized_write(fn):
+    @wraps(fn)
+    def locked(*args, **kwargs):
+        with _WRITE_LOCK:
+            return fn(*args, **kwargs)
+    return locked
+
+
+def _rule_content(src):
+    return {k: v for k, v in src.items() if k not in
+            ("enabled", "valid", "valid_error", "valid_tested_at", "imported_at")}
+
+
+@_serialized_write
+def record_validation(uid, tested, result):
+    """Apply a network result only to the exact rule that produced it."""
+    changed = False
+    for path, current in _source_files_with_uid(uid):
+        if _rule_content(dict(current, uid=uid)) != _rule_content(tested):
+            continue
+        if os.path.dirname(os.path.realpath(path)) != os.path.realpath(SOURCES_DIR):
+            raise ValueError("书源路径越界")
+        current.update(valid=bool(result["ok"]), valid_error=result.get("error", ""),
+                       valid_tested_at=result.get("tested_at", ""))
+        _atomic_write(path, current)
+        changed = True
+    if changed:
+        invalidate_sources_cache()
+    return changed
 
 
 def _sources_fingerprint():
@@ -185,6 +220,33 @@ def find_source(key):
     return None
 
 
+def _import_target(src):
+    from .source_versions import Conflict, rules
+    explicit = _safe_uid(src.get("uid"))
+    hits = _source_files_with_uid(explicit) if explicit else []
+    if not hits and not explicit:
+        url = src["bookSourceUrl"].rstrip("/")
+        hits = [(os.path.join(SOURCES_DIR, fn), data) for fn, data in load_all_with_files()
+                if isinstance(data, dict) and isinstance(data.get("bookSourceUrl"), str)
+                and data["bookSourceUrl"].rstrip("/") == url]
+    if len(hits) > 1:
+        identical = [hit for hit in hits if rules(hit[1]) == rules(src)]
+        if not identical:
+            raise Conflict("同一来源有多份配置，请先在书源管理中核对重复文件")
+        hits = identical[:1]
+    if hits:
+        path, old = hits[0]
+        uid = old.get("uid") or os.path.basename(path)[:-5]
+        if not _safe_uid(uid):
+            raise Conflict("本机书源编号无效，请先核对配置")
+        return path, uid, old
+    uid = explicit or _uid_of(src)
+    path = _source_path(uid)
+    if os.path.exists(path):
+        raise Conflict("来源文件名已被其他配置使用")
+    return path, uid, {}
+
+
 def import_sources(payload, validate=True):
     """
     导入书源。payload 可为：单对象 / 数组 / {"data":[...]} / {"sources":[...]}。
@@ -200,11 +262,12 @@ def import_sources(payload, validate=True):
     if not isinstance(items, list):
         items = [items]
 
+    from . import source_versions as versions
     results = []
     imported = 0
     for src in items:
-        if not isinstance(src, dict) or not src.get('bookSourceUrl'):
-            results.append({'ok': False, 'name': (src or {}).get('bookSourceName', '?'),
+        if not isinstance(src, dict) or not isinstance(src.get('bookSourceUrl'), str) or not src['bookSourceUrl']:
+            results.append({'ok': False, 'name': src.get('bookSourceName', '?') if isinstance(src, dict) else '?',
                             'error': '缺少 bookSourceUrl'})
             continue
         # R35(SSRF): 导入即触发 validate_source 联网代拉，bookSourceUrl 此前完全
@@ -216,23 +279,24 @@ def import_sources(payload, validate=True):
                             'url': src.get('bookSourceUrl'),
                             'error': '书源地址被拒绝（仅允许公网 http/https 地址）'})
             continue
-        # 去重：同 bookSourceUrl 覆盖。
-        # R29(技术评审4.3): UID 一律服务端净化生成——客户端传入的 uid 仅作参考，
-        # 非法（../、路径分隔符、超长）时回退服务端生成，杜绝路径穿越写入
-        uid = _safe_uid(src.get('uid')) or _uid_of(src)
-        src['uid'] = uid
-        src['enabled'] = src.get('enabled', True)
-        src.setdefault('imported_at', time.strftime('%Y-%m-%d %H:%M:%S'))
-        # 校验
-        check = validate_source(src) if validate else {'ok': True, 'note': '未校验'}
-        src['valid'] = check['ok']
-        src['valid_error'] = check.get('error', '')
-        src['valid_tested_at'] = check.get('tested_at', '')
-        _path = _source_path(uid)
-        _atomic_write(_path, src)
-        # 用户重新加回这个文件 → 解除删除墓碑（否则种子逻辑会一直跳过它）
-        clear_removed([os.path.basename(_path)])
-        invalidate_sources_cache()  # P2-2: 写点后主动失效书源缓存
+        try:
+            with _WRITE_LOCK:
+                path, uid, old = _import_target(src)
+            candidate = dict(src, uid=uid)
+            if any(not isinstance(candidate.get(k) or {}, dict) for k in
+                   ("ruleSearch", "ruleToc", "ruleContent", "ruleBookInfo")):
+                raise ValueError("书源规则需要 JSON 对象")
+            check = validate_source(candidate) if validate else {'ok': True, 'note': '未校验'}
+            with _WRITE_LOCK:
+                current_path, _, current = _import_target(candidate)
+                if (path != current_path or bool(current) != bool(old)
+                        or versions.rules(old) != versions.rules(current)):
+                    raise versions.Conflict("书源在校验期间已更改，请重试")
+                versions.write(path, uid, current, candidate, validation=check)
+        except ValueError as error:
+            results.append({'ok': False, 'name': src.get('bookSourceName', '?'),
+                            'error': str(error)})
+            continue
         imported += 1
         results.append({'ok': True, 'uid': uid,
                         'name': src.get('bookSourceName'),
@@ -271,7 +335,7 @@ def _source_files_with_uid(uid):
                 d = json.load(fh)
         except Exception:
             continue
-        if (d.get('uid') or fn[:-5]) == uid:
+        if isinstance(d, dict) and (d.get('uid') or fn[:-5]) == uid:
             out.append((p, d))
     return out
 
@@ -391,6 +455,7 @@ def list_removed_batches():
             "latest_count": len(batches[0]["files"]) if batches else 0}
 
 
+@_serialized_write
 def restore_removed(batch=None, names=None, latest=False):
     """从备份恢复源文件：恢复到书源目录并**解除删除墓碑**。
 
@@ -465,6 +530,7 @@ def restore_removed(batch=None, names=None, latest=False):
             "batches": list(used_batches)}
 
 
+@_serialized_write
 def delete_source(uid):
     """删除该 uid 的**所有**文件（同 uid 多文件时全部删掉，否则界面显示删了却没删干净）"""
     hits = _source_files_with_uid(uid)
@@ -484,6 +550,7 @@ def delete_source(uid):
     return n > 0
 
 
+@_serialized_write
 def set_enabled(uid, enabled):
     """设置启用状态，写入**真正含该 uid 的文件**（不是按 uid 拼出来的路径）"""
     hits = _source_files_with_uid(uid)
@@ -590,6 +657,7 @@ def load_all_with_files():
     return out
 
 
+@_serialized_write
 def set_enabled_files(filenames, enabled):
     """按**文件名**批量设置启用状态。
 
@@ -619,6 +687,7 @@ def set_enabled_files(filenames, enabled):
     return {"changed": changed}
 
 
+@_serialized_write
 def set_enabled_bulk(uids, enabled):
     """按 uid 批量设置启用状态。
 
@@ -670,13 +739,8 @@ def _search_one(fetcher, engine, src, url, cfg, kw, timeout):
         retry = min(int(cfg.get('retry') or 0) + 1, 2)
         headers = cfg.get('headers') if isinstance(cfg.get('headers'), dict) else None
         if str(cfg.get('method', '')).upper() == 'POST':
-            body = str(cfg.get('body') or '')
-            data = {}
-            for kv in body.split('&'):
-                if '=' in kv:
-                    k, v = kv.split('=', 1)
-                    data[k.strip()] = v.replace('{{key}}', kw) \
-                                        .replace('{{searchKey}}', kw)
+            from .rules import search_form
+            data = search_form(cfg, kw)
             return fetcher.post(clean, data=data, source=src,
                                 timeout=timeout, retries=retry,
                                 extra_headers=headers), None

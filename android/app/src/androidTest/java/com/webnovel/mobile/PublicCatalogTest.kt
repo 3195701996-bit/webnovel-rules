@@ -49,6 +49,54 @@ class PublicCatalogTest {
         android.util.Log.i("CatalogAcceptance", "OPDS ${book.getString("title")} · ${detail.getInt("done")} chapters · $characters characters")
     }
 
+    @Test fun wolneLekturySearchOpensPolishText() = verifyCatalogEpub("wolnelektury.pl", "Latarnik", true)
+    @Test fun unglueCatalogOpensEpub() = verifyCatalogEpub("unglue.it", "Lagos__2060", false)
+
+    private fun verifyCatalogEpub(host: String, title: String, search: Boolean): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        check(gateway.connect() is EngineState.Ready)
+        val port = gateway.currentEndpoint()!!.port
+        suspend fun post(action: String, payload: JSONObject): JSONObject {
+            val reply = gateway.httpPost(port, "/api/opds/$action", payload.toString())
+            assertTrue("$action HTTP ${reply.code}: ${reply.body.take(240)}", reply.ok)
+            return JSONObject(reply.body)
+        }
+        val presets = JSONObject(gateway.httpText(port, "/api/opds/catalogs").body).getJSONArray("catalogs")
+        val root = (0 until presets.length()).map(presets::getJSONObject)
+            .first { android.net.Uri.parse(it.getString("url")).host == host }
+        val catalog = post("browse", root)
+        val result = if (search) post("browse", JSONObject().put("url", catalog.getString("search")).put("query", title)) else catalog
+        val books = result.getJSONArray("sections").getJSONObject(0).getJSONArray("books")
+        val entries = (0 until books.length()).map(books::getJSONObject)
+        // This second catalog lists the newest releases and its first page changes over time.
+        val work = entries.firstOrNull { it.getString("title") == title } ?: if (search) error("目录缺少 $title")
+            else entries.first { it.getJSONArray("files").length() > 0 }
+        val files = work.getJSONArray("files")
+        val epub = (0 until files.length()).map(files::getJSONObject)
+            .first { it.getString("format") == "epub" && !it.getBoolean("sample") }.put("title", work.getString("title"))
+        val key = post("import", epub).getString("key")
+        val detail = JSONObject(gateway.httpText(port, "/api/books/$key").body)
+        assertTrue(detail.getBoolean("local_import"))
+        assertEquals(detail.getJSONArray("chapters").length(), detail.getInt("done"))
+        var accepted = 0
+        for (index in 1..detail.getInt("done")) {
+            val chapter = JSONObject(gateway.httpText(port, "/api/books/$key/chapter/$index").body).getString("content")
+            val expected = when (work.getString("title")) {
+                "Latarnik" -> chapter.contains("Opowiadanie to osnute")
+                "Lagos__2060" -> chapter.contains("Amphibian Attack", ignoreCase = true) && chapter.length > 10_000
+                else -> true
+            }
+            if (expected && chapter.length >= 700) {
+                accepted = chapter.length
+                break
+            }
+        }
+        assertTrue("本地目录应能打开本书正文", accepted >= 700)
+        android.util.Log.i("CatalogAcceptance", "$host ${work.getString("title")} · ${detail.getInt("done")} chapters · $accepted characters")
+    }
+
     @Test fun publicOpdsComicHasLocalPages(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")

@@ -13,10 +13,12 @@ legado（阅读 App）书源规则执行引擎（Python 子集实现）
   - !N 后缀：丢弃前 N 个元素（如 "dl@dd!0"）
 不支持：@js: / @webjs:（JS 执行），@XPath:，登录流程。
 """
+import ast
 import re
 import json
 import functools
 from urllib.parse import urljoin
+from html import escape
 
 from lxml import html as lxml_html
 from lxml import etree as lxml_etree
@@ -164,11 +166,13 @@ def _apply_op(value, op):
     out = []
     for it in items:
         if hasattr(it, 'tag'):  # lxml 元素
-            if op in ('@text', '@textNodes', '@all'):
+            if op in ('@text', '@all'):
                 t = _el_text(it).strip()
                 if op == '@all':
                     t = re.sub(r'\s+', ' ', _el_text(it)).strip()
                 out.append(t)
+            elif op == '@textNodes':
+                out.append('\n'.join(t.strip() for t in it.xpath('text()') if t.strip()))
             elif op == '@ownText':
                 # 仅直接文本节点
                 t = "".join(it.xpath('text()')).strip()
@@ -180,12 +184,9 @@ def _apply_op(value, op):
                 try:
                     if hasattr(it, 'tag'):
                         children = list(it)
-                        inner = "".join(
+                        inner = escape(it.text or "", quote=False) + "".join(
                             lxml_html.tostring(c, encoding='unicode', method='html')
                             for c in children)
-                        # 无子元素时取自身（文本节点）
-                        if not inner and it.text:
-                            inner = it.text
                     else:
                         inner = str(it)
                 except Exception:
@@ -344,9 +345,58 @@ def _drop_prefix(body):
     return body, 0
 
 
-def _select_css(sel, result):
+_NAMED_SELECTOR = re.compile(
+    r"(?:(class|tag|id|text)\.([^.!\[\]]+)|(children))"
+    r"(?:(?:\.(-?\d+))|(?:\[((?:-?\d+)?:(?:-?\d+)?|-?\d+)\]))?$")
+
+
+def _named_elements(match, result):
+    """Legado applies the index to each parent separately. Range ends are inclusive."""
+    kind, value, children, at, span = match.groups()
+    out = []
+    for parent in result if isinstance(result, list) else [result]:
+        if isinstance(parent, str):
+            parent = parse_html(parent)
+        if not hasattr(parent, "iter"):
+            continue
+        if children:
+            items = [el for el in parent if isinstance(el.tag, str)]
+        elif kind == "tag":
+            items = list(parent.iter(value.lower()))
+        elif kind == "class":
+            items = parent.xpath("descendant-or-self::*[contains(concat(' ', normalize-space(@class), ' '), $token)]",
+                                 token=" " + value + " ")
+        elif kind == "id":
+            items = parent.xpath("descendant-or-self::*[@id=$wanted]", wanted=value)
+        else:
+            needle = value.casefold()
+            items = [el for el in parent.iter() if isinstance(el.tag, str)
+                     and needle in " ".join(el.xpath("text()")).casefold()]
+        index = at if at is not None else span
+        if index is None:
+            out.extend(items)
+        elif ":" in index:
+            first, last = index.split(":")
+            count = len(items)
+            start = int(first) if first else 0
+            end = int(last) if last else -1
+            start = start + count if start < 0 else start
+            end = end + count if end < 0 else end
+            if items and max(start, end) >= 0 and min(start, end) < count:
+                start, end = (min(max(n, 0), count - 1) for n in (start, end))
+                step = 1 if start <= end else -1
+                out.extend(items[i] for i in range(start, end + step, step))
+        elif index and index != "-" and -len(items) <= int(index) < len(items):
+            out.append(items[int(index)])
+    return out
+
+
+def _select_css(sel, result, named=True):
     """在 result（元素/元素列表/HTML 字符串）上执行 CSS 选择器。
     支持 legado 索引语法 tag.N（如 a.1 = 第2个 a 标签）。"""
+    native = _NAMED_SELECTOR.fullmatch(sel) if named else None
+    if native:
+        return _named_elements(native, result)
     # legado 索引语法：tag.N（a.0/li.2）与 .class.N（.xsm.0）——
     # 后者是榜单/详情规则里的常见写法（实测 `name: ".xsm.0@a@text"`）。
     # 负数索引表示倒数第 N 个（legado 亦支持）。
@@ -510,7 +560,10 @@ def execute_part(part, result, ctx=None):
 
     # 提取操作符与 !N
     body, op = _extract_op(body)
+    # In external Legado catalogs !0 excludes the first (usually heading) row.
+    drop_first = body.endswith("!0")
     body, drop_n = _drop_prefix(body)
+    drop_n = 1 if drop_first else drop_n
 
     if rtype == 'json' or (body.startswith('$.') and rtype == 'default'):
         r = _select_json(body if not body.startswith('@json') else body[5:], result)
@@ -527,12 +580,12 @@ def execute_part(part, result, ctx=None):
         if len(steps) > 1:
             cur = result
             for st in steps:
-                cur = _select_css(st.strip(), cur)
+                cur = _select_css(st.strip(), cur, named=rtype == "default")
                 if not cur:
                     break
             r = cur
         else:
-            r = _select_css(body, result)
+            r = _select_css(body, result, named=rtype == "default")
 
     if drop_n:
         r = r[drop_n:] if isinstance(r, list) else r
@@ -552,7 +605,7 @@ def execute_part(part, result, ctx=None):
     return r
 
 
-_TAG_ATTR_FILTER_RE = re.compile(r'([A-Za-z][\w-]*)@(class|id)\.([\w-]+)')
+_TAG_ATTR_FILTER_RE = re.compile(r'(?<![.\w-])([A-Za-z][\w-]*)@(class|id)\.([\w-]+)')
 
 
 def normalize_selector_rule(rule):
@@ -600,7 +653,7 @@ class RuleEngine:
         return c
 
     # ---- 取值（字符串） ----
-    def get_string(self, rule, result, base_url=None, **extra):
+    def get_string(self, rule, result, base_url=None, *, join_matches=False, **extra):
         """
         在 result 上执行规则，返回清洗后的字符串（第一个结果）。
         rule 支持 || 与 ## 后缀。
@@ -613,7 +666,10 @@ class RuleEngine:
         out = ''
         for cand in split_or(rule):
             r = execute_chain(cand, result, ctx)
-            out = self._to_string(r)
+            if join_matches and isinstance(r, list):
+                out = "\n".join(filter(None, (self._to_string(item) for item in r)))
+            else:
+                out = self._to_string(r)
             if out:
                 break
         # ## 清洗
@@ -696,9 +752,27 @@ def parse_search_config(url):
     cfg = {}
     try:
         cfg = json.loads(m.group(1))
-    except Exception:
-        cfg = {}
-    return url[:m.start()].strip(), cfg
+    except ValueError:
+        # Some published catalogs use single-quoted literal strings.
+        try:
+            cfg = ast.literal_eval(m.group(1))
+        except (SyntaxError, ValueError, RecursionError):
+            cfg = {}
+    return url[:m.start()].strip(), cfg if isinstance(cfg, dict) else {}
+
+
+def search_form(cfg, keyword, page=1):
+    """Expand values before encoding; keep literal ampersands in the query."""
+    fields = {}
+    for item in str(cfg.get("body") or "").split("&"):
+        key, sep, value = item.partition("=")
+        if sep:
+            fields[key.strip()] = fill_template(value, {"key": keyword, "searchKey": keyword, "page": page})
+    charset = str(cfg.get("charset") or "utf-8").lower()
+    if charset in ("gbk", "gb2312", "gb18030", "big5"):
+        # Byte values let the HTTP client encode the form and set Content-Type.
+        return {k: v.encode(charset) for k, v in fields.items()}
+    return fields
 
 
 def clean_search_url(url):

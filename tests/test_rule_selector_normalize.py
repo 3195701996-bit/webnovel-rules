@@ -49,3 +49,30 @@ def test_source_declared_ua_wins():
     ua = F.Fetcher._pick_ua({"bookSourceUrl": "https://m.example.com/",
                              "header": '{"User-Agent": "MyCustomUA/1.0"}'})
     assert ua == "MyCustomUA/1.0", ua
+
+
+def test_external_named_selectors_apply_indices_per_parent():
+    from engine.rules import RuleEngine
+    r = RuleEngine()
+    html = ('<ul id="list"><li class="item"><a href="/a">甲</a><b>乙</b></li>'
+            '<li class="item"><a href="/b">丙</a><b>丁</b></li></ul>')
+    assert r.get_string("id.list.0@class.item@children[0]@href", html, join_matches=True) == "/a\n/b"
+    assert r.get_string("class.item@tag.a.-1@text", html, join_matches=True) == "甲\n丙"
+    assert r.get_string("tag.li[1:0]@tag.b@text", html, join_matches=True) == "丁\n乙"
+    assert r.get_string("text.丙.0@href", html) == "/b"
+    assert r.get_string("li!0@@tag.a@text", html) == "丙"
+    assert r.get_string("id.list.0@tag.li[0:1]@tag.a@text", html, join_matches=True) == "甲\n丙"
+
+
+def test_legacy_source_form_and_all_narrative_paragraphs(monkeypatch):
+    from engine import crawler
+    from engine.rules import parse_search_config, search_form
+    url, options = parse_search_config("/search,{'method':'POST','charset':'gbk','body':'searchkey={{key}}'}")
+    assert url == "/search" and search_form(options, "书&生") == {"searchkey": "书&生".encode("gbk")}
+    body = '<div id="booktxt"><p>晨光穿过山谷，邮差站在石桥的一端。</p><p>他等了很久，听见对面传来马蹄声。</p><p>送信的人终于走到桥的另一端。</p></div>'
+    monkeypatch.setattr(crawler.Fetcher, "get", lambda self, *a, **kw: body)
+    novel = crawler.SourceCrawler({"bookSourceUrl": "https://fiction.example",
+                                   "ruleContent": {"content": "id.booktxt.0@tag.p@text"}})
+    actual = novel.get_content("https://fiction.example/1")
+    for line in ("晨光穿过山谷", "对面传来马蹄声", "走到桥的另一端"):
+        assert actual.count(line) == 1, actual

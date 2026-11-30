@@ -327,14 +327,8 @@ class SourceCrawler:
         headers = cfg.get('headers') if isinstance(cfg.get('headers'), dict) else None
         # 搜索场景快速失败：短超时、零重试（搜索是尽力而为，慢源由冷却机制接管）
         if str(cfg.get('method', '')).upper() == 'POST':
-            body = str(cfg.get('body') or '')
-            data = {}
-            for kv in body.split('&'):
-                if '=' in kv:
-                    k, v = kv.split('=', 1)
-                    data[k.strip()] = fill_template(v, {'key': keyword,
-                                                        'searchKey': keyword,
-                                                        'page': page})
+            from .rules import search_form
+            data = search_form(cfg, keyword, page)
             html = self.fetcher.post(url, data=data, source=self.source,
                                      timeout=6, retries=0,
                                      extra_headers=headers)
@@ -763,7 +757,7 @@ class SourceCrawler:
             # （此前每页 2 次全量解析）。html 原始字符串仍保留给下方 API 兜底正则。
             doc = parse_html(html)
             if rc.get('content'):
-                content = self.engine.get_string(rc.get('content', ''), doc, base_url=url)
+                content = self.engine.get_string(rc.get('content', ''), doc, base_url=url, join_matches=True)
             else:
                 # 兜底：找页面最大文本块作为正文（去除 script/style）
                 # 注意：此分支 drop_tree 会变异文档，必须独立解析，

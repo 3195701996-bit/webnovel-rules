@@ -71,7 +71,9 @@ def api_sources():
     分两个接口拿数据容易出现两处不一致（漫画侧就是合并的）。
     """
     from server import novel_catalog
-    sources = [dict(s, supports_search=supports_search(s)) for s in load_all()]
+    from engine import source_versions
+    sources = [dict(s, supports_search=supports_search(s), rollback_revision=source_versions.available(s))
+               for s in load_all()]
     try:
         cat = {r["uid"]: r for r in novel_catalog.build()["sources"]}
     except Exception:
@@ -143,6 +145,7 @@ def api_sources_export():
     for fn, data in load_all_with_files():
         if not isinstance(data, dict):
             continue
+        data.pop("_rule_revision", None)
         data.setdefault("uid", fn[:-5])
         pairs.append(data)
     if uid:
@@ -271,19 +274,9 @@ def api_source_validate(uid):
     if not src:
         abort(404, "书源不存在")
     res = validate_source(src)
-    # 更新保存：走 _source_path 统一净化 + realpath 边界校验，
-    # 不再自行拼路径（避免绕过 _safe_uid 形成任意 .json 写入）
-    from engine.source_mgr import _atomic_write, _source_path
-    src["valid"] = res["ok"]
-    src["valid_error"] = res.get("error", "")
-    src["valid_tested_at"] = res.get("tested_at", "")
-    try:
-        _atomic_write(_source_path(uid), src)
-    except ValueError:
-        abort(400, "书源 UID 非法")
-    # P2-2: 直写 sources/*.json 后主动失效书源缓存（mtime 指纹亦兜底）
-    from engine.source_mgr import invalidate_sources_cache
-    invalidate_sources_cache()
+    from engine.source_mgr import record_validation
+    if not record_validation(uid, src, res):
+        return _err_json("书源在校验期间已更改，请重试", 409)
     return jsonify(res)
 
 
@@ -775,6 +768,16 @@ def api_hot_novels():
     return jsonify({"books": books})
 
 
+def _search_cache_key(query, uid, sort_mode, search_type, sources):
+    # Key the result to the exact rules captured by this request. An older
+    # in-flight search can finish after a source update or a toggle.
+    rules = [{k: v for k, v in src.items() if k not in
+              ("valid", "valid_error", "valid_tested_at", "imported_at")}
+             for src in sources]
+    raw = json.dumps(rules, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return query, uid, sort_mode, search_type, hashlib.sha256(raw.encode()).hexdigest()
+
+
 @bp.route("/api/search")
 def api_search():
     q = _safe_str_arg("q")
@@ -786,14 +789,6 @@ def api_search():
     q = _norm(q)
     sort_mode = request.args.get("sort") or "default"
     search_type = request.args.get("type") or "all"
-    # 搜索级缓存：同一关键词+参数 60s 内直接返回（显著提速重复搜索）
-    _cache_key = (original_query, uid, sort_mode, search_type)
-    with _toc_lock:
-        _cached = _search_cache.get(_cache_key)
-    # R52: 空结果缓存视为无效(源站抽风/全源失败时曾把空结果写缓存，
-    # 导致用户"一直搜索无结果")——空缓存直接忽略,走实时搜索
-    if _cached and _cache_ok(_cached) and _cached["payload"].get("groups"):
-        return jsonify(_cached["payload"])
     # source 参数支持：精确 uid / 书源 URL 包含 / 书源名包含
     if uid:
         src = find_source(uid)
@@ -805,6 +800,14 @@ def api_search():
     sources = [s for s in sources if supports_search(s)]
     if not sources:
         return jsonify({"books": [], "error": "无可用的可搜索书源"}), 200
+    # 搜索级缓存：同一关键词+参数 60s 内直接返回（显著提速重复搜索）
+    _cache_key = _search_cache_key(original_query, uid, sort_mode, search_type, sources)
+    with _toc_lock:
+        _cached = _search_cache.get(_cache_key)
+    # R52: 空结果缓存视为无效(源站抽风/全源失败时曾把空结果写缓存，
+    # 导致用户"一直搜索无结果")——空缓存直接忽略,走实时搜索
+    if _cached and _cache_ok(_cached) and _cached["payload"].get("groups"):
+        return jsonify(_cached["payload"])
     # 慢源记忆：最近失败/超时的书源跳过本次搜索（后台仍会重试），
     # 避免个别慢源拖垮整体搜索响应
     now = time.time()
@@ -1026,7 +1029,7 @@ def api_search_stream():
     sources = [s for s in sources if supports_search(s)]
 
     # 搜索缓存命中 → 立即推送全量结果（瞬时秒回）
-    _cache_key = (original_query, uid, sort_mode, search_type)
+    _cache_key = _search_cache_key(original_query, uid, sort_mode, search_type, sources)
     with _toc_lock:
         _cached = _search_cache.get(_cache_key)
     # R52: 空结果缓存视为无效——源站抽风把空结果写缓存后会导致

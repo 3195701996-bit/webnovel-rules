@@ -34,7 +34,8 @@ def client():
 
 def _seed_cache(q, groups, timed_out=0, partial=False):
     from server import novel_api as na
-    key = (q, "", "default", "all")
+    sources = [s for s in na.load_enabled() if na.supports_search(s)]
+    key = na._search_cache_key(q, "", "default", "all", sources)
     with na._toc_lock:
         na._search_cache[key] = {
             "ts": time.time(),
@@ -60,7 +61,6 @@ def test_cached_stream_reports_all_sources_returned(client, monkeypatch):
     q = "缓存语义测试关键词"
     groups = [{"name": "测试书", "author": "作者", "sources": [
         {"source_uid": "u1", "source_name": "源1", "chapter_count": 10}]}]
-    _seed_cache(q, groups, timed_out=2, partial=False)
 
     # 源列表是本地的（命中缓存前仍要它算 total），注入固定列表让断言确定；
     # 关键是**不得**发生实时搜索——真去联网的话事件数会 >1。
@@ -70,6 +70,7 @@ def test_cached_stream_reports_all_sources_returned(client, monkeypatch):
             for i in range(1, 6)]
     monkeypatch.setattr(na, "load_enabled", lambda: list(fake))
 
+    _seed_cache(q, groups, timed_out=2, partial=False)
     evts = _read_events(client, q)
     assert len(evts) == 1, f"缓存命中应只推一条事件，实际 {len(evts)}"
     ev = evts[0]

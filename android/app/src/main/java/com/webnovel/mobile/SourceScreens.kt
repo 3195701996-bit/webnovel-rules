@@ -153,6 +153,7 @@ fun BookSourceScreen(
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var verifs by remember { mutableStateOf<Map<String, SourceVerification>>(emptyMap()) }
+    var showRepository by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var sampleSource by remember { mutableStateOf<BookSource?>(null) }
     var verifyMsg by remember { mutableStateOf<String?>(null) }
     var verifyMeta by remember { mutableStateOf("" to "") }
@@ -433,6 +434,7 @@ fun BookSourceScreen(
                         val dup = sources.groupBy { it.uid }.filterValues { it.size > 1 }
                         // 顶部统计摘要：标题带总数，计数明细用 muted 一行
                         WnSectionHeader(title = "书源", count = sources.size)
+                        TextButton(onClick = { showRepository = true }) { Text("书源仓库") }
                         Text(
                             "启用 $enabledN 个" +
                                 (if (filter == "all") "" else "；筛选后 ${shown.size} 个") +
@@ -682,6 +684,18 @@ fun BookSourceScreen(
                                 }
                             },
                             onSample = { sampleSource = s },
+                            onRollback = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val res = gateway.httpPost(ep.port, "/api/sources/${Uri.encode(s.uid)}/rollback",
+                                            JSONObject().put("revision", s.rollbackRevision).toString())
+                                        msg = if (res.ok) "已撤回本次更新" else
+                                            runCatching { JSONObject(res.body).getString("error") }.getOrDefault("撤回失败")
+                                        reload()
+                                    } finally { busy = false }
+                                }
+                            },
                             onValidate = {
                                 scope.launch {
                                     busy = true
@@ -728,6 +742,10 @@ fun BookSourceScreen(
     }
 
     // 恢复被清理的源：列清楚"将恢复什么、以及不覆盖同名文件"再动手
+    if (showRepository) SourceRepositoryDialog(gateway, ep) {
+        showRepository = false
+        scope.launch { reload() }
+    }
     sampleSource?.let { source ->
         SourceSampleDialog(gateway, ep, "/api/sources/${Uri.encode(source.uid)}/sample-check",
                            "${source.name} · 验证样章") {
@@ -832,6 +850,7 @@ private fun BookSourceCard(
     onToggle: (Boolean) -> Unit,
     onValidate: () -> Unit,
     onSample: () -> Unit,
+    onRollback: () -> Unit,
     onDelete: () -> Unit,
 ) {
     WnHairlineCard {
@@ -919,6 +938,9 @@ private fun BookSourceCard(
                 Text("实测证据：${s.evidenceLabel}",
                      style = MaterialTheme.typography.labelSmall,
                      color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (s.rollbackRevision.isNotBlank()) {
+                TextButton(onClick = onRollback, enabled = !busy) { Text("撤回规则更新") }
             }
             Spacer(Modifier.height(WnSpace.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {

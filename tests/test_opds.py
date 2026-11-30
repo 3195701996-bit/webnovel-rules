@@ -20,7 +20,7 @@ def catalog(isolated_comic_library, monkeypatch):
     books = directory / "books"
     monkeypatch.setattr(novel_api, "BOOKS_DIR", str(books))
     files = [
-        {"href": "novel", "rel": opds.ACQUIRE + "/open-access", "type": "application/epub+zip"},
+        {"href": "novel", "length": 1572864, "rel": opds.ACQUIRE + "/open-access", "type": "application/epub+zip"},
         {"href": "sample", "rel": opds.ACQUIRE + "/sample", "type": "text/plain"},
         {"href": "paid", "rel": opds.ACQUIRE + "/buy", "type": "application/epub+zip"},
     ]
@@ -70,6 +70,8 @@ def test_books_are_downloaded_only_after_selection(catalog):
     feed = browse(url=nav[0]["url"]).json
     a, b = feed["sections"][0]["books"]
     assert a["author"] == "作者甲" and [f["sample"] for f in a["files"]] == [False, True]
+    assert a["files"][0]["bytes"] == 1572864 and a["files"][0]["size_label"] == "1.5 MiB"
+    assert "size_label" not in a["files"][1]
     assert calls == [ROOT, GROUP]
     find = opds.search_url(feed["search"], "甲 & 乙")
     resources[find] = resources[GROUP]
@@ -95,6 +97,9 @@ def test_books_are_downloaded_only_after_selection(catalog):
 def test_public_feed_handles_invalid_links_and_xml():
     assert opds.address("", "http://127.0.0.1/feed") == ""
     assert opds.address("", "https://name:pass@books.example/feed") == ""
+    assert opds.address("https://wolnelektury.pl/opds/", "http://wolnelektury.pl/file") == "https://wolnelektury.pl/file"
+    assert opds.address(ROOT, "http://other.example/file") == "http://other.example/file"
+    assert not opds.search_url(ROOT + "?q={searchTerms}&action={unknown}", "book")
     for body in (b"<!DOCTYPE feed><feed xmlns='http://www.w3.org/2005/Atom'/>", b"<html/>", b'{}'):
         with pytest.raises(ValueError):
             opds.read_feed(body, ROOT)
@@ -117,7 +122,7 @@ def test_mobile_web_catalog_to_offline_reader(catalog, reader_browser):
     assert page.get_by_role("link", name="原顺序").get_attribute("aria-current") == "true"
     page.get_by_role("link", name="按题名").click()
     expect(page.get_by_text("作品甲")).to_be_visible()
-    page.get_by_role("button", name="加入书架 · EPUB").click()
+    page.get_by_role("button", name="加入书架 · EPUB · 1.5 MiB", exact=True).click()
     page.get_by_role("link", name="打开作品").click()
     page.locator("#read-btn").click()
     expect(page.locator("#paper")).to_contain_text("图后文字")
@@ -132,7 +137,7 @@ def test_atom_opensearch_fetches_descriptor_only_on_search(catalog):
     descriptor = ROOT + "opensearch.xml"
     resources[descriptor] = ("application/xml", b'<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">'
                              b'<Url type="text/html" template="https://site.example/{searchTerms}"/>'
-                             b'<Url type="application/atom+xml" template="buscar?q={searchTerms}"/>'
+                             b'<Url type="application/atom+xml" template="buscar?q={searchTerms}&amp;author={atom:author}&amp;translator={atom:contributor}&amp;title={atom:title}&amp;lang={language?}"/>'
                              b'</OpenSearchDescription>')
     query = ROOT + "buscar?q=a%2Fb"
     resources[query] = resources[GROUP]

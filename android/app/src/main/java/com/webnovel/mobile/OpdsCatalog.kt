@@ -147,7 +147,12 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                                 catch (error: Exception) { message = error.message ?: "导入失败" }
                                                 finally { acquiring = false }
                                             }
-                                        }) { Text((if (file.optBoolean("sample")) "下载试读 · " else "加入书架 · ") + file.getString("title")) }
+                                        }) {
+                                            val action = if (file.optBoolean("sample")) "下载试读" else "加入书架"
+                                            val label = listOf(action, file.getString("title"), file.optString("size_label"))
+                                                .filter(String::isNotBlank).joinToString(" · ")
+                                            Text(label)
+                                        }
                                     }
                                     HorizontalDivider()
                                 }

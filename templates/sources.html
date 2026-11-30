@@ -38,6 +38,7 @@
   <h1 class="page-title">内容来源</h1>
   <p class="page-sub">导入 legado（阅读 App）格式书源，导入时自动校验可用性；支持启用/禁用与重新校验。</p>
 
+  <a class="btn" href="/sources/repositories">书源仓库</a>
   <details id="manga-samples">
     <summary>漫画源 · 验证首图</summary>
     <div id="manga-sample-list" class="sample-sources"></div>
@@ -338,6 +339,7 @@ function renderSources() {
         <div class="sstatus">${validMark}</div>
         <div class="ops">
           <button class="btn small sample-btn" data-uid="${esc(s.uid)}" data-name="${esc(s.bookSourceName)}">验证样章</button>
+          ${s.rollback_revision ? `<button class="btn small revert-rule" data-uid="${esc(s.uid)}" data-revision="${esc(s.rollback_revision)}">撤回规则更新</button>` : ''}
           <button class="btn small val-btn" data-uid="${s.uid}">重新校验</button>
           <button class="btn small danger del-btn" data-uid="${s.uid}" data-name="${esc(s.bookSourceName)}">🗑</button>
         </div>`;
@@ -361,6 +363,14 @@ function renderSources() {
       toast('⚠ 操作失败：' + ((e && e.message) || e), 'error');
       sw.disabled = false;   // 失败绝不留下永久禁用
     }
+  });
+  box.querySelectorAll('.revert-rule').forEach(b => b.onclick = async () => {
+    try {
+      await requestJSON('/api/sources/' + encodeURIComponent(b.dataset.uid) + '/rollback',
+        {method: 'POST', body: {revision: b.dataset.revision}, button: b});
+      await loadSources();
+      toast('已撤回本次更新', 'ok');
+    } catch (e) { toast(e.message, 'error'); }
   });
   box.querySelectorAll('.sample-btn').forEach(b => {
     b.onclick = () => openSourceSample(b.dataset.uid, b.dataset.name);

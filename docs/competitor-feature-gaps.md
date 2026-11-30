@@ -64,7 +64,7 @@
 | 007 | 缺少入口 | 订阅 RSS 内容 | 书源搜索和探索之外，可添加自定义信息源，不依赖作品先进入收藏。 | [KOReader](https://github.com/koreader/koreader#readme)、[阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
 | 008 | 缺少入口 | 从浏览器收藏当前文章或连载 | 可在浏览器直接把正在看的网页收进阅读库或制作为离线书。 | [WebToEpub](https://github.com/dteviot/WebToEpub#readme)、[BookFusion](https://www.bookfusion.com/features)、[专项文档](https://www.bookfusion.com/reading/articles) | 待核验 |
 | 009 | 缺少入口 | 登录来源后进行作品互动 | 支持的站点可在阅读器内查看、发表站点评价或评论，动作需要源能力与用户授权。 | [Venera](https://github.com/venera-app/venera#readme) | 待核验 |
-| 010 | 可深化 | 书源仓库订阅与选择性安装 | 当前可粘贴小说规则并校验；扩展仓库提供可浏览的目录，读者可选择安装所需来源。 | [Shosetsu](https://shosetsu.app/help/guides/getting-started.html)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
+| 010 | 可深化 | 书源仓库订阅与选择性安装 | 双端可订阅 JSON 仓库、按状态筛选、试读样章，选择单项安装或撤回更新。 | [Shosetsu](https://shosetsu.app/help/guides/getting-started.html)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [声明式小说源已验证，外部漫画运行时见 005](4.0.0-development.md#书源仓库和单源回退) |
 
 ### 书架、追更与迁移
 

@@ -331,7 +331,7 @@ class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             c.requestMethod = method
             c.connectTimeout = 8000
             c.readTimeout = when {
-                path == "/api/opds/import" -> 180_000
+                path == "/api/opds/import" || path.startsWith("/api/sources/repositories/") && path.endsWith("/action") -> 180_000
                 method == "POST" -> 45_000
                 else -> 30_000
             }

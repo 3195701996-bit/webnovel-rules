@@ -34,7 +34,7 @@
     const status = document.createElement('span'); status.setAttribute('role','status'); row.append(status);
     for (const file of book.files) {
       const button = document.createElement('button'); button.className = 'btn';
-      button.textContent = (file.sample ? '下载试读 · ' : '加入书架 · ') + file.title;
+      button.textContent = (file.sample ? '下载试读 · ' : '加入书架 · ') + [file.title, file.size_label].filter(Boolean).join(' · ');
       button.onclick = async () => {
         const buttons = [...choices.querySelectorAll('button')];
         buttons.forEach(b => b.disabled = true);

@@ -949,7 +949,7 @@ def _scan_books():
             "name": (state.get("book") or {}).get("name") or key,
             "author": (state.get("book") or {}).get("author", ""),
             "source_uid": (state.get("book") or {}).get("source_uid")
-                          or key.split("_")[0],
+                          or key.rsplit("_", 1)[0],
             "total": total,
             "done": done,
             "failed": sum(1 for url in failed if _cache_key(url) not in _cache_files),

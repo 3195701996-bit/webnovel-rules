@@ -16,6 +16,8 @@ from .urlsec import pin_curl_session, url_is_public, url_is_public_resolved
 CATALOGS = [
     {"title": "古登堡计划", "url": "https://opds-test.pglaf.org/opds/"},
     {"title": "textos.info 西语书库", "url": "https://www.textos.info/catalogo.atom"},
+    {"title": "Wolne Lektury 波兰文学", "url": "https://wolnelektury.pl/opds/"},
+    {"title": "Unglue.it 开放电子书", "url": "https://unglue.it/api/opds/epub/"},
 ]
 ACQUIRE = "http://opds-spec.org/acquisition"
 FORMATS = {"application/epub+zip": "epub", "application/vnd.comicbook+zip": "cbz",
@@ -36,6 +38,9 @@ def address(base, href):
         parts = urlsplit(url)
         if parts.username is not None or parts.password is not None or not url_is_public(url):
             return ""
+        # This HTTPS catalog still publishes absolute HTTP links to its own books.
+        if parts.scheme == "http" and parts.netloc == "wolnelektury.pl" and urlsplit(base).hostname == parts.hostname:
+            return parts._replace(scheme="https").geturl()
         return url
     except ValueError:
         return ""
@@ -111,7 +116,17 @@ def _book(title, authors, links, base):
         if not url or not fmt or not any(r in (ACQUIRE, ACQUIRE + "/open-access", ACQUIRE + "/sample") for r in rel):
             continue
         label = _text(link.get("title")) or fmt.upper()
-        choices.append(dict(title=label, url=url, format=fmt, sample=ACQUIRE + "/sample" in rel))
+        choice = dict(title=label, url=url, format=fmt, sample=ACQUIRE + "/sample" in rel)
+        length = link.get("length")
+        if isinstance(length, (int, str)) and re.fullmatch(r"[0-9]{1,15}", str(length)):
+            length = int(length)
+            if length:
+                choice["bytes"] = length
+                for unit, divisor in (("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10), ("B", 1)):
+                    if length >= divisor:
+                        choice["size_label"] = f"{length / divisor:.1f}".removesuffix(".0") + " " + unit
+                        break
+        choices.append(choice)
     return dict(title=title, author=authors, files=choices)
 
 
@@ -185,10 +200,10 @@ def _atom_feed(data, url):
     base = urljoin(url, root.get(XML_BASE, ""))
     section = dict(title="", navigation=[], books=[])
     for entry in root.findall(ATOM + "entry") if root.tag == ATOM + "feed" else [root]:
-        title = entry.findtext(ATOM + "title") or "无题"
+        title = _text(entry.findtext(ATOM + "title")) or "无题"
         entry_base = base if entry is root else urljoin(base, entry.get(XML_BASE, ""))
         links = _atom_links(entry, entry_base)
-        authors = "、".join(node.text for node in entry.findall(ATOM + "author/" + ATOM + "name") if node.text)
+        authors = "、".join(filter(None, (_text(node.text) for node in entry.findall(ATOM + "author/" + ATOM + "name"))))
         book = _book(title, authors, links, entry_base)
         routes = [link for link in links if "atom+xml" in link.get("type", "")
                   and not any(rel in ("self", "related") or rel.startswith(ACQUIRE)
@@ -208,7 +223,7 @@ def _atom_feed(data, url):
             if item:
                 name = link.get(ns + "facetGroup") or "筛选"
                 groups.setdefault(name, []).append(dict(**item, active=link.get(ns + "activeFacet") == "true"))
-    return root.findtext(ATOM + "title"), [section], links, [dict(title=k, choices=v) for k, v in groups.items()]
+    return _text(root.findtext(ATOM + "title")), [section], links, [dict(title=k, choices=v) for k, v in groups.items()]
 
 
 def read_feed(data, url):
@@ -244,7 +259,15 @@ def search_url(template, term):
         name = next((k for k in ("query", "searchTerms", "q") if k in variables), "")
         return match.group(1) + urlencode({name: term}) if name else match.group(0)
     result = re.sub(r"\{([?&])([\w,]+)\}", expand, result)
-    return result if result != template and "{" not in result and "}" not in result else ""
+    if result == template:
+        return ""
+    # OpenSearch catalogs can combine free text with separate author and title fields.
+    if "{" in result:
+        parts = urlsplit(result)
+        query = [field for field in parts.query.split("&")
+                 if not re.fullmatch(r"[^={}]+=\{(?:atom:(?:author|contributor|title)|[\w:.-]+\?)\}", field)]
+        result = parts._replace(query="&".join(query)).geturl()
+    return result if "{" not in result and "}" not in result else ""
 
 
 def search_catalog(template, term):

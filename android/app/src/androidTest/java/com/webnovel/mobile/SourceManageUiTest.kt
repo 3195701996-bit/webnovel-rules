@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -39,6 +40,92 @@ class SourceManageUiTest {
 
     private fun waitText(text: String, timeoutMs: Long = 150_000, substring: Boolean = false) {
         rule.waitUntil(timeoutMs) { texts(text, substring) > 0 }
+    }
+
+    @Test
+    fun repositoryInstallsOneRuleAndKeepsItAfterUnsubscribing() {
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue(ctx.packageName.endsWith(".inboxqa"))
+        val uid = "qa_repository_source"
+        val source = java.io.File(ctx.filesDir, "runtime/sources/$uid.json")
+        val id = "f".repeat(64)
+        val snapshot = java.io.File(ctx.filesDir, "runtime/source_repositories/$id.json")
+        check(!source.exists() && !snapshot.exists())
+        val candidate = org.json.JSONObject().put("bookSourceUrl", "https://sample.repo.example")
+            .put("uid", uid).put("bookSourceName", "仓库安装验收").put("searchUrl", "/search?q={{key}}")
+        val plugin = org.json.JSONObject().put("name", "漫画扩展").put("fileName", "comic.js")
+        val entries = org.json.JSONArray().put(candidate).put(plugin)
+        val feed = org.json.JSONObject().put("generation", "qa").put("checked", "2026-11-30")
+            .put("url", "https://example.org/reader-qa.json").put("items", entries)
+        try {
+            snapshot.parentFile!!.mkdirs()
+            snapshot.writeText(feed.toString())
+            openRepository()
+            waitText("reader-qa.json", substring = true)
+            rule.onNodeWithText("reader-qa.json", substring = true).performClick()
+            waitText("安装此源")
+            rule.onNodeWithText("安装此源").performScrollTo().performClick()
+            waitText("已安装此规则", substring = true)
+            assertTrue(source.isFile)
+            val old = org.json.JSONObject(source.readText()).put("enabled", false)
+            source.writeText(old.toString())
+            candidate.put("searchUrl", "/v2?q={{key}}")
+            snapshot.writeText(feed.put("generation", "qa2").toString())
+            rule.onNodeWithTag("repository_back").performClick()
+            waitText("reader-qa.json", substring = true)
+            rule.onNodeWithText("reader-qa.json", substring = true).performClick()
+            waitText("更新此源")
+            rule.onNodeWithText("更新此源").performScrollTo().performClick()
+            waitText("撤回规则更新")
+            val updated = org.json.JSONObject(source.readText())
+            assertTrue(!updated.getBoolean("enabled") && updated.getString("searchUrl").startsWith("/v2"))
+            rule.onNodeWithText("撤回规则更新").performScrollTo().performClick()
+            waitText("已撤回本次更新")
+            val restored = org.json.JSONObject(source.readText())
+            assertTrue(!restored.getBoolean("enabled") && restored.getString("searchUrl") == old.getString("searchUrl"))
+            rule.onNodeWithText("取消订阅").performScrollTo().performClick()
+            waitText("已取消订阅", substring = true)
+            assertTrue(!snapshot.exists() && source.isFile)
+        } finally {
+            source.delete()
+            snapshot.delete()
+            java.io.File(ctx.filesDir, "runtime/sources/.rule-history/$uid").deleteRecursively()
+        }
+    }
+
+    private fun openRepository() {
+        waitText("设置")
+        rule.onAllNodesWithText("设置")[0].performClick()
+        waitText("书源管理")
+        rule.onAllNodesWithText("书源管理")[0].performScrollTo().performClick()
+        waitText("书源仓库")
+        rule.onNodeWithText("书源仓库").performScrollTo().performClick()
+        waitText("公共仓库")
+    }
+
+    @Test
+    fun liveRepositoryReadsBothPublicIndexFormats() {
+        val i = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue(i.targetContext.packageName.endsWith(".inboxqa") &&
+            androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        openRepository()
+        rule.onNodeWithText("XIU2 小说书源").performScrollTo().performClick()
+        waitText("筛选书源")
+        val query = androidx.compose.ui.test.hasSetTextAction()
+        rule.onNodeWithText("全部状态").performScrollTo().performClick()
+        rule.onNodeWithText("可安装", useUnmergedTree = true).performClick()
+        rule.onNode(query).performTextInput("快书网")
+        waitText("快书网")
+        rule.onNodeWithText("安装此源").assertExists()
+        rule.onNodeWithText("取消订阅").performClick()
+        waitText("公共仓库")
+        rule.onNodeWithText("Venera 漫画源索引").performScrollTo().performClick()
+        waitText("筛选书源")
+        rule.onNode(query).performTextInput("MangaDex")
+        waitText("需要 Venera 插件运行时", substring = true)
+        assertTrue(texts("安装此源") == 0)
+        rule.onNodeWithText("取消订阅").performScrollTo().performClick()
+        waitText("公共仓库")
     }
 
     @Test
