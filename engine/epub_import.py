@@ -1,16 +1,16 @@
 """Read EPUB 2 and 3 from local archives into the native novel chapter cache."""
 
+import base64
+import binascii
 import hashlib
 import posixpath
-from io import BytesIO
 from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
-from PIL import Image
 
 from .app_utils import cache_key_of
-from .epub_assets import MEDIA_TYPES
+from .epub_assets import MEDIA_TYPES, raster_info
 
 
 _BLOCKS = set('address article aside blockquote dd div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 '
@@ -110,22 +110,35 @@ def _navigation(archive, manifest, spine):
 def _image(archive, member, assets, cached):
     if member not in cached:
         data = _read(archive, member, 48 << 20)
-        try:
-            with Image.open(BytesIO(data), formats=('PNG', 'JPEG', 'GIF', 'WEBP')) as picture:
-                width, height = picture.size
-                if width * height > 64_000_000:
-                    raise ValueError(f'插图分辨率过大：{member}')
-                ext = 'jpg' if picture.format == 'JPEG' else picture.format.lower()
-                picture.verify()
-        except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
-            raise ValueError(f'插图格式暂未支持或文件已损坏：{member}') from exc
-        filename = hashlib.sha256(data).hexdigest() + '.' + ext
-        assets.mkdir(exist_ok=True)
-        path = assets / filename
-        if not path.exists():
-            path.write_bytes(data)
-        cached[member] = {'file': filename, 'width': width, 'height': height}
+        cached[member] = _store_image(data, member, assets)
     return cached[member]
+
+
+def _store_image(data, label, assets, mime=None):
+    filename, width, height = raster_info(data, label)
+    if mime and MEDIA_TYPES[filename.rsplit('.', 1)[1]] != mime:
+        raise ValueError('内嵌插图类型与文件内容不符')
+    assets.mkdir(exist_ok=True)
+    path = assets / filename
+    if not path.exists():
+        path.write_bytes(data)
+    return {'file': filename, 'width': width, 'height': height}
+
+
+def _inline_image(ref, assets, cached):
+    header, comma, encoded = ref.partition(',')
+    mime, _, encoding = header[5:].lower().partition(';')
+    if not comma or mime not in MEDIA_TYPES.values() or encoding != 'base64':
+        return None
+    # The containing XHTML already has a 16 MiB uncompressed limit.
+    try:
+        data = base64.b64decode(''.join(encoded.split()), validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError('内嵌插图编码损坏') from exc
+    key = (mime, hashlib.sha256(data).digest())
+    if key not in cached:
+        cached[key] = _store_image(data, '内嵌插图', assets, mime)
+    return cached[key]
 
 
 def _sections(root, labels, default, image_for):
@@ -183,28 +196,93 @@ def _sections(root, labels, default, image_for):
     return sections
 
 
+def _package(archive):
+    members = archive.infolist()
+    if (len(members) > 20000 or sum(item.file_size for item in members) > 1 << 30
+            or len({item.filename for item in members}) != len(members)):
+        raise ValueError('EPUB 文件过大或存在重名资源')
+    container = _xml(archive, 'META-INF/container.xml')
+    paths = container.xpath('//*[local-name()="rootfile"]/@full-path')
+    if not paths:
+        raise ValueError('EPUB 缺少书籍描述文件')
+    package, _ = _link('', paths[0])
+    if not package:
+        raise ValueError('EPUB 书籍描述文件路径无效')
+    root = _xml(archive, package)
+    meta = root.find('{*}metadata')
+    spine = root.find('{*}spine')
+    if meta is None or spine is None:
+        raise ValueError('EPUB 缺少元数据或阅读顺序')
+    manifest = {n.get('id'): (_link(package, n.get('href'))[0], n.get('media-type', ''),
+                              n.get('properties', ''))
+                for n in root.findall('./{*}manifest/{*}item') if n.get('id') and n.get('href')}
+    return package, root, manifest
+
+
+def _cover(archive, package, root, manifest, encrypted):
+    # EPUB 3 identifies the asset by property. EPUB 2 commonly uses an idref.
+    entry = next((v for v in manifest.values() if 'cover-image' in v[2].split()), None)
+    if entry is None:
+        legacy = next((m.get('content') for m in root.findall('./{*}metadata/{*}meta')
+                       if m.get('name', '').casefold() == 'cover' and m.get('content')), None)
+        if legacy:
+            entry = manifest.get(legacy)
+        else:
+            refs = root.xpath('./*[local-name()="guide"]/*[local-name()="reference" and @type="cover"]/@href')
+            if not refs:
+                return '', b'', '原书未标注封面'
+            cover_path, _ = _link(package, refs[0])
+            entry = next((v for v in manifest.values() if v[0] == cover_path), None)
+    if entry is None or not entry[0]:
+        return '', b'', '原书封面缺少本地资源'
+    member, mime, _ = entry
+    if member in encrypted:
+        return '', b'', '原书封面已加密'
+    try:
+        if mime in ('application/xhtml+xml', 'text/html'):
+            document = _xml(archive, member, html=True)
+            pictures = document.xpath('//*[local-name()="img"]/@src | //*[local-name()="image"]/@*[local-name()="href"]')
+            if len(pictures) != 1:
+                return '', b'', '封面页未标注唯一的封面图'
+            member, _ = _link(member, pictures[0])
+            image = next((v for v in manifest.values() if v[0] == member), None)
+            if not member or not image:
+                return '', b'', '封面页缺少本地图片'
+            mime = image[1]
+            if member in encrypted:
+                return '', b'', '原书封面已加密'
+        if mime not in MEDIA_TYPES.values():
+            return '', b'', '原书封面格式暂未支持'
+        data = _read(archive, member, 48 << 20)
+        filename, _, _ = raster_info(data, member)
+    except ValueError as exc:
+        return '', b'', '封面未收录，' + str(exc)
+    return filename, data, ''
+
+
+def original_cover(original, expected_sha256):
+    """Recover a pre-upgrade import's cover from its own unmodified original."""
+    with original.open('rb') as stream:
+        digest = hashlib.sha256()
+        while chunk := stream.read(256 * 1024):
+            digest.update(chunk)
+        if digest.hexdigest() != expected_sha256:
+            raise ValueError('导入原文件已改变，无法确认封面')
+        stream.seek(0)
+        try:
+            with ZipFile(stream) as archive:
+                package, root, manifest = _package(archive)
+                return _cover(archive, package, root, manifest, _encrypted_members(archive))
+        except (BadZipFile, NotImplementedError) as exc:
+            raise ValueError('无法读取导入原文件的封面') from exc
+
+
 def read_epub(original, stage, identity):
     try:
         with ZipFile(original) as archive:
-            members = archive.infolist()
-            if (len(members) > 20000 or sum(item.file_size for item in members) > 1 << 30
-                    or len({item.filename for item in members}) != len(members)):
-                raise ValueError('EPUB 文件过大或存在重名资源')
-            container = _xml(archive, 'META-INF/container.xml')
-            paths = container.xpath('//*[local-name()="rootfile"]/@full-path')
-            if not paths:
-                raise ValueError('EPUB 缺少书籍描述文件')
-            package, _ = _link('', paths[0])
-            if not package:
-                raise ValueError('EPUB 书籍描述文件路径无效')
-            root = _xml(archive, package)
+            package, root, manifest = _package(archive)
             meta = root.find('{*}metadata')
             spine = root.find('{*}spine')
-            if meta is None or spine is None:
-                raise ValueError('EPUB 缺少元数据或阅读顺序')
-            manifest = {n.get('id'): (_link(package, n.get('href'))[0], n.get('media-type', ''),
-                                      n.get('properties', ''))
-                        for n in root.findall('./{*}manifest/{*}item') if n.get('id') and n.get('href')}
             labels = _navigation(archive, manifest, spine)
             encrypted = _encrypted_members(archive)
             chapters, image_files = [], {}
@@ -216,9 +294,14 @@ def read_epub(original, stage, identity):
                 if path in encrypted:
                     raise ValueError('此 EPUB 正文已加密，无法导入')
                 def image_for(ref, alt):
+                    if ref[:5].lower() == 'data:':
+                        image = _inline_image(ref, stage / 'assets', image_files)
+                        if image is None:
+                            return {'unavailable': '内嵌插图格式暂未支持', 'alt': alt}
+                        return {**image, 'alt': alt}
                     member, _ = _link(path, ref)
                     if not member:
-                        return '〔外部插图未收录' + ('：' + alt if alt else '') + '〕'
+                        return {'unavailable': '外部插图未收录', 'alt': alt}
                     if member in encrypted:
                         raise ValueError('此 EPUB 插图已加密，无法导入')
                     return {**_image(archive, member, stage / 'assets', image_files), 'alt': alt}
@@ -237,12 +320,17 @@ def read_epub(original, stage, identity):
                     raise ValueError(f'此 EPUB 的正文格式暂未支持：{kind}')
                 for title, blocks in sections:
                     url = f'urn:webnovel:local:{identity}:{len(chapters) + 1}'
-                    images, lines = {}, []
+                    images, lines, unavailable = {}, [], []
                     reserved = {block for block in blocks if isinstance(block, str)}
                     serial = 0
                     for block in blocks:
                         if isinstance(block, str):
                             lines.append(block)
+                        elif 'unavailable' in block:
+                            label = block['unavailable'] + ('：' + block['alt'] if block['alt'] else '')
+                            note = '〔' + label + '〕'
+                            unavailable.append(note)
+                            lines.append(note)
                         else:
                             while True:
                                 serial += 1
@@ -255,6 +343,8 @@ def read_epub(original, stage, identity):
                     chapter = {'name': title, 'url': url}
                     if lines == [title]:
                         chapter['title_only'] = True
+                    if unavailable:
+                        chapter['unavailable_images'] = unavailable
                     if images:
                         chapter['images'] = images
                     chapters.append(chapter)
@@ -262,7 +352,15 @@ def read_epub(original, stage, identity):
                 raise ValueError('EPUB 没有可阅读的章节')
             title = meta.findtext('{*}title') or ''
             author = '、'.join(_label(n) for n in meta.findall('{*}creator') if _label(n))
+            cover_file, data, notice = _cover(archive, package, root, manifest, encrypted)
+            if cover_file:
+                assets = stage / 'assets'
+                assets.mkdir(exist_ok=True)
+                target = assets / cover_file
+                if not target.exists():
+                    target.write_bytes(data)
             return chapters, {'name': title.strip(), 'author': author,
+                              'epub_cover': cover_file, 'epub_cover_notice': notice,
                               'language': (meta.findtext('{*}language') or '').strip(),
                               'page_direction': spine.get('page-progression-direction', '')}
     except (BadZipFile, NotImplementedError) as exc:

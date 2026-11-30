@@ -58,6 +58,28 @@
           line(`有 ${data.auto_retained.length} 章清洗后会变空，已纳入原文。`);
           for (const item of data.auto_retained.slice(0, 20)) line(`保留目录第${item.source_index}项：${item.name}`);
         }
+        if (format.value === 'epub' && Number.isInteger(data.illustration_count)) {
+          line(`${data.has_cover ? '含原书封面' : data.cover_notice} · 正文插图 ${data.illustration_count} 处 · 图像文件 ${data.image_file_count} 个`);
+        }
+        if (format.value === 'epub' && data.can_fetch_cover === true) {
+          const fetchCover = makeButton('下载书源封面');
+          fetchCover.onclick = async () => {
+            if (busy) return;
+            busy = true; fetchCover.disabled = true; sync();
+            status.textContent = '正在下载书源封面…';
+            try {
+              await request(base() + '/cover', {method:'POST',timeout:35000});
+            } catch (error) {
+              status.textContent = '下载封面失败：' + error.message;
+              return;
+            } finally {
+              busy = false; fetchCover.disabled = false; sync();
+            }
+            await preview.onclick();
+          };
+          content.append(fetchCover);
+        }
+        if (data.unavailable_image_count > 0) line(`另有 ${data.unavailable_image_count} 处插图仅保留文字说明。`);
         if (data.kept_count) line(`按保留设置纳入原文 ${data.kept_count} 章`);
         line(`导出 ${data.exported_count} 章 · 排除 ${data.omitted_count} 项 · 本地缺失 ${data.missing_count} 章`);
         if (data.missing_count) line('这是部分导出；缺失章节不会补下载。');

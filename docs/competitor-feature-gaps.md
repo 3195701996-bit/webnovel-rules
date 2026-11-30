@@ -149,7 +149,7 @@
 | 066 | 可深化 | 可导入的正文替换规则 | 现有内置净化、推广审查和原文恢复；可让用户维护或导入自用替换规则，针对特定书源处理误判。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
 | 067 | 缺少入口 | 给不同 TXT 指定分章规则 | 导入用户自己的纯文本后，能调整标题匹配规则重新生成目录。中文数字、番外和卷名是关键用例。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
 | 068 | 可深化 | 导出带结构目录的小说 EPUB | 已有普通及阅读版 TXT；EPUB 可给每章独立文档与导航，降低第三方猜测标题的依赖。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [已有 EPUBCheck 及第三方阅读验证](4.0.0-development.md) |
-| 069 | 缺少入口 | 导出含完整插图的轻小说 | 把封面、章节插图一起离线打包，并校验引用、解码和文件清单。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 已测离线正文插图；按原项复核封面与资源清单 |
+| 069 | 缺少入口 | 导出含完整插图的轻小说 | 把封面、章节插图一起离线打包，并校验引用、解码和文件清单。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | [本地 EPUB 封面、插图与清单已验收](4.0.0-development.md#图文小说导出的封面与插图)，在线书源图片采集待补 |
 | 070 | 缺少入口 | 就地更新已经导出的电子书 | 在现有 EPUB 补入新增或修订章节；源内下载的断点续传解决的是另一个环节。 | [nepub](https://github.com/ttk1/nepub#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
 | 071 | 缺少入口 | 在导出书中保留修订记录 | 打开交付给外部阅读器的 EPUB 也能查到历次更新。 | [FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
 | 072 | 可深化 | 按卷、按目标格式组合导出 | 现有导出以 TXT、漫画 ZIP 为主；一本书可同时生成多个输出、分别按卷交付。部分格式依赖 calibre。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme)、[Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |

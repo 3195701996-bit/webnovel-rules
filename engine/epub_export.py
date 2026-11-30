@@ -58,15 +58,16 @@ class EpubWriter:
         paragraphs = ''.join(parts)
         self.archive.writestr(f'EPUB/{cid}.xhtml', _page(heading, f'<h1>{_xml(heading)}</h1>{paragraphs}', self.language))
 
-    def finish(self, book_key, title, author):
+    def finish(self, book_key, title, author, cover_file):
         toc = ''.join(f'<li><a href="{cid}.xhtml">{_xml(heading)}</a></li>'
                       for cid, heading in self.chapters)
         self.archive.writestr('EPUB/nav.xhtml',
                               _page('目录', f'<nav epub:type="toc"><h1>目录</h1><ol>{toc}</ol></nav>', self.language))
         items = ''.join(f'<item id="{cid}" href="{cid}.xhtml" media-type="application/xhtml+xml"/>'
                         for cid, _ in self.chapters)
-        items += ''.join(f'<item id="img-{i}" href="assets/{name}" media-type="{mime}"/>'
-                         for i, (name, mime) in enumerate(self.images.items()))
+        for i, (filename, mime) in enumerate(self.images.items()):
+            prop = ' properties="cover-image"' if filename == cover_file else ''
+            items += f'<item id="img-{i}" href="assets/{filename}" media-type="{mime}"{prop}/>'
         spine = ''.join(f'<itemref idref="{cid}"/>' for cid, _ in self.chapters)
         direction = f' page-progression-direction="{self.page_direction}"' if self.page_direction else ''
         identifier = uuid.uuid5(uuid.NAMESPACE_URL, 'urn:webnovel-rules:book:' + book_key)

@@ -297,6 +297,119 @@ class TextPurifyUiTest {
     }
 
     @Test
+    fun downloadedNovelCanSaveItsSourceCoverFromPreview() {
+        check(ctx.packageName.endsWith(".inboxqa"))
+        val metadata = File(bookDir, "_state.json")
+        val state = JSONObject(metadata.readText())
+        state.getJSONObject("book").put("cover", "https://example.invalid/jacket.png")
+        metadata.writeText(state.toString())
+        val builtins = com.chaquo.python.Python.getInstance().getModule("builtins")
+        val globals = builtins.callAttr("dict")
+        builtins.callAttr("exec", """
+from io import BytesIO
+from PIL import Image
+import engine.novel_cover as covers
+fetch = covers._fetch
+calls = []
+def sample(url):
+    assert url == 'https://example.invalid/jacket.png'
+    calls.append(url)
+    output = BytesIO()
+    Image.new('RGB', (8, 12), 'blue').save(output, 'PNG')
+    return output.getvalue()
+covers._fetch = sample
+        """.trimIndent(), globals)
+        try {
+            rule.openCachedShelf()
+            rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
+            rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
+            expandNovelTools()
+            rule.onNodeWithTag("reader_edition_button").performScrollTo().performClick()
+            rule.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
+            rule.onNodeWithTag("reader_edition_confirm").performClick()
+            rule.waitUntil(20_000) { texts("下载书源封面") > 0 }
+            rule.onAllNodesWithText("下载书源封面")[0].performScrollTo().performClick()
+            rule.waitUntil(20_000) { texts("含原书封面 · 正文插图 0 处 · 图像文件 1 个") > 0 }
+            assertEquals("1", builtins.callAttr("eval", "len(calls)", globals).toString())
+        } finally {
+            builtins.callAttr("exec", "covers._fetch = fetch", globals)
+        }
+    }
+
+    @Test
+    fun importedEpubCoverAppearsInPreviewAndSavedPackage() {
+        check(ctx.packageName.endsWith(".inboxqa"))
+        val resolver = ctx.contentResolver
+        val title = "封面验收-" + java.util.UUID.randomUUID()
+        val meta = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$title.epub")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/epub+zip")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = requireNotNull(resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, meta))
+        val image = java.io.ByteArrayOutputStream().use { bytes ->
+            val bitmap = android.graphics.Bitmap.createBitmap(8, 12, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(android.graphics.Color.BLUE)
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally { bitmap.recycle() }
+            bytes.toByteArray()
+        }
+        val dest = File(ctx.cacheDir, "$title.epub")
+        var book: String? = null
+        try {
+            java.util.zip.ZipOutputStream(requireNotNull(resolver.openOutputStream(uri))).use { archive ->
+                fun entry(path: String, data: ByteArray) {
+                    archive.putNextEntry(java.util.zip.ZipEntry(path))
+                    archive.write(data)
+                    archive.closeEntry()
+                }
+                entry("META-INF/container.xml", """<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>""".toByteArray())
+                entry("book.opf", """<package><metadata><title>$title</title></metadata><manifest>
+                    <item id="c" href="cover.png" media-type="image/png" properties="cover-image"/>
+                    <item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
+                    </manifest><spine><itemref idref="a"/></spine></package>""".toByteArray())
+                val encoded = android.util.Base64.encodeToString(image, android.util.Base64.NO_WRAP)
+                entry("a.xhtml", """<html><body><p>蓝色的海。</p><img src="data:image/png;base64,$encoded" alt="海"/>
+                    <img src="https://example.invalid/shore.png" alt="海岸"/></body></html>""".toByteArray())
+                entry("cover.png", image)
+            }
+            val ep = requireNotNull(gateway.currentEndpoint())
+            val imported = runBlocking { importDocument(ctx, ep, uri) } as Dest.Detail
+            book = imported.key
+            rule.activityRule.scenario.recreate()
+            rule.openCachedShelf()
+            rule.waitUntil(60_000) { texts(title) > 0 }
+            rule.onAllNodesWithText(title)[0].performScrollTo().performClick()
+            expandNovelTools()
+            rule.onNodeWithTag("reader_edition_button").performScrollTo().performClick()
+            rule.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
+            rule.onNodeWithTag("reader_edition_confirm").performClick()
+            rule.waitUntil(30_000) { texts("含原书封面 · 正文插图 1 处 · 图像文件 1 个") > 0 }
+            rule.waitUntil(5_000) { texts("另有 1 处插图仅保留文字说明。") > 0 }
+            val path = "/api/books/$book/epub"
+            val revision = JSONObject(runBlocking { gateway.httpText(ep.port, "$path/preview") }.body).getString("revision")
+            runBlocking { Export.streamToUri(ctx, ep.port, ep.token, "$path?revision=$revision", android.net.Uri.fromFile(dest)) }
+            java.util.zip.ZipFile(dest).use { archive ->
+                val opf = archive.getInputStream(archive.getEntry("EPUB/package.opf")).use {
+                    javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it)
+                }
+                val items = opf.getElementsByTagName("item")
+                val cover = (0 until items.length).map { items.item(it) as org.w3c.dom.Element }
+                    .single { it.getAttribute("properties") == "cover-image" }.getAttribute("href")
+                val raw = archive.getInputStream(archive.getEntry("EPUB/$cover")).use { it.readBytes() }
+                assertTrue(image.contentEquals(raw))
+                val decoded = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                try { assertEquals(android.graphics.Color.BLUE, decoded.getPixel(0, 0)) } finally { decoded.recycle() }
+            }
+        } finally {
+            dest.delete()
+            resolver.delete(uri, null, null)
+            book?.let { File(ctx.filesDir, "runtime/books/$it").deleteRecursively() }
+        }
+    }
+
+    @Test
     fun ui_readerEditionPreviewInvalidatesOptionsAndStreamsWithoutCacheWrites() {
         val cache = File(bookDir, cacheKeyOf(URL2) + ".cache")
         val before = cache.readBytes()

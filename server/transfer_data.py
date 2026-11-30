@@ -58,6 +58,12 @@ def _files(meta, originals):
                     if pack.allowed("novel", name):
                         result[name] = child, pack.stamp(child)
             elif pack.allowed("novel", file.name):
+                if file.name.startswith("source-cover-"):
+                    from engine.novel_cover import cache_name, source_url
+                    state_file = state.load_book_state(str(directory / "_state.json")) or {}
+                    url = source_url(state_file.get("book") or {})
+                    if not url or file.name != cache_name(url):
+                        continue
                 result[file.name] = file, pack.stamp(file)
         if "_state.json" not in result:
             raise pack.TransferError("小说目录文件缺失", 409)

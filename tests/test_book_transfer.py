@@ -354,3 +354,38 @@ def test_chrome_transfer_download_cancel_and_open(libraries, reader_browser):
     page.get_by_text("迁徙", exact=True).first.wait_for()
     assert client.get(f"/api/books/{key}/original").data == raw
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_downloaded_novel_source_cover_transfers_and_exports_offline(libraries, monkeypatch):
+    from PIL import Image
+    from engine import novel_cover
+    client, use = libraries
+    root = use('source')
+    book = root / 'books' / 'lightnovel'
+    book.mkdir(parents=True)
+    url = 'https://example.org/cover.png'
+    chapter = dict(name='初春', url='https://example.org/chapter/1')
+    (book / '_state.json').write_text(json.dumps(dict(book=dict(name='轻小说', book_url='https://example.org/', cover=url),
+                                                    chapters=[chapter], completed=[chapter['url']], failed={})))
+    (book / (cache_key_of(chapter['url']) + '.cache')).write_text('春天来了。')
+    raw = BytesIO()
+    Image.new('RGB', (10, 18), 'green').save(raw, format='PNG')
+    monkeypatch.setattr(novel_cover, '_fetch', lambda address: raw.getvalue())
+    assert client.post('/api/books/lightnovel/epub/cover').json['ok']
+    stale = novel_cover.cache_name('https://example.org/previous-cover.jpg')
+    (book / stale).write_bytes(b'old')
+    package = export(client, kind='novel', key='lightnovel')
+    target = use('destination')
+    assert confirm(client, stage(client, package)).json['ok']
+    assert not (target / 'books/lightnovel' / stale).exists()
+    def offline(*args):
+        pytest.fail('离线导出不应重新获取封面')
+    monkeypatch.setattr(novel_cover, '_fetch', offline)
+    endpoint = '/api/books/lightnovel/epub'
+    report = client.get(endpoint + '/preview').json
+    assert report['has_cover'] and report['image_file_count'] == 1
+    response = client.get(endpoint, query_string=dict(revision=report['revision']))
+    with ZipFile(BytesIO(response.data)) as saved:
+        filename, = [name for name in saved.namelist() if name.startswith('EPUB/assets/')]
+        assert saved.read(filename) == raw.getvalue()
+    response.close()

@@ -28,6 +28,33 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
     val base = "/api/books/${Uri.encode(bookKey)}/$format"
     val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}"
     val preview = report
+    suspend fun refreshPreview(fetchCover: Boolean = false) {
+        busy = true
+        status = if (fetchCover) "正在下载书源封面…" else "正在生成只读预览…"
+        try {
+            if (fetchCover) {
+                val response = gateway.httpPost(port, "$base/cover", JSONObject().toString())
+                require(response.ok) { JSONObject(response.body).optString("error", "封面下载失败") }
+            }
+            val response = gateway.httpText(port, "$base/preview?$options")
+            require(response.ok) { "HTTP ${response.code} ${response.body.take(120)}" }
+            val data = JSONObject(response.body)
+            require(data.opt("ok") == true && data.opt("clean") == clean && data.opt("omit_promotions") == omit) { "预览选项不一致" }
+            require(Regex("[0-9a-f]{64}").matches(data.getString("revision"))) { "预览版本无效" }
+            for (name in listOf("exported", "omitted", "missing")) {
+                val count = data.getInt("${name}_count")
+                val array = data.getJSONArray(if (name == "exported") "chapters" else name)
+                require(count >= 0 && count == array.length()) { "预览数量不一致" }
+            }
+            require(data.getInt("exported_count") > 0) { "没有本地正文章节" }
+            report = data; status = "预览已就绪，请核对后保存。正文若再变化，导出会拒绝并要求重新预览。"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (!fetchCover) report = null
+            status = if (fetchCover) "下载封面失败：${error.message}" else "预览失败：${error.message}"
+        } finally { busy = false }
+    }
     val rows = buildList {
         preview?.optJSONArray("omitted")?.let { entries ->
             for (index in 0 until minOf(entries.length(), 100)) {
@@ -79,6 +106,19 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
                             Text("保留目录第${item.optInt("source_index")}项：${item.optString("name")}")
                         }
                     }
+                    if (format == "epub" && preview.has("illustration_count")) {
+                        val cover = if (preview.optBoolean("has_cover")) "含原书封面" else preview.optString("cover_notice")
+                        Text("$cover · 正文插图 ${preview.optInt("illustration_count")} 处 · 图像文件 ${preview.optInt("image_file_count")} 个",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (format == "epub" && preview.optBoolean("can_fetch_cover")) {
+                        TextButton(enabled = !busy, onClick = { scope.launch { refreshPreview(fetchCover = true) } }) {
+                            Text("下载书源封面")
+                        }
+                    }
+                    if (preview.optInt("unavailable_image_count") > 0) {
+                        Text("另有 ${preview.getInt("unavailable_image_count")} 处插图仅保留文字说明。")
+                    }
                     if (preview.optInt("kept_count") > 0) Text("按保留设置纳入原文 ${preview.optInt("kept_count")} 章")
                     Text("将导出 ${preview.optInt("exported_count")} 章 · 排除 ${preview.optInt("omitted_count")} 项 · 本地缺失 ${preview.optInt("missing_count")} 章",
                         style = MaterialTheme.typography.bodySmall)
@@ -93,27 +133,7 @@ fun ReaderEditionDialog(bookKey: String, port: Int, gateway: EngineGateway, onCl
             TextButton(enabled = !busy, onClick = {
                 if (preview != null) {
                     onExport("$base?layout=reader&$options&revision=${preview.getString("revision")}", format)
-                } else scope.launch {
-                    busy = true; status = "正在生成只读预览…"
-                    try {
-                        val response = gateway.httpText(port, "$base/preview?$options")
-                        require(response.ok) { "HTTP ${response.code} ${response.body.take(120)}" }
-                        val data = JSONObject(response.body)
-                        require(data.opt("ok") == true && data.opt("clean") == clean && data.opt("omit_promotions") == omit) { "预览选项不一致" }
-                        require(Regex("[0-9a-f]{64}").matches(data.getString("revision"))) { "预览版本无效" }
-                        for (name in listOf("exported", "omitted", "missing")) {
-                            val count = data.getInt("${name}_count")
-                            val array = data.getJSONArray(if (name == "exported") "chapters" else name)
-                            require(count >= 0 && count == array.length()) { "预览数量不一致" }
-                        }
-                        require(data.getInt("exported_count") > 0) { "没有本地正文章节" }
-                        report = data; status = "预览已就绪，请核对后保存。正文若再变化，导出会拒绝并要求重新预览。"
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        report = null; status = "预览失败：${error.message}"
-                    } finally { busy = false }
-                }
+                } else scope.launch { refreshPreview() }
             }, modifier = Modifier.testTag("reader_edition_confirm")) { Text(if (busy) "预览中…" else if (preview == null) "生成预览" else "保存阅读版") }
         },
         dismissButton = { TextButton(onClick = onClose, enabled = !busy, modifier = Modifier.testTag("reader_edition_cancel")) { Text("取消") } },

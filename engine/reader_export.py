@@ -5,7 +5,9 @@ import json
 import os
 import re
 import tempfile
+from collections import Counter
 from contextlib import ExitStack
+from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from .app_utils import cache_key_of, text_write_lock
@@ -18,8 +20,43 @@ from .epub_assets import asset_path
 _CHAPTER_PREFIX = re.compile(r'^第[零〇一二三四五六七八九十百千万两\d]+章[\s:：、.．]*')
 
 
+def _asset_bytes(book_dir, filename, label):
+    path = asset_path(book_dir, filename)
+    if not path.is_file():
+        raise ValueError(f'{label}缺少本地插图')
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != filename.split('.')[0]:
+        raise ValueError(f'{label}的插图内容已改变')
+    return data
+
+
+def _export_cover(book_dir, book, imported):
+    filename = book.get("epub_cover")
+    if filename:
+        return filename, _asset_bytes(book_dir, filename, '封面'), ''
+    if filename == '':
+        return '', b'', book.get("epub_cover_notice") or '原书未标注封面'
+    if imported.get("format") == "epub":
+        from .epub_import import original_cover
+        original = Path(book_dir) / "original.epub"
+        if original.is_symlink():
+            raise ValueError('导入原文件路径异常')
+        if original.is_file():
+            return original_cover(original, imported.get("sha256"))
+        return '', b'', '导入原文件缺失，无法恢复封面'
+    from .novel_cover import cached_cover, source_url
+    url = source_url(book)
+    if url:
+        try:
+            return cached_cover(book_dir, url) or ('', b'', '封面尚未缓存')
+        except ValueError:
+            return '', b'', '本地书源封面无法解码'
+    return '', b'', '无封面'
+
+
 def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False, preview=False,
-                        output_format="txt", book_key="", book_title="", author="", language="", page_direction="", preserve=frozenset()):
+                        output_format="txt", book_key="", book_title="", author="", language="", page_direction="", preserve=frozenset(),
+                        book_metadata=None, local_import=None):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
     每个导出章节按连续序号命名，原始序号/标题在清单中保留。
@@ -37,6 +74,10 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
     protected_count = 0
     retained = []
     included_images = set()
+    image_count = 0
+    unavailable_count = 0
+    image_report = {}
+    cover_file = ''
     with ExitStack() as resources:
         if output is not None:
             resources.callback(output.close)
@@ -44,6 +85,16 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         if output is not None and output_format == "epub":
             archive = resources.enter_context(ZipFile(output, "w", compression=ZIP_DEFLATED))
             epub = EpubWriter(archive, language, page_direction)
+        if output_format == "epub":
+            cover_file, cover_bytes, notice = _export_cover(book_dir, book_metadata or {}, local_import or {})
+            digest.update(json.dumps(['cover', cover_file, notice], ensure_ascii=False).encode())
+            image_report.update(has_cover=bool(cover_file), cover_notice=notice,
+                                can_fetch_cover=notice in ('封面尚未缓存', '本地书源封面无法解码') and not local_import)
+            if cover_file:
+                included_images.add(cover_file)
+                if epub is not None:
+                    epub.image(cover_file, cover_bytes)
+            del cover_bytes
         for index, chapter in enumerate(chapters or [], 1):
             if not isinstance(chapter, dict) or not isinstance(chapter.get('url'), str) or not chapter['url']:
                 raise ValueError('目录存在无效章节，无法生成阅读版')
@@ -100,20 +151,21 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             text = body.replace('\r\n', '\n').replace('\r', '\n').strip().replace('\n', '\r\n')
             encoded = (heading + '\r\n\r\n' + text + '\r\n\r\n').encode('utf-8')
             digest.update(encoded)
+            if output_format == "epub" and chapter.get("unavailable_images"):
+                expected = Counter(chapter["unavailable_images"])
+                present = Counter(line.strip() for line in body.splitlines())
+                unavailable_count += sum((expected & present).values())
             if output_format == "epub" and images:
-                lines = {line.strip() for line in body.splitlines()}
+                lines = [line.strip() for line in body.splitlines()]
+                image_count += sum(line in images for line in lines)
+                lines = set(lines)
                 images = {key: value for key, value in images.items() if key in lines}
                 digest.update(json.dumps(images, ensure_ascii=False, sort_keys=True).encode())
                 for picture in images.values():
                     filename = picture["file"]
                     if filename in included_images:
                         continue
-                    path = asset_path(book_dir, filename)
-                    if not path.is_file():
-                        raise ValueError(f'第{index}项缺少本地插图')
-                    data = path.read_bytes()
-                    if hashlib.sha256(data).hexdigest() != filename.split('.')[0]:
-                        raise ValueError(f'第{index}项的插图内容已改变')
+                    data = _asset_bytes(book_dir, filename, f'第{index}项')
                     if epub is not None:
                         epub.image(filename, data)
                     included_images.add(filename)
@@ -125,12 +177,16 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         if not exported:
             raise ValueError('没有可导出的本地正文章节')
         if epub is not None:
-            epub.finish(book_key, book_title, author)
+            epub.finish(book_key, book_title, author, cover_file)
             archive.close()
         if output is not None:
             output.seek(0)
         resources.pop_all()
-        return output, {'revision': digest.hexdigest(), 'exported_count': len(exported),
+        if output_format == "epub":
+            image_report.update(illustration_count=image_count, image_file_count=len(included_images),
+                                unavailable_image_count=unavailable_count)
+            digest.update(json.dumps(image_report, sort_keys=True).encode())
+        return output, {**image_report, 'revision': digest.hexdigest(), 'exported_count': len(exported),
                         'omitted_count': len(omitted), 'missing_count': len(missing),
                         'auto_retained': retained, 'chapters': exported, 'omitted': omitted, 'missing': missing, 'kept_count': protected_count,
                         'clean': clean, 'omit_promotions': omit_promotions}

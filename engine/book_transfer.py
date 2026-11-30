@@ -51,7 +51,7 @@ def allowed(kind, name):
                 "book.txt",
                 "original.txt",
                 "original.epub",
-            ) or bool(re.fullmatch(r"[\w-]{1,60}\.cache", name))
+            ) or bool(re.fullmatch(r"[\w-]{1,60}\.cache|source-cover-[0-9a-f]{64}\.img", name))
         return len(parts) == 2 and (
             (parts[0] == "assets" and ASSET_NAME.fullmatch(parts[1]))
             or (

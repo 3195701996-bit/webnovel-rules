@@ -2394,7 +2394,8 @@ def _reader_edition(book_key, preview=False, output_format="txt"):
                                               preview=preview, output_format=output_format, book_key=book_key,
                                               book_title=name, author=str(book.get("author") or ""),
                                               language=book.get("language") or "",
-                                              page_direction=book.get("page_direction") or "")
+                                              page_direction=book.get("page_direction") or "",
+                                              book_metadata=book, local_import=state.get("local_import"))
     except ReviewError as error:
         return _err_json(str(error), error.status)
     except ValueError as error:
@@ -2420,6 +2421,29 @@ def _reader_edition(book_key, preview=False, output_format="txt"):
 @bp.route("/api/books/<book_key>/txt/preview")
 def api_book_reader_txt_preview(book_key):
     return _reader_edition(_safe_seg(book_key, "书籍"), preview=True)
+
+
+@bp.post("/api/books/<book_key>/epub/cover")
+def cache_novel_export_cover(book_key):
+    from requests import RequestException
+    from engine.novel_cover import cache_source_cover, source_url
+    from engine.urlsec import SSRFBlocked, DNSResolveUnavailable, PinUnavailable
+    directory = os.path.join(BOOKS_DIR, _safe_seg(book_key, "书籍"))
+    state = load_book_state(os.path.join(directory, "_state.json"))
+    if not state:
+        abort(404)
+    url = source_url(state.get("book") or {})
+    if not url or state.get("local_import"):
+        return _err_json("此书没有可补存的书源封面", 400)
+    try:
+        cache_source_cover(directory, url)
+    except (SSRFBlocked, DNSResolveUnavailable, PinUnavailable, RequestException):
+        return _err_json("无法连接书源封面，请检查网络后重试", 502)
+    except ValueError as error:
+        return _err_json(str(error), 422)
+    except OSError:
+        return _err_json("保存书源封面失败，请检查本地书籍和可用空间", 500)
+    return jsonify(ok=True)
 
 
 @bp.route("/api/books/<book_key>/epub/preview")
