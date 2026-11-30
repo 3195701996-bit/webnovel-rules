@@ -5,17 +5,23 @@ from io import BytesIO
 import pytest
 
 
-@pytest.mark.parametrize("feed_audience", ["", "<d:audience>幼兒</d:audience>"])
+@pytest.mark.parametrize("feed_audience", [
+    "", "<d:audience>幼兒</d:audience>",
+    '<d:audience r:resource="http://id.loc.gov/vocabulary/maudience/pre"/>',
+])
 def test_publication_readership_at_ingestion(tmp_path, monkeypatch, feed_audience):
     from app import app
     from engine import opds_audience_data, rss
     from server import state
 
     edition = next(iter(opds_audience_data.PG_EDITIONS - opds_audience_data.PG_RETAIN))
-    xml = f"""<rss version="2.0" xmlns:d="http://purl.org/dc/terms/"><channel>
+    xml = f"""<rss version="2.0" xmlns:d="http://purl.org/dc/terms/"
+             xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><channel>
       <title>Materials engineering bulletin</title>{feed_audience}
       <item><title>Materials assessment</title><d:audience>小学生</d:audience>
       <description>WITHHELD-CONTENT-MARKER</description></item>
+      <item><title>Edition record</title><d:audience r:resource="https://id.loc.gov/vocabulary/maudience/pri"/>
+      <description>WITHHELD-AGE-MARKER</description></item>
       <item><title>Catalog record</title><link>https://www.gutenberg.org/ebooks/{edition}</link>
       <description>WITHHELD-EDITION-MARKER</description></item>
       <item><title>儿童设施的材料检测</title><d:audience>工程师</d:audience>

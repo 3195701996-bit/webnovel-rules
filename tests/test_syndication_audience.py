@@ -122,3 +122,30 @@ def test_catalog_recognizes_expanded_publisher_fields_without_losing_mixed_audie
     books = opds.read_feed(json.dumps(catalog).encode(),
                            "https://opds-test.pglaf.org/opds/search")["sections"][0]["books"]
     assert [book["title"] for book in books] == ["教师版", "混合年龄版", "开放年龄版", "设施调查"]
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_library_of_congress_audience_identifiers(scheme):
+    vocab = scheme + "://id.loc.gov/vocabulary/maudience"
+    for code, excluded in (("pre", True), ("pri", True), ("pad", False), ("adu", False), ("juv", False)):
+        for fields in (f'<d:audience r:resource="{vocab}/{code}"/>',
+                       f'<a:category scheme="{vocab}" term="{code}"/>'):
+            assert opds.excluded_syndication_content(element("a:entry", fields)) is excluded
+    assert not opds.excluded_syndication_content(element("item", '<d:audience>pri</d:audience>'))
+    assert not opds.excluded_syndication_content(element("item", '<category>preschool</category>'))
+    assert not opds.excluded_syndication_content(element("item",
+        f'<d:audience r:resource="{vocab}/pre"/><d:audience r:resource="{vocab}/spe"/>'))
+
+
+def test_opds_reads_audience_from_cataloged_edition():
+    vocab = "http://id.loc.gov/vocabulary/maudience"
+    specs = [{"audience":{"@id":vocab + "/pri"}},
+             {"subject":[{"scheme":vocab, "code":"pre"}]},
+             {"subject":[{"scheme":vocab, "code":"gen"}], "typicalAgeRange":"4–6"},
+             {"subject":[{"scheme":vocab, "code":"spe"}]},
+             {"audience":{"@id":"https://elsewhere.example/vocabulary/maudience/pre"}}]
+    data = {"metadata":{"title":"编目记录"}, "publications":[
+        {"metadata":{"title":f"版本 {i}", **spec}, "links":[{"rel":"http://opds-spec.org/acquisition",
+         "type":"application/epub+zip","href":f"/{i}.epub"}]} for i, spec in enumerate(specs)]}
+    result = opds.read_feed(json.dumps(data).encode(), "https://opds-test.pglaf.org/opds/search")
+    assert [book["title"] for book in result["sections"][0]["books"]] == ["版本 3", "版本 4"]

@@ -22,6 +22,8 @@
 
 RSS 与 Atom 订阅分别对频道和每个条目调用 `opds.excluded_syndication_content(element)`。普通分类里的「儿童」可以是文章主题，只有明确的读者声明（如受众字段中的「學齡前兒童」、适读年龄或「For kids」标签）才能用于受众筛选。回归用例应同时覆盖面向教师的同主题文章、混合读者群和缺少受众说明的普通作品。
 
+美国国会图书馆的受众词表也可作为依据。编目记录使用 `maudience/pre` 或 `maudience/pri` 时，可以确认该版本面向学龄前或小学低年级。覆盖多个年龄段的标记需结合更具体的受众资料判断。正文提到年龄、分类名称与词表代码重名，都不足以排除作品。[馆方受众词表](https://id.loc.gov/vocabulary/maudience.json) · [MARC 008/22 定义](https://www.loc.gov/marc/bibliographic/bd008b.html)
+
 ## 数据保护与测试
 
 - 合成夹具和故障注入只能使用隔离目录或专用模拟器，禁止在真实书库填盘、删除/重下载内容或清除应用数据。

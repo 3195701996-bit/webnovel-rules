@@ -61,6 +61,11 @@ _CHILD_AUDIENCES = {
     "儿童读物", "兒童讀物", "少儿读物", "少兒讀物",
     "幼児", "未就学児", "小学校低学年",
 }
+# Library of Congress MARC 008/22 linked-data terms. Only pre (0–5) and
+# pri (6–8) are wholly within the low-age band. "Juvenile" has no precise age.
+_LC_AUDIENCE_SCHEMES = {"http://id.loc.gov/vocabulary/maudience", "https://id.loc.gov/vocabulary/maudience"}
+_LC_AUDIENCES = {"pre": "preschool", "pri": "primary school children", "pad": "pre-adolescent",
+                 "ado": "adolescent", "adu": "adult", "spe": "specialized", "gen": "general", "juv": "unspecified"}
 _GENERIC_AUDIENCES = {"", "general", "general audience", "general readers", "learner", "student",
                       "unknown", "unspecified", "not specified", "n/a", "一般", "一般读者", "一般讀者",
                       "普通读者", "普通讀者", "未知", "未标注", "未標註", "未注明", "未註明"}
@@ -274,11 +279,21 @@ def excluded_official_edition(url):
     return _edition_evidence(url) == "child" or _excluded_acquisition(url)
 
 
+def _audience_label(value):
+    label = " ".join(value.casefold().split())
+    scheme, _, code = label.rpartition("/")
+    if scheme in _LC_AUDIENCE_SCHEMES:
+        return _LC_AUDIENCES.get(code, label)
+    return _FOR_READERS.sub("", _AUDIENCE_PREFIX.sub("", label))
+
+
 def _declared_readership(audience, age_bands, subjects=(), preset="") -> bool | None:
     # Some feeds label every edition "General" alongside more precise book metadata.
     # A learner can be any age. Check the edition's age/subject when that is the only label.
-    labels = {" ".join(value.casefold().split()) for value in audience if isinstance(value, str)}
-    specific_audiences = {_FOR_READERS.sub("", _AUDIENCE_PREFIX.sub("", label)) for label in labels} - _GENERIC_AUDIENCES
+    labels = {_audience_label(value) for value in audience if isinstance(value, str)}
+    labels.update(_LC_AUDIENCES[code] for scheme, code, _ in subjects
+                  if isinstance(scheme, str) and scheme in _LC_AUDIENCE_SCHEMES and code in _LC_AUDIENCES)
+    specific_audiences = labels - _GENERIC_AUDIENCES
     if specific_audiences:
         return all(label in _CHILD_AUDIENCES or _child_age_range(label) is True for label in specific_audiences)
     for scheme, code, label in subjects:
@@ -332,6 +347,9 @@ def _json_children(meta, preset, links, base, dedicated):
 def _category_audience(node):
     scheme = (node.get("scheme") or node.get("domain") or "").strip()
     label = " ".join((node.get("label") or node.get("term") or node.text or "").casefold().split())
+    if scheme in _LC_AUDIENCE_SCHEMES:
+        code = (node.get("term") or node.text or "").strip()
+        return _LC_AUDIENCES.get(code)
     if scheme in _AUDIENCE_SCHEMES or (not scheme and _AUDIENCE_PREFIX.match(label)):
         return label
     if not scheme and (prefix := _FOR_READERS.match(label)):
