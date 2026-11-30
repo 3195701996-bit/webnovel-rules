@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.util.Log
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -86,7 +87,9 @@ class ContentAdvisoriesDeviceTest {
         val directory = File(ui.activity.getExternalFilesDir(null), "advisory139")
         check(directory.mkdirs() || directory.isDirectory)
         val file = File(directory, "$stage-${catalog.run}.png")
-        val shot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        // PixelCopy the drawn Compose root; the display compositor may still hold the previous frame.
+        ui.waitForIdle()
+        val shot = ui.onRoot().captureToImage().asAndroidBitmap()
         try {
             file.outputStream().use { check(shot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         } finally { shot.recycle() }
@@ -372,6 +375,18 @@ class ContentAdvisoriesDeviceTest {
         shown(status("matched", "$survey（出版资料）", "$shift（个人备注）"))
         capture("epub-detail", work)
         inspect(work, "matched", shift)
+
+        back()
+        click(tag("open_shelf_search"))
+        val query = waitFor(hasSetTextAction() and hasAnyAncestor(tag("shelf_search_list")))
+        query.performTextReplacement(title)
+        query.performImeAction()
+        val shelfMatch = status("matched", "$survey（出版资料）", "$shift（个人备注）")
+        scrollList("shelf_search_list", shelfMatch)
+        shown(shelfMatch)
+        click(text(title))
+        scrollList("book_detail_list", shelfMatch)
+        shown(shelfMatch)
         personal(work, listOf(shift), emptyList())
         prefs(preferences, listOf(shift))
         shown(status("unmatched", "现有资料未命中"))
