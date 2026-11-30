@@ -8,11 +8,11 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-private data class DiskCursor(val key: String, val record: JSONObject, val ts: Double)
+internal data class DiskCursor(val key: String, val record: JSONObject, val ts: Double, val manga: Boolean)
 
 // _history.json can contain the entire read set of every comic. Skip those arrays while
 // comparing the latest positions. No local catalog or image needs opening until one work wins.
-private fun newestCursor(file: File): DiskCursor? {
+private fun newestCursor(file: File, manga: Boolean): DiskCursor? {
     if (!file.exists()) return null
     var newest: DiskCursor? = null
     JsonReader(OfflineStore.openNovelUtf8(file)).use { reader ->
@@ -27,7 +27,7 @@ private fun newestCursor(file: File): DiskCursor? {
             val record = JSONObject()
             while (reader.hasNext()) {
                 when (val name = reader.nextName()) {
-                    "ts", "transport_source", "chapter_url", "idx", "index", "pct", "name", "chapter_id", "chapter_label", "pos" ->
+                    "title", "ts", "transport_source", "chapter_url", "idx", "index", "pct", "name", "chapter_id", "chapter_label", "pos" ->
                         when (reader.peek()) {
                             JsonToken.STRING, JsonToken.NUMBER -> record.put(name, reader.nextString())
                             else -> reader.skipValue()
@@ -38,7 +38,7 @@ private fun newestCursor(file: File): DiskCursor? {
             reader.endObject()
             val ts = record.optDouble("ts", 0.0)
             if (ts.isFinite() && (ts > 0 || record.has("idx") || record.has("index")) &&
-                (ts > (newest?.ts ?: Double.NEGATIVE_INFINITY))) newest = DiskCursor(key, record, ts)
+                (ts > (newest?.ts ?: Double.NEGATIVE_INFINITY))) newest = DiskCursor(key, record, ts, manga)
         }
         reader.endObject()
         check(reader.peek() == JsonToken.END_DOCUMENT)
@@ -46,40 +46,69 @@ private fun newestCursor(file: File): DiskCursor? {
     return newest
 }
 
-private fun validSegment(value: String) = value.isNotBlank() && value != "." && value != ".." &&
+internal fun validReadingSegment(value: String) = value.isNotBlank() && value != "." && value != ".." &&
     '/' !in value && '\\' !in value && '\u0000' !in value
 
 private val unavailableOffline = ShortcutResult.Unavailable("本机无法确认上次阅读的章节或页图，可返回离线书架选择。")
 
-internal data class MangaShortcutPosition(val id: String, val label: String, val page: Int)
+internal data class MangaShortcutPosition(val id: String, val label: String, val page: Int) {
+    companion object {
+        private val lastPage = Regex("""(?:^|\s)P(\d+)\s*$""")
+
+        fun from(record: JSONObject): MangaShortcutPosition {
+            val pos = record.optString("pos")
+            val suffix = lastPage.find(pos)
+            val page = suffix?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: EngineData.pageFromPos(pos)
+            val label = record.optString("chapter_label").ifBlank {
+                if (suffix == null) pos.trim() else pos.take(suffix.range.first).trim()
+            }
+            return MangaShortcutPosition(record.optString("chapter_id"), label, page)
+        }
+    }
+}
+
+internal fun latestReadingCursor(root: File): DiskCursor? {
+    val novel = newestCursor(File(root, "book_progress.json"), false)
+    val comic = newestCursor(File(root, "manga/_history.json"), true)
+    return if (novel != null && (comic == null || novel.ts >= comic.ts)) novel else comic
+}
 
 internal suspend fun resolveRecentShortcut(root: File, get: (suspend (String) -> HttpText)? = null): ShortcutResult =
     withContext(Dispatchers.IO) {
-        val (book, comic) = try {
-            newestCursor(File(root, "book_progress.json")) to newestCursor(File(root, "manga/_history.json"))
+        val cursor = try {
+            latestReadingCursor(root)
         } catch (_: IOException) {
             return@withContext ShortcutResult.Unavailable("本地阅读记录无法读取，可返回书架选择。")
         } catch (_: IllegalStateException) {
             return@withContext ShortcutResult.Unavailable("本地阅读记录格式异常，可返回书架选择。")
-        }
-        if (book != null && (comic == null || book.ts >= comic.ts)) {
-            if (!validSegment(book.key)) return@withContext unavailableOffline
-            return@withContext if (get == null) offlineNovel(root, book)
-                else recentNovel(root, book.key, book.record, get)
-        }
-        if (comic == null) return@withContext ShortcutResult.Unavailable("还没有阅读记录")
-        val storedSource = comic.key.substringBefore(':')
-        val comicId = comic.key.substringAfter(':', "")
-        if (!validSegment(storedSource) || !validSegment(comicId)) return@withContext unavailableOffline
-        val source = comic.record.optString("transport_source").takeIf {
-            sameMangaIdentitySource(it, storedSource)
-        } ?: storedSource
-        val pos = comic.record.optString("pos")
-        val label = comic.record.optString("chapter_label").ifBlank { pos.replace(Regex("""\s*P\d+\s*$"""), "").trim() }
-        val position = MangaShortcutPosition(comic.record.optString("chapter_id"), label, EngineData.pageFromPos(pos))
-        if (get == null) offlineManga(root, source, comicId, position)
-        else recentManga(source, comicId, position, get)
+        } ?: return@withContext ShortcutResult.Unavailable("还没有阅读记录")
+        resolveReadingCursor(root, cursor, get)
     }
+
+/** A widget tap keeps the position published to the host, even after a later progress write. */
+internal suspend fun resolveReadingCursor(root: File, cursor: DiskCursor, get: (suspend (String) -> HttpText)?,
+                                         frozen: Boolean = false): ShortcutResult {
+    if (!cursor.manga) {
+        if (!validReadingSegment(cursor.key)) return unavailableOffline
+        if (get != null && !frozen) return recentNovel(root, cursor.key, cursor.record, get)
+        val result = offlineNovel(root, cursor)
+        val dest = (result as? ShortcutResult.Open)?.dest as? Dest.OfflineNovel
+        val url = dest?.row?.url
+        if (get != null && dest != null && !url.isNullOrBlank()) {
+            return ShortcutResult.Open(Dest.Novel(dest.key, dest.index, dest.pct, url))
+        }
+        return result
+    }
+    val storedSource = cursor.key.substringBefore(':')
+    val comicId = cursor.key.substringAfter(':', "")
+    if (!validReadingSegment(storedSource) || !validReadingSegment(comicId)) return unavailableOffline
+    val source = cursor.record.optString("transport_source").takeIf {
+        sameMangaIdentitySource(it, storedSource)
+    } ?: storedSource
+    val position = MangaShortcutPosition.from(cursor.record)
+    return if (get == null) offlineManga(root, source, comicId, position)
+        else recentManga(source, comicId, position, get)
+}
 
 private fun offlineNovel(root: File, cursor: DiskCursor): ShortcutResult {
     val dir = File(root, "books/${cursor.key}")

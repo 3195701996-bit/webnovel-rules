@@ -29,9 +29,16 @@ private const val RECENT = "com.webnovel.mobile.shortcut.RECENT"
 private const val SEARCH = "com.webnovel.mobile.shortcut.NOVEL_SEARCH"
 
 // Each delivery gets its own identity, including two consecutive taps on the same shortcut.
-internal class ReaderShortcutRequest private constructor(val action: String) {
+internal class ReaderShortcutRequest private constructor(val action: String, val widgetAnchor: String? = null) {
     companion object {
-        fun from(action: String?) = when (action) {
+        fun fromIntent(intent: Intent): ReaderShortcutRequest? {
+            if (intent.action == RecentReadingWidget.OPEN &&
+                intent.component != RecentReadingWidget.entryComponent(intent.component?.packageName.orEmpty())) return null
+            return from(intent.action, intent.getStringExtra(RecentReadingWidget.ANCHOR))
+        }
+
+        fun from(action: String?, anchor: String? = null) = when (action) {
+            RecentReadingWidget.OPEN -> ReaderShortcutRequest(action, anchor)
             RECENT -> ReaderShortcutRequest(RECENT)
             SEARCH -> ReaderShortcutRequest(SEARCH)
             else -> null
@@ -83,7 +90,14 @@ internal fun ReaderShortcutEntry(gateway: EngineGateway, ep: EngineEndpoint?, re
     var fallback by remember(request, ep) { mutableStateOf<ShortcutResult.Unavailable?>(null) }
     BackHandler { finish(null) }
     LaunchedEffect(request, ep) {
+        if (request.action == RecentReadingWidget.OPEN && request.widgetAnchor == null) {
+            finish(null)
+            return@LaunchedEffect
+        }
         val result = when {
+            request.action == RecentReadingWidget.OPEN -> openWidgetReading(root, request.widgetAnchor, ep?.let {
+                { path -> gateway.httpText(it.port, path) }
+            })
             ep == null && request.action == RECENT -> resolveRecentShortcut(root)
             ep == null -> ShortcutResult.Unavailable("本机引擎未就绪，可返回书架阅读已下载的内容。")
             request.action == SEARCH -> ShortcutResult.Open(Dest.NovelSearch)

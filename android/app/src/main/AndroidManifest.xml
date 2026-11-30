@@ -30,6 +30,18 @@
             </intent-filter>
         </activity>
 
+        <activity-alias
+            android:name=".RecentReadingWidgetOpen"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+        <receiver android:name=".RecentReadingWidget"
+            android:label="@string/recent_widget_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/recent_reading_widget" />
+        </receiver>
+
         <!-- 本机服务：不导出。设计 §3 建议放私有 :server 进程做隔离，但阶段 A
              在目标设备上实测 ActivityManager 拒绝为次要进程拉起服务
              （"Unable to launch app ... process is bad"），因此阶段 A 先在

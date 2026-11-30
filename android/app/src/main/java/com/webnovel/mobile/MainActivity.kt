@@ -90,13 +90,14 @@ class MainActivity : ComponentActivity() {
         // Keep this Activity's original launch identity. Warm actions are one-shot commands
         // carried by pendingShortcut (also saved while the engine is starting).
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
-            ReaderShortcutRequest.from(intent.action)?.let { pendingShortcut = it }
+            ReaderShortcutRequest.fromIntent(intent)?.let { pendingShortcut = it }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("pending_reader_shortcut", pendingShortcut?.action)
+        outState.putString(RecentReadingWidget.ANCHOR, pendingShortcut?.widgetAnchor)
     }
 
     override fun onDestroy() {
@@ -114,12 +115,12 @@ class MainActivity : ComponentActivity() {
         // engine instance is unchanged. Rotation/restoration carries saved state and
         // must not clear the per-launch guard or trigger another sweep.
         if (savedInstanceState == null) MangaFavoriteStartupCheck.beginAppLaunch()
-        val shortcutAction = when {
-            savedInstanceState != null -> savedInstanceState.getString("pending_reader_shortcut")
+        pendingShortcut = when {
+            savedInstanceState != null -> ReaderShortcutRequest.from(savedInstanceState.getString("pending_reader_shortcut"),
+                savedInstanceState.getString(RecentReadingWidget.ANCHOR))
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
-            else -> intent.action
+            else -> ReaderShortcutRequest.fromIntent(intent)
         }
-        pendingShortcut = ReaderShortcutRequest.from(shortcutAction)
         gateway = EngineGateway(applicationContext)
         // 前台服务先行：引擎不依赖界面是否成功渲染
         startEngineService()

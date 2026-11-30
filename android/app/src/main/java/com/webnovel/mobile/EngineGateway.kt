@@ -351,6 +351,9 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
             if (gen.get() != mine) return@withContext HttpText(-1, "")
             Log.i(TAG, "$method $path -> $code (${body.length}B)")
+            if (code in 200..299 && RecentReadingWidget.affectsReading(method, path)) {
+                RecentReadingWidget.refresh(appContext)
+            }
             HttpText(code, body)
         } catch (cx: kotlinx.coroutines.CancellationException) {
             throw cx      // 取消不是失败，原样抛出（与 connect 一致）

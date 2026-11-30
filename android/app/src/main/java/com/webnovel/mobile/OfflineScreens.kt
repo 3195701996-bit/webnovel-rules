@@ -511,6 +511,7 @@ private fun OfflineNovelChapterBody(
     val percentIndex = (startPct.coerceIn(0, 100).toLong() * paragraphs.size / 100).toInt()
     val target = (position?.anchor?.paragraph ?: percentIndex.coerceAtMost(paragraphs.lastIndex)).coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
+    if (visible) RememberOfflineWidgetPosition(novelKey, false, chapter.url, chapter.name, listState, paragraphs.size)
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val ink = LocalContentColor.current
     val paper = MaterialTheme.colorScheme.background
@@ -619,12 +620,12 @@ internal fun OfflineMangaReaderScreen(
                 }
             }
         }
-        OfflineMangaContent(catalog, history, loader, startChapterId, startPage, onRetryHistory = { attempt++ }, onBack = onBack)
+        OfflineMangaContent(source, comicId, catalog, history, loader, startChapterId, startPage, onRetryHistory = { attempt++ }, onBack = onBack)
     }
 }
 
 @Composable
-private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history: Result<Set<String>>?,
+private fun OfflineMangaContent(source: String, comicId: String, catalog: OfflineStore.MangaFileCatalog, history: Result<Set<String>>?,
                                 loader: ImageLoader, startChapterId: String?, startPage: Int,
                                 onRetryHistory: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -666,6 +667,7 @@ private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history:
     // Title, visible pages and navigation controls must switch chapters together.
     key(current?.id) {
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
+        if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size)
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
         var panOffset by remember { mutableStateOf(Offset.Zero) }

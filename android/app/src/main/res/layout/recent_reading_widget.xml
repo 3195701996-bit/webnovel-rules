@@ -1,0 +1,24 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/recent_widget_card"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingStart="12dp" android:paddingEnd="12dp"
+    android:paddingTop="2dp" android:paddingBottom="2dp"
+    android:background="@drawable/recent_reading_widget_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical" android:orientation="vertical">
+        <TextView android:id="@+id/recent_widget_heading"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:visibility="gone" android:maxLines="1" android:includeFontPadding="false"
+            android:text="@string/recent_widget_name" android:textColor="#ABDBCF" android:textSize="12sp" />
+        <!-- The position keeps its measured height when accessibility fonts exhaust one cell. -->
+        <TextView android:id="@+id/recent_widget_title"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
+            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+            android:textSize="16sp" android:textStyle="bold" android:textColor="#FFFFFF"
+            android:text="@string/recent_widget_empty" />
+        <TextView android:id="@+id/recent_widget_position"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+            android:textSize="14sp" android:textColor="#E0EFEC" android:text="@string/recent_widget_shelf" />
+    </LinearLayout>
+</FrameLayout>
