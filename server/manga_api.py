@@ -3918,6 +3918,11 @@ def api_manga_history_save():
     return jsonify({"ok": True})
 
 
+def _validate_favorites(data):
+    if not isinstance(data, dict) or any(":" not in key or not isinstance(row, dict) for key, row in data.items()):
+        raise InvalidProgressStore("漫画收藏记录格式异常")
+
+
 def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
     """统一收藏写入；自动收藏不得抹掉未读数、更新时间或阅读身份。"""
     source = str(source or "").strip()
@@ -3926,8 +3931,7 @@ def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
     now = time.time()
 
     def _merge(data):
-        if not isinstance(data, dict):
-            raise ValueError("漫画收藏格式异常，原数据已保留，已取消写入")
+        _validate_favorites(data)
         item = _manga_identity_record(data, source, comic_id)
         if title:
             item["title"] = str(title)
@@ -3938,7 +3942,7 @@ def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
             item["ts"] = now
         return _store_canonical_identity(data, source, comic_id, item)
 
-    update_json(MANGA_FAV_FILE, _merge, {})
+    update_json(MANGA_FAV_FILE, _merge, {}, require_mapping=True)
     return True
 
 
@@ -3948,8 +3952,7 @@ def add_search_favorites(works):
 
     def collect(store):
         nonlocal added
-        if any(":" not in key or not isinstance(row, dict) for key, row in store.items()):
-            raise InvalidProgressStore("漫画收藏记录格式异常")
+        _validate_favorites(store)
         indexed = _manga_identity_index(store)
         now = time.time()
         for work in works:
@@ -4400,6 +4403,30 @@ def api_manga_favorites_add():
     return jsonify({"ok": True})
 
 
+@lru_cache(maxsize=1)
+def _favorite_memberships(path, revision):
+    # Only a menu being opened needs this lookup. Avoid projecting every book's
+    # chapters, unread counts and local images just to answer a membership question.
+    if revision is None:
+        return frozenset()
+    records = read_progress_map(path)
+    _validate_favorites(records)
+    return frozenset(_manga_identity_index(records))
+
+
+@bp.get("/api/manga/favorites/<source>/<comic_id>")
+def api_manga_favorite_membership(source, comic_id):
+    source = _safe_seg(source, "漫画源")
+    cid = _safe_comic_id(source, comic_id)
+    try:
+        keys = _favorite_memberships(MANGA_FAV_FILE, manga_inbox.file_revision(MANGA_FAV_FILE))
+    except (InvalidProgressStore, OSError):
+        return _err_json("漫画收藏无法读取，请检查备份后重试", 409)
+    response = jsonify(favorite=(manga_identity_source(source), cid) in keys)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.route("/api/manga/favorites/<source>/<comic_id>", methods=["DELETE"])
 def api_manga_favorites_del(source, comic_id):
 
@@ -4408,8 +4435,7 @@ def api_manga_favorites_del(source, comic_id):
     snapshots = []
 
     def _del(d):
-        if not isinstance(d, dict):
-            raise ValueError("漫画收藏格式异常，原数据已保留，已取消写入")
+        _validate_favorites(d)
         for legacy_key, value in _manga_identity_rows(d, source, comic_id):
             if value.get("inbox_subscription"):
                 snapshots.append(manga_inbox.snapshot_path(MANGA_FAV_FILE, manga_identity_source(source),
@@ -4417,7 +4443,7 @@ def api_manga_favorites_del(source, comic_id):
             d.pop(legacy_key, None)
         return d
     try:
-        update_json(MANGA_FAV_FILE, _del, {})
+        update_json(MANGA_FAV_FILE, _del, {}, require_mapping=True)
     except Exception as e:
         return _err_response(e, 500, "收藏保存失败")
     for path in snapshots:

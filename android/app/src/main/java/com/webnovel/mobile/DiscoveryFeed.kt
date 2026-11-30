@@ -39,6 +39,8 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
     var loading by remember { mutableStateOf(false) }
     var remote by remember { mutableStateOf<JSONObject?>(null) }
     var sorting by remember { mutableStateOf(false) }
+    val actions = remember(ep, sorting) { DiscoveryQuickActions() }
+    DiscoveryQuickActionsDialog(actions, gateway, ep)
     var moving by remember { mutableStateOf(false) }
     suspend fun move(id: String, direction: String) {
         if (moving) return
@@ -142,15 +144,22 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
                     }
                 }
                 if (!sorting) items(works, key = { id + ":" + it.getString("href") }) { work ->
-                    TextButton(onClick = {
-                        if (manga) open(Dest.MangaDetail(work.getString("source"), work.getString("key")))
-                        else remote = JSONObject(work.toString()).put("url", work.getString("key"))
-                    }) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(work.getString("title"))
-                            Text(listOf(work.optString("author"), work.getString("source_name")).filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall)
-                        }
+                    val source = work.getString("source")
+                    val locator = work.getString("key")
+                    val title = work.getString("title")
+                    val author = work.optString("author")
+                    val version = remember(work, manga) {
+                        val item = if (manga) shelfManga(title, source, locator, local = false, author = author)
+                            else shelfNovel(title, source = source, url = locator, author = author)
+                        SearchShelfVersion(work.getString("source_name"), item, work.optString("cover"))
+                    }
+                    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).discoveryClicks(onClick = {
+                        if (manga) open(Dest.MangaDetail(source, locator)) else remote = version.item
+                    }, onLongClick = { actions.open(listOf(version)) }).padding(vertical = 8.dp)) {
+                        Text(title)
+                        Text(listOf(author, work.getString("source_name")).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall)
+                        actions.Feedback(version)
                     }
                 }
             }

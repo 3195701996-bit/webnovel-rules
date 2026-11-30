@@ -33,22 +33,10 @@ function mountSearchBatch(kind, results, rememberResults) {
     for (const card of results.children) {
       const group = card._searchGroup;
       if (!group) continue;
-      const sources = group.sources?.length ? group.sources : [group];
-      for (const source of sources) {
-        const uid = novel ? source.source_uid : source.source;
-        const id = novel ? source.book_url : source.id;
-        if (!uid || id == null || id === '') continue;
-        const key = JSON.stringify([uid, String(id)]);
-        if (unique.has(key)) continue;
-        const single = sources.length === 1 ? group : null;
-        const meta = editionQuery({}, source, single);
-        const title = (novel ? source.name || group.name : source.title || group.title) || String(id);
-        const item = {kind, source:uid, title, author:meta.get('author') || '', tags:meta.getAll('tags')};
-        if (novel) Object.assign(item, {key:'', url:id});
-        else Object.assign(item, {key:String(id), local:false});
-        const cover = source.cover || single?.cover;
-        if (cover) item.cover = cover;
-        unique.set(key, {item, sourceName:source.source_name || uid});
+      for (const entry of discoveryEditions(kind, group)) {
+        const {source, url, key} = entry.item;
+        const identity = JSON.stringify([source, url || key]);
+        if (!unique.has(identity)) unique.set(identity, entry);
       }
     }
     return [...unique.values()];

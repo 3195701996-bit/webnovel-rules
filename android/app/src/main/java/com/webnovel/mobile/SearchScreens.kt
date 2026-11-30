@@ -191,6 +191,8 @@ internal fun NovelSearchScreen(
     val (groups, meta) = remember(body) { EngineData.novelSearch(body) }
     var batch by remember(ep) { mutableStateOf<List<SearchShelfVersion>?>(null) }
     var preview by remember(ep) { mutableStateOf<JSONObject?>(null) }
+    val actions = remember(ep, submitted, source, type, sort) { DiscoveryQuickActions() }
+    DiscoveryQuickActionsDialog(actions, searchGateway, ep)
     val details = remember(body) {
         runCatching { JSONObject(body).optJSONObject("errors").sourceErrors() }.getOrDefault("")
     }
@@ -276,6 +278,7 @@ internal fun NovelSearchScreen(
         SearchBatchShelfDialog(snapshot, "「$submitted」已显示的结果", false, searchGateway, ep,
             close = { batch = null }, completed = { feedback ->
                 batch = null
+                actions.clearFeedback()
                 scope.launch { snackbar.showSnackbar(feedback) }
             })
     }
@@ -334,7 +337,7 @@ internal fun NovelSearchScreen(
                 }
             }
             items(groups, key = { it.name + "|" + it.author }) { g ->
-                NovelGroupCard(g, related = { src ->
+                NovelGroupCard(g, actions, related = { src ->
                     RelatedWorksButton(gateway, ep, "novel", source = src.sourceUid, url = src.bookUrl,
                         author = g.author, open = { onOpen(Dest.Detail(it.key)) })
                 },
@@ -364,12 +367,16 @@ internal fun NovelSearchScreen(
 
 @Composable
 private fun NovelGroupCard(
-    g: NovelSearchGroup, related: @Composable (NovelSearchSource) -> Unit,
+    g: NovelSearchGroup, actions: DiscoveryQuickActions, related: @Composable (NovelSearchSource) -> Unit,
     onPreview: (NovelSearchSource) -> Unit,
     onShelve: (NovelSearchSource) -> Unit, onAdd: (NovelSearchSource) -> Unit,
 ) {
     var allSources by rememberSaveable { mutableStateOf(false) }
-    WnHairlineCard(modifier = Modifier.testTag("novel_result_card")) {
+    val versions = remember(g) { g.sources.associateWith { g.shelfVersion(it) } }
+    val first = g.sources.firstOrNull()
+    val clicks = if (first == null) Modifier else Modifier.discoveryClicks(
+        onClick = { onPreview(first) }, onLongClick = { actions.open(versions.values.toList()) })
+    WnHairlineCard(modifier = Modifier.testTag("novel_result_card").then(clicks)) {
         Column(Modifier.padding(WnSpace.md)) {
             Text(g.name.ifBlank { "（无书名）" }, style = MaterialTheme.typography.bodyLarge,
                  fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -386,9 +393,12 @@ private fun NovelGroupCard(
             }
             Spacer(Modifier.height(WnSpace.sm))
             HorizontalDivider(color = WnColors.line)
+            versions.values.forEach { actions.Feedback(it, showSource = versions.size > 1) }
             val visibleSources = if (allSources) g.sources else g.sources.take(1)
             visibleSources.forEach { src ->
-                Row(Modifier.fillMaxWidth().padding(vertical = WnSpace.sm),
+                val version = versions.getValue(src)
+                Row(Modifier.fillMaxWidth().discoveryClicks(onClick = { onPreview(src) },
+                    onLongClick = { actions.open(listOf(version)) }).padding(vertical = WnSpace.sm),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(src.sourceName.ifBlank { src.sourceUid },
@@ -838,10 +848,13 @@ internal fun MangaSearchScreen(
     val interrupted = pendingPage > 0 && !searching && !loadingMore
     val snackbar = remember { SnackbarHostState() }
     var batch by remember(ep) { mutableStateOf<List<SearchShelfVersion>?>(null) }
+    val actions = remember(ep, searchGeneration) { DiscoveryQuickActions() }
+    DiscoveryQuickActionsDialog(actions, gateway, ep)
     batch?.let { snapshot ->
         SearchBatchShelfDialog(snapshot, "「$submitted」第 $page 页已显示的结果", true, gateway, ep,
             close = { batch = null }, completed = { feedback ->
                 batch = null
+                actions.clearFeedback()
                 scope.launch { snackbar.showSnackbar(feedback) }
             })
     }
@@ -1034,10 +1047,11 @@ internal fun MangaSearchScreen(
                 }
             }
             items(hits, key = { it.source + ":" + it.comicId }) { h ->
-                WnHairlineCard(
-                    modifier = Modifier.testTag("manga_result_card"),
+                val version = remember(h) { h.shelfVersion() }
+                WnHairlineCard(modifier = Modifier.testTag("manga_result_card").discoveryClicks(
                     onClick = { onOpen(Dest.MangaDetail(h.source, h.comicId)) },
-                ) {
+                    onLongClick = { actions.open(listOf(version)) },
+                )) {
                     Row(Modifier.padding(WnSpace.md)) {
                         if (h.cover.isNotBlank()) {
                             WnCoverImage(
@@ -1063,6 +1077,7 @@ internal fun MangaSearchScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                            actions.Feedback(version)
                             if (h.tags.isNotEmpty()) {
                                 Text(h.tags.take(4).joinToString(" / "),
                                      style = MaterialTheme.typography.labelSmall,

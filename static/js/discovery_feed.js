@@ -57,6 +57,13 @@
       const link = element('a', work.title);
       link.href = work.href;
       row.append(link, document.createTextNode(' · ' + [work.author, work.source_name].filter(Boolean).join(' · ')));
+      const manga = item.query.kind.startsWith('manga');
+      const edition = manga ? {...work, id:work.key} :
+        {...work, source_uid:work.source, book_url:work.key, name:work.title};
+      if ((!edition.source_name || edition.source_name === work.source) && item.query.source === work.source) {
+        edition.source_name = item.source_name;
+      }
+      DiscoveryQuickActions.bind(row, row, work.title, () => discoveryEditions(manga ? 'manga' : 'novel', edition));
       return row;
     }));
   }

@@ -6,6 +6,7 @@
 <title>发现作品 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/discovery_quick_actions.css">
 <link rel="stylesheet" href="/static/css/discovery_search.css">
 </head>
 <body>
@@ -82,6 +83,7 @@
 </main>
 
 <script src="/static/js/common.js"></script>
+<script src="/static/js/discovery_quick_actions.js"></script>
 <script src="/static/js/saved_searches.js"></script>
 <script src="/static/js/search_batch.js"></script>
 {# 局域网地址发现只在桌面网页需要：手机 App 里本机就是 127.0.0.1，
@@ -147,10 +149,10 @@ function groupRowHTML(g, selIdx) {
   const _mainIdx = _maxCount > 0 ? srcs.findIndex(s => (s.chapter_count || 0) === _maxCount) : 0;
   selIdx = (typeof selIdx === 'number' && selIdx >= 0 && selIdx < srcs.length) ? selIdx : _mainIdx;
   const mainSrc = srcs[selIdx] || {};
-  const sourceLabel = s => srcs.some(other => other !== s && other.source_name === s.source_name)
-    ? (s.source_name || s.source_uid) + ' · ' + s.book_url : (s.source_name || s.source_uid || '');
+  const sourceLabels = discoveryVersionLabels(srcs.map(s => ({sourceName:s.source_name,
+    item:{source:s.source_uid, url:s.book_url, author:s.author}})));
   const srcOpts = srcs.map((s, i) =>
-    `<option data-label="${esc(sourceLabel(s))}" value="${i}"${i === selIdx ? ' selected' : ''}>${esc(sourceLabel(s))}${s.chapter_count ? '（约' + s.chapter_count + '章）' : ''}</option>`).join('');
+    `<option data-label="${esc(sourceLabels[i])}" value="${i}"${i === selIdx ? ' selected' : ''}>${esc(sourceLabels[i])}${s.chapter_count ? '（约' + s.chapter_count + '章）' : ''}</option>`).join('');
   const detailBits = [];
   if (mainSrc.last_chapter) detailBits.push('最新章节：' + esc(mainSrc.last_chapter.slice(0, 24)));
   if (mainSrc.chapter_count) detailBits.push('约 ' + mainSrc.chapter_count + ' 章');
@@ -236,11 +238,17 @@ function bindRowEvents(row, g) {
       name:g.name || ''}, s, sources.length === 1 ? g : null);
   };
   const sel = row.querySelector('.src-select');
+  DiscoveryQuickActions.bind(row, row.querySelector('.ops'), g.name, () => {
+    const selected = g.sources?.[sel.selectedIndex];
+    return discoveryEditions('novel', g).filter(({item}) =>
+      item.source === selected?.source_uid && item.url === selected.book_url);
+  });
   sel.onchange = async () => {
     const s = (g.sources || [])[parseInt(sel.value, 10)];
     if (!s) return;
     const selected = sel.value;
     const option = sel.selectedOptions[0];
+    history.replaceState({...history.state, novelEdition:{source:s.source_uid, url:s.book_url, y:scrollY}}, '');
     btn.dataset.src = s.source_uid;
     btn.dataset.url = s.book_url;
     let dline = row.querySelector('.src-detail-line');
@@ -471,6 +479,8 @@ async function doNovelSearch(q, silent) {
         let newCount = 0;
         if (d.finished) {
           // A03 最终快照（含缓存秒回）：校准来源、元数据与排序
+          const focused = document.activeElement;
+          const actionHadFocus = focused?.closest?.('.work-action-panel, .work-action-open');
           groups.forEach(g => upsert(g, true));
           updates.forEach(g => upsert(g, true));
           // 统一校准排序：按快照顺序重排 DOM；快照外卡片（旧缓存残留）排尾
@@ -483,6 +493,7 @@ async function doNovelSearch(q, silent) {
           for (const [k, row] of _rowIndex) {
             if (!snapKeys.has(k) && row.isConnected) box.appendChild(row);
           }
+          if (actionHadFocus && focused.isConnected) focused.focus({preventScroll:true});
           const oldC = getCachedNovelSearch();
           const mergedAll = (silent && oldC && oldC.q === q && oldC.conditions === location.search)
             ? mergeGroups(oldC.groups, [...groupMap.values()])

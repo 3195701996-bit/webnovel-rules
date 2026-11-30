@@ -26,18 +26,20 @@ internal class SearchShelfVersion(sourceName: String, itemJson: String, cover: S
         if (cover.isNotBlank()) put("cover", cover)
     }
     val locator = item.optString("url").ifBlank { item.getString("key") }
-    private val source = item.getString("source")
-    val sourceLabel = if (sourceName == source) source else "$sourceName（$source）"
+    val source = item.getString("source")
+    val displaySource = sourceName.trim().ifBlank { "未命名来源" }
+    val author = item.optString("author").trim()
+    val sourceLabel = if (sourceName.isBlank() || sourceName == source) source else "$sourceName（$source）"
     val identity = JSONArray().put(source).put(locator).toString()
 }
 
 internal fun NovelSearchGroup.shelfVersion(src: NovelSearchSource) = SearchShelfVersion(
-    src.sourceName.ifBlank { src.sourceUid },
-    shelfNovel(name, source = src.sourceUid, url = src.bookUrl, author = author, tags = src.tags.ifEmpty { tags }),
+    src.sourceName,
+    shelfNovel(name, source = src.sourceUid, url = src.bookUrl, author = src.author.ifBlank { author }, tags = src.tags.ifEmpty { tags }),
     cover,
 )
 
-internal fun MangaSearchHit.shelfVersion() = SearchShelfVersion(sourceName.ifBlank { source },
+internal fun MangaSearchHit.shelfVersion() = SearchShelfVersion(sourceName,
     shelfManga(title, source, comicId, local = false, author = author, tags = tags), cover)
 
 @Composable

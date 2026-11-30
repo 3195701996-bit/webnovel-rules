@@ -131,9 +131,19 @@ internal fun ExploreScreen(
             if (ms != null && c != null) ms to c else null
         }
 
-    val books: List<ExploreBook> = remember(bookPages.size) {
+    val books: List<ExploreBook> = remember(bookPages) {
         bookPages.flatMap { EngineData.exploreBooks(it) }
             .distinctBy { it.sourceUid + "|" + it.bookUrl }
+    }
+
+    val novelActions = remember(ep, currentUid, categoryUrl) { DiscoveryQuickActions() }
+    DiscoveryQuickActionsDialog(novelActions, gateway, ep)
+    var preview by remember(ep, currentUid, categoryUrl) { mutableStateOf<JSONObject?>(null) }
+    preview?.let { item ->
+        DownloadRemoteNovelDialog(gateway, ep, item, close = { preview = null }, queued = {
+            preview = null
+            msg = "已提交下载，进度见「下载」页"
+        })
     }
 
     suspend fun loadSources() {
@@ -276,9 +286,13 @@ internal fun ExploreScreen(
                             contentPadding = PaddingValues(WnSpace.md),
                             verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                             items(books, key = { it.sourceUid + "|" + it.bookUrl }) { b ->
-                                Card(Modifier.fillMaxWidth()) {
+                                val version = remember(b) { SearchShelfVersion(b.sourceName,
+                                    shelfNovel(b.name, source = b.sourceUid, url = b.bookUrl, author = b.author), b.cover) }
+                                Card(Modifier.fillMaxWidth().discoveryClicks(onClick = { preview = version.item },
+                                    onLongClick = { novelActions.open(listOf(version)) })) {
                                     Row(Modifier.padding(WnSpace.md), verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
+                                            novelActions.Feedback(version)
                                             Text(b.name.ifBlank { "（无书名）" },
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Medium, maxLines = 2,
@@ -482,30 +496,27 @@ internal fun MangaBrowseResultsScreen(
             ?: Uri.parse("https://local/?${cat.url}").getQueryParameter("ordering") ?: "-datetime_updated")
     }
     val filterKey = "$region|$status|$ordering"
-    var currentFilter by remember { mutableStateOf(filterKey) }
-    currentFilter = filterKey
+    val generation = remember(src.key, cat.url) { AtomicLong() }
+    val actions = remember(ep, src.key, cat.url, filterKey) { DiscoveryQuickActions() }
+    DiscoveryQuickActionsDialog(actions, gateway, ep)
     val scope = rememberCoroutineScope()
 
     val hits: List<MangaSearchHit> = remember(pages) {
-        pages.fold(emptyList<MangaSearchHit>()) { acc, body ->
-            val (h, _) = EngineData.mangaSearch(body)
-            val seen = acc.map { it.source + ":" + it.comicId }.toSet()
-            acc + h.filter { (it.source + ":" + it.comicId) !in seen }
-        }
+        pages.flatMap { EngineData.mangaSearch(it).first }.distinctBy { it.source to it.comicId }
     }
     val lastPage = pages.lastOrNull()?.let { runCatching { JSONObject(it) }.getOrNull() }
     val totalPages = lastPage?.optInt("total_pages", 0) ?: 0
     val hasMore = lastPage?.optBoolean("has_more", true) ?: true
 
     suspend fun load(nextPage: Int) {
-        val requestedFilter = currentFilter
+        val request = generation.incrementAndGet()
         if (nextPage == 1) loading = true else more = true
         error = ""
         val r = gateway.httpText(ep.port,
             "/api/manga/browse?source=${Uri.encode(src.key)}" +
                 "&category=${Uri.encode(cat.url)}&page=$nextPage" +
                 if (src.key == "copymanga") "&region=$region&status=$status&ordering=${Uri.encode(ordering)}" else "")
-        if (requestedFilter != currentFilter) return
+        if (request != generation.get()) return
         if (!r.ok) {
             val why = runCatching { JSONObject(r.body).optString("error") }.getOrDefault("")
             error = "读取分类失败：HTTP ${r.code}" + if (why.isNotBlank()) " · $why" else ""
@@ -527,7 +538,7 @@ internal fun MangaBrowseResultsScreen(
             "status" -> status = value
             else -> ordering = value
         }
-        currentFilter = "$region|$status|$ordering"
+        generation.incrementAndGet()
         pages = arrayListOf(); page = 1; error = ""; more = false
         scope.launch { load(1) }
     }
@@ -595,10 +606,10 @@ internal fun MangaBrowseResultsScreen(
             else -> LazyColumn(Modifier.fillMaxSize().testTag("manga_browse_list"),
                 contentPadding = PaddingValues(WnSpace.md),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(hits.chunked(3), key = { row -> row.joinToString("|") { it.source + it.comicId } }) { row ->
+                items(hits.chunked(3), key = { row -> row.first().let { "${it.source}:${it.comicId}" } }) { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { h ->
-                            MangaBrowseCard(h, ep, loader, Modifier.weight(1f)) {
+                            MangaBrowseCard(h, ep, loader, actions, Modifier.weight(1f)) {
                                 onOpen(Dest.MangaDetail(h.source, h.comicId))
                             }
                         }
@@ -635,14 +646,16 @@ private fun MangaBrowseCard(
     h: MangaSearchHit,
     ep: EngineEndpoint,
     loader: ImageLoader,
+    actions: DiscoveryQuickActions,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     // 浏览结果不在书库里 → per-comic 封面必 404；走服务端代理（带源站防盗链头）
     val cover = remoteCoverUrl(ep, h.source, h.cover)
+    val version = remember(h) { h.shelfVersion() }
     Column(modifier.clip(WnChipShape)
         .border(1.dp, WnColors.line, WnChipShape)
-        .clickable { onClick() }
+        .discoveryClicks(onClick) { actions.open(listOf(version)) }
         .testTag("manga_browse_card")) {
         WnCoverImage(
             url = cover,
@@ -651,6 +664,7 @@ private fun MangaBrowseCard(
             modifier = Modifier.fillMaxWidth().height(130.dp),
         )
         Spacer(Modifier.height(WnSpace.xs))
+        actions.Feedback(version)
         Text(h.title.ifBlank { "（无标题）" },
             style = MaterialTheme.typography.bodySmall, maxLines = 2,
             overflow = TextOverflow.Ellipsis,

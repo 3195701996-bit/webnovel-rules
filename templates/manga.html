@@ -6,6 +6,7 @@
 <title>漫画 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/discovery_quick_actions.css">
 <style>
 .grid-c { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
 .manga-card { background:var(--bg-elevated); border-radius:14px; overflow:hidden; cursor:pointer; border:1px solid var(--border); transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }
@@ -84,6 +85,7 @@
   </section>
 </div>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/discovery_quick_actions.js"></script>
 <script src="/static/js/saved_searches.js"></script>
 <script src="/static/js/search_batch.js"></script>
 <script>
@@ -176,15 +178,13 @@ function parseMangaSearchState(search) {
 function pickMangaSource(c, srcs, openSource) {
   const overlay = document.createElement('div');
   overlay.className = 'src-picker';
+  const labels = discoveryVersionLabels(srcs.map(s => ({sourceName:s.source_name,
+    item:{source:s.source, key:s.id, author:s.author}})));
   const titleId = 'src-picker-title-' + Math.random().toString(36).slice(2);
   overlay.innerHTML = `<div class="src-picker-box" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
     <div class="src-picker-title" id="${titleId}">${esc(c.title)}</div>
     <div class="src-picker-sub">选择来源打开</div>
-    ${srcs.map((s, i) => {
-      const label = s.source_name || s.source || ('来源' + (i + 1));
-      const sameLabel = srcs.some(other => other !== s && (other.source_name || other.source) === label);
-      return `<button class="src-picker-btn" data-i="${i}">${esc(label)}${sameLabel ? ' · ' + esc(s.id) : ''}</button>`;
-    }).join('')}
+    ${labels.map((label, i) => `<button class="src-picker-btn" data-i="${i}">${esc(label)}</button>`).join('')}
     <button class="src-picker-btn cancel" data-i="-1">取消</button>
   </div>`;
   document.body.appendChild(overlay);
@@ -289,7 +289,7 @@ function makeMangaCard(c) {
       }
       // 多源时点击弹来源选择；单源直接打开
       card.onclick = () => {
-        if (card.parentElement?.id === 'results') rememberMangaResults();
+        if (card.closest?.('#results')) rememberMangaResults();
         else saveScrollPos();
         if (srcs.length > 1) {
           window._mangaPickerReturnFocus = card;
@@ -303,7 +303,7 @@ function makeMangaCard(c) {
         e.preventDefault();
         card.click();
       });
-    return card;
+    return window.DiscoveryQuickActions?.mangaCard(card, c) || card;
 }
 
 function rememberMangaResults() {

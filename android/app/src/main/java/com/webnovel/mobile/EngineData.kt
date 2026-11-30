@@ -173,6 +173,7 @@ data class NovelSearchSource(
     val chapterCount: Int,
     val wordCount: String,
     val tags: List<String> = emptyList(),
+    val author: String = "",
 )
 
 data class NovelSearchGroup(
@@ -1638,6 +1639,7 @@ object EngineData {
                     chapterCount = x.optInt("chapter_count"),
                     wordCount = x.optString("word_count"),
                     tags = x.bookTags(),
+                    author = x.optString("author"),
                 )
             }
             NovelSearchGroup(
@@ -1682,7 +1684,7 @@ object EngineData {
                     source = x.optString("source"),
                     sourceName = x.optString("source_name"),
                     comicId = x.optString("id"),
-                    title = title, author = author, cover = cover, tags = tags,
+                    title = title, author = x.optString("author").ifBlank { author }, cover = cover, tags = tags,
                 ))
             }
         }

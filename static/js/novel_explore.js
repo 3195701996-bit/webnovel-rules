@@ -88,7 +88,7 @@
         const detail = node('a', '查看详情', 'btn');
         detail.href = '/novel_detail?' + editionQuery({source_uid: selected.uid,
           book_url: book.book_url, name: typeof book.name === 'string' ? book.name : ''}, book);
-        const sourceUid = selected.uid;
+        const sourceUid = selected.uid, sourceName = selected.name;
         const download = button('加入书架并下载', async () => {
           if (download.disabled || !window.confirm('加入书架并开始下载《' + heading.textContent + '》？')) return;
           download.disabled = true;
@@ -100,7 +100,10 @@
             toast('已加入下载，可在下载页查看进度', 'ok');
           } catch (error) { download.disabled = false; toast(error.message || '创建下载失败，可重试', 'error'); }
         });
-        actions.append(detail, download); card.append(actions); $('explore-books').append(card);
+        actions.append(detail, download);
+        DiscoveryQuickActions.bind(card, actions, heading.textContent, () =>
+          discoveryEditions('novel', {...book, source_uid:sourceUid, source_name:sourceName}));
+        card.append(actions); $('explore-books').append(card);
       });
     }
   }
