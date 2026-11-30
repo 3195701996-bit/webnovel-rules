@@ -61,7 +61,7 @@
     if (!current?.ready) return;
     const links = [...content.querySelectorAll('.rows a')];
     history.replaceState({...history.state, pages: current.pages, y: scrollY,
-      focusRow: links.indexOf(origin)}, '');
+      focusRow: links.indexOf(origin), issueLauncher: origin?.id === 'create-issue'}, '');
   }
 
   function navigate(href, {replace = false, origin} = {}) {
@@ -85,7 +85,7 @@
     else navigate(a.href, {origin:a});
   });
   window.addEventListener('popstate', () => show());
-  window.addEventListener('pagehide', () => remember());
+  window.addEventListener('pagehide', () => { remember(); current?.dispose?.(); });
   window.addEventListener('pageshow', event => { if (event.persisted) show(); });
 
   async function subscriptions(view) {
@@ -100,6 +100,7 @@
         return li;
       }));
       view.panel.querySelector('.empty').hidden = feeds.length > 0;
+      view.panel.querySelector('#create-issue').hidden = !feeds.length;
     };
     display();
     form.onsubmit = async event => {
@@ -264,28 +265,34 @@
     const fid = params.get('feed');
     const eid = fid && params.get('entry');
     const unread = params.get('unread') === '1';
-    const template = document.getElementById(eid ? 'article' : fid ? 'entries' : 'subscriptions');
+    const issue = !fid && params.get('issue') === '1';
+    const template = document.getElementById(eid ? 'article' : fid ? 'entries' : issue ? 'issue' : 'subscriptions');
     const panel = template.content.firstElementChild.cloneNode(true);
     const view = {fid, eid, unread, panel, pages:0, feedPath:root + '/' + encodeURIComponent(fid)};
+    current?.dispose?.();
     current = view;
     retry.hidden = true;
+    status.hidden = false;
     content.replaceChildren();
-    setTitle(fid ? (eid ? '订阅文章' : '订阅目录') : homeTitle);
-    back.href = eid ? pageURL(fid, unread) : fid ? '/rss' : '/discovery-feed';
-    back.textContent = eid ? '← 返回文章列表' : fid ? '← 我的订阅' : '← 发现订阅';
+    setTitle(issue ? '制作阅读周刊' : fid ? (eid ? '订阅文章' : '订阅目录') : homeTitle);
+    back.href = eid ? pageURL(fid, unread) : fid || issue ? '/rss' : '/discovery-feed';
+    back.textContent = eid ? '← 返回文章列表' : fid || issue ? '← 我的订阅' : '← 发现订阅';
     status.textContent = '正在读取…';
     try {
       await pendingWrite;
       if (view !== current) return;
       if (eid) await article(view);
       else if (fid) await entries(view, saved.pages || 1);
+      else if (issue) await mountRssIssue(view, root);
       else await subscriptions(view);
       if (view !== current) return;
       content.replaceChildren(panel);
       status.textContent = notice;
+      status.hidden = issue;
       view.ready = true;
       const links = panel.querySelectorAll('.rows a');
-      const focus = links[Math.min(saved.focusRow, links.length - 1)] || heading;
+      const launcher = saved.issueLauncher && panel.querySelector('#create-issue:not([hidden])');
+      const focus = launcher || links[Math.min(saved.focusRow, links.length - 1)] || heading;
       focus.focus({preventScroll:true});
       window.scrollTo({top:saved.y || 0, behavior:'instant'});
       afterPaint(view);

@@ -28,6 +28,24 @@
     .rss .body {margin:1.4rem 0; line-height:1.85}
     .rss .body p {white-space:pre-wrap}
     .rss .body p + p {margin-top:.85rem}
+    .rss .subscriptions-heading {display:flex; align-items:center; flex-wrap:wrap; gap:.6rem 1rem; margin-top:1.8rem}
+    .rss .subscriptions-heading h2 {margin:0}
+    .rss .issue-form {display:grid; gap:1rem}
+    .rss .issue-form fieldset {min-width:0; border:0}
+    .rss .issue-form legend {font-weight:650}
+    .rss .issue-feeds {list-style:none}
+    .rss .issue-feeds label {display:flex; align-items:center; gap:.65rem; min-height:44px; padding:.45rem 0; border-bottom:1px solid var(--border); cursor:pointer}
+    .rss .issue-feeds .position {margin-left:auto; flex:none; color:var(--accent)}
+    .rss .issue-fields {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.65rem 1rem}
+    .rss .issue-field {display:grid; gap:.2rem; min-width:0}
+    .rss .issue-field input, .rss .issue-field select {width:100%; min-width:0; min-height:44px; padding:.45rem .65rem; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-sm); font:inherit}
+    .rss .issue-result {padding:.7rem 1rem; background:var(--bg-overlay); border-radius:var(--radius-sm)}
+    .rss .issue-result h2 {margin:0}
+    .rss .issue-result ul {list-style:none}
+    .rss .issue-result ol {padding-left:1.6rem}
+    .rss .issue-result h3 {font-size:1rem; margin-top:.5rem}
+    .rss .issue-result summary {cursor:pointer; padding:.45rem 0}
+    .rss .issue-result ol small {display:inline}
   </style>
 </head>
 <body>
@@ -47,9 +65,68 @@
         <button class="btn primary">添加订阅</button>
       </div>
     </form>
-    <h2>我的订阅</h2>
+    <div class="subscriptions-heading">
+      <h2>我的订阅</h2>
+      <a class="btn" id="create-issue" href="/rss?issue=1" hidden>制作阅读周刊</a>
+    </div>
     <ul class="rows"></ul>
     <p class="empty">还没有订阅。输入自己的 RSS 或 Atom 地址即可开始阅读。</p>
+  </section>
+</template>
+<template id="issue">
+  <section>
+    <form class="issue-form">
+      <fieldset>
+        <legend>选择订阅源</legend>
+        <small>最多选 32 个。按订阅源分组时，先勾选的源排在前面。</small>
+        <ul class="issue-feeds"></ul>
+      </fieldset>
+      <label class="issue-field">期刊名称
+        <input name="title" type="text" required autocomplete="off">
+      </label>
+      <div class="issue-fields">
+        <label class="issue-field">每个源最多收录的最新文章数
+          <input name="per_feed" type="number" inputmode="numeric" min="1" max="100" step="1" value="20" required>
+        </label>
+        <label class="issue-field">编排顺序
+          <select name="order">
+            <option value="feed">按订阅源分组，组内最新在前</option>
+            <option value="newest">跨源按日期，最新在前</option>
+            <option value="oldest">跨源按日期，最早在前</option>
+          </select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>发布日期（UTC，可选）</legend>
+        <div class="issue-fields">
+          <label class="issue-field">起始日期<input name="since" type="date" min="0001-01-01" max="9999-12-31"></label>
+          <label class="issue-field">截止日期<input name="until" type="date" min="0001-01-01" max="9999-12-31"></label>
+        </div>
+        <small>包含起止当天。指定任一日期会跳过无日期文章。日期留空时，无日期文章排在组末或全刊末尾。</small>
+      </fieldset>
+      <label class="filter"><input name="unread" type="checkbox"> 仅收录未读文章</label>
+      <small>只收录已有离线正文的文章。</small>
+      <div class="tools">
+        <button class="btn" type="submit">预览期刊</button>
+        <button type="button" class="btn primary issue-download" disabled>下载 EPUB</button>
+      </div>
+    </form>
+    <p role="status" class="issue-status"></p>
+    <div class="issue-result" hidden>
+      <h2></h2>
+      <p></p>
+      <div class="issue-sample" hidden>
+        <h3>开篇文章</h3>
+        <ol></ol>
+      </div>
+      <details>
+        <summary>各订阅源收录篇数</summary>
+        <ul></ul>
+      </details>
+    </div>
+    <div class="tools">
+      <button type="button" class="btn issue-reload" hidden>重新读取订阅列表</button>
+    </div>
   </section>
 </template>
 <template id="entries">
@@ -78,6 +155,7 @@
   </article>
 </template>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/rss_issue.js"></script>
 <script src="/static/js/rss.js"></script>
 </body>
 </html>
