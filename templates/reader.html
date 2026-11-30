@@ -209,6 +209,22 @@ html, body { transition: background .2s, color .2s; }
   #paper.paged .reader-flow { height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
   #paper.paged img { max-height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
 }
+#novel-daily-plan { box-sizing:border-box; overflow:auto; overscroll-behavior:contain; }
+#novel-daily-plan [hidden] { display:none; }
+#novel-daily-plan form, #novel-daily-plan footer { flex-wrap:wrap; }
+#novel-daily-plan label { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+#novel-daily-plan input { width:6rem; }
+#novel-daily-plan :is(.btn, input) { box-sizing:border-box; min-width:44px; min-height:44px; }
+#novel-daily-plan [data-portion] { font-size:1.12rem; font-weight:650; font-variant-numeric:tabular-nums; }
+#novel-daily-plan [data-summary] { color:var(--text-dim); font-size:.9rem; }
+#novel-daily-plan [data-range] { line-height:1.5; }
+@media (max-width:480px) {
+  #novel-daily-plan footer { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  #novel-daily-plan :is([data-position="start"], [data-action="pause"], [data-action="resume"], [data-retry]) {
+    grid-column:1 / -1;
+  }
+}
+#novel-daily-plan p { margin:.25rem 0; overflow-wrap:anywhere; }
 #jump-history li [aria-current] { font-weight:700; color:var(--accent); }
 #locations-open { margin:0 10px 8px; }
 #novel-locations { width:min(38rem,92vw); max-height:80dvh; box-sizing:border-box; border:1px solid var(--border); border-radius:12px; background:var(--bg); color:var(--text); }
@@ -283,6 +299,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button class="btn" id="locations-open" type="button">书签与正文查找</button>
     <div id="publication-entries">
       <button class="btn small" id="references-open" type="button" aria-haspopup="dialog" aria-controls="novel-references">段落引用</button>
+      <button class="btn small" id="daily-plan-open" type="button" aria-haspopup="dialog" aria-controls="novel-daily-plan" hidden>每日分段阅读计划</button>
       <button class="btn small" id="jump-history-open" type="button" aria-haspopup="dialog" aria-controls="jump-history">最近跳转</button>
       <button class="btn small" type="button" data-list="pages" aria-haspopup="dialog" hidden>纸书页码</button>
       <button class="btn small" type="button" data-list="landmarks" aria-haspopup="dialog" hidden>书内导航</button>
@@ -451,6 +468,25 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   <button class="btn primary" id="btn-retry" type="button">爬取本章</button>
 </dialog>
 
+<dialog class="reader-jump-dialog" id="novel-daily-plan" aria-labelledby="daily-plan-title">
+  <header><h2 id="daily-plan-title">每日分段阅读计划</h2><button class="btn small" type="button" data-close autofocus>关闭</button></header>
+  <form hidden>
+    <label>每段目标字数<input type="number" min="100" max="20000" step="1" value="1500" required></label>
+    <button class="btn small" type="submit">创建计划</button>
+  </form>
+  <p data-summary hidden></p>
+  <p data-portion hidden></p>
+  <p data-range hidden></p>
+  <p role="status" aria-live="polite"></p>
+  <footer>
+    <button class="btn primary small" type="button" data-position="start" hidden>阅读本段起点</button>
+    <button class="btn small" type="button" data-position="end" hidden>查看本段终点</button>
+    <button class="btn small" type="button" data-action="complete" hidden>完成本段</button>
+    <button class="btn small" type="button" data-action="pause" hidden>暂停计划</button>
+    <button class="btn small" type="button" data-action="resume" hidden>恢复计划</button>
+    <button class="btn small" type="button" data-retry hidden>重新加载计划</button>
+  </footer>
+</dialog>
 <dialog class="reader-jump-dialog" id="jump-history" aria-labelledby="jump-history-title">
   <header><h2 id="jump-history-title">最近跳转</h2><button type="button" class="btn small" data-close autofocus>关闭</button></header>
   <footer><button type="button" class="btn small" data-step="-1" disabled>后退</button>
@@ -525,6 +561,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
+<script src="/static/js/novel_daily_plan.js"></script>
 <script src="/static/js/novel_references.js"></script>
 <script src="/static/js/novel_reader_han.js"></script>
 <script src="/static/js/novel_name_aliases.js"></script>
@@ -593,6 +630,7 @@ async function init() {
   // 在途请求的旧代结果也会被代际校验丢弃；首次进入时缓存为空，调用无害
   if (window._chCache) window._chCache.invalidateAll();
   document.title = displayText(BOOK.name) + ' · 阅读';
+  $('#daily-plan-open').hidden = !(BOOK.local_import && BOOK.original_format === 'epub');
   $('#book-progress').textContent = '已下载 ' + BOOK.percent + '%';
   if (BOOK.done >= BOOK.total) { $('#txt-download').style.display = ''; }
   $('#txt-download').onclick = () => window.open('/api/books/' + KEY + '/txt', '_blank');
@@ -823,7 +861,7 @@ function _postProgress(pos, retried) {
   _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
-  if ($('#novel-references').open) return null;
+  if ($('#novel-references').open || $('#novel-daily-plan').open) return null;
   const paper = $('#paper');
   if (!paper) return null;
   const pct = readerLayout.progress();
@@ -1281,10 +1319,10 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     }
   }
   window.addEventListener('scroll', () => {
-    if ($('#novel-references').open) return;
+    if ($('#novel-references').open || $('#novel-daily-plan').open) return;
     updateProgress();
     if (_posTimer) clearTimeout(_posTimer);
-    _posTimer = setTimeout(savePos, 600);  // 节流保存章内滚动位置
+    _posTimer = setTimeout(() => { _posTimer = null; savePos(); }, 600);  // 节流保存章内滚动位置
   }, {passive: true});
   window.addEventListener('resize', updateProgress, {passive: true});
   const _obs = new MutationObserver(updateProgress);
@@ -1498,7 +1536,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   renderChapter(ch);
   const p = $('#paper .body').children[anchor.paragraph];
   const mark = markExcerpt(p, projectionAt(anchor.paragraph), start, start + anchor.quote.length);
-  readerLayout.revealMark(mark);
+  readerLayout.revealMark(mark, dialog.id === 'novel-daily-plan');
   p.tabIndex = -1;
   p.focus({preventScroll:true});
   const target = {paragraph:anchor.paragraph, offset:start};
@@ -1559,6 +1597,14 @@ bindNovelLocations({
   read:readBookmarkChapter
 });
 
+bindNovelDailyPlan({key:KEY, beginJump, read:readLocatedChapter,
+  flushProgress() {
+    if (_posTimer === null) return;
+    clearTimeout(_posTimer);
+    _posTimer = null;
+    savePos();
+  }
+});
 bindNovelReferences({
   key:KEY, beginJump,
   source:() => ({chapter:displayedChapter, position:readerLayout.capture()}),

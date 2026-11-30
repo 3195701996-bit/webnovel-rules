@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-internal data class NovelTextTarget(val paragraph: Int, val character: Int, val quote: String)
+internal data class NovelTextTarget(val paragraph: Int, val character: Int, val quote: String, val followReflow: Boolean = false)
 
 internal fun HttpText.parsed(): JSONObject {
     val data = runCatching { JSONObject(body) }.getOrNull()

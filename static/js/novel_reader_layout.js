@@ -10,6 +10,7 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
   let paged = false;
   let flow = null;
   let pageAnchor = null;
+  let scrollMark = null, markLayoutWidth = 0, markLayoutHeight = 0;
 
   function edge() {
     const bar = document.querySelector('.topbar');
@@ -154,6 +155,7 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
 
   function setMode(value) {
     paged = value === 'paged';
+    if (paged) releaseScrollMark();
     paper.classList.toggle('paged', paged);
     controls.hidden = !paged || !flow?.isConnected;
     if (paged && flow?.isConnected) window.scrollTo({top:0, behavior:'instant'});
@@ -162,13 +164,35 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
   function reflowPage() {
     if (paged && flow?.isConnected && pageAnchor) place(pageAnchor);
   }
-  const observer = new ResizeObserver(reflowPage);
+  function markInView() {
+    const rect = scrollMark.getBoundingClientRect();
+    return rect.bottom > edge() && rect.top < innerHeight;
+  }
+  const observer = new ResizeObserver(() => {
+    if (paged) return reflowPage();
+    if (!scrollMark?.isConnected) return;
+    markLayoutWidth = flow.clientWidth;
+    markLayoutHeight = flow.clientHeight;
+    if (!markInView()) scrollMark.scrollIntoView({block:'center', behavior:'instant'});
+  });
+  function releaseScrollMark() {
+    if (!scrollMark) return;
+    scrollMark = null;
+    window.removeEventListener('scroll', releaseIfOffscreen);
+  }
+  function releaseIfOffscreen() {
+    // Resizing a long paragraph can also dispatch scroll before ResizeObserver.
+    // Release the boundary when the reader scrolls away at the same layout size.
+    if (!scrollMark?.isConnected || (flow.clientWidth === markLayoutWidth &&
+        flow.clientHeight === markLayoutHeight && !markInView())) releaseScrollMark();
+  }
   // Loading a previously unsized illustration can change column breaks
   // without changing the flow container's dimensions.
   paper.addEventListener('load', event => { if (event.target.tagName === 'IMG') reflowPage(); }, true);
 
   function rendered(pct) {
     observer.disconnect();
+    releaseScrollMark();
     flow = paper.querySelector('.reader-flow');
     controls.hidden = !paged;
     if (paged) {
@@ -204,7 +228,7 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
   next.onclick = () => turn(1);
 
   // Preserve an exact text-search match when opening it in paged mode.
-  function revealMark(mark) {
+  function revealMark(mark, keepOnResize = false) {
     if (paged) {
       const element = mark.closest('p');
       const paragraph = Array.prototype.indexOf.call(element.parentNode.children, element);
@@ -212,7 +236,16 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
       range.selectNodeContents(element);
       range.setEndBefore(mark);
       place(anchorAt(paragraph, range.toString().length));
-    } else mark.scrollIntoView({block:'center', behavior:'instant'});
+    } else {
+      releaseScrollMark();
+      if (keepOnResize) {
+        scrollMark = mark;
+        markLayoutWidth = flow.clientWidth;
+        markLayoutHeight = flow.clientHeight;
+        window.addEventListener('scroll', releaseIfOffscreen, {passive:true});
+      }
+      mark.scrollIntoView({block:'center', behavior:'instant'});
+    }
   }
 
   const reflowPosition = () => paged && flow?.isConnected ? pageAnchor : capture();

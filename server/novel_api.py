@@ -1979,6 +1979,45 @@ def api_resolve_paragraph_reference(book_key):
     return jsonify(result)
 
 
+@bp.route("/api/books/<book_key>/daily-plan", methods=["GET", "POST"])
+def api_book_daily_plan(book_key):
+    import sqlite3
+    from datetime import date
+    from engine.novel_daily_plan import daily_plan, local_day, PlanError
+    from engine.txt_catalog import catalog_change, CatalogConflict
+
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    if not directory.is_dir() or directory.is_symlink():
+        return _err_json("本机没有这本书", 404)
+    command = None
+    if request.method == "POST":
+        if request.content_length and request.content_length > 4096:
+            return _err_json("阅读计划参数过大", 413)
+        command = request.get_json(silent=True)
+        if not isinstance(command, dict):
+            return _err_json("缺少阅读计划操作", 400)
+    try:
+        params = command if command is not None else request.args
+        day = local_day(params.get("day") if command is not None else params.get("day", date.today().isoformat()))
+        with catalog_change(directory):
+            state_path = directory / "_state.json"
+            if state_path.is_symlink():
+                return _err_json("本地目录异常", 409)
+            state = load_book_state(str(state_path))
+            if not state:
+                return _err_json("本机没有这本书", 404)
+            result = daily_plan(directory, state, day, command)
+    except PlanError as exc:
+        return jsonify(exc.body), exc.status
+    except CatalogConflict:
+        return _err_json("书籍目录已变化，请重新打开计划", 409)
+    except (OSError, sqlite3.Error):
+        return _err_json("无法读写本书的阅读计划，请检查本地存储", 503)
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.get("/api/books/<book_key>/publication-navigation")
 def api_book_publication_navigation(book_key):
     from engine.publication_navigation import for_book

@@ -56,12 +56,17 @@ internal data class NovelReferenceMatch(
     val anchor: PublicationAnchor, val start: Int, val quote: String,
     val title: String, val before: String, val after: String,
 ) {
-    fun location() = JSONObject().put("url", anchor.url).put("revision", anchor.revision)
+    fun location() = JSONObject().put("index", anchor.index).put("title", title)
+        .put("url", anchor.url).put("revision", anchor.revision)
         .put("paragraph", anchor.paragraph).put("start", start).put("quote", quote)
         .put("before", before).put("after", after)
 
     companion object {
         fun from(data: JSONObject): NovelReferenceMatch {
+            check(listOf("index", "paragraph", "start").all { data.opt(it) is Int } &&
+                listOf("url", "revision", "quote", "title", "before", "after").all { data.opt(it) is String }) {
+                "候选位置不完整，请刷新候选。"
+            }
             val anchor = PublicationAnchor(data.getInt("index"), data.getString("url"),
                 data.getString("revision"), data.getInt("paragraph"))
             val match = NovelReferenceMatch(anchor, data.getInt("start"), data.getString("quote"),
@@ -73,6 +78,24 @@ internal data class NovelReferenceMatch(
             return match
         }
     }
+}
+
+// The location resolver also supports relocating old bookmarks. An explicit source
+// selection must still identify the same text, even when the chapter ordinal has moved.
+internal fun NovelReferenceMatch.exactExcerpt(
+    data: JSONObject, stale: String, sameOrdinal: Boolean = false,
+): Pair<ChapterContent, NovelTextTarget> {
+    val items = data.getJSONArray("items")
+    check(data.opt("count") == 1 && items.length() == 1) { stale }
+    val returned = NovelReferenceMatch.from(items.getJSONObject(0))
+    val chapter = data.getJSONObject("chapter")
+    check(chapter.opt("downloaded") == true && chapter.opt("content") is String &&
+        chapter.opt("index") == returned.anchor.index && (!sameOrdinal || returned.anchor.index == anchor.index)) { stale }
+    val fresh = EngineData.chapter(chapter.toString())
+    check(fresh != null && anchor.matches(fresh) && returned.anchor == anchor.copy(index = fresh.index) &&
+        returned.start == start && returned.quote == quote) { stale }
+    val target = fresh.verifiedExcerpt(anchor.paragraph, start, quote) ?: error(stale)
+    return fresh to target
 }
 
 @Composable
@@ -129,19 +152,7 @@ internal fun NovelParagraphReferenceDialog(
         val stale = "候选正文已变化，请重新打开引用或刷新候选。"
         if (response.code in listOf(400, 404, 409)) error(stale)
         val (chapter, target) = withContext(Dispatchers.Default) {
-            val data = response.parsed()
-            val items = data.getJSONArray("items")
-            check(data.getInt("count") == 1 && items.length() == 1) { stale }
-            val returned = NovelReferenceMatch.from(items.getJSONObject(0))
-            val fresh = data.optJSONObject("chapter")?.let { EngineData.chapter(it.toString()) }
-            // The bookmark resolver may relocate an old excerpt. A reference selection may only
-            // follow a reordered chapter ordinal; its exact text identity must still match.
-            check(fresh != null && match.anchor.matches(fresh) &&
-                returned.anchor.url == match.anchor.url && returned.anchor.revision == match.anchor.revision &&
-                returned.anchor.paragraph == match.anchor.paragraph && returned.start == match.start &&
-                returned.quote == match.quote) { stale }
-            val verified = fresh.verifiedExcerpt(match.anchor.paragraph, match.start, match.quote) ?: error(stale)
-            fresh to verified
+            match.exactExcerpt(response.parsed(), stale)
         }
         currentCoroutineContext().ensureActive()
         onRead(chapter, target)
