@@ -21,10 +21,18 @@ def digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def resume_position(chapters, record):
+def resume_position(chapters, record, *, local_import=None):
     """Project an existing position onto this TOC without changing the saved record."""
     if not isinstance(record, dict) or not record:
         return {}
+    if (isinstance(local_import, dict) and local_import.get("format") == "txt"
+            and "chapter_apply_revision" in local_import and not record.get("chapter_url")
+            and not record.get("name")):
+        # An index-only legacy client knows the initial import's chapter ordinals.
+        # Its late writes must follow that original edition, just like shelf reads.
+        idx = record.get("idx", record.get("index"))
+        if type(idx) is int and idx > 0:
+            record = dict(record, chapter_url=f"urn:webnovel:local:{local_import.get('sha256')}:{idx}")
     url = record.get("chapter_url") or ""
     title = record.get("name")
     title = title.strip()[:100] if isinstance(title, str) else ""

@@ -214,17 +214,16 @@ object OfflineStore {
             if (!dir.isDirectory) continue
             val state = readJson(File(dir, "_state.json")) ?: continue
             val info = novelDisplayInfo(dir, state)
-            val chapters = state.optJSONArray("chapters") ?: JSONArray()
-            val catalog = OfflineNovelCatalog(dir, chapters)
+            val catalog = OfflineNovelCatalog(dir, state)
             val downloadedIdx = catalog.downloaded.keys.toList()
             if (downloadedIdx.isEmpty() && !catalog.hasAmbiguousLegacyCache) continue
             val record = progress?.optJSONObject(dir.name)
-            val resume = novelResume(chapters, record)
+            val resume = catalog.resume(record)
             out.add(OfflineNovel(
                 key = dir.name,
                 name = info.optString("name").ifBlank { dir.name },
                 author = info.optString("author"),
-                chapterCount = chapters.length(),
+                chapterCount = catalog.total,
                 downloadedCount = downloadedIdx.size,
                 lastIndex = resume.index,
                 lastChapterName = resume.title,
@@ -237,7 +236,26 @@ object OfflineStore {
         return out
     }
 
-    private data class NovelResume(val index: Int, val title: String, val byIdentity: Boolean) {
+    internal fun isBareNovelOrdinal(record: JSONObject) =
+        (record.has("idx") || record.has("index")) &&
+            (record.opt("chapter_url") as? String).isNullOrEmpty() &&
+            (record.opt("name") as? String).isNullOrEmpty()
+
+    /** Old ordinal-only writes refer to the initial TXT edition, including after restoring its default rule. */
+    internal fun bindOriginalTxtOrdinal(record: JSONObject, localImport: JSONObject?): JSONObject? {
+        if (!isBareNovelOrdinal(record) || localImport?.optString("format") != "txt" ||
+            !localImport.has("chapter_apply_revision")) return record
+        val ordinal = when (val value = record.opt(if (record.has("idx")) "idx" else "index")) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> return null
+        }
+        val digest = localImport.opt("sha256") as? String
+        if (ordinal <= 0 || digest.isNullOrBlank()) return null
+        return JSONObject(record.toString()).put("chapter_url", "urn:webnovel:local:$digest:$ordinal")
+    }
+
+    internal data class NovelResume(val index: Int, val title: String, val byIdentity: Boolean) {
         val needsSelection get() = byIdentity && index == 0
     }
 
@@ -295,7 +313,9 @@ object OfflineStore {
     internal data class OfflineNovelRow(val index: Int, val url: String, val title: String)
 
     /** Old imports can have one unnamed .cache. More than one possible owner makes it unreadable. */
-    internal class OfflineNovelCatalog(private val dir: File, private val chapters: JSONArray) {
+    internal class OfflineNovelCatalog(private val dir: File, state: JSONObject?) {
+        private val chapters = state?.optJSONArray("chapters") ?: JSONArray()
+        private val localImport = state?.optJSONObject("local_import")
         val total = chapters.length()
         val downloaded: Map<Int, OfflineNovelRow>
         private val legacyIndices: Set<Int>
@@ -329,10 +349,18 @@ object OfflineStore {
 
         fun unreadableLegacy(index: Int) = index in legacyIndices && index !in downloaded
 
+        fun resume(saved: JSONObject?): NovelResume {
+            val record = if (saved == null) null else
+                bindOriginalTxtOrdinal(saved, localImport) ?: return NovelResume(0, "", true)
+            val position = novelResume(chapters, record)
+            // An original-edition ordinal cannot resume at a different downloaded chapter.
+            return if (record !== saved && position.index !in downloaded) NovelResume(0, "", true) else position
+        }
+
         fun startRow(suggestedIndex: Int): OfflineNovelRow? {
             if (suggestedIndex == 0) return null
             val record = dir.parentFile?.parentFile?.let(::readProgress)?.optJSONObject(dir.name)
-            val resume = novelResume(chapters, record)
+            val resume = resume(record)
             if (resume.needsSelection || unreadableLegacy(resume.index)) return null
             val index = if (resume.byIdentity) resume.index else suggestedIndex
             if (unreadableLegacy(index)) return null
@@ -352,8 +380,7 @@ object OfflineStore {
 
     internal fun novelCatalogFrom(root: File, key: String): OfflineNovelCatalog {
         val dir = File(File(root, "books"), key)
-        val chapters = readJson(File(dir, "_state.json"))?.optJSONArray("chapters") ?: JSONArray()
-        return OfflineNovelCatalog(dir, chapters)
+        return OfflineNovelCatalog(dir, readJson(File(dir, "_state.json")))
     }
 
     internal fun readNovelSnapshotFrom(root: File, key: String, index: Int): OfflineNovelSnapshot? =
@@ -402,15 +429,8 @@ object OfflineStore {
     fun novelDownloadedIndices(ctx: Context, key: String): List<Int> =
         novelDownloadedIndicesFrom(runtimeDir(ctx), key)
 
-    internal fun novelDownloadedIndicesFrom(root: File, key: String): List<Int> {
-        val dir = File(File(root, "books"), key)
-        val state = readJson(File(dir, "_state.json")) ?: return emptyList()
-        val chapters = state.optJSONArray("chapters") ?: return emptyList()
-        return downloadedChapterIndices(dir, chapters)
-    }
-
-    private fun downloadedChapterIndices(dir: File, chapters: JSONArray): List<Int> =
-        OfflineNovelCatalog(dir, chapters).downloaded.keys.toList()
+    internal fun novelDownloadedIndicesFrom(root: File, key: String): List<Int> =
+        novelCatalogFrom(root, key).downloaded.keys.toList()
 
     // ── 漫画 ──
 

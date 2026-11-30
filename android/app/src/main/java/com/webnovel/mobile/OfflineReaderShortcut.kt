@@ -29,8 +29,17 @@ private fun newestCursor(file: File, manga: Boolean): DiskCursor? {
                 when (val name = reader.nextName()) {
                     "title", "ts", "transport_source", "chapter_url", "idx", "index", "pct", "name", "chapter_id", "chapter_label", "pos" ->
                         when (reader.peek()) {
-                            JsonToken.STRING, JsonToken.NUMBER -> record.put(name, reader.nextString())
-                            else -> reader.skipValue()
+                            JsonToken.NUMBER -> {
+                                val value = reader.nextString()
+                                val ordinal = if (!manga && (name == "idx" || name == "index")) value.toLongOrNull() else null
+                                record.put(name, ordinal ?: value)
+                            }
+                            JsonToken.STRING -> record.put(name, reader.nextString())
+                            else -> {
+                                reader.skipValue()
+                                // An explicitly invalid idx still takes precedence over the older index field.
+                                if (!manga && (name == "idx" || name == "index")) record.put(name, JSONObject.NULL)
+                            }
                         }
                     else -> reader.skipValue()
                 }
@@ -70,7 +79,16 @@ internal data class MangaShortcutPosition(val id: String, val label: String, val
 internal fun latestReadingCursor(root: File): DiskCursor? {
     val novel = newestCursor(File(root, "book_progress.json"), false)
     val comic = newestCursor(File(root, "manga/_history.json"), true)
-    return if (novel != null && (comic == null || novel.ts >= comic.ts)) novel else comic
+    if (novel == null || (comic != null && comic.ts > novel.ts)) return comic
+    return bindNovelShortcutOrdinal(root, novel)
+}
+
+/** Freeze the original chapter URL before the widget snapshots its URL/name-only anchor. */
+internal fun bindNovelShortcutOrdinal(root: File, cursor: DiskCursor): DiskCursor {
+    if (!OfflineStore.isBareNovelOrdinal(cursor.record) || !validReadingSegment(cursor.key)) return cursor
+    val state = OfflineStore.readJson(File(root, "books/${cursor.key}/_state.json"))
+    val record = OfflineStore.bindOriginalTxtOrdinal(cursor.record, state?.optJSONObject("local_import"))
+    return if (record == null || record === cursor.record) cursor else cursor.copy(record = record)
 }
 
 internal suspend fun resolveRecentShortcut(root: File, get: (suspend (String) -> HttpText)? = null): ShortcutResult =
@@ -111,22 +129,11 @@ internal suspend fun resolveReadingCursor(root: File, cursor: DiskCursor, get: (
 }
 
 private fun offlineNovel(root: File, cursor: DiskCursor): ShortcutResult {
-    val dir = File(root, "books/${cursor.key}")
-    val chapters = OfflineStore.readJson(File(dir, "_state.json"))?.optJSONArray("chapters")
-        ?: return unavailableOffline
-    val catalog = OfflineStore.OfflineNovelCatalog(dir, chapters)
+    val catalog = OfflineStore.novelCatalogFrom(root, cursor.key)
     val record = cursor.record
-    val url = record.optString("chapter_url")
-    val row = if (url.isNotBlank()) catalog.downloaded.values.singleOrNull { it.url == url } else {
-        // Compare against the winning work's entire TOC; an uncached namesake is still a collision.
-        val title = record.optString("name").trim().take(100)
-        if (title.isEmpty()) return unavailableOffline
-        val titles = (0 until chapters.length()).map { chapters.optJSONObject(it)?.optString("name")?.trim()?.take(100) }
-        val wanted = if (title in titles) title else
-            Regex("""(第[0-9]+章)\s+.+""").matchEntire(title)?.groupValues?.get(1) ?: return unavailableOffline
-        val index = titles.indices.singleOrNull { titles[it] == wanted } ?: return unavailableOffline
-        catalog.downloaded[index + 1]
-    } ?: return unavailableOffline
+    val resume = catalog.resume(record)
+    if (!resume.byIdentity) return unavailableOffline
+    val row = catalog.downloaded[resume.index] ?: return unavailableOffline
     return ShortcutResult.Open(Dest.OfflineNovel(cursor.key, row.index, row, record.optInt("pct").coerceIn(0, 100)))
 }
 

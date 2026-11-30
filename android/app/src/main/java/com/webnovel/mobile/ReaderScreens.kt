@@ -123,7 +123,7 @@ fun BookDetailScreen(
     onRelated: ((RelatedWork) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var detail by remember { mutableStateOf<BookDetail?>(null) }
+    var detail by remember(bookKey) { mutableStateOf<BookDetail?>(null) }
     // 阅读位置来自全局进度端点（详情里的 progress 是抓取任务进度，不是阅读位置）
     var progress by remember { mutableStateOf<ReadProgress?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -139,6 +139,7 @@ fun BookDetailScreen(
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showReaderEdition by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showMetadata by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showTxtChapters by rememberSaveable(bookKey) { mutableStateOf(false) }
     var toolsExpanded by rememberSaveable(bookKey) { mutableStateOf(false) }
     var exportPath by rememberSaveable(bookKey) { mutableStateOf(bookPath(bookKey, "/txt")) }
     var missingCount by remember { mutableIntStateOf(0) }
@@ -208,7 +209,7 @@ fun BookDetailScreen(
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                d == null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
+                d == null || error != null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
                     Text(error ?: "书籍不存在", color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(WnSpace.md))
                     Button(onClick = { reload() }) { Text("重试") }
@@ -342,6 +343,10 @@ fun BookDetailScreen(
                                 }
                                 if (toolsExpanded) {
                                     BookTransferButton(gateway, ep, "novel", bookKey)
+                                    if (d.canAdjustTxtChapters) {
+                                        TextButton(onClick = { showTxtChapters = true }, enabled = !cleaning,
+                                            modifier = Modifier.testTag("novel_txt_chapters_button")) { Text("调整分章") }
+                                    }
                                     d.originalFormat?.let { format ->
                                         TextButton(onClick = {
                                             exportPath = bookPath(bookKey, "/original")
@@ -434,6 +439,13 @@ fun BookDetailScreen(
                     }
                 }
             }
+        }
+    }
+    detail?.takeIf { showTxtChapters && it.canAdjustTxtChapters }?.let { book ->
+        key(bookKey, ep) {
+            NovelTxtChapterDialog(book.txtChapterRule, gateway, ep.port, bookKey,
+                onClose = { showTxtChapters = false },
+                onApplied = { showTxtChapters = false; reload() })
         }
     }
     if (showMetadata) {

@@ -438,21 +438,21 @@ def stub_sources():
 def _json_parsers():
     """EngineData.kt 里**真正在读 JSON** 的函数名集合。
 
-    判据：有 `body: String` 形参，且函数体里出现 JSON 读取（JSONObject(...)/optXxx）。
-    只按"有没有 body 形参"判断是不够的——`mangaPos(label, page)` 这类格式化函数
-    也会被算进来，于是覆盖面统计会虚高。
+    带输入的 JSON 构造或取字段都可能在解析响应。仅创建空对象或数组再 put 是写请求。
     """
     with open(ENGINE_DATA, encoding="utf-8") as f:
         src = f.read()
+    json_read = re.compile(
+        r'\b(?:JSONObject|JSONArray)\s*\(\s*[^\s)]'
+        r'|\b(?:opt|(?:opt|get)(?:' + OPT_TYPES + r'))\s*\(')
     out = set()
     for m in re.finditer(r'\n    fun ([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)', src):
         name, params = m.group(1), m.group(2)
-        if "String" not in params:
+        if not re.search(r'\b(?:String|HttpText|JSONObject|JSONArray)\b', params):
             continue
         nxt = src.find("\n    fun ", m.end())
         body = src[m.end():nxt if nxt > 0 else len(src)]
-        if re.search(r'JSONObject\s*\(|opt(?:JSONObject|JSONArray|String|Int|Long|'
-                     r'Boolean|Double)\s*\(', body):
+        if json_read.search(body):
             out.add(name)
     return out
 

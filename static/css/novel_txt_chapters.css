@@ -1,0 +1,25 @@
+#txt-chapters-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#txt-chapters-dialog > * { flex-shrink: 0; }
+#txt-chapters-status { margin: 0 0 12px; overflow-wrap: anywhere; }
+#txt-chapters-list {
+  flex-shrink: 1;
+  min-height: 0;
+  max-height: 42dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding-inline-start: 2.6em;
+  margin: 0 0 16px;
+}
+#txt-chapters-list li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+#txt-chapters-list small { margin-inline-start: .7em; color: var(--text-dim); }
+#txt-chapters-list p { margin: 3px 0 0; white-space: pre-wrap; color: var(--text-dim); }
+.txt-chapters-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.txt-chapters-actions button { min-height: 44px; }
+@media (max-width: 480px) {
+  #txt-chapters-dialog { width: calc(100% - 16px); padding: 16px; }
+  .txt-chapters-actions button { padding-inline: 12px; }
+}

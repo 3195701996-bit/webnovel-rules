@@ -437,7 +437,10 @@ data class BookDetail(
     val originalFormat: String? = null,
     val publisherAccessibility: PublisherAccessibility = PublisherAccessibility(),
     val tags: List<String> = emptyList(),
+    val txtChapterRule: TxtChapterRule = TxtChapterRule(),
 ) {
+    val canAdjustTxtChapters: Boolean get() = localImport && originalFormat == "txt"
+
     /**
      * 继续阅读的落点：有阅读进度就回进度章，否则第一**已下载**章，再否则第 1 章。
      *
@@ -1019,6 +1022,7 @@ object EngineData {
             crawlTotal = p.optInt("total"),
             localImport = o.optBoolean("local_import"),
             originalFormat = o.optString("original_format").takeIf { it == "epub" || it == "txt" },
+            txtChapterRule = TxtChapterRule.fromDetail(o.optJSONObject("txt_chapter_rule")),
             tags = o.bookTags(),
             publisherAccessibility = PublisherAccessibility(
                 summary = publisher?.opt("summary") as? String ?: "",
@@ -1030,6 +1034,12 @@ object EngineData {
             chapters = chapters,
         )
     }
+
+    fun txtChapterPreviewBody(rule: TxtChapterRule): String =
+        JSONObject().put("rule", rule.toJson()).toString()
+
+    fun txtChapterApplyBody(rule: TxtChapterRule, revision: String): String =
+        JSONObject().put("rule", rule.toJson()).put("revision", revision).toString()
 
     /** 阅读位置（GET /api/books/<key>/progress）：idx 缺省或 0 表示未读 */
     fun readProgress(body: String): ReadProgress? {

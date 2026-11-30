@@ -90,6 +90,7 @@
 }
 </style>
 <link rel="stylesheet" href="/static/css/novel_cleaning.css">
+<link rel="stylesheet" href="/static/css/novel_txt_chapters.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
 </head>
 <body>
@@ -123,6 +124,7 @@
     <button class="op-btn" id="check-btn">↻ 检查更新</button>
     <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
     <button class="op-btn" id="clean-btn" type="button">清洗预览</button>
+    <button class="op-btn" id="txt-chapters-btn" type="button" aria-haspopup="dialog" hidden>调整分章</button>
     <button class="op-btn danger" id="del-btn">🗑 删除</button>
     <details class="novel-tools" id="novel-tools">
       <summary class="op-btn">更多工具</summary>
@@ -160,6 +162,28 @@
   </div>
 </div>
 
+<dialog id="txt-chapters-dialog" class="novel-cleaning" aria-labelledby="txt-chapters-title">
+  <h2 id="txt-chapters-title">调整分章</h2>
+  <div class="field">
+    <label for="txt-chapters-kind">分章规则</label>
+    <select id="txt-chapters-kind">
+      <option value="default">默认规则</option>
+      <option value="custom">自定义规则</option>
+    </select>
+  </div>
+  <div class="field" id="txt-chapters-custom" hidden>
+    <label for="txt-chapters-pattern">标题匹配表达式</label>
+    <input id="txt-chapters-pattern" type="text" spellcheck="false" autocomplete="off" aria-describedby="txt-chapters-hint">
+    <p class="hint" id="txt-chapters-hint">按行匹配标题。例如，^测段[0-9]+$ 匹配「测段12」。</p>
+  </div>
+  <p id="txt-chapters-status" role="status"></p>
+  <ol id="txt-chapters-list" aria-label="分章预览" hidden></ol>
+  <div class="txt-chapters-actions">
+    <button class="btn" type="button" id="txt-chapters-cancel">取消</button>
+    <button class="btn" type="button" id="txt-chapters-preview">预览分章</button>
+    <button class="btn primary" type="button" id="txt-chapters-apply" disabled>应用分章</button>
+  </div>
+</dialog>
 {% include 'related_dialog.html' %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/toc_render.js"></script>
@@ -168,6 +192,7 @@
 <script src="/static/js/novel_recovery.js"></script>
 <script src="/static/js/reader_export.js"></script>
 <script src="/static/js/novel_metadata.js"></script>
+<script src="/static/js/novel_txt_chapters.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const KEY = params.get('key') || '';
@@ -263,6 +288,7 @@ async function loadLibraryMode() {
   $('#title').textContent = NAME || '加载中…';
   try {
     const d = await requestJSON('/api/books/' + encodeURIComponent(KEY));
+    configureTxtChapters(d);
     showPublisherAccessibility(d.publisher_accessibility);
     $('#title').textContent = d.name || NAME;
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'novel',key:KEY});
@@ -577,6 +603,7 @@ async function loadSearchDetail(src, gen, signal, work, fromLink) {
   }
 }
 
+const configureTxtChapters = KEY ? mountNovelTxtChapters(KEY) : null;
 if (KEY) {
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});

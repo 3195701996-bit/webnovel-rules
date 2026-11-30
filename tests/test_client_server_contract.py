@@ -76,6 +76,27 @@ def test_json_parsers_detection_excludes_helpers():
     parsers = C._json_parsers()
     assert "engineSummary" in parsers and "mangaDetail" in parsers
     assert "mangaPos" not in parsers and "pageFromPos" not in parsers
+    assert "bookDetail" in parsers
+    assert parsers.isdisjoint({"txtChapterPreviewBody", "txtChapterApplyBody"})
+
+
+def test_json_parser_detection_distinguishes_reads_from_writes(tmp_path, monkeypatch):
+    C = _req("bookDetail")[0]
+    source = tmp_path / "EngineData.kt"
+    source.write_text("""
+object EngineData {
+    fun encode(body: String) = JSONObject( ).put("rule", body).toString()
+    fun encodeList(body: String) = JSONArray().put(body).toString()
+    fun decodeObject(text: String) = JSONObject(text)
+    fun decodeArray(text: String) = JSONArray(text)
+    fun readField(input: JSONObject) = input.opt("rule")
+    fun readCount(input: JSONObject) = input.getInt("count")
+    fun txtChapterApplyBody(text: String) =
+        JSONObject().put("rule", JSONObject(text).getJSONObject("rule"))
+}
+""", encoding="utf-8")
+    monkeypatch.setattr(C, "ENGINE_DATA", source)
+    assert C._json_parsers() == {"decodeObject", "decodeArray", "readField", "readCount", "txtChapterApplyBody"}
 
 
 def test_every_json_parser_is_accounted_for():

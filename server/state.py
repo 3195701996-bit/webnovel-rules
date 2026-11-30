@@ -943,7 +943,7 @@ def _scan_books():
             _pr = _book_progress.get(key) or {}
         except Exception:
             _pr = {}
-        _pr = resume_position(chapters, _pr) if isinstance(_pr, dict) else {}
+        _pr = resume_position(chapters, _pr, local_import=state.get("local_import"))
         _lr = _pr.get("ts") or 0.0
         _ridx = int(_pr.get("idx") or 0)
         _rpct = int(_pr.get("pct") or 0)

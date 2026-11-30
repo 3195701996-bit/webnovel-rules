@@ -16,6 +16,7 @@ _HEADING = re.compile(
     r'^(?:第[零〇一二两三四五六七八九十百千万廿卅\d]+(?:[.．-]\d+)?[章节節回卷部篇話话]'
     r'|chapter\s+\d+(?:\.\d+)?|序章|楔子|序言|前言|后记|後記|尾声|尾聲|番外)'
     r'(?:$|[\s：:、.．·（(\-].{0,100}$)', re.IGNORECASE)
+_CONTROL = re.compile(r'[\x00-\x08\x0b\x0e-\x1f]')
 
 
 def _txt_encoding(path):
@@ -31,7 +32,7 @@ def _txt_encoding(path):
         try:
             with path.open(encoding=encoding) as stream:
                 while block := stream.read(65536):
-                    if any(ord(c) < 32 and c not in '\t\r\n\f' for c in block):
+                    if _CONTROL.search(block):
                         raise ValueError('文件含有非文本内容，请选择小说 TXT')
             return encoding
         except UnicodeDecodeError:

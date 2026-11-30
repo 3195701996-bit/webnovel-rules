@@ -174,3 +174,32 @@ def test_server_keys_cover_tasks_and_progress():
     routes = T.server_routes()
     assert {"book_url", "source_uid"} <= routes["/api/tasks"][0]
     assert {"idx", "pct", "name"} <= routes["/api/books/*/progress"][0]
+
+
+def test_txt_chapter_posts_match_each_flask_handler_in_real_sources():
+    prefix = "/api/books/*/txt-chapters/"
+    expected = {prefix + "preview": {"rule"}, prefix + "apply": {"rule", "revision"}}
+    routes = {path: route for path, route in T.server_routes().items() if path.startswith(prefix)}
+    calls = [call for call in T.client_calls() if call[3].startswith(prefix)]
+
+    assert {path: keys for path, (keys, _) in routes.items()} == expected
+    assert {path for _, _, _, path, *_ in calls} == expected.keys()
+    for _, _, method, path, _, keys, resolved, _ in calls:
+        assert method == "httpPost" and resolved and keys == expected[path], (path, keys)
+    problems, unresolved, sent = T.compare(routes, calls, optional={})
+    assert (problems, unresolved, sent) == ([], [], expected)
+
+
+def test_swapped_txt_chapter_requests_flag_revision_on_both_routes():
+    preview = "/api/books/*/txt-chapters/preview"
+    apply = "/api/books/*/txt-chapters/apply"
+    routes = T.server_routes()
+    swapped = [
+        (file, line, method, apply if path == preview else preview, raw, keys, resolved, body)
+        for file, line, method, path, raw, keys, resolved, body in T.client_calls()
+        if path in (preview, apply)
+    ]
+    problems, unresolved, _ = T.compare({p: routes[p] for p in (preview, apply)}, swapped, optional={})
+    assert not unresolved
+    assert any(preview in p and "服务端不读" in p and "revision" in p for p in problems)
+    assert any(routes[apply][1] in p and "读 revision" in p for p in problems)

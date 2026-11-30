@@ -16,11 +16,19 @@ import os
 import re
 import shutil
 import time
+from pathlib import Path
 
-from engine.app_utils import cache_key_of, chapter_cache_valid
-from engine.config import (BOOKS_DIR, DATA_DIR, MANGA_CACHE_DIR,
-                           MANGA_DOWNLOADS_DIR, MANGA_LIBRARY_FILE,
-                           SEARCH_CACHE_FILE, TOC_CACHE_FILE)
+from engine import txt_catalog
+from engine.app_utils import cache_key_of, chapter_cache_valid, file_fingerprint
+from engine.config import (
+    BOOKS_DIR,
+    DATA_DIR,
+    MANGA_CACHE_DIR,
+    MANGA_DOWNLOADS_DIR,
+    MANGA_LIBRARY_FILE,
+    SEARCH_CACHE_FILE,
+    TOC_CACHE_FILE,
+)
 from server.state import load_book_state
 
 # 分类：哪些是"可再生"、哪些是"用户的数据"。界面据此决定红色警示与二次确认。
@@ -85,7 +93,10 @@ def _novel_items():
         state = load_book_state(os.path.join(d, "_state.json")) or {}
         chapters = state.get("chapters", []) or []
         failed = state.get("failed", {}) or {}
-        caches = [f for f in os.listdir(d) if f.endswith(".cache")] if os.path.isdir(d) else []
+        try:
+            caches = [f for f in os.listdir(d) if f.endswith(".cache")]
+        except FileNotFoundError:  # 并发软删除可能已把整本书移进回收站
+            continue
         # 缓存文件 → 章节序号（用于"选择性清除"时给用户看清楚删的是哪几章）
         by_name = {cache_key_of(c.get("url", "")): i + 1 for i, c in enumerate(chapters)}
         idxs = sorted({by_name[n[:-6]] for n in caches if n[:-6] in by_name})
@@ -409,73 +420,22 @@ def clear(target):
         key = (target.get("key") or "").strip()
         if not key or "/" in key or "\\" in key or key.startswith("."):
             return {"ok": False, "error": "书籍 key 不合法", "freed_bytes": 0}
-        if key in _running_novel_book_keys():
-            return {"ok": False, "freed_bytes": 0,
-                    "error": "这本书正在下载，等它停下再清章节缓存"
-                             "（避免删到正在写的缓存文件）"}
-        d = os.path.join(BOOKS_DIR, key)
-        if not os.path.isdir(d):
+        directory = Path(BOOKS_DIR) / key
+        state_path = directory / "_state.json"
+        try:
+            # Chapter numbers belong to the edition seen when this request arrived.
+            before = file_fingerprint(os.stat(state_path))
+            with txt_catalog.catalog_change(directory):
+                if key in _running_novel_book_keys():
+                    raise ValueError("这本书正在下载，等它停下再清章节缓存（避免删到正在写的缓存文件）")
+                if before != file_fingerprint(os.stat(state_path)):
+                    raise ValueError("书籍目录已变化，请刷新后重新选择章节")
+                freed = _clear_chapter_caches(state_path, target.get("only"), target.get("chapters"),
+                                              deleted, kept, notes)
+        except (FileNotFoundError, NotADirectoryError):
             return {"ok": False, "error": "书籍不存在", "freed_bytes": 0}
-        state = load_book_state(os.path.join(d, "_state.json")) or {}
-        chapters = state.get("chapters", []) or []
-        failed = state.get("failed", {}) or {}
-        only = (target.get("only") or "").strip()
-        wanted = set()
-        recovered_urls = []
-        if only == "failed":
-            # 历史 failed 不等于正文损坏；清错误缓存不能删除已恢复的正常正文。
-            for i, c in enumerate(chapters):
-                u = c.get("url", "")
-                p = os.path.join(d, cache_key_of(u) + ".cache")
-                if chapter_cache_valid(p):
-                    if u in failed:
-                        recovered_urls.append(u)
-                    continue
-                if u in failed or os.path.exists(p):
-                    wanted.add(i + 1)
-        elif isinstance(target.get("chapters"), (list, tuple)):
-            for v in target["chapters"]:
-                try:
-                    if isinstance(v, bool) or not isinstance(v, (int, str)):
-                        raise ValueError("章节号必须是整数")
-                    n = int(v)
-                    if not 1 <= n <= len(chapters):
-                        raise ValueError("章节号越界")
-                except (TypeError, ValueError, OverflowError):
-                    return {"ok": False, "error": "章节列表含无效序号，未删除任何章节",
-                            "freed_bytes": 0}
-                wanted.add(n)
-        else:
-            return {"ok": False, "error": "缺少 only=failed 或 chapters 列表（防止误删全部）",
-                    "freed_bytes": 0}
-        removed_urls = []
-        for idx in sorted(wanted):
-            u = chapters[idx - 1].get("url", "")
-            p = os.path.join(d, cache_key_of(u) + ".cache")
-            freed += _rm_path(p, deleted, kept, f"{key} 第{idx}章")
-            if not os.path.exists(p):
-                removed_urls.append(u)
-        # 状态不撒谎：completed 里剔除已删章节 → 下次"继续下载"会重新抓
-        if removed_urls or recovered_urls:
-            _completed = state.get("completed", [])
-            _kept_completed = [u for u in _completed if u not in set(removed_urls)]
-            if len(_kept_completed) != len(_completed):
-                state["completed"] = _kept_completed
-            for u in removed_urls + recovered_urls:
-                failed.pop(u, None)
-            state["failed"] = failed
-            try:
-                from engine.app_utils import atomic_write
-                from server.state import invalidate_book_state
-                atomic_write(os.path.join(d, "_state.json"), state)
-                invalidate_book_state(os.path.join(d, "_state.json"))
-            except Exception as e:                  # noqa: BLE001
-                notes.append(f"清理状态回写失败（继续下载时会自愈）：{e}")
-        if recovered_urls:
-            notes.append(f"保留 {len(recovered_urls)} 章已恢复的正常正文，并纠正过期失败记录")
-        notes.append("已下载的其他章节与书架记录未受影响；被删章节可在下载页点「继续」重抓")
-        if not wanted:
-            notes.append("没有匹配到需要清理的章节（失败章节没有缓存、也没有空缓存）")
+        except ValueError as error:
+            return {"ok": False, "error": str(error), "freed_bytes": 0}
 
     else:
         return {"ok": False, "freed_bytes": 0,
@@ -484,3 +444,72 @@ def clear(target):
     return {"ok": True, "scope": scope, "freed_bytes": freed,
             "deleted": deleted, "kept": kept, "notes": notes,
             "total_bytes_after": usage()["total_bytes"]}
+
+
+def _clear_chapter_caches(state_path, only, selected, deleted, kept, notes):
+    """Read, remove and publish under the caller's book catalog lock."""
+    freed = 0
+    directory = state_path.parent
+    state = load_book_state(str(state_path)) or {}
+    chapters = state.get("chapters", []) or []
+    failed = dict(state.get("failed") or {})
+    if only is not None and not isinstance(only, str):
+        raise ValueError("章节清理条件无效")
+    only = (only or "").strip()
+    wanted = set()
+    recovered_urls = []
+    if only == "failed":
+        # 历史 failed 不等于正文损坏；清错误缓存不能删除已恢复的正常正文。
+        for i, c in enumerate(chapters):
+            u = c.get("url", "")
+            p = directory / (cache_key_of(u) + ".cache")
+            if chapter_cache_valid(p):
+                if u in failed:
+                    recovered_urls.append(u)
+                continue
+            if u in failed or os.path.exists(p):
+                wanted.add(i + 1)
+    elif isinstance(selected, (list, tuple)):
+        for v in selected:
+            try:
+                if isinstance(v, bool) or not isinstance(v, (int, str)):
+                    raise TypeError("章节号必须是整数")
+                n = int(v)
+                if not 1 <= n <= len(chapters):
+                    raise ValueError("章节号越界")
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("章节列表含无效序号，未删除任何章节") from None
+            wanted.add(n)
+    else:
+        raise ValueError("缺少 only=failed 或 chapters 列表（防止误删全部）")
+    removed_urls = []
+    for idx in sorted(wanted):
+        u = chapters[idx - 1].get("url", "")
+        p = directory / (cache_key_of(u) + ".cache")
+        freed += _rm_path(p, deleted, kept, f"{directory.name} 第{idx}章")
+        if not os.path.exists(p):
+            removed_urls.append(u)
+    # 状态不撒谎：completed 里剔除已删章节 → 下次"继续下载"会重新抓
+    if removed_urls or recovered_urls:
+        removed = set(removed_urls)
+        completed = [u for u in state.get("completed", []) if u not in removed]
+        for url in removed_urls + recovered_urls:
+            failed.pop(url, None)
+        state = dict(state, completed=completed, failed=failed)
+        try:
+            from engine.app_utils import atomic_write
+            from server.state import invalidate_book_state
+            atomic_write(state_path, state)
+            invalidate_book_state(str(state_path))
+        except Exception as e:                  # noqa: BLE001
+            notes.append(f"清理状态回写失败（继续下载时会自愈）：{e}")
+    if recovered_urls:
+        notes.append(f"保留 {len(recovered_urls)} 章已恢复的正常正文，并纠正过期失败记录")
+    imported = state.get("local_import")
+    if isinstance(imported, dict) and imported.get("format") == "txt":
+        notes.append("可在详情的「调整分章」应用当前规则，从导入原文恢复章节")
+    elif not imported:
+        notes.append("可在下载页点「继续」重新下载章节")
+    if not wanted:
+        notes.append("没有匹配到需要清理的章节（失败章节没有缓存、也没有空缓存）")
+    return freed
