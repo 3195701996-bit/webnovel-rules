@@ -70,7 +70,7 @@ def test_manual_hidden_and_derived_groups(client):
     result = shelf_catalog.catalog_entries(groups)
     assert set(result) == {identity(later), identity(another), identity(private)}
     assert result[identity(later)] == dict(
-        later, key=book_key_of(later["source"], later["url"]), cached=False, status="unstarted"
+        later, key=book_key_of(later["source"], later["url"]), cached=False, status="unstarted", content_topics=[]
     )
     assert result[identity(private)]["title"] == "独立收藏"
     assert all(ident == identity(row) for ident, row in result.items())
@@ -149,14 +149,15 @@ def test_manga_library_favorites_downloads_history_and_detail_caches(client):
         "title": "港志",
         "author": "林知",
         "tags": ["地理", "航运"],
+        "content_topics": [],
     }
     assert result[identity(remote)] == dict(
-        remote, local=False, title="外港", author="胡舟", tags=["海运", "历史"], status="unstarted"
+        remote, local=False, title="外港", author="胡舟", tags=["海运", "历史"], status="unstarted", content_topics=[]
     )
     assert result[identity(other)]["status"] == "unstarted" and not result[identity(other)]["local"]
     assert result[identity(history_only)]["status"] == "reading"
     assert result[identity(cbz)] == dict(
-        cbz, local=True, title="海图", author="高原", tags=["航运"], status="unstarted"
+        cbz, local=True, title="海图", author="高原", tags=["航运"], status="unstarted", content_topics=[]
     )
     assert all(ident == identity(row) for ident, row in result.items())
 
@@ -203,7 +204,7 @@ def test_novel_routes_old_import_progress_and_metadata_refresh(client):
     assert len(result) == 3
     work = result[identity(remote)]
     assert work == dict(
-        remote, key=key, title="初版", author="林知", tags=["随笔", "历史"], cached=True, status="reading"
+        remote, key=key, title="初版", author="林知", tags=["随笔", "历史"], cached=True, status="reading", content_topics=[]
     )
     local = result[identity({"kind": "novel", "key": imported})]
     assert local["cached"] and "url" not in local and local["title"] == "旧港"
@@ -217,6 +218,7 @@ def test_novel_routes_old_import_progress_and_metadata_refresh(client):
         "title": "gone",
         "author": "",
         "tags": [],
+        "content_topics": [],
         "status": "reading",
     }
     write(
@@ -249,7 +251,7 @@ def test_api_saved_metadata_and_damaged_local_novel_use_online_fallback(client):
     )
     assert response.status_code == 200
     assert response.json == {
-        "entries": [dict(work, key=key, cached=False, status="unstarted")],
+        "entries": [dict(work, key=key, cached=False, status="unstarted", content_topics=[])],
         "total": 1,
         "offset": 0,
         "page": 1,
@@ -299,7 +301,7 @@ def test_bad_local_catalogs_do_not_hide_other_works(client, tmp_path):
     write(reading_status.path(), {identity(work): dict(work, revision=1, updated=7, status="dropped")})
     rows = shelf_catalog.catalog_entries({})
     assert len(rows) == 2
-    assert rows[identity(work)] == dict(work, author="", tags=[], status="dropped", cached=False)
+    assert rows[identity(work)] == dict(work, author="", tags=[], status="dropped", cached=False, content_topics=[])
     assert rows[identity({"kind": "manga", "source": "other", "key": "known"})]["title"] == "港口记录"
 
 
@@ -369,3 +371,112 @@ def test_reclassified_local_edition_leaves_rule_even_with_old_saved_tags(client)
     write(state_path, metadata)
     assert client.get(path).json["total"] == 0
     assert client.get("/api/shelves/search?q=tag:经济").json["total"] == 0
+
+
+def test_shelf_search_projects_only_persisted_subjects_of_each_import(client, monkeypatch):
+    from test_content_evidence_imports import edition
+
+    from engine import epub_import
+
+    keys = []
+    for topic in ("港务调度", "工程会计", "轮班考核"):
+        result = client.post("/api/books/import?filename=工程交接.epub", data=edition(f"<d:subject>{topic}</d:subject>"))
+        assert result.status_code == 201
+        keys.append(result.json["key"])
+    legacy = Path(state.BOOKS_DIR, keys[2], "_state.json")
+    old = json.loads(legacy.read_bytes())
+    del old["book"]["content_topics"]
+    old["book"]["tags"] = ["部门私人标签"]
+    write(legacy, old)
+    # A copied manifest lives under the wrong import identity.
+    copied_key = "local_" + "0" * 64
+    write(legacy.parent.parent / copied_key / "_state.json", json.loads(
+        (legacy.parent.parent / keys[0] / "_state.json").read_bytes()))
+
+    def forbid_archive(*args, **kwargs):
+        pytest.fail("shelf search attempted to open or hash a legacy EPUB")
+
+    with monkeypatch.context() as checks:
+        checks.setattr(epub_import, "_verified_archive", forbid_archive)
+        for _ in range(2):
+            result = client.get("/api/shelves/search", query_string={"q": "港口注册工程师"})
+            assert result.status_code == 200
+            rows = {row["key"]: row for row in result.json["entries"]}
+            assert set(rows) == {*keys, copied_key}
+            assert rows[keys[0]]["content_topics"] == [{"origin": "publisher", "topic": "港务调度"}]
+            assert rows[keys[1]]["content_topics"] == [{"origin": "publisher", "topic": "工程会计"}]
+            assert rows[keys[2]]["content_topics"] == rows[copied_key]["content_topics"] == []
+            assert rows[keys[2]]["tags"] == ["部门私人标签"]
+    # Opening the selected legacy detail can still recover the subject from its verified original.
+    assert client.get("/api/books/" + keys[2]).json["content_topics"] == [{"origin": "publisher", "topic": "轮班考核"}]
+
+
+def test_shelf_search_preserves_online_novel_edition_and_ignores_saved_display_tags(client):
+    url = "https://archive.example/survey"
+    source_topic = [{"origin": "source", "topic": "水文测量"}]
+    for source, topics in (("survey", source_topic), ("register", [])):
+        key = book_key_of(source, url)
+        book = {"source_uid": source, "book_url": url, "name": "潮位交接簿", "tags": ["班组待办"],
+                "content_topics": topics}
+        write(Path(state.BOOKS_DIR, key, "_state.json"), {"book": book, "chapters": [{"url": "shift-1"}]})
+    manual = {"kind": "novel", "source": "private", "url": url, "title": "潮位交接簿", "tags": ["班组待办"],
+              "content_topics": [{"origin": "publisher", "topic": "伪造的书架分类"}]}
+    write(shelves._path(), {"version": 1, "groups": {"later": group(manual)}})
+    rows = client.get("/api/shelves/search", query_string={"q": "tag:班组待办"}).json["entries"]
+    assert {r["source"]: r["content_topics"] for r in rows} == {
+        "survey": source_topic, "register": [], "private": []}
+    assert {r["url"] for r in rows} == {url}
+
+
+def test_manga_manifest_evidence_survives_personal_tag_edits_and_respects_edition(client):
+    origin = [{"origin": "community", "topic": "职场纪实"}]
+    personal = {"origin": "personal", "topic": "我的记录"}
+    library = [{"source": "mangadex", "comic_id": key, "title": "港务测绘图志", "tags": ["待编目"],
+                "chapters": 1, "content_topics": [{"origin": "publisher", "topic": "书架录入"}]}
+               for key in ("first", "second", "third")]
+    write(manga_api.MANGA_LIBRARY_FILE, library)
+    cache = Path(manga_api.MANGA_CACHE_DIR, "mangadex")
+    for key in ("first", "second", "third"):
+        write(cache / key / "_info_full.json", {"data": {"source": "mangadex", "id": key,
+              "title": "港务测绘图志", "content_topics": [*origin, personal]}})
+    # Even a same-title cache file with a conflicting embedded source/id cannot describe this edition.
+    write(cache / "third" / "_info_full.json", {"data": {"source": "mangadex", "id": "first",
+          "title": "港务测绘图志", "content_topics": origin}})
+    local = Path(manga_api.MANGA_DOWNLOADS_DIR, "mangadex/second/_info.json")
+    write(local, {"title": "港务测绘图志", "chapters": [{"id": "shift"}], "content_topics": []})
+    for tag in ("待编目", "部门私人标签"):
+        for item in library:
+            item["tags"] = [tag]
+        write(manga_api.MANGA_LIBRARY_FILE, library)
+        result = client.get("/api/shelves/search", query_string={"q": "tag:" + tag})
+        assert result.status_code == 200
+        rows = result.json["entries"]
+        assert {r["key"]: r["content_topics"] for r in rows} == {"first": origin, "second": [], "third": []}
+        assert all(r["tags"] == [tag] for r in rows)
+    first = identity({"kind": "manga", "source": "mangadex", "key": "first"})
+    shelf_catalog.catalog_entries({})[first]["content_topics"][0]["topic"] = "客户端展示标签"
+    assert shelf_catalog.catalog_entries({})[first]["content_topics"] == origin
+
+
+def test_shelf_search_cbz_keeps_archive_source_and_requires_membership(client):
+    from io import BytesIO
+
+    from test_cbz_import import archive, png
+
+    from engine.manga.local_cbz import prepare_archive, publish_archive
+
+    raw = archive([("ComicInfo.xml", "<ComicInfo><Title>港区测绘师日志</Title><Genre>测绘</Genre></ComicInfo>"),
+                   ("page.png", png("gray"))])
+    with prepare_archive(manga_api.MANGA_DOWNLOADS_DIR, "测绘师.cbz", BytesIO(raw)) as (stage, dest, info):
+        publish_archive(stage, dest)
+    topic = {"origin": "source", "topic": "测绘"}
+    write(Path(manga_api.MANGA_DOWNLOADS_DIR, "archive/only-metadata/_info.json"), {"content_topics": [topic]})
+    write(Path(manga_api.MANGA_CACHE_DIR, "archive/only-cache/_info_full.json"),
+          {"data": {"title": "港区测绘师日志", "content_topics": [topic]}})
+    rows = client.get("/api/shelves/search", query_string={"kind": "manga"}).json["entries"]
+    row, = rows
+    assert (row["source"], row["key"], row["content_topics"]) == ("local_cbz", info["comic_id"], [topic])
+    assert client.put("/api/content-advisories/preferences", json={"topics": ["测绘"]}).status_code == 200
+    work = {"kind": row["kind"], "source": row["source"], "id": row["key"], "evidence": row["content_topics"]}
+    result, = client.post("/api/content-advisories/evaluate", json={"works": [work]}).json["results"]
+    assert result["status"] == "matched" and result["matches"] == [{"origins": ["source"], "topic": "测绘"}]

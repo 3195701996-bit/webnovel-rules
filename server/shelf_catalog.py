@@ -3,6 +3,7 @@
 import os
 import re
 import stat
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -15,7 +16,6 @@ from server import (
     manga_metadata,
     novel_api,
     reading_status,
-    related,
     shelves,
     state,
 )
@@ -42,6 +42,22 @@ def _file_stamp(path):
     return ()  # Present but not a regular metadata file.
 
 
+def _stored_topics(data, origins=("source", "publisher", "community")):
+    """Copy only explicit, bounded advisory records from an edition's own metadata."""
+    values = data.get("content_topics")
+    if not isinstance(values, list) or len(values) > 128:
+        return []
+    topics = []
+    for item in values:
+        if not isinstance(item, dict) or item.get("origin") not in origins:
+            continue
+        label = item.get("topic")
+        if (isinstance(label, str) and len(label) <= 80 and label.strip()
+                and not any(unicodedata.category(c) in ("Cc", "Cs") for c in label)):
+            topics.append({"origin": item["origin"], "topic": label.strip()})
+    return topics
+
+
 @lru_cache(maxsize=8192)
 def _novel_metadata(path, stamp, overlay_stamp):
     """Cache the small projection, so repeated searches never need chapter bodies."""
@@ -63,17 +79,38 @@ def _novel_metadata(path, stamp, overlay_stamp):
         return None
     fields = {k: book[k] for k in ("name", "author", "book_url", "source_uid") if k in book}
     fields["tags"] = book.get("tags", book.get("kind"))
+    imported = data.get("local_import")
+    if isinstance(imported, dict):
+        # Listing a library must never reopen legacy originals. Detail can recover one on demand.
+        digest = imported.get("sha256")
+        if (imported.get("format") == "epub" and isinstance(digest, str)
+                and re.fullmatch("[0-9a-f]{64}", digest) and path.parent.name == "local_" + digest
+                and book.get("source_uid") == "local" and book.get("book_url") == "urn:webnovel:local:" + digest):
+            fields["content_topics"] = _stored_topics(book, ("publisher",))
+    elif book.get("book_url") and book.get("source_uid") != "local" and imported is None:
+        fields["content_topics"] = _stored_topics(book)
     return fields, bool(chapters)
 
 
-def _comic_metadata(path):
-    stamp = _file_stamp(path)
+@lru_cache(maxsize=4096)
+def _comic_metadata(path, stamp):
+    """Project one manifest once per revision, without retaining its catalog or chapter payloads."""
     if not stamp:
         return {}
-    try:
-        return related._metadata(path, stamp, None)
-    except (OSError, RecursionError):
+    data = load_json(path)
+    if path.name == "_info_full.json" and isinstance(data, dict):
+        data = data.get("data")
+    if not isinstance(data, dict):
         return {}
+    meta = {k: data[k] for k in ("title", "name", "author", "tags", "kind") if data.get(k)}
+    if "content_topics" in data:
+        source, key = path.parent.parent.name, path.parent.name
+        ids = [data[k] for k in ("comic_id", "id") if k in data]
+        if (data.get("source", source) in state.manga_source_aliases(source)
+                and all(type(i) in (str, int) and state._norm_comic_id(source, str(i))
+                        == state._norm_comic_id(source, key) for i in ids)):
+            meta["content_topics"] = _stored_topics(data)
+    return meta
 
 
 @lru_cache(maxsize=8)
@@ -156,7 +193,8 @@ def _local_novels(entries):
             try:
                 shelves._entry(online)
             except (shelves.ShelfError, UnicodeError):
-                pass  # An older folder key or a non-HTTP address may lack an online route.
+                # Keep a legacy folder readable without associating another online edition's evidence.
+                book = dict(book, content_topics=[])
             else:
                 ref = online
         yield ref, book, has_chapters
@@ -166,13 +204,18 @@ def catalog_entries(groups) -> dict[str, dict]:
     """Return fresh display rows keyed by shelves._entry identity. Tags are lists."""
     entries = {}
 
-    def merge(ref, meta, *, status=None, cached=False):
+    def merge(ref, meta, *, status=None, cached=False, topics=None):
         try:
             ident, route = shelves._entry(ref)
         except shelves.ShelfError:
             # A malformed legacy identity cannot be opened or used as a disk path.
             return
         row = entries.get(ident)
+        if meta.keys() == {"content_topics"}:
+            # Evidence alone cannot add a shelf membership or turn a favorite into a download.
+            if row is not None and topics is not None:
+                row["content_topics"] = topics
+            return
         if row is None:
             row = entries[ident] = dict(route, title=route["key"], author="", tags=[], status="unstarted")
             if route["kind"] == "novel":
@@ -184,6 +227,8 @@ def catalog_entries(groups) -> dict[str, dict]:
             row.update(route)
             row["local"] |= local_only_work(route["source"], route["key"])
         _describe(row, meta)
+        if topics is not None:
+            row["content_topics"] = topics
         if status:
             row["status"] = status
 
@@ -225,15 +270,17 @@ def catalog_entries(groups) -> dict[str, dict]:
         merge({"kind": "manga", "source": item.get("source"), "key": key, "local": True}, item)
 
     for ref, book, has_chapters in _local_novels(entries):
-        merge(ref, book, cached=has_chapters)
+        merge(ref, book, cached=has_chapters, topics=book.get("content_topics"))
 
     # Removing the shelf link can leave a permanent download behind. Temporary
     # detail caches only enrich an already known edition and never grant membership.
     for source in _folders(manga_api.MANGA_DOWNLOADS_DIR):
         for folder in _folders(source):
-            meta = _comic_metadata(folder / "_info.json")
+            path = folder / "_info.json"
+            meta = _comic_metadata(path, _file_stamp(path))
             if meta:
-                merge({"kind": "manga", "source": source.name, "key": folder.name, "local": True}, meta)
+                merge({"kind": "manga", "source": source.name, "key": folder.name, "local": True}, meta,
+                      topics=meta.get("content_topics"))
     overrides = manga_metadata.collection_values()
     cache_sources = {path.name: path for path in _folders(manga_api.MANGA_CACHE_DIR)}
     for row in entries.values():
@@ -246,9 +293,15 @@ def catalog_entries(groups) -> dict[str, dict]:
             if os.path.islink(folder):
                 continue
             for filename in ("_info_full.json", "_info.json"):
-                meta = _comic_metadata(folder / filename)
+                path = folder / filename
+                meta = _comic_metadata(path, _file_stamp(path))
                 if meta:
                     # Cache fields fill gaps; the saved title and local catalog take precedence.
                     _describe(row, meta, overwrite=False)
+                    if "content_topics" in meta:
+                        row.setdefault("content_topics", meta["content_topics"])
         manga_metadata.display_row(row["source"], row["key"], row, values=overrides(row["source"], row["key"]))
+    for row in entries.values():
+        # Keep cached records private. An explicit [] prevents fallback to personal display tags.
+        row["content_topics"] = [topic.copy() for topic in row.get("content_topics", ())]
     return entries
