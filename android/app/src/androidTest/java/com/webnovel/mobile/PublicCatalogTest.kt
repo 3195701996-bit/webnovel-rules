@@ -123,19 +123,24 @@ class PublicCatalogTest {
             val catalog = py.getModule("engine.opds")
             val json = py.getModule("json")
             val publications = JSONArray()
-            fun edition(title: String, audience: JSONObject) {
-                publications.put(JSONObject().put("metadata", JSONObject().put("title", title)
-                    .put("audience", audience).put("typicalAgeRange", "6-9")))
+            fun edition(title: String, audience: JSONObject, age: String = "6-9", subject: String? = null) {
+                val metadata = JSONObject().put("title", title).put("audience", audience).put("typicalAgeRange", age)
+                if (subject != null) metadata.put("subject", JSONObject()
+                    .put("scheme", "https://www.bisg.org/#bisac").put("code", subject))
+                publications.put(JSONObject().put("metadata", metadata))
             }
             edition("分龄版", JSONObject().put("@type", "EducationalAudience"))
             edition("教学研究版", JSONObject().put("audienceType", "General").put("educationalRole", "teacher"))
+            edition("标明分龄的排印版", JSONObject(), "6 – 9")
+            edition("年龄字段损坏的分龄版", JSONObject(), "unknown", "JUV000000")
+            edition("跨年龄普通版", JSONObject(), "9-18")
             val raw = JSONObject().put("metadata", JSONObject()).put("publications", publications).toString()
             val data = py.getModule("builtins").callAttr("bytes", raw, "utf-8")
             val feed = catalog.callAttr("read_feed", data, "https://opds-test.pglaf.org/opds/search?page=2")
             val books = JSONObject(json.callAttr("dumps", feed).toString())
                 .getJSONArray("sections").getJSONObject(0).getJSONArray("books")
-            assertEquals(1, books.length())
-            assertEquals("教学研究版", books.getJSONObject(0).getString("title"))
+            assertEquals(listOf("教学研究版", "跨年龄普通版"),
+                (0 until books.length()).map { books.getJSONObject(it).getString("title") })
         } finally {
             gateway.close()
         }

@@ -108,11 +108,20 @@ def _json_audience_labels(value):
             yield item
 
 
-def _child_age_range(value):
-    # Schema.org typicalAgeRange is a readership range, unlike reading difficulty
-    # or a content rating. Use only closed ranges wholly in BISAC's 0–11 band.
-    match = re.fullmatch(r"([0-9]{1,2})-([0-9]{1,2})", value.strip()) if isinstance(value, str) else None
-    return bool(match and int(match[1]) <= int(match[2]) <= 11)
+def _child_age_range(value) -> bool | None:
+    """Only a closed 0–11 readership band is child-only. None means no usable range."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if re.fullmatch(r"[0-9]{1,3}\s*[-–+]", value):
+        return False  # The publisher left the upper age open.
+    match = re.fullmatch(r"([0-9]{1,3})\s*[-–]\s*([0-9]{1,3})", value)
+    if not match:
+        return None
+    lower, upper = map(int, match.groups())
+    if lower > upper:
+        return None
+    return upper <= 11
 
 
 def _official_path(url):
@@ -205,8 +214,6 @@ def _publication_children(preset, identifier, subjects, files, dedicated, audien
         return specific_audiences <= {
             "children", "preschool children", "niños", "dzieci", "https://ns.editeur.org/onix/en/28/02",
         }
-    if ages:
-        return all(_child_age_range(v) for v in ages)
     for scheme, code, label in subjects:
         if scheme == _BISAC and code == "LIT009000":
             return False  # Literary Criticism / Children's & Young Adult Literature
@@ -214,6 +221,9 @@ def _publication_children(preset, identifier, subjects, files, dedicated, audien
             if any(part in {"history and criticism", "bibliography", "study and teaching"}
                    for part in (label or code).casefold().split(" -- ")[1:]):
                 return False
+    age_bands = [child for value in ages if (child := _child_age_range(value)) is not None]
+    if age_bands:
+        return all(age_bands)
     if evidence == "retain":
         return False
     if evidence == "uncorroborated":
@@ -229,7 +239,9 @@ def _is_full_acquisition(link):
 def _json_children(meta, preset, links, base, dedicated):
     audience = meta.get("audience", meta.get("http://purl.org/dc/terms/audience", []))
     audience = _json_audience_labels(audience)
-    ages = [meta["typicalAgeRange"]] if meta.get("typicalAgeRange") else []
+    ages = meta.get("typicalAgeRange", [])
+    if not isinstance(ages, list):
+        ages = [ages]
     subjects = meta.get("subject")
     headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
                 for item in _items(subjects if isinstance(subjects, list) else [subjects])]

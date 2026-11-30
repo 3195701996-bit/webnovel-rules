@@ -168,6 +168,42 @@ def test_declared_age_range_and_coded_category_are_distinct_from_reading_level()
 
 
 @pytest.mark.parametrize("encoding", ["atom", "json"])
+@pytest.mark.parametrize(("ages", "codes", "role", "visible"), [
+    pytest.param(["unknown"], ["JUV000000"], None, False, id="unknown-with-juvenile-fiction"),
+    pytest.param(["11-6"], ["JNF000000"], None, False, id="reversed-with-juvenile-nonfiction"),
+    pytest.param([" 6 - 11 "], [], None, False, id="spaced-hyphen"),
+    pytest.param(["6\u00a0–\u00a011"], [], None, False, id="typeset-en-dash"),
+    pytest.param(["9 – 12"], ["JUV000000"], None, True, id="mixed-age-edition"),
+    pytest.param(["8 -"], ["JNF000000"], None, True, id="open-upper-bound"),
+    pytest.param(["8+"], ["JUV000000"], None, True, id="ages-eight-and-up"),
+    pytest.param(["unknown", "6–9"], [], None, False, id="usable-age-among-placeholders"),
+    pytest.param(["6–9", "12-18"], ["JUV000000"], None, True, id="multiple-readership-bands"),
+    pytest.param(["6–9"], ["JNF000000"], "teacher", True, id="teacher-edition"),
+    pytest.param(["unknown"], ["JUV000000", "LIT009000"], None, True, id="criticism-with-placeholder"),
+    pytest.param(["6–9"], ["LIT009000"], None, True, id="criticism-with-typeset-range"),
+    pytest.param(["unknown"], [], None, True, id="no-classification"),
+    pytest.param(["11-6"], [], None, True, id="reversed-without-classification"),
+])
+def test_age_evidence_and_publication_classification(encoding, ages, codes, role, visible):
+    title = "河岸测绘笔记"
+    if encoding == "atom":
+        fields = "".join(f"<s:typicalAgeRange>{age}</s:typicalAgeRange>" for age in ages)
+        fields += "".join(f'<category scheme="{BISAC}" term="{code}"/>' for code in codes)
+        if role:
+            fields += f"<s:audience><s:educationalRole>{role}</s:educationalRole></s:audience>"
+        data = atom(entry(title, fields))
+    else:
+        meta = {"title": title, "typicalAgeRange": ages[0] if len(ages) == 1 else ages,
+                "subject": [{"scheme": BISAC, "code": code} for code in codes]}
+        if role:
+            meta["audience"] = {"educationalRole": role}
+        data = json.dumps({"metadata": {}, "publications": [{"metadata": meta}]}).encode()
+
+    assert books(opds.read_feed(data, PG + "search")) == ([title] if visible else [])
+    assert books(opds.read_feed(data, "https://personal.example/feed")) == [title]
+
+
+@pytest.mark.parametrize("encoding", ["atom", "json"])
 def test_generic_feed_audience_respects_edition_age_and_subject(encoding):
     titles = ["限定年龄版", "分龄版", "普通版", "跨年龄版", "成人研究版"]
     if encoding == "json":
