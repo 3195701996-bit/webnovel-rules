@@ -323,6 +323,7 @@ def _manga_search_one(a, q, page, order):
             out.append({
                 "id": c.id, "title": c.title, "author": c.author,
                 "cover": c.cover, "tags": c.tags, "source": a.key,
+                "content_topics": getattr(c, "content_topics", []),
                 "source_name": a.name, "total": getattr(c, "total", 0)})
         return a.key, out, ""
     except Exception as e:
@@ -350,7 +351,7 @@ def _manga_rows_to_groups(rows):
             continue
         groups[key] = {"title": r["title"], "author": r["author"],
                        "cover": r["cover"], "tags": r["tags"],
-                       "sources": [{k: r[k] for k in ("id", "source", "source_name")}]}
+                       "sources": [{k: r[k] for k in ("id", "source", "source_name", "content_topics") if k in r}]}
     return list(groups.values())
 
 
@@ -1082,6 +1083,7 @@ def _browse_manga_response(source, category, page, conditions):
                     "has_more": page * 30 < total_hits if total_hits is not None else bool(comics),
                     "results": [{"id": c.id, "title": c.title, "author": c.author,
                                  "cover": c.cover, "tags": c.tags,
+                                 "content_topics": getattr(c, "content_topics", []),
                                  "source": source, "source_name": ad.name}
                                 for c in comics]})
 
@@ -1714,6 +1716,7 @@ def api_manga_detail(source, comic_id):
             "id": comic_id,
             "comic_id": comic_id,
             "title": _local_meta.get("title") or comic_id,
+            "content_topics": _local_meta.get("content_topics", []),
             "cover": _local_meta.get("cover") or "",
             "source": source,
             "source_name": source_name,
@@ -1752,6 +1755,7 @@ def api_manga_detail(source, comic_id):
                     # （用户 2026-09-16 反馈，实测复现）。
                     "id": comic_id, "comic_id": comic_id,
                     "title": _li.get("title") or comic_id,
+                    "content_topics": _li.get("content_topics", []),
                     "description": _li.get("description") or "",
                     "cover": _li.get("cover") or "",
                     "source": source,
@@ -1803,6 +1807,7 @@ def api_manga_detail(source, comic_id):
         return jsonify(_ensure_identity({
             "id": comic_id, "comic_id": comic_id,
             "title": (_li.get("title") if isinstance(_li, dict) else None) or comic_id,
+            "content_topics": _li.get("content_topics", []) if isinstance(_li, dict) else [],
             "description": (_li.get("description") if isinstance(_li, dict) else "") or "",
             "cover": (_li.get("cover") if isinstance(_li, dict) else "") or "",
             "source": source,
@@ -1951,6 +1956,7 @@ def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
         "id": d.id, "title": d.title, "cover": d.cover,
         "sub_title": d.sub_title, "description": d.description,
         "author": d.author, "tags": d.tags,
+        "content_topics": getattr(d, "content_topics", []),
         "upload_time": d.upload_time, "update_time": d.update_time,
         "views": d.views, "likes": d.likes, "url": d.url,
         "source": source, "source_name": ad.name,
@@ -1996,6 +2002,7 @@ def _api_detail_fallback(source, comic_id, exc):
             "id": d.id, "title": d.title, "cover": d.cover,
             "sub_title": d.sub_title, "description": d.description,
             "author": d.author, "tags": d.tags,
+            "content_topics": getattr(d, "content_topics", []),
             "upload_time": d.upload_time, "update_time": d.update_time,
             "views": d.views, "likes": d.likes, "url": d.url,
             "source": "copymanga", "source_name": "拷贝漫画(网页降级)",

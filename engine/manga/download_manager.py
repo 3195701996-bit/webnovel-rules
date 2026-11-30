@@ -1442,8 +1442,8 @@ class DownloadManager:
                                 _old_id not in _manifest_ids):
                             _manifest_chapters.append(dict(_row, local_archive=True))
                             _manifest_ids.add(_old_id)
-                    atomic_write(info_p, {"chapters": _manifest_chapters, "cover": cover,
-                                          "title": title})
+                    atomic_write(info_p, {"chapters": _manifest_chapters, "cover": cover, "title": title,
+                                          "content_topics": getattr(_detail, "content_topics", [])})
                 # 2) 章节选择
                 if sel_chapters:
                     # start() 允许传 {"id": ...} 字典章节，set() 会对 dict 抛 TypeError

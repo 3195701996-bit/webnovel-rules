@@ -165,6 +165,8 @@ def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):
     try:
         c = SourceCrawler(src)
         book = c.get_book(src0.get('book_url', ''), fast=True)
+        if getattr(book, 'content_topics', None) is not None:
+            src0['content_topics'] = book.content_topics
         if book.chapter_count:
             src0['chapter_count'] = book.chapter_count
         if book.last_chapter:

@@ -14,6 +14,7 @@ import os
 import re
 
 from engine.adapters import catalog_adapter_class
+from engine.adapters.content_evidence import rule_content_topics
 from engine.rules import RuleEngine, normalize_url
 
 MAX_PAGE = 50
@@ -169,6 +170,7 @@ def explore(src, url, page=1, timeout=15):
                 continue
             books.append({
                 "name": name,
+                "content_topics": rule_content_topics(rs.get("kind"), engine, el),
                 "author": engine.get_string(rs.get("author", ""), el, base_url=base),
                 # 榜单里的链接常是相对路径（实测 "/97310/"）。必须归一成绝对地址：
                 # 界面拿它去 POST /api/tasks 建任务，服务端会按公网地址做 SSRF 校验，

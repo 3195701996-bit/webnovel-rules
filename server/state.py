@@ -802,6 +802,7 @@ def _build_groups(all_books, kw, search_type, sort_mode, _cache=None):
         g['sources'].append({
             'source_uid': b.get('source_uid', ''), 'source_name': b.get('source_name', ''),
             'book_url': b.get('book_url', ''),
+            **({'content_topics': b['content_topics']} if 'content_topics' in b else {}),
             'last_chapter': b.get('last_chapter', ''),
             'update_time': b.get('update_time', ''),
             'word_count': b.get('word_count', ''),

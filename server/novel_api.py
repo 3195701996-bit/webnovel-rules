@@ -20,7 +20,7 @@ from engine.crawler import (export_is_fresh as _export_is_fresh,
                             merge_book_txt as _merge_book_txt)
 from engine.app_utils import (now_iso, _norm, atomic_write, atomic_write_text,
                               load_json, _read_json, update_json, read_progress_map, InvalidProgressStore, chapter_cache_keys,
-                              chapter_cache_valid, file_fingerprint,
+                              chapter_cache_valid, file_fingerprint, book_key_of,
                               cache_key_of as _cache_key)
 from engine.config import (TOC_CACHE_TTL, SLOW_COOLDOWN,
                            SEARCH_MAX_WORKERS, SEARCH_SOURCE_TIMEOUT,
@@ -1539,7 +1539,7 @@ def api_import_local_book():
 
 @bp.route("/api/books/<book_key>")
 def api_book_detail(book_key):
-    from engine.epub_import import detail_accessibility
+    from engine.epub_import import detail_accessibility, imported_content_topics
     book_key = _safe_seg(book_key, "书籍")
     d = os.path.join(BOOKS_DIR, book_key)
     if not os.path.isdir(d):
@@ -1553,6 +1553,12 @@ def api_book_detail(book_key):
     live_failed = _failed_live(d, failed)
     info = state.get("book") or {}
     imported = state.get("local_import")
+    source_uid = info.get("source_uid") or ""
+    book_url = info.get("book_url") or ""
+    if not source_uid and not imported and isinstance(book_url, str) and book_url:
+        legacy_source = book_key.rpartition("_")[0]
+        if legacy_source and book_key_of(legacy_source, book_url) == book_key:
+            source_uid = legacy_source
     original_format = imported.get("format") if isinstance(imported, dict) else None
     cache_map = chapter_cache_keys(d)
     # 0.55.0: "已下载"只看**磁盘上真的有缓存**（与 _scan_books 同口径）。
@@ -1570,6 +1576,9 @@ def api_book_detail(book_key):
         "key": book_key,
         "name": info.get("name") or book_key,
         "author": info.get("author", ""),
+        "source_uid": source_uid,
+        "book_url": book_url,
+        "content_topics": imported_content_topics(d, info, imported) if imported else info.get("content_topics", []),
         "intro": info.get("intro", ""),
         "total": len(chapters),
         "done": done,
@@ -2288,7 +2297,7 @@ def api_search_detail():
     try:
         c = SourceCrawler(src)
         book = c.get_book(book_url, fast=True)
-        m = re.search(r'(?:共|全书|总)?(\d+)\s*(?:章|节)', book.last_chapter + ' ' + book.kind)
+        m = re.search(r'(?:共|全书|总)?(\d+)\s*(?:章|节)', (book.last_chapter or '') + ' ' + (getattr(book, 'kind', '') or ''))
         cc = int(m.group(1)) if m else 0
         if cc:
             with _toc_lock:
@@ -2309,6 +2318,7 @@ def api_search_detail():
             "update_time": book.update_time,
             "word_count": book.word_count,
             "chapter_count": cc,
+            "content_topics": getattr(book, "content_topics", None) or [],
             "intro": book.intro,
         })
     except Exception as e:
