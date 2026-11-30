@@ -187,4 +187,4 @@
 | Unglue.it | 官方书目提供可获取的 EPUB。 | 双端书目已接入，Android 验证《Lagos_2060》的本地正文。[服务说明](https://unglue.it/api/help) |
 | CQD 的 xkcd 中文翻译 | 中文站目录按原作编号识别到 697 项。第 353 幅译图可解码，1036 × 1176 像素。 | 已作为独立繁中源接入，按原作编号对应并显示作者与译者。692 篇进入静态阅读目录，模拟器已完整下载并解码第 353 篇。[验收](source-stage-results.md#xkcd-繁中译本)[翻译项目](https://github.com/CQD/xkcd.tw) · [中文站](https://xkcd.tw/) |
 
-古登堡已有在线书目入口。用两部中文小说复查该入口，OPDS 按书名检索分别返回《吶喊》（27166）和《海上花列傳》（26872），语种为 zh，每部均有独立的 EPUB3 获取链接。本轮桌面网络取这两个 EPUB 时 TLS 连接提前关闭，保留为待验的中文正文样本。它们归入现有古登堡目录。[鲁迅作品目录](https://www.gutenberg.org/ebooks/author/26193) · [《海上花列傳》出版记录](https://www.gutenberg.org/ebooks/26872)
+古登堡已有在线书目入口。用两部中文小说复查该入口，OPDS 按书名检索分别返回《吶喊》（27166）和《海上花列傳》（26872），语种为 zh，每部均有独立的 EPUB3 获取链接。先前下载遇到 TLS 连接提前关闭。12 月 1 日再次取到两条官方 OPDS 元数据；当前宿主 DNS 将文件域名解析到保留地址，独立访问目录给出的两个 EPUB 链接均收到 HTTP 503。两部作品的中文正文导入仍待可用网络复验。它们归入现有古登堡目录。[鲁迅作品目录](https://www.gutenberg.org/ebooks/author/26193) · [《海上花列傳》出版记录](https://www.gutenberg.org/ebooks/26872)
