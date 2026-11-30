@@ -77,3 +77,24 @@ def test_opds_combines_publisher_audiences_across_vocabularies(encoding):
 def test_explicit_age_band_preserves_age_span_and_professional_context(label, expected):
     node = element("item", f"<d:audience>{label}</d:audience>")
     assert opds.excluded_syndication_content(node) is expected
+
+
+@pytest.mark.parametrize(("readership", "expected"), [
+    ("未标注", True), ("unknown", True), ("幼児", True), ("未就学児", True),
+    ("小学校低学年", True), ("教員", False), ("for teachers", False),
+])
+def test_placeholder_cannot_mask_a_declared_age_band(readership, expected):
+    fields = f"<d:audience>{readership}</d:audience><s:typicalAgeRange>4–6</s:typicalAgeRange>"
+    assert opds.excluded_syndication_content(element("item", fields)) is expected
+
+
+def test_localized_publisher_audiences_in_opds_json():
+    def edition(title, labels):
+        values = [{"@value": label, "@language": "ja"} for label in labels]
+        return {"metadata": {"title": title, "audience": {"audienceType": values}}}
+
+    data = {"metadata": {}, "publications": [
+        edition("分龄样本", ["未就学児"]), edition("教师用书", ["教員"]), edition("共同研修", ["幼児", "教員"])]}
+    books = opds.read_feed(json.dumps(data).encode(),
+                           "https://opds-test.pglaf.org/opds/search")["sections"][0]["books"]
+    assert [book["title"] for book in books] == ["教师用书", "共同研修"]

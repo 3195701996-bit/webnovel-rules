@@ -59,9 +59,11 @@ _CHILD_AUDIENCES = {
     "儿童", "兒童", "少儿", "少兒", "幼儿", "幼兒", "婴幼儿", "嬰幼兒", "低龄儿童", "低齡兒童",
     "学龄前儿童", "學齡前兒童", "学龄前", "學齡前", "小学生", "小學生", "小朋友", "儿童读者", "兒童讀者",
     "儿童读物", "兒童讀物", "少儿读物", "少兒讀物",
+    "幼児", "未就学児", "小学校低学年",
 }
 _GENERIC_AUDIENCES = {"", "general", "general audience", "general readers", "learner", "student",
-                      "一般读者", "一般讀者", "普通读者", "普通讀者"}
+                      "unknown", "unspecified", "not specified", "n/a", "一般", "一般读者", "一般讀者",
+                      "普通读者", "普通讀者", "未知", "未标注", "未標註", "未注明", "未註明"}
 _BISAC = "https://www.bisg.org/#bisac"  # Readium Web Publication Manifest subject.scheme
 _PG_SHELVES = "https://www.gutenberg.org/ebooks/bookshelf/"
 _PG_SUBJECTS = "https://www.gutenberg.org/ebooks/subject/"
@@ -127,7 +129,7 @@ def _json_audience_labels(value):
             fields = [item[k] for k in ("audienceType", "educationalRole") if item.get(k)] or [
                 item.get("@value") or item.get("@id")]
             for field in fields:
-                yield from field if isinstance(field, list) else [field]
+                yield from _json_audience_labels(field)
         else:
             yield item
 

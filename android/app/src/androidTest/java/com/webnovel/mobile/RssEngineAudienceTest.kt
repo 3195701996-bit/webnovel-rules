@@ -46,9 +46,11 @@ class RssEngineAudienceTest {
                                '<item r:about="lab/1"><title>焊缝抽检</title></item></r:RDF>')
                         return nullcontext((url, 'application/rdf+xml', BytesIO(xml.encode())))
                     readership = '<d:audience>學齡前兒童</d:audience>' if url.endswith('/excluded') else ''
-                    xml = ('<rss version="2.0" xmlns:d="http://purl.org/dc/terms/"><channel>'
+                    xml = ('<rss version="2.0" xmlns:d="http://purl.org/dc/terms/" xmlns:s="https://schema.org/"><channel>'
                            '<title>检验通报</title>' + readership +
                            '<item><title>分龄样例</title><d:audience>３至６歲兒童</d:audience></item>'
+                           '<item><title>仅有年龄段</title><d:audience>未标注</d:audience>'
+                           '<s:typicalAgeRange>4–6</s:typicalAgeRange></item>'
                            '<item><title>儿童设施的检验规范</title><d:audience>工程师</d:audience>'
                            '<description>检查焊缝与抽样报告。</description></item></channel></rss>')
                     return nullcontext((url, 'application/rss+xml', BytesIO(xml.encode())))
