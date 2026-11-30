@@ -616,6 +616,7 @@ fun NovelReaderScreen(
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var prefs by remember { mutableStateOf(ReaderPrefs.load(ctx)) }
+    val guide = rememberNovelGuideSettings()
     var index by rememberSaveable(bookKey) { mutableIntStateOf(startIndex.coerceAtLeast(1)) }
     var liveUrl by rememberSaveable(bookKey) { mutableStateOf(startUrl) }
     var chapter by remember { mutableStateOf<ChapterContent?>(null) }
@@ -861,7 +862,7 @@ fun NovelReaderScreen(
                     onRetry = { scope.launch { load(index, posPct, liveUrl) } },
                 )
                 else -> ChapterBody(
-                    bookKey = bookKey, c = c, prefs = prefs, colors = bg,
+                    bookKey = bookKey, c = c, prefs = prefs, colors = bg, guide = guide.value,
                     restorePct = initialPosition, targetText = textTarget, jumpGeneration = jumpGeneration,
                     viewport = viewport, position = publicationPosition,
                     onVisible = { visibleParagraph = it },
@@ -920,6 +921,7 @@ fun NovelReaderScreen(
             }
             if (showPrefs) {
                 PrefsOverlay(
+                    guide = guide,
                     prefs = prefs,
                     onChange = { p -> prefs = p; ReaderPrefs.save(ctx, p) },
                     onClose = { showPrefs = false },
@@ -985,6 +987,7 @@ private fun ChapterBody(
     c: ChapterContent,
     prefs: ReaderPrefs,
     colors: ReaderColors,
+    guide: NovelGuidePrefs,
     restorePct: Int,
     targetText: NovelTextTarget?, jumpGeneration: Int, onVisible: (Int) -> Unit,
     viewport: PublicationViewport, position: PublicationPosition?,
@@ -1088,58 +1091,62 @@ private fun ChapterBody(
             }
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().testTag("novel_chapter_body"),
-            contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp, top = 16.dp,
-                bottom = 16.dp + with(density) { extraEndPadding.toDp() }),
-        ) {
-            item {
-                Text(
-                    c.name,
-                    onTextLayout = { layouts[0] = it },
-                    color = colors.fg,
-                    fontSize = (prefs.fontSizeSp + 4).sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = ((prefs.fontSizeSp + 4) * prefs.lineHeightMul).sp,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-            }
-            itemsIndexed(paras) { n, p ->
-                DisposableEffect(n) { onDispose { layouts.remove(n + 1) } }
-                val picture = c.images[p]
-                val hit = targetText?.takeIf { it.paragraph == n }
-                val start = if (hit == null) 0 else p.offsetByCodePoints(0, hit.start)
-                if (picture != null) NovelIllustrationView(bookKey, picture)
-                else Text(
-                    buildAnnotatedString {
-                        append(p)
-                        if (hit != null) addStyle(SpanStyle(background = Color(0xFFFFDC77), color = Color.Black),
-                            start, start + hit.quote.length)
-                    },
-                    onTextLayout = { layout ->
-                        layouts[n + 1] = layout
-                        if (hit != null) matchLineOffset = layout.getLineTop(layout.getLineForOffset(start)).toInt()
-                    },
-                    color = colors.fg,
-                    style = prefs.novelTextStyle(),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap),
-                )
-            }
-            item {
-                Spacer(Modifier.height(24.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    OutlinedButton(onClick = onNext, enabled = c.next != null) { Text("下一章") }
+        NovelGuidedViewport(guide, listState, layouts, paras, c.images.keys, firstParagraphItem = 1,
+            ink = colors.fg) { selection ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().testTag("novel_chapter_body"),
+                contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp, top = 16.dp,
+                    bottom = 16.dp + with(density) { extraEndPadding.toDp() }),
+            ) {
+                item {
+                    Text(
+                        c.name,
+                        onTextLayout = { layouts[0] = it },
+                        color = colors.fg,
+                        fontSize = (prefs.fontSizeSp + 4).sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = ((prefs.fontSizeSp + 4) * prefs.lineHeightMul).sp,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "全 ${c.total} 章",
-                    color = colors.dim,
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(24.dp))
+                itemsIndexed(paras) { n, p ->
+                    DisposableEffect(n) { onDispose { layouts.remove(n + 1) } }
+                    val picture = c.images[p]
+                    val hit = targetText?.takeIf { it.paragraph == n }
+                    val start = if (hit == null) 0 else p.offsetByCodePoints(0, hit.start)
+                    if (picture != null) NovelIllustrationView(bookKey, picture)
+                    else Text(
+                        buildAnnotatedString {
+                            append(p)
+                            if (hit != null) addStyle(SpanStyle(background = Color(0xFFFFDC77), color = Color.Black),
+                                start, start + hit.quote.length)
+                        },
+                        onTextLayout = { layout ->
+                            layouts[n + 1] = layout
+                            if (hit != null) matchLineOffset = layout.getLineTop(layout.getLineForOffset(start)).toInt()
+                        },
+                        color = selection.textColor(n + 1, colors.fg, colors.bg),
+                        style = prefs.novelTextStyle(),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
+                            .novelGuideMark(n + 1, selection, colors.fg),
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(24.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        OutlinedButton(onClick = onNext, enabled = c.next != null) { Text("下一章") }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "全 ${c.total} 章",
+                        color = colors.dim,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
@@ -1293,6 +1300,7 @@ private fun TocOverlay(
 /** 阅读设置：字号、行距、主题；立即生效并落盘；外壳与全局暖墨一致，Slider 走 accent */
 @Composable
 private fun PrefsOverlay(
+    guide: NovelGuideSettings,
     prefs: ReaderPrefs,
     onChange: (ReaderPrefs) -> Unit,
     onClose: () -> Unit,
@@ -1326,6 +1334,7 @@ private fun PrefsOverlay(
                     valueRange = ReaderPrefs.MIN_LINE..ReaderPrefs.MAX_LINE,
                 )
                 Spacer(Modifier.height(WnSpace.md))
+                NovelGuideControls(guide)
                 NovelTypographyControls(prefs, onChange)
                 Text("主题", color = WnColors.ink, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(WnSpace.xs))

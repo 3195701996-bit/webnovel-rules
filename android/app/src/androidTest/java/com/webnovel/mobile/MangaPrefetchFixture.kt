@@ -1,0 +1,118 @@
+package com.webnovel.mobile
+
+import android.net.Uri
+import java.io.Closeable
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Real HTTP requests from both EngineGateway and Coil. Each connection has its own worker,
+ * so a deliberately held image cannot conceal speculative requests from the recorder. */
+internal class MangaPrefetchFixture : Closeable {
+    val source = "fixture-technical-pages"
+    val book = "calibration"
+    val root = "/api/manga/$source/$book"
+    val requests = CopyOnWriteArrayList<Uri>()
+    val failManifests = AtomicInteger()
+    private val server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+    val endpoint = EngineEndpoint("prefetch-test", server.localPort, "")
+    private val workers = Executors.newCachedThreadPool()
+    @Volatile var sparse = false
+    @Volatile var jpeg = SelfTestComic.makeJpeg(1)
+    @Volatile var holdPage = -1
+    val releasePage = CountDownLatch(1)
+    val heldResponseFinished = CountDownLatch(1)
+
+    private val acceptor = Thread {
+        try {
+            while (!server.isClosed) {
+                val socket = server.accept()
+                workers.execute {
+                    try { socket.use(::respond) } catch (_: IOException) { /* Coil cancelled */ }
+                }
+            }
+        } catch (e: IOException) {
+            if (!server.isClosed) throw e
+        }
+    }.apply { start() }
+
+    fun imagePages(chapter: String, since: Int = 0): List<Int> {
+        val prefix = "$root/chapter/$chapter/img/"
+        return requests.drop(since).mapNotNull { uri ->
+            uri.path?.takeIf { it.startsWith(prefix) }?.substringAfterLast('/')?.toInt()?.plus(1)
+        }
+    }
+
+    fun manifests(chapter: String) = requests.filter { it.path == "$root/chapter/$chapter/urls" }
+
+    private fun manifest(chapter: String, local: Boolean): ByteArray {
+        val numbers = (1..24).map { if (sparse) 2 * it - 1 else it }
+        val images = JSONArray()
+        numbers.forEach { page -> images.put(JSONObject()
+            .put("url", "$root/chapter/$chapter/img/${page - 1}").put("local", local)) }
+        return JSONObject().put("images", images).put("count", numbers.size)
+            .put("local_only", local).put("page_direction", "rtl").apply {
+                if (sparse) put("page_numbers", JSONArray(numbers))
+            }.toString().toByteArray()
+    }
+
+    private fun respond(socket: Socket) {
+        val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        val request = input.readLine() ?: return
+        var contentLength = 0
+        while (true) {
+            val line = input.readLine()
+            if (line.isNullOrEmpty()) break
+            if (line.startsWith("Content-Length:", true)) contentLength = line.substringAfter(':').trim().toInt()
+        }
+        repeat(contentLength) { input.read() }
+        val uri = Uri.parse(request.substringAfter(' ').substringBefore(' '))
+        requests.add(uri)
+        val path = uri.path.orEmpty()
+        val local = uri.getQueryParameter("catalog") == "local"
+        var code = 200
+        var type = "application/json"
+        val held = path.startsWith("$root/chapter/a/img/") && path.substringAfterLast('/').toInt() + 1 == holdPage
+        val body = when {
+            path == root -> """{"source":"$source","comic_id":"$book","title":"Calibration charts","chapters":[{"id":"a","name":"A"},{"id":"b","name":"B"}],"downloaded":["a","b"],"local_only":$local}""".toByteArray()
+            path.endsWith("/urls") -> {
+                if (failManifests.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
+                    code = 503
+                    "{}".toByteArray()
+                } else manifest(path.substringBeforeLast('/').substringAfterLast('/'), local)
+            }
+            "/img/" in path || path.endsWith("/cover") -> {
+                type = "image/jpeg"
+                if (held) releasePage.await()
+                jpeg
+            }
+            else -> """{"ok":true,"favorites":[],"history":[],"status":"idle"}""".toByteArray()
+        }
+        try {
+            socket.getOutputStream().apply {
+                write("HTTP/1.1 $code Result\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                write(body)
+                flush()
+            }
+        } finally {
+            if (held) heldResponseFinished.countDown()
+        }
+    }
+
+    override fun close() {
+        releasePage.countDown()
+        server.close()
+        acceptor.join(2000)
+        workers.shutdown()
+        workers.awaitTermination(2, TimeUnit.SECONDS)
+        MangaReadCache.invalidate(source, book)
+    }
+}

@@ -1,0 +1,49 @@
+.reader-main { --guide-height: 48px; }
+#paper[data-guide] { --guide-space: var(--guide-height); }
+#novel-guide:not([hidden]) {
+  position: sticky;
+  top: 58px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  height: var(--guide-height);
+  background: var(--bg-elevated);
+  border-block-end: 1px solid var(--border);
+}
+#novel-guide button, #novel-guide select {
+  min-height: 40px;
+  min-width: 0;
+}
+#novel-guide select {
+  max-width: 40%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+#novel-guide-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#novel-guide-band {
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--accent-soft);
+  border-block-end: 2px solid var(--accent);
+}
+#paper[data-guide] .body { color: var(--text-secondary); }
+#paper[data-guide] .guide-current { color: var(--text); }
+#paper[data-guide="paragraph"] .guide-current, #paper[data-guide] .guide-current:has(img) {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+  box-decoration-break: clone;
+}
+@media (max-width: 768px) {
+  #novel-guide:not([hidden]) { top: 0; }
+}

@@ -3,6 +3,8 @@
 package com.webnovel.mobile
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -20,9 +22,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +38,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -53,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -228,6 +237,8 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
         mutableIntStateOf(if (startIndex == 0 || downloaded.contains(startIndex)) startIndex
                           else (downloaded.firstOrNull() ?: startIndex))
     }
+    val guide = rememberNovelGuideSettings()
+    var showGuide by rememberSaveable(novelKey) { mutableStateOf(false) }
     var showToc by rememberSaveable(novelKey) { mutableStateOf(startIndex == 0) }
     var chapterTitle by remember(index) { mutableStateOf("") }
 
@@ -245,6 +256,9 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
             actions = {
                 TextButton(onClick = { showToc = true },
                     modifier = Modifier.testTag("offline_toc")) { Text("目录") }
+                IconButton(onClick = { showGuide = true }) {
+                    Icon(Icons.Outlined.TextFields, contentDescription = "阅读辅助")
+                }
             },
         )
     }) { pad ->
@@ -270,15 +284,7 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
                                 color = WnColors.inkDim)
                         }
                     } else {
-                        LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"),
-                            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = WnSpace.lg)) {
-                            items(chapter.paragraphs) { para ->
-                                val picture = chapter.images[para]
-                                if (picture != null) NovelIllustrationView(novelKey, picture)
-                                else Text(para, style = prefs.novelTextStyle(),
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap))
-                            }
-                        }
+                        OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value)
                     }
                 }
             }
@@ -292,6 +298,15 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
                     modifier = Modifier.weight(1f)) { Text("下一章") }
             }
         }
+    }
+    if (showGuide) {
+        AlertDialog(
+            onDismissRequest = { showGuide = false },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) { NovelGuideControls(guide) }
+            },
+            confirmButton = { TextButton(onClick = { showGuide = false }) { Text("关闭") } },
+        )
     }
     if (showToc) {
         androidx.compose.material3.AlertDialog(
@@ -308,6 +323,35 @@ private fun OfflineNovelContent(novelKey: String, startIndex: Int, downloaded: L
             },
             confirmButton = { TextButton(onClick = { showToc = false }) { Text("关闭") } },
         )
+    }
+}
+
+@Composable
+private fun OfflineNovelChapterBody(
+    novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs,
+) {
+    val paragraphs = remember(chapter) { chapter.paragraphs }
+    val listState = rememberLazyListState()
+    val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
+    val ink = LocalContentColor.current
+    val paper = MaterialTheme.colorScheme.background
+    // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
+    NovelGuidedViewport(guide, listState, layouts, paragraphs, chapter.images.keys,
+        firstParagraphItem = 0, ink = ink) { selection ->
+        LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"), state = listState,
+            contentPadding = PaddingValues(horizontal = prefs.marginDp.dp, vertical = WnSpace.lg)) {
+            itemsIndexed(paragraphs) { index, paragraph ->
+                val picture = chapter.images[paragraph]
+                if (picture != null) NovelIllustrationView(novelKey, picture)
+                else {
+                    DisposableEffect(layouts, index) { onDispose { layouts.remove(index) } }
+                    Text(paragraph, style = prefs.novelTextStyle(), color = selection.textColor(index, ink, paper),
+                        onTextLayout = { layouts[index] = it },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
+                            .novelGuideMark(index, selection, ink))
+                }
+            }
+        }
     }
 }
 
@@ -349,17 +393,20 @@ private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history:
     val chapterIdx = remember(chapterId, chapters) { chapters.indexOfFirst { it.id == chapterId }.coerceAtLeast(0) }
     val current = chapters.getOrNull(chapterIdx)
     val images = catalog.chapters.getOrNull(chapterIdx)?.second.orEmpty()
+    val handsFree = rememberMangaHandsFree(catalog, current?.id)
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
         history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
     }
     fun openChapter(index: Int) {
         val target = chapters.getOrNull(index) ?: return
+        handsFree.stop()
         // The current chapter counts as visited even when it was opened via ordinary navigation.
         current?.let { visited = visited + it.id }
         chapterId = target.id
     }
     fun leaveReader() {
         // The shell retains saveable destination state on pop. End this session on either back action.
+        handsFree.stop()
         chapterId = null
         visited = emptySet()
         onBack()
@@ -377,15 +424,28 @@ private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history:
             panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
         }
 
-        Scaffold(topBar = {
+        MangaHandsFreeMotion(handsFree, listState)
+        Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
                 title = {
-                    Text(current?.let { "${it.label} · ${chapterIdx + 1}/${chapters.size}" } ?: "离线阅读",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column {
+                        Text(current?.let { "${it.label} · ${chapterIdx + 1}/${chapters.size}" } ?: "离线阅读",
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (handsFree.atEnd) Text("已到本地可读末页", style = MaterialTheme.typography.labelSmall)
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = ::leaveReader) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    if (handsFree.running) {
+                        TextButton(onClick = { handsFree.stop() }) { Text("停止免手持") }
+                    } else {
+                        MangaHandsFreeMenu(handsFree, paged = false,
+                            enabled = images.isNotEmpty() && zoom == 1f && !listState.isScrollInProgress,
+                            onStart = handsFree::start)
                     }
                 },
             )
@@ -400,7 +460,10 @@ private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history:
                         Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f).padding(start = WnSpace.md))
-                        TextButton(onClick = onRetryHistory) { Text("重试读取历史") }
+                        TextButton(onClick = {
+                            handsFree.stop()
+                            onRetryHistory()
+                        }) { Text("重试读取历史") }
                     }
                 }
                 Box(

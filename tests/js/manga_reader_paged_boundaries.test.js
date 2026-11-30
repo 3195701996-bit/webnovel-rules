@@ -20,7 +20,7 @@ const document={createElement:()=>new Element(), body:{scrollHeight:1500},
   getElementById:()=>({value:'11'})};
 const ctx=vm.createContext({window,document,Math,settings:{mode:'double',flip:'zone'},
   _curGen:1,_curChId:'chapter',_pageIdx:0,_seekGeneration:0,loading:false,pg0:21,chIdx:0,chapters:[{id:'chapter',name:'测试'}],
-  $:selector=>stage, esc:x=>x, preloadPaged:()=>{},syncReaderProgress:()=>{},scheduleProgressSave:()=>{},
+  $:selector=>stage, esc:x=>x, readerPageWindow:{claim:()=>new Element(),display(){},configure(){},refresh(){}},syncReaderProgress:()=>{},scheduleProgressSave:()=>{},
   currentPage:()=>1, setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout:()=>{},
 });
 for(const name of ['readerSpreadLayout','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {

@@ -16,6 +16,11 @@ function environment() {
     _locateY: -1, _userMoved: false, _seekGeneration: 0, _pendingScrollSeek: null,
     document: {documentElement:{scrollHeight:12000}, querySelectorAll: () => wraps},
     scrollReaderTo(y) { positions.push(y); window.scrollY = Math.round(y); },
+    readerPageWindow: {refresh() {
+      const first = tops.findIndex((_, i) => (tops[i + 1] ?? Infinity) > window.scrollY);
+      const end = tops.findIndex(y => y >= window.scrollY + window.innerHeight);
+      return [first, end < 0 ? tops.length : end];
+    }},
     _mountImg(...args) { callbacks.push(args[5]); },
     setTimeout(fn) { timers.push(fn); },
   });

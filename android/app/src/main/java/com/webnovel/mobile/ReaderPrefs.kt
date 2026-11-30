@@ -24,6 +24,7 @@ data class ReaderPrefs(
     val marginDp: Int = 20,
     val bodyWeight: Int = 400,
     val justified: Boolean = false,
+    val mangaPrefetchPages: Int = DEFAULT_MANGA_PREFETCH,
 ) {
     companion object {
         const val MIN_FONT = 14
@@ -73,6 +74,7 @@ data class ReaderPrefs(
                 paragraphGapQuarters = sp.getInt("paragraph_gap_quarters", 2).coerceIn(0, 8),
                 marginDp = sp.getInt("text_margin_dp", 20).coerceIn(8, 40),
                 bodyWeight = sp.getInt("body_weight", 400).coerceIn(400, 700),
+                mangaPrefetchPages = mangaPrefetchDepth(sp.getInt("manga_prefetch_pages", DEFAULT_MANGA_PREFETCH)),
                 justified = sp.getBoolean("justify_body", false),
             )
         }
@@ -87,6 +89,7 @@ data class ReaderPrefs(
                 .putInt("paragraph_gap_quarters", p.paragraphGapQuarters.coerceIn(0, 8))
                 .putInt("text_margin_dp", p.marginDp.coerceIn(8, 40))
                 .putInt("body_weight", p.bodyWeight.coerceIn(400, 700))
+                .putInt("manga_prefetch_pages", mangaPrefetchDepth(p.mangaPrefetchPages))
                 .putBoolean("justify_body", p.justified)
                 .apply()
         }

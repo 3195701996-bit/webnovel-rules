@@ -13,7 +13,9 @@ function bindNovelReaderLayout(onTurn) {
 
   function edge() {
     const bar = document.querySelector('.topbar');
-    return getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+    const guide = document.querySelector('#novel-guide');
+    const toolbarHeight = guide?.offsetHeight || 0;
+    return toolbarHeight + (getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0);
   }
 
   function paragraphAt(index) {

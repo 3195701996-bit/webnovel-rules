@@ -38,12 +38,24 @@ assert.doesNotMatch(detail, /[\u2b07\u2b73]/,
   'download labels must avoid down-arrow glyphs that render as tofu in common browser fonts');
 assert.doesNotMatch(reader, /[\u2b07\u2b73]/,
   'reader download controls must avoid down-arrow glyphs that render as tofu in common browser fonts');
-assert.match(css, /@media\s*\(max-width:\s*380px\)[\s\S]*?\.reader-top \.toc-btn\s*\{[^}]*white-space:\s*nowrap/s,
-  'reader toolbar controls must stay on one line on narrow screens');
-assert.match(reader, /\.reader-top \.back,\s*\.reader-top \.toc-btn,\s*\.reader-top \.nav-btn\s*\{[^}]*min-height:\s*44px/s,
-  'mobile reader controls must retain an accessible 44px touch target');
-assert.match(reader, /\.reader-top \.toc-btn\s*\{[^}]*white-space:\s*nowrap/s,
-  'reader directory button must not wrap its label');
+// The reader template overrides the shared toolbar styles at its compact breakpoint.
+// Playwright checks the resulting hit boxes and visible title at 320px and 390px.
+const compact = reader.match(/@media\s*\(max-width:\s*768px\)\s*\{([\s\S]*?)\n\}/)?.[1];
+assert.ok(compact, 'reader must define its compact toolbar layout');
+assert.match(compact, /#reader-top\s*\{[^}]*flex-wrap:\s*nowrap/,
+  'the compact reader toolbar must stay on one line');
+assert.match(compact, /#reader-top \.toc-btn\s*\{[^}]*white-space:\s*nowrap/,
+  'the compact directory button must not wrap its label');
+const targets = compact.match(/#reader-top\s+:is\(([^)]+)\)\s*\{([^}]+)\}/);
+assert.ok(targets, 'compact reader must size the toolbar touch targets');
+for (const selector of ['.back', '.toc-btn', '.nav-btn']) {
+  assert.ok(targets[1].split(',').map(s => s.trim()).includes(selector), selector);
+}
+for (const size of ['min-width', 'min-height']) {
+  assert.match(targets[2], new RegExp(size + ':\\s*44px\\b'), 'compact touch targets need ' + size);
+}
+assert.match(reader, /\.reader-top \.ttl\s*\{[^}]*flex:\s*1\b[^}]*text-overflow:\s*ellipsis/,
+  'the book title must receive the remaining toolbar width and truncate long text');
 assert.match(reader, /#reader-chapter-label\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis/s,
   'long chapter names in the floating progress bar must not force horizontal overflow');
 assert.match(reader, /@media\s*\(max-width:\s*360px\)[\s\S]*?#reader-chapter-label\s*\{[^}]*display:\s*none/s,

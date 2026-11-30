@@ -48,10 +48,8 @@ assert.doesNotMatch(reader, /img\.onload\s*=\s*\(\)\s*=>\s*\{[^}]*_settled\s*=\s
   'the image load handler must not pre-mark the settle callback as already consumed');
 assert.match(reader, /existing\.dataset\.mountSettled === '1'[\s\S]{0,100}_mountWaiters/,
   'seeking must wait for an image already mounted by lazy loading');
-assert.match(reader, /if \(force \|\| \(item && typeof item === 'object' && item\.local\)\)[\s\S]{0,120}img\.loading = 'eager'/,
-  'images required to calculate a seek target must not remain deferred by native lazy loading');
-assert.match(reader, /const forceForSeek = i >= pg - 2;[\s\S]{0,140}if \(!forceForSeek && !w\.querySelector\('img'\)\) continue;/,
-  'seeking deep into a long chapter must not eagerly fetch every earlier page');
+assert.match(reader, /const \[first, end\] = readerPageWindow\.refresh\(\);[\s\S]{0,80}i < Math\.min\(end, pg\)/,
+  'seek layout must wait only on currently visible pages through its target');
 assert.match(reader, /window\.addEventListener\('wheel',[\s\S]*?window\.addEventListener\('touchmove'/,
   'automatic browser scroll anchoring must not masquerade as manual reader scrolling');
 assert.match(reader, /if \(!e\.target\.closest\('#stage'\)\) return;/,

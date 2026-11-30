@@ -252,6 +252,11 @@ internal fun ReaderPrefsScreen(onBack: () -> Unit) {
                     }, shape = WnPillShape) { Text("横向翻页") }
                 }
             }
+            var choosingPrefetch by remember { mutableStateOf(false) }
+            MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
+                prefs = prefs.copy(mangaPrefetchPages = it)
+                ReaderPrefs.save(ctx, prefs)
+            }
             if (prefs.horizontalPaging) {
                 TextButton(onClick = {
                     prefs = prefs.copy(wideSpreads = !prefs.wideSpreads)

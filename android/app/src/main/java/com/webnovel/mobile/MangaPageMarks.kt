@@ -10,7 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private data class MangaPageMark(val id: String, val chapter: String, val label: String, val page: Int, val note: String, val embeddedName: String = "")
@@ -24,7 +26,7 @@ internal fun MangaPageMarks(
     val path = mangaPath(source, comicId, "/bookmarks")
     var marks by remember(path) { mutableStateOf(emptyList<MangaPageMark>()) }
     var message by remember(path) { mutableStateOf("正在读取书签…") }
-    var busy by remember(path) { mutableStateOf(false) }
+    var busy by remember(path) { mutableStateOf(true) }
     var editing by rememberSaveable(path) { mutableStateOf("") }
     var draft by rememberSaveable(path) { mutableStateOf("") }
     var removing by rememberSaveable(path) { mutableStateOf("") }
@@ -55,20 +57,22 @@ internal fun MangaPageMarks(
         }
         response.optString("embedded_error").takeIf { it.isNotBlank() }?.let { message += " · $it" }
     }
+    suspend fun runRequest(block: suspend () -> Unit) = withContext(Dispatchers.Main.immediate) {
+        try { block() }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { message = error.message ?: "处理书签失败" }
+        finally { busy = false }
+    }
     fun runAction(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        scope.launch {
-            try { block() }
-            catch (error: CancellationException) { throw error }
-            catch (error: Exception) { message = error.message ?: "处理书签失败" }
-            finally { busy = false }
-        }
+        scope.launch { runRequest(block) }
     }
-    LaunchedEffect(path) { runAction { refresh() } }
 
     AlertDialog(onDismissRequest = onDismiss, title = { Text("页书签") }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Start after the dialog window has composed its loading state, even on a fast local GET.
+            LaunchedEffect(path) { runRequest { refresh() } }
             Text(message, style = MaterialTheme.typography.bodySmall)
             if (current != null) Row {
                 visiblePages.forEach { page ->

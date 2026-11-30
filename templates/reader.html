@@ -189,10 +189,10 @@ html, body { transition: background .2s, color .2s; }
 #publication-back-status:not(:empty) { display:block; padding:.4rem; background:var(--bg-card); }
 #paper.paged { min-height:0; padding-block:12px; }
 #paper.paged .reader-flow {
-  height:max(6rem, calc(100dvh - 248px)); column-count:1; column-gap:32px;
+  height:max(6rem, calc(100dvh - 248px - var(--guide-space, 0px))); column-count:1; column-gap:32px;
   column-fill:auto; overflow:hidden; overflow-anchor:none;
 }
-#paper.paged img { max-height:max(6rem, calc(100dvh - 248px)); object-fit:contain; }
+#paper.paged img { max-height:max(6rem, calc(100dvh - 248px - var(--guide-space, 0px))); object-fit:contain; }
 #paper :is(p,h1):focus { outline:2px solid var(--accent-2); outline-offset:-2px; }
 #paper.paged + .reader-tools {
   display:flex; justify-content:center; align-items:center; gap:.5rem 1rem; flex-wrap:wrap; margin:.5rem 0;
@@ -205,8 +205,8 @@ html, body { transition: background .2s, color .2s; }
   body:has(#publication-dialog[open]) :is(.reader-side, #toc-overlay) { display:none; }
   #publication-return { bottom:calc(76px + env(safe-area-inset-bottom)); }
   #paper.paged + .reader-tools { flex-direction:column; }
-  #paper.paged .reader-flow { height:max(6rem, calc(100dvh - 280px - env(safe-area-inset-bottom))); }
-  #paper.paged img { max-height:max(6rem, calc(100dvh - 280px - env(safe-area-inset-bottom))); }
+  #paper.paged .reader-flow { height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
+  #paper.paged img { max-height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
 }
 #locations-open { margin:0 10px 8px; }
 #novel-locations { width:min(38rem,92vw); max-height:80dvh; box-sizing:border-box; border:1px solid var(--border); border-radius:12px; background:var(--bg); color:var(--text); }
@@ -236,6 +236,7 @@ html, body { transition: background .2s, color .2s; }
   #paper .body p, #preview-body p { margin-block-end: var(--novel-gap, 1.5em); }
 }
 </style>
+<link rel="stylesheet" href="/static/css/novel_reading_guide.css">
 </head>
 <body>
 <header class="topbar">
@@ -267,6 +268,12 @@ html, body { transition: background .2s, color .2s; }
   </aside>
 
   <main class="reader-main">
+    <nav id="novel-guide" aria-label="阅读辅助导航" hidden>
+      <button type="button" class="btn small" aria-keyshortcuts="ArrowUp" title="上移（↑）">上一段</button>
+      <select aria-label="选择段落"></select>
+      <button type="button" class="btn small" aria-keyshortcuts="ArrowDown" title="下移（↓）">下一段</button>
+    </nav>
+    <div id="novel-guide-status" role="status" aria-atomic="true"></div>
     <div class="reader-paper" id="paper">
       <div class="loading">📖 选择左侧章节开始阅读</div>
     </div>
@@ -291,6 +298,7 @@ html, body { transition: background .2s, color .2s; }
   </main>
 </div>
 
+<div id="novel-guide-band" aria-hidden="true" hidden></div>
 <button class="reader-settings-btn" id="m-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">⚙</button>
 <div class="mobile-bar">
   <button class="bar-btn" type="button" id="toc-toggle" aria-controls="chapter-list" aria-expanded="false">目录</button>
@@ -301,6 +309,12 @@ html, body { transition: background .2s, color .2s; }
 <div class="sheet-mask" id="m-mask" aria-hidden="true"></div>
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
   <h3>阅读设置</h3>
+  <div class="settings-row">
+    <label class="label" for="novel-guide-mode">阅读辅助</label>
+    <select id="novel-guide-mode">
+      <option value="off">关闭</option><option value="line">行标尺</option><option value="paragraph">段落聚焦</option>
+    </select>
+  </div>
   <label class="settings-row">
     <span class="label">阅读方式</span>
     <select id="reader-layout"><option value="scroll">滚动</option><option value="paged">翻页</option></select>
@@ -392,6 +406,7 @@ html, body { transition: background .2s, color .2s; }
 <script src="/static/js/toc_render.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
+<script src="/static/js/novel_reading_guide.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
 <script>
@@ -823,7 +838,9 @@ function renderChapter(ch) {
     scrollTocToCurrent();
   }
   // 恢复上次章内滚动位置（仅进入时首次渲染消费）；切章/翻章仍从顶部开始
+  readingGuide.prepare();
   readerLayout.rendered(_restorePct);
+  readingGuide.resume();
   _restorePct = 0;
 }
 
@@ -889,7 +906,7 @@ $('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total)
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
       document.querySelector('dialog[open]') || $('#m-sheet').classList.contains('open') ||
-      e.target.isContentEditable || e.target.closest?.('input,textarea,select,[role="slider"]')) return;
+      e.target.isContentEditable || e.target.closest?.('#novel-guide,input,textarea,select,[role="slider"]')) return;
   const direction = {ArrowLeft:-1, ArrowRight:1}[e.key];
   if (!direction) return;
   e.preventDefault();
@@ -939,6 +956,7 @@ document.addEventListener('visibilitychange', () => {
 
 
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); });
+const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
 const publication = bindPublicationNavigation({
   key:KEY,
   position() {
@@ -972,6 +990,7 @@ const publication = bindPublicationNavigation({
       renderChapter(ch);
     }
     readerLayout.place(target, true);
+    readingGuide.follow(target);
     savePos();
     if (reordered) publication.refresh();
   }
@@ -1051,6 +1070,14 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
       applySettings(true);
     };
   }
+  const guideMode = $m('#novel-guide-mode');
+  guideMode.value = ['line', 'paragraph'].includes(settings.guide) ? settings.guide : 'off';
+  readingGuide.setMode(guideMode.value);
+  guideMode.onchange = () => {
+    settings.guide = guideMode.value;
+    readingGuide.setMode(settings.guide);
+    try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {}
+  };
   const size = Number(settings.fs);
   settings.fs = Number.isFinite(size) ? Math.min(24, Math.max(14, Math.round(size))) : 17;
   if (![1.6, 1.9, 2.3].includes(Number(settings.lh))) settings.lh = 1.9;
@@ -1082,7 +1109,10 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
       b.classList.toggle('active', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    if (anchor) readerLayout.place(anchor);
+    if (anchor) {
+      readerLayout.place(anchor);
+      readingGuide.reflow();
+    }
     try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {}
   }
   const fsDec = $m('#m-fs-dec'), fsInc = $m('#m-fs-inc');
@@ -1183,6 +1213,7 @@ bindNovelLocations({
     const toggle = document.querySelector('#toc-toggle');
     if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
     readerLayout.revealMark(mark);
+    readingGuide.follow({paragraph:anchor.paragraph, offset:start});
     savePos();
     if (reordered) publication.refresh();
   }

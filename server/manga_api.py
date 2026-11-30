@@ -14,14 +14,14 @@ from pathlib import Path
 from functools import lru_cache
 from types import SimpleNamespace
 
-from flask import Blueprint, jsonify, request, abort, Response
+from flask import Blueprint, current_app, jsonify, request, abort, Response
 
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
 from engine.manga.download_manager import (
     _CHAPTER_NUMERAL, _read_library_list, chapter_number, latest_main_chapter, MangaLibraryWriteError,
 )
 from engine.manga.manager import RETIRED_SOURCE_KEYS, local_only_work
-from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
+from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, chapter_spreads, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
 from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_FAV_FILE, MANGA_CACHE_DIR,
                            MANGA_DOWNLOADS_DIR, MANGA_STATE_DIR,
@@ -1505,6 +1505,42 @@ def api_original_cbz(comic_id):
                          cid, info.get("filename") or "漫画.cbz", "application/vnd.comicbook+zip")
 
 
+@bp.get("/api/manga/local_cbz/<comic_id>/spread-cbz")
+def api_spread_cbz(comic_id):
+    from tempfile import TemporaryFile
+    from zipfile import BadZipFile
+    from flask import send_file
+    from engine.manga.local_cbz import MAX_ARCHIVE, write_spread_cbz
+    from server.imported_file import open_original
+
+    cid = _safe_comic_id(CBZ_SOURCE, comic_id)
+    info = _cbz_info(cid)
+    directory = Path(MANGA_DOWNLOADS_DIR, CBZ_SOURCE, cid)
+    stream = TemporaryFile()
+    try:
+        with open_original(directory / "original.cbz", cid) as original:
+            write_spread_cbz(original, stream, info)
+        size = stream.tell()
+        if size > MAX_ARCHIVE:
+            raise ValueError("标记版文件超出 CBZ 导入上限")
+        stream.seek(0)
+        name = re.sub(r'[\x00-\x1f\x7f]', '_', Path(info.get('filename', '漫画.cbz')).stem)
+        response = send_file(stream, as_attachment=True, download_name=f"{name}-跨页标记版.cbz",
+                             mimetype="application/vnd.comicbook+zip", max_age=0)
+        response.content_length = size
+        response.call_on_close(stream.close)
+        return response
+    except FileNotFoundError:
+        stream.close()
+        return _err_json("导入原文件已缺失，可从原始文件或备份取回", 404)
+    except (ValueError, BadZipFile, NotImplementedError) as exc:
+        stream.close()
+        return _err_json(str(exc), 409)
+    except BaseException:
+        stream.close()
+        raise
+
+
 @bp.route("/api/manga/<source>/<comic_id>")
 def api_manga_detail(source, comic_id):
     def _ensure_identity(_payload):
@@ -2021,6 +2057,18 @@ def _work_read_adapter(source, comic_id):
     return None if local_only_work(source, comic_id) else _manga_read_adapter(source)
 
 
+def _warm_reader_manifest(source, comic_id, chapter_id, *, pages=False, next_chapter=False):
+    """Legacy readers delegate warming here. Current readers schedule their own page window."""
+    if request.args.get("prefetch") == "0":
+        return
+    for enabled, schedule in ((pages, _warm_chapter_images), (next_chapter, _prefetch_next_chapter_images)):
+        if enabled:
+            try:
+                schedule(source, comic_id, chapter_id)
+            except Exception:
+                current_app.logger.debug("Chapter prefetch unavailable", exc_info=True)
+
+
 @bp.route("/api/manga/<source>/<comic_id>/chapter/<chapter_id>")
 def api_manga_chapter(source, comic_id, chapter_id):
 
@@ -2081,14 +2129,7 @@ def api_manga_chapter(source, comic_id, chapter_id):
                 pass
             return jsonify(_resp)
         imgs = _get_chapter_images(ad, source, comic_id, chapter_id)
-        # 0.62.1：**阅读器一打开本章就后台预热本章**。此前只有 /urls 会预热（且只预热
-        # "下一话"），而原生阅读器走的是这个端点 → 用户滚到哪一页才现取哪一页，
-        # 每页一次往返（实测单页 1.5–2.5s），表现为"加载过慢"。预热是单飞 + 后台，
-        # 不阻塞本响应；已下载/已缓存页会被跳过。
-        try:
-            _warm_chapter_images(source, comic_id, chapter_id)
-        except Exception:
-            pass
+        _warm_reader_manifest(source, comic_id, chapter_id, pages=True)
         return jsonify({"images": imgs, "count": len(imgs),
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id})
@@ -2119,7 +2160,8 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
             return _err_json("本章本地页缺失，请重新导入原漫画文件", 404)
         return jsonify(images=[{"local": True, "url": _img_url(i)} for i in sorted(indexes)],
                        count=len(indexes), source=source, comic_id=comic_id, chapter_id=chapter_id,
-                       local_only=True, page_direction=info["page_direction"], double_pages=chapter["double_pages"])
+                       local_only=True, page_direction=info["page_direction"],
+                       double_pages=chapter_spreads(Path(directory).parent, info, chapter))
     _known0 = None
     """章节图片批量接口：一次返回全部图片加载方式
     - 已下载 → 本地 API 路径（fast, 服务器直出）
@@ -2207,12 +2249,8 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                     out0 = [{"local": True,
                              "url": _img_url(i)}
                             for i in range(_n0)]
-                    # P1-2: 阅读期后台预取下一话（单飞 + 异常静默）
                     if not _local_only and _ad0 is not None:
-                        try:
-                            _prefetch_next_chapter_images(source, comic_id, chapter_id)
-                        except Exception:
-                            pass
+                        _warm_reader_manifest(source, comic_id, chapter_id, next_chapter=True)
                     _resp0 = {"images": out0, "count": len(out0),
                               "source": source, "comic_id": comic_id,
                               "chapter_id": chapter_id, "local_only": True}
@@ -2346,11 +2384,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                 else:
                     out.append({"local": False, "url": _urls[i]})
             if any(_e.get("lazy") for _e in out) and not _local_only:
-                # 部分本地（缺页走懒下载）→ 后台预热缺页，滚动不再等往返
-                try:
-                    _warm_chapter_images(source, comic_id, chapter_id)
-                except Exception:
-                    pass
+                _warm_reader_manifest(source, comic_id, chapter_id, pages=True)
             return jsonify({"images": out, "count": len(out),
                             "source": source, "comic_id": comic_id,
                             "chapter_id": chapter_id, "local_only": True})
@@ -2358,12 +2392,6 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
             return _err_json("本机目录中没有可读图片；请返回完整目录并显式选择在线章节", 404)
         # 无本地文件 → 原逻辑（请求源站拿图列表）
         ad, imgs = _manga_read_images(ad, source, comic_id, chapter_id)
-        # P1-2: 阅读期后台预取下一话（当前话列表已出，立刻异步预热下一话，
-        # 用户翻页时命中内存/磁盘缓存秒回；单飞 + 异常静默）
-        try:
-            _prefetch_next_chapter_images(source, comic_id, chapter_id)
-        except Exception:
-            pass
         # 混淆源（jm 等：图片块倒序，需服务器还原）→ 一律走服务器懒下载通道，
         # 避免 App/浏览器直连 CDN 拿到未还原的乱序图片
         _scrambled = hasattr(ad, "unscramble_image")
@@ -2374,14 +2402,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                             "url": _img_url(i)})
             else:
                 out.append({"local": False, "url": u})
-        if any(_e.get("lazy") for _e in out):
-            # 混淆源（jm 等）：图片必须经服务器还原 → 启动服务器端流水线预热。
-            # 用户看第一页的时间（加载/布局/阅读）里，后续页已在后台入库，
-            # 滚动时命中本地磁盘（毫秒级）而不是等一次 CDN 往返。
-            try:
-                _warm_chapter_images(source, comic_id, chapter_id)
-            except Exception:
-                pass
+        _warm_reader_manifest(source, comic_id, chapter_id, pages=bool(imgs) and _scrambled, next_chapter=True)
         return jsonify({"images": out, "count": len(out),
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id})

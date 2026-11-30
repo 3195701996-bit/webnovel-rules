@@ -326,6 +326,47 @@ def test_urls_triggers_warm_for_lazy_source(env):
     assert _wait(lambda: len(_cached_pages(env, CH1)) >= 5, timeout=8)
 
 
+@pytest.mark.parametrize("cached", [0, 3, 20])
+def test_reader_controlled_prefetch_loads_only_demanded_image(env, monkeypatch, cached):
+    import app
+    ma = env["ma"]
+    client = app.app.test_client()
+    # Exercise the cold, partially-cached and complete chapter paths. All three
+    # must preserve normal manifests without scheduling pages or the next chapter.
+    directory = env["cache"] / "jm" / CID / CH1
+    directory.mkdir(parents=True, exist_ok=True)
+    for i in range(cached):
+        (directory / f"{i:04d}.webp").write_bytes(_WEBP)
+    urls = [f"https://cdn.invalid/jm/{CID}/{CH1}/{i}.webp" for i in range(20)]
+    (directory.parent / (CH1 + "_imgs.json")).write_text(json.dumps({"v": 2, "urls": urls}))
+    pending = []
+    monkeypatch.setattr(ma, "_warm_chapter_images", lambda *args: pending.append(("pages", args)))
+    monkeypatch.setattr(ma, "_prefetch_next_chapter_images", lambda *args: pending.append(("next", args)))
+    base = f"/api/manga/jm/{CID}/chapter/{CH1}"
+    result = client.get(base + "/urls?prefetch=0")
+    assert result.status_code == 200, result.data
+    manifest = result.json
+    assert manifest["count"] == len(manifest["images"]) == 20
+    assert env["dl"].calls == [] and not pending
+    last = client.get(manifest["images"][-1]["url"])
+    assert last.status_code == 200 and last.data == _WEBP
+    assert env["dl"].calls == ([(CH1, 19)] if cached < 20 else []) and not pending
+
+
+def test_legacy_manifest_allows_request_scoped_opt_out(env, monkeypatch):
+    import app
+    ma = env["ma"]
+    scheduled = []
+    monkeypatch.setattr(ma, "_get_chapter_images", lambda *args: ["https://cdn.invalid/page"])
+    monkeypatch.setattr(ma, "_warm_chapter_images", lambda *args: scheduled.append(args))
+    client = app.app.test_client()
+    path = f"/api/manga/jm/{CID}/chapter/{CH1}"
+    new = client.get(path + "?prefetch=0")
+    assert new.status_code == 200 and scheduled == []
+    old = client.get(path)
+    assert new.json == old.json and scheduled == [("jm", CID, CH1)]
+
+
 # ── 6. 缓存命中：磁盘静态直出 + 强缓存/304 ───────────────────
 def test_cached_image_served_immutable_and_304(env):
     import app

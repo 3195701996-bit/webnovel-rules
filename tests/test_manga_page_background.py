@@ -85,7 +85,7 @@ def test_settings_reuse_decoded_page_and_restore_manual_choice(reader, tmp_path)
     expect(body).not_to_have_attribute("data-manga-matte", "")
     control = open_settings(page)
     expect(control).to_have_value("default")
-    page.wait_for_function("window._curImgs._pre.keep.every(img => img.complete)")
+    page.wait_for_function("performance.getEntriesByType('resource').some(r => r.name.endsWith('/art/green'))")
     requests = []
     page.on("request", lambda r: requests.append(r.url) if r.resource_type == "image" else None)
     control.select_option("adaptive")

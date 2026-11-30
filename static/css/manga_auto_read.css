@@ -1,0 +1,23 @@
+#auto-scroll-speed, #auto-page-interval {
+  flex:1; min-height:32px; border:1px solid var(--border); border-radius:8px;
+  padding:3px 8px; background:var(--bg-elevated); color:var(--text);
+}
+#settings-panel { max-height:calc(100dvh - 64px); overflow-y:auto; }
+.auto-read-control {
+  position:fixed; right:max(12px, env(safe-area-inset-right));
+  bottom:calc(76px + env(safe-area-inset-bottom)); z-index:71;
+  display:flex; align-items:center; gap:8px;
+}
+.auto-read-control button, #auto-read-status:not(:empty) {
+  border:1px solid var(--border); border-radius:9px; padding:6px 12px;
+  background:var(--bg-elevated); color:var(--text);
+}
+.auto-read-control button { min-height:40px; cursor:pointer; }
+.auto-read-control button[aria-pressed="true"] { border-color:var(--accent); }
+#reader-bottom.hidden ~ .auto-read-control { bottom:max(12px, env(safe-area-inset-bottom)); }
+#reader-bottom.hidden ~ .auto-read-control:not(:focus-within):has([aria-pressed="false"]):has(#auto-read-status:empty) {
+  opacity:0; pointer-events:none;
+}
+body:has(#settings-panel.show, #toc-panel.show, #manga-page-marks[open]) .auto-read-control {
+  visibility:hidden;
+}

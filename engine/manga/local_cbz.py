@@ -4,13 +4,18 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
+from copy import copy
 from collections import defaultdict
 from contextlib import contextmanager
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path, PurePosixPath
+from statistics import median
 from zipfile import BadZipFile, ZipFile
 
-from .image_validation import MAX_PAGE, page_info
+from .image_validation import MAX_PAGE, oriented_size, page_info
 
 
 SOURCE = 'local_cbz'
@@ -29,11 +34,9 @@ def _natural(name):
     return tuple(part(t) for t in re.split(r'([0-9]+)', name)), name
 
 
-def _metadata(archive, metadata):
+def _metadata_xml(archive, metadata):
     from lxml import etree
 
-    if metadata is None:
-        return {}, {}
     if metadata.file_size > 2 << 20:
         raise ValueError('ComicInfo.xml 过大')
     try:
@@ -43,6 +46,13 @@ def _metadata(archive, metadata):
         raise ValueError('ComicInfo.xml 无法解析') from exc
     if etree.QName(root).localname != 'ComicInfo':
         raise ValueError('ComicInfo.xml 缺少 ComicInfo 根节点')
+    return root
+
+
+def _metadata(archive, metadata):
+    if metadata is None:
+        return {}, {}
+    root = _metadata_xml(archive, metadata)
     fields = {k: (root.findtext('{*}' + k) or '').strip()
               for k in ('Title', 'Series', 'Number', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
     pages = {}
@@ -51,8 +61,10 @@ def _metadata(archive, metadata):
             index = int(page.get('Image', ''))
         except ValueError:
             continue
-        pages[index] = {'cover': page.get('Type', '').casefold() == 'frontcover',
-                        'spread': page.get('DoublePage', '').casefold() in ('true', '1'),
+        flag = page.get('DoublePage', '').strip().casefold()
+        role = page.get('Type', '').casefold()
+        pages[index] = {'cover': role == 'frontcover', 'role': role,
+                        'spread': flag in ('true', '1') if flag else None,
                         'bookmark': page.get('Bookmark', '').strip()[:300]}
     return fields, pages
 
@@ -70,11 +82,92 @@ def _write_page(archive, entry, directory, index):
     if entry.file_size > MAX_PAGE:
         raise ValueError(f'单页文件过大：{entry.filename}')
     data = archive.read(entry)
-    fmt, _, _ = page_info(data, entry.filename, IMAGE_FORMATS)
+    fmt, width, height = page_info(data, entry.filename, IMAGE_FORMATS, oriented=True)
     ext = IMAGE_FORMATS[fmt]
     destination = directory / f'{index:04d}{ext}'
     destination.write_bytes(data)
-    return destination
+    return destination, (width, height)
+
+
+def _spread_indexes(sizes, marks):
+    """Infer intact two-leaf scans among portrait leaves of this chapter."""
+    portraits = [w / h for (w, h), mark in zip(sizes, marks)
+                 if 0 < w < h and 0.45 <= w / h <= 0.93 and not mark.get('spread')
+                 and mark.get('role', '') in ('', 'story')]
+    reference = median(portraits) if len(portraits) >= 2 else None
+    result = []
+    for index, ((w, h), mark) in enumerate(zip(sizes, marks)):
+        flag = mark.get('spread')
+        if flag is None and reference and w > h > 0 and mark.get('role', '') in ('', 'story'):
+            # Compare shapes, not pixel resolutions, so differently scaled leaves
+            # remain comparable. Uniform landscape albums have no portrait reference.
+            flag = 1.7 <= w / h / reference <= 2.35
+        if flag:
+            result.append(index)
+    return result
+
+
+def _header_size(data):
+    from PIL import Image
+
+    if len(data) >= 30 and data.startswith(b'RIFF') and data[8:12] == b'WEBP':
+        # Pillow's WebP decoder requires a complete RIFF. The canvas or first
+        # key frame gives the dimensions without reading a whole archived page.
+        chunk = data[12:16]
+        if chunk == b'VP8X':
+            if data[20] & 8:  # EXIF orientation may change the display axes
+                return 0, 0
+            return 1 + int.from_bytes(data[24:27], 'little'), 1 + int.from_bytes(data[27:30], 'little')
+        if chunk == b'VP8L' and data[20] == 0x2f:
+            packed = int.from_bytes(data[21:25], 'little')
+            return 1 + (packed & 0x3fff), 1 + ((packed >> 14) & 0x3fff)
+        if chunk == b'VP8 ' and data[23:26] == b'\x9d\x01\x2a':
+            return int.from_bytes(data[26:28], 'little') & 0x3fff, int.from_bytes(data[28:30], 'little') & 0x3fff
+    try:
+        with Image.open(BytesIO(data), formats=('JPEG', 'PNG', 'GIF')) as image:
+            return oriented_size(image)
+    except (ValueError, OSError, EOFError, SyntaxError, Image.DecompressionBombError):
+        return 0, 0
+
+
+def _archived_spreads(archive, pages, marks):
+    sizes = []
+    for entry in pages:
+        with archive.open(entry) as stream:
+            sizes.append(_header_size(stream.read(64 * 1024)))
+    return _spread_indexes(sizes, [marks.get(entry, {}) for entry in pages])
+
+
+@lru_cache(maxsize=128)
+def _legacy_spreads(original, revision, chapter_id):
+    with ZipFile(original) as archive:
+        _, chapters, marks, _, _ = _archive_catalog(archive)
+        for identity, _, pages in chapters:
+            if chapter_id == identity:
+                return tuple(_archived_spreads(archive, pages, marks))
+    return ()
+
+
+def chapter_spreads(directory, info, chapter):
+    recorded = chapter.get('double_pages', [])
+    if info.get('spread_version') == 1:
+        return recorded
+    # For old imports, inspect only the requested chapter and retain its original
+    # explicit flags if the source archive is missing or damaged.
+    original = directory / 'original.cbz'
+    try:
+        revision = original.lstat()
+        if not stat.S_ISREG(revision.st_mode):
+            return recorded
+        key = (revision.st_ino, revision.st_size, revision.st_mtime_ns, revision.st_ctime_ns)
+        inferred = _legacy_spreads(original, key, chapter['id'])
+    except (BadZipFile, OSError, EOFError, ValueError, NotImplementedError):
+        return recorded
+    return sorted(set(recorded).union(inferred))
+
+
+def _page_order(entry):
+    return _natural(entry.filename.replace("\\", "/"))
 
 
 def _archive_catalog(archive):
@@ -108,8 +201,7 @@ def _archive_catalog(archive):
     if not grouped:
         raise ValueError('CBZ 中没有可阅读的漫画页')
     fields, descriptions = _metadata(archive, meta)
-    ordered_paths = sorted((e for entries in grouped.values() for e in entries),
-                           key=lambda e: _natural(e.filename.replace("\\", "/")))
+    ordered_paths = sorted((e for entries in grouped.values() for e in entries), key=_page_order)
     page_marks = {e: descriptions[i] for i, e in enumerate(ordered_paths) if i in descriptions}
 
     chapters = []
@@ -125,7 +217,7 @@ def _archive_catalog(archive):
                 bookmarks.append(dict(id=f'{chapter_id}:{number}', chapter_id=chapter_id,
                                       label=label, page=number, name=name))
     volumes, episodes = split_chapters(bookmarks, label="label")
-    return fields, chapters, page_marks, volumes + episodes
+    return fields, chapters, page_marks, volumes + episodes, meta
 
 
 def embedded_bookmarks(directory, info):
@@ -145,24 +237,24 @@ def embedded_bookmarks(directory, info):
 
 def _unpack(original, stage, name):
     with ZipFile(original) as archive:
-        fields, catalog, page_marks, bookmarks = _archive_catalog(archive)
+        fields, catalog, page_marks, bookmarks, _ = _archive_catalog(archive)
         title = fields.get('Title') or ' '.join(filter(None, (fields.get('Series'), fields.get('Number')))) or name
         chapters = []
         first = cover = None
         for chapter_id, label, pages in catalog:
             directory = stage / chapter_id
             directory.mkdir()
-            double_pages = []
+            sizes, marks = [], []
             for index, entry in enumerate(pages):
-                page = _write_page(archive, entry, directory, index)
+                page, size = _write_page(archive, entry, directory, index)
+                sizes.append(size)
                 first = first or page
-                marks = page_marks.get(entry, {})
-                if marks.get('cover') and cover is None:
+                mark = page_marks.get(entry, {})
+                marks.append(mark)
+                if mark.get('cover') and cover is None:
                     cover = page
-                if marks.get('spread'):
-                    double_pages.append(index)
             chapters.append({'id': chapter_id, 'name': label,
-                             'download_page_count': len(pages), 'double_pages': double_pages})
+                             'download_page_count': len(pages), 'double_pages': _spread_indexes(sizes, marks)})
         cover = cover or first
         cover_path = stage / ('cover' + cover.suffix)
         try:
@@ -173,7 +265,87 @@ def _unpack(original, stage, name):
                 'tags': list(dict.fromkeys(t.strip() for name in ('Genre', 'Tags')
                                            for t in fields.get(name, '').split(',') if t.strip())),
                 'page_direction': 'rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr',
-                'chapters': chapters, 'embedded_bookmarks': bookmarks}
+                'chapters': chapters, 'embedded_bookmarks': bookmarks, 'spread_version': 1}
+
+
+def _marked_xml(root, count, spreads):
+    from lxml import etree
+
+    namespace = etree.QName(root).namespace
+    prefix = '{' + namespace + '}' if namespace else ''
+    pages = root.find(prefix + 'Pages')
+    if pages is None:
+        pages = etree.Element(prefix + 'Pages')
+        # ComicInfo 2.x uses an ordered sequence. Insert before any trailing fields.
+        following = next((c for c in root if isinstance(c.tag, str) and etree.QName(c).localname
+                          in ('CommunityRating', 'MainCharacterOrTeam', 'Review', 'GTIN')), None)
+        if following is None:
+            root.append(pages)
+        else:
+            following.addprevious(pages)
+    existing = {}
+    for page in pages.findall(prefix + 'Page'):
+        try:
+            index = int(page.get('Image', ''))
+        except ValueError:
+            continue
+        if index in existing:
+            raise ValueError('原 ComicInfo.xml 中有重复页号，请校对后再导出标记版')
+        existing[index] = page
+    anchor = None
+    for index in reversed(range(count)):
+        page = existing.get(index)
+        if page is None:
+            page = etree.Element(prefix + 'Page', Image=str(index))
+            if anchor is None:
+                pages.append(page)
+            else:
+                anchor.addprevious(page)
+        if index in spreads and not page.get('DoublePage', '').strip():
+            page.set('DoublePage', 'true')
+        anchor = page
+    xml = etree.tostring(root, encoding='UTF-8', xml_declaration=True)
+    if len(xml) > 2 << 20:
+        raise ValueError('添加逐页标记后 ComicInfo.xml 超出导入上限')
+    return xml
+
+
+def write_spread_cbz(original, out, info):
+    """Create a portable edition, keeping the publisher's image bytes, names and other metadata."""
+    from lxml import etree
+
+    with ZipFile(original) as src:
+        _, catalog, marks, _, meta = _archive_catalog(src)
+        saved = {c['id']: c.get('double_pages', []) for c in info.get('chapters', [])}
+        images = sorted((p for _, _, pages in catalog for p in pages), key=_page_order)
+        global_index = {entry: i for i, entry in enumerate(images)}
+        spreads = set()
+        for chapter_id, _, entries in catalog:
+            indices = (saved[chapter_id] if chapter_id in saved and info.get('spread_version') == 1
+                       else _archived_spreads(src, entries, marks))
+            spreads.update(global_index[entries[i]] for i in indices if type(i) is int and 0 <= i < len(entries))
+        root = _metadata_xml(src, meta) if meta else etree.Element('ComicInfo')
+        if root.getroottree().docinfo.doctype:
+            raise ValueError('标记版导出暂不支持带 DTD 的 ComicInfo.xml')
+        if meta is None and info.get('title'):
+            etree.SubElement(root, 'Title').text = info['title']
+        xml = _marked_xml(root, len(images), spreads)
+        members = src.infolist()
+        if (len(members) + (meta is None) > 20000
+                or sum(e.file_size for e in members if e is not meta) + len(xml) > MAX_ARCHIVE):
+            raise ValueError('添加跨页标记后超出漫画包导入上限')
+        with ZipFile(out, 'w') as dest:
+            dest.comment = src.comment
+            for entry in members:
+                if entry.flag_bits & 1:
+                    raise ValueError('无法复制 CBZ 中已加密的项目')
+                if entry is meta:
+                    dest.writestr(copy(entry), xml)
+                else:
+                    with src.open(entry) as reader, dest.open(copy(entry), 'w') as writer:
+                        shutil.copyfileobj(reader, writer, 256 * 1024)
+            if meta is None:
+                dest.writestr('ComicInfo.xml', xml)
 
 
 @contextmanager

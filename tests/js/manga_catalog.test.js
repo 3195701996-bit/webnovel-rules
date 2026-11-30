@@ -173,9 +173,6 @@ for (const tag of ['manga_search_back', 'manga_search_field', 'manga_search_btn'
 
 const match = reader.match(/function setReadingCatalog\(detail\) \{[\s\S]*?\n\}/);
 assert.ok(match, 'reader must centralize the server catalog into its reading order');
-assert.match(reader, /const nextChapterIsReadable = \(candidate\) => !LOCAL_CATALOG \|\|[\s\S]*?window\._dlSet\.has\(candidate && candidate\.id\)[\s\S]*?if \(i < chapters\.length - 1 && !window\._nextChImgs && nextChapterIsReadable\(chapters\[i \+ 1\]\)\)/,
-  'strict local reading must not prefetch any chapter outside the verified downloaded catalog');
-
 const chapterListRule = detail.match(/\.chap-list\s*\{([^}]*)\}/);
 assert.ok(chapterListRule, 'manga detail must define its chapter list layout');
 assert.doesNotMatch(chapterListRule[1], /max-height|overflow-y\s*:\s*(auto|scroll)/,
@@ -395,25 +392,35 @@ assert.match(androidManga, /LaunchedEffect\(source, comicId, localCatalog\) \{ r
   'Android detail must reload when switching between complete and local catalogs');
 assert.match(androidManga, /LaunchedEffect\(source, comicId, localCatalog\) \{[\s\S]*?val cached = MangaReadCache\.getDetail\(source, comicId, localCatalog\)/,
   'Android reader loading identity and detail cache must include the local catalog mode');
-assert.match(androidManga, /LaunchedEffect\(ch\.id, p\.count, localCatalog\)/,
-  'changing catalog mode must cancel stale in-chapter image prefetch');
-assert.match(androidManga, /LaunchedEffect\(ch\.id, p\.count, approachingChapterEnd, localCatalog\)/,
-  'changing catalog mode must cancel stale next-chapter prefetch');
+assert.match(androidManga, /key\(source, comicId, localCatalog, d\.readingChapters\[chapterIndex\]\.id,/,
+  'changing the book, catalog or chapter must dispose the active reader prefetch window');
+assert.match(androidManga, /mangaPrefetchWindow\(visible, p\.count, prefs\.mangaPrefetchPages\)/,
+  'native read-ahead must use the visible images, current chapter size and saved depth');
+const nativeReadAhead = androidManga.match(/^([ \t]*)LaunchedEffect\(window, loader\) \{([\s\S]*?)^\1\}/m);
+assert.ok(nativeReadAhead, 'changing the window must cancel its pending Coil work');
+assert.match(nativeReadAhead[2], /for \(i in window\)[\s\S]*?pageRequest\(d\.source, d\.comicId, ch\.id, p, i\)/,
+  'native prefetch must load only the current chapter slots in the budget');
+assert.doesNotMatch(nativeReadAhead[2], /readerChapterUrls\(|gateway\.httpText\(|readingChapters\[/,
+  'an image prefetch window must never open another chapter manifest');
 assert.match(androidManga,
   /val tocListState = rememberLazyListState\([\s\S]*?initialFirstVisibleItemIndex = chapterIndex\.coerceIn\([\s\S]*?state = tocListState/,
   'reopening the reader TOC must position the current chapter in view');
-assert.match(reader, /encodeURIComponent\(chapters\[i\]\.id\)\}\/urls`\s*\n\s*\+ \(LOCAL_CATALOG \? '\?catalog=local'/,
-  'web chapter URL fetches must preserve local-only mode');
-assert.match(reader, /encodeURIComponent\(chapters\[_pi\]\.id\)\}\/urls`\s*\n\s*\+ \(LOCAL_CATALOG \? '\?catalog=local'/,
-  'web next-chapter prefetch must preserve local-only mode');
+assert.match(reader, /encodeURIComponent\(chapters\[i\]\.id\)\}\/urls`\s*\n\s*\+ \(LOCAL_CATALOG \? '\?catalog=local&prefetch=0' : '\?prefetch=0'/,
+  'web chapter URL requests must preserve local mode and disable server prewarming');
 assert.match(androidManga, /getUrls\(source: String, comicId: String, chapterId: String,\s*\n\s*localCatalog: Boolean/,
   'Android URL cache must distinguish local and complete catalogs');
 assert.match(androidManga, /readerCacheMatchesCatalog\(pages: MangaChapterPages, localCatalog: Boolean\): Boolean =\s*\n\s*pages\.local == localCatalog/,
   'Android URL metadata must match the exact catalog mode that produced it');
 assert.match(androidManga, /cache\[ch\.id\]\?\.takeIf \{ readerCacheMatchesCatalog\(it, localCatalog\) \}/,
   'Android reader must reject complete-catalog URL metadata on a local-only read');
-assert.match(androidManga, /"\/chapter\/\$\{Uri\.encode\(ch\.id\)\}\/urls"\) \+ localSuffix/,
-  'Android chapter loading must request local-only URLs when reading from the library');
+assert.match(androidManga, /\/urls\?prefetch=0"\)\s*\+\s*if \(localCatalog\) "&catalog=local"/,
+  'Android chapter manifests must opt out of server prewarming and preserve local-only mode');
+assert.match(androidManga, /readerChapterUrls\(source, comicId, ch\.id, localCatalog\)/,
+  'detail prestaging must use the reader manifest policy');
+assert.match(androidManga, /val urlsPath = readerChapterUrls\(d\.source, d\.comicId, ch\.id, localCatalog\)/,
+  'reader loads and retries must use the current chapter and catalog mode');
+assert.equal((androidManga.match(/gateway\.httpText\(ep\.port, urlsPath\)/g) || []).length, 2,
+  'the first reader load and its retry must issue the same opt-out URL');
 
 const loadFavs = mangaPage.match(/async function loadFavs\(\) \{[\s\S]*?\n\}/);
 assert.ok(loadFavs, 'web favorite shelf must render from the shared favorites endpoint');

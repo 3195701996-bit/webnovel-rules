@@ -102,15 +102,15 @@
 | 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 | 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | 待核验 |
 | 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
-| 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | 已测有标记跨页；无标记原稿待补 |
+| 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [已验收整张扫描跨页的识别与标记版导出](4.0.0-development.md#识别扫描跨页并导出标记版)，独立半页拼接待补 |
 | 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
-| 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | 待核验 |
+| 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，连续滚动与定时翻页](4.0.0-development.md#漫画免手持阅读) |
 | 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端翻页、换章、固定色恢复与像素验收](4.0.0-development.md#根据漫画页面调整留白) |
 | 040 | 缺少入口 | 低清扫描页增强 | 提供去网纹、超分或去压缩瑕疵，可按页比较效果。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
-| 042 | 可深化 | 可调的预读页数 | 已有可见页优先、缓存上限和后台预取；增加用户可控的预读深度。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 042 | 可深化 | 可调的预读页数 | 已有可见页优先、缓存上限和后台预取；增加用户可控的预读深度。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已核对可见原图与实际请求数](4.0.0-development.md#按页数控制漫画预读) |
 | 043 | 可深化 | 日漫从右向左翻页 | Web 有左右点击区域，Android 能横翻；还可按右开本设置手势方向、起始页与对页的排列。 | [Yomikiru](https://github.com/mienaiyami/yomikiru#readme) | [已测按书调整方向](4.0.0-development.md#本地漫画与双页阅读验收) |
 | 044 | 缺少入口 | 墨水屏阅读时主动全刷 | 按设备提供清残影的全屏刷新。清除残影发生在阅读时。VeneraX 标为实验性。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 
@@ -125,7 +125,7 @@
 | 047 | 缺少入口 | 导出笔记与摘录卡片 | 可集中导出 Markdown 等格式，或生成适合分享的图卡。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | 待核验 |
 | 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 单书命中与定位已测；跨书已读范围待补 |
 | 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | Web 和 Android 已支持四项设置。[验收](4.0.0-development.md#小说正文排版) |
-| 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | [双端已验收，含 Android 磁盘阅读入口](4.0.0-development.md#小说行标尺与段落聚焦) |
 | 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | 待核验 |
 | 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
@@ -256,7 +256,7 @@
 | 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | [双端已验，含出版者声明、缺省与旧书](4.0.0-development.md#开书前查看出版者无障碍信息) |
 | 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | 待核验 |
 
-4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中右开与跨页按导入文件提供的标记验证。两端也增加了按书调整翻页方向的入口。CBR 与自动识别无标记跨页仍有差距。[双端开发与验收记录](4.0.0-development.md)
+4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。CBR 和分成两张原图的半页拼接仍待补齐。[双端开发与验收记录](4.0.0-development.md)
 
 ## 第五轮对照：读者暂时放下了一本书
 

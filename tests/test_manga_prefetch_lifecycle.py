@@ -1,23 +1,18 @@
-"""Guard Android's next-chapter prefetch against per-page cancellation storms."""
+"""Only an explicit chapter load may request a manifest inside the Android reader."""
 from pathlib import Path
 import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MANGA = (ROOT / "android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt") \
-    .read_text(encoding="utf-8")
+MANGA = (ROOT / "android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt").read_text(encoding="utf-8")
 
 
-def test_next_chapter_prefetch_keys_on_tail_threshold_not_each_page():
-    assert re.search(r"val approachingChapterEnd = p\.count - pageNo <= 3", MANGA)
-    effect = re.search(
-        r"LaunchedEffect\(ch\.id, p\.count, approachingChapterEnd, localCatalog\) \{"
-        r"([\s\S]*?)(?=\n\s*}\n\s*val transformState)",
-        MANGA,
-    )
-    assert effect, "prefetch must be keyed to chapter identity and the tail threshold"
-    assert "if (!approachingChapterEnd) return@LaunchedEffect" in effect.group(1)
-    assert "pageNo" not in effect.group(0).split("{")[0], \
-        "page position must not restart a still-running tail prefetch"
-    assert "cache.containsKey(nextCh.id)" in effect.group(1), \
-        "a cached next chapter must not be fetched again"
+def test_reader_requests_manifests_only_when_entering_or_retrying_a_chapter():
+    reader = MANGA.split("fun MangaReaderScreen(", 1)[1]
+    load = re.search(r"^    suspend fun loadChapter\(.*?^    }", reader, re.M | re.S)
+    assert load, "the reader needs an explicit chapter-loading path"
+    assert "readerChapterUrls(d.source, d.comicId, ch.id, localCatalog)" in load[0]
+    outside_load = reader[:load.start()] + reader[load.end():]
+    assert "readerChapterUrls(" not in outside_load, "approaching the tail must not load another manifest"
+    assert not re.search(r'"[^"\n]*/(?:urls|images)\b', outside_load), \
+        "a background effect must not bypass the manifest request policy"

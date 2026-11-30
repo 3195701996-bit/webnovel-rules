@@ -23,7 +23,18 @@ def _native_page_info(data, allowed_formats, label):
     return fmt, width, height
 
 
-def page_info(data, label, formats):
+def oriented_size(image):
+    if image.info.get('exif'):
+        try:
+            if image.getexif().get(274) in (5, 6, 7, 8):
+                return image.size[::-1]
+        except (ValueError, TypeError, IndexError, OSError, SyntaxError):
+            # A valid page with unreadable camera metadata is still readable.
+            return 0, 0
+    return image.size
+
+
+def page_info(data, label, formats, *, oriented=False):
     from PIL import Image, UnidentifiedImageError
 
     if len(data) > MAX_PAGE:
@@ -36,6 +47,8 @@ def page_info(data, label, formats):
             image.verify()
         with Image.open(BytesIO(data), formats=tuple(formats)) as image:
             image.load()
+            if oriented:
+                info = image.format, *oriented_size(image)
     except (UnidentifiedImageError, KeyError) as exc:
         # Chaquopy's Pillow may omit WebP or AVIF, both supported by recent Android readers.
         from engine.config import IS_MOBILE
@@ -47,6 +60,10 @@ def page_info(data, label, formats):
             if missing:
                 result = _native_page_info(data, missing, label)
                 if result:
+                    # BitmapFactory reports stored dimensions. An EXIF-bearing
+                    # WebP without a Pillow decoder is ambiguous for spread inference.
+                    if oriented and result[0] == 'WEBP' and data[12:16] == b'VP8X' and data[20] & 8:
+                        return result[0], 0, 0
                     return result
         raise ValueError(f'无法读取漫画页：{label}') from exc
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:

@@ -4,6 +4,11 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -228,8 +233,17 @@ class MangaReaderControlsAutoHideTest {
         val direction = ReaderPrefs.bookDirection(ctx, comic.sourceKey, comic.comicIdValue)
         fun has(value: String) = rule.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
         fun clickText(value: String) {
-            waitFor { has(value) }
-            rule.onNodeWithText(value).performClick()
+            val action = hasText(value) and isEnabled()
+            try {
+                waitFor { rule.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+            } catch (timeout: ComposeTimeoutException) {
+                val roots = rule.onAllNodes(isRoot(), useUnmergedTree = true)
+                val tree = (0 until roots.fetchSemanticsNodes().size).joinToString("\n") {
+                    roots[it].printToString(maxDepth = 12)
+                }
+                throw AssertionError("未找到可操作的「$value」，当时的阅读器与弹窗：\n$tree", timeout)
+            }
+            rule.onNode(action).performClick()
         }
         try {
             ReaderPrefs.save(ctx, prefs.copy(horizontalPaging = true, wideSpreads = true))

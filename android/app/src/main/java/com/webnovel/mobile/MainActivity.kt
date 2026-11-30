@@ -1162,7 +1162,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             }
                         } else if (p == 1) {
                             // ── 页二：已缓存（小说/漫画两个子区块，各自带排序）──
-                            LazyColumn(Modifier.fillMaxSize(),
+                            LazyColumn(Modifier.fillMaxSize().testTag("shelf_cached_list"),
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 item { LocalBookImportButton(ep, gateway, onOpen) }

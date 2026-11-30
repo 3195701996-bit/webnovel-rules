@@ -9,7 +9,7 @@
  *       - 可见性感知：后台不轮询；有勾选时不自动刷新
  *  2. manga_detail.html toggleFav：非 2xx/业务失败绝不翻转收藏 UI
  *  3. manga_reader.html renderScroll/_mountImg/showPage/gotoChapter：渲染代际 +
- *      冻结所属章 + 空预取/空列表/失败重试（"图片不加载"的两个客户端成因）
+ *      冻结所属章 + 本章清单/空列表/失败重试（"图片不加载"的两个客户端成因）
  *       - 切章 disconnect 旧 IntersectionObserver
  *       - 旧代 IO 回调 / onload / onerror / 延迟代理定时器切章后不得写 DOM
  *       - 延迟代理地址用"所属章 id"，绝不引用当前 chIdx
@@ -324,6 +324,7 @@ const RC_DECL = `let _renderGen = 0;
 let _curGen = 0;
 let _curChId = '';
 let _scrollIO = null;
+let _seekGeneration = 0, _pendingScrollSeek = null;
 let _pageIdx = 0;
 let _zoomLevel = 1.0;
 let chapters = [];
@@ -345,7 +346,7 @@ const RC_MOUNT = slice(READER,
 const RC_CHAPTER = slice(READER,
   'function renderChapter(imgs, chName) {', '\nfunction renderPaged');
 const RC_SHOWPAGE = slice(READER,
-  'function showPage(view, imgs, per, gen, chId) {', '\nfunction preloadPaged');
+  'function showPage(view, imgs, per, gen, chId) {', '\nfunction flipPage');
 const RC_PAGEBOUNDARY = slice(READER,
   'function readerSpreadLayout(imgs, per) {', '\nfunction syncReaderProgress');
 const RC_GOTO = slice(READER,
@@ -383,7 +384,8 @@ const rcSandbox = {
   $: rcGet, esc: (s) => String(s),
   IntersectionObserver: FakeIO,
   Image: function () { return {}; },
-  preloadPaged: () => {},
+  readerPageWindow: {claim: () => makeEl('img'), display: (img, url) => {img.src = url;},
+    schedule() {}, configure() {}, refresh() {}, reset() {}},
   saveProgress: () => {},
   setTimeout: (fn, ms) => {
     const id = ++rcTimerId;
@@ -495,30 +497,6 @@ async function testReader() {
   assert.ok(img2.src.includes('/chapter/CH_OWN/proxy'), '代理地址应含所属章 CH_OWN：' + img2.src);
   assert.ok(!img2.src.includes('CH_CUR'), '代理地址不得引用当前章 CH_CUR');
 
-  // (d2) _mountImg 预取：前视窗口 LOOKAHEAD 张须真实发起，且句柄必须保留
-  //      引用——脱离 DOM 的 Image 被 GC 后浏览器会取消未完成的加载（预取白做）
-  const pfCreated = [];
-  rcSandbox.Image = function () { const o = {}; pfCreated.push(o); return o; };
-  const imgsC = [{ url: 'http://cdn/p0.jpg' }, { url: 'http://cdn/p1.jpg' },
-    { url: 'http://cdn/p2.jpg' }, { url: 'http://cdn/p3.jpg' },
-    { url: 'http://cdn/p4.jpg' }, { url: 'http://cdn/p5.jpg' },
-    { url: 'http://cdn/p6.jpg' }];
-  const w3 = makeEl('div');
-  R.curGen = 350; R.curChId = 'PF';
-  R._mountImg(w3, imgsC[2], 2, imgsC, false, null, 350, 'PF');
-  const pfUrls = pfCreated.map((o) => o.src).sort();
-  assert.deepStrictEqual(pfUrls,
-    ['http://cdn/p1.jpg', 'http://cdn/p3.jpg', 'http://cdn/p4.jpg',
-     'http://cdn/p5.jpg', 'http://cdn/p6.jpg'].sort(),
-    '应预取 前 1 张 + 后 4 张（LOOKAHEAD=4）:' + pfUrls.join(','));
-  assert.strictEqual(imgsC._pre.keep.length, 5,
-    '预取句柄必须保留引用（否则可能被 GC 取消）');
-  const pfN = pfCreated.length;
-  R._mountImg(makeEl('div'), imgsC[2], 2, imgsC, false, null, 350, 'PF');
-  assert.strictEqual(pfCreated.length, pfN, '同一张图不得重复预取');
-  assert.ok(!pfUrls.some((u) => u.includes('p0.jpg') || u.includes('p2.jpg')),
-    '前视窗口之外的页不应预取:' + pfUrls.join(','));
-
   // (e) showPage：旧代不得改动 DOM；延迟代理同样冻结所属章
   const view = makeEl('div'); view.className = 'page-view';
   const imgsB = [{ url: 'http://cdn/p1.jpg' }, { url: 'http://cdn/p2.jpg' }];
@@ -547,7 +525,7 @@ async function testReader() {
   assert.ok(!pImg2.src.includes('SP_CUR'), 'showPage 代理地址不得引用当前章');
 }
 
-// ── 3b. 章节加载：空预取/空列表/失败重试（"图片不加载"的两个客户端成因）──
+// ── 3b. 章节加载：本章清单/空列表/失败重试（"图片不加载"的两个客户端成因）──
 async function testReaderChapterLoading() {
   const stage = rcGet('#stage');
 
@@ -556,62 +534,20 @@ async function testReaderChapterLoading() {
   R.setChapters([{id:'DOWNLOADED', name:'已下载'}, {id:'ONLINE_ONLY', name:'未下载'}]);
   R.chIdx = 0;
   rcSandbox.window._dlSet = new Set(['DOWNLOADED']);
-  rcSandbox.window._nextChImgs = null;
-  rcSandbox.window._nextChPrefetch = null;
-  rcFetchLog.length = 0;
-  rcFetchQueue = [{json:{images:[{url:'/api/manga/jm/cid/chapter/DOWNLOADED/img/0'}]}}];
-  await R.gotoChapter(0);
-  assert.ok(rcFetchLog.some(url => url.includes('/chapter/DOWNLOADED/urls')),
-    '本地已下载章节必须仍可阅读');
-  assert.ok(!rcFetchLog.some(url => url.includes('/chapter/ONLINE_ONLY/urls')),
-    '本地阅读不得为未下载章节发出预取请求');
-  R.setLocalCatalog(false);
-  R.chIdx = 0;
-  rcSandbox.window._nextChImgs = null;
-  rcSandbox.window._nextChPrefetch = null;
-  rcFetchLog.length = 0;
-  rcFetchOverride = url => Promise.resolve({json: () => Promise.resolve({
-    images: [{url: `online:${url.match(/chapter\/([^/]+)\/urls/)?.[1] || 'unknown'}`}],
-  })});
-  await R.gotoChapter(0);
-  await Promise.resolve(); await Promise.resolve();
-  assert.ok(rcFetchLog.some(url => url.includes('/chapter/ONLINE_ONLY/urls')),
-    '完整在线目录仍应预取未下载的下一话以支持混合阅读');
-  rcFetchOverride = null;
-
-  // (a) 空的"下一话预取"必须丢弃并重新请求 /urls
-  //     —— 旧实现直接把空 images 当有效数据复用，这一章永远是"没有图"，
-  //     而且客户端不会再请求一次（用户看到：切章后/刷新后页面再也不加载）
-  rcSandbox.window._nextChImgs = { idx: 1, images: [] };
-  R.setChapters([{ id: 'C1', name: 'ch1' }, { id: 'C2', name: 'ch2' }]);
-  R.chIdx = 0;
-  rcFetchLog.length = 0;
-  rcFetchQueue = [{ json: { images: [{ url: '/api/manga/jm/cid/chapter/C2/img/0' },
-                                     { url: '/api/manga/jm/cid/chapter/C2/img/1' }] } }];
-  await R.gotoChapter(1);
-  assert.ok(rcFetchLog.some((u) => u.includes('/chapter/C2/urls')),
-    '空预取必须丢弃并重新请求 /urls：' + rcFetchLog.join(' , '));
-  assert.ok(!rcSandbox.window._nextChImgs, '空预取用后必须清掉');
-  assert.strictEqual(wrapsOf(stage).length, 2, '重新拉取后应渲染 2 页');
-  assert.ok(!/章节加载失败/.test(stage.innerHTML || ''), '正常拉取不得报加载失败');
-  assert.strictEqual(R.loading, false, '加载结束 loading 必须复位');
-
-  // (b) 非空预取仍复用（不得白打一次 /urls）
-  R.setChapters([{ id: 'C1', name: 'ch1' }, { id: 'C2', name: 'ch2' },
-                 { id: 'C3', name: 'ch3' }]);
-  R.chIdx = 1;
-  rcSandbox.window._nextChImgs = { idx: 2, images: [{ url: '/api/manga/jm/cid/chapter/C3/img/0' }] };
-  rcFetchLog.length = 0;
-  rcFetchQueue = [{ json: { images: [] } }];      // 若真请求了会拿到空 → 走报错分支
-  await R.gotoChapter(2);
-  assert.ok(!rcFetchLog.some((u) => u.includes('/chapter/C3/urls')),
-    '非空预取应复用，不得重复请求：' + rcFetchLog.join(' , '));
-  assert.strictEqual(wrapsOf(stage).length, 1, '复用的预取应渲染 1 页');
+  for (const local of [true, false]) {
+    R.setLocalCatalog(local);
+    rcFetchLog.length = 0;
+    rcFetchQueue = [{json:{images:[{url:'/art/local'}]}}];
+    await R.gotoChapter(0);
+    assert.deepEqual(rcFetchLog, [
+      '/api/manga/src/cid/chapter/DOWNLOADED/urls?' + (local ? 'catalog=local&' : '') + 'prefetch=0',
+    ]);
+    assert.strictEqual(wrapsOf(stage).length, 1);
+  }
 
   // (c) /urls 返回空列表 → 明确报错 + 可重试；绝不渲染"空白章节"
   R.setChapters([{ id: 'C1', name: 'ch1' }, { id: 'C2', name: 'ch2' }]);
   R.chIdx = 0;
-  rcSandbox.window._nextChImgs = null;
   rcFetchQueue = [{ json: { images: [] } }, { json: { images: [] } }];
   await R.gotoChapter(1);
   const html = stage.innerHTML || '';
@@ -619,34 +555,6 @@ async function testReaderChapterLoading() {
   assert.ok(/重试/.test(html), '空章节错误必须给出重试入口');
   assert.strictEqual(wrapsOf(stage).length, 0, '空章节不得渲染空白页框');
   assert.strictEqual(R.loading, false, '异常后 loading 必须复位（否则之后再也切不了章）');
-
-  // (d) 上一章的迟到预取不能覆盖新章启动的下一话预取。
-  // C1 发起 C2 预取 → 用户进入 C2 并预取 C3 → 旧 C2 预取最后返回。
-  R.setChapters([{ id: 'C1', name: 'ch1' }, { id: 'C2', name: 'ch2' }, { id: 'C3', name: 'ch3' }]);
-  R.chIdx = 0; rcSandbox.window._nextChImgs = null; rcSandbox.window._nextChPrefetch = null;
-  let resolveLateC2;
-  let c2Calls = 0;
-  rcFetchOverride = (url) => {
-    if (url.includes('/chapter/C2/urls') && ++c2Calls === 1) {
-      return new Promise(resolve => {
-        resolveLateC2 = () => resolve({json: () => Promise.resolve({images:[{url:'late-C2'}]})});
-      });
-    }
-    const id = url.match(/chapter\/(C\d+)\/urls/)?.[1] || 'unknown';
-    return Promise.resolve({json: () => Promise.resolve({images:[{url:`fresh-${id}`}]})});
-  };
-  await R.gotoChapter(0);
-  const staleRequest = rcSandbox.window._nextChPrefetch;
-  assert.ok(staleRequest && staleRequest.idx === 1, 'C1 should start a tagged prefetch for C2');
-  await R.gotoChapter(1);
-  assert.strictEqual(staleRequest.controller.signal.aborted, true, 'switching chapters must abort the old prefetch');
-  await Promise.resolve(); await Promise.resolve();
-  assert.strictEqual(rcSandbox.window._nextChImgs?.idx, 2, 'C2 should own the completed C3 prefetch');
-  resolveLateC2();
-  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
-  assert.strictEqual(rcSandbox.window._nextChImgs?.idx, 2, 'late C2 response must not replace C3 cache');
-  assert.strictEqual(rcSandbox.window._nextChImgs?.images?.[0]?.url, 'fresh-C3', 'next chapter cache must contain C3 images');
-  rcFetchOverride = null;
 
   // (e) jm 服务器通道（/api/ 相对地址）失败 → 同地址缓存击穿重试，绝不走 /proxy
   const w4 = makeEl('div');
