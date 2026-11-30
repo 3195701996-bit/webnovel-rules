@@ -92,9 +92,7 @@ def test_local_detail_without_adapter_or_downloads_is_an_empty_offline_catalog(m
 
 def test_large_local_detail_reuses_verified_media_without_reopening_images(media_env, monkeypatch):
     client, downloads, _ = media_env
-    import server.manga_api as api
     import server.state as state
-    monkeypatch.setattr(api, "_manga_adapter", lambda source: None)
     base = downloads / "mangadex" / "long-local-detail"
     rows = []
     for index in range(300):

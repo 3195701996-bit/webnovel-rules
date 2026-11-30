@@ -33,7 +33,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 class MangaMetadataCbzExportUiTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private val runId = UUID.randomUUID().toString()
-    private val source = "xkcd"
+    private var source = "xkcd"
     private val bookId = "delta-atlas-$runId"
     private val title = "潮位图志-${runId.take(12)}"
     private val series = "河口观测丛书"
@@ -47,6 +47,7 @@ class MangaMetadataCbzExportUiTest {
     private lateinit var loader: coil.ImageLoader
     private var book: File? = null
     private var outputName: String? = null
+    private var legacyBook: File? = null
 
     private fun sheet(index: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(96 + index, 128, Bitmap.Config.ARGB_8888)
@@ -70,11 +71,12 @@ class MangaMetadataCbzExportUiTest {
 
     private val plates by lazy { (1..4).map(::sheet) }
 
-    private fun openDialog(originalDirection: String, partialOnly: Boolean = false) {
+    private fun openDialog(originalDirection: String, partialOnly: Boolean = false, splitVolume: Boolean = false) {
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         engine = EngineGateway(ctx)
         val ep = (runBlocking { engine.connect() } as EngineState.Ready).endpoint
         loader = engineImageLoader(ctx, ep)
+        if (splitVolume) source = "copymanga"
         val dir = File(ctx.filesDir, "runtime/manga/downloads/$source/$bookId")
         check(dir.mkdirs())
         book = dir
@@ -95,6 +97,14 @@ class MangaMetadataCbzExportUiTest {
         File(dir, "_info.json").writeText(JSONObject().put("title", title).put("series", series)
             .put("author", writer).put("description", summary).put("page_direction", originalDirection)
             .put("chapters", rows).toString())
+        if (splitVolume) {
+            val legacy = File(ctx.filesDir, "runtime/manga/downloads/copymanga_web/$bookId")
+            legacyBook = legacy
+            val destination = File(legacy, volume)
+            check(destination.mkdirs())
+            File(dir, "_info.json").copyTo(File(legacy, "_info.json"))
+            check(File(File(dir, volume), "0001.png").renameTo(File(destination, "0001.png")))
+        }
         ui.setContent { MaterialTheme {
             MangaDetailScreen(engine, ep, source, bookId, loader, {}, { _, _, _, _, _, _ -> }, {},
                 localCatalog = true)
@@ -197,6 +207,11 @@ class MangaMetadataCbzExportUiTest {
         export("第7话", "右至左") { verify(it, "第7话", true, 3) }
     }
 
+    @Test fun volumeSplitAcrossTransportDirectoriesRemainsSelectableAndComplete() {
+        openDialog("ltr", splitVolume = true)
+        export("第2卷", null) { verify(it, "第2卷", false, 1, 2) }
+    }
+
     @Test fun partialOnlyBookCannotOpenSavePicker() {
         openDialog("rtl", partialOnly = true)
         ui.waitUntil("读取只有残页的本地清单", 30_000) {
@@ -210,6 +225,7 @@ class MangaMetadataCbzExportUiTest {
         ui.activityRule.scenario.close()
         outputName?.let { Shell.run("rm -f /sdcard/Download/$it") }
         book?.deleteRecursively()
+        legacyBook?.deleteRecursively()
         MangaReadCache.invalidate(source, bookId)
         if (::loader.isInitialized) releaseEngineImageLoader(loader)
         if (::engine.isInitialized) engine.close()

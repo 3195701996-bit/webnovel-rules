@@ -371,3 +371,80 @@ def test_active_partial_bypasses_idle_memory_and_disk_snapshots(roots, monkeypat
     page(base / "old", 1, b"filled")
     assert state._manga_partial_download_snapshot(SOURCE, COMIC) == (("old",), ())
     assert index.read_bytes() == before
+
+
+@pytest.mark.parametrize("source_available", [True, False])
+@pytest.mark.parametrize("replica_root", ["downloads", "cache"])
+def test_reader_uses_exported_replica_for_manifest_and_each_page(roots, monkeypatch, replica_root, source_available):
+    from io import BytesIO
+    from zipfile import ZipFile
+    from PIL import Image
+    from app import app
+    from server import manga_api
+
+    downloads, cache = roots
+    monkeypatch.setattr(manga_api, "MANGA_DOWNLOADS_DIR", str(downloads))
+    monkeypatch.setattr(manga_api, "MANGA_CACHE_DIR", str(cache))
+    adapter = object() if source_available else None
+    monkeypatch.setattr(manga_api, "_manga_read_adapter", lambda _: adapter)
+    monkeypatch.setattr(manga_api, "_warm_reader_manifest", lambda *args, **kwargs: None)
+
+    def paint(base, chapter, index, color):
+        directory = base / chapter
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{index:04d}.png"
+        Image.new("RGB", (48, 64), color).save(path, compress_level=6 if index == 1 else 0)
+        return path.read_bytes()
+
+    current = downloads / SOURCE / COMIC
+    replica = (downloads if replica_root == "downloads" else cache) / ALIAS / COMIC
+    browsing = cache / SOURCE / COMIC
+    write_json(current / "_info.json", {"chapters": [row("shore", "水准", download_page_count=3)]})
+    paint(current, "shore", 0, "gray")
+    paint(browsing, "shore", 2, "purple")
+    write_json(browsing / "shore_imgs.json", {"v": 2, "urls": ["old"] * 3})
+    write_json(replica / "_info.json", {"chapters": [
+        row("shore", "水准", download_page_count=2), row("other", "水准", download_page_count=1)]})
+    expected = [paint(replica, "shore", 0, "olive"), paint(replica, "shore", 1, "teal")]
+    other = paint(replica, "other", 0, "orange")
+    client = app.test_client()
+    base = f"/api/manga/{SOURCE}/{COMIC}"
+    chapter = base + "/chapter/shore"
+    with ZipFile(BytesIO(client.get(base + "/metadata-cbz?chapter_id=shore").data)) as exported:
+        assert [exported.read(name) for name in exported.namelist() if name.endswith(".png")] == expected
+
+    for listing in ("/urls?catalog=local", "?catalog=local", "/urls", ""):
+        result = client.get(chapter + listing)
+        assert result.status_code == 200
+        data = result.get_json()
+        assert data["count"] == 2
+        urls = [item["url"] if isinstance(item, dict) else item for item in data["images"]]
+        assert [client.get(url).data for url in urls] == expected
+        assert not data.get("partial_local") and data.get("expected_count", 2) == 2
+        assert all("catalog=local" in url for url in urls)
+        assert urls[0] != chapter + "/img/0?catalog=local"  # Previously immutable gray page.
+
+    for suffix in ("?catalog=local", "?catalog=cached"):
+        response = client.get(chapter + "/img/0" + suffix)
+        assert response.data == expected[0]
+        assert client.get(chapter + "/img/2" + suffix).status_code == 404
+    assert client.get(base + "/chapter/other/img/0?catalog=local").data == other
+    assert client.get(base + "/chapter/unknown/img/0?catalog=local").status_code == 404
+    paint(current, "shore", 2, "pink")
+    assert client.get(chapter + "/img/2?catalog=local").status_code == 404
+    if not source_available:
+        assert client.get(chapter + "/img/2").status_code == 404
+
+    # Repairing the primary switches editions. A warmed alias response cannot
+    # satisfy a conditional read of the new primary's page 0.
+    previous_url = urls[0]
+    previous = client.get(previous_url)
+    assert previous.cache_control.no_cache
+    revisions = [paint(current, "shore", i, color) for i, color in enumerate(("navy", "red", "gold"))]
+    new = client.get(chapter + "/urls?catalog=local").get_json()
+    assert new["count"] == 3 and not new.get("partial_local")
+    refreshed_urls = [item["url"] for item in new["images"]]
+    assert refreshed_urls[0] != previous_url
+    refreshed = client.get(refreshed_urls[0], headers={"If-None-Match": previous.headers["ETag"]})
+    assert refreshed.status_code == 200 and refreshed.data == revisions[0]
+    assert [client.get(url).data for url in refreshed_urls[1:]] == revisions[1:]

@@ -36,7 +36,8 @@ from server.state import (
     _manga_read_images,
     _load_manga_adapters, _manga_dl, _manga_dl_key,
     _manga_adapter_name, _scan_downloaded_chapters, _scan_partial_downloaded_chapters, _manga_media_root,
-    _manga_local_media_dirs, _manga_local_page_dir,
+    _manga_local_media_dirs, _manga_local_page_dir, _manga_reader_replica,
+    _manga_media_bases, _manga_book_manifests, _manga_local_chapter_rows,
     _is_manga_image_file,
     _local_chapter_images, _get_chapter_images, _manga_search_cached,
     _downloaded_ids_for_chapters,
@@ -1644,11 +1645,13 @@ def api_manga_detail(source, comic_id):
                     cover=f"/api/manga/{source}/{comic_id}/cover?catalog=local",
                     volumes=volumes, chapters=episodes)
         return jsonify(_ensure_identity(info))
-    ad = None if archived else _manga_adapter(source)
     # 只有书架/本地阅读入口明确要求 catalog=local 时，详情目录才以本地实盘为准。
     # 搜索、历史与收藏入口默认拿完整源站目录，避免一部下载过部分章节的作品被
     # 全局误缩成“只有已下载章节”。适配器不可用时仍允许旧下载离线兜底。
     _local_catalog = request.args.get("catalog") == "local"
+    ad = None if archived or _local_catalog else _manga_adapter(source)
+    source_name = (ad.name if ad else getattr(adapter_class(source), "name", None)
+                   or SOURCE_REQUIREMENTS.get(source, {}).get("name") or _manga_adapter_name(source))
     # R49i: copymanga(APP)已停用——但已下载数据必须可读:
     # 本地有 _info.json 时(quick 路径)不依赖适配器
     _dl_info = os.path.join(MANGA_DOWNLOADS_DIR, source, comic_id, "_info.json")
@@ -1712,7 +1715,7 @@ def api_manga_detail(source, comic_id):
             "title": _local_meta.get("title") or comic_id,
             "cover": _local_meta.get("cover") or "",
             "source": source,
-            "source_name": ad.name if ad else _manga_adapter_name(source),
+            "source_name": source_name,
             "chapters": [],
             "volumes": [],
             "downloaded": [],
@@ -1751,9 +1754,7 @@ def api_manga_detail(source, comic_id):
                     "description": _li.get("description") or "",
                     "cover": _li.get("cover") or "",
                     "source": source,
-                    "source_name": (ad.name if ad else
-                                    ("拷贝漫画(旧数据)" if source == "copymanga"
-                                     else source)),
+                    "source_name": source_name,
                     "chapters": _episodes,
                     "volumes": _volumes,
                     "downloaded": _downloaded,
@@ -1804,7 +1805,7 @@ def api_manga_detail(source, comic_id):
             "description": (_li.get("description") if isinstance(_li, dict) else "") or "",
             "cover": (_li.get("cover") if isinstance(_li, dict) else "") or "",
             "source": source,
-            "source_name": "拷贝漫画(旧数据)" if source == "copymanga" else source,
+            "source_name": source_name,
             "chapters": chapters,
             "volumes": [],
             "downloaded": downloaded,
@@ -2016,6 +2017,9 @@ def _api_detail_fallback(source, comic_id, exc):
 
 def _manga_read_local_dirs(source, comic_id, chapter_id, downloaded_only=False):
     """Merge historical paths while honoring the canonical media-root resolver."""
+    replica = _manga_reader_replica(source, comic_id, chapter_id)
+    if replica:
+        return list(replica.directories)
     paths = list(_manga_local_media_dirs(
         source, comic_id, chapter_id, downloaded_only=downloaded_only))
     canonical = _manga_media_root(source, comic_id, chapter_id)
@@ -2044,11 +2048,18 @@ def _manga_local_page_indexes(directories):
 
 
 def _offline_page_urls(source, comic_id, chapter_id, downloaded_only):
+    prefix = f"/api/manga/{source}/{comic_id}/chapter/{chapter_id}/img/"
+    replica = _manga_reader_replica(source, comic_id, chapter_id)
+    if replica:
+        # Older responses cached the same /img/N?catalog=local as immutable
+        # even when another transport supplied different bytes for that index.
+        identity = "\0".join(replica.directories).encode()
+        version = hashlib.sha256(identity).hexdigest()[:16]
+        return [(i + 1, f"{prefix}{i}?catalog=local&copy={version}") for i in range(replica.page_count)]
     permanent = _manga_local_page_indexes(
         _manga_read_local_dirs(source, comic_id, chapter_id, downloaded_only=True))
     available = permanent if downloaded_only else _manga_local_page_indexes(
         _manga_read_local_dirs(source, comic_id, chapter_id))
-    prefix = f"/api/manga/{source}/{comic_id}/chapter/{chapter_id}/img/"
     return [(i + 1, f"{prefix}{i}?catalog={'local' if i in permanent else 'cached'}")
             for i in sorted(available)]
 
@@ -2075,21 +2086,16 @@ def api_manga_chapter(source, comic_id, chapter_id):
     source = _safe_seg(source, "漫画源")
     comic_id = _safe_comic_id(source, comic_id)
     chapter_id = _safe_seg(chapter_id, "章节")
+    replica = _manga_reader_replica(source, comic_id, chapter_id) if source != CBZ_SOURCE else None
     if source == CBZ_SOURCE or request.args.get("catalog") == "local":
         # 兼容旧章节接口也必须服从书架的严格本地语义；不能因为调用方没有
         # 使用当前推荐的 /urls 接口，就在缺页时悄悄回源下载。
-        _local_dirs = _manga_read_local_dirs(
-            source, comic_id, chapter_id, downloaded_only=True)
-        _local_indexes = _manga_local_page_indexes(_local_dirs)
-        if not _local_indexes:
+        pages = _offline_page_urls(source, comic_id, chapter_id, True)
+        if not pages:
             return _err_json(
                 "本机目录中没有可读图片；请返回完整目录并显式选择在线章节", 404)
-        _local_images = [
-            f"/api/manga/{source}/{comic_id}/chapter/{chapter_id}/img/{_index}"
-            + ("?catalog=local" if request.args.get("catalog") == "local" else "")
-            for _index in sorted(_local_indexes)]
-        return jsonify({"images": _local_images, "count": len(_local_images),
-                        "page_numbers": [i + 1 for i in sorted(_local_indexes)],
+        return jsonify({"images": [url for _, url in pages], "count": len(pages),
+                        "page_numbers": [number for number, _ in pages],
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id, "local": True,
                         "local_only": True})
@@ -2101,11 +2107,12 @@ def api_manga_chapter(source, comic_id, chapter_id):
         if pages:
             return jsonify(images=[url for _, url in pages], count=len(pages), source=source,
                            comic_id=comic_id, chapter_id=chapter_id, local_only=True,
-                           page_numbers=[n for n, _ in pages], partial_local=True)
+                           page_numbers=[n for n, _ in pages], partial_local=replica is None)
         abort(404, "漫画源不存在且本地没有可读图片")
     try:
         # 本地优先：已下载章节直接从磁盘读（不请求源站，秒开）
-        _local = _local_chapter_images(source, comic_id, chapter_id)
+        _local = ([url for _, url in _offline_page_urls(source, comic_id, chapter_id, True)]
+                  if replica else _local_chapter_images(source, comic_id, chapter_id))
         if _local is not None:
             _resp = {"images": _local, "count": len(_local),
                      "source": source, "comic_id": comic_id,
@@ -2119,7 +2126,7 @@ def api_manga_chapter(source, comic_id, chapter_id):
                 if not _w3:
                     _w3 = int(getattr(ad, "PROCESS_VERSION", 0) or 0)
                 if _w3 > 0:
-                    _d3 = _manga_media_root(source, comic_id, chapter_id)
+                    _d3 = replica.directories[0] if replica else _manga_media_root(source, comic_id, chapter_id)
                     _m3 = _pmv3(_d3, ad)
                     if _m3 is None or not str(_m3).isdigit() or int(_m3) != _w3:
                         _resp["stale_processing"] = True
@@ -2162,6 +2169,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                        count=len(indexes), source=source, comic_id=comic_id, chapter_id=chapter_id,
                        local_only=True, page_direction=info["page_direction"],
                        double_pages=chapter_spreads(Path(directory).parent, info, chapter))
+    replica = _manga_reader_replica(source, comic_id, chapter_id)
     _known0 = None
     """章节图片批量接口：一次返回全部图片加载方式
     - 已下载 → 本地 API 路径（fast, 服务器直出）
@@ -2170,43 +2178,36 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
     """
     # R49i: 本地数据无需适配器(APP 源停用后已下载章节仍可读)
     try:
-        _dirs0 = _manga_read_local_dirs(source, comic_id, chapter_id,
-                                        downloaded_only=_local_only)
-        _d0 = next((p for p in _dirs0 if any(
-            _is_manga_image_file(os.path.join(p, f)) for f in os.listdir(p))), None)
-        _lf0 = []
-        for _local_dir in _dirs0:
-            try:
-                _lf0.extend(f for f in os.listdir(_local_dir)
-                            if _is_manga_image_file(os.path.join(_local_dir, f)))
-            except OSError:
-                continue
-        if _lf0:
-            _idx0 = {int(match.group(1)) for f in _lf0
-                     if (match := re.match(r"^(\d+)", f))}
-            _n0 = (max(_idx0) + 1) if _idx0 else 0
-            # "完全本地"必须用**权威页数**判定，而不是"本地文件连续"：
-            # 连续只说明 0..max 之间不缺页，不说明整章就这么多页。阅读缓存里
-            # 只落了前 8 页（典型：加载中刷新 / 预热只跑了一半）时，旧判定直接
-            # 宣布"整章 8 页"并短路返回，客户端因此永远不知道还有第 9 页——
-            # 后续页面再也加载不出来，且不可自愈（实测复现用户报告的现象）。
-            # 权威页数从内存/磁盘 URL 缓存读取（零源站请求，短路初衷不变）。
-            _known0 = _known_chapter_pages(source, comic_id, chapter_id)
+        _dirs0 = _manga_read_local_dirs(source, comic_id, chapter_id, downloaded_only=_local_only)
+        if replica:
+            _d0 = replica.directories[0]
+            _idx0 = range(replica.page_count)
+            _known0 = replica.page_count
+        else:
+            _d0 = next((p for p in _dirs0 if any(
+                _is_manga_image_file(os.path.join(p, f)) for f in os.listdir(p))), None)
+            _idx0 = _manga_local_page_indexes(_dirs0)
+        if _idx0:
+            _n0 = max(_idx0) + 1
             _is_dl0 = any(os.path.normpath(p).startswith(
                 os.path.normpath(MANGA_DOWNLOADS_DIR) + os.sep) for p in _dirs0)
-            if _known0 is None and _is_dl0:
-                for variant in manga_source_aliases(source):
-                    manifest = _read_json(os.path.join(MANGA_DOWNLOADS_DIR, variant, comic_id, "_info.json"), {})
+            if not replica and not _local_only:
+                _known0 = _known_chapter_pages(source, comic_id, chapter_id)
+            if _known0 is None and (_is_dl0 or _local_only):
+                for directory in _dirs0:
+                    manifest = _read_json(os.path.join(os.path.dirname(directory), "_info.json"), {})
                     if not isinstance(manifest, dict):
                         continue
                     for chapter in manifest.get("chapters") or []:
-                        if isinstance(chapter, dict) and str(chapter.get("id")) == chapter_id:
+                        if isinstance(chapter, dict) and str(chapter.get("id")) == os.path.basename(directory):
                             count = chapter.get("download_page_count")
                             if isinstance(count, int) and count > 0:
                                 _known0 = count
                             break
                     if _known0 is not None:
                         break
+            if _known0 is None and _local_only:
+                _known0 = _known_chapter_pages(source, comic_id, chapter_id)
             if _known0 is None:
                 # 旧下载清单缺少页数元数据时，downloads/ 仍代表一次已完成的下载，
                 # 必须保持离线阅读与零回源；缺页/断号已在下载状态扫描中判为未完成。
@@ -2246,9 +2247,9 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                                     f"需联网重新获取")
                 _fall_through = _stale0 and _ad0 is not None and not _local_only
                 if not _fall_through:
-                    out0 = [{"local": True,
-                             "url": _img_url(i)}
-                            for i in range(_n0)]
+                    urls = ([url for _, url in _offline_page_urls(source, comic_id, chapter_id, True)]
+                            if replica else [_img_url(i) for i in range(_n0)])
+                    out0 = [{"local": True, "url": url} for url in urls]
                     if not _local_only and _ad0 is not None:
                         _warm_reader_manifest(source, comic_id, chapter_id, next_chapter=True)
                     _resp0 = {"images": out0, "count": len(out0),
@@ -3068,27 +3069,13 @@ def api_manga_local_media(source, comic_id):
     complete = set(_scan_downloaded_chapters(source, comic_id))
     partial = set(_scan_partial_downloaded_chapters(source, comic_id)) - complete
     ids = complete | partial
-    metadata = {}
-    for variant in manga_source_aliases(source):
-        for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR):
-            path = os.path.join(root, variant, comic_id, "_info.json")
-            try:
-                with open(path, encoding="utf-8") as stream:
-                    info = json.load(stream)
-                for row in info.get("chapters") or []:
-                    if not isinstance(row, dict):
-                        continue
-                    chapter_id = str(row.get("id") or "")
-                    if chapter_id in ids and chapter_id not in metadata:
-                        metadata[chapter_id] = {
-                            "id": chapter_id,
-                            "name": str(row.get("name") or chapter_id),
-                            "group": str(row.get("group") or ""),
-                        }
-            except (OSError, ValueError, TypeError, AttributeError):
-                continue
-    rows = [metadata.get(chapter_id, {"id": chapter_id, "name": chapter_id, "group": ""})
-            for chapter_id in sorted(ids)]
+    bases = _manga_media_bases(source, comic_id)
+    metadata = _manga_local_chapter_rows(_manga_book_manifests(bases)) if ids else {}
+    rows = []
+    for chapter_id in sorted(ids):
+        row = metadata.get(chapter_id, {})
+        rows.append({"id": chapter_id, "name": row.get("name") or chapter_id,
+                     "group": str(row.get("group") or "")})
     from engine.manga.download_manager import _sort_chapters, _is_volume_only
     rows = (_sort_chapters([row for row in rows if _is_volume_only(row["name"])]) +
             _sort_chapters([row for row in rows if not _is_volume_only(row["name"])]))
@@ -3129,21 +3116,10 @@ def api_manga_chapters_delete(source, comic_id):
             ids.append(x)
     if not ids:
         return _err_json("缺少 chapter_ids")
-    # Aliased sources share media roots, but retain separate legacy task keys.
-    # Reserve every affected key before touching files, not merely a status read.
-    keys = list(dict.fromkeys(_manga_dl_key(variant, comic_id)
-                              for variant in manga_source_aliases(source)))
-    reserved = []
-    try:
-        for key in keys:
-            if (_manga_dl.status(key).get("status") in ("running", "queued", "cancel")
-                    or not _manga_dl.begin_media_delete(key)):
-                return _err_json("该作品仍在下载或停止中，请先停止任务再删除章节", 409)
-            reserved.append(key)
+    with _manga_dl.reserve_work_media_delete(_manga_dl_key(source, comic_id)) as reserved:
+        if not reserved:
+            return _err_json("该作品仍在下载或停止中，请先停止任务再删除章节", 409)
         return _delete_manga_chapters_reserved(source, comic_id, ids, identity_mode)
-    finally:
-        for key in reversed(reserved):
-            _manga_dl.end_media_delete(key)
 
 
 def _delete_manga_chapters_reserved(source, comic_id, ids, identity_mode):
@@ -3151,8 +3127,7 @@ def _delete_manga_chapters_reserved(source, comic_id, ids, identity_mode):
     exact_disk = identity_mode == "disk"
     import shutil
     from engine.manga.downloader import _safe_chapter_dir
-    variants = ([source, "copymanga", "copymanga_web"]
-                if source in ("copymanga", "copymanga_web") else [source])
+    variants = manga_source_aliases(source)
     roots = (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR)
     selected_names = set()
     requested_names = {chapter_id: set() for chapter_id in ids}
@@ -3322,16 +3297,15 @@ def api_manga_downloads_delete(source, comic_id):
     """Delete local downloaded media without erasing favorite or reading history."""
     source = _safe_seg(source, "漫画源")
     comic_id = _safe_comic_id(source, comic_id)
-    key = _manga_dl_key(source, comic_id)
-    if not _manga_dl.begin_media_delete(key):
-        return _err_json("该漫画仍在下载，请先停止任务再删除本地内容", 409)
-    try:
-        return _delete_manga_download_media(source, comic_id, key)
-    finally:
-        _manga_dl.end_media_delete(key)
+    if source == "." or ":" in source or comic_id in ("", "."):
+        return _err_json("漫画来源或作品标识无效", 400)
+    with _manga_dl.reserve_work_media_delete(_manga_dl_key(source, comic_id)) as reserved:
+        if not reserved:
+            return _err_json("该漫画仍在下载或停止中，请先停止任务再删除本地内容", 409)
+        return _delete_manga_download_media(reserved)
 
 
-def _delete_manga_download_media(source, comic_id, key):
+def _delete_manga_download_media(reserved):
     import shutil
     freed = 0
     removed = []
@@ -3364,11 +3338,18 @@ def _delete_manga_download_media(source, comic_id, key):
         failures.append(label)
         return False
 
-    sources = tuple(dict.fromkeys((source, "copymanga", "copymanga_web")))
-    for variant in sources:
+    # Use exactly the identities held by this reservation for media, task
+    # records and cache invalidation, including recorded pre-normalization JM IDs.
+    works = sorted(key.split(":", 1) for key in reserved)
+    for variant, comic_id in works:
+        for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR):
+            source_dir = os.path.join(root, variant)
+            if os.path.islink(source_dir) or os.path.islink(os.path.join(source_dir, comic_id)):
+                return _err_json("本地漫画目录是符号链接，请核对存储路径后再删除", 409)
+    for variant, comic_id in works:
         download_dir = os.path.join(MANGA_DOWNLOADS_DIR, variant, comic_id)
         if os.path.isdir(download_dir):
-            if _remove_tree(download_dir, f"{variant}:downloads"):
+            if _remove_tree(download_dir, f"{variant}:downloads") and variant not in removed:
                 removed.append(variant)
         cache_dir = os.path.join(MANGA_CACHE_DIR, variant, comic_id)
         if os.path.isdir(cache_dir):
@@ -3383,13 +3364,14 @@ def _delete_manga_download_media(source, comic_id, key):
                         freed += size
                     except OSError:
                         failures.append(f"{variant}:image-index")
-        for cache_key in [k for k in _CHAPTER_IMAGES_CACHE
-                          if k[0] == variant and k[1] == comic_id]:
-            _CHAPTER_IMAGES_CACHE.pop(cache_key, None)
+        for cache_key in tuple(_CHAPTER_IMAGES_CACHE):
+            if cache_key[:2] == (variant, comic_id):
+                _CHAPTER_IMAGES_CACHE.pop(cache_key, None)
 
     # 保留书架条目：刷新后会按实盘显示“本地内容已删除”，用户可决定重新下载或移出书架。
-    _manga_dl.delete(key)
-    for variant in sources:
+    if not failures:
+        _manga_dl.delete(*reserved)
+    for variant, comic_id in works:
         _manga_stats_note_change(variant, comic_id, removed=not failures)
     body = {"ok": not failures, "removed": removed, "freed_bytes": freed,
             "history_preserved": True, "favorite_preserved": True}
@@ -4712,8 +4694,6 @@ def _serve_local_image(_d, idx, adapter=None, *, validated_import=False):
         if not _is_manga_image_file(_cp):
             continue
         if not validated_import and os.path.getsize(_cp) <= 1000:
-            if adapter is not None:
-                continue
             from engine.manga.image_validation import page_info
             try:
                 page_info(Path(_cp).read_bytes(), filename, ("JPEG", "PNG", "WEBP", "GIF", "AVIF"))
@@ -4971,15 +4951,21 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     """读取/懒下载章节图片（本地优先：已下载直接读磁盘，零源站请求）"""
     _d = _manga_local_page_dir(source, comic_id, chapter_id, idx,
                                downloaded_only=_local_only)
-    if _d is None:
-        _d = (os.path.join(MANGA_DOWNLOADS_DIR, source, comic_id, chapter_id)
-              if _local_only else _manga_media_root(source, comic_id, chapter_id))
+    if _d is None and (_local_only or request.args.get("catalog") == "cached"):
+        return _err_json("本机目录缺少此页；请返回完整目录并显式选择在线章节", 404)
     ad = _work_read_adapter(source, comic_id)
+    if _d is None:
+        replica = _manga_reader_replica(source, comic_id, chapter_id)
+        if replica and not ad:
+            return _err_json("本地完整副本中没有此页，请刷新章节目录", 404)
+        _d = replica.directories[0] if replica else _manga_media_root(source, comic_id, chapter_id)
     if os.path.isdir(_d):
         # 源仍可用时，旧处理版本不能被当作合法本地页直接发给读者；下载器会
         # 在下一次取图前清整章并按当前算法重建。源已移除时仍保留本地阅读。
         _hit = _serve_local_image(_d, idx, ad)
         if _hit is not None:
+            if request.args.get("catalog") in ("local", "cached"):
+                _hit.headers["Cache-Control"] = "private, no-cache"
             return _hit
     def _stale_local_reason():
         """本地目录是旧版处理缓存吗？（源已下线/回源失败时都要给出同一个可行动原因）"""

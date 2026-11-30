@@ -12,8 +12,12 @@ import os
 import sys
 import threading
 import time
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
+from PIL import Image
 
 import server.state as st
 from engine.app_utils import atomic_write
@@ -200,6 +204,83 @@ def _lib_entry(images=5, chapters=2, status="done"):
              "cover": "", "chapters": chapters, "images": images,
              "status": status, "downloaded_at": "2026-01-01 00:00:00",
              "source_name": "B03源"}]
+
+
+@pytest.mark.parametrize("catalog_root", ["downloads", "_cache"])
+@pytest.mark.parametrize("saved, catalog, indices, expected_pages", [
+    ((2, None), 3, ((0,), (1,)), ()),                    # incompatible fragments
+    ((2, None), 3, ((0,), (0, 1)), ()),                  # fits only the other copy's count
+    ((2, None), 3, ((0,), (0, 1, 2)), ((1, 0), (1, 1), (1, 2))),
+    ((2, 2), None, ((0,), (1,)), ((0, 0), (1, 1))),      # compatible fragments
+    ((None, None), 2, ((0,), ()), ()),                   # missing tail known only to alias
+], ids=["conflicting-fragments", "wrong-replica-length", "complete-catalog-copy",
+        "compatible-fragments", "missing-tail"])
+def test_shelf_recheck_agrees_with_local_inventory_and_export(
+        client, clean_stats, monkeypatch, catalog_root, saved, catalog, indices, expected_pages):
+    cid, chapter = "river-survey", "cross-section"
+    variants = ("copymanga", "copymanga_web")
+    media = {}
+    for i, variant in enumerate(variants):
+        base = Path(st.MANGA_DOWNLOADS_DIR, variant, cid)
+        (base / chapter).mkdir(parents=True)
+        row = {"id": chapter, "name": "测线断面"}
+        if saved[i]:
+            row["download_page_count"] = saved[i]
+        atomic_write(base / "_info.json", {"chapters": [row]})
+        for index in indices[i]:
+            stream = BytesIO()
+            Image.new("RGB", (48, 64), (90 * i, 80 * index, 10)).save(stream, "PNG")
+            media[i, index] = stream.getvalue()
+            (base / chapter / f"{index:04d}.png").write_bytes(media[i, index])
+    if catalog:
+        detail = Path(st.MANGA_DIR, catalog_root, variants[1], cid, "_info_full.json")
+        atomic_write(detail, {"data": {"chapters": [{"id": chapter, "download_page_count": catalog}]}})
+    atomic_write(MANGA_LIBRARY_FILE, [dict(_lib_entry()[0], source=variants[0], comic_id=cid)])
+    monkeypatch.setattr(st, "_MANGA_VERIFY_STAGGER", 0)
+    assert st._manga_stats_verify_once() == 1
+    shelf, = client.get("/api/manga/library").get_json()["comics"]
+    assert shelf["local_catalog_pending"] is False
+    assert shelf["local_downloaded_chapters"] == int(bool(expected_pages))
+    for source in variants:
+        base = f"/api/manga/{source}/{cid}"
+        item, = client.get(base + "/local-media").get_json()["media"]
+        assert (item["downloaded"], item["partial"]) == (bool(expected_pages), not expected_pages)
+        response = client.get(base + "/metadata-cbz", query_string={"chapter_id": chapter})
+        if expected_pages:
+            assert response.status_code == 200
+            with ZipFile(BytesIO(response.data)) as archive:
+                assert [archive.read(n) for n in archive.namelist() if n.endswith(".png")] == [
+                    media[key] for key in expected_pages]
+        else:
+            assert response.status_code == 404
+
+
+def test_upgrade_drops_stale_verified_counts_on_shelf_and_detail(client, clean_stats, tmp_path, monkeypatch):
+    monkeypatch.setattr(st, "MANGA_STATE_DIR", str(tmp_path / "state"))
+    atomic_write(MANGA_LIBRARY_FILE, _lib_entry())
+    key = st._manga_stats_skey(_SRC, _CID)
+    atomic_write(st.MANGA_LIBRARY_STATS_FILE, {"rev": 8, "image_count_semantics": "unique-readable-pages-v1",
+                 "entries": {key: {"images": 1, "chapters": 1, "verified_chapters": 1, "ts": time.time()}}})
+    fingerprint = st._manga_download_scan_fingerprint(_SRC, _CID)
+    index = st._manga_download_scan_index_path(_SRC, _CID)
+    atomic_write(index, {"version": 2, "fingerprint": st._manga_download_scan_index_fingerprint(fingerprint),
+                         "downloaded": ["gone"], "partial": []})
+    st._manga_stats_load()
+    with monkeypatch.context() as patch:
+        patch.setattr(st, "_manga_download_copies", lambda *a, **kw: pytest.fail("synchronous shelf scan"))
+        shelf, = client.get("/api/manga/library").get_json()["comics"]
+        assert shelf["local_catalog_pending"] and shelf["local_downloaded_chapters"] is None
+    assert key in st._manga_stats_pending
+    assert st._scan_downloaded_chapters(_SRC, _CID) == []
+    assert json.loads(Path(index).read_bytes())["version"] != 2
+    monkeypatch.setattr(st, "_MANGA_VERIFY_STAGGER", 0)
+    assert st._manga_stats_verify_once() == 1
+    shelf, = client.get("/api/manga/library").get_json()["comics"]
+    assert shelf["local_downloaded_chapters"] == 0 and not shelf["local_catalog_pending"]
+    with st._manga_stats_lock:
+        st._manga_lib_stats.clear()
+    st._manga_stats_load()
+    assert st._manga_stats_get(_SRC, _CID)["verified_chapters"] == 0
 
 
 class TestStatsSnapshot:

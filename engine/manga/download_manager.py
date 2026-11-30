@@ -14,7 +14,7 @@ import shutil
 import threading
 import time
 import traceback
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 
 from .base import MangaError  # R67: 必须模块级导入——函数内局部 import 在
 # 走缓存章节路径时不执行，538 行 raise MangaError 会抛 UnboundLocalError，
@@ -705,7 +705,7 @@ class DownloadManager:
             return key, "source_retired"
         _kick = False
         with self._lock:
-            if key in self._media_deleting:
+            if self._media_deleting and self._related_keys_locked(key) & self._media_deleting:
                 return key, "deleting"
             exist = self._tasks.get(key)
             if exist:
@@ -787,7 +787,7 @@ class DownloadManager:
         if identity.startswith("jm:"):
             # Snapshot keys may predate JM's case/whitespace/prefix normalization.
             keys = self._tasks.keys() | self._worker_alive | self._media_deleting
-            return {k for k in keys if k.startswith("jm:") and _work_identity(k) == identity} | {key}
+            return {k for k in keys if k.startswith("jm:") and _work_identity(k) == identity} | {key, identity}
         return {key}
 
     def start_new_chapters(self, source, comic_id, title, chapters, cover=""):
@@ -957,7 +957,7 @@ class DownloadManager:
         media-delete reservation cannot be confused with an absent task.
         """
         with self._lock:
-            if key in self._media_deleting:
+            if self._media_deleting and self._related_keys_locked(key) & self._media_deleting:
                 return "deleting"
             t = self._tasks.get(key)
             if not t:
@@ -1016,16 +1016,32 @@ class DownloadManager:
         """Boolean compatibility wrapper for existing callers."""
         return self.resume_result(key) == "resumed"
 
-    def begin_media_delete(self, key):
-        """Atomically reserve an idle comic against concurrent start/resume."""
+    def _reserve_media_delete(self, key, *, whole_work):
         with self._lock:
             related = self._related_keys_locked(key)
-            if (key in self._media_deleting or related & self._worker_alive or
+            # Transfer imports take one transport lease at a time. A purge takes
+            # every transport and any historical task spelling in one operation.
+            keys = related if whole_work else {key}
+            conflicts = related if key.startswith("jm:") else keys
+            if (conflicts & self._media_deleting or related & self._worker_alive or
                     any(self._tasks.get(k, {}).get("status") in ("running", "queued", "cancel")
                         for k in related)):
-                return False
-            self._media_deleting.add(key)
-            return True
+                return set()
+            self._media_deleting.update(keys)
+            return keys
+
+    @contextmanager
+    def reserve_work_media_delete(self, key):
+        """Yield all reserved task keys, or an empty set when the work is busy."""
+        keys = self._reserve_media_delete(key, whole_work=True)
+        try:
+            yield keys
+        finally:
+            with self._lock:
+                self._media_deleting.difference_update(keys)
+
+    def begin_media_delete(self, key):
+        return bool(self._reserve_media_delete(key, whole_work=False))
 
     def end_media_delete(self, key):
         with self._lock:
@@ -1034,7 +1050,7 @@ class DownloadManager:
     def is_media_deleting(self, key):
         """Whether local media for this comic is currently reserved for deletion."""
         with self._lock:
-            return key in self._media_deleting
+            return bool(self._related_keys_locked(key) & self._media_deleting)
 
     def interrupt_running(self, reason):
         """服务/引擎停止：把运行中/排队中的下载标记为可解释的中断（幂等）。
@@ -1077,19 +1093,18 @@ class DownloadManager:
         self.save()
         return True
 
-    def delete(self, key):
+    def delete(self, key, *other_keys):
         _need_save = False
         with self._lock:
-            t = self._tasks.get(key)
-            if t and t.get("status") == "running":
-                t["status"] = "cancel"  # 先标记停止
-                _need_save = True
-            elif t:
-                # P1-2 协调：非 running 任务直接 pop。若旧 worker 仍存活
-                # （此前已被标记 cancel），它会在下个检查点收到 "gone" 自行
-                # 退出，并在 finally 里清理 _worker_alive 与 _active——
-                # 此处无需也不能代为递减（会与其 finally 重复释放）
-                self._tasks.pop(key, None)
+            for task_key in (key, *other_keys):
+                t = self._tasks.get(task_key)
+                if not t:
+                    continue
+                if t.get("status") == "running":
+                    t["status"] = "cancel"
+                else:
+                    # A surviving worker releases its own slot in finally.
+                    del self._tasks[task_key]
                 _need_save = True
         if _need_save:
             self.save()

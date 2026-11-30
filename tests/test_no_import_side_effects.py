@@ -114,11 +114,14 @@ def test_explicit_load_marks_and_is_idempotent(tmp_path):
 
 def test_manga_stats_are_loaded_only_by_runtime_initialization(tmp_path):
     """书库快照与任务/搜索缓存共用显式初始化边界，不在模块 import 时读盘。"""
+    from server.state import _MANGA_DOWNLOAD_SCAN_INDEX_VERSION
+
     data_dir = str(tmp_path / "data")
     stats_dir = os.path.join(data_dir, "manga")
     os.makedirs(stats_dir, exist_ok=True)
     stats_path = os.path.join(stats_dir, "_library_stats.json")
     payload = {"rev": 17, "image_count_semantics": "unique-readable-pages-v1",
+               "download_scan_version": _MANGA_DOWNLOAD_SCAN_INDEX_VERSION,
                "entries": {
         "copymanga\x00demo": {"images": 123, "chapters": 4, "ts": 10.0}
     }}

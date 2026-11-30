@@ -11,6 +11,7 @@ import threading
 import time
 import unicodedata
 from functools import lru_cache
+from typing import NamedTuple
 
 from flask import jsonify, g, request, abort, has_request_context
 
@@ -2138,7 +2139,7 @@ _manga_download_scan_lock = threading.Lock()
 _manga_download_scan_cache = {}
 _manga_download_scan_epoch = {}
 _MANGA_DOWNLOAD_SCAN_TTL = 30.0
-_MANGA_DOWNLOAD_SCAN_INDEX_VERSION = 1
+_MANGA_DOWNLOAD_SCAN_INDEX_VERSION = 3
 
 
 def _manga_download_scan_index_path(source, comic_id):
@@ -2214,12 +2215,13 @@ def _manga_download_scan_fingerprint(source, comic_id):
             try:
                 base_stat = os.stat(base)
                 fingerprint.append((base, base_stat.st_mtime_ns))
-                manifest = os.path.join(base, "_info.json")
-                try:
-                    stat = os.stat(manifest)
-                    fingerprint.append((manifest, stat.st_size, stat.st_mtime_ns))
-                except OSError:
-                    fingerprint.append((manifest, None, None))
+                for name in ("_info.json", "_info_full.json"):
+                    manifest = os.path.join(base, name)
+                    try:
+                        stat = os.stat(manifest)
+                        fingerprint.append((manifest, stat.st_size, stat.st_mtime_ns))
+                    except OSError:
+                        fingerprint.append((manifest, None, None))
             except OSError:
                 fingerprint.append((base, None))
     return tuple(fingerprint)
@@ -2269,10 +2271,9 @@ def _manga_page_sequence_complete(page_indices, expected=0):
     旧版下载清单没有 download_page_count，无法离线判断尾页是否缺失；但
     0..max(index) 中间有洞是可证明的不完整，不能仅凭“还有一张图”报已下载。
     """
-    if expected > 0:
-        return (len(page_indices) == expected and
-                page_indices == set(range(expected)))
-    return bool(page_indices) and page_indices == set(range(max(page_indices) + 1))
+    count = len(page_indices)
+    return (bool(count) and (expected <= 0 or count == expected)
+            and min(page_indices) == 0 and max(page_indices) == count - 1)
 
 
 def _scan_downloaded_chapters(source, comic_id):
@@ -2347,98 +2348,179 @@ def _manga_download_scan_has_active_task(source, comic_id):
     return False
 
 
+def _manga_book_manifests(bases, *, strict=False):
+    """Read local download and catalog metadata in media-root precedence order."""
+    manifests = {}
+    for _, base in bases:
+        if os.path.islink(base) or os.path.islink(os.path.dirname(base)):
+            continue
+        for name in ("_info.json", "_info_full.json"):
+            path = os.path.join(base, name)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            try:
+                with open(path, encoding="utf-8") as stream:
+                    info = json.load(stream)
+                if name == "_info_full.json" and isinstance(info, dict):
+                    info = info.get("data")
+                if not isinstance(info, dict):
+                    raise ValueError("本地漫画资料无法读取")
+            except (OSError, ValueError):
+                if strict:
+                    raise
+                continue
+            manifests[base, name] = info
+    return manifests
+
+
+def _manga_manifest_chapters(payload, groups=("volumes", "chapters")):
+    for group in groups:
+        rows = payload.get(group)
+        if isinstance(rows, list):
+            yield from (row for row in rows if isinstance(row, dict) and row.get("id"))
+
+
+def _manga_local_chapter_rows(manifests):
+    """Fill missing labels by exact disk ID without merging same-name editions."""
+    chapters = {}
+    for payload in manifests.values():
+        for row in _manga_manifest_chapters(payload):
+            key = str(row["id"])
+            label = str(row.get("name") or "").strip()
+            if key not in chapters:
+                chapters[key] = dict(row, id=key, name=label or key)
+                continue
+            saved = chapters[key]
+            if saved["name"] == key and label:
+                saved["name"] = label
+            if not saved.get("group") and row.get("group"):
+                saved["group"] = row["group"]
+    return chapters
+
+
+class _MangaDownloadCopy(NamedTuple):
+    directories: tuple
+    page_count: int
+
+
+def _manga_manifest_page_counts(payload, groups, chapter_id):
+    """An empty set means the chapter is listed without a verifiable length."""
+    counts = {}
+    for row in _manga_manifest_chapters(payload, groups):
+        key = str(row["id"])
+        if chapter_id is not None and key != chapter_id:
+            continue
+        lengths = counts.setdefault(key, set())
+        try:
+            count = int(row.get("download_page_count") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if count > 0:
+            lengths.add(count)
+    return counts
+
+
+def _manga_download_candidates(bases, manifests, chapter_id):
+    # A transport can keep its catalog in the cache and its pages in downloads.
+    # Only the download manifest can authorize a chapter in the cache root.
+    saved, local_catalog, transport_catalog = {}, {}, {}
+    for _, base in bases:
+        saved[base] = _manga_manifest_page_counts(
+            manifests.get((base, "_info.json"), {}), ("chapters",), chapter_id)
+        local_catalog[base] = _manga_manifest_page_counts(
+            manifests.get((base, "_info_full.json"), {}), ("volumes", "chapters"), chapter_id)
+        transport = os.path.basename(os.path.dirname(base))
+        for key, counts in local_catalog[base].items():
+            transport_catalog.setdefault((transport, key), set()).update(counts)
+
+    candidates, transport_counts = {}, {}
+    for root, base in bases:
+        if os.path.islink(base) or os.path.islink(os.path.dirname(base)) or not os.path.isdir(base):
+            continue
+        transport = os.path.basename(os.path.dirname(base))
+        declared = saved[base]
+        locations = dict.fromkeys(declared)
+        try:
+            names = os.listdir(base) if chapter_id is None else (chapter_id,)
+        except OSError:
+            names = ()
+        for key in names:
+            if key.endswith(".repair_old") or (root == MANGA_CACHE_DIR and key not in declared):
+                continue
+            directory = os.path.join(base, key)
+            if not os.path.islink(directory) and os.path.isdir(directory):
+                locations[key] = directory
+        for key, directory in locations.items():
+            identity = (transport, key)
+            counts = declared.get(key) or local_catalog[base].get(key) or transport_catalog.get(identity, ())
+            transport_counts.setdefault(identity, set()).update(counts)
+            if directory is not None:
+                candidates.setdefault(key, []).append((directory, counts))
+
+    # Even a transport with no pages may supply the only evidence of a missing tail.
+    expected_counts = {}
+    for identity in transport_catalog.keys() | transport_counts.keys():
+        counts = transport_counts.get(identity) or transport_catalog.get(identity, ())
+        expected_counts.setdefault(identity[1], set()).update(counts)
+    return candidates, expected_counts
+
+
+def _manga_directory_page_indices(directory, filenames=None):
+    if filenames is None:
+        try:
+            filenames = os.listdir(directory)
+        except OSError:
+            return set()
+    indices = set()
+    for name in filenames:
+        stem, _ = os.path.splitext(name)
+        if stem.isascii() and stem.isdigit():
+            path = os.path.join(directory, name)
+            if not os.path.islink(path) and _is_manga_image_file(path):
+                indices.add(int(stem))
+    return indices
+
+
+def _manga_download_copies(bases, chapter_id=None, *, manifests=None, read_indices=None):
+    """Prefer a complete copy matching its own manifest before joining compatible fragments."""
+    if manifests is None:
+        manifests = _manga_book_manifests(bases)
+    if read_indices is None:
+        read_indices = _manga_directory_page_indices
+    candidates, expected_counts = _manga_download_candidates(bases, manifests, chapter_id)
+    complete, partial = {}, []
+    for key, copies in candidates.items():
+        counts = expected_counts[key]
+        expected = next(iter(counts)) if len(counts) == 1 else 0
+        combined, fragments = set(), []
+        matching = None
+        for directory, own_counts in copies:
+            count = next(iter(own_counts)) if len(own_counts) == 1 else 0
+            indices = read_indices(directory)
+            if not indices:
+                continue
+            if count and _manga_page_sequence_complete(indices, count):
+                complete[key] = _MangaDownloadCopy((directory,), count)
+                break
+            if not own_counts and not matching and expected and _manga_page_sequence_complete(indices, expected):
+                matching = _MangaDownloadCopy((directory,), expected)
+            combined.update(indices)
+            fragments.append(directory)
+        else:
+            if matching:
+                complete[key] = matching
+            elif len(counts) <= 1 and _manga_page_sequence_complete(combined, expected):
+                complete[key] = _MangaDownloadCopy(tuple(fragments), len(combined))
+            elif combined:
+                partial.append(key)
+    return complete, partial
+
+
 def _scan_downloaded_chapters_strict(source, comic_id, cache_key, fingerprint,
                                      epoch, persist):
-    out = {}
-    partial = {}
-    # copymanga 与 copymanga_web 共用站点/漫画 ID，但历史下载可能落在任一
-    # source 目录；详情页必须和书库统计一样合并两边，否则显示“未下载”。
-    _sources = [source]
-    if source == "copymanga":
-        _sources.append("copymanga_web")
-    elif source == "copymanga_web":
-        _sources.append("copymanga")
-    for _src in _sources:
-        # 不使用 _manga_media_root：它会在 downloads 根目录存在时屏蔽
-        # _cache，历史任务可能把不同章节分别落在两个根目录。
-        _download_base = os.path.join(MANGA_DOWNLOADS_DIR, _src, comic_id)
-        _cache_base = os.path.join(MANGA_CACHE_DIR, _src, comic_id)
-        _legacy_ids = set()
-        _expected_page_counts = {}
-        try:
-            with open(os.path.join(_cache_base, "_info.json"), encoding="utf-8") as f:
-                _legacy_ids = {str(c.get("id") or "")
-                               for c in (json.load(f).get("chapters") or [])
-                               if isinstance(c, dict) and c.get("id")}
-        except Exception:
-            pass
-        # Parse manifests once per comic. Reading the full chapter manifest for
-        # every chapter directory made a cold detail request quadratic in the
-        # number of chapters (and dominated local catalog loading).
-        for _manifest in (
-                os.path.join(_download_base, "_info.json"),
-                os.path.join(_cache_base, "_info.json")):
-            try:
-                with open(_manifest, encoding="utf-8") as _mf:
-                    _rows = json.load(_mf).get("chapters") or []
-                for _row in _rows:
-                    if not isinstance(_row, dict) or not _row.get("id"):
-                        continue
-                    _cid = str(_row["id"])
-                    try:
-                        _count = int(_row.get("download_page_count") or 0)
-                    except (TypeError, ValueError, OverflowError):
-                        continue
-                    if _count > 0 and _cid not in _expected_page_counts:
-                        _expected_page_counts[_cid] = _count
-            except (OSError, ValueError, TypeError, AttributeError):
-                continue
-        # downloads 是当前正式持久目录；cache 仅限可由旧下载清单证明的章节。
-        _bases = [(_download_base, None), (_cache_base, _legacy_ids)]
-        for base, allowed_ids in _bases:
-            if not os.path.isdir(base):
-                continue
-            for _n in os.listdir(base):
-                # A01 双保险②：覆盖修复的崩溃残留备份目录不算章节
-                if _n.endswith(".repair_old"):
-                    continue
-                _p = os.path.join(base, _n)
-                if not os.path.isdir(_p):
-                    continue
-                if allowed_ids is not None and _n not in allowed_ids:
-                    continue
-                # 图片魔数与页序必须可读；目录名/扩展名本身不是下载证据。
-                try:
-                    _files = os.listdir(_p)
-                    _pages = {}
-                    for _f in _files:
-                        _m = re.match(r"^(\d+)(?:\.[^.]+)?$", _f)
-                        if not _m:
-                            continue
-                        _fp = os.path.join(_p, _f)
-                        if _is_manga_image_file(_fp):
-                            _pages.setdefault(int(_m.group(1)), _fp)
-                    _has_img = bool(_pages)
-                    _expected = 0
-                    if _has_img:
-                        # 新清单要求期望数与 0-based 页序完全匹配；旧清单缺少
-                        # 期望数时，至少要求现存页号从 0 连续，已知缺页不可算完整。
-                        _expected = _expected_page_counts.get(_n, 0)
-                        if _expected > 0:
-                            _has_img = _manga_page_sequence_complete(
-                                set(_pages), _expected)
-                        # 即便没有任何可用页数清单，也必须拒绝可证实的中间缺号。
-                        _sequence_complete = _manga_page_sequence_complete(
-                            set(_pages), _expected)
-                        if not _sequence_complete:
-                            partial[_n] = None
-                        _has_img = _has_img and _sequence_complete
-                except Exception:
-                    _has_img = False
-                if _has_img:
-                    out[_n] = None
-    downloaded_snapshot = tuple(out)
-    partial_snapshot = tuple(cid for cid in partial if cid not in out)
+    complete, partial = _manga_download_copies(_manga_media_bases(source, comic_id))
+    downloaded_snapshot = tuple(complete)
+    partial_snapshot = tuple(partial)
     # While a worker writes nested pages, the root fingerprint can stay constant.
     # Only the request that performed this scan may reuse it.
     if not persist:
@@ -2657,11 +2739,7 @@ def _manga_reader_chapter_index(source, comic_id, detail_revisions, checked_revi
     return _MangaChapterIndex(rows)
 
 
-def _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=False):
-    """Find exact and proven alias directories in permanent-root/current-source order."""
-    source, comic_id, chapter_id = str(source), str(comic_id), str(chapter_id)
-    bases = _manga_media_bases(source, comic_id)
-    saved, ids_by_base = _manga_manifest_identities(bases)
+def _manga_reader_ids(source, comic_id, chapter_id, bases, saved):
     candidates = [chapter_id]
     if saved.id_by_name and chapter_id not in saved.name_by_id:
         details = tuple(_manga_metadata_revision(os.path.join(base, "_info_full.json"))
@@ -2673,6 +2751,15 @@ def _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=False)
         old_id = current.legacy_id(chapter_id, saved)
         if old_id:
             candidates.append(old_id)
+    return candidates
+
+
+def _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=False):
+    """Find exact and proven alias directories in permanent-root/current-source order."""
+    source, comic_id, chapter_id = str(source), str(comic_id), str(chapter_id)
+    bases = _manga_media_bases(source, comic_id)
+    saved, ids_by_base = _manga_manifest_identities(bases)
+    candidates = _manga_reader_ids(source, comic_id, chapter_id, bases, saved)
 
     result = []
     for root, base in bases:
@@ -2695,11 +2782,43 @@ def _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=False)
     return result
 
 
+def _manga_reader_replica(source, comic_id, chapter_id):
+    """Choose the exporter's complete replica when reading across roots or chapter IDs."""
+    key = (source, comic_id, chapter_id)
+    results = request.environ.setdefault("webnovel.reader_replicas", {}) if has_request_context() else {}
+    if key not in results:
+        permanent = _manga_local_media_dirs(source, comic_id, chapter_id, downloaded_only=True)
+        canonical = os.path.realpath(os.path.join(MANGA_DOWNLOADS_DIR, *key))
+        replica = None
+        # With only one ordinary downloads directory there is no competing
+        # edition. Keep the normal page-turn path free of full chapter scans.
+        if permanent and (permanent != [canonical]
+                          or len(_manga_local_media_dirs(source, comic_id, chapter_id)) > 1):
+            bases = _manga_media_bases(source, comic_id)
+            saved, _ = _manga_manifest_identities(bases)
+            ids = _manga_reader_ids(source, comic_id, chapter_id, bases, saved)
+            manifests = _manga_book_manifests(bases)
+            for disk_id in ids:
+                copies, _ = _manga_download_copies(bases, disk_id, manifests=manifests)
+                if disk_id in copies:
+                    replica = copies[disk_id]
+                    break
+        results[key] = replica
+    return results[key]
+
+
 def _manga_local_page_dir(source, comic_id, chapter_id, idx=None,
                           downloaded_only=False):
     """找含有本地图片/指定页的章节目录；图片编号跨旧目录互补。"""
-    for base in _manga_local_media_dirs(source, comic_id, chapter_id,
-                                        downloaded_only=downloaded_only):
+    directories = _manga_local_media_dirs(source, comic_id, chapter_id,
+                                         downloaded_only=downloaded_only)
+    if len(directories) > 1:
+        replica = _manga_reader_replica(source, comic_id, chapter_id)
+        if replica:
+            if idx is not None and not 0 <= int(idx) < replica.page_count:
+                return None
+            directories = replica.directories
+    for base in directories:
         if idx is None:
             try:
                 if any(_is_manga_image_file(os.path.join(base, name))
@@ -2858,10 +2977,10 @@ def _manga_stats_load():
             data = json.load(f)
         entries = data.get("entries") or {}
         _manga_lib_rev = int(data.get("rev") or 0)
-        if data.get("image_count_semantics") != _MANGA_IMAGE_COUNT_SEMANTICS:
-            # Older snapshots counted physical image files, not unique readable
-            # page indices. Keep the global revision but never serve those values
-            # as current; the normal bounded background verifier rebuilds them.
+        if (data.get("image_count_semantics") != _MANGA_IMAGE_COUNT_SEMANTICS
+                or data.get("download_scan_version") != _MANGA_DOWNLOAD_SCAN_INDEX_VERSION):
+            # The old verifier could count partial copies and miss split complete
+            # ones. Publish unknown until the background verifier checks the files.
             with _manga_stats_lock:
                 _manga_lib_stats.clear()
                 _manga_stats_pending.update(
@@ -2880,6 +2999,7 @@ def _manga_stats_save_locked():
         atomic_write(MANGA_LIBRARY_STATS_FILE,
                      {"rev": _manga_lib_rev,
                       "image_count_semantics": _MANGA_IMAGE_COUNT_SEMANTICS,
+                      "download_scan_version": _MANGA_DOWNLOAD_SCAN_INDEX_VERSION,
                       "entries": _manga_lib_stats})
     except Exception as _e:
         print(f"[manga-stats] 快照落盘失败: {type(_e).__name__}: {_e}",
@@ -2896,100 +3016,49 @@ def _manga_scan_comic(source, comic_id):
     download_page_count，还必须具备连续完整页序。图片数不能代替这一判据：
     局部失败留下的页面可计入占用，但不能把读者送进空的纯本地目录。
     """
-    sources = [source]
-    if source in ("copymanga", "copymanga_web"):
-        sources.append("copymanga_web" if source == "copymanga" else "copymanga")
-    roots = (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR)
-    from engine.manga.downloader import _valid_image_header
+    bases = _manga_media_bases(source, str(comic_id))
+    manifests = _manga_book_manifests(bases)
+    names_by_base, ids_by_name = {}, {}
+    for _, base in bases:
+        rows = _manga_manifest_chapters(manifests.get((base, "_info.json"), {}), ("chapters",))
+        names = {str(row["id"]): _manga_chapter_name_key(row.get("name")) for row in rows}
+        names_by_base[base] = names
+        transport = os.path.basename(os.path.dirname(base))
+        for chapter_id, name in names.items():
+            if name:
+                ids_by_name.setdefault((transport, name), set()).add(chapter_id)
 
-    # User-facing image totals are readable pages, not physical files: formats
-    # with the same numeric index are one page (the APK reader makes the same
-    # choice). Storage usage is reported separately in bytes.
-    merged = {}  # stable chapter identity -> unique readable page indices
-    verified = set()
-    for src in sources:
-        manifests = {}
-        expected_by_id = {}
-        for root in roots:
-            rows = {}
-            manifest = os.path.join(root, src, str(comic_id), "_info.json")
-            try:
-                with open(manifest, encoding="utf-8") as f:
-                    value = json.load(f)
-                for row in (value.get("chapters") or []):
-                    if isinstance(row, dict) and row.get("id"):
-                        chapter_id = str(row["id"])
-                        rows[chapter_id] = row
-                        try:
-                            candidate_count = max(
-                                0, int(row.get("download_page_count") or 0))
-                            # Root iteration is downloads first, then legacy cache.
-                            # Keep the first authoritative positive count; a stale
-                            # cache manifest must not override the real download
-                            # manifest and make the shelf disagree with detail/APK.
-                            current_count = expected_by_id.get(chapter_id, 0)
-                            if (chapter_id not in expected_by_id or
-                                    (candidate_count > 0 and current_count <= 0)):
-                                expected_by_id[chapter_id] = candidate_count
-                        except (TypeError, ValueError):
-                            expected_by_id.setdefault(chapter_id, 0)
-            except (OSError, ValueError, TypeError, AttributeError):
-                pass
-            manifests[root] = rows
-        name_ids = {}
-        for rows in manifests.values():
-            for chapter_id, row in rows.items():
-                # Use the same Unicode-aware identity as detail/download mapping.
-                # Source aliases can return different chapter IDs and width forms
-                # (e.g. 第１话 vs 第1话); inconsistent normalization duplicated shelf
-                # counts and could make a complete legacy download look incomplete.
-                name = _manga_chapter_name_key(row.get("name"))
-                if name:
-                    name_ids.setdefault(name, set()).add(chapter_id)
-        ambiguous_names = {name for name, ids in name_ids.items() if len(ids) > 1}
-        for root in roots:
-            base = os.path.join(root, src, str(comic_id))
-            if not os.path.isdir(base):
+    merged, direct_pages, identity_by_dir = {}, {}, {}
+    for _, base in bases:
+        if os.path.islink(base) or os.path.islink(os.path.dirname(base)):
+            continue
+        try:
+            chapter_ids = os.listdir(base)
+        except OSError:
+            continue
+        transport = os.path.basename(os.path.dirname(base))
+        for chapter_id in chapter_ids:
+            directory = os.path.join(base, chapter_id)
+            if chapter_id.endswith(".repair_old") or os.path.islink(directory) or not os.path.isdir(directory):
                 continue
-            rows = manifests[root]
-            names = {chapter_id: _manga_chapter_name_key(row.get("name"))
-                     for chapter_id, row in rows.items() if row.get("name")}
-            try:
-                chapter_dirs = os.listdir(base)
-            except OSError:
-                continue
-            for chapter_id in chapter_dirs:
-                if chapter_id.endswith(".repair_old"):
-                    continue
-                chapter_dir = os.path.join(base, chapter_id)
-                if not os.path.isdir(chapter_dir):
-                    continue
-                chapter_name = names.get(chapter_id, "")
-                identity = (("id", src + ":" + chapter_id)
-                            if not chapter_name or chapter_name in ambiguous_names
-                            else ("name", chapter_name))
-                page_indices = set()
-                for walk_root, dirs, filenames in os.walk(chapter_dir):
-                    dirs[:] = [d for d in dirs if not d.endswith(".repair_old")]
-                    for filename in filenames:
-                        if not filename.lower().endswith(_MANGA_IMG_EXTS):
-                            continue
-                        stem = os.path.splitext(os.path.basename(filename))[0]
-                        if not stem.isdigit():
-                            continue
-                        path = os.path.join(walk_root, filename)
-                        if _valid_image_header(path):
-                            page_indices.add(int(stem))
-                if not page_indices:
-                    continue
-                merged.setdefault(identity, set()).update(page_indices)
-                allowed = root == MANGA_DOWNLOADS_DIR or chapter_id in manifests[
-                    MANGA_CACHE_DIR]
-                if allowed:
-                    expected = expected_by_id.get(chapter_id, 0)
-                    complete = _manga_page_sequence_complete(page_indices, expected)
-                    if complete:
-                        verified.add(identity)
+            name = names_by_base[base].get(chapter_id)
+            if name and len(ids_by_name[transport, name]) == 1:
+                identity = ("name", name)
+            else:
+                identity = ("id", transport, chapter_id)
+            for folder, subdirs, filenames in os.walk(directory):
+                subdirs[:] = [d for d in subdirs if not d.endswith(".repair_old")]
+                indices = _manga_directory_page_indices(folder, filenames)
+                if indices:
+                    merged.setdefault(identity, set()).update(indices)
+                    if folder == directory:
+                        direct_pages[directory] = indices
+                        identity_by_dir[directory] = identity
+
+    # Count readable chapters using exactly the export verdict. Nested or
+    # untracked cache pages still contribute to occupancy, never to a copy.
+    complete, _ = _manga_download_copies(bases, manifests=manifests, read_indices=direct_pages.get)
+    verified = {identity_by_dir[copy.directories[0]] for copy in complete.values()}
     return sum(len(pages) for pages in merged.values()), len(merged), len(verified)
 
 
@@ -3007,7 +3076,7 @@ def _manga_stats_compute_entry(source, comic_id):
     if source in ("copymanga", "copymanga_web"):
         alt = "copymanga_web" if source == "copymanga" else "copymanga"
         ent["alt_source"] = alt
-        ent["alt_images"] = _manga_count_comic(alt, comic_id)[0]
+        ent["alt_images"] = images  # Both transports cover the same set of media roots.
     return ent
 
 
