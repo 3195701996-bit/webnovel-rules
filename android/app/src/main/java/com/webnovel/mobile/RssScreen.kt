@@ -96,11 +96,11 @@ private class RssRequest {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RssLayout(title: String, back: () -> Unit, busy: Boolean, error: String,
+internal fun RssLayout(title: String, back: () -> Unit, busy: Boolean, error: String, backTag: String = "rss_back",
                       content: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = {
         TopAppBar(title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { TextButton(back, Modifier.testTag("rss_back")) { Text("返回") } })
+            navigationIcon = { TextButton(back, Modifier.testTag(backTag)) { Text("返回") } })
     }) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -111,6 +111,7 @@ private fun RssLayout(title: String, back: () -> Unit, busy: Boolean, error: Str
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: () -> Unit) {
     val dates = rememberRssDates()
@@ -119,6 +120,7 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
     val request = remember(api) { RssRequest() }
     var feeds by remember(api) { mutableStateOf<List<RssFeed>?>(null) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var issueOpen by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf("") }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf("") }
@@ -132,6 +134,13 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
     LaunchedEffect(api) { load() }
 
     BackHandler(onBack = back)
+    if (issueOpen) {
+        RssIssueScreen(ep, feeds.orEmpty()) { reloadList ->
+            issueOpen = false
+            if (reloadList) scope.launch { load() }
+        }
+        return
+    }
     val feed = feeds?.firstOrNull { it.id == selected }
     if (feed != null) {
         key(feed.id) {
@@ -153,16 +162,20 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
                     OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth().testTag("rss_url"),
                         enabled = !request.busy, label = { Text("RSS / Atom 地址") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                    Button(enabled = !request.busy && address.isNotBlank(), modifier = Modifier.testTag("rss_add"),
-                        onClick = {
-                            scope.launch { request.run {
-                                notice = ""
-                                val (addedFeed, added) = api.add(address)
-                                update(addedFeed)
-                                address = ""
-                                notice = if (added) "已添加订阅" else "已订阅此信息源"
-                            } }
-                        }) { Text("添加订阅") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !request.busy && address.isNotBlank(), modifier = Modifier.testTag("rss_add"),
+                            onClick = {
+                                scope.launch { request.run {
+                                    notice = ""
+                                    val (addedFeed, added) = api.add(address)
+                                    update(addedFeed)
+                                    address = ""
+                                    notice = if (added) "已添加订阅" else "已订阅此信息源"
+                                } }
+                            }) { Text("添加订阅") }
+                        OutlinedButton({ issueOpen = true }, Modifier.testTag("rss_issue_open"),
+                            enabled = rows.isNotEmpty() && !request.busy) { Text("制作离线期刊") }
+                    }
                     if (notice.isNotEmpty()) Text(notice)
                 }
                 if (rows.isEmpty()) item { Text("还没有 RSS 订阅") }

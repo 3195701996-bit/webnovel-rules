@@ -15,6 +15,8 @@ import java.net.URL
  */
 data class ExportResult(val bytes: Long, val warning: String?)
 
+internal class ExportHttpException(val code: Int, message: String) : IOException(message)
+
 /**
  * 把本机引擎的导出流写入用户通过系统文件选择器（SAF）选定的目标。
  *
@@ -29,6 +31,17 @@ object Export {
     private const val TAG = "Export"
     private const val BUF = 64 * 1024
 
+    internal fun openLocalGet(port: Int, token: String, path: String, readTimeoutMs: Int): HttpURLConnection {
+        val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        return connection.apply {
+            connectTimeout = 8000
+            readTimeout = readTimeoutMs
+            setRequestProperty("Connection", "close")
+            if (token.isNotEmpty()) setRequestProperty("X-Mobile-Token", token)
+            if (path.startsWith("/api/rss/issue")) instanceFollowRedirects = false
+        }
+    }
+
     suspend fun streamToUri(
         ctx: Context,
         port: Int,
@@ -37,18 +50,12 @@ object Export {
         uri: Uri,
         readTimeoutMs: Int = if (path.startsWith("/api/transfer/")) 600_000 else 120_000,
     ): ExportResult = withContext(Dispatchers.IO) {
-        val url = URL("http://127.0.0.1:$port$path")
-        val c = url.openConnection() as HttpURLConnection
+        val c = openLocalGet(port, token, path, readTimeoutMs)
         try {
-            c.connectTimeout = 8000
-            // 打包/重建全文可能较慢，给足读超时
-            c.readTimeout = readTimeoutMs
-            c.setRequestProperty("Connection", "close")
-            if (token.isNotEmpty()) c.setRequestProperty("X-Mobile-Token", token)
             val code = c.responseCode
             if (code !in 200..299) {
                 val msg = c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                throw IOException("导出失败：HTTP $code" + if (msg.isNotBlank()) " · ${EngineData.httpErrorMessage(msg, maxLength = 160)}" else "")
+                throw ExportHttpException(code, "导出失败：HTTP $code" + if (msg.isNotBlank()) " · ${EngineData.httpErrorMessage(msg, maxLength = 160)}" else "")
             }
             val warning = when {
                 c.getHeaderField("X-Export-Stale") == "1" ->
@@ -72,7 +79,7 @@ object Export {
             }
             val expected = c.getHeaderField("Content-Length")?.toLongOrNull()
             if (expected != null && total != expected) throw IOException("导出中断，请重新保存文件")
-            Log.i(TAG, "导出完成 path=$path bytes=$total warning=${warning != null}")
+            Log.i(TAG, "导出完成 bytes=$total warning=${warning != null}")
             ExportResult(total, warning)
         } catch (ce: kotlinx.coroutines.CancellationException) {
             throw ce
@@ -85,7 +92,9 @@ object Export {
     fun safeFileName(name: String, fallback: String): String {
         val cleaned = name.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim()
         val base = cleaned.ifBlank { fallback }
-        return if (base.length > 80) base.take(80) else base
+        if (base.length <= 80) return base
+        val end = if (base[79].isHighSurrogate()) 79 else 80
+        return base.substring(0, end)
     }
 
     /** 人类可读的字节数 */
