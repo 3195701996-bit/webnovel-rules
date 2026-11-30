@@ -964,11 +964,20 @@ fun NovelReaderScreen(
         }
     }
 
+    val hasNextChapter = chapter?.next != null || index < (chapter?.total ?: 0)
+    fun stepChapter(direction: Int) {
+        if (cachedOnly || loading || (if (direction > 0) !hasNextChapter else index <= 1)) return
+        scope.launch { load(index + direction) }
+    }
+
     // 系统返回（手势/返回键）必须与顶栏「← 返回」一样**先保存再走**：小说侧此前只有顶栏按钮
     // 保存，而"滚动静止 1.2s"的防抖写在 ChapterBody 里 —— 连续滚动会不断取消那次写入，
     // 此时用手势退出就把最后读到的位置丢了（退出再进回到很早的位置）。
     // 漫画阅读器 2026-09-17 修过同一处（MangaScreens.kt），小说侧当时没对齐。
-    BackHandler {
+    var leaving by remember { mutableStateOf(false) }
+    fun leaveReader() {
+        if (leaving) return
+        leaving = true
         closeNavigation()
         // 保存限时等待 1.5s：引擎线程被占满时无界等待会把退出冻住
         // （与漫画阅读器同一修复）；实时记录几乎总已落盘，不丢进度
@@ -979,6 +988,7 @@ fun NovelReaderScreen(
             onBack()
         }
     }
+    BackHandler(onBack = ::leaveReader)
     BackHandler(enabled = showToc || showPrefs) {
         closeNavigation()
     }
@@ -1007,12 +1017,7 @@ fun NovelReaderScreen(
                     },
                     navigationIcon = {
                         // 与系统返回手势同一语义：先保存进度再退出（限时 1.5s，不冻退出）
-                        IconButton(onClick = { closeNavigation(); scope.launch {
-                            kotlinx.coroutines.withTimeoutOrNull(1500) {
-                                saveProgress(index, posPct, chapter?.name ?: "")
-                            }
-                            onBack()
-                        } }) {
+                        IconButton(onClick = ::leaveReader) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "返回",
@@ -1048,7 +1053,7 @@ fun NovelReaderScreen(
                     HorizontalDivider(color = WnColors.line)
                     Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm, vertical = WnSpace.xs),
                         verticalAlignment = Alignment.CenterVertically) {
-                        if (!cachedOnly) TextButton(onClick = { scope.launch { load(index - 1) } }, enabled = index > 1) {
+                        if (!cachedOnly) TextButton(onClick = { stepChapter(-1) }, enabled = !loading && index > 1) {
                             Text("上一章")
                         }
                         val progress = "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
@@ -1068,8 +1073,7 @@ fun NovelReaderScreen(
                             }
                         }
                         if (!cachedOnly) TextButton(
-                            onClick = { scope.launch { load(index + 1) } },
-                            enabled = chapter?.next != null || index < (chapter?.total ?: 0),
+                            onClick = { stepChapter(1) }, enabled = !loading && hasNextChapter,
                         ) { Text("下一章") }
                     }
                 }
@@ -1134,7 +1138,14 @@ fun NovelReaderScreen(
                             item.chapter.content.revision.isBlank()) null else { paragraph, character ->
                             item.chapter.content.referenceSource(paragraph, character)?.let(::openReferences)
                         },
-                        readingVisible = !preparing && !showReferences && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        onControllerMenu = { closeNavigation(); if (cachedOnly) showPrefs = true else showToc = true },
+                        onControllerChapter = ::stepChapter,
+                        onControllerBack = {
+                            val row = history.cursor - 1
+                            val point = history.entries.getOrNull(row)
+                            if (!cachedOnly && point != null) visit(row, point) else leaveReader()
+                        },
+                        readingVisible = landing == null && !preparing && !showReferences && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && candidate.page === item) finishLanding(candidate, percent)
@@ -1282,6 +1293,7 @@ private fun ChapterBody(
     targetText: NovelTextTarget?, onPositioned: (Int?) -> Unit, onVisible: (Int) -> Unit,
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
     reported: NovelReadingUnits?, markers: Set<String>,
+    onControllerChapter: (Int) -> Unit, onControllerMenu: () -> Unit, onControllerBack: () -> Unit,
     onReference: ((Int, Int) -> Unit)?,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
@@ -1393,7 +1405,9 @@ private fun ChapterBody(
             restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().testTag("novel_chapter_body"),
+                modifier = Modifier.fillMaxSize().testTag("novel_chapter_body")
+                    .scrollingReaderController(listState, readingVisible && positioned,
+                        onControllerChapter, onControllerMenu, onControllerBack),
                 contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp, top = 16.dp,
                     bottom = 16.dp + with(density) { extraEndPadding.toDp() }),
             ) {
@@ -1537,12 +1551,12 @@ private fun TocOverlay(
     val landmarks = available?.landmarks.orEmpty()
     val showPages = mode == "pages" && pages.isNotEmpty()
     val showLandmarks = mode == "landmarks" && landmarks.isNotEmpty()
-    Surface(Modifier.fillMaxSize(), color = WnColors.bg) {
+    Surface(Modifier.fillMaxSize().readerPanelFocus(), color = WnColors.bg) {
         Column(Modifier.fillMaxSize()) {
             Surface(color = WnColors.surface) {
                 Row(Modifier.fillMaxWidth().padding(WnSpace.sm),
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onClose) { Text("关闭") }
+                    TextButton(onClick = onClose, modifier = Modifier.readerInitialFocus()) { Text("关闭") }
                     Text("目录（${chapters.size} 章）", color = WnColors.ink,
                          style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 }
@@ -1609,12 +1623,12 @@ private fun PrefsOverlay(
     onChange: (ReaderPrefs) -> Unit,
     onClose: () -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize(), color = WnColors.bg) {
+    Surface(Modifier.fillMaxSize().readerPanelFocus(), color = WnColors.bg) {
         Column(Modifier.fillMaxSize()) {
             Surface(color = WnColors.surface) {
                 Row(Modifier.fillMaxWidth().padding(WnSpace.sm),
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onClose) { Text("关闭") }
+                    TextButton(onClick = onClose, modifier = Modifier.readerInitialFocus()) { Text("关闭") }
                     Text("阅读设置", color = WnColors.ink, style = MaterialTheme.typography.titleMedium)
                 }
             }

@@ -105,6 +105,21 @@ class OfflineMangaNextUnreadUiTest {
         it.relativeTo(files).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
     }
 
+    @Test fun controllerChapterStepAndMenuPreserveOfflineHistory() {
+        history.writeText(savedHistory)
+        val saved = history.readText()
+        openReader()
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_R1, repeats = 3)
+        at("第二卷 · 2/5")
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
+        at("开始自动滚动")
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+        at("第二卷 · 2/5")
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+        at("重新打开")
+        assertEquals(saved, history.readText())
+    }
+
     @Test fun fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges() {
         val runtime = File(files, "runtime")
         val catalog = OfflineStore.mangaFileCatalog(runtime, "copymanga", "series")

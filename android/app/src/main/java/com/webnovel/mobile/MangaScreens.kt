@@ -4,7 +4,6 @@ package com.webnovel.mobile
 
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -13,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,12 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -1426,8 +1419,6 @@ internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Fl
         x in (width * 0.39f)..(width * 0.61f) &&
         y in (height * 0.43f)..(height * 0.57f)
 
-internal enum class MangaReaderKeyAction { PREVIOUS_PAGE, NEXT_PAGE, PREVIOUS_CHAPTER, NEXT_CHAPTER }
-
 internal fun nextUnreadMangaChapter(
     catalog: List<MangaChapter>, current: Int, readIds: Set<String>,
 ): Int? {
@@ -1450,22 +1441,6 @@ internal fun mangaSpreads(count: Int, pairPages: Boolean, widePages: Set<Int>): 
         groups.add(first until page)
     }
     return groups
-}
-
-internal fun mangaReaderKeyAction(keyCode: Int, paged: Boolean, rightToLeft: Boolean = false): MangaReaderKeyAction? = when (keyCode) {
-    AndroidKeyEvent.KEYCODE_PAGE_UP -> MangaReaderKeyAction.PREVIOUS_PAGE
-    AndroidKeyEvent.KEYCODE_PAGE_DOWN -> MangaReaderKeyAction.NEXT_PAGE
-    AndroidKeyEvent.KEYCODE_MOVE_HOME -> MangaReaderKeyAction.PREVIOUS_CHAPTER
-    AndroidKeyEvent.KEYCODE_MOVE_END -> MangaReaderKeyAction.NEXT_CHAPTER
-    AndroidKeyEvent.KEYCODE_DPAD_LEFT ->
-        if (!paged) null else if (rightToLeft) MangaReaderKeyAction.NEXT_PAGE else MangaReaderKeyAction.PREVIOUS_PAGE
-    AndroidKeyEvent.KEYCODE_DPAD_RIGHT ->
-        if (!paged) null else if (rightToLeft) MangaReaderKeyAction.PREVIOUS_PAGE else MangaReaderKeyAction.NEXT_PAGE
-    AndroidKeyEvent.KEYCODE_DPAD_UP ->
-        if (!paged) MangaReaderKeyAction.PREVIOUS_PAGE else null
-    AndroidKeyEvent.KEYCODE_DPAD_DOWN ->
-        if (!paged) MangaReaderKeyAction.NEXT_PAGE else null
-    else -> null
 }
 
 /** A chapter URL list is reusable only for the catalog mode that produced it. */
@@ -1576,6 +1551,11 @@ fun MangaReaderScreen(
     var showToc by remember { mutableStateOf(false) }
     var showPageMarks by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(false) }
+    var controllerControls by remember { mutableStateOf(false) }
+    fun toggleTouchControls() {
+        controllerControls = false
+        controlsVisible = !controlsVisible
+    }
     var readerSeekPage by remember { mutableIntStateOf(0) }
     var progressSliderDragging by remember { mutableStateOf(false) }
     var pageNo by rememberSaveable(source, comicId, localCatalog) {
@@ -1617,10 +1597,10 @@ fun MangaReaderScreen(
     // 阅读控件只在阅读画面内出现：触摸中心小热区后短暂显示，阅读继续/空闲后收起。
     // 打开目录、拖动进度条、章节/页码/缩放发生变化时重置计时；加载错误状态不抢用户操作。
     LaunchedEffect(
-        controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
+        controllerControls, controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
         zoom, readerSeekPage, paged, loading, error, pages, choosingPrefetch, choosingDirection, choosingBackground, handsFree.menu,
     ) {
-        if (!controlsVisible || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || progressSliderDragging || loading || error != null || pages == null) {
+        if (!controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || progressSliderDragging || loading || error != null || pages == null) {
             return@LaunchedEffect
         }
         delay(READER_CONTROLS_IDLE_HIDE_MS)
@@ -1766,6 +1746,18 @@ fun MangaReaderScreen(
     val unreadEnabled = !loading && hasFollowingChapter && (
         historyState == MangaReadHistoryState.Failed ||
             (historyState == MangaReadHistoryState.Ready && nextUnread != null))
+    var chapterStep by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun stepChapter(step: Int) {
+        val target = chapterIndex + step
+        if (loading || chapterStep?.isActive == true || detail?.readingChapters?.getOrNull(target) == null) return
+        handsFree.stop()
+        chapterStep = scope.launch {
+            saveProgress(chapterIndex, pageNo)
+            userNavigated = true
+            loadChapter(target)
+        }
+    }
+
     fun openNextUnread() {
         if (historyState == MangaReadHistoryState.Failed) {
             historyState = MangaReadHistoryState.Loading
@@ -1836,7 +1828,10 @@ fun MangaReaderScreen(
     // 保存**限时等待 1.5s**：引擎线程被图片回源占满时，无界等待会把退出冻住
     // （实测"漫画加载时无法返回"即此）。超时照样退出——阅读中每 2s 的领先写
     // + 停稳 1.2s 的尾写几乎总已落盘，不会丢进度。
-    BackHandler {
+    var leaving by remember { mutableStateOf(false) }
+    fun leaveReader() {
+        if (leaving) return
+        leaving = true
         handsFree.stop()
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(1500) {
@@ -1844,6 +1839,12 @@ fun MangaReaderScreen(
             }
             onBack()
         }
+    }
+
+    BackHandler(onBack = ::leaveReader)
+    BackHandler(enabled = showToc || controlsVisible) {
+        showToc = false
+        controlsVisible = false
     }
 
     Scaffold(
@@ -1860,14 +1861,7 @@ fun MangaReaderScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        scope.launch {
-                            kotlinx.coroutines.withTimeoutOrNull(1500) {
-                                saveProgress(chapterIndex, pageNo)
-                            }
-                            onBack()
-                        }
-                    }) {
+                    IconButton(onClick = ::leaveReader) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
@@ -1875,7 +1869,7 @@ fun MangaReaderScreen(
                     TextButton(onClick = {
                         controlsVisible = false
                         showToc = true
-                    }) { Text("目录") }
+                    }, modifier = Modifier.readerInitialFocus(controllerControls)) { Text("目录") }
                     TextButton(onClick = {
                         val next = prefs.copy(horizontalPaging = !prefs.horizontalPaging)
                         prefs = next
@@ -1898,10 +1892,7 @@ fun MangaReaderScreen(
                         vertical = WnSpace.xs)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
-                                onClick = {
-                                    userNavigated = true
-                                    scope.launch { saveProgress(chapterIndex, pageNo); loadChapter(chapterIndex - 1) }
-                                },
+                                onClick = { stepChapter(-1) },
                                 enabled = chapterIndex > 0,
                             ) { Text("上一话") }
                             Text(
@@ -1925,10 +1916,7 @@ fun MangaReaderScreen(
                                 modifier = Modifier.weight(1f).testTag("reader_progress_label"),
                             )
                             TextButton(
-                                onClick = {
-                                    userNavigated = true
-                                    scope.launch { saveProgress(chapterIndex, pageNo); loadChapter(chapterIndex + 1) }
-                                },
+                                onClick = { stepChapter(1) },
                                 enabled = chapterIndex + 1 < (detail?.readingChapters?.size ?: 0),
                             ) { Text("下一话") }
                         }
@@ -2053,10 +2041,7 @@ fun MangaReaderScreen(
                         PagerState(currentPage = screenForPage[initial]) { spreads.size }
                     }
                     MangaHandsFreeMotion(handsFree, paged, listState, pagerState)
-                    val readerFocusRequester = remember(ch.id) { FocusRequester() }
-                    LaunchedEffect(readerFocusRequester, controlsVisible, showToc, showPageMarks) {
-                        if (!controlsVisible && !showToc && !showPageMarks) readerFocusRequester.requestFocus()
-                    }
+                    val pageScope = rememberCoroutineScope()
                     LaunchedEffect(readerSeekPage, ch.id, paged) {
                         val requested = readerSeekPage
                         if (requested <= 0) return@LaunchedEffect
@@ -2156,48 +2141,31 @@ fun MangaReaderScreen(
                     MangaMagnifierViewport(magnifierEnabled, loader,
                         contentModifier = Modifier.fillMaxSize()
                             .interruptMangaHandsFree(handsFree)
-                            .focusRequester(readerFocusRequester)
-                            .onPreviewKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                handsFree.stop()
-                                val action = mangaReaderKeyAction(
-                                    event.nativeKeyEvent.keyCode, paged, rtl,
-                                ) ?: return@onPreviewKeyEvent false
-                                userNavigated = true
-                                scope.launch {
-                                    when (action) {
-                                        MangaReaderKeyAction.PREVIOUS_PAGE,
-                                        MangaReaderKeyAction.NEXT_PAGE -> {
-                                            val forward = action == MangaReaderKeyAction.NEXT_PAGE
-                                            if (paged) {
-                                                val target = pagerState.currentPage + if (forward) 1 else -1
-                                                pagerState.animateScrollToPage(target.coerceIn(spreads.indices))
-                                            } else {
-                                                val visibleCount = listState.layoutInfo.visibleItemsInfo.size
-                                                    .coerceAtLeast(1)
-                                                val step = (visibleCount - 1).coerceAtLeast(1)
-                                                val target = listState.firstVisibleItemIndex +
-                                                    if (forward) step else -step
-                                                listState.animateScrollToItem(target.coerceIn(0, p.count - 1))
+                            .readerController(!showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
+                                !choosingDirection && !handsFree.menu,
+                                paged = paged, rtl = rtl, requestFocus = !controlsVisible,
+                                onPage = { step ->
+                                    handsFree.stop()
+                                    pageScope.launch {
+                                        if (paged) {
+                                            val target = pagerState.currentPage + step
+                                            if (target in spreads.indices) {
+                                                userNavigated = true
+                                                pagerState.scrollToPage(target)
                                             }
-                                        }
-                                        MangaReaderKeyAction.PREVIOUS_CHAPTER -> {
-                                            if (chapterIndex > 0) {
-                                                saveProgress(chapterIndex, pageNo)
-                                                loadChapter(chapterIndex - 1)
-                                            }
-                                        }
-                                        MangaReaderKeyAction.NEXT_CHAPTER -> {
-                                            if (chapterIndex + 1 < d.readingChapters.size) {
-                                                saveProgress(chapterIndex, pageNo)
-                                                loadChapter(chapterIndex + 1)
-                                            }
+                                        } else if (if (step > 0) listState.canScrollForward else listState.canScrollBackward) {
+                                            userNavigated = true
+                                            listState.scrollReaderPage(step)
                                         }
                                     }
-                                }
-                                true
-                            }
-                            .focusable()
+                                },
+                                onChapter = ::stepChapter,
+                                onMenu = {
+                                    handsFree.stop()
+                                    controllerControls = true
+                                    controlsVisible = true
+                                },
+                            )
                             .graphicsLayer {
                                 scaleX = zoom; scaleY = zoom
                                 translationX = panOffset.x; translationY = panOffset.y
@@ -2231,7 +2199,7 @@ fun MangaReaderScreen(
                                                 pagerState.animateScrollToPage(target.coerceIn(spreads.indices))
                                             }
                                             isReaderControlHotZone(offset.x, offset.y,
-                                                w.toFloat(), size.height.toFloat()) -> controlsVisible = !controlsVisible
+                                                w.toFloat(), size.height.toFloat()) -> toggleTouchControls()
                                         }
                                     }
                                 },
@@ -2306,7 +2274,7 @@ fun MangaReaderScreen(
                                 detectContinuousReaderTaps(onTap = { offset ->
                                     if (isReaderControlHotZone(offset.x, offset.y,
                                             size.width.toFloat(), size.height.toFloat())) {
-                                        controlsVisible = !controlsVisible
+                                        toggleTouchControls()
                                     }
                                 }, onDoubleTap = {
                                     if (zoom > 1f) {
@@ -2505,12 +2473,12 @@ fun MangaReaderScreen(
                 }, onDismiss = { showPageMarks = false; showToc = true })
             }
             if (showToc && d != null) {
-                Surface(Modifier.fillMaxSize(), color = bg) {
+                Surface(Modifier.fillMaxSize().readerPanelFocus(), color = bg) {
                     Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth().padding(WnSpace.sm), verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = {
                                 showToc = false
-                            }) { Text("关闭") }
+                            }, modifier = Modifier.readerInitialFocus()) { Text("关闭") }
                             Text("目录（${d.readingChapters.size} 个单元）", color = WnColors.ink,
                                  style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             TextButton(onClick = { showToc = false; showPageMarks = true }) { Text("页书签") }

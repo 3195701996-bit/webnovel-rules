@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import android.view.KeyEvent
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -163,6 +164,74 @@ class MangaHandsFreeUiTest {
     private fun scrollPosition(): Float {
         val axis = ui.onNodeWithTag(pageTag).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         return ui.runOnIdle { axis.value() }
+    }
+
+    @Test fun controllerUsesPhysicalRtlSpreadsAndReturnsFromRealMenus() {
+        open(paged = true, spreads = true)
+        ControllerInput.press(KeyEvent.KEYCODE_DPAD_LEFT, repeats = 4)
+        advance(100)
+        ControllerInput.move(x = -0.9f)
+        advance(100)
+        ControllerInput.move(x = -0.8f)
+        ControllerInput.move()
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
+        awaitText("5/5页")
+        assertPosition(5)
+        ui.onNodeWithText("背景 · ", substring = true).performClick()
+        awaitText("按页自适应")
+        ControllerInput.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        advance(400)
+        assertPosition(5)
+        ui.onNodeWithText("目录").performClick()
+        advance(100)
+        ControllerInput.move(y = 1f)
+        ControllerInput.move()
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        advance(100)
+        ui.onNodeWithTag("manga_toc").assertDoesNotExist()
+        ControllerInput.move(x = 0.85f)
+        ControllerInput.move()
+        advance(100)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
+        awaitText("3/5页")
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        advance(100)
+        ui.onNodeWithTag("reader_progress_label").assertDoesNotExist()
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_R1, repeats = 3)
+        ui.waitUntil(10_000) {
+            advance(32)
+            runCatching { JSONObject(File(ctx.filesDir, "runtime/manga/_history.json").readText())
+                .getJSONObject("$source:$id").getString("chapter_id") == "survey-1" }.getOrDefault(false)
+        }
+        awaitReader()
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
+        awaitText("1/1页")
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        advance(100)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        awaitText("已离开图册")
+    }
+
+    @Test fun controllerScrollsWithinTallImagesAndStopsAtTheChapterBoundary() {
+        open(paged = false)
+        val start = scrollPosition()
+        ControllerInput.move(y = 0.9f)
+        advance(100)
+        val step = scrollPosition() - start
+        assertTrue(step > 0f)
+        ControllerInput.move()
+        ControllerInput.press(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 4)
+        advance(100)
+        assertTrue(scrollPosition() > start + step)
+        ControllerInput.press(KeyEvent.KEYCODE_DPAD_UP)
+        advance(100)
+        assertEquals(start + step, scrollPosition(), 2f)
+        repeat(30) { ControllerInput.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        advance(100)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
+        awaitText("5/5页")
+        ui.onNodeWithTag("reader_progress_label").assertTextContains("1 / 2", substring = true)
     }
 
     @Test fun rtlSpreadsWaitOneIntervalAdvanceBySpreadAndStopAtOddFinalPage() {

@@ -297,7 +297,8 @@ class MangaReaderControlsAutoHideTest {
             waitFor { nodes("manga_pager") > 0 }
             rotateTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
             waitFor { nodes("manga_pager") > 0 }
-            rule.tapReaderCenterAndShowControls()
+            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
+            waitFor { nodes("reader_progress_label") > 0 }
             rule.onNodeWithText("本书页序 · 左开").performClick()
             rule.onNodeWithText("从右向左").performClick()
             assertEquals("rtl", ReaderPrefs.bookDirection(rule.activity, comic.sourceKey, comic.comicIdValue))
@@ -307,9 +308,16 @@ class MangaReaderControlsAutoHideTest {
             waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
             rotateTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
             waitFor { nodes("manga_pager") > 0 }
-            rule.tapReaderCenterAndShowControls()
+            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
+            waitFor { nodes("reader_progress_label") > 0 }
             waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
             assertTrue(rule.onAllNodesWithText("本书页序 · 右开").fetchSemanticsNodes().isNotEmpty())
+            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+            waitFor { nodes("reader_progress_label") == 0 }
+            ControllerInput.move(x = 0.85f)
+            ControllerInput.move()
+            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
+            waitFor { rule.onAllNodesWithText("1/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
         } finally {
             ReaderPrefs.setBookDirection(rule.activity, comic.sourceKey, comic.comicIdValue, "auto")
             ReaderPrefs.save(rule.activity, prefs)

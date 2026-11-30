@@ -163,6 +163,17 @@ class OfflineNovelJumpHistoryUiTest {
         return actual
     }
 
+    @Test fun controllerBackRestoresOfflineJumpAndClosesTheBook() {
+        open()
+        val origin = clip("A", 5)
+        toc(1, "B")
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+        at("A")
+        assertEquals(origin, top("A"), 2f)
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+        waitFor(hasTestTag("offline_shelf"))
+    }
+
     @Test fun traversesExactClippedLinesBranchesAndClearsOnClosingTheBook() {
         val saved = progress.readBytes()
         open()

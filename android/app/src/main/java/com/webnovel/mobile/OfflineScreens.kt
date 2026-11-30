@@ -378,6 +378,11 @@ internal fun OfflineNovelContent(
         showHistory = false
     }
 
+    fun visit(index: Int, point: NovelJumpPoint) {
+        val anchor = point.position.anchor
+        navigate(OfflineNovelJump(OfflineNovelRow(anchor.index, anchor.url, point.title),
+            historyIndex = index, expected = point))
+    }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(chapter?.name?.ifBlank { "第 ${chapter.index} 章" } ?: "选择已下载章节",
@@ -422,7 +427,16 @@ internal fun OfflineNovelContent(
                                 else Modifier.zIndex(1f)
                     Box(layer.fillMaxSize()) {
                         OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value,
-                            visible = !staging && !showToc && !showGuide && !showHistory,
+                            visible = !staging && request == null && !showToc && !showGuide && !showHistory,
+                            onMenu = { clearRequest(); showToc = true },
+                            onChapter = { step ->
+                                if (visibleRow >= 0) rows.getOrNull(visibleRow + step)?.let { navigate(OfflineNovelJump(it)) }
+                            },
+                            onBack = {
+                                val row = history.cursor - 1
+                                val point = history.entries.getOrNull(row)
+                                if (point != null) visit(row, point) else onBack()
+                            },
                             markers = page.snapshot.imageMarkers, viewport = page.viewport, position = page.position,
                             startPct = if (page.snapshot === initialSnapshot) startPct else 0,
                             onPositioned = if (staging && jump != null) { reached -> finish(jump, page, reached) } else null)
@@ -449,12 +463,7 @@ internal fun OfflineNovelContent(
             confirmButton = { TextButton(onClick = { showGuide = false }) { Text("关闭") } })
     }
     if (showHistory) {
-        NovelJumpHistoryDialog(history,
-            onPick = { index, point ->
-                val anchor = point.position.anchor
-                navigate(OfflineNovelJump(OfflineNovelRow(anchor.index, anchor.url, point.title),
-                    historyIndex = index, expected = point))
-            },
+        NovelJumpHistoryDialog(history, onPick = ::visit,
             onDismiss = { clearRequest(); showHistory = false }, busy = request != null, error = error)
     }
     if (showToc) {
@@ -504,6 +513,7 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
 @Composable
 private fun OfflineNovelChapterBody(
     novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs, visible: Boolean,
+    onChapter: ((Int) -> Unit)? = null, onMenu: (() -> Unit)? = null, onBack: (() -> Unit)? = null,
     markers: Set<String> = chapter.images.keys,
     viewport: PublicationViewport? = null, position: PublicationPosition? = null,
     onPositioned: ((PublicationPosition?) -> Unit)? = null, startPct: Int = 0,
@@ -577,7 +587,8 @@ private fun OfflineNovelChapterBody(
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
     NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
         firstParagraphItem = 0, visible = visible, ink = ink, countMarkers = markers, positioned = position != null) { selection ->
-        LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body"), state = listState,
+        LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body")
+            .scrollingReaderController(listState, visible, onChapter, onMenu, onBack), state = listState,
             contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp,
                 top = WnSpace.lg, bottom = WnSpace.lg + extraEnd)) {
             itemsIndexed(paragraphs) { index, paragraph ->
@@ -724,6 +735,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 }
                 MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
                     contentModifier = Modifier.fillMaxSize()
+                        .scrollingReaderController(listState, !handsFree.menu && images.isNotEmpty(),
+                            onChapter = { openChapter(chapterIdx + it) },
+                            onMenu = { handsFree.stop(); handsFree.menu = true }, onTurn = handsFree::stop)
                         .graphicsLayer {
                             scaleX = zoom; scaleY = zoom
                             translationX = panOffset.x; translationY = panOffset.y

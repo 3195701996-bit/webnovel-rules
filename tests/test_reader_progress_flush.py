@@ -92,19 +92,35 @@ def _function_body(code, signature):
     return body
 
 
+_EXIT_HANDLER = re.compile(
+    r"\bBackHandler\s*(?:\(\s*onBack\s*=\s*::(?P<name>\w+)\s*\)|\{)"
+)
+
+
+def _registered_exit_body(body, handler):
+    """Resolve the actual unconditional back handler, including a shared local callback."""
+    name = handler.group("name")
+    if name is None:
+        return _body_from(body, handler.end() - 1)
+    declaration = re.search(r"\bfun\s+" + re.escape(name) + r"\s*\(\s*\)\s*\{", body)
+    if declaration:
+        return _body_from(body, declaration.end() - 1)
+    return None
+
+
 def _check_reader(code, signature, where):
     """返回该阅读器缺失/写错的不变式列表（空 = 全过）。"""
     bad = []
     body = _function_body(code, signature)
 
     # ① BackHandler：先保存、再退出
-    m = re.search(r"BackHandler\s*\{", body)
+    m = _EXIT_HANDLER.search(body)
     if not m:
         bad.append(f"{where}：没有注册 BackHandler —— 用手势/返回键退出不会保存进度")
     else:
-        lam = _body_from(body, m.end() - 1)
+        lam = _registered_exit_body(body, m)
         if lam is None:
-            bad.append(f"{where}：BackHandler 的 lambda 括号不配对")
+            bad.append(f"{where}：找不到 BackHandler 注册的退出处理函数体")
         else:
             i_save = lam.find("saveProgress(")
             i_back = lam.find("onBack()")
@@ -117,9 +133,10 @@ def _check_reader(code, signature, where):
                            "（先退出，协程可能随组合一起被取消）")
 
     # ② 切后台/锁屏（ON_STOP）也要保存
-    if "ON_STOP" not in body:
+    stop = re.search(r"\bON_STOP\s*\)\s*\{", body)
+    if not stop:
         bad.append(f"{where}：没有在 ON_STOP（切后台/锁屏）时保存进度")
-    elif "saveProgress(" not in body[body.find("ON_STOP"):]:
+    elif "saveProgress(" not in (_body_from(body, stop.end() - 1) or ""):
         bad.append(f"{where}：ON_STOP 分支里没有 saveProgress")
     return bad
 
@@ -137,10 +154,10 @@ def test_both_readers_flush_progress_before_leaving():
 def test_guard_detects_missing_backhandler():
     """把小说阅读器的 BackHandler 整段删掉 —— 守卫必须报出来。"""
     code = _strip_comments(_read("ReaderScreens.kt"))
-    m = re.search(r"BackHandler\s*\{", code)
+    m = _EXIT_HANDLER.search(code)
     assert m, "夹具前提：源码里本来有 BackHandler"
     lam_start = code.rfind("\n", 0, m.start()) + 1
-    lam_end = m.end() + len(_body_from(code, m.end() - 1) or "") + 1
+    lam_end = m.end() if m.group("name") else m.end() + len(_body_from(code, m.end() - 1) or "") + 1
     mutated = code[:lam_start] + code[lam_end:]
     bad = _check_reader(mutated, "fun NovelReaderScreen(", "小说阅读器")
     assert any("BackHandler" in b for b in bad), f"守卫没抓到删除 BackHandler：{bad}"
@@ -149,7 +166,8 @@ def test_guard_detects_missing_backhandler():
 def test_guard_detects_save_after_navigate():
     """把顺序改成"先 onBack 再 saveProgress" —— 守卫必须报出来。"""
     code = _strip_comments(_read("ReaderScreens.kt"))
-    lam = _body_from(code, re.search(r"BackHandler\s*\{", code).end() - 1)
+    body = _function_body(code, "fun NovelReaderScreen(")
+    lam = _registered_exit_body(body, _EXIT_HANDLER.search(body))
     assert lam and "saveProgress(" in lam and "onBack()" in lam
     # 位置互换式变异（不依赖具体写法：限时等待/单行都适配）——
     # 把第一个 saveProgress(...) 调用与第一个 onBack() 的先后对调
@@ -166,10 +184,24 @@ def test_guard_detects_save_after_navigate():
     assert any("onBack() 排在" in b for b in bad), f"守卫没抓到顺序颠倒：{bad}"
 
 
+def test_guard_detects_back_registered_to_wrong_callback():
+    code = _strip_comments(_read("ReaderScreens.kt"))
+    body = _function_body(code, "fun NovelReaderScreen(")
+    handler = _EXIT_HANDLER.search(body)
+    assert handler and handler.group("name")
+    # The real saving callback still exists in the file. A registration pointing
+    # at navigation instead must fail even when that other function is valid.
+    faulty = code.replace(handler.group(), "BackHandler(onBack = ::closeNavigation)", 1)
+    bad = _check_reader(faulty, "fun NovelReaderScreen(", "小说阅读器")
+    assert any("BackHandler" in b for b in bad)
+
+
 def test_guard_detects_missing_on_stop_save():
-    """删掉 ON_STOP 保存 —— 守卫必须报出来。"""
+    """保留 ON_STOP 和其他保存点，只删事件分支内的保存。"""
     code = _strip_comments(_read("MangaScreens.kt"))
-    assert "ON_STOP" in code
-    mutated = code.replace("ON_STOP", "ON_PAUSE")
+    stop = re.search(r"\bON_STOP\s*\)\s*\{", code)
+    block = _body_from(code, stop.end() - 1)
+    assert "saveProgress(" in block
+    mutated = code[:stop.end()] + block.replace("saveProgress(", "ignored(") + code[stop.end() + len(block):]
     bad = _check_reader(mutated, "fun MangaReaderScreen(", "漫画阅读器")
     assert any("ON_STOP" in b for b in bad), f"守卫没抓到切后台不保存：{bad}"

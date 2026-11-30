@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import android.view.KeyEvent
 import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Button
@@ -216,6 +217,49 @@ class NovelJumpHistoryUiTest {
         return actual
     }
     private fun expectParagraph(id: Int, p: Int) = waitFor(bodyMatcher and hasText(line(id, p)))
+
+    @Test fun controllerPagesChaptersAndJumpBackUseDistinctActions() {
+        open()
+        fun scroll(): Float {
+            val axis = body.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+            return rule.runOnIdle { axis.value() }
+        }
+
+        ControllerInput.move(y = 0.25f)
+        assertEquals(0f, scroll(), 0f)
+        ControllerInput.move(y = 0.9f)
+        rule.waitUntil { scroll() > 0f }
+        val first = scroll()
+        ControllerInput.move(y = 0.5f)
+        ControllerInput.move(y = 0.85f)
+        assertEquals(first, scroll(), 0f)
+        ControllerInput.move()
+        ControllerInput.move(hatY = 1f)
+        rule.waitUntil { scroll() > first }
+        ControllerInput.move()
+
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_R1, repeats = 3)
+        expectParagraph(1, 0)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
+        waitFor(hasTestTag("toc_list"))
+        ControllerInput.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("toc_list").assertDoesNotExist()
+        expectParagraph(1, 0)
+        history()
+        rule.onNodeWithTag("novel_jump_row_0").assertDoesNotExist()
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        toc(3)
+        expectParagraph(3, 0)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B, repeats = 2)
+        expectParagraph(1, 0)
+        toc(2)
+        expectParagraph(2, 0)
+        ControllerInput.press(KeyEvent.KEYCODE_BACK)
+        expectParagraph(1, 0)
+        ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
+        waitFor(hasText("续读测绘手记"))
+    }
 
     @Test fun searchAndDirectoryReturnToActualDeparturesAndBranchFromSelectedRow() {
         open()
