@@ -3,6 +3,7 @@
 package com.webnovel.mobile
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -82,6 +83,22 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     private lateinit var gateway: EngineGateway
 
+    private var pendingShortcut by mutableStateOf<ReaderShortcutRequest?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Keep this Activity's original launch identity. Warm actions are one-shot commands
+        // carried by pendingShortcut (also saved while the engine is starting).
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            ReaderShortcutRequest.from(intent.action)?.let { pendingShortcut = it }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pending_reader_shortcut", pendingShortcut?.action)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         gateway.close()
@@ -97,12 +114,21 @@ class MainActivity : ComponentActivity() {
         // engine instance is unchanged. Rotation/restoration carries saved state and
         // must not clear the per-launch guard or trigger another sweep.
         if (savedInstanceState == null) MangaFavoriteStartupCheck.beginAppLaunch()
+        val shortcutAction = when {
+            savedInstanceState != null -> savedInstanceState.getString("pending_reader_shortcut")
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+            else -> intent.action
+        }
+        pendingShortcut = ReaderShortcutRequest.from(shortcutAction)
         gateway = EngineGateway(applicationContext)
         // 前台服务先行：引擎不依赖界面是否成功渲染
         startEngineService()
         setContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
-                ReaderApp(gateway)
+                LaunchedEffect(Unit) { publishReaderShortcuts(applicationContext) }
+                ReaderApp(gateway, pendingShortcut) { request ->
+                    if (pendingShortcut === request) pendingShortcut = null
+                }
             }
         }
     }
@@ -122,7 +148,8 @@ class MainActivity : ComponentActivity() {
 // ── 顶层：引擎状态机 ─────────────────────────────────────────
 
 @Composable
-fun ReaderApp(gateway: EngineGateway) {
+internal fun ReaderApp(gateway: EngineGateway, shortcut: ReaderShortcutRequest? = null,
+                       onShortcutHandled: (ReaderShortcutRequest) -> Unit = {}) {
     var engine by remember { mutableStateOf<EngineState>(EngineState.Starting) }
     var stage by remember { mutableStateOf("正在启动本机引擎") }
     val scope = rememberCoroutineScope()
@@ -142,7 +169,8 @@ fun ReaderApp(gateway: EngineGateway) {
     // 方向基线 §5.4：主框架**不再**只在 ready 时出现——否则错误页承诺的
     // "已下载内容仍可离线阅读"根本进不去。现在始终渲染外壳，未就绪时给横幅，
     // 书架退化为本地只读索引（离线可读已下载内容）。
-    AppShell(gateway, engine, stage, onRetry = { reconnect() })
+    AppShell(gateway, engine, stage, onRetry = { reconnect() }, shortcut = shortcut,
+        onShortcutHandled = onShortcutHandled)
 }
 
 /**
@@ -155,12 +183,14 @@ internal fun AppShell(
     engine: EngineState,
     stage: String,
     onRetry: () -> Unit,
+    shortcut: ReaderShortcutRequest? = null,
+    onShortcutHandled: (ReaderShortcutRequest) -> Unit = {},
 ) {
     val failed = engine as? EngineState.Failed
     val ready = engine as? EngineState.Ready
     var showDiag by remember { mutableStateOf(false) }
 
-    if (failed != null && showDiag) {
+    if (failed != null && showDiag && shortcut == null) {
         // 诊断页不依赖引擎：直接展示本地信息，返回回到外壳
         EngineError(failed, onRetry = { showDiag = false; onRetry() },
             onClose = { showDiag = false })
@@ -181,6 +211,8 @@ internal fun AppShell(
         engineDetail = failed?.detail ?: "",
         onRetry = onRetry,
         onDiag = { showDiag = true },
+        shortcut = shortcut,
+        onShortcutHandled = { showDiag = false; onShortcutHandled(it) },
     )
 }
 
@@ -315,8 +347,10 @@ internal sealed interface Dest {
     /** 漫画搜索：可带预置源/排序（从单源页"在此源搜索"进来时用） */
     data class MangaSearch(val sourceKey: String = "", val order: String = "",
                          val presetKeyword: String = "") : Dest
-    data class OfflineNovel(val key: String, val index: Int) : Dest
-    data class OfflineManga(val source: String, val comicId: String) : Dest
+    data class OfflineNovel(val key: String, val index: Int,
+                            val row: OfflineStore.OfflineNovelRow? = null, val pct: Int = 0) : Dest
+    data class OfflineManga(val source: String, val comicId: String,
+                            val chapterId: String? = null, val page: Int = 1) : Dest
     data object Sources : Dest
     data object Storage : Dest
     data object Backup : Dest
@@ -400,9 +434,9 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.MangaSearch -> value.put("type", "manga_search").put("source", dest.sourceKey)
             .put("order", dest.order).put("keyword", dest.presetKeyword)
         is Dest.OfflineNovel -> value.put("type", "offline_novel").put("key", dest.key)
-            .put("index", dest.index)
+            .put("index", dest.index).put("url", dest.row?.url).put("title", dest.row?.title).put("pct", dest.pct)
         is Dest.OfflineManga -> value.put("type", "offline_manga").put("source", dest.source)
-            .put("comic", dest.comicId)
+            .put("comic", dest.comicId).put("chapter", dest.chapterId).put("page", dest.page)
         Dest.Sources -> value.put("type", "sources")
         Dest.Storage -> value.put("type", "storage")
         Dest.Backup -> value.put("type", "backup")
@@ -447,8 +481,11 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "novel_search" -> Dest.NovelSearch
         "manga_search" -> Dest.MangaSearch(value.optString("source"), value.optString("order"),
             value.optString("keyword"))
-        "offline_novel" -> Dest.OfflineNovel(value.getString("key"), value.getInt("index"))
-        "offline_manga" -> Dest.OfflineManga(value.getString("source"), value.getString("comic"))
+        "offline_novel" -> Dest.OfflineNovel(value.getString("key"), value.getInt("index"),
+            if (value.has("url")) OfflineStore.OfflineNovelRow(value.getInt("index"), value.getString("url"),
+                value.optString("title")) else null, value.optInt("pct"))
+        "offline_manga" -> Dest.OfflineManga(value.getString("source"), value.getString("comic"),
+            value.opt("chapter") as? String, value.optInt("page", 1))
         "sources" -> Dest.Sources
         "storage" -> Dest.Storage
         "backup" -> Dest.Backup
@@ -472,6 +509,8 @@ private fun HomeScaffold(
     engineDetail: String = "",
     onRetry: () -> Unit = {},
     onDiag: () -> Unit = {},
+    shortcut: ReaderShortcutRequest? = null,
+    onShortcutHandled: (ReaderShortcutRequest) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val stack = rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>() }
@@ -493,11 +532,29 @@ private fun HomeScaffold(
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch ||
+                (closed is Dest.OfflineNovel && closed.row != null) ||
+                (closed is Dest.OfflineManga && closed.chapterId != null) ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter ||
                 closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(destKey(closed))
             }
         }
+    }
+
+    if (shortcut != null) {
+        key(shortcut) {
+            ReaderShortcutEntry(gateway, ep, shortcut) { dest ->
+                stack.forEach { stateHolder.removeState(destKey(it)) }
+                stack.clear()
+                tab = 0
+                if (dest != null) {
+                    stateHolder.removeState(destKey(dest))
+                    stack.add(dest)
+                }
+                onShortcutHandled(shortcut)
+            }
+        }
+        return
     }
 
     // 覆盖层：全部原生页面（网页只作为设置里的诊断入口）。返回手势与返回键都按栈回退。
@@ -525,9 +582,9 @@ private fun HomeScaffold(
                 }
                 // 离线页面不需要引擎：先于其它目的地处理
                 top is Dest.OfflineNovel ->
-                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop)
+                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop, startRow = top.row, startPct = top.pct)
                 top is Dest.OfflineManga ->
-                    OfflineMangaReaderScreen(top.source, top.comicId, loader, onBack = pop)
+                    OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
                 ready == null -> {
@@ -1104,7 +1161,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                     refresh(checkFavoritesAtStartup = MangaFavoriteStartupCheck.claim(ep.instanceId))
                 }) { Text("重试") }
             }
-            novels.isEmpty() && manga.isEmpty() && favorites.isEmpty() &&
+            novels.isEmpty() && manga.isEmpty() && mangaHist.isEmpty() && favorites.isEmpty() &&
                 mangaHistoryError == null && favoritesError == null &&
                 favoriteUpdateMessage == null -> EmptyShelf(
                 onSearchManga = { onOpen(Dest.MangaSearch()) },

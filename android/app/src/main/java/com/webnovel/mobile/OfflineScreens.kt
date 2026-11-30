@@ -247,7 +247,8 @@ private class OfflineNovelJump(
 
 /** 离线小说阅读器：正文来自本地缓存文件（不经过引擎） */
 @Composable
-internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack: () -> Unit) {
+internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack: () -> Unit,
+                                     startRow: OfflineNovelRow? = null, startPct: Int = 0) {
     val ctx = LocalContext.current
     val root = OfflineStore.runtimeDir(ctx)
     val sessionState = rememberSaveableStateHolder()
@@ -263,12 +264,14 @@ internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack:
         val readCatalog = remember(root, novelKey) { { OfflineStore.novelCatalogFrom(root, novelKey) } }
         OfflineFileContent(novelKey, {
             val catalog = readCatalog()
-            val row = opened ?: catalog.startRow(startIndex)
+            val row = opened ?: startRow ?: catalog.startRow(startIndex)
             catalog to row?.let(catalog::read)
         }) { (initialCatalog, initialSnapshot) ->
             LaunchedEffect(initialSnapshot) { if (opened == null) opened = initialSnapshot?.chapter?.diskRow }
             OfflineNovelContent(novelKey, initialCatalog, initialSnapshot, readCatalog,
-                onOpened = { opened = it }, onBack = ::closeBook)
+                onOpened = { opened = it }, onBack = ::closeBook,
+                startPct = if (startRow != null && initialSnapshot?.chapter?.diskRow == initialCatalog.resolve(startRow))
+                    startPct else 0)
         }
     }
 }
@@ -277,7 +280,7 @@ internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack:
 internal fun OfflineNovelContent(
     novelKey: String, initialCatalog: OfflineStore.OfflineNovelCatalog,
     initialSnapshot: OfflineStore.OfflineNovelSnapshot?, readCatalog: () -> OfflineStore.OfflineNovelCatalog,
-    onOpened: (OfflineNovelRow) -> Unit, onBack: () -> Unit,
+    onOpened: (OfflineNovelRow) -> Unit, onBack: () -> Unit, startPct: Int = 0,
 ) {
     val ctx = LocalContext.current
     val prefs = remember(ctx) { ReaderPrefs.load(ctx) }
@@ -420,6 +423,7 @@ internal fun OfflineNovelContent(
                         OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value,
                             visible = !staging && !showToc && !showGuide && !showHistory,
                             markers = page.snapshot.imageMarkers, viewport = page.viewport, position = page.position,
+                            startPct = if (page.snapshot === initialSnapshot) startPct else 0,
                             onPositioned = if (staging && jump != null) { reached -> finish(jump, page, reached) } else null)
                     }
                 }
@@ -501,10 +505,11 @@ private fun OfflineNovelChapterBody(
     novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs, visible: Boolean,
     markers: Set<String> = chapter.images.keys,
     viewport: PublicationViewport? = null, position: PublicationPosition? = null,
-    onPositioned: ((PublicationPosition?) -> Unit)? = null,
+    onPositioned: ((PublicationPosition?) -> Unit)? = null, startPct: Int = 0,
 ) {
     val paragraphs = remember(chapter) { NovelReadingTime.bodyParagraphs(chapter.content, chapter.name) }
-    val target = (position?.anchor?.paragraph ?: 0).coerceAtLeast(0)
+    val percentIndex = (startPct.coerceIn(0, 100).toLong() * paragraphs.size / 100).toInt()
+    val target = (position?.anchor?.paragraph ?: percentIndex.coerceAtMost(paragraphs.lastIndex)).coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val ink = LocalContentColor.current
@@ -594,6 +599,8 @@ internal fun OfflineMangaReaderScreen(
     source: String,
     comicId: String,
     loader: ImageLoader,
+    startChapterId: String? = null,
+    startPage: Int = 1,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -612,20 +619,29 @@ internal fun OfflineMangaReaderScreen(
                 }
             }
         }
-        OfflineMangaContent(catalog, history, loader, onRetryHistory = { attempt++ }, onBack = onBack)
+        OfflineMangaContent(catalog, history, loader, startChapterId, startPage, onRetryHistory = { attempt++ }, onBack = onBack)
     }
 }
 
 @Composable
 private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history: Result<Set<String>>?,
-                                loader: ImageLoader, onRetryHistory: () -> Unit, onBack: () -> Unit) {
+                                loader: ImageLoader, startChapterId: String?, startPage: Int,
+                                onRetryHistory: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val chapters = catalog.readingChapters
-    var chapterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var chapterId by rememberSaveable { mutableStateOf(startChapterId) }
+    var entryPage by rememberSaveable { mutableIntStateOf(startPage) }
     var visited by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val chapterIdx = remember(chapterId, chapters) { chapters.indexOfFirst { it.id == chapterId }.coerceAtLeast(0) }
+    val chapterIdx = remember(chapterId, chapters) { if (chapterId == null) 0 else chapters.indexOfFirst { it.id == chapterId } }
     val current = chapters.getOrNull(chapterIdx)
     val images = catalog.chapters.getOrNull(chapterIdx)?.second.orEmpty()
+    if (chapterId != null && (current == null || entryPage !in 1..images.size)) {
+        Column(Modifier.fillMaxSize().padding(WnSpace.lg), verticalArrangement = Arrangement.Center) {
+            Text("上次阅读的章节或页图已移除。")
+            TextButton(onClick = onBack) { Text("返回书架") }
+        }
+        return
+    }
     val handsFree = rememberMangaHandsFree(catalog, current?.id)
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
         history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
@@ -635,19 +651,21 @@ private fun OfflineMangaContent(catalog: OfflineStore.MangaFileCatalog, history:
         handsFree.stop()
         // The current chapter counts as visited even when it was opened via ordinary navigation.
         current?.let { visited = visited + it.id }
+        entryPage = 1
         chapterId = target.id
     }
     fun leaveReader() {
         // The shell retains saveable destination state on pop. End this session on either back action.
         handsFree.stop()
         chapterId = null
+        entryPage = 1
         visited = emptySet()
         onBack()
     }
     BackHandler(onBack = ::leaveReader)
     // Title, visible pages and navigation controls must switch chapters together.
     key(current?.id) {
-        val listState = rememberLazyListState()
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
         var panOffset by remember { mutableStateOf(Offset.Zero) }
