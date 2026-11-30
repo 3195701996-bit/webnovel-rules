@@ -201,7 +201,7 @@
 | 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
-| 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [系统桌面已添加，离线点击、同名版本及卡片尺寸已验](4.0.0-development.md#android-桌面续读小组件) |
 | 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 桌面的最近阅读与搜小说已验收](4.0.0-development.md#从-android-桌面继续阅读) |
 | 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 108 | 可深化 | 书库移除后的限时撤销 | 已有移除操作与确认；可在指定时间内从提示条撤销。实现时须区分移除收藏和实际删除媒体。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | 待核验 |

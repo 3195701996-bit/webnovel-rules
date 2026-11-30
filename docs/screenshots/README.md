@@ -27,3 +27,4 @@ Android 使用显式开启的 DocumentationGalleryTest，先检查qemu身份；�
 | [桌面快捷方式](v4-android-reader-shortcuts.png) | Android API 36 系统桌面，长按独立测试包打开最近阅读或小说搜索。 |
 | [按收藏自动下载新章](v4-favorite-auto-download.png) | 桌面 Chrome，1180 像素宽。自制测绘漫画的外业本已开启自动下载，等候首次检查记录目录。 |
 | [漫画书目导出](v4-manga-metadata-cbz.png) | Chrome，320 像素宽。自制测绘漫画包含卷、单话与待补齐章节，可选择导出范围与阅读方向。 |
+| [Android 桌面续读小组件](v4-android-reading-widget.png) | API 36 的 Pixel Launcher。默认 3×1 格显示自制测绘漫画的书名、章节和页码。 |
