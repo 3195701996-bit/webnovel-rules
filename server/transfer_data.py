@@ -191,6 +191,7 @@ def _personal(meta):
             "name": group["name"],
             "builtin": gid == shelves.BUILTIN,
             "item": group["entries"][ident],
+            **({"hidden": True} if group.get("hidden") else {}),
         }
         for gid, group in groups.items()
         if ident in group["entries"]
@@ -255,6 +256,7 @@ def validate_personal(meta):
                     not isinstance(group, dict)
                     or not isinstance(group.get("name"), str)
                     or not 0 < len(group["name"]) <= 48
+                    or type(group.get("hidden", False)) is not bool
                     or type(group.get("builtin")) is not bool
                 ):
                     raise pack.TransferError("分组记录无效")
@@ -328,6 +330,8 @@ def _restore_groups(meta):
             if gid is None:
                 gid = uuid4().hex
                 groups[gid] = shelves._new(name)
+                if saved.get("hidden"):
+                    groups[gid]["hidden"] = True
             group = groups[gid]
             ident, item = shelves._entry(saved["item"])
             if ident not in group["entries"]:

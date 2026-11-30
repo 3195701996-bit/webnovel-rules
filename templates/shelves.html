@@ -10,12 +10,25 @@
 .shelves button,.shelves .label{min-height:44px}.shelves a.label{display:flex;align-items:center}
 .shelves button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}.shelves [hidden]{display:none!important}
 .shelves footer{justify-content:center;margin:1rem}.shelves #notice{color:var(--text-secondary);min-height:1.4em}
+.shelves .shelf-row.drop-target{outline:2px solid var(--accent);outline-offset:-2px}
+.shelves .move-handle{touch-action:none;cursor:grab}.shelves #picked{padding:.5rem 0}
+.shelves dialog{max-width:90vw;background:var(--bg-card);color:inherit;border:1px solid var(--border);border-radius:.7rem}
 </style></head><body><main class="shelves">
 <nav><a href="/library" id="back">← 书架</a><span id="management" hidden><button class="btn" id="rename">重命名</button> <button class="btn" id="delete">删除分组</button></span></nav>
 <h1 id="title">书架分组</h1><p id="subtitle" hidden></p>
 <form id="create"><input id="name" aria-label="新分组名称" placeholder="新分组名称" maxlength="48" required><button class="btn">新建分组</button></form>
 <form id="rename-form" hidden><input id="new-name" aria-label="更改分组名称" maxlength="48" required><button class="btn">保存名称</button><button class="btn" type="button" id="cancel-rename">取消</button></form>
 <input type="search" id="search" placeholder="在分组中查找" aria-label="在分组中查找" hidden>
+<div id="shelf-tools" hidden>
+<button class="btn" id="pick" hidden>随机选一本</button>
+<button class="btn" id="arrange" aria-pressed="false" hidden>排列作品</button>
+<button class="btn" id="visibility" hidden></button>
+</div>
+<button class="btn" id="hidden-groups" aria-pressed="false" hidden>查看隐藏分组</button>
+<div id="picked" aria-live="polite" hidden></div>
+<dialog id="move-dialog" aria-labelledby="move-title"><h2 id="move-title">移动作品</h2>
+<form id="move-form"><label>移到第几位 <input type="number" id="position" min="1" step="1" required></label>
+<button class="btn" type="submit">移动</button><button class="btn" id="cancel-move" type="button">取消</button></form></dialog>
 <p id="notice" role="status"></p><button class="btn" id="retry" hidden>刷新</button><button class="btn" id="undo" hidden>撤销移出</button>
 <div id="rows"></div><footer id="pages" hidden><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></footer>
 </main><script src="/static/js/shelves.js"></script></body></html>

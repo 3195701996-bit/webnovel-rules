@@ -93,6 +93,9 @@ def test_novel_roundtrip_two_editions_and_originals(libraries):
     )
     work = dict(kind="novel", key=key, title="同名")
     client.post("/api/shelves", json=dict(op="add", id="later", item=work))
+    hidden = client.post("/api/shelves", json=dict(op="create", name="私人藏书")).json["id"]
+    revision = client.post("/api/shelves", json=dict(op="add", id=hidden, item=work)).json["revision"]
+    assert client.post("/api/shelves", json=dict(op="visibility", id=hidden, revision=revision, hidden=True)).json["ok"]
     short = export(client, kind="novel", key=key)
     with ZipFile(BytesIO(short)) as archive:
         assert ".reclean-originals" not in archive.read("manifest.json").decode()
@@ -117,8 +120,15 @@ def test_novel_roundtrip_two_editions_and_originals(libraries):
         key
     ] == [keep]
     assert client.get("/api/shelves/later").json["total"] == 1
+    assert client.get("/api/shelves").json["hidden_count"] == 1
+    imported = next(group for group in client.get("/api/shelves?include_hidden=1").json["groups"]
+                    if group["name"] == "私人藏书")
+    assert imported["hidden"] and imported["count"] == 1
+    assert client.post("/api/shelves", json=dict(op="visibility", id=imported["id"],
+                       revision=imported["revision"], hidden=False)).json["ok"]
     repeat = stage(client, package)
     assert repeat["status"] == "identical" and confirm(client, repeat).json["ok"]
+    assert client.get("/api/shelves").json["hidden_count"] == 0
     assert client.get("/api/shelves/later").json["total"] == 1
     (target / "books" / key / filename).write_text("新版")
     conflict = stage(client, package)

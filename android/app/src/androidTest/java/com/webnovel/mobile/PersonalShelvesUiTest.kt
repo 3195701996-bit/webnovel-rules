@@ -1,6 +1,7 @@
 package com.webnovel.mobile
 
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +25,70 @@ class PersonalShelvesUiTest {
     private fun click(text: String) {
         visible(text)
         rule.onAllNodesWithText(text).onLast().performClick()
+    }
+
+    @Test fun arrangeHideRecoverAndPickFromFilteredGroup() {
+        val ctx = rule.activity.applicationContext
+        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        val store = File(ctx.filesDir, "runtime/personal_shelves.json")
+        val previous = store.takeIf { it.exists() }?.readBytes()
+        val book = SelfTestBook("qa_arrange_shelf")
+        try {
+            store.delete()
+            book.create()
+            val gateway = EngineGateway(ctx)
+            assertTrue(runBlocking { gateway.connect() } is EngineState.Ready)
+            val port = requireNotNull(gateway.currentEndpoint()).port
+            fun change(body: JSONObject): JSONObject {
+                val response = runBlocking { gateway.httpPost(port, "/api/shelves",body.toString()) }
+                assertTrue(response.body,response.ok)
+                return JSONObject(response.body)
+            }
+            val gid = change(JSONObject().put("op","create").put("name","周末")).getString("id")
+            val names = listOf("山中", "河边", "海上")
+            for ((index,title) in names.withIndex()) {
+                val work = JSONObject().put("kind","novel").put("title",title)
+                    .put("key", if (index == 0) book.bookKey else "qa_reference_" + index)
+                change(JSONObject().put("op","add").put("id",gid).put("item",work))
+            }
+            rule.activityRule.scenario.recreate()
+            rule.openCachedShelf()
+            rule.onNodeWithTag("open_personal_shelves").performClick()
+            click("周末")
+            click("排列作品")
+            val first = rule.onNodeWithTag("shelf_move_handle_1")
+            val second = rule.onNodeWithTag("shelf_move_handle_2")
+            val distance = second.fetchSemanticsNode().boundsInRoot.center.y - first.fetchSemanticsNode().boundsInRoot.center.y
+            first.performTouchInput {
+                down(center); advanceEventTime(800)
+                moveBy(Offset(0f, distance), delayMillis = 100); up()
+            }
+            visible("已移动到第 2 位")
+            click("第 2 位")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("3")
+            click("移动")
+            visible("已移动到第 3 位")
+            click("完成排列")
+            click("隐藏分组")
+            visible("恢复分组显示")
+            click("← 返回")
+            visible("查看隐藏分组")
+            rule.onNodeWithText("周末").assertDoesNotExist()
+            click("查看隐藏分组"); click("周末"); click("恢复分组显示")
+            visible("隐藏分组")
+            val payload = JSONObject(runBlocking { gateway.httpText(port,"/api/shelves/$gid") }.body)
+            val rows = payload.getJSONArray("entries")
+            assertEquals(listOf("河边","山中","海上"),(0 until rows.length()).map { rows.getJSONObject(it).getString("title") })
+            rule.onNode(hasSetTextAction()).performTextReplacement("山中")
+            rule.waitUntil(15_000) { rule.onAllNodesWithText("海上").fetchSemanticsNodes().isEmpty() }
+            click("随机选一本")
+            rule.onNode(hasText("山中") and hasAnyAncestor(isDialog())).assertExists()
+            click("打开作品")
+            visible("开始阅读")
+        } finally {
+            book.cleanup()
+            if (previous == null) store.delete() else store.writeBytes(previous)
+        }
     }
 
     @Test fun bookInTwoShelvesSurvivesRemovalAndRestore() {

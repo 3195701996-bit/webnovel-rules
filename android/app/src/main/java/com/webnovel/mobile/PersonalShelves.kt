@@ -2,9 +2,15 @@ package com.webnovel.mobile
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +40,37 @@ private fun HttpText.shelfResponse(): JSONObject {
 private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
 @Composable
+private fun ShelfMoveHandle(index: Int, offset: Int, count: Int, state: LazyListState, enabled: Boolean,
+                            onTarget: (Int?) -> Unit, onMove: (Int) -> Unit, onChoose: () -> Unit) {
+    val move by rememberUpdatedState(onMove)
+    val target by rememberUpdatedState(onTarget)
+    val drag = Modifier.pointerInput(index, offset, count, enabled) {
+        if (!enabled) return@pointerInput
+        var y = 0f
+        var destination = index
+        detectDragGesturesAfterLongPress(onDragStart = {
+            val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index + 1 }
+            y = (item?.offset ?: 0) + (item?.size ?: 0) / 2f
+            destination = index
+            target(index)
+        }, onDrag = { change, delta ->
+            change.consume()
+            y += delta.y
+            val closest = state.layoutInfo.visibleItemsInfo.filter { it.index in 1..count }
+                .minByOrNull { kotlin.math.abs(it.offset + it.size / 2f - y) }
+            if (closest != null) destination = closest.index - 1
+            target(destination)
+        }, onDragCancel = { target(null) }, onDragEnd = {
+            target(null)
+            if (destination != index) move(offset + destination + 1)
+        })
+    }
+    Box(drag.testTag("shelf_move_handle_" + (offset + index + 1))) {
+        TextButton(enabled = enabled, onClick = onChoose) { Text("第 ${offset + index + 1} 位") }
+    }
+}
+
+@Composable
 internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, itemJson: String,
                             open: (Dest) -> Unit, close: () -> Unit) {
     val target = remember(itemJson) { itemJson.takeIf { it.isNotEmpty() }?.let(::JSONObject) }
@@ -44,6 +81,14 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
     key(activeGroup, itemJson) {
         val scope = rememberCoroutineScope()
         var refresh by remember { mutableIntStateOf(0) }
+        val listState = rememberLazyListState()
+        var showHidden by rememberSaveable { mutableStateOf(false) }
+        var arranging by rememberSaveable { mutableStateOf(false) }
+        var dragTarget by remember { mutableStateOf<Int?>(null) }
+        var picked by remember { mutableStateOf<JSONObject?>(null) }
+        var moving by rememberSaveable { mutableStateOf("") }
+        var position by rememberSaveable { mutableStateOf("") }
+        var undoPosition by rememberSaveable { mutableIntStateOf(0) }
         var requestedPage by rememberSaveable { mutableIntStateOf(1) }
         var query by rememberSaveable { mutableStateOf("") }
         var loading by remember { mutableStateOf(true) }
@@ -57,32 +102,38 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
         var remote by remember { mutableStateOf<JSONObject?>(null) }
         val group = payload?.optJSONObject("group")
         val rows = remember(payload) { payload?.optJSONArray(if (activeGroup.isEmpty()) "groups" else "entries")?.objects().orEmpty() }
-        LaunchedEffect(ep, refresh, query, requestedPage) {
-            loading = true; problem = ""
+        LaunchedEffect(ep, refresh, query, requestedPage, showHidden) {
+            loading = true; problem = ""; picked = null
             val path = if (activeGroup.isNotEmpty()) "/api/shelves/${Uri.encode(activeGroup)}?q=${Uri.encode(query)}&page=$requestedPage"
-                else if (target == null) "/api/shelves"
+                else if (target == null) "/api/shelves?include_hidden=" + if (showHidden) "1" else "0"
                 else "/api/shelves?" + listOf("kind","key","source","url").joinToString("&") {
                     it + "=" + Uri.encode(target.optString(it))
-                }
+                } + "&include_hidden=" + if (showHidden) "1" else "0"
             try { payload = gateway.httpText(ep.port, path).shelfResponse() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { problem = e.message ?: "读取失败" }
             finally { loading = false }
         }
         val ready = !loading && !saving && problem.isEmpty()
-        fun change(op: String, id: String = activeGroup, work: JSONObject? = null) {
+        fun change(op: String, id: String = activeGroup, work: JSONObject? = null, to: Int? = null) {
             if (saving) return
             val body = JSONObject().put("op", op).put("id", id)
                 .put("item", work)
-                .put("revision", group?.optLong("revision")?.takeIf { op == "rename" || op == "delete" })
+                .put("revision", group?.optLong("revision")?.takeIf { op in setOf("rename","delete","move","visibility") })
+                .put("position", to)
+                .put("hidden", group?.let { !it.optBoolean("hidden") }?.takeIf { op == "visibility" })
                 .put("name", name.trim().takeIf { op == "create" || op == "rename" })
             saving = true
             scope.launch {
                 try {
-                    gateway.httpPost(ep.port, "/api/shelves", body.toString()).shelfResponse()
+                    val result = gateway.httpPost(ep.port, "/api/shelves", body.toString()).shelfResponse()
+                    undoPosition = result.optInt("removed_position")
+                    moving = ""
                     undo = if (activeGroup.isNotEmpty() && op == "remove") work.toString() else ""
                     message = when (op) {
-                        "add" -> "已加入分组"; "remove" -> "已移出分组"; "rename" -> "已更新名称"; else -> "分组已就绪"
+                        "add" -> "已加入分组"; "remove" -> "已移出分组"; "rename" -> "已更新名称"; "move" -> "已移动到第 ${to} 位"
+                        "visibility" -> if (body.getBoolean("hidden")) "已隐藏，可在分组列表中找回" else "已恢复分组显示"
+                        else -> "分组已就绪"
                     }
                     editor = ""; name = ""
                     if (op == "delete") gid = "" else refresh++
@@ -90,6 +141,45 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                 catch (e: Exception) { editor = ""; problem = e.message ?: "保存失败" }
                 finally { saving = false }
             }
+        }
+        fun openWork(work: JSONObject) {
+            if (work.getString("kind") == "manga") open(Dest.MangaDetail(work.getString("source"), work.getString("key"), work.optBoolean("local")))
+            else if (work.optBoolean("cached")) open(Dest.Detail(work.getString("key")))
+            else if (work.has("url")) remote = work
+        }
+        fun drawBook() {
+            if (!ready) return
+            saving = true
+            val filter = query
+            scope.launch {
+                try {
+                    val result = gateway.httpText(ep.port, "/api/shelves/${Uri.encode(activeGroup)}/pick?q=${Uri.encode(filter)}").shelfResponse()
+                    if (filter == query) {
+                        picked = result.optJSONObject("entry")
+                        if (picked == null) message = "没有匹配的作品"
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (e: Exception) { problem = e.message ?: "抽取失败" }
+                finally { saving = false }
+            }
+        }
+        picked?.let { work ->
+            val canOpen = work.optString("kind") == "manga" || work.optBoolean("cached") || work.has("url")
+            AlertDialog(onDismissRequest = { picked = null }, title = { Text(work.getString("title")) },
+                text = if (canOpen) null else ({ Text("本地文件已移除") }),
+                confirmButton = { if (canOpen) TextButton(onClick = { picked = null; openWork(work) }) { Text("打开作品") } },
+                dismissButton = { TextButton(onClick = { picked = null }) { Text("返回分组") } })
+        }
+        if (moving.isNotEmpty()) {
+            val work = remember(moving) { JSONObject(moving) }
+            val to = position.toIntOrNull()
+            val count = group?.optInt("count") ?: 0
+            AlertDialog(onDismissRequest = { moving = "" }, title = { Text("移动「${work.getString("title")}」") },
+                text = { OutlinedTextField(position, { position = it }, label = { Text("移到第几位（1–$count）") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
+                confirmButton = { TextButton(enabled = ready && to != null && to in 1..count,
+                    onClick = { moving = ""; change("move", work = work, to = to) }) { Text("移动") } },
+                dismissButton = { TextButton(onClick = { moving = "" }) { Text("取消") } })
         }
         if (editor.isNotEmpty()) {
             val deleting = editor == "delete"
@@ -121,7 +211,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
         }
         val title = when { target != null -> "保存到书架分组"; activeGroup.isEmpty() -> "书架分组"; else -> group?.optString("name") ?: "分组作品" }
         LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().testTag("personal_shelves"),
-            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { back() }) { Text("← 返回") }
@@ -129,13 +219,28 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                 }
                 if (target != null) Text(target.optString("title"), style = MaterialTheme.typography.titleMedium)
                 if (activeGroup.isEmpty()) {
-                    TextButton(onClick = { name = ""; editor = "create" }, enabled = ready) { Text("新建分组") }
+                    Row {
+                        TextButton(onClick = { name = ""; editor = "create" }, enabled = ready) { Text("新建分组") }
+                        if ((payload?.optInt("hidden_count") ?: 0) > 0 || showHidden)
+                            TextButton(enabled = ready, onClick = { showHidden = !showHidden }) {
+                                Text(if (showHidden) "收起隐藏分组" else "查看隐藏分组")
+                            }
+                    }
                 } else {
                     if (group?.optBoolean("builtin") == false) Row {
                         TextButton(enabled = ready, onClick = { name = group.getString("name"); editor = "rename" }) { Text("重命名") }
                         TextButton(enabled = ready, onClick = { editor = "delete" }) { Text("删除分组") }
                     }
-                    OutlinedTextField(query, { query = it; requestedPage = 1 }, label = { Text("在分组中查找") },
+                    Row {
+                        if ((payload?.optInt("total") ?: 0) > 0)
+                            TextButton(enabled = ready, onClick = { drawBook() }) { Text("随机选一本") }
+                        if (group != null) TextButton(enabled = ready, onClick = { change("visibility") }) {
+                            Text(if (group.optBoolean("hidden")) "恢复分组显示" else "隐藏分组")
+                        }
+                        if (query.isEmpty() && (group?.optInt("count") ?: 0) > 1)
+                            TextButton(enabled = ready, onClick = { arranging = !arranging }) { Text(if (arranging) "完成排列" else "排列作品") }
+                    }
+                    OutlinedTextField(query, { query = it; requestedPage = 1; arranging = false }, label = { Text("在分组中查找") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -143,18 +248,18 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                     Text(problem, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { refresh++ }) { Text("刷新") }
                 } else if (message.isNotEmpty()) Text(message)
-                if (undo.isNotEmpty()) TextButton(enabled = ready, onClick = { change("add", work = JSONObject(undo)) }) { Text("撤销移出") }
+                if (undo.isNotEmpty()) TextButton(enabled = ready, onClick = { change("add", work = JSONObject(undo), to = undoPosition.takeIf { it > 0 }) }) { Text("撤销移出") }
                 if (ready && activeGroup.isNotEmpty() && rows.isEmpty()) Text(if (query.isEmpty()) "分组为空，可在作品详情中加入。" else "没有匹配的作品")
             }
-            items(rows, key = { if (activeGroup.isEmpty()) it.getString("id") else
-                JSONArray().put(it.getString("kind")).put(it.optString("source")).put(it.getString("key")).toString() }) { row ->
+            itemsIndexed(rows, key = { _, work -> if (activeGroup.isEmpty()) work.getString("id") else
+                JSONArray().put(work.getString("kind")).put(work.optString("source")).put(work.getString("key")).toString() }) { index, row ->
                 if (activeGroup.isEmpty()) {
                     val id = row.getString("id")
                     val label = row.getString("name")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (target == null) {
                             TextButton(enabled = ready, onClick = { gid = id }, modifier = Modifier.weight(1f)) { Text(label) }
-                            Text("${row.getInt("count")} 部")
+                            Text((if (row.optBoolean("hidden")) "已隐藏 · " else "") + "${row.getInt("count")} 部")
                         } else {
                             Text(label, modifier = Modifier.weight(1f))
                             val included = row.getBoolean("contains")
@@ -168,20 +273,24 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                     val cached = row.optBoolean("cached")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(enabled = ready && (manga || cached || row.has("url")), modifier = Modifier.weight(1f),
-                            onClick = {
-                                if (manga) open(Dest.MangaDetail(row.getString("source"), row.getString("key"), row.getBoolean("local")))
-                                else if (cached) open(Dest.Detail(row.getString("key"))) else remote = row
-                            }) {
+                            onClick = { openWork(row) }) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(row.getString("title"))
                                 Text(if (manga) (if (row.optBoolean("local")) "漫画 · 本地目录" else "漫画")
                                     else if (!cached && !row.has("url")) "本地文件已移除" else "小说", style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        TextButton(enabled = ready, onClick = { change("remove", work = row) }) { Text("移出") }
+                        if (arranging) {
+                            val offset = payload?.optInt("offset") ?: 0
+                            ShelfMoveHandle(index, offset, rows.size, listState, ready, { dragTarget = it },
+                                { change("move", work = row, to = it) }, {
+                                    position = (offset + index + 1).toString(); moving = row.toString()
+                                })
+                        } else TextButton(enabled = ready, onClick = { change("remove", work = row) }) { Text("移出") }
                     }
                 }
-                HorizontalDivider()
+                if (arranging && dragTarget == index) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary)
+                else HorizontalDivider()
             }
             val pages = payload?.optInt("pages", 1) ?: 1
             val page = payload?.optInt("page", 1) ?: 1

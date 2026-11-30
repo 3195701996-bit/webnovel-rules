@@ -2,6 +2,8 @@
 
 本轮调研于 2026 年 11 月 29–30 日核对。对照范围包括 Android 独立 APK、桌面 Web 和共享 Python 引擎。参考基线为 3.0.0 及本地工作树（基础提交 `659764e5`）。已落在候选代码里的能力也算已有。首轮对照 42 个项目，记录 110 项差异，其中 71 项缺少入口、38 项可深化、1 项存在双端差异。第二轮增加 Kindle、Kobo、Libby、wallabag 和 Sigil，沿具体操作补录 12 项。第三轮查阅 ReadEra、Librera、FBReader、Moon+ Reader 和 PocketBook Reader 的官方说明，新增 7 项。第四轮复核已收录的 Thorium Desktop，并新增 Dolphin EasyReader。四轮累计 53 个产品或开源项目、133 个比较项。第五轮增加 Serial Reader、The StoryGraph 和 Hardcover，补录 6 个读者任务。第六轮增加 BookWyrm 与 Open Library，核对已有书架与版本管理需求的验收条件。累计 58 个参考产品、139 项差异。按各项首次核查时的状态统计，92 项缺少入口、46 项可深化、1 项属于双端差异。开发进展单独列在[4.0.0 验收记录](4.0.0-development.md)。
 
+**4.0.0 完成条件。** 全部 139 项都需要满足各自的用户操作和适用平台验收。下表的“起点”保留首次调研结论。“4.0.0 验收”跟踪当前交付证据；“待核验”表示仍需检查实现、补齐差距或实际操作。部分场景通过的条目保留未结事项。下方三个组合样机另行核验，不重复计入编号。[阶段构建验收](4.0.0-development.md)
+
 ## 从实际使用出发
 
 - **手机上有几十部收藏。** 此前 iQOO 走查记录了 59 部收藏、54 部有未读、64 条下载任务。本次通过 USB 重核已安装包的版本名为 3.0.0。对于这样的书库，启动后最有用的入口是“今天哪些书出了新章，哪些检查失败，点开从哪里读”。单个封面的未读数无法回答全部问题。[真机走查与候选版验证](iteration-backlog.md) · [Komikku 的更新与失败视图](https://github.com/komikku-app/komikku#readme)
@@ -49,179 +51,179 @@
 
 本地核查入口包括[书源管理](../engine/source_mgr.py)、[搜索与分组](../engine/search_service.py)、[Web 书源](../templates/sources.html)、[漫画源注册](../server/state.py)、[Android 分类](../android/app/src/main/java/com/webnovel/mobile/ExploreScreens.kt)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 001 | 缺少入口 | 保存并复用搜索 | 能搜书、筛分类；下次还需重选主题、地区和排序。竞品支持保存一组查询条件。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 002 | 缺少入口 | 跨源发现订阅流 | 现有跨源搜索要先输入关键词；多个源的新作、保存的搜索可汇成持续更新的一页。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 005 | 可深化 | 手机上增装漫画源 | 小说支持导入规则，漫画适配器随引擎注册；阅读器可提供独立漫画源扩展的安装、升级、停用。 | [Venera](https://github.com/venera-app/venera#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme) |
-| 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) |
-| 007 | 缺少入口 | 订阅 RSS 内容 | 书源搜索和探索之外，可添加自定义信息源，不依赖作品先进入收藏。 | [KOReader](https://github.com/koreader/koreader#readme)、[阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) |
-| 008 | 缺少入口 | 从浏览器收藏当前文章或连载 | 可在浏览器直接把正在看的网页收进阅读库或制作为离线书。 | [WebToEpub](https://github.com/dteviot/WebToEpub#readme)、[BookFusion](https://www.bookfusion.com/features)、[专项文档](https://www.bookfusion.com/reading/articles) |
-| 009 | 缺少入口 | 登录来源后进行作品互动 | 支持的站点可在阅读器内查看、发表站点评价或评论，动作需要源能力与用户授权。 | [Venera](https://github.com/venera-app/venera#readme) |
-| 010 | 可深化 | 书源仓库订阅与选择性安装 | 当前可粘贴小说规则并校验；扩展仓库提供可浏览的目录，读者可选择安装所需来源。 | [Shosetsu](https://shosetsu.app/help/guides/getting-started.html)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 001 | 缺少入口 | 保存并复用搜索 | 能搜书、筛分类；下次还需重选主题、地区和排序。竞品支持保存一组查询条件。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 002 | 缺少入口 | 跨源发现订阅流 | 现有跨源搜索要先输入关键词；多个源的新作、保存的搜索可汇成持续更新的一页。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 005 | 可深化 | 手机上增装漫画源 | 小说支持导入规则，漫画适配器随引擎注册；阅读器可提供独立漫画源扩展的安装、升级、停用。 | [Venera](https://github.com/venera-app/venera#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme) | 待核验 |
+| 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
+| 007 | 缺少入口 | 订阅 RSS 内容 | 书源搜索和探索之外，可添加自定义信息源，不依赖作品先进入收藏。 | [KOReader](https://github.com/koreader/koreader#readme)、[阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
+| 008 | 缺少入口 | 从浏览器收藏当前文章或连载 | 可在浏览器直接把正在看的网页收进阅读库或制作为离线书。 | [WebToEpub](https://github.com/dteviot/WebToEpub#readme)、[BookFusion](https://www.bookfusion.com/features)、[专项文档](https://www.bookfusion.com/reading/articles) | 待核验 |
+| 009 | 缺少入口 | 登录来源后进行作品互动 | 支持的站点可在阅读器内查看、发表站点评价或评论，动作需要源能力与用户授权。 | [Venera](https://github.com/venera-app/venera#readme) | 待核验 |
+| 010 | 可深化 | 书源仓库订阅与选择性安装 | 当前可粘贴小说规则并校验；扩展仓库提供可浏览的目录，读者可选择安装所需来源。 | [Shosetsu](https://shosetsu.app/help/guides/getting-started.html)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
 
 ### 书架、追更与迁移
 
 本地核查入口包括[收藏与进度](../server/manga_api.py)、[目录差异](../engine/manga/catalog_diff.py)、[Web 更新预览](../static/js/manga_update_preview.js)、[Android 详情](../android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt)、[Web 书架](../templates/library.html)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 011 | 缺少入口 | 自建书架和收藏分组 | 现有最近、已缓存、收藏等固定入口；用户还需要建立自己的多个分类。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) |
-| 012 | 缺少入口 | 由条件自动维护的书架 | 按标签、作者、阅读状态等规则保存动态集合，进出书自动归类。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 013 | 缺少入口 | 隐藏指定书架 | 可将某些收藏分类隐藏在普通浏览之外；与单机存储解决的需求不同。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 014 | 缺少入口 | 手动排列作品 | 现有列表有预设排序；可用拖动方式固定自己的阅读顺序。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 015 | 缺少入口 | 跨系列阅读清单 | 把多部作品的卷册排成一个具体阅读次序，并可导入 ComicRack 清单。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/readlists/) |
-| 016 | 可深化 | 书库高级检索 | 现有书名、作者、目录查找可继续使用；可补精确短语、排除词等组合查询。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) |
-| 017 | 可深化 | 搜索结果批量收藏 | 现有逐书收藏、下载自动收藏；可直接多选搜索结果加入指定书架。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) |
-| 020 | 缺少入口 | 追更时发出作品通知 | 下载进程状态与作品更新是不同事件；新章到达时可从带封面的通知直达作品。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 021 | 可深化 | 作品换源时带走阅读记录 | 已能归并部分旧来源别名、切换小说搜索结果来源；可补用户发起的跨站作品匹配与记录迁移。匹配应可复核。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 022 | 可深化 | 合并不同来源的漫画目录 | 现有卷话排序、同源身份归并已有实现；同作品多源的独占章节仍缺统一目录和冲突选择。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 023 | 缺少入口 | 与第三方追番服务同步 | 把阅读进度与 AniList、MAL 等外部账户关联，按服务能力回写或接收进度。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[专项文档](https://mihon.app/docs/guides/tracking) |
-| 024 | 可深化 | 人工编辑漫画资料和封面 | 小说元数据已有修正预览；漫画还能允许用户改简介、封面、个人显示名。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komga](https://github.com/gotson/komga#readme) |
-| 025 | 可深化 | 定时并按条件检查追更 | 已有启动检查；可设置时间、追哪些收藏夹、是否略过积压未读的书，控制流量与时间。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme)、[TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[专项文档](https://mihon.app/docs/faq/updates/smart) |
-| 026 | 缺少入口 | 独立的稍后阅读队列 | 发现有兴趣的作品时先放入候读，避免“想看看”与“持续追更”混成一个收藏状态。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
-| 027 | 缺少入口 | 从指定范围随机选书 | 在选定收藏夹中随机抽一本，帮助从积压书单中决定今天读什么。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 011 | 缺少入口 | 自建书架和收藏分组 | 现有最近、已缓存、收藏等固定入口；用户还需要建立自己的多个分类。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | [已有多分组验收](4.0.0-development.md#自建书架与稍后读) |
+| 012 | 缺少入口 | 由条件自动维护的书架 | 按标签、作者、阅读状态等规则保存动态集合，进出书自动归类。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 013 | 缺少入口 | 隐藏指定书架 | 可将某些收藏分类隐藏在普通浏览之外；与单机存储解决的需求不同。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，隐藏与恢复](4.0.0-development.md#隐藏分组手动排列与随机选书) |
+| 014 | 缺少入口 | 手动排列作品 | 现有列表有预设排序；可用拖动方式固定自己的阅读顺序。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已验收，拖动及跨页排列](4.0.0-development.md#隐藏分组手动排列与随机选书) |
+| 015 | 缺少入口 | 跨系列阅读清单 | 把多部作品的卷册排成一个具体阅读次序，并可导入 ComicRack 清单。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/readlists/) | 待核验 |
+| 016 | 可深化 | 书库高级检索 | 现有书名、作者、目录查找可继续使用；可补精确短语、排除词等组合查询。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | 待核验 |
+| 017 | 可深化 | 搜索结果批量收藏 | 现有逐书收藏、下载自动收藏；可直接多选搜索结果加入指定书架。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [已有收件箱与失败重试验收](4.0.0-development.md#从书架直接处理追更) |
+| 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
+| 020 | 缺少入口 | 追更时发出作品通知 | 下载进程状态与作品更新是不同事件；新章到达时可从带封面的通知直达作品。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 021 | 可深化 | 作品换源时带走阅读记录 | 已能归并部分旧来源别名、切换小说搜索结果来源；可补用户发起的跨站作品匹配与记录迁移。匹配应可复核。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 022 | 可深化 | 合并不同来源的漫画目录 | 现有卷话排序、同源身份归并已有实现；同作品多源的独占章节仍缺统一目录和冲突选择。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 023 | 缺少入口 | 与第三方追番服务同步 | 把阅读进度与 AniList、MAL 等外部账户关联，按服务能力回写或接收进度。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[专项文档](https://mihon.app/docs/guides/tracking) | 待核验 |
+| 024 | 可深化 | 人工编辑漫画资料和封面 | 小说元数据已有修正预览；漫画还能允许用户改简介、封面、个人显示名。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komga](https://github.com/gotson/komga#readme) | 待核验 |
+| 025 | 可深化 | 定时并按条件检查追更 | 已有启动检查；可设置时间、追哪些收藏夹、是否略过积压未读的书，控制流量与时间。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme)、[TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[专项文档](https://mihon.app/docs/faq/updates/smart) | 待核验 |
+| 026 | 缺少入口 | 独立的稍后阅读队列 | 发现有兴趣的作品时先放入候读，避免“想看看”与“持续追更”混成一个收藏状态。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [已有稍后读验收](4.0.0-development.md#自建书架与稍后读) |
+| 027 | 缺少入口 | 从指定范围随机选书 | 在选定收藏夹中随机抽一本，帮助从积压书单中决定今天读什么。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [双端已验收，按分组和筛选范围抽选](4.0.0-development.md#隐藏分组手动排列与随机选书) |
 
 ### 漫画阅读与图像
 
 本地核查入口包括[Web 漫画阅读](../templates/manga_reader.html)、[原生漫画阅读](../android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt)、[原生设置](../android/app/src/main/java/com/webnovel/mobile/ReaderPrefs.kt)、[手势](../android/app/src/main/java/com/webnovel/mobile/ReaderTapGestures.kt)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 028 | 单端缺口 | Android 漫画双页并读 | Web 已经支持双页；平板和横屏手机还需要原生对页显示。阅读顺序和奇数末页应有验收。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 030 | 缺少入口 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) |
-| 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
-| 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) |
-| 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) |
-| 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) |
-| 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 040 | 缺少入口 | 低清扫描页增强 | 提供去网纹、超分或去压缩瑕疵，可按页比较效果。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 042 | 可深化 | 可调的预读页数 | 已有可见页优先、缓存上限和后台预取；增加用户可控的预读深度。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) |
-| 043 | 可深化 | 日漫从右向左翻页 | Web 有左右点击区域，Android 能横翻；还可按右开本设置手势方向、起始页与对页的排列。 | [Yomikiru](https://github.com/mienaiyami/yomikiru#readme) |
-| 044 | 缺少入口 | 墨水屏阅读时主动全刷 | 按设备提供清残影的全屏刷新。清除残影发生在阅读时。VeneraX 标为实验性。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 028 | 单端缺口 | Android 漫画双页并读 | Web 已经支持双页；平板和横屏手机还需要原生对页显示。阅读顺序和奇数末页应有验收。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [已测宽屏双页与方向](4.0.0-development.md#本地漫画与双页阅读验收) |
+| 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 030 | 缺少入口 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) | 待核验 |
+| 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | 待核验 |
+| 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | 已测有标记跨页；无标记原稿待补 |
+| 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | 待核验 |
+| 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 040 | 缺少入口 | 低清扫描页增强 | 提供去网纹、超分或去压缩瑕疵，可按页比较效果。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 042 | 可深化 | 可调的预读页数 | 已有可见页优先、缓存上限和后台预取；增加用户可控的预读深度。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 043 | 可深化 | 日漫从右向左翻页 | Web 有左右点击区域，Android 能横翻；还可按右开本设置手势方向、起始页与对页的排列。 | [Yomikiru](https://github.com/mienaiyami/yomikiru#readme) | [已测按书调整方向](4.0.0-development.md#本地漫画与双页阅读验收) |
+| 044 | 缺少入口 | 墨水屏阅读时主动全刷 | 按设备提供清残影的全屏刷新。清除残影发生在阅读时。VeneraX 标为实验性。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 
 ### 小说阅读、无障碍与学习
 
 本地核查入口包括[Web 小说阅读](../templates/reader.html)、[原生小说阅读](../android/app/src/main/java/com/webnovel/mobile/ReaderScreens.kt)、[阅读偏好](../android/app/src/main/java/com/webnovel/mobile/ReaderPrefs.kt)、[小说索引和接口](../server/novel_api.py)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 045 | 缺少入口 | 多个位置书签 | 当前能续读一个位置；可保存多个漫画页或小说段落并主动跳回。 | [Readest](https://github.com/Readest/readest#readme)、[Yomikiru](https://github.com/mienaiyami/yomikiru#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 046 | 缺少入口 | 带批注的划线 | 保存具体文本选区、颜色和个人想法，按书或章节查回。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme) |
-| 047 | 缺少入口 | 导出笔记与摘录卡片 | 可集中导出 Markdown 等格式，或生成适合分享的图卡。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) |
-| 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) |
-| 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) |
-| 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) |
-| 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) |
-| 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) |
-| 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) |
-| 054 | 缺少入口 | 原文与译文对照 | 支持书籍级翻译并并列显示原文。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) |
-| 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) |
-| 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) |
-| 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) |
-| 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) |
-| 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) |
-| 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) |
-| 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 045 | 缺少入口 | 多个位置书签 | 当前能续读一个位置；可保存多个漫画页或小说段落并主动跳回。 | [Readest](https://github.com/Readest/readest#readme)、[Yomikiru](https://github.com/mienaiyami/yomikiru#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [已测小说段落和漫画页书签](4.0.0-development.md#收藏漫画中的一页) |
+| 046 | 缺少入口 | 带批注的划线 | 保存具体文本选区、颜色和个人想法，按书或章节查回。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme) | 待核验 |
+| 047 | 缺少入口 | 导出笔记与摘录卡片 | 可集中导出 Markdown 等格式，或生成适合分享的图卡。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | 待核验 |
+| 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 单书命中与定位已测；跨书已读范围待补 |
+| 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | 待核验 |
+| 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | 待核验 |
+| 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 054 | 缺少入口 | 原文与译文对照 | 支持书籍级翻译并并列显示原文。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
+| 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
+| 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | 待核验 |
+| 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
+| 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | 待核验 |
 
 ### 导入、清洗、下载与输出
 
 本地核查入口包括[阅读版导出](../engine/reader_export.py)、[净化规则](../engine/cleaner.py)、[恢复条件](../engine/text_recovery.py)、[漫画下载](../engine/manga/downloader.py)、[Android 对外入口](../android/app/src/main/AndroidManifest.xml)、[本地离线库](../android/app/src/main/java/com/webnovel/mobile/OfflineStore.kt)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 062 | 缺少入口 | 外部电子书入库 | 从本地文件导入 EPUB、TXT 等书，解析其目录后纳入收藏和续读。当前本地小说入口面向引擎缓存。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) |
-| 063 | 缺少入口 | 外部漫画压缩包直接阅读 | 可将现成 CBZ、CBR 等文件作为书打开，保留分页并记忆进度。现有漫画 ZIP 用于向外导出。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 064 | 缺少入口 | 把已有文件夹接入书库 | 指定已有媒体目录，程序持续索引新增文件或让用户审核后入库，免逐本导入。 | [BookLore](https://github.com/booklore-app/booklore#readme) |
-| 065 | 缺少入口 | 从局域网或对象存储按需读 | 用 SMB、WebDAV、S3 等直接浏览远端私有文件，打开时取当前书或页面。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 066 | 可深化 | 可导入的正文替换规则 | 现有内置净化、推广审查和原文恢复；可让用户维护或导入自用替换规则，针对特定书源处理误判。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) |
-| 067 | 缺少入口 | 给不同 TXT 指定分章规则 | 导入用户自己的纯文本后，能调整标题匹配规则重新生成目录。中文数字、番外和卷名是关键用例。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) |
-| 068 | 可深化 | 导出带结构目录的小说 EPUB | 已有普通及阅读版 TXT；EPUB 可给每章独立文档与导航，降低第三方猜测标题的依赖。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) |
-| 069 | 缺少入口 | 导出含完整插图的轻小说 | 把封面、章节插图一起离线打包，并校验引用、解码和文件清单。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) |
-| 070 | 缺少入口 | 就地更新已经导出的电子书 | 在现有 EPUB 补入新增或修订章节；源内下载的断点续传解决的是另一个环节。 | [nepub](https://github.com/ttk1/nepub#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) |
-| 071 | 缺少入口 | 在导出书中保留修订记录 | 打开交付给外部阅读器的 EPUB 也能查到历次更新。 | [FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) |
-| 072 | 可深化 | 按卷、按目标格式组合导出 | 现有导出以 TXT、漫画 ZIP 为主；一本书可同时生成多个输出、分别按卷交付。部分格式依赖 calibre。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme)、[Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) |
-| 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) |
-| 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) |
-| 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) |
-| 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) |
-| 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) |
-| 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) |
-| 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) |
-| 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 062 | 缺少入口 | 外部电子书入库 | 从本地文件导入 EPUB、TXT 等书，解析其目录后纳入收藏和续读。当前本地小说入口面向引擎缓存。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 已测 TXT、EPUB；仍需按原项复核格式范围 |
+| 063 | 缺少入口 | 外部漫画压缩包直接阅读 | 可将现成 CBZ、CBR 等文件作为书打开，保留分页并记忆进度。现有漫画 ZIP 用于向外导出。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | 已测 CBZ；CBR 待补 |
+| 064 | 缺少入口 | 把已有文件夹接入书库 | 指定已有媒体目录，程序持续索引新增文件或让用户审核后入库，免逐本导入。 | [BookLore](https://github.com/booklore-app/booklore#readme) | 待核验 |
+| 065 | 缺少入口 | 从局域网或对象存储按需读 | 用 SMB、WebDAV、S3 等直接浏览远端私有文件，打开时取当前书或页面。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 066 | 可深化 | 可导入的正文替换规则 | 现有内置净化、推广审查和原文恢复；可让用户维护或导入自用替换规则，针对特定书源处理误判。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
+| 067 | 缺少入口 | 给不同 TXT 指定分章规则 | 导入用户自己的纯文本后，能调整标题匹配规则重新生成目录。中文数字、番外和卷名是关键用例。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 068 | 可深化 | 导出带结构目录的小说 EPUB | 已有普通及阅读版 TXT；EPUB 可给每章独立文档与导航，降低第三方猜测标题的依赖。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [已有 EPUBCheck 及第三方阅读验证](4.0.0-development.md) |
+| 069 | 缺少入口 | 导出含完整插图的轻小说 | 把封面、章节插图一起离线打包，并校验引用、解码和文件清单。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 已测离线正文插图；按原项复核封面与资源清单 |
+| 070 | 缺少入口 | 就地更新已经导出的电子书 | 在现有 EPUB 补入新增或修订章节；源内下载的断点续传解决的是另一个环节。 | [nepub](https://github.com/ttk1/nepub#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
+| 071 | 缺少入口 | 在导出书中保留修订记录 | 打开交付给外部阅读器的 EPUB 也能查到历次更新。 | [FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | 待核验 |
+| 072 | 可深化 | 按卷、按目标格式组合导出 | 现有导出以 TXT、漫画 ZIP 为主；一本书可同时生成多个输出、分别按卷交付。部分格式依赖 calibre。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme)、[Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
+| 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | 待核验 |
+| 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | 待核验 |
+| 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | 单书重复页已测；跨作品文件待核验 |
+| 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | 待核验 |
+| 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | 待核验 |
+| 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
+| 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) | 已测逐章复核与条件恢复；批次检查点待补 |
+| 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 
 ### 多设备、服务与阅读生活
 
 本地核查入口包括[实例与存储边界](../docs/architecture.md)、[Web 访问控制](../app.py)、[手机备份范围](../android/app/src/main/java/com/webnovel/mobile/Backup.kt)、[存储接口](../server/storage_api.py)、[本机引擎服务](../android/app/src/main/java/com/webnovel/mobile/LocalServerService.kt)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 081 | 可深化 | 跨设备同步进度、书签与笔记 | 同一运行实例共用格式，独立 APK 和电脑目前各存各的。跨设备接读还需解决离线写入与跳读回读冲突。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) |
-| 082 | 可深化 | 离线书文件随设备迁移 | 当前配置备份明确排除正文和漫画图片；可同步书文件，在另一设备上按需下载。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) |
-| 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) |
-| 084 | 缺少入口 | 接入外部 OPDS 书目 | 用户可在阅读器内浏览公共或家庭 OPDS 书库，按需下载。 | [KOReader](https://github.com/koreader/koreader#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Thorium Reader](https://github.com/edrlab/thorium-reader#readme) |
-| 085 | 缺少入口 | 将个人书库发布为 OPDS | 把自己的已收藏书目提供给其他兼容阅读器浏览和取书。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) |
-| 086 | 缺少入口 | 把家庭书库当作漫画来源 | 原生客户端直连 Komga、Kavita 或 Suwayomi，保留服务端的书库组织。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme) |
-| 087 | 缺少入口 | 把书发送到电子阅读器 | 在书目上直接发送到指定邮箱或电纸书，无须手动搬文件。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) |
-| 088 | 缺少入口 | 与专用阅读设备互通阅读状态 | 在 Kobo 或 KOReader 设备间同步进度，具体协议和注释支持视实现。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Readest](https://github.com/Readest/readest#readme)、[专项文档](https://wiki.kavitareader.com/guides/features/kobo-sync/) |
-| 089 | 缺少入口 | 家庭成员独立书架与访问范围 | 不同账号各有进度，可按库、年龄或标签授权；当前 Web 的访问认证与个人档案不同。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) |
-| 090 | 缺少入口 | 接入现有身份提供方 | 自托管用户可用 OIDC 等方式登录，统一管理家庭或组织账号。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) |
-| 091 | 缺少入口 | 外部书目服务补齐元数据 | 按标识或标题从目录服务拉取封面、简介等并允许校订。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) |
-| 092 | 缺少入口 | 真实阅读时长与习惯统计 | 按日、周或年查看时长和热力图；当前收藏未读数可保留独立含义。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) |
-| 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) |
-| 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) |
-| 095 | 缺少入口 | 与好友分享读书想法 | 按用户选择分享读物、阅读想法与评论，社区范围和隐私开关可单独设计。 | [微信读书](https://cdn.weread.qq.com/app/weread_user_agreement_android.html) |
-| 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) |
-| 097 | 缺少入口 | 自托管用户用量配额 | 为不同用户设置资源配额，避免家庭成员的大任务挤占共享服务。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) |
-| 098 | 可深化 | 离开页面后接收下载完成邮件 | 已有任务状态与手机前台服务；长任务结束可另发邮件，满足电脑自托管用户离站后的通知需求。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 081 | 可深化 | 跨设备同步进度、书签与笔记 | 同一运行实例共用格式，独立 APK 和电脑目前各存各的。跨设备接读还需解决离线写入与跳读回读冲突。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | 待核验 |
+| 082 | 可深化 | 离线书文件随设备迁移 | 当前配置备份明确排除正文和漫画图片；可同步书文件，在另一设备上按需下载。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 单书转移已测；跨设备按需下载待补 |
+| 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
+| 084 | 缺少入口 | 接入外部 OPDS 书目 | 用户可在阅读器内浏览公共或家庭 OPDS 书库，按需下载。 | [KOReader](https://github.com/koreader/koreader#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Thorium Reader](https://github.com/edrlab/thorium-reader#readme) | 待核验 |
+| 085 | 缺少入口 | 将个人书库发布为 OPDS | 把自己的已收藏书目提供给其他兼容阅读器浏览和取书。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 086 | 缺少入口 | 把家庭书库当作漫画来源 | 原生客户端直连 Komga、Kavita 或 Suwayomi，保留服务端的书库组织。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme) | 待核验 |
+| 087 | 缺少入口 | 把书发送到电子阅读器 | 在书目上直接发送到指定邮箱或电纸书，无须手动搬文件。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
+| 088 | 缺少入口 | 与专用阅读设备互通阅读状态 | 在 Kobo 或 KOReader 设备间同步进度，具体协议和注释支持视实现。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Readest](https://github.com/Readest/readest#readme)、[专项文档](https://wiki.kavitareader.com/guides/features/kobo-sync/) | 待核验 |
+| 089 | 缺少入口 | 家庭成员独立书架与访问范围 | 不同账号各有进度，可按库、年龄或标签授权；当前 Web 的访问认证与个人档案不同。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
+| 090 | 缺少入口 | 接入现有身份提供方 | 自托管用户可用 OIDC 等方式登录，统一管理家庭或组织账号。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | 待核验 |
+| 091 | 缺少入口 | 外部书目服务补齐元数据 | 按标识或标题从目录服务拉取封面、简介等并允许校订。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
+| 092 | 缺少入口 | 真实阅读时长与习惯统计 | 按日、周或年查看时长和热力图；当前收藏未读数可保留独立含义。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
+| 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) | 待核验 |
+| 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) | 待核验 |
+| 095 | 缺少入口 | 与好友分享读书想法 | 按用户选择分享读物、阅读想法与评论，社区范围和隐私开关可单独设计。 | [微信读书](https://cdn.weread.qq.com/app/weread_user_agreement_android.html) | 待核验 |
+| 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 097 | 缺少入口 | 自托管用户用量配额 | 为不同用户设置资源配额，避免家庭成员的大任务挤占共享服务。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
+| 098 | 可深化 | 离开页面后接收下载完成邮件 | 已有任务状态与手机前台服务；长任务结束可另发邮件，满足电脑自托管用户离站后的通知需求。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
 
 ### 交互与个性化
 
 本地核查入口包括[Android 主题](../android/app/src/main/java/com/webnovel/mobile/WnTheme.kt)、[原生首页](../android/app/src/main/java/com/webnovel/mobile/MainActivity.kt)、[Android 桌面入口声明](../android/app/src/main/AndroidManifest.xml)、[Web 漫画详情](../templates/manga_detail.html)、[Web 操作范围](../static/js/manga_local_manager.js)。
 
-| 编号 | 状态 | 用户能做什么 | 当前差距与适用条件 | 参考实现 |
-|---|---|---|---|---|
-| 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) |
-| 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
-| 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) |
-| 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) |
-| 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) |
-| 108 | 可深化 | 书库移除后的限时撤销 | 已有移除操作与确认；可在指定时间内从提示条撤销。实现时须区分移除收藏和实际删除媒体。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) |
-| 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) |
-| 110 | 可深化 | 纯键盘完成阅读与标注 | Web 已有部分翻页和导航；还可逐段移动焦点、划线、打标签和写批注，免鼠标。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) |
+| 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 108 | 可深化 | 书库移除后的限时撤销 | 已有移除操作与确认；可在指定时间内从提示条撤销。实现时须区分移除收藏和实际删除媒体。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | 待核验 |
+| 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) | 待核验 |
+| 110 | 可深化 | 纯键盘完成阅读与标注 | Web 已有部分翻页和导航；还可逐段移动焦点、划线、打标签和写批注，免鼠标。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | 待核验 |
 
 ## 第二轮实操问题 · 第 111 至 122 项
 
 这一轮从读者的时间、视线和阅读记录出发。核查路径包含[小说 Web 阅读器](../templates/reader.html)、[Android 小说阅读器](../android/app/src/main/java/com/webnovel/mobile/ReaderScreens.kt)、[Android 漫画阅读器](../android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt)、[图片请求优先级](../engine/manga/downloader.py)、[本地媒体管理](../static/js/manga_local_manager.js)和[电子书导出](../engine/reader_export.py)。表中“缺少”和“可深化”记录新一轮开发前的起点。各项的测试场景是本项目的设计，竞品链接用于核实参照功能。
 
-| 编号 | 起点 | 读者遇到的场景 | 可交付、可验收的改进 | 一手参照 |
-|---|---|---|---|---|
-| 111 | 缺少 | 读到第 30 章，想翻回第 12 章确认一个人名，又想回原段 | 临时翻阅时显示另一章；关闭后保留原文、原屏和续读记录。用户明确点“从这章开始读”才切章。已进入本轮两端小说候选版。 | [Kindle Page Flip](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) · [Kobo Nia 翻书预览](https://cdn.kobo.com/downloads/magento/userguides/KoboNia/Kobo_Nia_User_Guides_%28all_languages%29_June_16_2020_Final/Kobo-Nia-User-Guide-EN-%28English%29.pdf) |
-| 112 | 缺少 | 连续跳过三处脚注或检索结果，想按原路返回 | 为本次打开的书保留最近跳转列表，可后退、前进；关闭作品清理临时记录。区别于 045 的长期书签。用 A→B→C→B→A 检验。 | [Libby 最近位置](https://help.libbyapp.com/en-us/6285.htm) |
-| 113 | 缺少 | 想决定睡前要不要读完本章 | 章内按剩余内容估算分钟，可调阅读速度。中文按可读字、拉丁文按词校准，稀疏样本标明估算；切后台不积累阅读时间。 | [calibre 页眉页脚](https://manual.calibre-ebook.com/viewer.html#customizing-the-look-and-feel-of-your-reading-experience) · [wallabag 阅读速度](https://doc.wallabag.org/user/configuration/settings/) |
-| 114 | 缺少 | 等车只剩五分钟，想从已下载小说中挑一章读 | 在候选章节中按预计用时筛选，只显示此刻能离线打开的内容。用 2、5、20 分钟的样书验证过滤边界；已有阅读时长统计与这种事前筛选各自验收。 | [wallabag 时长筛选](https://doc.wallabag.org/user/filters/) |
-| 115 | 可深化 | 拖动进度条时只有数字，难以找回做过记号的地方 | 在阅读时间线上标出章界和已存的书签；拖动预览标记名，松手确认位置。大字号下相邻标记合并，覆盖一个章节含多个标记。 | [Libby 阅读时间线](https://help.libbyapp.com/en-us/6063.htm) |
-| 116 | 缺少 | 手机空间不足，想回收已读但保留收藏版和最近几话 | 为指定作品制定缓存保留策略；执行前列出具体章和预计空间，本地导入的唯一原件不参与。先覆盖排除作品与离线重读，供用户选择开启。 | [Mihon 下载清理修正](https://mihon.app/changelogs/v0.21.1) |
-| 117 | 可深化 | 跳读之后想从第 14 话开始补漏，在第 18 话末直接进入第 31 话 | 给漫画连续阅读增加“下一条未读”选项，顺序沿卷、单章和分组，显式点章仍打开所选章。用已读 1–13、19–30 的目录验证跳转、回退与末项。 | [Mihon 跳过已读及过滤章节](https://mihon.app/docs/guides/reader-settings) |
-| 118 | 可深化 | 书架能看到最近一章，想回顾一本书何时加入、重读或写过批注 | 每本书可按时间回看自己的活动；新产生的事件分别标明时间。对历史库仅展示已有记录，避免推断阅读日期。Libby 的对应页面还包含其借阅业务。 | [Libby 单书 Reading Journey](https://help.libbyapp.com/en-us/6228.htm) |
-| 119 | 缺少 | 每次导入某个来源的书，都要手动加上同一组标签 | 按来源、标题等条件给新入库作品赋予可编辑标签，规则修改能先预览受影响的书。与 012 动态书架分别验收，作品移出动态架后人工标签仍可保留。 | [wallabag 自动标签](https://doc.wallabag.org/user/configuration/tagging_rules/) |
-| 120 | 可深化 | 导出显示成功，第三方打开才发现目录死链或图片缺失 | 在阅读版导出预览上增加逐项结构校验，列出断链所在章节及资源，让用户从报告定位原章。这一项是读者能操作的入口，开发过程运行 EPUBCheck 另行记录。 | [Sigil 报告与验证](https://github.com/Sigil-Ebook/Sigil/blob/master/README.md) |
-| 121 | 可深化 | 整书后台下载中突然想读第 60 话，当前页能打开但后面的任务仍按旧顺序等待 | 已有交互请求优先级和下一话预取；再比较跳章时调整待下载范围后的首个完整可读章耗时，同时统计之前已传的字节和排队任务公平性。先用可回放图片测量。 | [Kindle 渐进下载](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) |
-| 122 | 缺少 | 想把勘误精确指向某一段。换了字号，“第几屏”就失效 | 阅读器复制本地可解析的章段引用；调字号后能打开同一段。跨版本遇到多个匹配时显示上下文供选择。区别于个人书签，引用可以进入勘误单。 | [calibre 段落引用](https://manual.calibre-ebook.com/viewer.html#reference-mode) |
+| 编号 | 起点 | 读者遇到的场景 | 可交付、可验收的改进 | 一手参照 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 111 | 缺少 | 读到第 30 章，想翻回第 12 章确认一个人名，又想回原段 | 临时翻阅时显示另一章；关闭后保留原文、原屏和续读记录。用户明确点“从这章开始读”才切章。已进入本轮两端小说候选版。 | [Kindle Page Flip](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) · [Kobo Nia 翻书预览](https://cdn.kobo.com/downloads/magento/userguides/KoboNia/Kobo_Nia_User_Guides_%28all_languages%29_June_16_2020_Final/Kobo-Nia-User-Guide-EN-%28English%29.pdf) | 已有临时翻阅；逐端回归见阶段记录 |
+| 112 | 缺少 | 连续跳过三处脚注或检索结果，想按原路返回 | 为本次打开的书保留最近跳转列表，可后退、前进；关闭作品清理临时记录。区别于 045 的长期书签。用 A→B→C→B→A 检验。 | [Libby 最近位置](https://help.libbyapp.com/en-us/6285.htm) | 待核验 |
+| 113 | 缺少 | 想决定睡前要不要读完本章 | 章内按剩余内容估算分钟，可调阅读速度。中文按可读字、拉丁文按词校准，稀疏样本标明估算；切后台不积累阅读时间。 | [calibre 页眉页脚](https://manual.calibre-ebook.com/viewer.html#customizing-the-look-and-feel-of-your-reading-experience) · [wallabag 阅读速度](https://doc.wallabag.org/user/configuration/settings/) | 待核验 |
+| 114 | 缺少 | 等车只剩五分钟，想从已下载小说中挑一章读 | 在候选章节中按预计用时筛选，只显示此刻能离线打开的内容。用 2、5、20 分钟的样书验证过滤边界；已有阅读时长统计与这种事前筛选各自验收。 | [wallabag 时长筛选](https://doc.wallabag.org/user/filters/) | 待核验 |
+| 115 | 可深化 | 拖动进度条时只有数字，难以找回做过记号的地方 | 在阅读时间线上标出章界和已存的书签；拖动预览标记名，松手确认位置。大字号下相邻标记合并，覆盖一个章节含多个标记。 | [Libby 阅读时间线](https://help.libbyapp.com/en-us/6063.htm) | 待核验 |
+| 116 | 缺少 | 手机空间不足，想回收已读但保留收藏版和最近几话 | 为指定作品制定缓存保留策略；执行前列出具体章和预计空间，本地导入的唯一原件不参与。先覆盖排除作品与离线重读，供用户选择开启。 | [Mihon 下载清理修正](https://mihon.app/changelogs/v0.21.1) | 待核验 |
+| 117 | 可深化 | 跳读之后想从第 14 话开始补漏，在第 18 话末直接进入第 31 话 | 给漫画连续阅读增加“下一条未读”选项，顺序沿卷、单章和分组，显式点章仍打开所选章。用已读 1–13、19–30 的目录验证跳转、回退与末项。 | [Mihon 跳过已读及过滤章节](https://mihon.app/docs/guides/reader-settings) | 待核验 |
+| 118 | 可深化 | 书架能看到最近一章，想回顾一本书何时加入、重读或写过批注 | 每本书可按时间回看自己的活动；新产生的事件分别标明时间。对历史库仅展示已有记录，避免推断阅读日期。Libby 的对应页面还包含其借阅业务。 | [Libby 单书 Reading Journey](https://help.libbyapp.com/en-us/6228.htm) | 待核验 |
+| 119 | 缺少 | 每次导入某个来源的书，都要手动加上同一组标签 | 按来源、标题等条件给新入库作品赋予可编辑标签，规则修改能先预览受影响的书。与 012 动态书架分别验收，作品移出动态架后人工标签仍可保留。 | [wallabag 自动标签](https://doc.wallabag.org/user/configuration/tagging_rules/) | 待核验 |
+| 120 | 可深化 | 导出显示成功，第三方打开才发现目录死链或图片缺失 | 在阅读版导出预览上增加逐项结构校验，列出断链所在章节及资源，让用户从报告定位原章。这一项是读者能操作的入口，开发过程运行 EPUBCheck 另行记录。 | [Sigil 报告与验证](https://github.com/Sigil-Ebook/Sigil/blob/master/README.md) | 待核验 |
+| 121 | 可深化 | 整书后台下载中突然想读第 60 话，当前页能打开但后面的任务仍按旧顺序等待 | 已有交互请求优先级和下一话预取；再比较跳章时调整待下载范围后的首个完整可读章耗时，同时统计之前已传的字节和排队任务公平性。先用可回放图片测量。 | [Kindle 渐进下载](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) | 待核验 |
+| 122 | 缺少 | 想把勘误精确指向某一段。换了字号，“第几屏”就失效 | 阅读器复制本地可解析的章段引用；调字号后能打开同一段。跨版本遇到多个匹配时显示上下文供选择。区别于个人书签，引用可以进入勘误单。 | [calibre 段落引用](https://manual.calibre-ebook.com/viewer.html#reference-mode) | 待核验 |
 
 **迭代取舍。** 第 111 项直接复用现有本地章节，验证成本低，优先做成双端体验。接下来优先把 018（追更失败逐书处理）、048（正文检索定位）与 112 一起验收；它们分别减少反复检查、盲翻目录、查完丢进度的次数。116 涉及文件移除，须先有逐项预览和唯一原件保护。113、114 可用通勤读者的小规模样本校准后再推广。121 以可重复的下载耗时差决定是否调整队列。每个方向单独记录收益，项目数和功能数不作为用户体验胜出的证据。
 
@@ -229,15 +231,15 @@
 
 核查 Android 书架、阅读器、引擎进度文件与文件导入入口。下面列的是新任务；普通朗读、家庭账号、漫画手柄翻页和云同步已经分别计入前两轮。
 
-| 编号 | 入表状态 | 用户想做什么 | 本项目的差距与验收方法 | 一手依据 |
-|---|---|---|---|---|
-| 123 | 缺少 | 临时把自己手机上的几本书交给孩子读 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。适用于同一设备临时共读。 | [ReadEra 儿童模式](https://readera.org/) |
-| 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) |
-| 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) |
-| 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) |
-| 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) |
-| 128 | 缺少 | 在获得授权的前提下打开受保护的借阅电子书 | 当前导入器能识别加密正文。正式接入需评估授权阅读组件、账户、还书与离线到期流程，列入远期选型。 | [PocketBook Reader 支持的授权格式](https://pocketbook.ch/en-ch/app) |
-| 129 | 可深化 | 移走文件，几个月后重新下载，仍能回到旧进度 | 本地导入按内容摘要识别同一文件。原有代码会在第 501 本小说和第 201 部漫画的写入时淘汰一批旧记录。候选版已修正，另外还需验证内容改版或多设备副本时如何让用户认领旧位置。 | [ReadEra 的重下载续读](https://readera.org/) · [进度持久化回归](../tests/test_progress_atomic_update.py) |
+| 编号 | 入表状态 | 用户想做什么 | 本项目的差距与验收方法 | 一手依据 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 123 | 缺少 | 临时把自己手机上的几本书交给孩子读 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。适用于同一设备临时共读。 | [ReadEra 儿童模式](https://readera.org/) | 待核验 |
+| 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | 待核验 |
+| 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | 待核验 |
+| 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | 待核验 |
+| 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) | 待核验 |
+| 128 | 缺少 | 在获得授权的前提下打开受保护的借阅电子书 | 当前导入器能识别加密正文。正式接入需评估授权阅读组件、账户、还书与离线到期流程，列入远期选型。 | [PocketBook Reader 支持的授权格式](https://pocketbook.ch/en-ch/app) | 待核验 |
+| 129 | 可深化 | 移走文件，几个月后重新下载，仍能回到旧进度 | 本地导入按内容摘要识别同一文件。原有代码会在第 501 本小说和第 201 部漫画的写入时淘汰一批旧记录。候选版已修正，另外还需验证内容改版或多设备副本时如何让用户认领旧位置。 | [ReadEra 的重下载续读](https://readera.org/) · [进度持久化回归](../tests/test_progress_atomic_update.py) | 待核验 |
 
 **本轮取舍。** 第 129 项已经影响日常书架，优先保住旧数据，并为大书库提供书名查找。第 124、125 项需要先有能保存、暂停和恢复播放位置的朗读器。第 123 项涉及多个可达入口，直到真机验证通过才能把它作为家长控制交付。复杂图书另用出版项目的真实样书验收，重点看脚注返程、装饰图的朗读语义和插图位置。[EPUB 3 Samples](https://idpf.github.io/epub3-samples/30/samples.html) · [图片描述指南](https://www.accessiblepublishing.ca/a-guide-to-image-description/) · [Standard Ebooks 尾注结构](https://standardebooks.org/manual/1.9.1/single-page)
 
@@ -245,12 +247,12 @@
 
 带图 EPUB 已能从书架进入，导入器会读取目录和阅读顺序。核对导入、导出与阅读界面后，又发现下面四个读者任务。第 130 与 122 项可以独立验收，前者按出版物标出的纸书页码进入，后者引用任一段落。参考产品的行为依据官方手册，尚未进行同机耗时或读屏操作对比。[本地导入器](../engine/epub_import.py) · [阅读版导出器](../engine/epub_export.py)
 
-| 编号 | 入表状态 | 用户任务 | 可验收的改进 | 功能依据 |
-|---|---|---|---|---|
-| 130 | 缺少入口 | 对方在看纸书，告诉我翻到第 42 页 | 识别出版方的 page-list，能用原标号跳到段落并返回。改变字号后定位相同。无纸书页码的书隐藏入口。 | [Thorium Desktop 阅读导航](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) |
-| 131 | 可深化 | 目录有几百项，想直接跳过前言到正文，或回查插图表 | 在现有目录旁展示书中实际声明的 landmarks，按目标锚点打开。普通小说目录和导航都指向同一正文时只显示一次。 | [Thorium 的 landmarks](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) |
-| 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) |
-| 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) |
+| 编号 | 入表状态 | 用户任务 | 可验收的改进 | 功能依据 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 130 | 缺少入口 | 对方在看纸书，告诉我翻到第 42 页 | 识别出版方的 page-list，能用原标号跳到段落并返回。改变字号后定位相同。无纸书页码的书隐藏入口。 | [Thorium Desktop 阅读导航](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | 待核验 |
+| 131 | 可深化 | 目录有几百项，想直接跳过前言到正文，或回查插图表 | 在现有目录旁展示书中实际声明的 landmarks，按目标锚点打开。普通小说目录和导航都指向同一正文时只显示一次。 | [Thorium 的 landmarks](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | 待核验 |
+| 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | 待核验 |
+| 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | 待核验 |
 
 4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中右开与跨页按导入文件提供的标记验证。两端也增加了按书调整翻页方向的入口。CBR 与自动识别无标记跨页仍有差距。[双端开发与验收记录](4.0.0-development.md)
 
@@ -258,14 +260,14 @@
 
 这轮沿“保存一本书以后会发生什么”查找参考。范围包括阅读计划与记录工具。核对本仓库的小说进度、漫画收藏、历史列表、EPUB 导入和双端书架后，补录下表六个任务。表中验收情境是为本项目设计的方案，右栏链接指向参考产品已公开的行为。[小说进度](../engine/app_utils.py) · [漫画收藏与阅读记录](../server/manga_api.py) · [书架](../templates/library.html)
 
-| 编号 | 入表状态 | 用户任务 | 可验收的改进与范围 | 一手依据 |
-|---|---|---|---|---|
-| 134 | 缺少入口 | 一章有两万字，每天只想读一小段 | 在原目录之外给自己的 EPUB 生成每日阅读份额，保存到段落锚点。调字号、暂停计划、导出原文件后，原章名和顺序仍可核对。与 114 的按时长选整章可分别验收。Serial Reader 自有书导入在 FAQ 中标为测试功能。 | [Serial Reader 自有书与每日分期](https://www.serialreader.org/faqs/) |
-| 135 | 缺少入口 | 积压了十期，想从漏掉的第一期重新安排日程 | 将下一次推送移到第一份未读内容，重排未来日期。用跳过两期且回读过一期的记录验证，已读集合和原始书目更新日期各自保留。依赖 134 的个人计划。 | [Serial Reader 重新安排连载](https://www.serialreader.org/blog/v3-update-goodreads-rewind/) |
-| 136 | 缺少入口 | 朋友读到第 30 章，我刚到第 12 章，也想一起交流 | 用阅读位置控制共读留言显隐。重排目录和跳读时按章身份核对；给不同版本用同一百分比解锁会提前暴露内容。先做离线分享样机，再决定多人服务。 | [StoryGraph 共读发布记录](https://roadmap.thestorygraph.com/changelog/buddy-reads-) · [开发者对进度与显隐的说明](https://roadmap.thestorygraph.com/requests-ideas/posts/buddy-read-progress) |
-| 137 | 缺少入口 | 暂停或弃读一本书，想保留之前实际读到的内容 | 单独保存阅读意愿。用户可把暂停书移出当前在读列表，继续查找它、翻看旧章或恢复阅读。验收时检查进度、已读集合与本地文件，避免把暂停误作取消收藏或删除下载。 | [Hardcover 暂停作品仍可记录进度](https://hardcover.app/blog/hardcover-report-for-october-2026) · [StoryGraph 已读页数与弃读状态](https://apps.apple.com/us/app/storygraph-reading-tracker/id1570489264) |
-| 138 | 可深化 | 同一作品同时有单行本和合订本，想记住我持有哪一版 | 现有本地文件可各自拥有身份，缺少可见的作品与版本关系。由用户关联版本、标明持有版本并指定阅读副本；换封面和切换副本后仍保留两套不同的页码。适合漫画卷与单话合收的场景。 | [Hardcover 持有版本与版本关注](https://hardcover.app/blog/hardcover-report-for-november-2026) |
-| 139 | 缺少入口 | 浏览作品时希望提前知道是否含自己想避开的题材 | 书目卡按个人选择提示，并标明依据来自出版者、读者还是个人备注；无资料的作品显示信息未知。分类、搜索、详情分别验收，记录偏好不必向外部服务提交阅读史。 | [StoryGraph 内容偏好与提示](https://roadmap.thestorygraph.com/changelog/disliked-topics-and-content-types-in-recommendations) |
+| 编号 | 入表状态 | 用户任务 | 可验收的改进与范围 | 一手依据 | 4.0.0 验收 |
+|---|---|---|---|---|---|
+| 134 | 缺少入口 | 一章有两万字，每天只想读一小段 | 在原目录之外给自己的 EPUB 生成每日阅读份额，保存到段落锚点。调字号、暂停计划、导出原文件后，原章名和顺序仍可核对。与 114 的按时长选整章可分别验收。Serial Reader 自有书导入在 FAQ 中标为测试功能。 | [Serial Reader 自有书与每日分期](https://www.serialreader.org/faqs/) | 待核验 |
+| 135 | 缺少入口 | 积压了十期，想从漏掉的第一期重新安排日程 | 将下一次推送移到第一份未读内容，重排未来日期。用跳过两期且回读过一期的记录验证，已读集合和原始书目更新日期各自保留。依赖 134 的个人计划。 | [Serial Reader 重新安排连载](https://www.serialreader.org/blog/v3-update-goodreads-rewind/) | 待核验 |
+| 136 | 缺少入口 | 朋友读到第 30 章，我刚到第 12 章，也想一起交流 | 用阅读位置控制共读留言显隐。重排目录和跳读时按章身份核对；给不同版本用同一百分比解锁会提前暴露内容。先做离线分享样机，再决定多人服务。 | [StoryGraph 共读发布记录](https://roadmap.thestorygraph.com/changelog/buddy-reads-) · [开发者对进度与显隐的说明](https://roadmap.thestorygraph.com/requests-ideas/posts/buddy-read-progress) | 待核验 |
+| 137 | 缺少入口 | 暂停或弃读一本书，想保留之前实际读到的内容 | 单独保存阅读意愿。用户可把暂停书移出当前在读列表，继续查找它、翻看旧章或恢复阅读。验收时检查进度、已读集合与本地文件，避免把暂停误作取消收藏或删除下载。 | [Hardcover 暂停作品仍可记录进度](https://hardcover.app/blog/hardcover-report-for-october-2026) · [StoryGraph 已读页数与弃读状态](https://apps.apple.com/us/app/storygraph-reading-tracker/id1570489264) | 待核验 |
+| 138 | 可深化 | 同一作品同时有单行本和合订本，想记住我持有哪一版 | 现有本地文件可各自拥有身份，缺少可见的作品与版本关系。由用户关联版本、标明持有版本并指定阅读副本；换封面和切换副本后仍保留两套不同的页码。适合漫画卷与单话合收的场景。 | [Hardcover 持有版本与版本关注](https://hardcover.app/blog/hardcover-report-for-november-2026) | 待核验 |
+| 139 | 缺少入口 | 浏览作品时希望提前知道是否含自己想避开的题材 | 书目卡按个人选择提示，并标明依据来自出版者、读者还是个人备注；无资料的作品显示信息未知。分类、搜索、详情分别验收，记录偏好不必向外部服务提交阅读史。 | [StoryGraph 内容偏好与提示](https://roadmap.thestorygraph.com/changelog/disliked-topics-and-content-types-in-recommendations) | 待核验 |
 
 优先级最高的是 137。它直接服务已有几十部收藏的读者，且可复用作品身份和阅读记录。138 能改善本项目处理卷、单话和本地副本的体验，但需要先让用户看清版本间的关系。134–135 适合在段落定位可复用后实现。136 需要共读参与者和跨版本定位，139 需要可信的内容描述来源，两项先保留为探索任务。
 
