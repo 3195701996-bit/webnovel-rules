@@ -261,6 +261,39 @@ def test_audience_role_and_age_are_combined_per_edition(encoding):
     assert len(books(opds.read_feed(data, "https://personal.example/feed"))) == len(entries)
 
 
+@pytest.mark.parametrize("encoding", ["atom", "json"])
+def test_people_audience_age_bounds_on_publication_versions(encoding):
+    rows = [
+        ("仅上限版", [(None, 9)], None),
+        ("明确分龄版", [(3, 6.5)], None),
+        ("教师手册版", [(3, 6.5)], "teacher"),
+        ("公开讲座版", [(9, None)], None),
+        ("两个读者群版", [(4, 7), (15, 19)], None),
+        ("年龄倒置版", [(9, 6)], None),
+        ("上限未知版", [(4, "unknown")], None),
+        ("专业研究版", [(20, 80)], None),
+    ]
+    entries = []
+    for title, bounds, role in rows:
+        groups = []
+        for lower, upper in bounds:
+            fields = {name: value for name, value in (("suggestedMinAge", lower),
+                      ("suggestedMaxAge", upper), ("educationalRole", role)) if value is not None}
+            if encoding == "json":
+                groups.append({"@type": "PeopleAudience", **fields})
+            else:
+                tags = "".join(f"<s:{name}>{value}</s:{name}>" for name, value in fields.items())
+                groups.append(f"<s:PeopleAudience>{tags}</s:PeopleAudience>")
+        if encoding == "json":
+            audience = groups[0] if len(groups) == 1 else groups
+            entries.append({"metadata": {"title": title, "audience": audience}})
+        else:
+            entries.append(entry(title, f"<s:audience>{''.join(groups)}</s:audience>"))
+    data = atom("".join(entries)) if encoding == "atom" else json.dumps({"metadata": {}, "publications": entries}).encode()
+    assert books(opds.read_feed(data, PG + "search?page=2")) == [r[0] for r in rows[2:]]
+    assert books(opds.read_feed(data, "https://private.example/feed")) == [r[0] for r in rows]
+
+
 # Public OPDS fields transcribed from the named publishers' catalog, 2026-11-30.
 PG_BOOK = "https://www.gutenberg.org/ebooks/"
 WL_SLUG = "tuwim-lokomotywa-i-inne-wiersze-dla-dzieci"

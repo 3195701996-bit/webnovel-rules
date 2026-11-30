@@ -128,6 +128,27 @@ def _child_age_range(value) -> bool | None:
     return upper <= 11
 
 
+def _suggested_age_band(lower, upper):
+    """Compare Schema.org PeopleAudience bounds in years, keeping separate audiences separate."""
+    def years(value):
+        if isinstance(value, dict):
+            value = value.get("@value")
+        raw = str(value).strip()
+        if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]+)?", raw):
+            return float(raw)
+        return None
+
+    minimum = 0 if lower is None else years(lower)
+    if minimum is None:
+        return None
+    if upper is None:
+        return False if lower is not None else None
+    maximum = years(upper)
+    if maximum is None or minimum > maximum:
+        return None
+    return maximum < 12
+
+
 def _official_path(url):
     try:
         parts = urlsplit(url.strip())
@@ -208,7 +229,7 @@ def excluded_official_edition(url):
     return _edition_evidence(url) == "child" or _excluded_acquisition(url)
 
 
-def _publication_children(preset, identifier, subjects, files, dedicated, audience, ages):
+def _publication_children(preset, identifier, subjects, files, dedicated, audience, age_bands):
     # Imported feeds can use a generic audience for every row. An exact edition
     # or full-text acquisition that has already been reviewed still identifies it.
     evidence = _edition_evidence(identifier)
@@ -229,7 +250,7 @@ def _publication_children(preset, identifier, subjects, files, dedicated, audien
             if any(part in {"history and criticism", "bibliography", "study and teaching"}
                    for part in (label or code).casefold().split(" -- ")[1:]):
                 return False
-    age_bands = [child for value in ages if (child := _child_age_range(value)) is not None]
+    age_bands = [band for band in age_bands if band is not None]
     if age_bands:
         return all(age_bands)
     if evidence == "retain":
@@ -246,30 +267,38 @@ def _is_full_acquisition(link):
 
 def _json_children(meta, preset, links, base, dedicated):
     audience = meta.get("audience", meta.get("http://purl.org/dc/terms/audience", []))
-    audience = _json_audience_labels(audience)
     ages = meta.get("typicalAgeRange", [])
     if not isinstance(ages, list):
         ages = [ages]
+    age_bands = [_child_age_range(age) for age in ages]
+    for group in audience if isinstance(audience, list) else [audience]:
+        if isinstance(group, dict):
+            age_bands.append(_suggested_age_band(group.get("suggestedMinAge"), group.get("suggestedMaxAge")))
     subjects = meta.get("subject")
     headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
                 for item in _items(subjects if isinstance(subjects, list) else [subjects])]
     files = (address(base, link.get("href")) for link in links if _is_full_acquisition(link))
-    return _publication_children(preset, _text(meta.get("identifier")), headings, files, dedicated, audience, ages)
+    return _publication_children(preset, _text(meta.get("identifier")), headings, files, dedicated,
+                                 _json_audience_labels(audience), age_bands)
 
 
 def _atom_children(entry, preset, links, dedicated):
     audience = [node.get(_RDF_RESOURCE) or node.text for node in entry.findall(_DC_AUDIENCE)]
+    age_bands = []
     for ns in _SCHEMA:
+        age_bands.extend(_child_age_range(node.text) for node in entry.findall(f"{{{ns}}}typicalAgeRange"))
         for node in entry.findall(f"{{{ns}}}audience"):
+            for group in [node, *node.findall(f"{{{ns}}}PeopleAudience")]:
+                age_bands.append(_suggested_age_band(group.findtext(f"{{{ns}}}suggestedMinAge"),
+                                                      group.findtext(f"{{{ns}}}suggestedMaxAge")))
             types = node.findall(f".//{{{ns}}}audienceType")
             roles = node.findall(f".//{{{ns}}}educationalRole")
             labels = [field.text for field in types + roles if field.text and field.text.strip()]
             audience.extend(labels or [node.get(_RDF_RESOURCE) or node.text])
-    ages = [node.text for ns in _SCHEMA for node in entry.findall(f"{{{ns}}}typicalAgeRange") if node.text]
     headings = [(node.get("scheme"), node.get("term", ""), node.get("label", ""))
                 for node in entry.findall(ATOM + "category")]
     files = (link["href"] for link in links if _is_full_acquisition(link))
-    return _publication_children(preset, entry.findtext(ATOM + "id", ""), headings, files, dedicated, audience, ages)
+    return _publication_children(preset, entry.findtext(ATOM + "id", ""), headings, files, dedicated, audience, age_bands)
 
 
 class CatalogUnavailable(Exception):

@@ -134,12 +134,16 @@ class PublicCatalogTest {
             edition("标明分龄的排印版", JSONObject(), "6 – 9")
             edition("年龄字段损坏的分龄版", JSONObject(), "unknown", "JUV000000")
             edition("跨年龄普通版", JSONObject(), "9-18")
+            edition("上限分龄版", JSONObject().put("@type", "PeopleAudience")
+                .put("suggestedMaxAge", 8), "unknown")
+            edition("专业勘测版", JSONObject().put("@type", "PeopleAudience")
+                .put("suggestedMinAge", 20).put("suggestedMaxAge", 65), "unknown")
             val raw = JSONObject().put("metadata", JSONObject()).put("publications", publications).toString()
             val data = py.getModule("builtins").callAttr("bytes", raw, "utf-8")
             val feed = catalog.callAttr("read_feed", data, "https://opds-test.pglaf.org/opds/search?page=2")
             val books = JSONObject(json.callAttr("dumps", feed).toString())
                 .getJSONArray("sections").getJSONObject(0).getJSONArray("books")
-            assertEquals(listOf("教学研究版", "跨年龄普通版"),
+            assertEquals(listOf("教学研究版", "跨年龄普通版", "专业勘测版"),
                 (0 until books.length()).map { books.getJSONObject(it).getString("title") })
         } finally {
             gateway.close()
