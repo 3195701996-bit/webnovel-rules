@@ -23,3 +23,5 @@ Android 使用显式开启的 DocumentationGalleryTest，先检查qemu身份；�
 |---|---|
 | [窄屏漫画阅读器](v4-manga-reader-390.png) | Chrome，390 像素宽。用自制校准图检查长书名、章末按钮与当前页进度条的布局。 |
 | [小说逐段聚焦](v4-novel-paragraph-focus.png) | Chrome，1180 像素宽。打开自制海图测绘手册，选择长章节中的一个段落。 |
+| [小说段落引用](v4-novel-paragraph-reference.png) | 桌面 Chrome 的勘误引用窗口，保存自制测绘样章中的一句原文。 |
+| [桌面快捷方式](v4-android-reader-shortcuts.png) | Android API 36 系统桌面，长按独立测试包打开最近阅读或小说搜索。 |

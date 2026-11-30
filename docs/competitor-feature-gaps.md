@@ -202,7 +202,7 @@
 | 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 | 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
-| 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 桌面的最近阅读与搜小说已验收](4.0.0-development.md#从-android-桌面继续阅读) |
 | 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 108 | 可深化 | 书库移除后的限时撤销 | 已有移除操作与确认；可在指定时间内从提示条撤销。实现时须区分移除收藏和实际删除媒体。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | 待核验 |
 | 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) | 待核验 |
@@ -225,7 +225,7 @@
 | 119 | 缺少 | 每次导入某个来源的书，都要手动加上同一组标签 | 按来源、标题等条件给新入库作品赋予可编辑标签，规则修改能先预览受影响的书。与 012 动态书架分别验收，作品移出动态架后人工标签仍可保留。 | [wallabag 自动标签](https://doc.wallabag.org/user/configuration/tagging_rules/) | 待核验 |
 | 120 | 可深化 | 导出显示成功，第三方打开才发现目录死链或图片缺失 | 在阅读版导出预览上增加逐项结构校验，列出断链所在章节及资源，让用户从报告定位原章。这一项是读者能操作的入口，开发过程运行 EPUBCheck 另行记录。 | [Sigil 报告与验证](https://github.com/Sigil-Ebook/Sigil/blob/master/README.md) | [双端预览、成品检查与章节定位已验](4.0.0-development.md#导出前定位-epub-问题) |
 | 121 | 可深化 | 整书后台下载中突然想读第 60 话，当前页能打开但后面的任务仍按旧顺序等待 | 已有交互请求优先级和下一话预取；再比较跳章时调整待下载范围后的首个完整可读章耗时，同时统计之前已传的字节和排队任务公平性。先用可回放图片测量。 | [Kindle 渐进下载](https://kdp.amazon.com/en_US/help/topic/GNY87A6WM6EK6YEE) | 待核验 |
-| 122 | 缺少 | 想把勘误精确指向某一段。换了字号，“第几屏”就失效 | 阅读器复制本地可解析的章段引用；调字号后能打开同一段。跨版本遇到多个匹配时显示上下文供选择。区别于个人书签，引用可以进入勘误单。 | [calibre 段落引用](https://manual.calibre-ebook.com/viewer.html#reference-mode) | 待核验 |
+| 122 | 缺少 | 想把勘误精确指向某一段。换了字号，“第几屏”就失效 | 阅读器复制本地可解析的章段引用；调字号后能打开同一段。跨版本遇到多个匹配时显示上下文供选择。区别于个人书签，引用可以进入勘误单。 | [calibre 段落引用](https://manual.calibre-ebook.com/viewer.html#reference-mode) | [双端段落引用与跨版本定位已验收](4.0.0-development.md#在勘误中引用小说段落) |
 
 **迭代取舍。** 第 111 项直接复用现有本地章节，验证成本低，优先做成双端体验。接下来优先把 018（追更失败逐书处理）、048（正文检索定位）与 112 一起验收；它们分别减少反复检查、盲翻目录、查完丢进度的次数。116 涉及文件移除，须先有逐项预览和唯一原件保护。113、114 可用通勤读者的小规模样本校准后再推广。121 以可重复的下载耗时差决定是否调整队列。每个方向单独记录收益，项目数和功能数不作为用户体验胜出的证据。
 

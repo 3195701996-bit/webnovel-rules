@@ -208,3 +208,5 @@ API 36 隔离模拟器关闭 Wi-Fi 与移动数据，通过应用的取书入口
 在内置公共书目中，即使整页作品统一标为“一般读者”，仍按该版本的具体年龄范围和出版社分类筛选。用 Atom 和 JSON 两种元数据回放，3 至 6 岁版和儿童出版分类版均被过滤，普通版、9 至 18 岁跨年龄版和明确标注研究者受众的版本可见。仅构造书目字段；另用标有教师受众的教学研究样本核对两种格式。[作品适读年龄字段](https://schema.org/typicalAgeRange) · [受众字段优先级回归](../../tests/test_opds_preset_audience.py)
 
 旧书库中的已知下架版本从「相似作品」推荐中排除。小说按来源与作品地址、漫画按来源与作品标识核对。用同作者、同名的私人版本做对照，私人版本仍会进入推荐，旧书详情和书库文件可以正常访问。此变更只影响推荐候选。[本地书库对照](../../tests/test_related_works.py)
+
+同一适读年龄也可能对应学校用书的不同版本。公共书目只给出受众类型名称或笼统的“学习者”时，继续核对实际年龄；出版者明确列出教师或研究者时，保留该版本。Atom 与 JSON 均核对受众名称和教育角色两项。用六个合成版本比较两种格式，并在断网 APK 中复核 6–9 岁分龄版、教师版和五个已退出目录的旧链接。验收只读取元数据。[受众与教育角色定义](https://schema.org/EducationalAudience) · [跨格式用例](../../tests/test_opds_preset_audience.py) · [Android 目录用例](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
