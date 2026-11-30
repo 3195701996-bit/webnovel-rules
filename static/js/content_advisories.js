@@ -15,7 +15,7 @@ window.ContentAdvisories = (() => {
   }
   const validTopic = value => validText(value, 80);
   function topicsList(values) {
-    if (!Array.isArray(values) || values.length > 64 || !values.every(validTopic)) throw Error('主题列表响应无效');
+    if (!Array.isArray(values) || values.length > 64 || !values.every(validTopic)) throw Error('题材列表响应无效');
     return values;
   }
   function work(kind, source, id, ...records) {
@@ -63,13 +63,13 @@ window.ContentAdvisories = (() => {
   async function evaluate(works) {
     const {enabled, results} = await requestJSON(api + 'evaluate', {method:'POST', body:{works}});
     if (typeof enabled !== 'boolean' || !Array.isArray(results) || results.length !== works.length) {
-      throw Error('主题提示响应无效');
+      throw Error('题材提示响应无效');
     }
     for (const r of results) {
       if (!r || !(enabled ? ['unknown','unmatched','matched'] : ['off']).includes(r.status) ||
           !Array.isArray(r.matches) || (r.status === 'matched') !== Boolean(r.matches.length) ||
           !r.matches.every(m => validTopic(m?.topic) && Array.isArray(m.origins) && m.origins.length &&
-            m.origins.every(o => Object.hasOwn(labels, o)))) throw Error('主题提示响应无效');
+            m.origins.every(o => Object.hasOwn(labels, o)))) throw Error('题材提示响应无效');
       topicsList(r.personal);
     }
     return results;
@@ -82,7 +82,7 @@ window.ContentAdvisories = (() => {
     if (node.hidden) return;
     node.dataset.state = result.status;
     const title = document.createElement('strong');
-    const headings = {matched:'主题提示', unknown:'主题资料未知，无法判断', unmatched:'现有标注未匹配偏好', error:'暂时无法读取主题提示'};
+    const headings = {matched:'题材提示', unknown:'题材资料未知，无法判断', unmatched:'现有标注未匹配偏好', error:'暂时无法读取题材提示'};
     title.textContent = [binding.label, headings[result.status]].filter(Boolean).join(' · ');
     node.append(title);
     for (const match of result.matches || []) {
@@ -92,7 +92,7 @@ window.ContentAdvisories = (() => {
     }
     if (result.status === 'error') {
       const retry = document.createElement('button');
-      retry.className = 'btn'; retry.type = 'button'; retry.textContent = '重试主题提示';
+      retry.className = 'btn'; retry.type = 'button'; retry.textContent = '重试题材提示';
       retry.onclick = refresh; node.append(retry);
     }
   }
@@ -214,10 +214,10 @@ window.ContentAdvisories = (() => {
     const item = personal ? detail?.item : null;
     if (personal && !item) return;
     editor = {item};
-    document.getElementById('topic-title').textContent = personal ? '此版本的个人备注' : '主题提示偏好';
+    document.getElementById('topic-title').textContent = personal ? '此版本的个人备注' : '题材提示偏好';
     document.getElementById('topic-help').textContent = personal ?
-      '只为此版本保存主题词：' + detail.editionLabel :
-      '在这台服务器上设置想提醒的主题。小说和漫画共用这份偏好，清空即可关闭提示。';
+      '只为此版本保存题材：' + detail.editionLabel :
+      '在这台服务器上设置想提醒的题材。小说和漫画共用这份偏好，清空即可关闭提示。';
     input.value = '';
     readEditor(editor);
     dialog.showModal();
@@ -247,7 +247,7 @@ window.ContentAdvisories = (() => {
         method:'PUT', body:{...identity, topics, previous:session.previous}});
       topicsList(response.topics); changed();
       if (editor !== session) return;
-      dialog.close(); toast('主题已保存', 'ok');
+      dialog.close(); toast('题材已保存', 'ok');
     } catch (error) {
       if (editor !== session) return;
       input.disabled = false;
@@ -255,7 +255,7 @@ window.ContentAdvisories = (() => {
       if (error.status === 409) {
         refresh();
         const latest = Array.isArray(error.data?.topics) ? error.data.topics.join('、') : '';
-        message.textContent = '其他页面已修改。当前保存的主题：' + (latest || '空') + '。草稿已保留，可复制后重新读取。';
+        message.textContent = '其他页面已修改。当前保存的题材：' + (latest || '空') + '。草稿已保留，可复制后重新读取。';
         reload.hidden = false;
       } else {
         save.disabled = false;

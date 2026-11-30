@@ -13,8 +13,8 @@ URL = "https://survey.example/editions/coast%2Fwest"
 TOPIC = "海洋测绘"
 CHART = "航图校核"
 CREDIT = {"origin": "publisher", "topic": TOPIC}
-PERSONAL = "编辑个人主题备注"
-PREFS = "主题提示偏好"
+PERSONAL = "个人备注"
+PREFS = "题材提示"
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def search(base, page, kind, groups):
 
 def edit(page, button):
     page.get_by_role("button", name=button, exact=True).press("Enter")
-    dialog = page.get_by_role("dialog")
+    dialog = page.get_by_role("dialog", name="此版本的个人备注" if button == PERSONAL else "题材提示偏好")
     expect(dialog.get_by_role("textbox")).to_be_enabled()
     expect(dialog.get_by_role("textbox")).to_be_focused()
     return dialog
@@ -94,16 +94,16 @@ def test_novel_search_editions_detail_notes_and_saved_copy(library, tmp_path):
     save(page, dialog)
     expect(cards.nth(0)).to_contain_text("出版资料")
     expect(cards.nth(1)).to_contain_text("来源分类")
-    expect(cards.nth(2)).to_contain_text("主题资料未知")
+    expect(cards.nth(2).locator(".topic-advisory")).to_have_text("题材资料未知，无法判断")
     assert not [path for _, path, _ in traffic[cutoff:] if not path.startswith(API)]
     page.screenshot(path=tmp_path / "novel-search.png")
     selector = cards.first.get_by_label("选择下载来源")
     selector.select_option("1")
-    expect(cards.first).to_contain_text("东卷 · 主题资料未知")
+    expect(cards.first).to_contain_text("东卷 · 题材资料未知")
     cards.first.get_by_role("button", name="查看详情").click()
     expect(page).to_have_title(TITLE)
-    note = page.locator(".topic-detail")
-    expect(note).to_contain_text("主题资料未知")
+    note = page.locator(".topic-detail-result")
+    expect(note).to_contain_text("题材资料未知")
     dialog = edit(page, PERSONAL)
     expect(dialog).to_contain_text("东卷")
     dialog.get_by_role("textbox").fill(CHART)
@@ -144,7 +144,7 @@ def test_imported_epub_and_cbz_use_their_own_metadata_and_personal_keys(library)
         key = imported.json["key"]
         url = "/novel_detail?key="+key if kind == "novel" else "/manga_detail?catalog=local&source=local_cbz&id="+key
         page.goto(base + url)
-        note = page.locator(".topic-detail")
+        note = page.locator(".topic-detail-result")
         expect(note).to_contain_text(origin)
         expect(note).not_to_contain_text("个人备注")
         dialog = edit(page, PERSONAL)
@@ -164,9 +164,10 @@ def test_manga_search_browse_detail_local_and_tab_isolation(library, tmp_path):
     group = dict(title=TITLE, tags=["Sci-Fi"], author="海图编制组", sources=versions)
     card = search(base, page, "manga", [group]).first
     rows = card.locator(".topic-advisory")
-    expect(rows.nth(0)).to_contain_text("MangaDex · 主题提示")
+    expect(rows.nth(0)).to_contain_text("MangaDex · 题材提示")
     expect(rows.nth(0)).to_contain_text("读者标注")
-    expect(rows.nth(1)).to_contain_text("海图资料馆 · 主题资料未知")
+    expect(rows.nth(1)).to_have_text("海图资料馆 · 题材资料未知，无法判断")
+    page.screenshot(path=tmp_path / "manga-search-mobile.png", full_page=True)
     browse_key = "sheet"
     page.route("**/api/explore/sources", lambda r: r.fulfill(json=dict(manga={"sources":[
         dict(key="komiic", name="海图资料馆", categories=[dict(key=browse_key, name="港航图集")])]})))
@@ -177,7 +178,7 @@ def test_manga_search_browse_detail_local_and_tab_isolation(library, tmp_path):
     page.get_by_role("button", name="港航图集").click()
     listings = page.locator("#browse-results .work-action-card")
     expect(listings.first).to_contain_text("来源分类")
-    expect(listings.last).to_contain_text("主题资料未知")
+    expect(listings.last).to_contain_text("题材资料未知")
     assert [[item["id"] for item in batch] for batch in evaluated(traffic)] == [
         ["plate", "plate"], ["harbor", "estuary"]]
     expect(rows.first).to_have_text("")
@@ -188,7 +189,7 @@ def test_manga_search_browse_detail_local_and_tab_isolation(library, tmp_path):
         author="海图编制组", tags=["Sci-Fi", "Hydrography"], chapters=[], volumes=[])))
     page.get_by_role("dialog").get_by_role("button", name="MangaDex", exact=True).click()
     expect(page).to_have_title(TITLE + " · 漫画详情")
-    note = page.locator(".topic-detail")
+    note = page.locator(".topic-detail-result")
     expect(note).to_contain_text("读者标注")
     dialog = edit(page, PREFS)
     dialog.get_by_role("button", name="Hydrography · 读者标注").press("Enter")
@@ -235,7 +236,7 @@ def test_novel_category_bulk_limits_and_racing_editions(library):
     page.get_by_role("button", name=category["title"]).click()
     cards = page.locator(".explore-book")
     expect(cards.first).to_contain_text("来源分类")
-    expect(cards.nth(1)).to_contain_text("主题资料未知")
+    expect(cards.nth(1)).to_contain_text("题材资料未知")
     expect(cards.last).to_contain_text("现有标注未匹配偏好")
     batches = evaluated(traffic)
     assert sorted(map(len, batches)) == [2, 200]
@@ -249,12 +250,12 @@ def test_novel_category_bulk_limits_and_racing_editions(library):
     with page.expect_request("**"+API+"evaluate"):
         cards.first.get_by_role("link", name="查看详情").click()
     page.get_by_label("切换书源").select_option("1")
-    note = page.locator(".topic-detail")
-    expect(note).to_contain_text("主题资料未知")
+    note = page.locator(".topic-detail-result")
+    expect(note).to_contain_text("题材资料未知")
     route, reply = held.pop()
     route.fulfill(response=reply)
     page.wait_for_load_state("networkidle")
-    expect(note).to_contain_text("主题资料未知")
+    expect(note).to_contain_text("题材资料未知")
     expect(note).not_to_contain_text("来源分类")
 
 
@@ -300,16 +301,16 @@ def test_manga_cached_group_refresh_and_evaluator_retry(library):
     page.goto(base+"/manga?"+urlencode(dict(q=TITLE)))
     rows = page.locator("#results .topic-advisory")
     expect(rows.first).to_contain_text("读者标注")
-    expect(rows.last).to_contain_text("主题资料未知")
+    expect(rows.last).to_contain_text("题材资料未知")
     latest = dict(title=TITLE, sources=[dict(versions[0], content_topics=[]),
                                        dict(versions[1], content_topics=[dict(topic=CHART, origin="source")])])
     page.route("**"+API+"evaluate", lambda r: r.fulfill(json={"results":[]}), times=1)
     held.pop().fulfill(content_type="text/event-stream", body="data: "+json.dumps(dict(
         finished=True, done=1, total=1, groups=[latest]))+"\n\n")
-    expect(rows.first).to_contain_text("暂时无法读取主题提示")
+    expect(rows.first).to_contain_text("暂时无法读取题材提示")
     cutoff = len(traffic)
-    rows.first.get_by_role("button", name="重试主题提示").click()
-    expect(rows.first).to_contain_text("西区图集 · 主题资料未知")
+    rows.first.get_by_role("button", name="重试题材提示").click()
+    expect(rows.first).to_contain_text("西区图集 · 题材资料未知")
     expect(rows.last).to_contain_text(CHART)
     expect(rows.last).to_contain_text("来源分类")
     assert [(m, path) for m, path, _ in traffic[cutoff:]] == [("POST", API+"evaluate")]
