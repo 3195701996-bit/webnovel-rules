@@ -163,8 +163,9 @@ class RecentReadingWidget : AppWidgetProvider() {
 
             val metrics = context.resources.displayMetrics
             fun spInDp(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density
-            // Budget for a label, up to two lines of title, and the position at this font size.
-            val tallHeight = maxOf(88f, 6f + 1.25f * (spInDp(12f) + 2 * spInDp(16f) + spInDp(14f)))
+            // A single launcher row can be about 105 dp tall. Show the extra heading
+            // after expansion, with enough room for two title lines at the current font size.
+            val tallHeight = maxOf(120f, 6f + 1.25f * (spInDp(12f) + 2 * spInDp(16f) + spInDp(14f)))
             for (id in ids) {
                 try {
                     val options = manager.getAppWidgetOptions(id)

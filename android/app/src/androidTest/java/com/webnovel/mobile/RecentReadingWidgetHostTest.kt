@@ -320,6 +320,7 @@ class RecentReadingWidgetHostTest {
         shown(atlas, "第 3 页 · $reading")
         closeReader(reader)
         resizeCard(200, tall = true)
+        resizeCard(108, tall = false)
         resizeCard(60, tall = false)
         shown(atlas, "第 3 页 · $reading")
         assertFalse("离线位置只归小组件所有", File(root, "manga/_history.json").exists())
