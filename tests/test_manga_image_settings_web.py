@@ -4,7 +4,8 @@ from io import BytesIO
 from PIL import Image
 import pytest
 
-from test_manga_reader_magnifier import atlas, expect, lens_pixel, point, settings, STATIONS
+from test_manga_reader_magnifier import STATIONS, expect, lens_pixel, point, settings
+from test_manga_reader_magnifier import survey_atlas as survey_atlas
 
 
 def viewport_pixel(page, xy):

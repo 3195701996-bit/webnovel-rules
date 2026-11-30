@@ -63,8 +63,8 @@ def survey_sheet(number):
     return data.getvalue()
 
 
-@pytest.fixture
-def atlas(isolated_comic_library, reader_browser):
+@pytest.fixture(name="atlas")
+def survey_atlas(isolated_comic_library, reader_browser):
     client, _ = isolated_comic_library
     base, page = reader_browser
     archive = BytesIO()
