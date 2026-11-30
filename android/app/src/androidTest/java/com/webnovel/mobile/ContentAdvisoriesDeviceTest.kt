@@ -1,11 +1,13 @@
 package com.webnovel.mobile
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +17,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -75,6 +78,20 @@ class ContentAdvisoriesDeviceTest {
         assertEquals("$work: $row", status, row.getString("status"))
         assertEquals("$work: $row", personal.toList(), row.getJSONArray("personal").labels())
         Log.i("Advisory139", "$work $row")
+    }
+
+    /** Optional device evidence; filenames and log entries bind the PNG to this run and edition. */
+    private fun capture(stage: String, vararg works: JSONObject) {
+        if (InstrumentationRegistry.getArguments().getString("advisoryEvidence") != "true") return
+        val directory = File(ui.activity.getExternalFilesDir(null), "advisory139")
+        check(directory.mkdirs() || directory.isDirectory)
+        val file = File(directory, "$stage-${catalog.run}.png")
+        val shot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            file.outputStream().use { check(shot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { shot.recycle() }
+        val hash = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        Log.i("Advisory139", "screenshot=${file.name} sha256=$hash revision=${BuildConfig.GIT_REVISION} editions=${works.toList()}")
     }
 
     private fun exists(m: SemanticsMatcher) =
@@ -202,6 +219,7 @@ class ContentAdvisoriesDeviceTest {
         scrollList("novel_search_results", surveyEdition)
         shown(surveyEdition)
         shown(status("unknown", catalog.alternate, catalog.url, "资料不足"))
+        capture("novel-search", a, b)
         click(hasContentDescription("查看${catalog.novel}详情（港史档案处）"))
         val dialog = hasAnyAncestor(isDialog())
         shown(status("unknown") and dialog)
@@ -284,6 +302,7 @@ class ContentAdvisoriesDeviceTest {
         category("MangaDex")
         shown(matched and inCard("manga_browse_card", catalog.comic))
         shown(status("matched", shift, "个人备注") and inCard("manga_browse_card", catalog.appendix))
+        capture("manga-category", a, b)
         click(text(catalog.comic))
         scrollList("manga_detail_list", matched)
         shown(matched)
@@ -351,6 +370,7 @@ class ContentAdvisoriesDeviceTest {
         assertFalse(exists(status("matched", shift)))
         personal(work, emptyList(), listOf(shift))
         shown(status("matched", "$survey（出版资料）", "$shift（个人备注）"))
+        capture("epub-detail", work)
         inspect(work, "matched", shift)
         personal(work, listOf(shift), emptyList())
         prefs(preferences, listOf(shift))
