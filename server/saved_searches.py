@@ -70,6 +70,16 @@ def _items(store):
             query = _conditions(item["query"])
             name = _field(item, "name", 512, True)
             _field(item, "source_name", 256)
+            if "subscription" in item:
+                feed = item["subscription"]
+                if not (isinstance(feed, dict) and isinstance(feed.get("epoch"), str) and feed["epoch"]
+                        and all(type(feed.get(k)) is int for k in ("checked", "success"))
+                        and isinstance(feed.get("error"), str) and isinstance(feed.get("rows"), list)
+                        and type(feed.get("position", 0)) is int
+                        and all(isinstance(row, dict) and all(isinstance(row.get(k), str)
+                                for k in ("source", "key", "title", "author", "source_name"))
+                                for row in feed["rows"])):
+                    raise InvalidProgressStore()
             if query != item["query"] or _identity(query) != key or not name:
                 raise InvalidProgressStore()
         except (TypeError, KeyError, ValueError) as exc:
@@ -92,7 +102,8 @@ def _present(key, item):
     params["replay"] = "1"
     labels = [LABELS["kind"][query["kind"]], item.get("source_name") or query["source"] or "全部源"]
     labels.extend(choices[query[k]] for k, choices in LABELS.items() if k != "kind" and query.get(k) in choices)
-    return dict(id=key, **item, description=" · ".join(labels), href=PATHS[query["kind"]] + "?" + urlencode(params))
+    return dict(id=key, query=query, name=item["name"], source_name=item.get("source_name", ""),
+                subscribed="subscription" in item, description=" · ".join(labels), href=PATHS[query["kind"]] + "?" + urlencode(params))
 
 
 @bp.errorhandler(InvalidProgressStore)

@@ -23,6 +23,23 @@
         link.className = 'btn'; link.href = item.href; link.textContent = item.name;
         const info = document.createElement('span');
         info.textContent = item.description;
+        const follow = document.createElement('button');
+        follow.className = 'btn';
+        const showFollow = () => {
+          follow.textContent = item.subscribed ? '取消订阅' : '订阅';
+          follow.setAttribute('aria-label', follow.textContent + ' ' + item.name);
+        };
+        showFollow();
+        follow.onclick = async () => {
+          follow.disabled = true;
+          try {
+            const data = await requestJSON('/api/discovery-feed/' + item.id + '/subscription',
+              {method: 'POST', body: {follow: !item.subscribed}});
+            item.subscribed = data.item.subscribed;
+            showFollow();
+          } catch (error) { toast(error.message, 'error'); }
+          finally { follow.disabled = false; }
+        };
         const remove = document.createElement('button');
         remove.className = 'btn'; remove.textContent = '移除';
         remove.setAttribute('aria-label', '移除 ' + item.name);
@@ -34,7 +51,7 @@
             if (!list.children.length) status.textContent = '还没有保存的搜索。可在搜索或分类页保存条件。';
           } catch (error) { remove.disabled = false; toast(error.message, 'error'); }
         };
-        row.append(link, info, remove); return row;
+        row.append(link, info, follow, remove); return row;
       });
       list.replaceChildren(...rows);
       status.textContent = rows.length ? '' : '还没有保存的搜索。可在搜索或分类页保存条件。';

@@ -45,10 +45,27 @@ internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEn
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var preview by remember(item) { mutableStateOf("") }
+    var lookingUp by remember(item) { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (!sending) close() },
         title = { Text(item.getString("title")) },
         text = { Column {
             Text("书源：${item.getString("source")}。这本小说还没有本地目录。")
+            if (preview.isNotEmpty()) Text(preview, maxLines = 8, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (preview.isEmpty()) TextButton(enabled = !lookingUp, onClick = {
+                lookingUp = true
+                scope.launch {
+                    try {
+                        val body = JSONObject().put("source_uid", item.getString("source")).put("book_url", item.getString("url"))
+                        val result = gateway.httpPost(ep.port, "/api/search-detail", body.toString()).shelfResponse()
+                        preview = listOf(result.optString("last_chapter"), result.optString("intro"))
+                            .filter { it.isNotBlank() }.joinToString("\n").ifEmpty { "来源未提供简介" }
+                        error = ""
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { error = failure.message ?: "简介读取失败" }
+                    finally { lookingUp = false }
+                }
+            }) { Text(if (lookingUp) "正在读取…" else "查看作品简介") }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         } },
         confirmButton = { TextButton(enabled = !sending, onClick = {

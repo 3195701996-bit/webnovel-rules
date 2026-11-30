@@ -20,7 +20,8 @@ OUTPUT = Path(__file__).resolve().parents[1] / "engine/adapters/aozora_catalog.j
 def catalog_rows(rows):
     works = {}
     for row in rows:
-        if "913" not in row["分類番号"].split() or row["作品著作権フラグ"] != "なし":
+        classes = set(row["分類番号"].split())
+        if classes.isdisjoint({"913", "K913"}) or row["作品著作権フラグ"] != "なし":
             continue
         card, article = (row[key].removeprefix(SITE) for key in ("図書カードURL", "XHTML/HTMLファイルURL"))
         if not (re.fullmatch(r"/cards/[0-9]+/card[0-9]+\.html", card)
@@ -30,6 +31,8 @@ def catalog_rows(rows):
             works[card] = dict(title=row["作品名"], subtitle=row["副題"], reading=row["作品名読み"],
                                authors=[], translators=[], card=card, article=article,
                                updated=row["XHTML/HTMLファイル最終更新日"])
+        if "K913" in classes:
+            works[card]["children"] = True
         role = {"著者": "authors", "翻訳者": "translators"}.get(row["役割フラグ"])
         name = " ".join(filter(None, (row["姓"], row["名"])))
         if role and name and name not in works[card][role]:

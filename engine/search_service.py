@@ -88,8 +88,10 @@ class SearchWorker:
         return c.search(keyword)
 
     def search_one(self, source, keyword, tag="search"):
-        """搜索一个书源，返回书籍列表；失败/空结果/超时记慢源。
-        在调用线程内同步执行；耗时达到 SEARCH_SOURCE_TIMEOUT 视为超时。"""
+        return self.search_with_status(source, keyword, tag)[0]
+
+    def search_with_status(self, source, keyword, tag="search"):
+        """Return this request's books and failure reason. A successful miss is healthy."""
         uid = source.get("uid", "")
         t0 = time.time()
         try:
@@ -101,10 +103,9 @@ class SearchWorker:
             # 如实写成"本机网络不可达"（engine/neterr.py）。
             from . import neterr as _ne
             _kind = _ne.classify(e)
-            self.tracker.mark_slow(uid,
-                                   _ne.reason_for(_kind) if _kind
-                                   else type(e).__name__)
-            return []
+            reason = _ne.reason_for(_kind) if _kind else type(e).__name__
+            self.tracker.mark_slow(uid, reason)
+            return [], reason
         el = time.time() - t0
         if el >= SEARCH_SOURCE_TIMEOUT:
             print(f"[{tag}] {source.get('bookSourceName','?')} "
@@ -115,13 +116,10 @@ class SearchWorker:
                 self.tracker.mark_ok(uid)
             else:
                 self.tracker.mark_slow(uid, f"超时{SEARCH_SOURCE_TIMEOUT}s")
-            return []
+            return [], f"超时{SEARCH_SOURCE_TIMEOUT}s"
         self.tracker.record_latency(uid, el)
-        if not books:
-            self.tracker.mark_slow(uid, f"空结果 {el:.1f}s")
-        else:
-            self.tracker.mark_ok(uid)  # R14: 成功清除慢源记录
-        return books
+        self.tracker.mark_ok(uid)
+        return books, ""
 
 
 def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):

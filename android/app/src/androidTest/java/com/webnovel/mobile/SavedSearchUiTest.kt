@@ -17,6 +17,52 @@ class SavedSearchUiTest {
         return rule.onAllNodesWithText(text).onLast()
     }
 
+    @Test fun subscribeToCatalogOpenExactEditionAndUnsubscribe() {
+        val ctx = rule.activity.applicationContext
+        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        val gateway = EngineGateway(ctx)
+        check(runBlocking { gateway.connect() } is EngineState.Ready)
+        val port = requireNotNull(gateway.currentEndpoint()).port
+        val file = File(ctx.filesDir, "runtime/saved_searches.json")
+        val previous = file.takeIf { it.isFile }?.readBytes()
+        try {
+            file.delete()
+            val query = JSONObject().put("kind","novel_category").put("source","zh.wikisource.org")
+                .put("category","catalog:water-margin")
+            val body = JSONObject().put("name","水浒各版").put("query",query)
+            check(runBlocking { gateway.httpPost(port, "/api/saved-searches", body.toString()) }.ok)
+            val comic = JSONObject().put("kind","manga").put("source","xkcd_tw").put("q","353")
+            val other = JSONObject(runBlocking { gateway.httpPost(port, "/api/saved-searches",
+                JSONObject().put("name","译本 353").put("query",comic).toString()) }.body).getJSONObject("item").getString("id")
+            check(runBlocking { gateway.httpPost(port,"/api/discovery-feed/$other/subscription",
+                JSONObject().put("follow",true).toString()) }.ok)
+            rule.waitUntil(60_000) { rule.onAllNodesWithTag("open_personal_shelves").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("open_personal_shelves").performClick()
+            find("已保存的搜索").performClick()
+            find("订阅").performClick()
+            find("发现订阅").performClick()
+            find("调整顺序").performClick()
+            rule.onAllNodesWithText("上移").onLast().performClick()
+            fun firstSection() = JSONObject(runBlocking { gateway.httpText(port,"/api/discovery-feed") }.body)
+                .getJSONArray("items").getJSONObject(0).getString("name")
+            rule.waitUntil(10_000) { firstSection() == "水浒各版" }
+            find("完成排序").performClick()
+            find("水滸傳 (100回本)").performClick()
+            find("查看作品简介").assertExists()
+            find("下载到书库").assertExists()
+            rule.onAllNodesWithText("返回").onLast().performClick()
+            find("管理订阅").performClick()
+            rule.onAllNodesWithText("取消订阅").onLast().performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("取消订阅").fetchSemanticsNodes().size == 1 }
+            find("取消订阅").performClick()
+            find("订阅").assertExists()
+            find("发现订阅").performClick()
+            find("还没有订阅。在搜索或分类页保存条件，再到「管理订阅」点「订阅」。").assertExists()
+            val saved = JSONObject(runBlocking { gateway.httpText(port,"/api/saved-searches") }.body)
+            assertEquals(2,saved.getJSONArray("items").length())
+        } finally { gateway.close(); if (previous == null) file.delete() else file.writeBytes(previous) }
+    }
+
     @Test fun lookupFromShelfAndSaveChangedConditions() {
         val ctx = rule.activity.applicationContext
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")

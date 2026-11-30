@@ -164,6 +164,64 @@ class PublicCatalogTest {
         android.util.Log.i("CatalogAcceptance", "官場現形記 57/58 · ${previous.length}/${next.length} characters")
     }
 
+    @Test fun yueFeiCatalogAndDistantChapters(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            val port = gateway.currentEndpoint()!!.port
+            val uid = "zh.wikisource.org"
+            val search = gateway.httpText(port, "/api/search?source=$uid&q=" + android.net.Uri.encode("说岳全传"))
+            val group = JSONObject(search.body).getJSONArray("groups").getJSONObject(0)
+            assertEquals("說岳全傳", group.getString("name"))
+            val book = group.getJSONArray("sources").getJSONObject(0).getString("book_url")
+            val toc = gateway.httpPost(port, "/api/search-toc", JSONObject().put("source_uid", uid).put("book_url", book).toString())
+            val chapters = JSONObject(toc.body).getJSONArray("chapters")
+            assertEquals(80, chapters.length())
+            val python = com.chaquo.python.Python.getInstance()
+            val crawler = python.getModule("engine.crawler").callAttr("SourceCrawler",
+                python.getModule("engine.source_mgr").callAttr("get_by_uid", uid))
+            val selected = listOf(0,39,79).map { chapters.getJSONObject(it) }
+            val texts = selected.map { crawler.callAttr("get_content", it.getString("url")).toString() }
+            assertTrue(texts.all { it.length > 1000 })
+            assertEquals(3, texts.distinct().size)
+            android.util.Log.i("CatalogAcceptance", "說岳全傳 80 回，首、中、尾正文 " + texts.map { it.length })
+        } finally { gateway.close() }
+    }
+
+    @Test fun aozoraChildrenCategorySearchAndRead(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        val gateway = EngineGateway(ctx)
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            val port = gateway.currentEndpoint()!!.port
+            val uid = "www.aozora.gr.jp"
+            val result = gateway.httpText(port, "/api/explore?source=$uid&url=catalog:children&page=42")
+            val finalPage = JSONObject(result.body).getJSONArray("books")
+            assertEquals(9, finalPage.length())
+            val search = gateway.httpText(port, "/api/search?source=$uid&q=" + android.net.Uri.encode("ごん狐"))
+            val groups = JSONObject(search.body).getJSONArray("groups")
+            val editions = (0 until groups.length()).flatMap { i ->
+                val items = groups.getJSONObject(i).getJSONArray("sources")
+                (0 until items.length()).map { items.getJSONObject(it).getString("book_url") }
+            }
+            val book = editions.single { it.endsWith("/card628.html") }
+            val toc = gateway.httpPost(port, "/api/search-toc", JSONObject().put("source_uid", uid).put("book_url",book).toString())
+            val chapters = JSONObject(toc.body).getJSONArray("chapters")
+            assertTrue(chapters.length() > 0)
+            val python = com.chaquo.python.Python.getInstance()
+            val crawler = python.getModule("engine.crawler").callAttr("SourceCrawler",
+                python.getModule("engine.source_mgr").callAttr("get_by_uid", uid))
+            val text = (0 until chapters.length()).joinToString("") {
+                crawler.callAttr("get_content", chapters.getJSONObject(it).getString("url")).toString()
+            }
+            assertTrue(text.length > 2500 && text.contains("ごん") && text.contains("兵十"))
+            android.util.Log.i("CatalogAcceptance","青空儿童小说末页 9 本，《ごん狐》" + chapters.length() + " 节 " + text.length + " 字")
+        } finally { gateway.close() }
+    }
+
     @Test fun aozoraSampleCatalogAndExport(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))

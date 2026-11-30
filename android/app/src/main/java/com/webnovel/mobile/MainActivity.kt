@@ -304,6 +304,7 @@ internal sealed interface Dest {
     data object MangaInbox : Dest
     data class ReadingStatus(val itemJson: String = "") : Dest
     data class Shelves(val itemJson: String = "") : Dest
+    data object DiscoveryFeed : Dest
     data object SavedSearches : Dest
     data class ReplaySearch(val query: String) : Dest
     data object NovelSearch : Dest
@@ -341,6 +342,7 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.MangaInbox -> "MangaInbox"
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> "Shelves:" + d.itemJson
+    Dest.DiscoveryFeed -> "DiscoveryFeed"
     Dest.SavedSearches -> "SavedSearches"
     is Dest.ReplaySearch -> "ReplaySearch:" + d.query
     Dest.NovelSearch -> "NovelSearch"
@@ -378,6 +380,7 @@ internal fun encodeDest(dest: Dest): String {
         Dest.MangaInbox -> value.put("type", "manga_inbox")
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson)
+        Dest.DiscoveryFeed -> value.put("type", "discovery_feed")
         Dest.SavedSearches -> value.put("type", "saved_searches")
         is Dest.ReplaySearch -> value.put("type", "replay_search").put("query", dest.query)
         Dest.NovelSearch -> value.put("type", "novel_search")
@@ -418,6 +421,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "manga_inbox" -> Dest.MangaInbox
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"))
+        "discovery_feed" -> Dest.DiscoveryFeed
         "saved_searches" -> Dest.SavedSearches
         "replay_search" -> Dest.ReplaySearch(value.getString("query"))
         "novel_search" -> Dest.NovelSearch
@@ -459,7 +463,11 @@ private fun HomeScaffold(
     DisposableEffect(loader) {
         onDispose { releaseEngineImageLoader(loader) }
     }
-    val push: (Dest) -> Unit = { d -> stack.add(d) }
+    val push: (Dest) -> Unit = { d ->
+        val returningToSubscriptions = (d == Dest.DiscoveryFeed || d == Dest.SavedSearches) &&
+            stack.size > 1 && stack[stack.lastIndex - 1] == d
+        if (returningToSubscriptions) stack.removeAt(stack.lastIndex) else stack.add(d)
+    }
     val stateHolder = rememberSaveableStateHolder()
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
@@ -536,6 +544,7 @@ private fun HomeScaffold(
                     Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
                     is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop)
+                    Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
                     Dest.SavedSearches -> SavedSearchList(gateway, ready, push, pop)
                     is Dest.ReplaySearch -> {
                         val query = remember(top.query) { JSONObject(top.query) }
@@ -1555,6 +1564,7 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
                verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!diagnosticsOnly) {
+        item { ListRow("发现订阅", "查看已订阅的搜索与分类") { onOpen(Dest.DiscoveryFeed) } }
         item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
         item { SectionTitle("发现漫画") }
         item {

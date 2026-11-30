@@ -224,6 +224,10 @@ def api_manga_search():
     source = _safe_str_arg("source", maxlen=50)
     page = _safe_int_arg("page")
     order = _safe_str_arg("order", maxlen=10)  # 排序（jm: mr/mv/mp/tf/tr/md/pa）
+    return _manga_search_response(q, source, page, order)
+
+
+def _manga_search_response(q, source, page, order):
     if not q:
         return _err_json("缺少关键词")
     _cache_key = (q, source, page, order)
@@ -1027,6 +1031,10 @@ def api_manga_browse():
         page = int(request.args.get("page") or 1)
     except (TypeError, ValueError):
         page = 1
+    return _browse_manga_response(source, category, page, request.args)
+
+
+def _browse_manga_response(source, category, page, conditions):
     ad = _manga_read_adapter(source)
     if not ad:
         abort(404, "漫画源不存在")
@@ -1047,9 +1055,9 @@ def api_manga_browse():
                    "ordering": {"-datetime_updated", "datetime_updated", "-popular", "popular"}}
         query = dict(parse_qsl(browse_category))
         for key, allowed in filters.items():
-            if key not in request.args:
+            if key not in conditions:
                 continue
-            value = request.args[key]
+            value = conditions[key]
             if value not in allowed:
                 return _err_json(f"无效筛选条件：{key}", 400)
             if value:

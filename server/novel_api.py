@@ -492,7 +492,7 @@ def _manga_explore_info():
 def api_explore_sources():
     """提供榜单/分类的源清单。
 
-    只列出**声明了 exploreUrl/ruleExplore** 的源——没有的就不出现在这里，
+    只列出提供分类规则或内置书目的源，
     也不拿搜索结果冒充榜单（诊断 §4）。返回里带上每个源的分类入口。
     """
     from engine import explore as _ex
@@ -503,12 +503,7 @@ def api_explore_sources():
         "sources": items,
         "total_sources": len(allsrc),
         "with_explore": len(items),
-        "note": ("只有声明了 exploreUrl/ruleExplore 的源才有榜单/分类；"
-                 "其余源不提供，不做假榜单"),
-        # 漫画侧如实说明：适配器没有排行/分类接口，因此漫画不参与探索。
-        # 与其让用户纳闷"为什么漫画没有探索"，不如在接口里讲清楚（且不编造榜单）。
-        # 漫画侧：按**适配器实际实现**计算（不写死）。MangaDex 已实现 categories()/browse()，
-        # 因此这里会如实变成 supported=true 并列出各源与分类；没实现的源仍然不出现。
+        "note": "选择来源可浏览其提供的榜单或作品书目",
         "manga": _manga_explore_info(),
     })
 
@@ -782,13 +777,16 @@ def _search_cache_key(query, uid, sort_mode, search_type, sources):
 def api_search():
     q = _safe_str_arg("q")
     uid = _safe_str_arg("source", maxlen=100)
+    return _novel_search_response(q, uid, request.args.get("sort") or "default",
+                                  request.args.get("type") or "all")
+
+
+def _novel_search_response(q, uid, sort_mode, search_type):
     if not q:
         return _err_json("缺少关键词")
     # 繁体查询 → 简体（源站多为简体内容，避免"劍來"搜不到）
     original_query = q
     q = _norm(q)
-    sort_mode = request.args.get("sort") or "default"
-    search_type = request.args.get("type") or "all"
     # source 参数支持：精确 uid / 书源 URL 包含 / 书源名包含
     if uid:
         src = find_source(uid)
@@ -826,8 +824,9 @@ def api_search():
     # 并发搜索 + 总时限：超时返回已完成部分，慢源跳过不阻塞
     from concurrent.futures import ThreadPoolExecutor, wait
     all_books = []
+    errors = {source.get("uid", ""): "来源稍后重试" for source in skipped}
     def _search_one(s):
-        return _search_worker.search_one(s, original_query)
+        return _search_worker.search_with_status(s, original_query)
     ex = ThreadPoolExecutor(max_workers=SEARCH_MAX_WORKERS)
     futs = {}
     try:
@@ -837,8 +836,12 @@ def api_search():
         # 外层只留调度余量；健康源 1-3s 返回，整体搜索不再等死源重试链
         done, pending = wait(futs, timeout=SEARCH_SOURCE_TIMEOUT + 1)
         for fut in done:
-            all_books.extend(fut.result())
+            books, reason = fut.result()
+            all_books.extend(books)
+            if reason:
+                errors[futs[fut].get("uid", "")] = reason
         for fut in pending:
+            errors[futs[fut].get("uid", "")] = "来源超时"
             fut.cancel()
             # deadline 无法覆盖的卡死路径（如 DNS 阻塞）：在此补记慢源，
             # 保持旧版"内层超时即记慢源"语义
@@ -924,7 +927,7 @@ def api_search():
     _fail_texts = _errs if _errs else None
     payload = {"groups": glist, "total": len(glist),
                "books": all_books,
-               "partial": len(pending) > 0,
+               "partial": bool(errors), "errors": errors,
                "timed_out_sources": len(pending),
                "network_down": _ne.round_is_offline(
                    bool(glist), _fail_texts, device_offline=_dev_off)}
@@ -969,7 +972,7 @@ def api_search():
                 "ver": SEARCH_CACHE_VERSION,
                 "payload": {"groups": payload["groups"],
                             "total": payload["total"],
-                            "partial": payload["partial"],
+                            "partial": payload["partial"], "errors": errors,
                             "timed_out_sources": payload["timed_out_sources"]}}
         else:
             _search_cache.pop(_cache_key, None)
@@ -1050,6 +1053,7 @@ def api_search_stream():
                 "done": len(sources),
                 "total": len(sources),
                 "timed_out_sources": _payload.get("timed_out_sources", 0),
+                "errors": _payload.get("errors", {}),
                 "partial": bool(_payload.get("partial")),
                 "elapsed": 0,
                 "finished": True,
@@ -1281,6 +1285,8 @@ def api_search_stream():
                         "payload": {"groups": glist,
                                     "total": len(glist),
                                     "partial": _partial,
+                                    "errors": {s.get("uid", ""): _errors[s.get("bookSourceName") or s.get("uid", "?")]
+                                               for s in sources if (s.get("bookSourceName") or s.get("uid", "?")) in _errors},
                                     "timed_out_sources": len(_errors)}}
                 else:
                     _search_cache.pop(_cache_key, None)

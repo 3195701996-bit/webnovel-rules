@@ -70,6 +70,7 @@ internal fun SavedSearchList(gateway: EngineGateway, ep: EngineEndpoint, onOpen:
         loading = false
     }
     Scaffold(topBar = { TopAppBar(title = { Text("已保存的搜索") },
+        actions = { TextButton({ onOpen(Dest.DiscoveryFeed) }) { Text("发现订阅") } },
         navigationIcon = { TextButton(onClick = back) { Text("返回") } }) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             if (error.isNotEmpty()) item {
@@ -89,6 +90,18 @@ internal fun SavedSearchList(gateway: EngineGateway, ep: EngineEndpoint, onOpen:
                             Text(row.getString("description"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    val subscribed = row.optBoolean("subscribed")
+                    TextButton(enabled = !removing, onClick = {
+                        removing = true
+                        scope.launch {
+                            val body = JSONObject().put("follow", !subscribed)
+                            val result = gateway.httpPost(ep.port, "/api/discovery-feed/$id/subscription", body.toString())
+                            val updated = runCatching { JSONObject(result.body).getJSONObject("item") }.getOrNull()
+                            if (result.ok && updated != null) rows = rows.map { if (it.getString("id") == id) updated else it }
+                            else error = "更新订阅失败，请重试"
+                            removing = false
+                        }
+                    }) { Text(if (subscribed) "取消订阅" else "订阅") }
                     TextButton(enabled = !removing, onClick = {
                         removing = true
                         scope.launch {

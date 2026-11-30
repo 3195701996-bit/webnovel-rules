@@ -49,10 +49,12 @@
 
 阅读客户端 626、资料或误命中 435、采集与下载 146、技术组件 113、自托管书库 107、书源与插件 46、创作与出版 24、书库管理与发现 18。
 
-先复核 161 个用途待定条目，再逐条核对余下 498 个的作者简介与阅读场景。对 OPDS 客户端、出版工具、规则合辑等容易混淆的条目补看项目文档。按项目主要用途计数，创作工具、电子书内容和教程分别归类。逐仓表保留每个条目的上游证据和命中条件。仓库用途初筛已经覆盖原查询的 1,515 项；README 中提及的能力仍需具体文档或实际操作复核。再把专项调研、竞品清单和测试出版物中的 GitHub 引用按仓库 ID 合并，补入 32 项，得到 1,547 个不同仓库。补查表包括客户端、工具、规则库和测试出版物。作者站与普通 Web 依赖另记。
+先复核 161 个用途待定条目，再逐条核对余下 498 个的作者简介与阅读场景。对 OPDS 客户端、出版工具、规则合辑等容易混淆的条目补看项目文档。按项目主要用途计数，创作工具、电子书内容和教程分别归类。逐仓表保留每个条目的上游证据和命中条件。仓库用途初筛已经覆盖原查询的 1,515 项；README 中提及的能力仍需具体文档或实际操作复核。再把专项调研、竞品清单和测试出版物中的 GitHub 引用按仓库 ID 合并，补入 34 项，得到 1,549 个不同仓库。其中有 2 项来自对日文小说下载器、阅读端与青空书目维护方式的追查。补查表包括客户端、工具、规则库和测试出版物。作者站与普通 Web 依赖另记。
 
 | 补查项目 | 类型 | 对照操作 |
 |---|---|---|
+| [ayati/yomikake](https://github.com/ayati/yomikake/blob/c1d9f0b3b3c015ae886449e525850c185309f457/README.md#L36) | 阅读客户端 | 读者可开启云书签同步，重新进入页签时拉取位置。用于核对第 081 项的后台与前台切换。 |
+| [levelevel/AozoraTxt](https://github.com/levelevel/AozoraTxt/blob/66264ef90d9f16919b4f5a19a8a2e9a91eb7a064/README.md) | 文本归档 | 按上游变化维护历史文本，文档列出更新覆盖的时间范围。本项目书目升级按官方作品卡核对旧记录，读正文时仍取作者站文件。 |
 | [murerkinn/bookshelf](https://github.com/murerkinn/bookshelf/blob/f057c00c143523b8ad7b66f564e7d597c75bfc12/docs/opds.md) | 自托管书库 | 按作者、题材、系列取书。读者选择格式前可看到来源声明的文件大小。 |
 | [PiotrOtta/Flutter_wolneLektury_app](https://github.com/PiotrOtta/Flutter_wolneLektury_app/blob/44b4a397a8e0eab2eee5a5f7db67f30534ccec3e/README.md) | 阅读客户端 | 作者列出的计划包括按作家、时代、文学类型和主题筛书。此项依据说明，未安装竞品验收。 |
 | [Aidoku/Aidoku](https://github.com/Aidoku/Aidoku) | 阅读客户端 | 区分在线来源和本地漫画库；对照本地导入与阅读入口。 [项目内对照](../4.0.0-development.md) |
@@ -85,6 +87,51 @@
 | [ttu-ttu/ebook-reader](https://github.com/ttu-ttu/ebook-reader) | 阅读客户端 | 阅读电子书时显示注音并配合词典检索。 [项目内对照](../source-and-project-audit.md) |
 | [venera-app/venera](https://github.com/venera-app/venera) | 阅读客户端 | 对照漫画来源扩展、分类与在线及本地阅读。 [项目内对照](../competitor-feature-gaps.md) |
 | [venera-app/venera-configs](https://github.com/venera-app/venera-configs) | 书源与插件 | 逐项比对漫画来源；运行时兼容性需另测。 [项目内对照](source-candidates.md) |
+
+### 日文青空阅读项目专项
+
+追加查询 `aozora reader in:name,description is:public fork:false`，未设星数下限。GitHub 返回 38 项，本次取齐 38 项并固定到提交，31 项可读取根 README，另 7 项查阅项目简介及目录。与原 1,515 个仓库的数字 ID 没有交集，与此前专项补查重合 1 项。此次新增 37 个候选，累计 1,586 个。资料页、工程模板及功能证据有限的项目均保留在表中。
+
+| 仓库及固定证据 | GitHub ID | 类型 | 逐项核对 |
+|---|---:|---|---|
+| [takahashim/aozora4reader](https://github.com/takahashim/aozora4reader/blob/dff7c73334ef6c9f0a4235b1dafe71cf56c6f94e/README.rdoc#L5) | 1183112 | 转换工具 | 为索尼阅读器把青空文本排成 PDF。 |
+| [meokisama/aozora](https://github.com/meokisama/aozora/blob/7b5a6603708bcdb0bb9d6079e95b6f18e4531e48/README.md#L14) | 1275317225 | 桌面阅读器 | 为日语学习者在 EPUB 书库内检索文本。 |
+| [mohayonao/tabzora](https://github.com/mohayonao/tabzora/blob/7bca817cf7ccb5f9fa48be79443841899695f2e1/README.txt#L1) | 4172478 | 浏览器阅读器 | 在浏览器标签页标题中滚动显示正文。 |
+| [tknr/aobun](https://github.com/tknr/aobun/blob/2006d9693f4cb5a9d61b8436764e63ca5c43ee20/README.md#L2) | 2792755 | 服务端阅读器 | 作者说明标识为服务端青空文本阅读器，细分功能待验。 |
+| [tx-TEM/AozoraReader](https://github.com/tx-TEM/AozoraReader/blob/c115bb96d7b47b3ad91563aef44506d9cf17a8fd/README.md#L5) | 492433249 | iOS 阅读器 | 发现、推荐、作品详情与阅读各有页面。 |
+| [SIMIZUMA/AozoraReader](https://github.com/SIMIZUMA/AozoraReader/blob/b28be3f3f57610fd4136fedcd7132fe14fbfa256/README.md#L8) | 1415358819 | Web 阅读器 | 待阅读、收藏及读完状态联动，翻页自动保存位置。 |
+| [yukidoke/AozoraReader](https://github.com/yukidoke/AozoraReader/blob/7beb9b01e5ce57d8e268e78e7f0a8f3cfd972f06/README.md#L3) | 940062223 | 朗读工具 | 获取青空作品后使用语音合成朗读。 |
+| [Xcfcdl/AozoraReader](https://github.com/Xcfcdl/AozoraReader/blob/5a7e741b4ef2ddd27e76ada7ae3a4443cbf71abd/README.md#L5) | 131482372 | 桌面阅读器 | 作品目录和作者目录保存在本地供检索。 |
+| [docker-rubygem/aozora4reader](https://github.com/docker-rubygem/aozora4reader/blob/4e00479d43ad1b1326df934db0788552eba04fd4/README.md#L7) | 78981936 | 容器封装 | 封装 aozora4reader 的 Ruby 工具，项目非独立阅读客户端。 |
+| [shimi-works/shiori](https://github.com/shimi-works/shiori/tree/27863adf54d6dcffd95dda7e2d513097176f7efd) | 1288890063 | Web 阅读器 | 仓库简介和首页指向青空阅读应用。目录含 Web 应用清单。 |
+| [cedretaber/caeruleum](https://github.com/cedretaber/caeruleum/blob/007b39925ae07b777ab152b830eb4136e2a11763/README.md#L3) | 106041236 | 阅读器 | 作者仅说明它是青空阅读器，未确认额外功能。 |
+| [NicolayD/aozora-reader](https://github.com/NicolayD/aozora-reader/blob/dfc4ae6bf2a3dffdc85f877bc3d9913850416e0e/README.md#L7) | 1469320826 | 命令行 | 按作者检索作品列表，也可直接搜作品。 |
+| [heliac2000/text_reader](https://github.com/heliac2000/text_reader/blob/271199737abe9dc71f191d7b783dd4340e50dea6/README.md#L2) | 75096824 | 文本阅读器 | 作者说明支持青空文本格式，排版细节待验。 |
+| [sunpin/aozora-reader](https://github.com/sunpin/aozora-reader/tree/e265cca7f59a459cc28718f0702d91fb7f764f8d) | 1296261251 | 浏览器扩展 | 仓库简介声明使用 VOICEVOX 或 COEIROINK，目录有后台及离屏页面。 |
+| [skkkkkkk555/aozora-reader](https://github.com/skkkkkkk555/aozora-reader/blob/6e7f8a8161852ed0b50793a85bc2418891a19272/README.md#L7) | 1404236305 | Web 阅读器 | 作品页面使用青空书目数据，作者列出来源。 |
+| [sugissu/aozora-reader](https://github.com/sugissu/aozora-reader/blob/ec867a7962e262ad1582d727ef15aba55a98e835/index.html#L6) | 1263981707 | Web 工程 | 首页有阅读器标题，简介提到朗读，未验收语音输出。 |
+| [smartglass-lab/aozora-reader](https://github.com/smartglass-lab/aozora-reader/blob/b6e2d87a02a4a338b35b9e7d5d7bd9bd3c124ac8/README.md#L11) | 1321863708 | 眼镜阅读器 | 用方向键翻章、分屏阅读、自动保存书签。原补查表已收录。 |
+| [mythos0217/aozora-reader](https://github.com/mythos0217/aozora-reader/blob/8074824db8344aab5095020d14613ce0ccd04105/README.md#L5) | 1422941992 | 移动 Web 阅读器 | 日文竖排与振假名，支持从手机主屏启动。 |
+| [SukhmKang/aozora-reader](https://github.com/SukhmKang/aozora-reader/blob/2b697ed37c38c9f0b85cdfc4dd559b04064f39e8/frontend/src/Catalog.jsx#L30) | 1174081134 | Web 阅读器 | 书目页将防抖后的查询和页号送到检索接口。 |
+| [signothecat/aozora-reader](https://github.com/signothecat/aozora-reader/blob/c731cfbc3616f981d79412c3470eaf8dc715d194/README.md#L3) | 1060510695 | Web 阅读器 | 从作品列表打开收录文本，以 Markdown 转成 HTML。 |
+| [kekincai/aozora-reader](https://github.com/kekincai/aozora-reader/blob/902902c492c735779132d2b9fb9449d2ceccdfce/README.md#L14) | 1305729251 | 学习阅读器 | 把词汇、阅读进度及简单统计留在本机，也提供跨端接读选项。 |
+| [tomoto0/aozora-reader](https://github.com/tomoto0/aozora-reader/blob/0fc3981eee4e0b2ca31440c2bc69e9467016268d/README.md#L6) | 1018140147 | Web 阅读器 | 竖横排切换、调行宽、解析青空注音和标题。 |
+| [doradora539/aozora-reader](https://github.com/doradora539/aozora-reader/blob/a4179080ba69d1f355b51ac6745876729528c867/README.md#L1) | 1335574494 | 待判定 | 根说明是 Next.js 模板，未找到足以确认的阅读功能说明。 |
+| [kiteretsuclub/aozora-reader-privacy](https://github.com/kiteretsuclub/aozora-reader-privacy/tree/19b24720be3263277995f5187c7035cbf7af0ab5) | 1340214823 | 政策页面 | 含隐私说明和删除账号页面，单列资料项目。 |
+| [meokisama/aozora-web](https://github.com/meokisama/aozora-web/blob/172130dd4c1c848ebf1d149afc8164ac2737e9ce/README.md#L16) | 1303984641 | Web EPUB 阅读器 | 桌面阅读器的浏览器版，客户端保存阅读位置、书签和高亮。 |
+| [wertrain/aozora-reader-js](https://github.com/wertrain/aozora-reader-js/blob/e03cbf31111c1fada7cf13a3e40e67277d25f060/index.html#L11) | 143574867 | Web 工程 | 首页标题能确认阅读器用途，具体功能待查。 |
+| [inoue0124/aozora-reader-ios](https://github.com/inoue0124/aozora-reader-ios/blob/23c89f2fb66fb904ad3104055a70592697f03d21/Sources/App/Models/AozoraCatalog.swift#L1) | 1169387768 | iOS 工程 | README 为开发模板。仓库另有作品、书目及作者资料模型。 |
+| [hhungry2/Aozora-stone-reader](https://github.com/hhungry2/Aozora-stone-reader/blob/3509e5be0aa0f0941256c21f9cb0bfd5b7ce1c1c/README.md#L7) | 1412094202 | Web 阅读器 | 按官方作品与相关人员的版权标志筛选，区分可搜与实际取得正文。 |
+| [chuxinz535-boop/aozora-speed-reader](https://github.com/chuxinz535-boop/aozora-speed-reader/blob/45ce4436bb5503550dfd98bbddd3719c680af501/index.html#L343) | 1473907119 | Web 速读器 | 导入 Shift_JIS 或 UTF-8 文本，在同一位置点按播放或暂停。 |
+| [mitonnu/aozora-eyetracking-reader](https://github.com/mitonnu/aozora-eyetracking-reader/blob/465e065bb51067235333c6047d9f9b2ff375bb6b/README.md#L5) | 689570611 | 交互实验 | 作者使用 WebGazer 做眼动阅读，未确认各设备可用性。 |
+| [Puzful/aozora-auto-reader](https://github.com/Puzful/aozora-auto-reader/blob/3fd38bbbc22c5cd5f36f8635c12dfd6966af8492/README.md#L1) | 720504996 | 待判定 | 根说明只有项目名称，未把自动阅读计为已实现。 |
+| [shousetsubook/shousetsubook.github.io](https://github.com/shousetsubook/shousetsubook.github.io/blob/318ee023af04b83a3b71d6d0adb4fb239673d3d8/README.md#L7) | 311851105 | Web 阅读器 | 竖排和日文振假名显示。 |
+| [samo-arinan/aozora-g2-reader](https://github.com/samo-arinan/aozora-g2-reader/blob/6cf56d9ee26eb2899c3a34d9c34a27165a17801e/README.md#L15) | 1175670087 | 眼镜阅读器 | 面向 Even G2，将 Shift_JIS 原文转换后送入阅读界面。 |
+| [kajisaden/aozora-kindle-viewer](https://github.com/kajisaden/aozora-kindle-viewer/blob/ca00dc6255a32f6eb3ccc177733da6c9aee14905/apps/desktop/README.md#L19) | 1239585602 | 桌面原型 | 展示竖排，解析样书注音，也能打开已保存正文。 |
+| [qnaiv/m5paper-aozora-reader-and-server](https://github.com/qnaiv/m5paper-aozora-reader-and-server/blob/d7ecb07612b0c021ddeb7f0e06b057bbd2ce3b3e/README.md#L3) | 1195435783 | 电纸书项目 | 为 M5Paper 选取每日随机作品。 |
+| [usisks/RSVP-Reader](https://github.com/usisks/RSVP-Reader/blob/616f57a3d0e1222cc91759f158610402a8f5d0c0/README.md#L15) | 1400185412 | 桌面速读器 | 正文定点逐段呈现，可点原文切换播放位置并调整速度。 |
+| [sensai7/blue-sora](https://github.com/sensai7/blue-sora/blob/3a0fa37f5a1bf451b978fdb87daf2300a5384600/README.md#L91) | 1375989492 | 内容浏览器 | 整理官方书目、按检索筛选排序并保留位置，含学习者统计。 |
+| [doniyorerkinov/cjk-ebook-converter](https://github.com/doniyorerkinov/cjk-ebook-converter/blob/0eba803d775bd21b0cdb42782f445bd559fcbfd7/README.md#L13) | 1416451631 | 格式转换工具 | 支持中日韩 TXT 转 EPUB/PDF，处理青空注音与竖排。 |
 
 ## README 主题计数
 

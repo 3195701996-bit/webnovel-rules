@@ -262,6 +262,7 @@ def _norm(path):
     """路径规范：所有 <var> / 变量段 → *"""
     p = re.sub(r'<[^>]*>', "*", path)
     p = re.sub(r'\$\{[^}]*\}', "*", p)
+    p = re.sub(r'(?<=/)\$[A-Za-z_]\w*(?=/|$)', "*", p)
     p = p.split("?")[0]
     return "/".join("*" if seg in ("*", "") and seg == "*" else seg for seg in p.split("/"))
 

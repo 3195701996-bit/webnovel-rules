@@ -153,3 +153,12 @@ Android 实际加载 XIU2 的 22 项清单。当前引擎在取样前判定 17 �
 译站公开索引返回 697 个原作编号，当前收录其中 692 篇可完整静态阅读的译本。三个专用互动页面、两个 GIF 暂未列入静态目录。译本保留原作编号、译者 CQD、原作与译本网址，读者可按中文标题或编号搜索、按原作编号或翻译时间浏览。与英文原版同为第 353 篇的作品各自保留下载和阅读身份。[译者的接口说明](https://github.com/CQD/xkcd.tw#readme) · [译本示例](https://xkcd.tw/353)
 
 API 36 隔离模拟器从产品接口下载第 353 篇《Python》，本地目录返回一页，系统解码为 1036 × 1176。离线文件和独立获取的译站 JPEG 都是 405,672 字节，SHA-256 同为 `2d94002ba31504483fca54571c40d2b20c8edd05877bba1bfa2e687325b5b5f2`。该轮桌面正式请求受当前代理 DNS 影响，桌面源站直连仍记未通过。[模拟器验收](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
+
+### 中文古典与青空分类扩充
+
+中文维基文库增加《说岳全传》。API 36 模拟器从简体检索词打开对应繁体作品，取得 80 回目录。第 1、40、80 回分别读到 4,218、5,957、3,074 个字符。三个版本的《水浒传》各自保留作品页地址。「三言二拍」的 5 种选本可从分类页进入。[《說岳全傳》原书目录](https://zh.wikisource.org/wiki/說岳全傳)
+
+青空文库书目来自官方扩充 CSV。构建工具同时接纳 NDC 913 与 K913，筛选作品著作权标记为「なし」且有本站 XHTML 的记录，按原作品卡地址去重。合计 6,254 张作品卡，新增 1,239 张儿童小说作品卡。与扩充前的索引逐字段比较，原有 5,015 张卡的标题、读音、作者译者、作品与正文地址、更新日期均相同。可按 XHTML 文件更新日期或书名读音浏览，也可单独查看儿童小说及 65 张列有译者的作品卡。该索引随应用更新。书目数据由青空文庫按 CC BY 4.0 提供，本项目做了筛选、合并和压缩。[官方分野与书目说明](https://www.aozora.gr.jp/guide/nyuumon.html) · [授权及来源说明](https://www.aozora.gr.jp/guide/kijyunn.html) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+在 Android 模拟器从第 42 页读到末尾的 9 张儿童小说作品卡。通过普通小说搜索选中《ごん狐》的新美南吉版本，由作品目录读完 6 节，共 4,862 个字符。[原作卡](https://www.aozora.gr.jp/cards/000121/card628.html) · [设备用例](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)

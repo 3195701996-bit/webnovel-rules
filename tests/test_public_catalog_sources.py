@@ -149,7 +149,7 @@ def test_public_catalogs_through_app_search_and_stream(monkeypatch):
         events = [json.loads(line[6:]) for line in stream.get_data(as_text=True).splitlines() if line.startswith("data: ")]
         assert expected <= {g["name"] for event in events for g in event.get("groups", [])}
     all_editions = client.get("/api/search", query_string={"q": "古典小说", "source": "zh.wikisource.org"})
-    assert len(all_editions.json["groups"]) == 20
+    assert len(all_editions.json["groups"]) == 21
 
 
 def test_web_discovery_can_select_adapter_without_rule_url(reader_browser):
@@ -247,3 +247,24 @@ def test_traditional_xkcd_version_identity_pagination_and_complete_static_pages(
     with pytest.raises(MangaError):
         adapter.comic_info(32)
     assert calls == ['https://xkcd.tw/api/strips.json']
+
+
+@pytest.mark.parametrize("reason,attempts", [("UNEXPECTED_EOF_WHILE_READING", 2),
+                                             ("CERTIFICATE_VERIFY_FAILED", 1)])
+def test_wikisource_interrupted_tls_read(monkeypatch, reason, attempts):
+    from requests.exceptions import SSLError
+    crawler = SourceCrawler(get_by_uid("zh.wikisource.org"))
+    calls = []
+    def read(url, **kwargs):
+        calls.append((url, kwargs))
+        if len(calls) == 1:
+            raise SSLError(reason)
+        return json.dumps({"parse": {"title": "說岳全傳", "text": "<p>目录</p>"}})
+    monkeypatch.setattr(crawler.fetcher, "get", read)
+    if attempts == 1:
+        with pytest.raises(SSLError):
+            crawler.adapter._article("說岳全傳")
+    else:
+        assert crawler.adapter._article("說岳全傳").text == "目录"
+        assert calls[0] == calls[1]
+    assert len(calls) == attempts

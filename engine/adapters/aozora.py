@@ -1,4 +1,4 @@
-"""Japanese fiction in the official Aozora Bunko catalog (NDC 913)."""
+"""Japanese fiction in the official Aozora Bunko catalog (NDC 913 and K913)."""
 import gzip
 import json
 import pkgutil
@@ -129,7 +129,32 @@ _cache_lock = threading.Lock()
 _work_locks = tuple(threading.Lock() for _ in range(16))
 
 
+@lru_cache(maxsize=4)
+def _catalog_order(key):
+    works = list(_catalog()[0].values())
+    if key == "catalog:translation":
+        works = [work for work in works if work["translators"]]
+    if key == "catalog:children":
+        works = [work for work in works if work.get("children")]
+    works.sort(key=lambda w: (_term(w["reading"]), w["card"]))
+    if key != "catalog:kana":
+        works.sort(key=lambda w: w["updated"], reverse=True)
+    return works
+
+
 class Adapter(BaseSourceAdapter):
+    catalog_categories = {"catalog:updated": "按作品文件更新日期", "catalog:kana": "按书名读音",
+                          "catalog:translation": "译作", "catalog:children": "日本儿童小说"}
+
+    def _result(self, work):
+        return dict(name=_title(work), author="、".join(work["authors"]), book_url=SITE + work["card"],
+                    kind="日本文学", cover="", intro=self._credit(work), source_uid=self.source["uid"],
+                    source_name=self.source["bookSourceName"], update_time=work["updated"])
+
+    def browse_catalog(self, key, page):
+        start = (page - 1) * PAGE_SIZE
+        return [self._result(work) for work in _catalog_order(key)[start:start + PAGE_SIZE]]
+
     preserve_search_text = True
 
     _last_toc_url = None
@@ -150,9 +175,7 @@ class Adapter(BaseSourceAdapter):
                 field = "author"
             else:
                 field = "translator"
-            results.append(dict(name=_title(work), author="、".join(work["authors"]), book_url=SITE + work["card"],
-                                kind="日本文学", cover="", intro=self._credit(work), source_uid=self.source["uid"],
-                                source_name=self.source["bookSourceName"], catalog_match=field))
+            results.append(dict(self._result(work), catalog_match=field))
         return results
 
     @staticmethod

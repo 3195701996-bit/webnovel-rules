@@ -178,6 +178,11 @@ def _adapter_classes(source):
         yield cls
 
 
+def catalog_adapter_class(source):
+    """Resolve a packaged catalog without initializing network clients."""
+    return next((cls for cls in _adapter_classes(source) if getattr(cls, "catalog_categories", None)), None)
+
+
 def supports_search(source):
     """Rule URLs and adapters implementing search are both valid entry points."""
     if not source:

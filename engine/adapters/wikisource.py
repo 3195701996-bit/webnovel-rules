@@ -3,6 +3,7 @@ import json
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from lxml import html
+from requests.exceptions import SSLError
 
 from . import BaseSourceAdapter
 
@@ -28,6 +29,7 @@ EDITIONS = {
     "喻世明言": ("喻世明言", "馮夢龍", "冯梦龙"),
     "二刻拍案驚奇": ("二刻拍案惊奇", "凌濛初", "凌蒙初"),
     "官場現形記": ("官场现形记", "李寶嘉、歐陽巨源", "李宝嘉、欧阳巨源", "李伯元"),
+    "說岳全傳": ("说岳全传", "錢彩、金豐", "钱彩、金丰"),
     "二十年目睹之怪現狀": ("二十年目睹之怪现状", "吳趼人", "吴趼人"),
 }
 USER_AGENT = "WebnovelRules/4.0 (https://github.com/3195701996-bit/webnovel-rules)"
@@ -48,6 +50,19 @@ def _title(url):
 
 
 class Adapter(BaseSourceAdapter):
+    catalog_categories = {"catalog:all": "古典小说选本", "catalog:water-margin": "水浒传各版本",
+                          "catalog:sanyan-erpa": "三言二拍"}
+
+    def browse_catalog(self, key, page):
+        if page != 1:
+            return []
+        rows = self.search("古典小说")
+        if key == "catalog:water-margin":
+            return [row for row in rows if row["name"].startswith("水滸傳 (")]
+        if key == "catalog:sanyan-erpa":
+            return [row for row in rows if row["author"] in ("馮夢龍", "凌濛初")]
+        return rows
+
     def search(self, keyword, page=1):
         term = "".join(keyword.split())
         if not term or page != 1:
@@ -70,8 +85,16 @@ class Adapter(BaseSourceAdapter):
 
     def _article(self, title):
         query = urlencode(dict(action="parse", page=title, prop="text", format="json", formatversion=2))
-        raw = self._get(SITE + "/w/api.php?" + query, timeout=12, retries=1,
-                        extra_headers={"User-Agent": USER_AGENT})
+        url = SITE + "/w/api.php?" + query
+        options = dict(timeout=12, retries=1, extra_headers={"User-Agent": USER_AGENT})
+        try:
+            raw = self._get(url, **options)
+        except SSLError as exc:
+            if "UNEXPECTED_EOF_WHILE_READING" not in str(exc):
+                raise
+            # An interrupted TLS stream contains no page. Repeat this idempotent
+            # read once at the same official URL, retaining certificate validation.
+            raw = self._get(url, **options)
         article = json.loads(raw).get("parse", {})
         if article.get("title") != title or not article.get("text"):
             raise ValueError("维基文库未返回所选版本的页面")

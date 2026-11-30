@@ -13,6 +13,7 @@ import json
 import os
 import re
 
+from engine.adapters import catalog_adapter_class
 from engine.rules import RuleEngine, normalize_url
 
 MAX_PAGE = 50
@@ -62,7 +63,9 @@ def parse_explore(src):
     """
     raw = (src.get("exploreUrl") or "").strip()
     if not raw:
-        return []
+        adapter = catalog_adapter_class(src)
+        return [{"title": title, "group": "作品书目", "url": key}
+                for key, title in adapter.catalog_categories.items()] if adapter else []
     out = []
     if raw[0] in "[":
         arr = _loads_lenient(raw)
@@ -123,6 +126,12 @@ def explore(src, url, page=1, timeout=15):
     """按分类地址取一页书籍列表（复用搜索链路的取页与 SSRF 校验）。"""
     from engine.fetcher import Fetcher
     from engine.source_mgr import _search_one
+
+    if url.startswith("catalog:"):
+        adapter = catalog_adapter_class(src)
+        if not adapter or url not in adapter.catalog_categories:
+            raise ExploreError("作品书目中没有这个分类")
+        return adapter(src, None).browse_catalog(url, max(1, int(page or 1)))
 
     base = (src.get("bookSourceUrl") or "").rstrip("/")
     page = max(1, min(int(page or 1), MAX_PAGE))

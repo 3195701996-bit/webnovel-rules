@@ -50,8 +50,18 @@
 | 项目 | 读取的上游实现 | 与本项目的对应 |
 |---|---|---|
 | TachiyomiSY | [搜索表与按源读取](https://github.com/jobobby04/TachiyomiSY/blob/5c77cad3039dc846943196beb97cba586d470efe/data/src/main/sqldelight/tachiyomi/data/saved_search.sq#L3-L18) 持久化来源、名称、查询词及筛选条件。 | 001 按作品类型、来源和条件识别同一查询。 |
-| Komikku | [订阅表与排序](https://github.com/komikku-app/komikku/blob/15610e67e4a13e20f104bc515923ddcdc6a92fdc/data/src/main/sqldelight/tachiyomi/data/feed_saved_search.sq#L3-L31) 单独记录来源、已保存查询引用、是否全局和显示顺序。 | 002 需要跨源聚合、刷新和顺序控制，独立于 001 验收。 |
+| Komikku | [订阅表与排序](https://github.com/komikku-app/komikku/blob/15610e67e4a13e20f104bc515923ddcdc6a92fdc/data/src/main/sqldelight/tachiyomi/data/feed_saved_search.sq#L3-L31) 单独记录来源、已保存查询引用、是否全局和显示顺序。 | [002 的 Web 与 Android 验收](../4.0.0-development.md#跨源发现订阅)覆盖独立订阅、排序、分开刷新及保留旧结果。 |
 | Venera | [传入来源选项](https://github.com/venera-app/venera/blob/a0eba914f4c2a84ac1bc925adec2baabe920b9be/lib/pages/search_page.dart#L43-L63) 并在[结果页核对来源定义](https://github.com/venera-app/venera/blob/a0eba914f4c2a84ac1bc925adec2baabe920b9be/lib/pages/search_result_page.dart#L118-L151)。 | 本项目重开前核对最新来源或分类，失效时提示并允许返回。 |
+
+### 日文阅读项目补查
+
+以下三项另记人工核查结果。上表的 575 组来自原检索集的统一提取。
+
+| 项目 | 能完成的操作 | 本项目核对结果 |
+|---|---|---|
+| [yomikake](https://github.com/ayati/yomikake/blob/c1d9f0b3b3c015ae886449e525850c185309f457/README.md#L36) | 恢复应用时从 Google Drive 读最新书签，读完还能从书末回到来源。 | 双端已保存本机进度。独立设备之间的书签合并仍在第 081 项验收范围。 |
+| [novel_downloader](https://github.com/ayati/novel_downloader/blob/011a3c8d60fad25909839498b8e2694e62ca2cc8/README.md#L63) | 通过底本 URL 认回作品并检查更新，给已有文本续写新章节。 | 本项目导出 EPUB 按本地作品键生成稳定标识。用户从外部分享原作 URL 后能否认回多版本作品并续下，需要独立验证。[EPUB 标识](../../engine/epub_export.py) |
+| [AozoraTxt](https://github.com/levelevel/AozoraTxt/blob/66264ef90d9f16919b4f5a19a8a2e9a91eb7a064/README.md) | 从上游变更保留青空小说文本版本，并注明归档覆盖范围。 | 本轮逐字段比对旧书目中的 5,015 个作品卡，加入 K913 后仍能认回原版。历史正文按修订号回读仍缺入口。 |
 
 ## 按仓库核对
 
