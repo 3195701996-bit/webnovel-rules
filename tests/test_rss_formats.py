@@ -34,3 +34,11 @@ def test_atom_xhtml_display_and_external_content_summary():
     assert [entry["text"] for entry in entries] == [
         "Set A & B.\n\nMeasure both values.\nRepeat.", "Calibration diagram at publisher."]
     assert all(entry["author"] == "Service lab" for entry in entries)
+
+
+def test_single_rdf_channel_without_sequence_keeps_legacy_items():
+    xml = b"""<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+        xmlns="http://purl.org/rss/1.0/"><channel r:about="index"><title>Lab notes</title></channel>
+        <item r:about="seal"><title>Seal inspection</title></item></r:RDF>"""
+    _, entries = rss.parse(xml, "https://engineering.example/index")
+    assert [entry["title"] for entry in entries] == ["Seal inspection"]

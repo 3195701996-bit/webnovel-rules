@@ -150,14 +150,24 @@ def _entry(node, ns, base, feed_author):
 def _rdf_items(root, channel):
     # RSS 1.0 puts membership/order in rdf:Seq, independently of XML sibling order.
     nodes = root.findall(RSS1 + "item")
-    order = {}
-    for member in channel.findall(RSS1 + "items/" + RDF + "Seq/" + RDF + "li"):
+    sequence = channel.find(RSS1 + "items/" + RDF + "Seq")
+    if sequence is None:
+        if len(root.findall(RSS1 + "channel")) > 1:
+            raise FeedUnavailable("订阅包含多个频道，缺少当前频道的文章清单")
+        return nodes
+    items = {}
+    for node in nodes:
+        ref = node.get(RDF + "about")
+        if ref:
+            items.setdefault(urljoin(node.base, ref), node)
+    selected = []
+    for member in sequence.findall(RDF + "li"):
         ref = member.get(RDF + "resource")
         if ref:
-            order.setdefault(urljoin(member.base, ref), len(order))
-    if order:
-        nodes.sort(key=lambda node: order.get(urljoin(node.base, node.get(RDF + "about", "")), len(order)))
-    return nodes
+            node = items.pop(urljoin(member.base, ref), None)
+            if node is not None:
+                selected.append(node)
+    return selected
 
 
 def parse(data, base):

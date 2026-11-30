@@ -35,6 +35,16 @@ class RssEngineAudienceTest {
                     if not url.startswith(prefix):
                         return transport(url, limit, seconds)
                     calls.append(url)
+                    if url.endswith('/rdf'):
+                        xml = ('<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" '
+                               'xmlns="http://purl.org/rss/1.0/" xmlns:d="http://purl.org/dc/terms/">'
+                               '<channel r:about="lab"><title>检验通报</title><items><r:Seq>'
+                               '<r:li r:resource="lab/1"/></r:Seq></items></channel>'
+                               '<channel r:about="schools"><title>分龄版</title><d:audience>小学生</d:audience>'
+                               '<items><r:Seq><r:li r:resource="schools/1"/></r:Seq></items></channel>'
+                               '<item r:about="schools/1"><title>分龄样例</title></item>'
+                               '<item r:about="lab/1"><title>焊缝抽检</title></item></r:RDF>')
+                        return nullcontext((url, 'application/rdf+xml', BytesIO(xml.encode())))
                     readership = '<d:audience>學齡前兒童</d:audience>' if url.endswith('/excluded') else ''
                     xml = ('<rss version="2.0" xmlns:d="http://purl.org/dc/terms/"><channel>'
                            '<title>检验通报</title>' + readership +
@@ -44,7 +54,7 @@ class RssEngineAudienceTest {
                     return nullcontext((url, 'application/rss+xml', BytesIO(xml.encode())))
                 rss.resource = fixture
             """.trimIndent(), scope)
-            var created = ""
+            val created = mutableListOf<String>()
             try {
                 fun jsonUrl(suffix: String) = JSONObject().put("url", prefix + suffix).toString()
                 val rejected = gateway.httpPost(port, "/api/rss", jsonUrl("excluded"))
@@ -53,19 +63,28 @@ class RssEngineAudienceTest {
                 val added = gateway.httpPost(port, "/api/rss", jsonUrl("mixed"))
                 assertEquals(201, added.code)
                 val feed = JSONObject(added.body).getJSONObject("feed")
-                created = feed.getString("id")
+                val feedId = feed.getString("id")
+                created.add(feedId)
                 assertEquals(1, feed.getInt("count"))
-                val path = "/api/rss/$created/entries"
+                val path = "/api/rss/$feedId/entries"
                 val items = JSONObject(gateway.httpText(port, path).body).getJSONArray("items")
                 assertEquals(1, items.length())
                 val item = items.getJSONObject(0)
                 assertEquals("儿童设施的检验规范", item.getString("title"))
                 val article = JSONObject(gateway.httpText(port, "$path/${item.getString("id")}").body)
                 assertEquals("检查焊缝与抽样报告。", article.getJSONObject("entry").getString("text"))
-                assertEquals(2, builtins.callAttr("len", scope.callAttr("__getitem__", "calls")).toInt())
+                val rdf = gateway.httpPost(port, "/api/rss", jsonUrl("rdf"))
+                assertEquals(201, rdf.code)
+                val rdfFeed = JSONObject(rdf.body).getJSONObject("feed")
+                val rdfId = rdfFeed.getString("id")
+                created.add(rdfId)
+                val rdfItems = JSONObject(gateway.httpText(port, "/api/rss/$rdfId/entries").body).getJSONArray("items")
+                assertEquals(1, rdfItems.length())
+                assertEquals("焊缝抽检", rdfItems.getJSONObject(0).getString("title"))
+                assertEquals(3, builtins.callAttr("len", scope.callAttr("__getitem__", "calls")).toInt())
             } finally {
                 builtins.callAttr("exec", "rss.resource = transport", scope)
-                if (created.isNotEmpty()) gateway.httpDelete(port, "/api/rss/$created")
+                for (id in created) gateway.httpDelete(port, "/api/rss/$id")
             }
         } finally {
             gateway.close()
