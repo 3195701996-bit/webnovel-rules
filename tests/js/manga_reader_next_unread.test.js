@@ -19,7 +19,7 @@ function reader(local = false) {
     SOURCE:'copymanga_web', CID:'sample', historyComicId:'', LOCAL_CATALOG:local,
     IDENTITY_SOURCE:s => s === 'copymanga_web' ? 'copymanga' : s,
     document:{getElementById:id => id === 'next-unread' ? button : status}, window:{},
-    chapters:[], chIdx:0, readSetAvailable:false, readChapterIds:new Set(),
+    chapters:[], chIdx:0, chapterChosen:false, readSetAvailable:false, readChapterIds:new Set(),
     _resume:null, _fallbackChIdx:null, _histReady:false, _urlChExplicit:true,
     params:new URLSearchParams('pg=1'), clearHistoryLoadError() {}, showHistoryLoadError() {},
     jumpChapter:(i, page) => jumps.push([context.chapters[i].id, page]),

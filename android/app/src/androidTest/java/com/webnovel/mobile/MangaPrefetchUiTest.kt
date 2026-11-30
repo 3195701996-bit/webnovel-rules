@@ -95,7 +95,7 @@ class MangaPrefetchUiTest {
                       wide: Boolean = false, viewport: DpSize? = null) {
         val gateway = EngineGateway(ctx)
         // A new loader with no disk cache makes requests after recreation observable.
-        val loader = ImageLoader.Builder(ctx).diskCache(null).apply {
+        val loader = ImageLoader.Builder(ctx).networkObserverEnabled(false).diskCache(null).apply {
             // A held response must be released by the test, never by a client read timeout.
             if (fixture.holdPage > 0) okHttpClient { OkHttpClient.Builder().readTimeout(0, TimeUnit.SECONDS).build() }
         }.build().also(loaders::add)

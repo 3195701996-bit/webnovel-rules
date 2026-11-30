@@ -355,6 +355,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/common.js"></script>
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
+<script src="/static/js/manga_reading_priority.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
@@ -411,6 +412,7 @@ async function restoreProgress(attempt = 0) {
       for (const id of rec.read_chapter_ids) readChapterIds.add(String(id));
     }
     updateUnreadNavigation();
+    if (chapterChosen) { _histReady = true; return; }
     // 服务端解析结果优先（有它就不看 idx）
     if (_resume && typeof _resume.index === 'number' && _resume.index >= 0) {
       if (!_urlChExplicit) {
@@ -457,7 +459,7 @@ async function restoreProgress(attempt = 0) {
   } catch (e) {
     // Detail and history are separate requests. A usable detail response already
     // identifies where to display the book while all history writes stay paused.
-    if (_fallbackChIdx === null && _resume && _resume.index >= 0 && !_urlChExplicit) {
+    if (!chapterChosen && _fallbackChIdx === null && _resume && _resume.index >= 0 && !_urlChExplicit) {
       chIdx0 = _resume.index;
       pg0 = _resume.page || 1;
       _resumeInexact = !_resume.exact;
@@ -809,6 +811,11 @@ let chapters = [];
 let partialChapterIds = new Set();
 let chIdx = 0;
 let loading = false;
+let chapterRequest = null;
+let chapterChosen = false;
+const reloadedReader = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+const readingPriority = window.createMangaReadingPriority?.(
+  '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/download/reading-priority');
 // 渲染代际 + 冻结的所属章节：切章后旧图的懒加载回调/代理降级定时器
 // 不得再写 DOM，也不得用"当前 chIdx"拼出错误章节的代理地址
 let _renderGen = 0;
@@ -830,6 +837,7 @@ async function loadDetail() {
   try {
     const r = await fetch(detailApiUrl());
     const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
     if (!TITLE) {
       TITLE = d.title || CID;
       showBookTitle(TITLE);
@@ -840,6 +848,7 @@ async function loadDetail() {
       if (_resume && _resume.note) showResumeNote(_resume.note);
       setReadingCatalog(d);
       await restoreProgress();
+      if (chapterChosen) return;
       if (!chapters.length) { $('#stage').innerHTML = '<div class="chap-banner">无章节</div>'; return; }
       _fallbackChIdx = resolveEntryChapter(chapters, '', chIdx0);
       gotoChapter(_fallbackChIdx, false);
@@ -850,6 +859,7 @@ async function loadDetail() {
       //     阅读记录写入全部挡掉（实测缺陷：jm 读到一半退出不更新记录）。
       setReadingCatalog(d);
       await restoreProgress();
+      if (chapterChosen) return;
       if (!chapters.length) { $('#stage').innerHTML = '<div class="chap-banner">无章节</div>'; return; }
       const selected = resolveEntryChapter(chapters, _entryChapterId, chIdx0);
       if (selected < 0) {
@@ -929,38 +939,48 @@ function clearHistoryLoadError() {
 }
 
 async function gotoChapter(i, explicit) {
-  if (i < 0 || i >= chapters.length || loading) return;
+  if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   if (i !== chIdx && chIdx >= 0 && chapters.length) saveProgress();  // 切换前保存当前进度
+  chapterRequest?.abort();
+  readingPriority?.select(chapters[i].id, LOCAL_CATALOG || (reloadedReader && !chapterChosen));
   loading = true;
   _curChId = '';
+  window._curImgs = [];
   if (settings.background === 'adaptive') applyPageBackground();
   chIdx = i;
   if ($('#toc-panel').classList.contains('show')) renderToc($('#toc-search').value);
   _curGen = ++_renderGen;        // 立即作废旧章的异步回调/定时器
+  const generation = _curGen;
   _disconnectScrollIO();        // 断开旧章懒加载观察者
   $('#stage').innerHTML = '<div class="chap-banner">加载中…</div>';
   try {
     let d = null, lastErr = null;
     // fetch 超时兜底（45s/次）+ 自动重试 2 次（copymanga 间歇风控时提升成功率）
     for (let attempt = 1; attempt <= 2; attempt++) {
+      if (generation !== _curGen) return;
+      const ctrl = new AbortController();
+      chapterRequest = ctrl;
+      const timer = setTimeout(() => ctrl.abort(), 45000);
       try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 45000);
-        let r;
-        try {
-          // 批量接口：一次返回全部图片（已下载本地路径/未下载源站CDN）
-          // 章节 ID 需编码：部分源的 ID 含 # ? & 等字符，直接拼接会截断路径
-          r = await fetch(`/api/manga/${SOURCE}/${encodeURIComponent(CID)}/chapter/${encodeURIComponent(chapters[i].id)}/urls`
-            + (LOCAL_CATALOG ? '?catalog=local&prefetch=0' : '?prefetch=0'), {signal: ctrl.signal});
-        } finally { clearTimeout(timer); }
+        // 章节 ID 可能含 # ? & 等字符，直接拼接会截断路径。
+        const r = await fetch(`/api/manga/${SOURCE}/${encodeURIComponent(CID)}/chapter/${encodeURIComponent(chapters[i].id)}/urls`
+          + (LOCAL_CATALOG ? '?catalog=local&prefetch=0' : '?prefetch=0'), {signal: ctrl.signal});
         const result = await r.json();
-        if (result.error) throw new Error(result.error);
+        if (generation !== _curGen) return;
+        if (!r.ok || result.error) throw new Error(result.error || ('HTTP ' + r.status));
+        if (result.chapter_id != null && String(result.chapter_id) !== String(chapters[i].id)) {
+          throw new Error('章节清单与所选章节不匹配');
+        }
         d = result;
         break;
       } catch (e) {
+        if (generation !== _curGen) return;
         lastErr = e;
-        if (attempt < 2) await new Promise(res => setTimeout(res, 1500 * attempt));
+      } finally {
+        clearTimeout(timer);
+        if (chapterRequest === ctrl) chapterRequest = null;
       }
+      if (attempt < 2) await new Promise(res => setTimeout(res, 1500 * attempt));
     }
     if (!d) throw lastErr || new Error('加载失败');
     const imgs = d.images || [];
@@ -1031,6 +1051,7 @@ document.addEventListener('visibilitychange', () => {
   else if (!_histReady) restoreProgress();   // 回到前台补读进度（重连后自愈）
 });
 window.addEventListener('pagehide', saveProgressBeacon);   // 移动端更可靠
+window.addEventListener('pagehide', () => readingPriority?.leave());
 window.addEventListener('beforeunload', saveProgressBeacon);  // 退出阅读器时保存
 window.addEventListener('online', () => { if (!_histReady) restoreProgress(); });
 // 阅读心跳：每 5s 兜底一次（位置变化才写）。滚动路径已经是"一变就写"，
@@ -1101,7 +1122,12 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
     if (onDone) onDone();
     (img._mountWaiters || []).splice(0).forEach(fn => fn());
   };
-  img.onload = () => { if (_gen !== _curGen) return; if (ph) ph.remove(); _done(); };
+  img.onload = () => {
+    if (_gen !== _curGen || !img.isConnected) return;
+    if (ph) ph.remove();
+    _done();
+    readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
+  };
   img.decoding = 'async';  // R18: 异步解码不阻塞渲染
   const _orig = () => (item && typeof item === 'object' ? item.url : u) || '';
   // 服务器懒下载通道（jm 等混淆源给的是 /api/... 相对地址）与源站 CDN 直连
@@ -1399,10 +1425,10 @@ function syncSettingsUI() {
 function setMode(m) {
   // B7: 切换模式前记录当前页码到 pg0——renderPaged/gotoChapter 重渲染按 pg0 定位，
   // 否则会用页面加载时的初始 pg0，切模式后跳回初始页
-  if (settings.mode !== 'scroll') pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
-  else if (m !== 'scroll') { const slot = currentPage(); pg0 = window._curImgs?.pageNumbers?.[slot - 1] ?? slot; }
+  if (_curChId && settings.mode !== 'scroll') pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
+  else if (_curChId && m !== 'scroll') { const slot = currentPage(); pg0 = window._curImgs?.pageNumbers?.[slot - 1] ?? slot; }
   settings.mode = m; saveSettings(); syncSettingsUI();
-  if (chapters.length && chIdx >= 0 && chIdx < chapters.length) gotoChapter(chIdx, false);
+  if (_curChId) gotoChapter(chIdx, false);
 }
 function setBright(b) {
   settings.bright = b; saveSettings(); syncSettingsUI(); applyBright();
@@ -1414,9 +1440,9 @@ function setBrightCustom(v) {
 }
 function setFlipMode(f) {
   // B7: 翻页方式切换也会重渲染翻页视图——先记录当前页码，避免回到初始页
-  if (settings.mode !== 'scroll') pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
+  if (settings.mode !== 'scroll' && _curChId) pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
   settings.flip = f; saveSettings(); syncSettingsUI();
-  if (settings.mode !== 'scroll' && chapters.length) gotoChapter(chIdx, false);
+  if (settings.mode !== 'scroll' && _curChId) gotoChapter(chIdx, false);
 }
 function applyBright() {
   const o = document.getElementById('dim-overlay'); if (!o) return;
@@ -1553,7 +1579,12 @@ function showPage(view, imgs, per, gen, chId) {
     img.className = 'page-img';
     img.id = 'manga-page-' + (idx + i);
     if (item && typeof item === 'object' && !item.local) img.referrerPolicy = 'no-referrer';
-    img.onload = () => { if (_gen !== _curGen) return; ph.remove(); readerPageWindow.schedule(); };
+    img.onload = () => {
+      if (_gen !== _curGen || !img.isConnected) return;
+      ph.remove();
+      readerPageWindow.schedule();
+      readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
+    };
     img.onerror = () => {
       if (_gen !== _curGen) return;  // 已切章：旧屏错误不得改动 DOM
       // CDN 直连失败 → 降级服务器代理（带 Referer 防盗链 + 本地缓存）
@@ -1648,9 +1679,10 @@ function readerChapterUrl(i, initialPage = 1) {
     + (LOCAL_CATALOG ? '&catalog=local' : '');
 }
 function jumpChapter(i, initialPage = 1) {
-  if (i < 0 || i >= chapters.length || loading) return;
+  if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   const chapterUrl = readerChapterUrl(i, initialPage);
   if (!chapterUrl) { showResumeNote('章节缺少可用标识，请返回刷新目录；未打开其他章节。'); return; }
+  chapterChosen = true;
   _resumeInexact = false;
   pg0 = initialPage;   // 新章从第 1 页开始：卷轴模式回顶部、翻页模式回第 1 屏，
                        // 与整页重载体验一致（避免命中 chIdx0/pg0 的"恢复进度"分支）
@@ -1772,7 +1804,7 @@ bindReaderGamepad({
   catalog:{
     list:$('#toc-list'),
     open:() => toggleToc(true),
-    busy:() => loading,
+    busy:() => loading && LOCAL_CATALOG,
     first:() => $('#toc-list .toc-item.active') || $('#toc-list .toc-item'),
     adjacent:(row, delta) => delta < 0 ? row.previousElementSibling : row.nextElementSibling
   },
@@ -1805,8 +1837,8 @@ bindMangaPageMarks({
     return {id:ch.id, label:ch.name, pages};
   },
   openPage(mark) {
-    if (loading) return '章节正在加载，请稍后再试';
     const i = chapters.findIndex(ch => ch.id === mark.chapter_id);
+    if (loading && chIdx === i) return '章节正在加载，请稍后再试';
     if (i < 0 || chapters.some((ch, j) => j !== i && ch.id === mark.chapter_id))
       return '当前目录无法唯一定位这枚书签的章节';
     toggleToc(false);

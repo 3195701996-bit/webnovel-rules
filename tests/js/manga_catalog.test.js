@@ -395,8 +395,17 @@ const reloadKeys = reloadEffect[1].split(',').map(key => key.trim());
 for (const key of ['source', 'comicId', 'localCatalog', 'gateway', 'ep']) {
   assert.ok(reloadKeys.includes(key), `Android detail must reload when ${key} changes`);
 }
-assert.match(androidManga, /LaunchedEffect\(source, comicId, localCatalog\) \{[\s\S]*?val cached = MangaReadCache\.getDetail\(source, comicId, localCatalog\)/,
-  'Android reader loading identity and detail cache must include the local catalog mode');
+const androidReader = androidManga.match(/^fun MangaReaderScreen\b[\s\S]*?^\}/m)?.[0];
+assert.ok(androidReader, 'the native manga reader must exist');
+const readerLoad = [...androidReader.matchAll(/^([ \t]*)LaunchedEffect\(([^()\n]*)\)\s*\{([\s\S]*?)^\1\}/gm)]
+  .find(effect => /\bMangaReadCache\.getDetail\(/.test(effect[3]));
+assert.ok(readerLoad, 'Android reader must load its detail cache in a keyed effect');
+const readerLoadKeys = readerLoad[2].split(',').map(key => key.trim());
+for (const key of ['source', 'comicId', 'localCatalog', 'gateway', 'ep']) {
+  assert.ok(readerLoadKeys.includes(key), `Android reader must reload when ${key} changes`);
+}
+assert.match(readerLoad[3], /MangaReadCache\.getDetail\(source, comicId, localCatalog\)/,
+  'Android reader detail lookup must include the local catalog mode');
 assert.match(androidManga, /key\(source, comicId, localCatalog, d\.readingChapters\[chapterIndex\]\.id,/,
   'changing the book, catalog or chapter must dispose the active reader prefetch window');
 assert.match(androidManga, /mangaPrefetchWindow\(visible, p\.count, prefs\.mangaPrefetchPages\)/,

@@ -3434,6 +3434,25 @@ def api_manga_download_start(source, comic_id):
                         "favorite_warning": "下载已启动，但收藏保存失败，请稍后手动收藏"})
 
 
+@bp.post("/api/manga/<source>/<comic_id>/download/reading-priority")
+def api_manga_reading_priority(source, comic_id):
+    source = _safe_seg(source, "漫画源")
+    comic_id = _safe_comic_id(source, comic_id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err_json("请提供阅读章节", 400)
+    chapter_id, next_id = data.get("chapter_id"), data.get("next_id", "")
+    if not isinstance(chapter_id, str) or not chapter_id.strip() or not isinstance(next_id, str):
+        return _err_json("阅读章节无效", 400)
+    for cid in (chapter_id, next_id):
+        if len(cid) > 255:
+            return _err_json("章节标识过长", 400)
+        if cid:
+            _safe_seg(cid, "章节")
+    applied = _manga_dl.prioritize_reading(_manga_dl_key(source, comic_id), chapter_id, next_id)
+    return jsonify({"applied": applied})
+
+
 @bp.route("/api/manga/download/status")
 def api_manga_download_status():
     source = _safe_seg(request.args.get("source", ""), "漫画源")

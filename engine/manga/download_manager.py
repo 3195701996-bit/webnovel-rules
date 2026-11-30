@@ -20,6 +20,7 @@ from .base import MangaError  # R67: 必须模块级导入——函数内局部 
 # 走缓存章节路径时不执行，538 行 raise MangaError 会抛 UnboundLocalError，
 # 把所有图片获取失败误记成章节失败（实测渣女沒渣報 34 章全灭）
 from .manager import adapter_class, local_only_work
+from .reading_priority import ChapterPages, ReadingOrder, transfer_slice
 from ..app_utils import atomic_write  # P2-2: _tasks.json 原子写单一事实源
 
 
@@ -449,6 +450,8 @@ class DownloadManager:
         self._worker_alive = set()
         # Process-local throughput windows are not part of the persisted task schema.
         self._speed_samples = {}
+        self._reading_orders = {}
+        self._reading_hints = {}
         # 本地媒体删除预约：与 start/resume 共用 _lock，阻止删除校验后新任务插队。
         self._media_deleting = set()
         self._save_io_lock = threading.Lock()
@@ -790,6 +793,34 @@ class DownloadManager:
             return {k for k in keys if k.startswith("jm:") and _work_identity(k) == identity} | {key, identity}
         return {key}
 
+    def prioritize_reading(self, key, chapter_id, next_id=""):
+        """Offer an active reader's window without admitting any new download."""
+        ids = (chapter_id, next_id) if next_id else (chapter_id,)
+        if not _valid_download_ids(ids):
+            return False
+        with self._lock:
+            related = self._related_keys_locked(key)
+            if related & self._media_deleting:
+                return False
+            for candidate in (key, *sorted(related - {key})):
+                task = self._tasks.get(candidate)
+                if not task or task["status"] not in ("running", "queued") or task.get("paused"):
+                    continue
+                order = self._reading_orders.get(candidate)
+                if order is not None:
+                    return order.focus(chapter_id, next_id)
+                selection = task.get("chapters")
+                if selection:
+                    selected = {c.get("id") if isinstance(c, dict) else c for c in selection}
+                    if chapter_id not in selected:
+                        self._reading_hints.pop(candidate, None)
+                        return False
+                    if next_id not in selected:
+                        next_id = ""
+                self._reading_hints[candidate] = (task, chapter_id, next_id)
+                return True
+        return False
+
     def start_new_chapters(self, source, comic_id, title, chapters, cover=""):
         """Hand off exact IDs from a successful favorites catalog check.
 
@@ -888,6 +919,7 @@ class DownloadManager:
         return to_start
 
     def _release_worker_locked(self, key):
+        self._reading_orders.pop(key, None)
         self._speed_samples.pop(key, None)
         self._worker_alive.discard(key)
         self._threads.pop(key, None)
@@ -928,6 +960,7 @@ class DownloadManager:
             if not t:
                 return False
             st = t.get("status")
+            self._reading_hints.pop(key, None)
             if st == "running":
                 t["paused"] = True
                 t["stop_kind"] = STOP_KIND_USER_PAUSE
@@ -1079,6 +1112,7 @@ class DownloadManager:
     def cancel(self, key):
         """停止任务（保留记录为 stopped，可重新启动续传）"""
         with self._lock:
+            self._reading_hints.pop(key, None)
             t = self._tasks.get(key)
             if t:
                 t["paused"] = False
@@ -1097,6 +1131,7 @@ class DownloadManager:
         _need_save = False
         with self._lock:
             for task_key in (key, *other_keys):
+                self._reading_hints.pop(task_key, None)
                 t = self._tasks.get(task_key)
                 if not t:
                     continue
@@ -1155,6 +1190,8 @@ class DownloadManager:
         with self._lock:
             t = self._tasks.get(key)
             if t:
+                self._reading_orders.pop(key, None)
+                self._reading_hints.pop(key, None)
                 next_batch = False
                 if status == "done":
                     if t.get("paused"):
@@ -1425,7 +1462,13 @@ class DownloadManager:
                 chapters, _vol_note = filter_volume_only(chapters, sel_chapters)
                 if _vol_note:
                     print(f"[manga-dl] worker {key} {_vol_note}", flush=True)
-                total = len(chapters)
+                order = ReadingOrder(chapters)
+                with self._lock:
+                    self._reading_orders[key] = order
+                    hint = self._reading_hints.pop(key, None)
+                    if hint and hint[0] is task:
+                        order.focus(*hint[1:])
+                total = len(order.pending)
                 if total == 0:
                     # 真的没有可下载章节：源风控/下架/目录为空。
                     # （整卷被跳过的情况已由 filter_volume_only 处理，不会走到这里——
@@ -1489,17 +1532,24 @@ class DownloadManager:
                             pass
                     return r
                 _pre = {"id": None, "fut": None}
+                suspended = {}
+
                 def _kick(chid):
-                    if chid and _pre["id"] != chid:
-                        _pre["id"] = chid
-                        _pre["fut"] = _img_ex.submit(_resolve_images_fb, chid)
-                if chapters:
-                    _kick(chapters[0]["id"])
-                for _ci, ch in enumerate(chapters):
+                    if not chid or chid in suspended or _pre["id"] == chid:
+                        return
+                    future = _pre["fut"]
+                    if future is not None and not future.done() and not future.cancel():
+                        return
+                    _pre.update(id=chid, fut=_img_ex.submit(_resolve_images_fb, chid))
+
+                while True:
                     with self._lock:
+                        ch = order.begin()
+                        if ch is None:
+                            break
                         _current_task = self._tasks.get(key)
                         if _current_task and _current_task.get("status") == "running":
-                            _current_task["current_chapter_id"] = str(ch.get("id") or "")
+                            _current_task["current_chapter_id"] = str(ch["id"])
                     # R67: 统一检查点——主循环开头（含 current 预置名称）
                     _cp = self._checkpoint(key)
                     if _cp == "gone":
@@ -1514,34 +1564,26 @@ class DownloadManager:
                     try:
                         # 图片清单：优先吃流水线预取（与上一话下载重叠完成），
                         # 未命中则当场解析；拿到本话清单后立刻预取下一话
-                        if _pre["id"] == ch["id"] and _pre["fut"] is not None:
-                            try:
+                        pages = suspended.pop(ch["id"], None)
+                        if pages is None:
+                            if _pre["id"] == ch["id"]:
                                 imgs = _pre["fut"].result()
-                            except Exception:
-                                imgs = None
-                        else:
-                            imgs = _resolve_images_fb(ch["id"])
-                        if _ci + 1 < len(chapters):
-                            _kick(chapters[_ci + 1]["id"])
-                        if not imgs:
-                            # 空列表同样是失败：源站风控/异常响应用"没有 images
-                            # 字段"表达错误（jm 的 images() 就是
-                            # `[url for img in (j.get('images') or [])]`）。
-                            # 当作"0 图成功"会让用户以为下载完了，实际整章没有
-                            # 一张图——下载与阅读两处的假成功必须统一成可重试失败。
-                            raise MangaError("图片列表为空（源站可能限流）")
-                        # 将源站确认的页数与已验证落盘页数写入下载清单。
-                        # 详情/书架据此避免把只有部分图片的章节误显示为完整下载。
-                        if not _record_download_page_count(
-                                info_p, ch.get("id"), len(imgs)):
-                            print("[manga-dl] 下载页数元数据写入失败", flush=True)
-                        images_total += len(imgs)
+                            else:
+                                imgs = _resolve_images_fb(ch["id"])
+                            if not imgs:
+                                raise MangaError("图片列表为空（源站可能限流）")
+                            pages = ChapterPages(imgs)
+                            if not _record_download_page_count(info_p, ch["id"], len(imgs)):
+                                print("[manga-dl] 下载页数元数据写入失败", flush=True)
+                            images_total += len(imgs)
+                            with self._lock:
+                                t = self._tasks.get(key)
+                                if t:
+                                    t["images_total"] = images_total
+                        imgs = pages.images
                         with self._lock:
-                            t = self._tasks.get(key)
-                            if t:
-                                t["images_total"] = images_total
-                        # 同章图片并发下载（IMG_PARALLEL）
-                        from concurrent.futures import ThreadPoolExecutor as _TPE
+                            next_chapter = order.peek(exclude=ch["id"])
+                        _kick(next_chapter)
                         # ch["id"] 用默认参数固化：闭包引用循环变量时，
                         # 只要线程池改为跨章节复用就会把图片写到错误章节目录
                         _ch_id = ch["id"]
@@ -1593,12 +1635,16 @@ class DownloadManager:
                             # 进度定期落盘（节流）：强杀/断电后恢复出来的进度不能是 0
                             self._save_throttled()
                             return 1
-                        with _TPE(max_workers=_img_parallel_for(source)) as _pex:
-                            _rets = list(_pex.map(_dl_one, list(enumerate(imgs))))
-                        _done_here = sum(1 for r in _rets if r == 1)
-                        _bad_here = sum(1 for r in _rets if r == -1)
-                        _skip_here = sum(1 for r in _rets if r == 2)
-                        _store_here = sum(1 for r in _rets if r == -2)
+                        def reading_moved():
+                            with self._lock:
+                                return len(suspended) < 2 and order.should_yield(_ch_id)
+
+                        batch = transfer_slice(_dl_one, pages, _img_parallel_for(source), reading_moved)
+                        images_done += batch[1]
+                        _done_here = pages.successful
+                        _bad_here = pages.bad
+                        _skip_here = batch[2]
+                        _store_here = batch[-2]
                         if _store_here:
                             # 本地写不进去（目录不可写/磁盘满）：继续重试其它页毫无意义，
                             # 立刻终止任务并说清原因——否则用户看到的是"一直在下载"
@@ -1618,7 +1664,6 @@ class DownloadManager:
                             self._mark_done(key, "error", error=_msg,
                                             stop_reason=_msg)
                             return
-                        images_done += _done_here
                         if _skip_here:
                             # 暂停/取消已在下载途中请求 → 立即退出任务
                             _cp = self._checkpoint(key)
@@ -1631,6 +1676,9 @@ class DownloadManager:
                                         _t["current"] = "已暂停（本页下载完成后停止）"
                                 if self._apply_checkpoint(key, _cp):
                                     return
+                        if pages.offset < len(imgs):
+                            suspended[_ch_id] = pages
+                            continue
                         if _bad_here:
                             # 源站坏页章节：记录但不计 failed_chapters（R38：
                             # 《反转练习生》5页占位图曾把整任务拖成 error 误导重启）
@@ -1706,6 +1754,7 @@ class DownloadManager:
                                 t["current"] = f"失败: {ch.get('name','')}"
                     done += 1
                     with self._lock:
+                        order.finish(ch["id"])
                         t = self._tasks.get(key)
                         if t:
                             t["done"] = done
@@ -1919,7 +1968,7 @@ class DownloadManager:
             # 不经 _mark_done → 泄漏；漏 2 次后 _active 卡满 MAX_PARALLEL，
             # 进程余生不再启动任何下载）
             try:
-                _img_ex.shutdown(wait=False)      # 流水线预取线程（若在）
+                _img_ex.shutdown(wait=False, cancel_futures=True)      # 流水线预取线程（若在）
             except Exception:
                 pass
             with self._lock:

@@ -341,8 +341,10 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
         val c = url.openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
-            c.connectTimeout = 8000
+            val readingPriority = method == "POST" && path.endsWith(READING_PRIORITY_SUFFIX)
+            c.connectTimeout = if (readingPriority) 2_000 else 8_000
             c.readTimeout = when {
+                readingPriority -> 2_000
                 path.endsWith("/txt-chapters/preview") || path.endsWith("/txt-chapters/apply") -> 180_000
                 path == "/api/opds/import" || path.startsWith("/api/sources/repositories/") && path.endsWith("/action") -> 180_000
                 method == "POST" -> 45_000
@@ -376,7 +378,7 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             // （实测：禁漫分类取数超时 → 界面显示"读取分类失败：HTTP 0 · "）。
             val why = when (t) {
                 is java.net.SocketTimeoutException ->
-                    "请求超时（引擎 ${if (method == "POST") 45 else 30} 秒内未返回）：" +
+                    "请求超时（引擎 ${c.readTimeout / 1000} 秒内未返回）：" +
                         "目标源站可能不可达或响应过慢"
                 is java.net.ConnectException ->
                     "无法连接本机引擎（端口未监听）：引擎可能正在启动或已退出"

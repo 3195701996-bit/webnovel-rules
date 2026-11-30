@@ -324,6 +324,10 @@ const READER = read('templates/manga_reader.html');
 const RC_DECL = `let _renderGen = 0;
 let _curGen = 0;
 let _curChId = '';
+let chapterRequest = null;
+let chapterChosen = false;
+const reloadedReader = false;
+const readingPriority = createMangaReadingPriority('/fixture/reading-priority');
 let _scrollIO = null;
 let _seekGeneration = 0, _pendingScrollSeek = null;
 let _pageIdx = 0;
@@ -421,7 +425,7 @@ const rcFetch = (u, opt) => {
                                  : Promise.resolve(spec.json)) });
 };
 vm.createContext(rcSandbox);
-vm.runInContext(RC_DECL + 'let loading = false;\nlet chIdx0 = 0;\nlet pg0 = 1;\n'
+vm.runInContext(read('static/js/manga_reading_priority.js') + '\n' + RC_DECL + 'let loading = false;\nlet chIdx0 = 0;\nlet pg0 = 1;\n'
   + RC_PAGEBOUNDARY + '\n' + RC_RENDERSCROLL + '\n' + RC_MOUNT + '\n' + RC_CHAPTER + '\n' + RC_SHOWPAGE + '\n' + RC_GOTO +
   `\n;globalThis.__r = { renderScroll, _mountImg, showPage, renderChapter, gotoChapter,
    get curGen(){return _curGen;}, set curGen(v){_curGen=v;},
@@ -599,6 +603,7 @@ assert.ok(/c\.cover_view \|\| c\.cover/.test(LIB_ALL),
 // 契约：读到服务器历史之前绝不写；读到后按当前进度写；显式点章也要恢复
 // 同话的章内页码；迟到读到时若用户未自行导航则跟随服务器进度。
 const MP_DECL = `let _pendingScrollSeek = null;
+let chapterChosen = false;
 let _histReady = false;
 let _fallbackChIdx = null;
 let _histTimer = null;
