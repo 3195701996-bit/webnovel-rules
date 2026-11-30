@@ -196,6 +196,35 @@ def test_specialist_audience_object_is_not_a_generic_label():
     assert books(opds.read_feed(atom(entry("教学研究", fields)), PG)) == ["教学研究"]
 
 
+@pytest.mark.parametrize("encoding", ["atom", "json"])
+def test_audience_role_and_age_are_combined_per_edition(encoding):
+    # Same title and age range across editions. Only the intended reader differs.
+    fields = [
+        (None, None), ("General", "learner"), (["Children"], None),
+        ("General", "teacher"), ("Children", "teacher"), (["Children", "Researchers"], None),
+    ]
+    entries = []
+    for i, (types, role) in enumerate(fields):
+        title = f"水文测量版 {i}"
+        if encoding == "json":
+            audience = {"@type": "EducationalAudience"}
+            if types:
+                audience["audienceType"] = types
+            if role:
+                audience["educationalRole"] = role
+            entries.append({"metadata": {"title": title, "audience": audience, "typicalAgeRange": "6-9"}})
+        else:
+            labels = types if isinstance(types, list) else [types] if types else []
+            tags = "".join(f"<s:audienceType>{t}</s:audienceType>" for t in labels)
+            if role:
+                tags += f"<s:educationalRole>{role}</s:educationalRole>"
+            entries.append(entry(title, f"<s:audience><s:EducationalAudience>{tags}</s:EducationalAudience>"
+                                 "</s:audience><s:typicalAgeRange>6-9</s:typicalAgeRange>"))
+    data = atom("".join(entries)) if encoding == "atom" else json.dumps({"metadata": {}, "publications": entries}).encode()
+    assert books(opds.read_feed(data, PG + "search?page=2")) == [f"水文测量版 {i}" for i in (3, 4, 5)]
+    assert len(books(opds.read_feed(data, "https://personal.example/feed"))) == len(entries)
+
+
 # Public OPDS fields transcribed from the named publishers' catalog, 2026-11-30.
 PG_BOOK = "https://www.gutenberg.org/ebooks/"
 WL_SLUG = "tuwim-lokomotywa-i-inne-wiersze-dla-dzieci"

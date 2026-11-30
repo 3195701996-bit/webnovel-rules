@@ -113,6 +113,34 @@ class PublicCatalogTest {
         }
     }
 
+    @Test fun publicCatalogDistinguishesSchoolEditionsFromTeacherManuals(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa"))
+        val gateway = EngineGateway(ctx)
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            val py = com.chaquo.python.Python.getInstance()
+            val catalog = py.getModule("engine.opds")
+            val json = py.getModule("json")
+            val publications = JSONArray()
+            fun edition(title: String, audience: JSONObject) {
+                publications.put(JSONObject().put("metadata", JSONObject().put("title", title)
+                    .put("audience", audience).put("typicalAgeRange", "6-9")))
+            }
+            edition("分龄版", JSONObject().put("@type", "EducationalAudience"))
+            edition("教学研究版", JSONObject().put("audienceType", "General").put("educationalRole", "teacher"))
+            val raw = JSONObject().put("metadata", JSONObject()).put("publications", publications).toString()
+            val data = py.getModule("builtins").callAttr("bytes", raw, "utf-8")
+            val feed = catalog.callAttr("read_feed", data, "https://opds-test.pglaf.org/opds/search?page=2")
+            val books = JSONObject(json.callAttr("dumps", feed).toString())
+                .getJSONArray("sections").getJSONObject(0).getJSONArray("books")
+            assertEquals(1, books.length())
+            assertEquals("教学研究版", books.getJSONObject(0).getString("title"))
+        } finally {
+            gateway.close()
+        }
+    }
+
     @Test fun withdrawnPresetOfferCannotImportFromAnOldPage(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))

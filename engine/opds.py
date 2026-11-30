@@ -98,10 +98,14 @@ def _children_subject(preset, scheme, code, label):
     return preset == "unglue.it" and not scheme and _children_heading(code)
 
 
-def _audience_label(value):
-    if isinstance(value, dict):
-        value = value.get("audienceType", value.get("@id"))
-    return value.strip().casefold() if isinstance(value, str) else None
+def _json_audience_labels(value):
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, dict):
+            fields = [item[k] for k in ("audienceType", "educationalRole") if item.get(k)] or [item.get("@id")]
+            for field in fields:
+                yield from field if isinstance(field, list) else [field]
+        else:
+            yield item
 
 
 def _child_age_range(value):
@@ -194,7 +198,9 @@ def _publication_children(preset, identifier, subjects, files, dedicated, audien
     if evidence == "child" or any(_excluded_acquisition(url) for url in files):
         return True
     # Some feeds label every edition "General" alongside more precise book metadata.
-    specific_audiences = {_audience_label(value) for value in audience if value} - {"", "general", "general audience"}
+    # A learner can be any age. Check the edition's age/subject when that is the only label.
+    generic = {"", "general", "general audience", "learner", "student"}
+    specific_audiences = {value.strip().casefold() for value in audience if isinstance(value, str)} - generic
     if specific_audiences:
         return specific_audiences <= {
             "children", "preschool children", "niños", "dzieci", "https://ns.editeur.org/onix/en/28/02",
@@ -222,8 +228,7 @@ def _is_full_acquisition(link):
 
 def _json_children(meta, preset, links, base, dedicated):
     audience = meta.get("audience", meta.get("http://purl.org/dc/terms/audience", []))
-    if not isinstance(audience, list):
-        audience = [audience]
+    audience = _json_audience_labels(audience)
     ages = [meta["typicalAgeRange"]] if meta.get("typicalAgeRange") else []
     subjects = meta.get("subject")
     headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
@@ -238,7 +243,8 @@ def _atom_children(entry, preset, links, dedicated):
         for node in entry.findall(f"{{{ns}}}audience"):
             types = node.findall(f".//{{{ns}}}audienceType")
             roles = node.findall(f".//{{{ns}}}educationalRole")
-            audience.extend([t.text for t in types] or [role.text for role in roles] or [node.get(_RDF_RESOURCE) or node.text])
+            labels = [field.text for field in types + roles if field.text and field.text.strip()]
+            audience.extend(labels or [node.get(_RDF_RESOURCE) or node.text])
     ages = [node.text for ns in _SCHEMA for node in entry.findall(f"{{{ns}}}typicalAgeRange") if node.text]
     headings = [(node.get("scheme"), node.get("term", ""), node.get("label", ""))
                 for node in entry.findall(ATOM + "category")]
