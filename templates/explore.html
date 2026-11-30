@@ -6,6 +6,7 @@
 <title>小说榜单 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/content_advisories.css">
 <link rel="stylesheet" href="/static/css/discovery_quick_actions.css">
 </head>
 <body>
@@ -19,6 +20,7 @@
 <main class="container novel-explore">
   <button id="explore-back" class="btn" hidden>返回</button>
   <h1 id="explore-heading" tabindex="-1">小说榜单</h1>
+  <button type="button" class="btn topic-settings" aria-haspopup="dialog">主题提示偏好</button>
   <p class="explore-note">仅展示来源实际提供的榜单和分类；不同来源的排行规则各自独立。</p>
   <p id="explore-status" role="status" aria-live="polite">正在读取来源…</p>
   <button id="explore-retry" class="btn" hidden>重试</button>
@@ -31,6 +33,7 @@
   </nav>
 </main>
 <script src="/static/js/common.js"></script>
+{% include 'content_advisories.html' %}
 <script src="/static/js/discovery_quick_actions.js"></script>
 <script src="/static/js/saved_searches.js"></script>
 <script src="/static/js/novel_explore.js"></script>

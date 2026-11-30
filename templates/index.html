@@ -6,6 +6,7 @@
 <title>发现作品 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/content_advisories.css">
 <link rel="stylesheet" href="/static/css/discovery_quick_actions.css">
 <link rel="stylesheet" href="/static/css/discovery_search.css">
 </head>
@@ -31,6 +32,7 @@
     <div class="discovery-heading">
       <h1>小说搜索</h1>
       <span id="search-hint"></span>
+      <button type="button" class="btn topic-settings" aria-haspopup="dialog">主题提示偏好</button>
       <button class="btn" id="save-query" type="button">保存搜索</button>
     </div>
     <div class="search-bar">
@@ -83,6 +85,7 @@
 </main>
 
 <script src="/static/js/common.js"></script>
+{% include 'content_advisories.html' %}
 <script src="/static/js/discovery_quick_actions.js"></script>
 <script src="/static/js/saved_searches.js"></script>
 <script src="/static/js/search_batch.js"></script>
@@ -232,12 +235,23 @@ function bindRowEvents(row, g) {
     const sources = g.sources || [];
     const s = sources[sel.selectedIndex] || sources[0];
     if (!s) return;
+    ContentAdvisories.remember(selectedEdition);
     rememberNovelResults();
     history.replaceState({...history.state, novelEdition:{source:s.source_uid, url:s.book_url, y:scrollY}}, '');
     location.href = '/novel_detail?' + editionQuery({source_uid:s.source_uid, book_url:s.book_url,
       name:g.name || ''}, s, sources.length === 1 ? g : null);
   };
   const sel = row.querySelector('.src-select');
+  const slot = document.createElement('div');
+  row.querySelector('.ops').before(slot);
+  let selectedEdition;
+  function showTopics(detail) {
+    const src = g.sources?.[sel.selectedIndex];
+    selectedEdition = src && ContentAdvisories.work('novel', src.source_uid, src.book_url, detail, src, g.sources.length === 1 ? g : null);
+    slot.replaceChildren();
+    ContentAdvisories.mark(slot, selectedEdition, g.sources?.length > 1 ? sel.selectedOptions[0].dataset.label : '');
+  }
+  showTopics();
   DiscoveryQuickActions.bind(row, row.querySelector('.ops'), g.name, () => {
     const selected = g.sources?.[sel.selectedIndex];
     return discoveryEditions('novel', g).filter(({item}) =>
@@ -246,6 +260,7 @@ function bindRowEvents(row, g) {
   sel.onchange = async () => {
     const s = (g.sources || [])[parseInt(sel.value, 10)];
     if (!s) return;
+    showTopics();
     const selected = sel.value;
     const option = sel.selectedOptions[0];
     history.replaceState({...history.state, novelEdition:{source:s.source_uid, url:s.book_url, y:scrollY}}, '');
@@ -266,6 +281,7 @@ function bindRowEvents(row, g) {
       const d = await r.json();
       if (!sel.isConnected || sel.value !== selected) return;
       if (d.ok) {
+        if (d.content_topics || d.tags || d.genre || d.genres) showTopics(d);
         const bits = [];
         if (d.chapter_count) bits.push('共 ' + d.chapter_count + ' 章');
         if (d.last_chapter) bits.push('最新章节：' + esc(d.last_chapter.slice(0, 26)));

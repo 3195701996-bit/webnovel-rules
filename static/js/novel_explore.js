@@ -100,6 +100,10 @@
             toast('已加入下载，可在下载页查看进度', 'ok');
           } catch (error) { download.disabled = false; toast(error.message || '创建下载失败，可重试', 'error'); }
         });
+        const edition = ContentAdvisories.work('novel', sourceUid, book.book_url, book);
+        ContentAdvisories.mark(card, edition);
+        detail.addEventListener('click', () => ContentAdvisories.remember(edition));
+        detail.addEventListener('auxclick', () => ContentAdvisories.remember(edition));
         actions.append(detail, download);
         DiscoveryQuickActions.bind(card, actions, heading.textContent, () =>
           discoveryEditions('novel', {...book, source_uid:sourceUid, source_name:sourceName}));

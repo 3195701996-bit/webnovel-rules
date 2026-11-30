@@ -6,6 +6,7 @@
 <title>小说详情 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/content_advisories.css">
 <style>
 /* ── 小说详情页（对齐漫画详情设计）── */
 .detail-wrap { max-width: 860px; margin: 0 auto; }
@@ -115,6 +116,12 @@
     </div>
   </div>
 
+  <section class="topic-detail" aria-label="此版本的主题提示" hidden>
+    <div class="topic-detail-result"></div>
+    <button type="button" class="btn topic-personal" aria-haspopup="dialog">编辑个人主题备注</button>
+    <button type="button" class="btn topic-settings" aria-haspopup="dialog">主题提示偏好</button>
+  </section>
+
   <div class="fn-row">
     <button class="fn-btn fn-continue" id="read-btn" style="display:none;">▶ 继续阅读</button>
     <button class="fn-btn fn-download" id="dl-btn" style="display:none;">↓ 下载本书</button>
@@ -186,6 +193,7 @@
 </dialog>
 {% include 'related_dialog.html' %}
 <script src="/static/js/common.js"></script>
+{% include 'content_advisories.html' %}
 <script src="/static/js/toc_render.js"></script>
 <script src="/static/js/novel_chapter_filters.js"></script>
 <script src="/static/js/novel_cleaning.js"></script>
@@ -288,6 +296,10 @@ async function loadLibraryMode() {
   $('#title').textContent = NAME || '加载中…';
   try {
     const d = await requestJSON('/api/books/' + encodeURIComponent(KEY));
+    const edition = ContentAdvisories.work('novel', d.local_import ? 'local' : d.source_uid,
+      d.local_import ? KEY : d.book_url, d);
+    ContentAdvisories.setDetail(edition, [d.name || KEY,
+      d.local_import ? '本地书库' : d.source_name || d.source_uid].filter(Boolean).join(' · '));
     configureTxtChapters(d);
     showPublisherAccessibility(d.publisher_accessibility);
     $('#title').textContent = d.name || NAME;
@@ -451,7 +463,9 @@ async function loadSearchMode() {
     SEARCH_SOURCES.forEach((s, i) => {
       const o = document.createElement('option');
       o.value = i;
-      o.textContent = s.source_name + (s.chapter_count ? '（' + s.chapter_count + '章）' : '');
+      const name = s.source_name || s.source_uid;
+      const tied = SEARCH_SOURCES.some(other => other !== s && (other.source_name || other.source_uid) === name);
+      o.textContent = name + (tied ? ' · ' + s.source_uid + ' · ' + s.book_url : '') + (s.chapter_count ? '（' + s.chapter_count + '章）' : '');
       sel.appendChild(o);
     });
     sel.onchange = () => selectSource(SEARCH_SOURCES[parseInt(sel.value, 10)]);
@@ -471,6 +485,13 @@ async function loadSearchMode() {
 // 保证旧源请求后返回时绝不覆盖新源的任何字段与下载参数
 let _srcGen = 0;
 let _srcAbort = null;
+function showSearchTopics(src, metadata) {
+  const remembered = ContentAdvisories.remembered('novel', src.source_uid, src.book_url);
+  const edition = ContentAdvisories.work('novel', src.source_uid, src.book_url, metadata, remembered, src);
+  const label = $('#src-select').selectedOptions[0]?.textContent || src.source_name || src.source_uid;
+  ContentAdvisories.setDetail(edition, [NAME, label].filter(Boolean).join(' · '));
+}
+
 function selectSource(src) {
   if (!src) return;
   $('#publisher-accessibility').hidden = true;
@@ -478,6 +499,7 @@ function selectSource(src) {
   const work = {source:src.source_uid, url:src.book_url, title:NAME || src.book_url};
   const fromLink = src.source_uid === SRC_UID && src.book_url === BOOK_URL ?
     {author:params.get('author'), tags:params.getAll('tags')} : null;
+  showSearchTopics(src);
   const current = new URLSearchParams(location.search);
   if (current.get('source_uid') !== src.source_uid || current.get('book_url') !== src.book_url) {
     history.replaceState(null, '', '/novel_detail?' + editionQuery({
@@ -555,6 +577,7 @@ async function loadSearchDetail(src, gen, signal, work, fromLink) {
       body: {source_uid: src.source_uid, book_url: src.book_url}});
     if (gen !== _srcGen) return;   // A04: 已换源，过期详情响应直接丢弃
     if (!d.ok) throw new Error(d.error || '详情获取失败');
+    showSearchTopics(src, d);
     showShelfLink({...work, title:d.name || work.title}, d, fromLink, src);
     showPublisherAccessibility(d.publisher_accessibility);
     showRelatedFor({kind:'novel',source:src.source_uid,url:src.book_url,author:d.author});

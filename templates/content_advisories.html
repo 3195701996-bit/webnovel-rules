@@ -1,0 +1,20 @@
+<dialog id="topic-editor" aria-labelledby="topic-title" aria-describedby="topic-help">
+  <form>
+    <h2 id="topic-title"></h2>
+    <p id="topic-help"></p>
+    <label for="topic-input">主题词（每行一个）</label>
+    <textarea id="topic-input" rows="5" spellcheck="false" aria-describedby="topic-limit"></textarea>
+    <small id="topic-limit">最多 64 个主题，每个最多 80 字。</small>
+    <fieldset id="topic-choices" hidden>
+      <legend>此版本的分类标签</legend>
+      <div></div>
+    </fieldset>
+    <p id="topic-message" role="status"></p>
+    <div class="topic-actions">
+      <button type="button" class="btn" id="topic-reload" hidden>重新读取</button>
+      <button type="button" class="btn" id="topic-close">关闭</button>
+      <button type="submit" class="btn primary" id="topic-save">保存</button>
+    </div>
+  </form>
+</dialog>
+<script src="/static/js/content_advisories.js"></script>

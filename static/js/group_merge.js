@@ -28,10 +28,11 @@
     return JSON.stringify([
       (g && g.name) || '', (g && g.author) || '',
       (g && g.intro) || '', (g && g.cover) || '', (g && g.tags) || [],
+      g && [g.content_topics, g.genre, g.genres],
       srcs.map(function (s) {
         return [
           (s && s.source_uid) || '', (s && s.book_url) || '',
-          (s && s.author) || '', (s && s.tags) || [],
+          (s && s.author) || '', (s && s.tags) || [], s && [s.content_topics, s.genre, s.genres],
           (s && s.chapter_count) || 0, (s && s.last_chapter) || '',
           (s && s.update_time) || '', (s && s.word_count) || '',
         ];

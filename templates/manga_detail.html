@@ -6,6 +6,7 @@
 <title>漫画详情 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/content_advisories.css">
 <style>
 /* ── 详情页：封面/继续阅读/目录的阅读优先层级 ── */
 .detail-wrap { max-width: 960px; margin: 0 auto; padding-top:8px; }
@@ -250,6 +251,12 @@
   </div>
 
   <!-- 4. 功能按钮区（下载/继续阅读） -->
+  <section class="topic-detail" aria-label="此版本的主题提示" hidden>
+    <div class="topic-detail-result"></div>
+    <button type="button" class="btn topic-personal" aria-haspopup="dialog">编辑个人主题备注</button>
+    <button type="button" class="btn topic-settings" aria-haspopup="dialog">主题提示偏好</button>
+  </section>
+
   <div class="fn-row">
     <button class="fn-btn fn-continue" id="continue-btn" onclick="continueRead()" disabled>▶ 读取阅读记录…</button>
     <button class="fn-btn fn-download" id="dl-btn" onclick="downloadAll()">↓ 下载</button>
@@ -427,6 +434,7 @@
 <script src="/static/js/manga_metadata_cbz.js"></script>
 <script src="/static/js/manga_eink_export.js"></script>
 <script src="/static/js/common.js"></script>
+{% include 'content_advisories.html' %}
 <script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
 <script src="/static/js/manga_local_manager.js"></script>
@@ -660,6 +668,7 @@ async function load() {
         searchItem = {author:saved.get('author'), tags:saved.getAll('tags')};
       }
     } catch {}
+    showMangaTopics(detail, searchItem);
     const shelfQuery = editionQuery(workQuery, detail,
       {author:params.get('author'), tags:params.getAll('tags')}, searchItem);
     $('#shelf-picker').href = '/shelves?' + shelfQuery; $('#shelf-picker').hidden = false;
@@ -977,12 +986,19 @@ function downloadAll() {
     + '&title=' + encodeURIComponent(metadata.title)
     + '&cover=' + encodeURIComponent(metadata.cover) + '&selection=visible';
 }
+function showMangaTopics(record, searchItem) {
+  const edition = ContentAdvisories.work('manga', SOURCE, CID, record,
+    ContentAdvisories.remembered('manga', SOURCE, CID), searchItem);
+  const label = [record?.title || CID, record?.source_name || SOURCE].join(' · ');
+  ContentAdvisories.setDetail(edition, label);
+}
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
   const sk = document.getElementById('skeleton');
   if (sk) sk.style.display = 'none';
   document.body.insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:var(--red);background:var(--red-soft);border-bottom:1px solid color-mix(in srgb,var(--red) 30%,transparent);">⚠️ 链接参数缺失或无效（source/id）。请 <a href="javascript:history.back()">返回</a> 重新进入。</div>');
 } else {
+  showMangaTopics();
   mountMangaMetadataCbz($('#export-metadata-cbz'), $('#metadata-cbz'), SOURCE, CID, () => detail);
   mountMangaEinkExport($('#export-eink'), $('#eink-export'), SOURCE, CID, () => detail);
   mountMangaPersonalMetadata({

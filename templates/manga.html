@@ -6,6 +6,7 @@
 <title>漫画 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/content_advisories.css">
 <link rel="stylesheet" href="/static/css/discovery_quick_actions.css">
 <style>
 .grid-c { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
@@ -40,6 +41,7 @@
     <button class="btn" id="tab-fav" aria-pressed="false" onclick="switchTab('fav')">收藏</button>
     <button class="btn" id="tab-hist" aria-pressed="false" onclick="switchTab('hist')">历史</button>
     <button class="btn" id="tab-browse" aria-pressed="false" onclick="switchTab('browse')">分类</button>
+    <button type="button" class="btn topic-settings" aria-haspopup="dialog">主题提示偏好</button>
     <button class="btn" id="refresh-favs" onclick="retryFavoriteUpdateCheck()" style="display:none;">🔄 检查收藏更新</button>
   </div>
   <div id="manga-search-panel">
@@ -85,6 +87,7 @@
   </section>
 </div>
 <script src="/static/js/common.js"></script>
+{% include 'content_advisories.html' %}
 <script src="/static/js/discovery_quick_actions.js"></script>
 <script src="/static/js/saved_searches.js"></script>
 <script src="/static/js/search_batch.js"></script>
@@ -279,6 +282,8 @@ function makeMangaCard(c) {
         </div>`;
       function openSource(source) {
         if (!source?.source || !source.id) { toast('该结果缺少源信息，请换一个'); return; }
+        if (window.ContentAdvisories) ContentAdvisories.remember(
+          ContentAdvisories.work('manga', source.source, source.id, source, srcs.length === 1 ? c : null));
         const query = editionQuery({source:source.source, id:source.id},
           source, srcs.length === 1 ? c : null);
         try {
@@ -303,7 +308,14 @@ function makeMangaCard(c) {
         e.preventDefault();
         card.click();
       });
-    return window.DiscoveryQuickActions?.mangaCard(card, c) || card;
+    const wrapper = window.DiscoveryQuickActions?.mangaCard(card, c) || card;
+    if (window.ContentAdvisories) {
+      const labels = srcs.length > 1 ? discoveryVersionLabels(srcs.map(s => ({sourceName:s.source_name,
+        item:{source:s.source, key:s.id, author:s.author}}))) : [];
+      srcs.forEach((s, i) => ContentAdvisories.mark(wrapper,
+        ContentAdvisories.work('manga', s.source, s.id, s, srcs.length === 1 ? c : null), labels[i]));
+    }
+    return wrapper;
 }
 
 function rememberMangaResults() {
@@ -325,6 +337,31 @@ function appendResults(list, box) {
     added++;
   });
   return added;
+}
+
+// A silent search may return newer edition tags or versions for an already displayed card.
+function refreshMangaGroups(groups, box) {
+  const groupKey = g => {
+    const primary = g.sources?.[0] || g;
+    return primary.source && primary.id != null && primary.id !== '' ? JSON.stringify([primary.source, primary.id]) : null;
+  };
+  const latest = new Map(groups.map(g => [groupKey(g), g]));
+  for (const card of box.children) {
+    if (!card._searchGroup) continue;
+    const key = groupKey(card._searchGroup);
+    const group = key && latest.get(key);
+    if (!group || JSON.stringify(card._searchGroup) === JSON.stringify(group)) continue;
+    const focusLink = card.querySelector('[role="link"]') === document.activeElement;
+    const focusAction = card.querySelector('.work-action-open') === document.activeElement;
+    const next = makeMangaCard(group);
+    next._searchGroup = group;
+    card.replaceWith(next);
+    if (focusLink || focusAction) {
+      next.querySelector(focusAction ? '.work-action-open' : '[role="link"]')?.focus({preventScroll:true});
+    }
+  }
+  latest.delete(null);
+  SEARCH.list = SEARCH.list.map(g => latest.get(groupKey(g)) || g);
 }
 
 // 空结果提示；fail=true 表示搜索失败/超时(区别于源站真空)
@@ -582,6 +619,7 @@ async function search(silent, fromSaved = false) {
           const s0 = (g.sources && g.sources[0]) || g;
           return !SEARCH.rendered.has((s0.source || '') + '|' + (s0.id || g.id || g.title));
         });
+        if (newGroups.length < groups.length) refreshMangaGroups(groups, box);
         if (newGroups.length) {
           appendResults(newGroups, box);
           SEARCH.list = SEARCH.list.concat(newGroups);
@@ -763,6 +801,7 @@ function switchTab(tab) {
     button.className = selected ? 'btn primary' : 'btn';
     button.setAttribute('aria-pressed', String(selected));
   });
+  window.ContentAdvisories?.schedule();
   syncFavoriteCheckStatusVisibility(tab);
   if (tab === 'fav') loadFavs();
   if (tab === 'hist') loadHist();

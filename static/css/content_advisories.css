@@ -1,0 +1,55 @@
+.topic-advisory {
+  display: grid;
+  gap: 2px;
+  margin-block: 8px;
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--border);
+  color: var(--text-secondary);
+  font-size: .83rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.topic-advisory[hidden], .topic-detail[hidden], #topic-editor [hidden] { display: none; }
+.topic-advisory[data-state="matched"] { border-color: var(--accent); }
+.topic-advisory strong { color: var(--text); }
+.topic-advisory small { margin-inline-start: .45em; color: var(--text-secondary); }
+.topic-detail { margin-block: 8px 12px; }
+.topic-detail button, #topic-editor button, .topic-settings { min-height: 44px; }
+#topic-editor {
+  margin: auto;
+  box-sizing: border-box;
+  width: min(28rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+#topic-editor::backdrop { background: rgb(20 30 35 / .45); }
+#topic-editor h2 { margin: 0 0 8px; font-size: 1.25rem; }
+#topic-editor p, #topic-limit { font-size: .9rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+#topic-editor label { display: block; margin: 16px 0 4px; font-weight: 600; }
+#topic-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--bg-base);
+  font: inherit;
+  resize: vertical;
+}
+#topic-message:not(:empty) { margin-top: 10px; }
+.topic-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#topic-editor :focus-visible, .topic-settings:focus-visible, .topic-detail button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#topic-choices { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+#topic-choices legend { margin-bottom: 5px; font-size: .9rem; }
+#topic-choices div { display: flex; flex-wrap: wrap; gap: 5px; }
+#topic-choices button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#topic-choices [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
