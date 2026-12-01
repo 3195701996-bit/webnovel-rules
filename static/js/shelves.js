@@ -250,28 +250,31 @@
     } catch (error) { report(error); }
     finally { busy = false; }
   }
-  const referrer = document.referrer && new URL(document.referrer);
-  const fromShelves = referrer && referrer.origin === location.origin && referrer.pathname === '/shelves';
   if (catalog) {
     document.title = '跨书目搜索 · 我的书架';
     el('title').textContent = '跨书目搜索';
     el('catalog-form').hidden = false; el('groups-link').hidden = false;
     fillRule(catalogForm, applied);
+    readerChildParent.set('/library', '← 书架', url =>
+      url.pathname === '/shelves' && !url.searchParams.has('group') &&
+        !url.searchParams.has('kind') && !url.searchParams.has('view') ? '← 分组' : '');
   } else if (gid) {
     el('search').value = params.get('q') || '';
-    el('back').href = '/shelves'; el('back').textContent = '← 分组';
-    if (fromShelves && !referrer.searchParams.has('group') &&
-        (referrer.searchParams.get('view') === 'search' || !referrer.searchParams.has('kind'))) {
-      el('back').href = referrer.href;
-      if (referrer.searchParams.get('view') === 'search') el('back').textContent = '← 搜索结果';
-    }
+    readerChildParent.set('/shelves', '← 分组', url => {
+      if (url.pathname !== '/shelves' || url.searchParams.has('group')) return '';
+      if (url.searchParams.get('view') === 'search') return '← 搜索结果';
+      return url.searchParams.has('kind') ? '' : '← 分组';
+    });
   } else if (target) {
     el('title').textContent = '保存到书架分组'; el('subtitle').hidden = false; el('subtitle').textContent = target.title;
-    if (document.referrer && new URL(document.referrer).origin === location.origin) {
-      el('back').textContent = '← 返回作品'; el('back').href = document.referrer;
-      el('back').onclick = event => { event.preventDefault(); history.back(); };
-    }
-  } else el('catalog-link').hidden = false;
+    const work = detail({...target, cached:target.local || !(target.source && target.url)});
+    readerChildParent.set(work || '/library', work ? '← 返回作品' : '← 书架', url =>
+      ['/novel_detail', '/manga_detail'].includes(url.pathname) ? '← 返回作品' : '');
+  } else {
+    el('catalog-link').hidden = false;
+    readerChildParent.set('/library', '← 书架', url =>
+      url.pathname === '/shelves' && url.searchParams.get('view') === 'search' ? '← 搜索结果' : '');
+  }
   el('create').hidden = !!gid || catalog; el('search').hidden = !gid;
   function openRule() {
     ruleRevision = group?.revision;
@@ -375,7 +378,8 @@
   el('next').onclick = () => { if (page < pages) turnPage(page + 1); };
   el('retry').onclick = () => load();
   window.addEventListener('pageshow', e => {
-    if (catalog) fillRule(catalogForm, applied);
+    const returning = e.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+    if (catalog && returning) fillRule(catalogForm, applied);
     if (e.persisted) load();
   });
   load();

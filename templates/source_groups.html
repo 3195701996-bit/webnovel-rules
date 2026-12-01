@@ -1,8 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>我的来源分组</title><link rel="stylesheet" href="/static/css/style.css"><link rel="icon" href="data:,"></head>
-<body><main class="container source-groups">
-<nav aria-label="上一级"><a id="back" href="/sources">返回来源管理</a></nav>
+<title>我的来源分组</title><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css"><link rel="icon" href="data:,"></head>
+<body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main class="container source-groups" id="shell-main" tabindex="-1">
+<nav aria-label="上一级"><a class="btn" id="back" data-reader-parent href="/sources">返回来源管理</a></nav>
 <header class="group-heading">
   <h1 id="title">我的来源分组</h1>
   <a class="btn primary" id="new" href="?new" hidden>新建分组</a>
@@ -26,4 +29,5 @@
   <div id="results" aria-live="polite"></div>
   <footer><button class="btn" id="remove">删除分组</button></footer>
 </section>
-</main><script src="/static/js/common.js"></script><script src="/static/js/source_groups.js"></script></body></html>
+</main><script src="/static/js/reader_child_parent.js"></script>
+<script src="/static/js/common.js"></script><script src="/static/js/source_groups.js"></script></body></html>

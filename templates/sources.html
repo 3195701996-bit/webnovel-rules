@@ -6,20 +6,10 @@
 <title>内容来源 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body class="sources-page">
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav>
-    <a href="/">🔍 发现</a>
-    <a href="/sources" class="active">来源管理</a>
-    <a href="/library">📖 书架</a>
-    <a href="/tasks_page">⬇ 下载</a>
-    <a href="/manga">🎨 漫画</a>
-    <a href="/diagnostics">诊断</a>
-  </nav>
-  <div class="spacer"></div>
-</header>
+<body class="reader-shell shell-child sources-page">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
 
 <dialog id="sample-dialog" aria-labelledby="sample-title">
   <h2 id="sample-title"></h2>
@@ -34,12 +24,14 @@
   </div>
 </dialog>
 
-<div class="container">
+<main class="container" id="shell-main" tabindex="-1">
+  <a class="btn" id="back" data-reader-parent href="/library?view=settings">← 返回设置</a>
   <h1 class="page-title">内容来源</h1>
   <p class="page-sub">导入 legado（阅读 App）格式书源，导入时自动校验可用性；支持启用/禁用与重新校验。</p>
 
   <a class="btn" href="/sources/groups">我的来源分组</a>
   <a class="btn" href="/sources/repositories">书源仓库</a>
+  <a class="btn" href="/diagnostics">运行诊断</a>
   <details id="manga-samples">
     <summary>漫画源 · 验证首图</summary>
     <div id="manga-sample-list" class="sample-sources"></div>
@@ -47,7 +39,7 @@
   <div class="form-card">
     <h2>📥 导入书源（自动校验）</h2>
     <textarea id="import-area" class="import-textarea" placeholder='粘贴书源 JSON（单个对象、数组，或 {"data":[...]} 包装），例如：&#10;[{"bookSourceName":"苦读书","bookSourceUrl":"https://m.kudushu.org",...}]'></textarea>
-    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+    <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
       <button class="btn primary" id="btn-import">导入并校验</button>
       <span class="hint" style="margin:0;">支持从 <a href="https://github.com/liufuyou/read" target="_blank">liufuyou/read</a>、<a href="https://github.com/aoaostar/legado" target="_blank">aoaostar/legado</a> 等开源书源合集复制 JSON</span>
     </div>
@@ -60,9 +52,10 @@
     <span id="check-all-status" class="source-check-status" role="status" aria-live="polite"></span></h3>
   <div id="check-all-result" class="source-check-result"></div>
   <div class="src-filter">
-    <input type="text" id="src-filter-input" placeholder="🔍 过滤书源（名称 / 网址 / 分组）…">
-    <select id="src-group-filter" style="padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+    <input type="text" id="src-filter-input" aria-label="过滤书源" value="{{ request.args.get('q', '') }}" placeholder="🔍 过滤书源（名称 / 网址 / 分组）…">
+    <select id="src-group-filter" aria-label="按分组过滤书源" style="padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
       <option value="">全部分组</option>
+      {% if request.args.get('group') %}<option selected>{{ request.args['group'] }}</option>{% endif %}
     </select>
   </div>
 
@@ -75,8 +68,9 @@
     <button class="btn small danger" id="batch-del">删除选中</button>
   </div>
   <div id="source-list"><div class="empty">加载中…</div></div>
-</div>
+</main>
 
+<script src="/static/js/reader_child_parent.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/source_sample.js"></script>
 <script>
@@ -506,6 +500,15 @@ if (bdel) bdel.onclick = async () => {
   loadSources();
 };
 $('#src-group-filter').addEventListener('change', renderSources);
+function rememberSourceFilter(event) {
+  const url = new URL(location.href);
+  const key = event.target.id === 'src-group-filter' ? 'group' : 'q';
+  if (event.target.value) url.searchParams.set(key, event.target.value);
+  else url.searchParams.delete(key);
+  history.replaceState(history.state, '', url);
+}
+$('#src-filter-input').addEventListener('input', rememberSourceFilter);
+$('#src-group-filter').addEventListener('change', rememberSourceFilter);
 </script>
 </body>
 </html>

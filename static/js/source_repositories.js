@@ -30,30 +30,39 @@
   }
   async function home() {
     const list = await request(base);
+    const previousId = catalog?.id;
     catalog = null;
     $('detail').hidden = true;
     $('home').hidden = false;
-    $('back').textContent = '← 来源管理';
-    $('saved').replaceChildren(...list.saved.map(s => button(s.url + ' · ' + s.count + ' 项', () =>
-      run(async () => open(await request(base + '/' + s.id))))));
+    readerChildParent.set();
+    let returnFocus = $('new').elements.url;
+    $('saved').replaceChildren(...list.saved.map(s => {
+      const choice = button(s.url + ' · ' + s.count + ' 项', () => run(async () => open(await request(base + '/' + s.id))));
+      if (s.id === previousId) returnFocus = choice;
+      return choice;
+    }));
     if (!list.saved.length) $('saved').textContent = '还没有订阅仓库';
     $('presets').replaceChildren(...list.presets.map(s => button(s.name, () => refresh(s.url))));
+    if (previousId) returnFocus.focus();
   }
   function refresh(url) {
     run(async () => open(await request(base, 'POST', {url})), '正在读取仓库清单…');
   }
   function open(data) {
+    const entering = !catalog;
     if (catalog?.id !== data.id) {
       $('filter').value = '';
       $('state').value = '';
       limit = pageSize;
     }
     catalog = data;
+    $('back').href = location.href;
     $('back').textContent = '← 仓库列表';
     $('home').hidden = true;
     $('detail').hidden = false;
     $('address').textContent = data.url + ' · ' + data.items.length + ' 项 · ' + data.checked.replace('T', ' ');
     draw();
+    if (entering) $('back').focus();
   }
   function sampleText(s) {
     const labels = {verified:'读到样章', partial:'部分通过', failed:'取样失败', unsupported:'缺少运行环境'};
@@ -115,6 +124,10 @@
   $('more').onclick = () => { limit += pageSize; draw(); };
   $('refresh').onclick = () => refresh(catalog.url);
   $('forget').onclick = () => run(async () => { await request(base+'/'+catalog.id,'DELETE'); await home(); return '已取消订阅，已安装的书源仍可使用'; });
-  $('back').onclick = e => { if (catalog || busy) { e.preventDefault(); run(home); } };
+  $('back').onclick = e => {
+    if (!catalog || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    run(home);
+  };
   run(home);
 })();

@@ -6,6 +6,7 @@
 <title>运行诊断 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 <style>
 .diagnostics-page .container { max-width:960px; }
 .diagnostics-actions { display:flex; gap:10px; flex-wrap:wrap; margin:16px 0; }
@@ -19,21 +20,16 @@
 .diagnostics-page .btn:focus-visible { outline:3px solid var(--accent-2); outline-offset:3px; }
 </style>
 </head>
-<body class="diagnostics-page">
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav aria-label="主导航">
-    <a href="/">🔍 发现</a><a href="/sources">来源管理</a><a href="/library">📖 书架</a>
-    <a href="/tasks_page">⬇ 下载</a><a href="/manga">🎨 漫画</a>
-    <a href="/diagnostics" class="active" aria-current="page">诊断</a>
-  </nav>
-</header>
-<main class="container">
+<body class="reader-shell shell-child diagnostics-page">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main class="container" id="shell-main" tabindex="-1">
+  <a class="btn" id="back" data-reader-parent href="/library?view=settings">← 返回设置</a>
   <h1 class="page-title">运行诊断</h1>
   <p class="page-sub">查看引擎状态，保留故障线索。此页只读取诊断信息，不修改书库、代理或下载任务，也不自动请求源站测速。</p>
   <section class="form-card" aria-labelledby="engine-heading">
     <h2 id="engine-heading">引擎与最近错误</h2>
     <button class="btn" id="diagnostics-refresh" type="button">刷新状态</button>
+    <a class="btn" href="/sources">来源管理</a>
     <p id="engine-status" class="diagnostics-status" role="status">正在读取引擎状态…</p>
     <pre id="engine-summary"></pre>
     <details>
@@ -58,6 +54,7 @@
     </details>
   </section>
 </main>
+<script src="/static/js/reader_child_parent.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/diagnostics.js"></script>
 </body>

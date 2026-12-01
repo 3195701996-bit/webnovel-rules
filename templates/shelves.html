@@ -16,6 +16,7 @@
 <!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>书架分组</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 {% set catalog_search = request.args.get('view') == 'search' and not request.args.get('group') %}
 {% if catalog_search %}<link rel="stylesheet" href="/static/css/content_advisories.css">{% endif %}
 <style>
@@ -46,8 +47,10 @@
 .shelves #rule-error[data-error],.shelves #notice[data-error]{color:var(--red)}
 .shelves #rule-dialog{width:min(36rem,92vw)}
 @media(max-width:32rem){.rule-fields{grid-template-columns:minmax(0,1fr)}}
-</style></head><body><main class="shelves">
-<nav><a href="/library" id="back">← 书架</a><a href="/shelves?view=search" id="catalog-link" hidden>跨书目搜索</a><a href="/shelves" id="groups-link" hidden>书架分组</a><span id="management" hidden><button class="btn" id="rename">重命名</button> <button class="btn" id="delete">删除分组</button></span></nav>
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main class="shelves" id="shell-main" tabindex="-1">
+<nav><a class="btn" id="back" data-reader-parent href="/library">← 书架</a><a href="/shelves?view=search" id="catalog-link" hidden>跨书目搜索</a><a href="/shelves" id="groups-link" hidden>书架分组</a><span id="management" hidden><button class="btn" id="rename">重命名</button> <button class="btn" id="delete">删除分组</button></span></nav>
 <h1 id="title">书架分组</h1><p id="subtitle" hidden></p>
 <form class="rule-form" id="catalog-form" method="get" action="/shelves" hidden>
   <input type="hidden" name="view" value="search">
@@ -85,6 +88,7 @@
 <button class="btn" type="submit">移动</button><button class="btn" id="cancel-move" type="button">取消</button></form></dialog>
 <p id="notice" role="status"></p><button class="btn" id="retry" hidden>刷新</button><button class="btn" id="undo" hidden>撤销移出</button>
 <div id="rows"></div><footer id="pages" hidden><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></footer>
-</main><script src="/static/js/common.js"></script>
+</main><script src="/static/js/reader_child_parent.js"></script>
+<script src="/static/js/common.js"></script>
 {% if catalog_search %}{% include 'content_advisories.html' %}{% endif %}
 <script src="/static/js/shelves.js"></script></body></html>

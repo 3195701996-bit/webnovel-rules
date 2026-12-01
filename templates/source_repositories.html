@@ -1,14 +1,17 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>书源仓库</title><link rel="stylesheet" href="/static/css/style.css"><link rel="icon" href="data:,">
+<title>书源仓库</title><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css"><link rel="icon" href="data:,">
 <style>
 main{max-width:52rem;margin:auto;padding:1rem;overflow-wrap:anywhere}
 form,.actions,.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:.65rem 0}input,select{padding:.65rem .8rem;font:inherit;background:var(--bg-base);color:var(--text);border:1px solid var(--border);border-radius:8px}input{flex:1;min-width:0}.filters label{display:flex;gap:.4rem;align-items:center}.filters label:first-child{flex:1 1 16rem}.repo-url{font-size:.9rem;color:var(--text-dim)}#status:empty{display:none}h1{margin:.65rem 0}
 article{border-bottom:1px solid var(--border);padding:.7rem 0}article p{margin:.25rem 0}h2{font-size:1.15rem}
 [hidden]{display:none!important}.btn{min-height:44px}
 </style></head>
-<body><main><a id="back" class="btn" href="/sources">← 来源管理</a><h1>书源仓库</h1>
+<body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" tabindex="-1"><a class="btn" id="back" data-reader-parent href="/sources">← 来源管理</a><h1>书源仓库</h1>
 <p id="status" role="status" aria-live="polite"></p>
 <section id="home"><form id="new"><input aria-label="仓库地址" name="url" type="url" required placeholder="书源清单的 HTTPS 地址"><button class="btn">添加仓库</button></form>
 <h2>已订阅</h2><div id="saved"></div><h2>公共仓库</h2><div class="actions" id="presets"></div></section>
@@ -16,4 +19,5 @@ article{border-bottom:1px solid var(--border);padding:.7rem 0}article p{margin:.
 <div class="filters"><label>筛选书源 <input type="search" id="filter"></label>
 <label>状态 <select id="state" aria-label="状态"><option value="">全部状态</option><option value="new">可安装</option><option value="update">有更新</option><option value="installed">已安装</option><option value="unsupported">暂不支持</option></select></label></div>
 <div id="rows"></div><button id="more" type="button" class="btn" hidden></button></section>
-</main><script src="/static/js/source_repositories.js"></script></body></html>
+</main><script src="/static/js/reader_child_parent.js"></script>
+<script src="/static/js/source_repositories.js"></script></body></html>

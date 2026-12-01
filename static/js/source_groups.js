@@ -20,12 +20,17 @@
   }
   const node = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
   const link = (text, href) => Object.assign(node('a', text), {href});
-  function setBack(text, href) { $('back').textContent = text; $('back').href = href; }
+  function setBack(text, href) {
+    const parent = new URL(href, location.href);
+    readerChildParent.set(parent.href, text, url => {
+      if (url.pathname !== parent.pathname || url.searchParams.has('edit') || url.searchParams.has('new')) return '';
+      return url.searchParams.get('group') === parent.searchParams.get('group') ? text : '';
+    });
+  }
   function editor(sources) {
     $('editor').hidden = false;
     $('title').textContent = group ? '编辑分组' : '新建分组';
     document.title = $('title').textContent + ' · 来源管理';
-    setBack('取消', group ? detail(id) : location.pathname);
     $('name').value = group?.name || '';
     const selected = new Set((group?.members || []).map(identity));
     const choices = new Map([...sources, ...(group?.members || [])].map(m => [identity(m), m]));
@@ -113,7 +118,6 @@
     }
     $('detail').hidden = false; $('edit').hidden = false;
     document.title = group.name + ' · 来源分组';
-    setBack('返回分组', location.pathname);
     $('title').textContent = group.name; $('edit').href = detail(id) + '&edit';
     $('remove').onclick = async e => {
       if (!confirm('删除「' + group.name + '」分组？来源仍可使用。')) return;
@@ -131,5 +135,7 @@
     };
     await showMembers($('keyword').value.trim());
   }
+  if (params.has('new') || (id && params.has('edit'))) setBack('取消', id ? detail(id) : location.pathname);
+  else if (id) setBack('返回分组', location.pathname);
   init().catch(err => { $('error').textContent = err.message; });
 })();
