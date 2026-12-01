@@ -66,8 +66,8 @@ internal fun ExcerptTagEditor(api: AnnotationApi, initial: BookAnnotation, onSav
             finally { busy = false }
         }
     }
-    Dialog(onDismissRequest = { if (!busy) onBack() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+    Dialog(onDismissRequest = { if (!busy) onBack() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(.92f)) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp)) {
                 Text("编辑摘录标签", style = MaterialTheme.typography.titleLarge)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("tag_editor_list")) {

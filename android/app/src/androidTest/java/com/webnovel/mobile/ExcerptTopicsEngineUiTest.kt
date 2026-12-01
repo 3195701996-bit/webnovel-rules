@@ -103,9 +103,44 @@ class ExcerptTopicsEngineUiTest {
         wait(facet).performClick()
         wait(hasText("共 $count 条摘录"))
     }
+    private fun verifyEditorActions() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val available = android.graphics.Rect()
+        ui.activityRule.scenario.onActivity { activity ->
+            activity.window.decorView.getWindowVisibleDisplayFrame(available)
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val metrics = activity.windowManager.currentWindowMetrics
+                val bars = metrics.windowInsets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars())
+                available.intersect(metrics.bounds.left + bars.left, metrics.bounds.top + bars.top,
+                    metrics.bounds.right - bars.right, metrics.bounds.bottom - bars.bottom)
+            }
+        }
+        for (label in listOf("取消", "保存标签")) {
+            fun find(node: android.view.accessibility.AccessibilityNodeInfo?): android.graphics.Rect? {
+                if (node == null) return null
+                if (node.text?.toString() == label || node.contentDescription?.toString() == label) {
+                    val button = generateSequence(node) { it.parent }.firstOrNull { it.isClickable } ?: node
+                    return android.graphics.Rect().also(button::getBoundsInScreen)
+                }
+                for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
+                return null
+            }
+            try {
+                ui.waitUntil("系统栏以内完整显示$label", 5_000) {
+                    find(automation.rootInActiveWindow)?.let { !it.isEmpty && available.contains(it) } == true
+                }
+            } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+                evidence("按钮边界")
+                throw AssertionError("$label 可用区域=$available 实际区域=${find(automation.rootInActiveWindow)}", failure)
+            }
+        }
+    }
+
     private fun evidence(name: String) {
         if (InstrumentationRegistry.getArguments().getString("docsGallery") != "1") return
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.waitForIdle(200, 4_000)
+        val bitmap = automation.takeScreenshot()
         try {
             File(checkNotNull(ctx.getExternalFilesDir(null)), "topic-$name.png").outputStream().use {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -161,6 +196,7 @@ class ExcerptTopicsEngineUiTest {
         click("读取最新标签")
         wait(hasText("最新标签 · $topic、对端校订"))
         ui.onNodeWithText("保存标签").assertIsDisplayed().assertIsNotEnabled()
+        verifyEditorActions()
         evidence("冲突核对")
         click("核对后保留草稿")
         click("保存标签")
