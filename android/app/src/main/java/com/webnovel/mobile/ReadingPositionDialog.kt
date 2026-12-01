@@ -51,8 +51,9 @@ private fun RecordSummary(record: PositionRecord) {
 }
 
 @Composable
-internal fun ReadingPositionDialog(gateway: EngineGateway, ep: EngineEndpoint, work: PositionWork, title: String,
-                                   close: (refreshDetail: Boolean) -> Unit) = key(ep, work) {
+internal fun ReadingPositionDialog(gateway: MangaSearchGateway, ep: EngineEndpoint, work: PositionWork, title: String,
+                                   reloadCatalog: (() -> Unit)? = null, close: (refreshDetail: Boolean) -> Unit) = key(ep, work) {
+    val online = work.targetJson != null
     val api = remember(gateway) { ReadingPositionApi(gateway, ep.port, work) }
     var previous by remember { mutableStateOf<PositionWork?>(null) }
     var oldQuery by remember { mutableStateOf(PositionQuery()) }
@@ -101,7 +102,7 @@ internal fun ReadingPositionDialog(gateway: EngineGateway, ep: EngineEndpoint, w
         Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight()) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row {
-                    TextButton(onClick = closeDialog, enabled = !saving) { Text("返回详情") }
+                    TextButton(onClick = closeDialog, enabled = !saving) { Text(if (online) "返回目录" else "返回详情") }
                     if (old != null && saved.isEmpty()) TextButton(onClick = back, enabled = !saving) {
                         Text(if (ref == null) "重选旧版本" else "重选目标章")
                     }
@@ -109,7 +110,7 @@ internal fun ReadingPositionDialog(gateway: EngineGateway, ep: EngineEndpoint, w
                 val list = key(old, ref, query, reload, saved) { rememberLazyListState() }
                 LazyColumn(Modifier.fillMaxSize().testTag("position_list"), state = list,
                     contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { Text("找回其他版本的阅读位置", style = MaterialTheme.typography.titleLarge) }
+                    item { Text(if (online) "从其他版本迁入阅读位置" else "找回其他版本的阅读位置", style = MaterialTheme.typography.titleLarge) }
                     item { Text("本版本 · $title\n${work.caption()}", style = MaterialTheme.typography.bodyMedium) }
                     when {
                         saved.isNotEmpty() -> item {
@@ -118,6 +119,7 @@ internal fun ReadingPositionDialog(gateway: EngineGateway, ep: EngineEndpoint, w
                         error.isNotEmpty() -> item {
                             Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("position_error"))
                             TextButton(onClick = { reload++ }) { Text("重新读取") }
+                            reloadCatalog?.let { refresh -> TextButton(onClick = refresh) { Text("重新读取来源目录") } }
                         }
                         result == null -> item { Text("正在读取阅读位置…") }
                         else -> {
@@ -144,7 +146,7 @@ internal fun ReadingPositionDialog(gateway: EngineGateway, ep: EngineEndpoint, w
                                         }
                                     }
                                     if (!ref.canKeep) Text("此章无法沿用旧章内位置。")
-                                    Text("确认后只更新本版本的续读位置，保留已有的已读记录。")
+                                    Text(if (online) "保存后，下载这个来源的版本即可从所选章续读。" else "确认后只更新本版本的续读位置，保留已有的已读记录。")
                                 }
                                 item {
                                     Button(onClick = {

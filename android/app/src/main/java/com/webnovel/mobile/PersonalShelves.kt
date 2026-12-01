@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -103,18 +105,20 @@ internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEn
         latestTopics?.let { initialWork?.withDetail(JSONObject(it)) } ?: initialWork
     }
     var lookingUp by remember(item) { mutableStateOf(false) }
+    var migratePosition by rememberSaveable(editionSource, editionUrl) { mutableStateOf(false) }
     var showCatalog by rememberSaveable(editionSource, editionUrl) { mutableStateOf(false) }
     if (showCatalog) {
         SearchNovelCatalogDialog(gateway, ep, editionSource, editionUrl, item.getString("title"),
             onShelf = { key -> showCatalog = false; open(Dest.Detail(key)) },
-            onClose = { showCatalog = false })
+            onClose = { showCatalog = false }, startMigration = migratePosition)
         return
     }
     AlertDialog(onDismissRequest = { if (!sending) close() },
         title = { Text(item.getString("title")) },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("书源：$editionSource")
-            TextButton(enabled = !sending, onClick = { showCatalog = true }) { Text("查看完整目录") }
+            TextButton(enabled = !sending, onClick = { migratePosition = false; showCatalog = true }) { Text("查看完整目录") }
+            TextButton(enabled = !sending, onClick = { migratePosition = true; showCatalog = true }) { Text("从其他版本迁入阅读位置") }
             AdvisoryDetail(gateway, ep, work)
             TextButton(modifier = Modifier.testTag("edition_entry"), enabled = !sending, onClick = {
                 open(Dest.EditionLinks(EditionRef.from(item).json().toString()))

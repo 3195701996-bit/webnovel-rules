@@ -4,8 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal data class PositionWork(val kind: String, val key: String, val source: String = "") {
-    fun json(): JSONObject = JSONObject().put("kind", kind).put("key", key).apply {
+internal data class PositionWork(val kind: String, val key: String, val source: String = "", val targetJson: String? = null) {
+    fun json(): JSONObject = targetJson?.let(::JSONObject) ?: JSONObject().put("kind", kind).put("key", key).apply {
         if (source.isNotEmpty()) put("source", source)
     }
 }

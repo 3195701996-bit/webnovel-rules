@@ -11,6 +11,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -21,10 +23,20 @@ internal fun searchNovelKey(source: String, url: String): String {
     return source + "_" + digest.take(5).joinToString("") { "%02x".format(it) }
 }
 
+private fun JSONObject.onlinePosition(source: String, url: String): PositionWork? {
+    val target = optJSONObject("position_target") ?: return null
+    val catalog = target.getJSONObject("catalog")
+    check(target.getString("kind") == "novel" && target.getString("key") == searchNovelKey(source, url) &&
+        catalog.getString("source_uid") == source && catalog.getString("book_url") == url) { "目录与所选来源不一致，请重新读取。" }
+    return PositionWork("novel", target.getString("key"), source, target.toString())
+}
+
 @Composable
 internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEndpoint, source: String,
-                                    url: String, title: String, onShelf: (String) -> Unit, onClose: () -> Unit) {
+                                    url: String, title: String, onShelf: (String) -> Unit, onClose: () -> Unit, startMigration: Boolean = false) = key(gateway, ep, source, url) {
     var page by rememberSaveable(source, url) { mutableIntStateOf(1) }
+    var openPosition by rememberSaveable { mutableStateOf(startMigration) }
+    var position by remember(page) { mutableStateOf<PositionWork?>(null) }
     var hasMore by remember(page) { mutableStateOf(false) }
     var rows by remember(page) { mutableStateOf<List<String>?>(null) }
     var revision by rememberSaveable(source, url) { mutableStateOf("") }
@@ -36,8 +48,9 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
         error = ""
         try {
             val key = searchNovelKey(source, url)
-            if (page == 1) {
+            if (page == 1 && !openPosition) {
                 val local = gateway.httpText(ep.port, bookPath(key))
+                currentCoroutineContext().ensureActive()
                 if (local.ok && EngineData.bookDetail(local.body) != null) {
                     onShelf(key)
                     return@LaunchedEffect
@@ -47,6 +60,7 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
             val body = JSONObject().put("source_uid", source).put("book_url", url)
             val revisionQuery = if (page > 1 && revision.isNotEmpty()) "&catalog_revision=" + android.net.Uri.encode(revision) else ""
             val result = gateway.httpPost(ep.port, "/api/search-toc?page=$page$revisionQuery", body.toString())
+            currentCoroutineContext().ensureActive()
             if (result.code == 409 && page > 1) {
                 changed = true
                 error = "来源目录已更新，请从第一页重新查看。"
@@ -55,6 +69,7 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
             val response = result.shelfResponse("读取书源目录")
             if (page == 1) revision = response.optString("catalog_revision")
             val chapters = response.getJSONArray("chapters")
+            position = if (chapters.length() > 0) response.onlinePosition(source, url) else null
             hasMore = response.optBoolean("has_more")
             total = response.optInt("chapter_count", chapters.length())
             rows = (0 until chapters.length()).map { i ->
@@ -68,7 +83,17 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
             error = failure.message ?: "目录读取失败"
         }
     }
-    AlertDialog(onDismissRequest = onClose, title = { Text(title) }, text = {
+    val target = position
+    if (openPosition && target != null && rows != null && error.isEmpty()) {
+        ReadingPositionDialog(gateway, ep, target, title, reloadCatalog = {
+            position = null
+            rows = null
+            changed = false
+            page = 1
+            revision = ""
+            attempt++
+        }) { openPosition = false }
+    } else AlertDialog(onDismissRequest = onClose, title = { Text(title) }, text = {
         Column {
             val chapters = rows
             when {
@@ -82,6 +107,8 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
                 chapters.isEmpty() -> Text("书源没有返回章节")
                 else -> {
                     Text("书源目录 · $total 章")
+                    if (target != null) TextButton(onClick = { openPosition = true }) { Text("从其他版本迁入阅读位置") }
+                    else if (openPosition) Text("当前来源没有可迁入阅读位置的目录。")
                     if (page > 1 || hasMore) Row {
                         TextButton(enabled = page > 1, onClick = { page-- }) { Text("上一页") }
                         TextButton(enabled = hasMore, onClick = { page++ }) { Text("下一页") }
