@@ -58,7 +58,8 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         }
     }
 
-    val captions = remember(group) { editionCaptions(group?.editions.orEmpty().associate { it.work to it.label }) }
+    val loaded = group
+    val captions = remember(loaded) { editionCaptions(loaded?.editions.orEmpty().associate { it.work to it.label }) }
     BackHandler(enabled = saving) {}
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -66,7 +67,6 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
             Text("作品版本", style = MaterialTheme.typography.titleLarge)
         }
         if (notice.isNotEmpty()) Text(notice, Modifier.padding(horizontal = 16.dp))
-        val loaded = group
         when {
             loadError.isNotEmpty() -> Column(Modifier.padding(16.dp)) {
                 Text(loadError, color = MaterialTheme.colorScheme.error)
@@ -98,7 +98,7 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         AlertDialog(onDismissRequest = { editing = null }, title = { Text("版本名称") },
             text = { Column {
                 Text(row.work.displayTitle)
-                Text(captions.getValue(row.work), style = MaterialTheme.typography.bodySmall)
+                Text(captions[row.work] ?: row.work.routeLabel, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(name, { name = it }, label = { Text("版本名称") },
                     supportingText = { Text("留空可清除名称") }, singleLine = true)
             } },
@@ -109,7 +109,7 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         AlertDialog(onDismissRequest = { unlinking = null }, title = { Text("解除关联") },
             text = { Column {
                 Text("将「${row.label.ifEmpty { row.work.displayTitle }}」从本组移出？")
-                Text(captions.getValue(row.work), style = MaterialTheme.typography.bodySmall)
+                Text(captions[row.work] ?: row.work.routeLabel, style = MaterialTheme.typography.bodySmall)
             } },
             confirmButton = { TextButton(onClick = { change(row, EditionChange.Unlink) }) { Text("解除关联") } },
             dismissButton = { TextButton(onClick = { unlinking = null }) { Text("取消") } })
@@ -179,7 +179,8 @@ private fun EditionPicker(gateway: MangaSearchGateway, ep: EngineEndpoint, api: 
         catch (failure: Exception) { candidateError = failure.message ?: "读取候选版本失败" }
     }
     val choice = selected
-    val captions = remember(results) { editionCaptions(results.orEmpty().associateWith { "" }) }
+    val matches = results
+    val captions = remember(matches) { editionCaptions(matches.orEmpty().associateWith { "" }) }
     val selectedGroup = candidate
     AlertDialog(onDismissRequest = close, title = { Text("关联版本") }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -188,10 +189,10 @@ private fun EditionPicker(gateway: MangaSearchGateway, ep: EngineEndpoint, api: 
                 if (searchError.isNotEmpty()) {
                     Text(searchError, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { retry++ }) { Text("重试") }
-                } else if (results == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else if (results?.isEmpty() == true) Text("本页没有可关联的版本")
+                } else if (matches == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (matches.isEmpty()) Text("本页没有可关联的版本")
                 LazyColumn(Modifier.weight(1f, fill = false)) {
-                    items(results.orEmpty()) { work ->
+                    items(matches.orEmpty()) { work ->
                         TextButton(onClick = { selected = work }, modifier = Modifier.fillMaxWidth().testTag("edition_candidate")) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(work.displayTitle)
