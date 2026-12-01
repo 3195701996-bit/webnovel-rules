@@ -20,8 +20,10 @@ def collection(tmp_path, monkeypatch, reader_browser):
     from server import manga_api, novel_api, state
 
     # Opening /library also schedules an unrelated upstream favorite-update job.
-    reader_browser[1].route('**/api/manga/favorites/check-updates', lambda route: route.fulfill(
-        json=dict(ok=True, running=False, checked=0)))
+    reader_browser[1].route(
+        lambda url: urlsplit(url).path == '/api/manga/favorites/check-updates',
+        lambda route: route.fulfill(json={'ok': True, 'running': False, 'checked': 0}),
+    )
 
     paths = dict(DATA_DIR=tmp_path, BOOKS_DIR=tmp_path / 'books',
                  BOOK_PROGRESS_FILE=tmp_path / 'book_progress.json',
