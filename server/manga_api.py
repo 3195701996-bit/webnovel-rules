@@ -29,7 +29,8 @@ from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
-from server import manga_auto_download, manga_inbox, manga_metadata
+from server import manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata
+from server.manga_favorite_undo import validate_favorites as _validate_favorites
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
     _err_response, _err_json, _safe_seg, _safe_str_arg, _safe_int_arg, _safe_comic_id,
@@ -3945,11 +3946,6 @@ def api_manga_history_save():
     return jsonify({"ok": True})
 
 
-def _validate_favorites(data):
-    if not isinstance(data, dict) or any(":" not in key or not isinstance(row, dict) for key, row in data.items()):
-        raise InvalidProgressStore("漫画收藏记录格式异常")
-
-
 def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
     """统一收藏写入；自动收藏不得抹掉未读数、更新时间或阅读身份。"""
     source = str(source or "").strip()
@@ -4552,31 +4548,36 @@ def api_manga_favorite_membership(source, comic_id):
 
 @bp.route("/api/manga/favorites/<source>/<comic_id>", methods=["DELETE"])
 def api_manga_favorites_del(source, comic_id):
-
     source = _safe_seg(source, "漫画源")
-    comic_id = _safe_comic_id(source, comic_id)
-    snapshots = []
-
-    def _del(d):
-        _validate_favorites(d)
-        for legacy_key, value in _manga_identity_rows(d, source, comic_id):
-            if value.get("inbox_subscription"):
-                snapshots.append(manga_inbox.snapshot_path(MANGA_FAV_FILE, manga_identity_source(source),
-                                                         comic_id, value["inbox_subscription"]))
-            d.pop(legacy_key, None)
-        return d
+    cid = _safe_comic_id(source, comic_id)
     try:
-        with manga_auto_download.lock:
-            update_json(MANGA_FAV_FILE, _del, {}, require_mapping=True)
-            for snapshot in snapshots:
-                for path in (snapshot, manga_auto_download.policy_path(snapshot)):
-                    try:
-                        path.unlink(missing_ok=True)
-                    except OSError as exc:
-                        print(f"[manga-inbox] 移除旧订阅记录失败: {type(exc).__name__}", flush=True)
-    except Exception as e:
-        return _err_response(e, 500, "收藏保存失败")
-    return jsonify({"ok": True})
+        result = manga_favorite_undo.remove(MANGA_FAV_FILE, manga_identity_source(source), cid,
+                                           _manga_identity_rows, undo=request.args.get("undo") == "1")
+    except Exception as exc:
+        return _err_response(exc, 500, "收藏保存失败")
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.post("/api/manga/favorites/<source>/<comic_id>/undo")
+def api_undo_manga_favorite_removal(source, comic_id):
+    source = _safe_seg(source, "漫画源")
+    cid = _safe_comic_id(source, comic_id)
+    data = request.get_json(silent=True)
+    token = data.get("undo_token") if isinstance(data, dict) else None
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+        return _err_json("撤销凭据无效", 400)
+    try:
+        result = manga_favorite_undo.restore(MANGA_FAV_FILE, manga_identity_source(source), cid,
+                                            _manga_identity_rows, token)
+    except manga_favorite_undo.UndoError as exc:
+        return _err_json(str(exc), exc.status)
+    except Exception as exc:
+        return _err_response(exc, 503, "无法恢复收藏，请检查存储后重试")
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
 
 
 @bp.route("/api/manga/<source>/<comic_id>/zip")

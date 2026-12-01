@@ -99,6 +99,13 @@
 .favorite-manga-card a.favorite-shortcut { display:flex; align-items:center; min-height:44px; box-sizing:border-box;
   padding:8px 10px; overflow-wrap:anywhere; color:var(--accent); border-top:1px solid var(--border); }
 .favorite-manga-remove:hover { color:var(--red); background:rgba(255,127,120,.07); }
+#favorite-undo-notices { position:fixed; z-index:45; inset-inline-end:1rem; bottom:1rem;
+  width:min(28rem,calc(100% - 2rem)); max-height:38vh; overflow:auto; }
+#favorite-undo-notices > div { display:flex; align-items:center; gap:.65rem; padding:.65rem;
+  margin-top:.3rem; background:var(--bg-elevated); color:var(--text); border:1px solid var(--border); border-radius:8px; }
+#favorite-undo-notices span { flex:1; min-width:0; overflow-wrap:anywhere; }
+#favorite-undo-notices button { flex:none; min-height:44px; }
+@media (max-width:599.98px) { #favorite-undo-notices { bottom:calc(4rem + env(safe-area-inset-bottom,0px)); } }
 #favorite-manga-check-status { flex:1 1 100%; color:var(--text-secondary); font-size:.78rem; line-height:1.4; }
 #favorite-manga-check-status[data-kind="success"] { color:var(--green); }
 #favorite-manga-check-status[data-kind="error"] { color:var(--red); }
@@ -162,7 +169,8 @@
     <button class="btn small" type="button" onclick="clearFavoriteMangaFilters()">清除筛选</button>
     <span id="favorite-filter-count" role="status" aria-live="polite"></span>
   </div>
-  <p class="page-sub">未读数以最近检查和实际阅读记录为准。</p>
+  <p class="page-sub">未读数以最近检查和实际阅读记录为准。取消收藏后，本地下载和阅读记录会保留。可在本页 15 秒内撤销，刷新或离开即关闭撤销入口。</p>
+  <div id="favorite-undo-notices" role="region" aria-label="收藏操作反馈"></div>
   <p id="favorite-filter-empty" class="empty" hidden>没有符合当前筛选的收藏。</p>
   <div id="favorite-manga-books" class="favorite-manga-grid" aria-live="polite">
     <div class="empty" style="grid-column:1/-1;">正在读取收藏…</div>
@@ -209,6 +217,7 @@
 
 <script src="/static/js/common.js"></script>
 <script src="/static/js/library_recent.js"></script>
+<script src="/static/js/library_favorite_undo.js"></script>
 <script>
 const activeShelfTab = document.getElementById('shell-main').dataset.libraryTab;
 function rememberShelfTab() {
@@ -218,6 +227,8 @@ window.addEventListener('pageshow', rememberShelfTab);
 const checkingKeys = new Set();   // 检查中的书籍 key，重渲染后保持按钮状态
 let _booksSig = '';   // R50: 书库数据指纹——内容无变化时跳过全量重绘
 let _mangaSig = '';   // （避免轮询每 6s/5s 重建 DOM：滚动被打断/按钮闪烁）
+const removeShelfFavorite = activeShelfTab === 'favorites'
+  ? bindFavoriteRemoval(document.getElementById('favorite-undo-notices'), loadFavoriteManga) : null;
 let _favoriteMangaSig = '';
 let _favoriteMangaLoadSeq = 0;
 let _favoriteMangaPendingTimer = 0;
@@ -415,25 +426,8 @@ async function loadFavoriteManga(fromPendingRetry = false) {
         } finally { retry.disabled = false; }
       };
       const remove = card.querySelector('.favorite-manga-remove');
-      remove.addEventListener('click', async event => {
-        event.stopPropagation();
-        const title = comic.title || comic.comic_id || '这部漫画';
-        if (!confirm(`取消收藏《${title}》？本地下载和阅读记录会保留。`)) return;
-        remove.disabled = true;
-        try {
-          const response = await fetch('/api/manga/favorites/'
-            + encodeURIComponent(comic.source || '') + '/'
-            + encodeURIComponent(comic.comic_id || ''), {method: 'DELETE'});
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok || result.ok === false) throw new Error(result.error || '取消收藏失败');
-          toast('已取消收藏；本地漫画和阅读记录未删除', 'ok');
-          _favoriteMangaSig = '';
-          await loadFavoriteManga();
-        } catch (error) {
-          remove.disabled = false;
-          toast('取消收藏失败：' + String(error.message || error).slice(0, 100), 'error');
-        }
-      });
+      card._favoriteKey = key;
+      remove.addEventListener('click', () => removeShelfFavorite(comic, remove, key));
       box.appendChild(card);
     });
     applyFavoriteMangaFilters();
