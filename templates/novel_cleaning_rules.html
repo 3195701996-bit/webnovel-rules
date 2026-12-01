@@ -1,0 +1,31 @@
+<dialog id="clean-rules" class="novel-cleaning" aria-labelledby="clean-rules-title">
+  <h2 id="clean-rules-title">正文替换规则</h2>
+  <p data-scope></p>
+  <div class="novel-cleaning-content rules-scroll">
+    <fieldset data-editor disabled>
+      <legend>规则草稿</legend>
+      <p>按列表顺序执行。整行匹配会替换整行，替换文字留空会移除匹配内容。保存后请在本书预览核对差异。</p>
+      <div data-rows></div>
+      <div class="rules-tools">
+        <button type="button" data-add>新增规则</button>
+        <button type="button" data-import>导入 JSON</button>
+        <input type="file" accept=".json,application/json" hidden>
+        <button type="button" data-export>导出当前规则</button>
+      </div>
+    </fieldset>
+    <section data-review hidden aria-labelledby="clean-rules-review-title">
+      <h3 id="clean-rules-review-title" tabindex="-1"></h3>
+      <p data-review-note></p>
+      <ol data-review-list></ol>
+      <button type="button" data-accept></button>
+      <button type="button" data-rebase hidden>按此版本继续编辑草稿</button>
+      <button type="button" data-dismiss>保留草稿</button>
+    </section>
+  </div>
+  <p data-status role="status"></p>
+  <div class="novel-cleaning-actions">
+    <button type="button" data-read hidden>读取已保存版本</button>
+    <button type="button" data-back>返回本书预览</button>
+    <button type="button" data-save disabled>保存规则</button>
+  </div>
+</dialog>

@@ -23,6 +23,26 @@
 .clean-chapter label { display:inline-flex; gap:.3rem; align-items:center; min-height:44px; }
 .novel-cleaning-content button { color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:.4rem; padding:.4rem .7rem; min-height:44px; }
 .novel-cleaning-content pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; padding:.5rem; border-inline-start:2px solid var(--border); }
+.cleaning-tools { justify-content:flex-start; margin-bottom:12px; }
+.cleaning-tools[hidden] { display:none; }
+#clean-rules[open] { display:flex; flex-direction:column; max-height:92dvh; overflow:hidden; }
+#clean-rules p { overflow-wrap:anywhere; margin:0 0 .65rem; }
+#clean-rules .rules-scroll { min-height:0; max-height:none; overflow:auto; overscroll-behavior:contain; }
+#clean-rules [data-editor] { padding:0; border:0; }
+#clean-rules fieldset { min-width:0; margin:0; }
+#clean-rules [data-rows] fieldset { padding:.6rem; margin-bottom:.65rem; border:1px solid var(--border); border-radius:.5rem; }
+#clean-rules label { display:grid; gap:.2rem; margin-bottom:.5rem; }
+#clean-rules :is(textarea,select) { box-sizing:border-box; width:100%; min-height:44px; padding:.4rem; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:.4rem; }
+#clean-rules textarea { resize:vertical; }
+#clean-rules .rules-tools { display:flex; flex-wrap:wrap; gap:.45rem; margin:.4rem 0; }
+#clean-rules [data-status] { margin:.6rem 0; max-height:16dvh; overflow:auto; }
+#clean-rules [data-review] li { white-space:pre-wrap; }
+#clean-rules [data-review-list] { padding-inline-start:1.7rem; list-style:decimal; }
+@media (max-width:480px) {
+  #clean-rules { width:calc(100% - 16px); padding:12px; }
+  #clean-rules .novel-cleaning-actions, .cleaning-tools { gap:6px; }
+  #clean-rules .novel-cleaning-actions button, .cleaning-tools button { padding:6px 10px; }
+}
 
 .reader-edition-results > p { padding:8px 0; border-bottom:1px solid var(--border); }
 .reader-edition .reader-edition-chapter { display:block; width:fit-content; padding:6px 0; text-decoration:underline; }

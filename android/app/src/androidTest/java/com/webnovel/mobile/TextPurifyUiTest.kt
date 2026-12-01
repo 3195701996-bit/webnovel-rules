@@ -16,6 +16,8 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
@@ -703,7 +705,8 @@ api.SourceCrawler = fixture_crawler
         landscape()
         rule.waitUntil(60_000) { nodes("novel_recovery_button") > 0 }
         rule.onAllNodesWithTag("novel_recovery_button")[0].performScrollTo().performClick()
-        rule.waitUntil(20_000) { nodes("novel_recovery_pick_$identity") > 0 }
+        rule.waitUntil(20_000) { texts("本地存档 1 项", substring = true) > 0 }
+        rule.onNodeWithTag("novel_recovery_list").performScrollToNode(hasTestTag("novel_recovery_pick_$identity"))
         rule.onAllNodesWithTag("novel_recovery_confirm")[0].assertIsDisplayed()
         rule.onAllNodesWithTag("novel_recovery_close")[0].assertIsDisplayed()
         rule.waitUntil(10_000) { texts("请选择需要恢复的存档。") > 0 }

@@ -2333,6 +2333,33 @@ def api_search_detail():
         return _err_response(e, 500, "详情获取失败")
 
 
+@bp.route("/api/books/<book_key>/reclean/rules", methods=["GET", "POST"])
+@_serialize_catalog_change
+def api_book_reclean_rules(book_key):
+    from engine.cleaning_rules import ReviewError, RuleScope
+
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    state = load_book_state(str(directory / "_state.json"))
+    if not state:
+        abort(404, "书籍不存在")
+    try:
+        scope = RuleScope.for_book(directory, state)
+        if request.method == "POST":
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise ReviewError("清洗规则参数必须是 JSON 对象")
+            result = scope.save(revision=data.get("revision"), version=data.get("version"), rules=data.get("rules"))
+        else:
+            result = scope.describe(scope.read())
+    except ReviewError as exc:
+        return _err_json(str(exc), exc.status)
+    except OSError:
+        return _err_json("规则保存失败，请检查存储后重试", 503)
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.route("/api/books/<book_key>/reclean", methods=["POST"])
 @_serialize_catalog_change
 def api_book_reclean(book_key):
@@ -2345,7 +2372,8 @@ def api_book_reclean(book_key):
 
     用法：
       · `?dry_run=1`（默认）：只统计会给什么结果，**不改任何文件**；
-      · 真正执行：`{"dry_run": false}` 或 `?dry_run=0`，逐章改写缓存并重建 book.txt。
+      · 确认执行：传 dry_run=false 和本次预览 revision，逐章更新缓存并重建 book.txt。
+        未涉及自定义规则的旧客户端仍可直接执行内置净化。
 
     安全：只对**已下载**的章节缓存做幂等净化（同一份文本跑两遍结果一致），
     不动书架/进度/失败记录；改写失败按章记录原因，不谎报成功。
@@ -2373,7 +2401,7 @@ def api_book_reclean(book_key):
     from engine.cleaning_review import reclean, ReviewError
     chapters = state.get("chapters") or []
     try:
-        result = reclean(d, chapters, dry=dry, revision=data.get("revision"), keep=data.get("keep"))
+        result = reclean(d, chapters, dry=dry, revision=data.get("revision"), keep=data.get("keep"), state=state)
     except ReviewError as exc:
         return _err_json(str(exc), exc.status)
     rebuilt = False
@@ -2395,7 +2423,8 @@ def api_book_cleaning_diff(book_key, ident):
         page = request.args.get("page", "0")
         if not re.fullmatch(r"[0-9]{1,9}", page):
             raise ReviewError("差异页码无效")
-        return jsonify(chapter_diff(d, state.get("chapters") or [], ident, request.args.get("version", ""), int(page)))
+        return jsonify(chapter_diff(d, state.get("chapters") or [], ident, request.args.get("version", ""), int(page),
+                                    state=state))
     except ReviewError as exc:
         return _err_json(str(exc), exc.status)
 

@@ -29,7 +29,36 @@ def _archive_dir(book_dir):
     return path
 
 
-def save_cleaned_cache(book_dir, filename, expected, cleaned):
+def _rule_edition_path(book_dir, filename, text):
+    folder = os.path.join(_archive_dir(book_dir), 'rule-editions')
+    if os.path.islink(folder):
+        raise ValueError('规则版本目录异常')
+    path = os.path.join(folder, _sha(filename + '\0' + _sha(text)) + '.json')
+    if os.path.islink(path):
+        raise ValueError('规则版本路径异常')
+    return path
+
+
+def rule_original(book_dir, filename, current):
+    """Only a known output edition may reuse its first pre-rule original."""
+    path = _rule_edition_path(book_dir, filename, current)
+    try:
+        with open(path, encoding='utf-8') as f:
+            origin = json.load(f)
+    except FileNotFoundError:
+        return current, None
+    except (ValueError, OSError) as exc:
+        raise ValueError('章节的规则版本记录无法读取，请检查备份') from exc
+    try:
+        record = _read_archive(book_dir, origin)
+    except FileNotFoundError as exc:
+        raise ValueError('这版章节的清洗前原件缺失，请检查备份') from exc
+    if record.get('filename') != filename:
+        raise ValueError('规则版本与章节原文不匹配')
+    return record['original'], origin
+
+
+def save_cleaned_cache(book_dir, filename, expected, cleaned, *, track_rules=False, origin=None):
     """精确比较旧文本；有并发下载变化则拒绝，不覆盖新内容。"""
     path = _cache_path(book_dir, filename)
     with text_write_lock(path):
@@ -43,12 +72,17 @@ def save_cleaned_cache(book_dir, filename, expected, cleaned):
         archive = os.path.join(_archive_dir(book_dir), identity + '.json')
         # 内容寻址；重试同一转换不会不停产生备份。原文存档先fsync+replace。
         atomic_write(archive, record)
-        atomic_write_text(path, cleaned)
+        if track_rules:
+            # Publish the original pointer before the output. A failed cache write
+            # leaves the former edition and its own pointer intact for retry.
+            atomic_write(_rule_edition_path(book_dir, filename, cleaned), origin or identity)
+        # The archive hashes exact text. Platform newline conversion would
+        # produce a different edition on disk and invalidate recovery on Windows.
+        atomic_write_text(path, cleaned, newline='')
         return identity
 
 
-def restore_cleaned_cache(book_dir, identity, dry_run=True):
-    """只恢复仍等于该次清洗结果的缓存；后续重爬/下载内容不得覆盖。"""
+def _read_archive(book_dir, identity):
     if not isinstance(identity, str) or not re.fullmatch(r'[0-9a-f]{64}', identity):
         raise ValueError('非法原文存档编号')
     archive = os.path.join(_archive_dir(book_dir), identity + '.json')
@@ -63,6 +97,12 @@ def restore_cleaned_cache(book_dir, identity, dry_run=True):
     actual_id = hashlib.sha256(json.dumps(record, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     if actual_id != identity:
         raise ValueError('原文存档身份不匹配，拒绝恢复')
+    return record
+
+
+def restore_cleaned_cache(book_dir, identity, dry_run=True):
+    """只恢复仍等于该次清洗结果的缓存；后续重爬/下载内容不得覆盖。"""
+    record = _read_archive(book_dir, identity)
     path = _cache_path(book_dir, record.get('filename'))
     with text_write_lock(path):
         with open(path, encoding='utf-8', newline='') as f:
@@ -72,5 +112,5 @@ def restore_cleaned_cache(book_dir, identity, dry_run=True):
         if _sha(current) != record.get('cleaned_sha256'):
             raise ValueError('章节已有后续修改，拒绝覆盖，请人工核对')
         if not dry_run:
-            atomic_write_text(path, record['original'])
+            atomic_write_text(path, record['original'], newline='')
         return {'restored': not dry_run, 'already_original': False, 'filename': record['filename']}

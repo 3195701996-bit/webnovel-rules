@@ -1,24 +1,23 @@
 """Compare the actual cache transformation and bind a cleaning decision to the reviewed edition."""
 from collections import Counter
+from contextlib import ExitStack
 from difflib import SequenceMatcher
+from itertools import groupby
 import hashlib
 import json
 from pathlib import Path
 import re
 import threading
 
-from .app_utils import cache_key_of, read_progress_map, update_json, InvalidProgressStore
+from .app_utils import cache_key_of, read_progress_map, text_write_lock, update_json, InvalidProgressStore
 from .cleaner import clean_text, is_chapter_heading
+from .cleaning_rules import RuleScope, ReviewError, apply_rules
 from .novel_review import review_chapter
-from .text_recovery import save_cleaned_cache
+from .reading_time import image_markers
+from .text_recovery import rule_original, save_cleaned_cache
+from .txt_catalog import catalog_change
 
 _LOCKS = tuple(threading.Lock() for _ in range(32))
-
-
-class ReviewError(ValueError):
-    def __init__(self, message, status=400):
-        super().__init__(message)
-        self.status = status
 
 
 def _sha(text):
@@ -51,29 +50,71 @@ def _read(directory, chapter):
         return stream.read()
 
 
-def _transform(raw, trace=None):
+def _transform(raw, chapter, rules, hits, trace=None):
     first, sep, rest = raw.partition('\n')
-    head, body = (first + sep, rest) if is_chapter_heading(first) else ('', raw)
-    cleaned = clean_text(body, trace=trace)
-    empty_after = bool(body.strip()) and not cleaned.strip()
+    title = str(chapter.get("name") or "").strip()
+    heading = is_chapter_heading(first) or (title and first.strip() == title)
+    head, body = (first + sep, rest) if heading else ('', raw)
+    markers = image_markers(chapter)
+
+    def clean_chunk(chunk):
+        if rules:
+            chunk = apply_rules(chunk, rules, hits)
+        return clean_text(chunk, trace=trace)
+
+    if markers:
+        parts = []
+        had_text = has_text = False
+        for protected, group in groupby(body.split('\n'), lambda line: line.strip() in markers):
+            chunk = '\n'.join(group)
+            if protected:
+                parts.append(chunk)
+                continue
+            result = clean_chunk(chunk)
+            if any(line.strip() in markers for line in result.splitlines()):
+                raise ReviewError("替换结果与内嵌插图标记冲突，请修改规则")
+            had_text |= bool(chunk.strip())
+            has_text |= bool(result.strip())
+            if result or not chunk.strip():
+                parts.append(chunk if result.strip() == chunk.strip() else result)
+        cleaned = '\n'.join(parts)
+        empty_after = had_text and not has_text
+    else:
+        cleaned = clean_chunk(body)
+        empty_after = bool(body.strip()) and not cleaned.strip()
     after = raw if empty_after or cleaned.strip() == body.strip() else head + cleaned
-    return body, after, empty_after
+    return after, empty_after
 
 
-def _edition(raw, after):
-    return _sha(_sha(raw) + _sha(after))
+def _edition(raw, after, rule_revision):
+    return _sha(_sha(raw) + _sha(after) + rule_revision)
 
 
-def _scan(directory, chapters, kept):
+def _proposal(directory, chapter, raw, config, trace=None):
+    filename = cache_key_of(chapter['url']) + '.cache'
+    base, origin = rule_original(directory, filename, raw)
+    hits = [0] * len(config['rules'])
+    after, retained = _transform(base, chapter, config['rules'], hits, trace)
+    if trace is not None:
+        trace[:0] = [f"自定义规则 {i}（命中 {n} 处）" for i, n in enumerate(hits, 1) if n]
+    if retained:
+        after = raw
+    return after, retained, hits, origin
+
+
+def _scan(directory, chapters, kept, config):
     rows, failed, promotions = [], [], []
     total_review = scanned = auto_retained = 0
-    revision = hashlib.sha256(json.dumps([Path(directory).name, sorted(kept)]).encode())
+    revision = hashlib.sha256(json.dumps([Path(directory).name, sorted(kept), config["revision"]]).encode())
+    feedback = [dict(index=i, hits=0, chapters=0) for i in range(1, len(config["rules"]) + 1)]
+    uses_rules = bool(config["rules"])
     paths = Counter(cache_key_of(ch['url']) for ch in chapters
                     if isinstance(ch, dict) and isinstance(ch.get('url'), str) and ch['url'])
     for index, ch in enumerate(chapters, 1):
         url = ch.get('url') if isinstance(ch, dict) else None
         name = str(ch.get('name') or '') if isinstance(ch, dict) else ''
-        revision.update(json.dumps([index, url, name], ensure_ascii=False).encode())
+        markers = sorted(image_markers(ch)) if isinstance(ch, dict) else []
+        revision.update(json.dumps([index, url, name, markers], ensure_ascii=False).encode())
         if not isinstance(url, str) or not url:
             failed.append(dict(index=index, reason="章节缺少来源标识"))
             continue
@@ -84,16 +125,24 @@ def _scan(directory, chapters, kept):
         except (ValueError, OSError) as exc:
             failed.append(dict(index=index, reason=str(exc)))
             continue
-        scanned += 1
         ident = chapter_id(ch)
-        body, after, empty_after = _transform(raw)
+        try:
+            after, empty_after, hits, origin = _proposal(directory, ch, raw, config)
+        except (ValueError, OSError) as exc:
+            failed.append(dict(index=index, reason=str(exc)))
+            continue
+        scanned += 1
+        uses_rules |= origin is not None
+        for result, count in zip(feedback, hits):
+            result["hits"] += count
+            result["chapters"] += int(bool(count))
         advice = review_chapter(name, raw)
         auto_retained += int(empty_after)
         if advice:
             total_review += 1
             if len(promotions) < 100:
                 promotions.append(dict(index=index, name=name, **advice))
-        version = _edition(raw, after)
+        version = _edition(raw, after, config["revision"])
         revision.update(version.encode())
         if raw == after and ident not in kept and not advice and not empty_after:
             continue
@@ -102,22 +151,28 @@ def _scan(directory, chapters, kept):
             continue
         removed, samples = 0, []
         if raw != after:
-            for line in body.splitlines():
-                if line.strip() and not clean_text(line).strip():
-                    removed += 1
-                    if len(samples) < 3:
-                        samples.append(line.strip()[:80])
+            left = [line.strip() for line in raw.splitlines() if line.strip()]
+            right = [line.strip() for line in after.splitlines() if line.strip()]
+            for tag, a, b, c, d in SequenceMatcher(None, left, right).get_opcodes():
+                if tag == "delete":
+                    removed += b - a
+                    samples.extend(line[:80] for line in left[a:min(b, a + 3 - len(samples))])
+                elif tag == "replace":
+                    removed += max(0, (b - a) - (d - c))
         rows.append(dict(id=ident, index=index, name=name, version=version, kept=ident in kept,
                          changed=raw != after, review_reason=("清洗会移除全部正文，已自动保留整章原文。" if empty_after
                                                            else advice['reason'] if advice else ''), removed_lines=removed,
                          removed_chars=max(0, len(raw) - len(after)), samples=samples))
     report = dict(scanned=scanned, chapters=len(chapters), already_clean=scanned - sum(r["changed"] for r in rows),
                   review_count=total_review, auto_retained_count=auto_retained, review_items=promotions, review_truncated=total_review > len(promotions),
-                  failed=failed, revision=revision.hexdigest())
+                  failed=failed, revision=revision.hexdigest(), rules_revision=config["revision"],
+                  rule_feedback=feedback, requires_revision=uses_rules)
     return rows, report
 
 
-def chapter_diff(directory, chapters, ident, version, page):
+def chapter_diff(directory, chapters, ident, version, page, *, state=None):
+    scope = RuleScope.for_book(directory, state)
+    config = scope.describe(scope.read())
     match = [c for c in chapters if isinstance(c, dict) and isinstance(c.get("url"), str) and c["url"] and chapter_id(c) == ident]
     if len(match) != 1:
         raise ReviewError("目录已变化，请重新预览", 409)
@@ -126,8 +181,11 @@ def chapter_diff(directory, chapters, ident, version, page):
     except (OSError, UnicodeError) as exc:
         raise ReviewError("章节已变化，请重新预览", 409) from exc
     trace = []
-    _, after, _ = _transform(raw, trace)
-    if version != _edition(raw, after):
+    try:
+        after, _, _, _ = _proposal(directory, match[0], raw, config, trace)
+    except (ValueError, OSError) as exc:
+        raise ReviewError("章节原文或规则无法核对，请重新预览", 409) from exc
+    if version != _edition(raw, after, config["revision"]):
         raise ReviewError("章节已变化，请重新预览", 409)
     left, right = raw.splitlines(keepends=True), after.splitlines(keepends=True)
     seen, selected = 0, None
@@ -164,12 +222,25 @@ def chapter_diff(directory, chapters, ident, version, page):
     return dict(page=page, total=seen, change=selected, rules=trace)
 
 
-def reclean(directory, chapters, *, dry, revision=None, keep=None):
-    with _LOCKS[hash(str(directory)) % len(_LOCKS)]:
+def reclean(directory, chapters, *, dry, revision=None, keep=None, state=None):
+    scope = RuleScope.for_book(directory, state)
+    with _LOCKS[hash(str(directory)) % len(_LOCKS)], ExitStack() as guards:
+        if not dry:
+            guards.enter_context(catalog_change(scope.directory.parent))
+        if not dry and revision:
+            # Pin every reviewed cache, including missing ones, across preflight and
+            # publication. Downloads and recovery use these same reentrant stripes.
+            locks = {text_write_lock(scope.directory / (cache_key_of(ch["url"]) + ".cache"))
+                     for ch in chapters if isinstance(ch, dict) and isinstance(ch.get("url"), str) and ch["url"]}
+            for lock in sorted(locks, key=id):
+                guards.enter_context(lock)
+        config = scope.describe(scope.read())
         old = kept_ids(directory)
-        rows, report = _scan(directory, chapters, old)
+        rows, report = _scan(directory, chapters, old, config)
+        if not dry and not revision and report["requires_revision"]:
+            raise ReviewError("请先预览当前替换规则，再确认清洗", 409)
         if revision is not None and revision != report["revision"]:
-            raise ReviewError("正文、目录或保留设置已变化，请重新预览", 409)
+            raise ReviewError("正文、目录、替换规则或保留设置已变化，请重新预览", 409)
         owners = {row['id'] for row in rows}
         selected = old
         if keep is not None:
@@ -196,10 +267,11 @@ def reclean(directory, chapters, *, dry, revision=None, keep=None):
                 try:
                     ch = chapters[row['index'] - 1]
                     raw = _read(directory, ch)
-                    _, after, _ = _transform(raw)
-                    if _edition(raw, after) != row['version']:
+                    after, _, _, origin = _proposal(directory, ch, raw, config)
+                    if _edition(raw, after, config["revision"]) != row['version']:
                         raise ReviewError("扫描后正文已变化，已保留新内容")
-                    save_cleaned_cache(directory, cache_key_of(ch['url']) + '.cache', raw, after)
+                    save_cleaned_cache(directory, cache_key_of(ch['url']) + '.cache', raw, after,
+                                       track_rules=bool(config["rules"]) or origin is not None, origin=origin)
                 except (OSError, ValueError) as exc:
                     report['failed'].append(dict(index=row['index'], reason=str(exc)))
                     continue

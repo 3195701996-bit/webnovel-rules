@@ -97,6 +97,14 @@ internal fun NovelCleaningDialog(
                         if (failures.length() > 0) item {
                             Text("有 ${failures.length()} 项无法核对。"+failures.getJSONObject(0).optString("reason"))
                         }
+                        preview.optJSONArray("rule_feedback")?.let { feedback ->
+                            items(feedback.length()) { i ->
+                                val rule = feedback.getJSONObject(i)
+                                val hits = rule.getInt("hits")
+                                val result = if (hits == 0) "未命中" else "${rule.getInt("chapters")} 章共命中 $hits 处"
+                                Text("规则 ${rule.getInt("index")} · $result", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         if (filtered.isEmpty() && query.isNotBlank()) item { Text("没有匹配的章节") }
                         items(filtered, key = { it.getString("id") }) { candidate ->
                             val id = candidate.getString("id")

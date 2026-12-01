@@ -195,18 +195,18 @@ def text_write_lock(path):
     return _text_write_locks[int(hashlib.sha256(key.encode()).hexdigest(), 16) % len(_text_write_locks)]
 
 
-def atomic_write_text(path, text):
+def atomic_write_text(path, text, *, newline=None):
     with text_write_lock(path):
-        _atomic_write_text_unlocked(path, text)
+        _atomic_write_text_unlocked(path, text, newline=newline)
 
 
-def _atomic_write_text_unlocked(path, text):
+def _atomic_write_text_unlocked(path, text, *, newline=None):
     """tmp + os.replace 原子写文本（章节缓存/txt 导出共用，语义同 atomic_write）"""
     d = os.path.dirname(path) or "."
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as f:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())

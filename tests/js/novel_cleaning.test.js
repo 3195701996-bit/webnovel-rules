@@ -20,7 +20,7 @@ class Element {
   context.window.mountNovelCleaning({button, key: '书/1', reload: async () => { reloads++; },
     request: async (path, opts) => { requests.push({path, opts}); if (fail) throw new Error('离线'); return response; }});
   const dialog = body.children[0];
-  const [, content, status, actions] = dialog.children;
+  const [, , content, status, actions] = dialog.children;
   const [cancel, confirm] = actions.children;
   response = {ok: true, scanned: 2, changed: 1, removed_lines: 1, removed_chars: 20,
     revision:'v1', candidates:[{id:'ch', index:1, name:'第一章', changed:true, kept:false}], samples: ['<img onerror=attack()>'], review_count: 1,

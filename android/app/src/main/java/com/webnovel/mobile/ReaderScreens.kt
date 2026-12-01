@@ -144,6 +144,7 @@ fun BookDetailScreen(
     // 净化预检结果（dry-run）：确认前不写盘
     var cleaning by remember { mutableStateOf(false) }
     var cleanPreview by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var showReplacementRules by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showReaderEdition by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showMetadata by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -205,9 +206,44 @@ fun BookDetailScreen(
     }
     LaunchedEffect(bookKey) { reload() }
 
+    fun previewCleaning() {
+        scope.launch {
+            cleaning = true; checkMsg = "正在统计需要净化的章节…"
+            val r = gateway.httpPost(
+                ep.port, bookPath(bookKey, "/reclean?dry_run=1"))
+            val o = runCatching {
+                org.json.JSONObject(r.body)
+            }.getOrNull()
+            cleaning = false
+            if (!r.ok || o == null || o.optJSONArray("candidates") == null || o.optString("revision").isBlank()) {
+                checkMsg = "净化预检失败：HTTP ${r.code}"
+            } else {
+                cleanPreview = o
+                val ch = o.optInt("changed")
+                val lines = o.optInt("removed_lines")
+                val chars = o.optInt("removed_chars")
+                checkMsg = if (ch == 0 && o.optInt("kept_count") > 0) {
+                    "本次无需净化，已保留 ${o.optInt("kept_count")} 章原文"
+                } else if (ch == 0) {
+                    "已下载正文没有需要应用的变更"
+                } else {
+                    "预计变更 $ch 章，减少 $lines 行、约 $chars 字。请核对逐章差异。"
+                }
+            }
+        }
+    }
+
     if (showOriginalRecovery) {
         NovelRecoveryScreen(bookKey, ep.port, gateway, onClose = { showOriginalRecovery = false },
             onChanged = { reload() })
+        return
+    }
+
+    if (showReplacementRules) {
+        NovelReplacementRulesScreen(bookKey, ep.port, gateway,
+            onClose = { showReplacementRules = false },
+            onPreview = { showReplacementRules = false; previewCleaning() },
+            onRecovery = { showOriginalRecovery = true })
         return
     }
 
@@ -321,41 +357,15 @@ fun BookDetailScreen(
                                         modifier = Modifier.weight(1f),
                                     ) { Text(if (checking) "检查中…" else "检查更新") }
                                     OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                cleaning = true; checkMsg = "正在统计需要净化的章节…"
-                                                // 先 dry-run：把"会删多少"摆出来再让用户确认，
-                                                // 绝不一声不响就改已下载的正文
-                                                val r = gateway.httpPost(
-                                                    ep.port, bookPath(bookKey, "/reclean?dry_run=1"))
-                                                val o = runCatching {
-                                                    org.json.JSONObject(r.body)
-                                                }.getOrNull()
-                                                cleaning = false
-                                                if (!r.ok || o == null || o.optJSONArray("candidates") == null || o.optString("revision").isBlank()) {
-                                                    checkMsg = "净化预检失败：HTTP ${r.code}"
-                                                } else {
-                                                    cleanPreview = o
-                                                    val ch = o.optInt("changed")
-                                                    val lines = o.optInt("removed_lines")
-                                                    val chars = o.optInt("removed_chars")
-                                                    checkMsg = if (ch == 0 && o.optInt("kept_count") > 0) {
-                                                        "本次无需净化，已保留 ${o.optInt("kept_count")} 章原文"
-                                                    } else if (ch == 0) {
-                                                        "已下载正文不需要净化（没有检测到广告或分隔线）"
-                                                    } else {
-                                                        "预检：$ch 章需要净化，将删除 $lines 行垃圾、" +
-                                                            "约 $chars 字（请先核对样例）"
-                                                    }
-                                                }
-                                            }
-                                        },
+                                        onClick = ::previewCleaning,
                                         enabled = !cleaning && !checking,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("reclean_button"),
                                     ) { Text(if (cleaning) "统计中…" else "净化正文") }
                                 }
+                                TextButton(onClick = { showReplacementRules = true }, enabled = !cleaning,
+                                    modifier = Modifier.testTag("novel_replacement_rules")) { Text("正文替换规则") }
                                 onRelated?.let { RelatedWorksButton(gateway, ep, "novel", key = bookKey, open = it) }
                                 onReadingStatus?.let { edit ->
                                     TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("阅读状态") }
@@ -509,7 +519,9 @@ fun BookDetailScreen(
                     bookPath(bookKey, "/reclean"), body.toString())
                 val res = runCatching { org.json.JSONObject(r.body) }.getOrNull()
                 cleaning = false
-                checkMsg = if (!r.ok || res == null) {
+                checkMsg = if (r.code == 409) {
+                    (res?.optString("error")?.takeIf { it.isNotBlank() } ?: "净化预览已过期") + "。请重新预览并核对差异。"
+                } else if (!r.ok || res == null) {
                     "净化失败：HTTP ${r.code} ${r.body.take(80)}"
                 } else {
                     "已净化 ${res.optInt("changed")} 章（删除 " +
