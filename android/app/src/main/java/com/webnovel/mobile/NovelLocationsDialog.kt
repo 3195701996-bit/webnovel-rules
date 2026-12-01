@@ -35,7 +35,7 @@ private fun JSONObject.locations(): List<JSONObject> {
 internal fun NovelLocationsDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, visible: JSONObject?, hanMode: NovelHanMode,
     aliases: NovelAliases,
-    onReferences: () -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
+    onNotes: () -> Unit, onReferences: () -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -157,6 +157,7 @@ internal fun NovelLocationsDialog(
                         TextButton(enabled = !busy && input.isNotBlank(), onClick = { perform { search(false) } }) { Text("查找") }
                         TextButton(enabled = !busy, onClick = { perform { bookmarks() } }) { Text("本书书签") }
                     }
+                    TextButton(onClick = onNotes) { Text("本书笔记") }
                     TextButton(enabled = !busy && visible != null, onClick = { visible?.let { perform { save(it) } } }) {
                         Text("为当前段落加书签")
                     }

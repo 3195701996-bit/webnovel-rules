@@ -101,7 +101,7 @@ internal fun NovelReferenceMatch.exactExcerpt(
 @Composable
 internal fun NovelParagraphReferenceDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, source: NovelReferenceSource?,
-    positioning: Boolean, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
+    positioning: Boolean, onAnnotate: (NovelReferenceSource) -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val clipboard = remember(context) { context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
@@ -225,6 +225,7 @@ internal fun NovelParagraphReferenceDialog(
                         if (source != null) item {
                             Text("${source.title} · 第 ${source.paragraph + 1} 段", style = MaterialTheme.typography.titleSmall)
                             Text(source.preview)
+                            TextButton(enabled = !busy, onClick = { onAnnotate(source) }) { Text("划线并批注") }
                             TextButton(enabled = !busy, onClick = { perform {
                                 val body = JSONObject().put("anchor", source.anchor())
                                 val reply = gateway.httpPost(ep.port, bookPath(bookKey, "/references"), body.toString()).parsed()

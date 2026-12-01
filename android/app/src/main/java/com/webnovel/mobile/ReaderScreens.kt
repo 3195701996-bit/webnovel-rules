@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
@@ -743,6 +744,12 @@ fun NovelReaderScreen(
     var showToc by remember { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
+    val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
+    var noteVersion by remember { mutableIntStateOf(0) }
+    var showNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var draftUrl by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
+    var draftRevision by rememberSaveable { mutableStateOf("") }
+    var draftStart by rememberSaveable { mutableIntStateOf(0) }
     var showReferences by remember { mutableStateOf(false) }
     var showDailyPlan by rememberSaveable(bookKey) { mutableStateOf(false) }
     var referenceSource by remember { mutableStateOf<NovelReferenceSource?>(null) }
@@ -777,6 +784,8 @@ fun NovelReaderScreen(
         cancelJump()
         showToc = false
         showLocations = false
+        showNotes = false
+        draftUrl = null
         showReferences = false
         showDailyPlan = false
         referenceSource = null
@@ -1023,7 +1032,7 @@ fun NovelReaderScreen(
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
         val current = page?.chapter?.content
-        if (reminder != null && !reminderOpened || showReferences || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
+        if (reminder != null && !reminderOpened || showReferences || showNotes || draftUrl != null || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
             .put("name", name.take(100)).put("chapter_url", current.url).toString()
         val r = gateway.httpPost(ep.port, bookPath(bookKey, "/progress"), body)
@@ -1253,6 +1262,7 @@ fun NovelReaderScreen(
                         rules = aliases.value.active, restorePct = item.restorePct, targetText = item.text, viewport = item.viewport,
                         position = item.position, allowNext = !cachedOnly && (!localCatalog || hasNextChapter),
                         reported = item.chapter.units, markers = item.chapter.markers,
+                        annotationApi = annotationApi, noteVersion = noteVersion,
                         onDisplayMode = { item.displayedHanMode = it },
                         onReference = if (cachedOnly || preparing || item.chapter.content.url.isBlank() ||
                             item.chapter.content.revision.isBlank()) null else { paragraph, character ->
@@ -1265,7 +1275,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = landing == null && !preparing && !showReferences && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = landing == null && !preparing && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1314,13 +1324,28 @@ fun NovelReaderScreen(
                     han.request.convert != null -> han.request.mode
                     else -> NovelHanMode.Original
                 }
-                NovelLocationsDialog(gateway, ep, bookKey, visibleSource?.anchor(), mode, aliases.value, onReferences = {
+                NovelLocationsDialog(gateway, ep, bookKey, visibleSource?.anchor(), mode, aliases.value,
+                    onNotes = { closeNavigation(); showNotes = true }, onReferences = {
                     openReferences(visibleSource)
                 }, onRead = { fresh, target ->
                     if (showLocations && session == navigationSession && generation == loadGeneration) {
                         openExcerpt(fresh, target)
                     }
                 }, onClose = { closeNavigation() })
+            }
+            if (showNotes && !loading) {
+                BookNotesDialog(annotationApi, c?.url, landing != null, onChanged = { noteVersion++ },
+                    onRead = ::openExcerpt, onClose = { noteVersion++; closeNavigation() })
+            }
+            if (draftUrl != null && !loading) {
+                if (c != null && c.url == draftUrl && c.revision == draftRevision) {
+                    AnnotationEditor(annotationApi, c, draftStart, null,
+                        onSaved = { noteVersion++; closeNavigation() },
+                        onReview = { closeNavigation(); showNotes = true }, onClose = ::closeNavigation)
+                } else {
+                    AlertDialog(onDismissRequest = ::closeNavigation, text = { Text("正文已变化，请重新选择划线原文。") },
+                        confirmButton = { TextButton(onClick = ::closeNavigation) { Text("关闭") } })
+                }
             }
             if (showDailyPlan && !loading) key(navigationSession) {
                 val session = navigationSession
@@ -1335,7 +1360,18 @@ fun NovelReaderScreen(
             if (showReferences) key(navigationSession) {
                 val session = navigationSession
                 val generation = loadGeneration
-                NovelParagraphReferenceDialog(gateway, ep, bookKey, referenceSource, landing != null, onRead = { fresh, target ->
+                NovelParagraphReferenceDialog(gateway, ep, bookKey, referenceSource, landing != null,
+                    onAnnotate = { source ->
+                        if (c != null && c.url == source.url && c.revision == source.revision) {
+                            val at = AnnotationText(c).absolute(NoteEdge(source.paragraph, source.start))
+                            if (at != null) {
+                                closeNavigation()
+                                draftStart = at
+                                draftRevision = c.revision
+                                draftUrl = c.url
+                            }
+                        }
+                    }, onRead = { fresh, target ->
                     if (showReferences && session == navigationSession && generation == loadGeneration) {
                         openExcerpt(fresh, target)
                     }
@@ -1437,6 +1473,7 @@ private fun ChapterBody(
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
     reported: NovelReadingUnits?, markers: Set<String>,
     onControllerChapter: (Int) -> Unit, onControllerMenu: () -> Unit, onControllerBack: () -> Unit,
+    annotationApi: AnnotationApi, noteVersion: Int,
     onDisplayMode: (NovelHanMode) -> Unit, onReference: ((Int, Int) -> Unit)?,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
@@ -1445,6 +1482,12 @@ private fun ChapterBody(
     val selectReference by rememberUpdatedState(onReference)
     val paras = remember(c) { c.paragraphs }
     key(bookKey, c.url, c.revision, c.index) {
+        val highlights by produceState(emptyMap<Int, List<AnnotationSpan>>(), annotationApi, c, noteVersion) {
+            value = try {
+                if (c.url.isBlank() || c.revision.isBlank()) emptyMap() else annotationApi.highlights(c)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { emptyMap() } // The notes dialog offers an explicit retry.
+        }
         // LazyColumn item 0 is the title; items 1..size are body paragraphs.
         val units = restorePct.coerceIn(0, 100).toLong() * paras.size
         val target = position?.anchor?.paragraph?.plus(1)
@@ -1609,7 +1652,11 @@ private fun ChapterBody(
                     else Text(
                         buildAnnotatedString {
                             append(paragraph.text)
-                            if (hit != null) {
+                            for (mark in highlights[n].orEmpty()) {
+                                addStyle(SpanStyle(background = mark.color.ink, color = Color.Black),
+                                    paragraph.displayOffset(mark.start), paragraph.displayOffset(mark.end, end = true))
+                            }
+                            if (hit != null && hit.quote.isNotEmpty()) {
                                 val start = paragraph.displayOffset(hit.character)
                                 val end = paragraph.displayOffset(hit.character + hit.quote.length, end = true)
                                 addStyle(SpanStyle(background = Color(0xFFFFDC77), color = Color.Black), start, end)
@@ -1637,7 +1684,7 @@ private fun ChapterBody(
                                     })
                                 }
                                 .semantics {
-                                    onLongClick(label = "引用这段正文") { selectReference?.invoke(n, 0); true }
+                                    onLongClick(label = "引用或划线") { selectReference?.invoke(n, 0); true }
                                 }),
                     )
                 }
