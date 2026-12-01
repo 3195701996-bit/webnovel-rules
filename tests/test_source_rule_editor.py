@@ -311,3 +311,113 @@ def test_storage_error_does_not_publish_partial_edit(library, monkeypatch):
     assert reply.status_code == 503 and "存储" in reply.json["error"]
     assert path.read_bytes() == before
     assert not source_versions.available(source_mgr.get_by_uid(UID))
+
+
+def test_saved_rules_win_even_if_an_old_catalog_finishes_last(library, monkeypatch):
+    from threading import Event
+    from types import SimpleNamespace
+    from engine.search_service import enhance_group
+    from server import novel_api, state
+
+    app, path = library
+    initial = json.loads(path.read_text())
+    initial["ruleToc"] = {"chapterList": ".old"}
+    path.write_text(json.dumps(initial))
+    source_mgr.invalidate_sources_cache()
+    entered, release = Event(), Event()
+    visits = []
+
+    class Catalog:
+        def __init__(self, src):
+            self.rule = src["ruleToc"]["chapterList"]
+
+        def get_book(self, url, fast):
+            return SimpleNamespace(name="河口资料", last_chapter="")
+
+        def get_toc(self, book):
+            visits.append(self.rule)
+            if self.rule == ".old":
+                entered.set()
+                assert release.wait(8)
+            names = ["旧目录"] if self.rule == ".old" else ["新一章", "新二章"]
+            book.chapters = [{"name": name, "url": URL + "/" + name} for name in names]
+            book.chapter_count = len(names)
+            book.last_chapter = names[-1]
+
+    monkeypatch.setattr(novel_api, "_safe_target_url", lambda url: url)
+    monkeypatch.setattr(state, "SourceCrawler", Catalog)
+    monkeypatch.setattr(state, "_toc_cache_save", lambda: None)
+    cache = {}
+    monkeypatch.setattr(state, "_toc_cache", cache)
+    monkeypatch.setattr(novel_api, "_toc_cache", cache)
+
+    def fetch(endpoint):
+        with app.test_client() as client:
+            response = client.post("/api/" + endpoint, json={"source_uid": UID, "book_url": URL})
+            assert response.status_code == 200, response.json
+            return response.json
+
+    with ThreadPoolExecutor(1) as pool:
+        old = pool.submit(fetch, "search-toc")
+        try:
+            assert entered.wait(3)
+            with app.test_client() as client:
+                version = client.get(API + "/rule-editor").json["revision"]
+                saved = client.post(API + "/rule-editor", json={
+                    "revision": version, "stage": "toc", "rules": {"chapterList": ".new"},
+                })
+                assert saved.status_code == 200, saved.json
+            assert fetch("search-toc-count")["chapter_count"] == 2
+        finally:
+            release.set()
+        assert old.result()["chapters"][0]["name"] == "旧目录"
+
+    latest = fetch("search-toc")
+    assert latest["cached"] and [r["name"] for r in latest["chapters"]] == ["新一章", "新二章"]
+    edition = {"source_uid": UID, "book_url": URL}
+    enhance_group({"sources": [edition]}, cache, 60, srcmap={UID: source_mgr.get_by_uid(UID)})
+    assert edition["last_chapter"] == "新二章"
+    assert visits == [".old", ".new"]
+
+
+def test_count_and_full_catalog_share_fetch_after_two_timeouts(monkeypatch):
+    from threading import Event
+    from types import SimpleNamespace
+    from engine.search_service import toc_cache_key
+    from server import state
+
+    started, release = Event(), Event()
+    visits = []
+
+    class Catalog:
+        def __init__(self, source):
+            visits.append(source["uid"])
+
+        def get_book(self, url, fast):
+            return SimpleNamespace(name="图集", last_chapter="附记")
+
+        def get_toc(self, book):
+            started.set()
+            assert release.wait(5)
+            book.chapters = [{"name": "附记", "url": URL + "/note"}]
+            book.chapter_count = 1
+
+    monkeypatch.setattr(state, "SourceCrawler", Catalog)
+    monkeypatch.setattr(state, "_toc_fetching", {})
+    monkeypatch.setattr(state, "_toc_cache_save", lambda: None)
+    monkeypatch.setattr(state, "_toc_cache", {URL: {"name": "来自未知旧书源", "ts": 9999999999}})
+    monkeypatch.setattr(state, "_TOC_FETCH_DEADLINE", 0.05)
+    a = {"uid": "first", "bookSourceUrl": SITE}
+    b = dict(a, uid="second")
+    try:
+        assert state._toc_fetch_bounded(a, URL) == (None, False)
+        assert started.wait(2)
+        assert state._toc_fetch_bounded(a, URL, count_only=True) == (None, False)
+        future = state._toc_fetching[toc_cache_key(a, URL)]
+    finally:
+        release.set()
+    assert future.result(3)["chapter_count"] == 1
+    monkeypatch.setattr(state, "_TOC_FETCH_DEADLINE", 3)
+    assert state._toc_fetch_bounded(a, URL)[1]
+    assert state._toc_fetch_bounded(b, URL)[1] is False
+    assert visits == ["first", "second"]

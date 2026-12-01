@@ -703,7 +703,7 @@ def test_search_toc_pages_cover_the_complete_catalog_without_another_fetch(clien
     chapters = [{"index": n, "name": f"观测 {n}"} for n in range(1, 5003)]
     monkeypatch.setattr(api, "get_by_uid", lambda uid: {"uid": uid})
     monkeypatch.setattr(api, "_safe_target_url", lambda value: value)
-    monkeypatch.setitem(api._toc_cache, url, {"chapters": chapters, "ts": time.time()})
+    monkeypatch.setitem(api._toc_cache, api.toc_cache_key({"uid": "survey"}, url), {"chapters": chapters, "ts": time.time()})
     payload = {"source_uid": "survey", "book_url": url}
     first = client.post("/api/search-toc", json=payload).get_json()
     second = client.post("/api/search-toc?page=2", json=payload).get_json()

@@ -2,6 +2,7 @@
 import time
 import threading
 from engine.app_utils import _norm
+from . import source_versions
 from .crawler import SourceCrawler
 from .config import (SEARCH_SOURCE_TIMEOUT, ENHANCE_MAX_WORKERS,
                      ENHANCE_WAIT_SECONDS, SLOW_COOLDOWN)
@@ -122,6 +123,13 @@ class SearchWorker:
         return books, ""
 
 
+def toc_cache_key(source, book_url):
+    """Scope persistent TOCs and in-flight fetches to the rules used by the caller."""
+    return "toc:v2:" + source_versions.digest([
+        source.get("uid"), source_versions.rules(source), book_url,
+    ])
+
+
 def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):
     """详情增强单组（章节数/最新章节/简介等），toc 缓存兜底。供搜索分组后用。
     srcmap：可选的 uid→source 预载映射（run_enhance 批量调用时避免每组
@@ -150,12 +158,12 @@ def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):
                     break
     if not src:
         return
-    # toc 缓存兜底
+    key = toc_cache_key(src, src0.get('book_url', ''))
     if lock:
         with lock:
-            _tc = toc_cache.get(src0.get('book_url', ''))
+            _tc = toc_cache.get(key)
     else:
-        _tc = toc_cache.get(src0.get('book_url', ''))
+        _tc = toc_cache.get(key)
     if _tc and time.time() - (_tc.get('ts') or 0) < toc_ttl:
         if _tc.get('chapter_count'):
             src0['chapter_count'] = _tc['chapter_count']
@@ -195,18 +203,22 @@ def enhance_group(g, toc_cache, toc_ttl, lock=None, srcmap=None):
 def run_enhance(groups, toc_cache, toc_ttl, lock=None, srcmap=None):
     """并发详情增强全部组，总时限内完成"""
     from concurrent.futures import ThreadPoolExecutor as TPE, wait
-    # 有 toc 缓存的组优先（秒回）
-    # 与 enhance_group 一致用 .get：缺 sources 的组不应让整个增强流程 KeyError
-    sorted_g = sorted(groups, key=lambda g: (
-        0 if ((g.get('sources') or [])
-              and toc_cache.get((g.get('sources') or [{}])[0].get('book_url', '')))
-        else 1))
     # R47 性能：批量增强时预载 uid→source 映射一次，避免每组 find_source
     # 都全量读 sources 目录（30 组 = 30 次目录扫描 + 全量 JSON 解析）
     if srcmap is None:
         from .source_mgr import load_enabled
         srcmap = {s.get("uid", ""): s for s in load_enabled()}
     srcmap = {**{(s.get("bookSourceUrl") or "").rstrip("/"): s for s in srcmap.values()}, **srcmap}
+    def cached_first(group):
+        editions = group.get("sources") or []
+        if not editions:
+            return 1
+        edition = editions[0]
+        url = edition.get("book_url", "")
+        source = srcmap.get(edition.get("source_uid") or url)
+        return 0 if source and toc_cache_key(source, url) in toc_cache else 1
+
+    sorted_g = sorted(groups, key=cached_first)
     ex = TPE(max_workers=ENHANCE_MAX_WORKERS)
     try:
         futs = [ex.submit(enhance_group, g, toc_cache, toc_ttl, lock, srcmap)

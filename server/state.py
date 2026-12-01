@@ -10,6 +10,7 @@ import re
 import threading
 import time
 import unicodedata
+from concurrent.futures import Future, wait
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -27,7 +28,7 @@ from engine.config import (SEARCH_CACHE_TTL, TOC_CACHE_TTL, BOOK_PROGRESS_FILE,
                            MANGA_DOWNLOADS_DIR, MANGA_STATE_DIR,
                            ST_RUNNING, ST_PAUSED, ST_STOPPED, ST_ERROR,
                            ST_DONE)
-from engine.search_service import SlowSourceTracker, SearchWorker
+from engine.search_service import SlowSourceTracker, SearchWorker, toc_cache_key
 from engine.manga.download_manager import DownloadManager
 
 # ── 目录（WR_DATA_DIR 可覆盖：外置磁盘/测试隔离）──
@@ -60,7 +61,7 @@ _check_jobs = {}   # book_key -> {status, new_chapters, retry_failed, task_id, m
 _check_missing = {}  # book_key -> {book_url, source_uid, chapters:[...], ts}（检查出的缺失章节，待确认）
 
 
-_toc_cache = {}    # book_url -> {count, name, updated, ts}（搜索章节数缓存，落盘持久化）
+_toc_cache = {}    # toc_cache_key -> chapter count or full TOC
 
 
 _search_cache = {} # (q, source, sort, type) -> {ts, payload}（搜索级缓存，落盘持久化）
@@ -69,7 +70,7 @@ _search_cache = {} # (q, source, sort, type) -> {ts, payload}（搜索级缓存�
 _toc_lock = threading.Lock()
 
 
-_toc_fetching = {}  # book_url -> threading.Event（单飞：同书目录并发抓取合并为一次）
+_toc_fetching = {}  # toc_cache_key -> Future shared by count and full TOC requests
 
 
 _lock = threading.RLock()
@@ -244,7 +245,7 @@ def _toc_cache_load():
             data = json.load(f)
         now = time.time()
         for k, v in data.items():
-            if now - (v.get("ts") or 0) < TOC_CACHE_TTL:
+            if k.startswith("toc:v2:") and now - (v.get("ts") or 0) < TOC_CACHE_TTL:
                 _toc_cache[k] = v
     except Exception:
         pass
@@ -1122,48 +1123,54 @@ _TOC_FETCH_MAX_CONCURRENT = 4
 _toc_fetch_sem = threading.Semaphore(_TOC_FETCH_MAX_CONCURRENT)
 
 
-def _toc_fetch_bounded(src, book_url):
-    """带总时限的目录抓取。返回 (True, info) 成功 / (False, None) 超时 /
-    (False, exception) 失败。线程完成/失败都会写缓存或清 fetching 标记"""
-    done_ev = threading.Event()
-    box = {}
+def _toc_fetch_bounded(src, book_url, *, count_only=False):
+    """Return (info, cache_hit), or (None, False) while a background fetch continues."""
+    key = toc_cache_key(src, book_url)
+    with _toc_lock:
+        cached = _toc_cache.get(key)
+        if (cached and time.time() - (cached.get("ts") or 0) < TOC_CACHE_TTL
+                and (count_only or cached.get("chapters"))):
+            return cached, True
+        future = _toc_fetching.get(key)
+        creator = future is None
+        if creator:
+            future = Future()
+            _toc_fetching[key] = future
 
-    def _work():
+    def fetch():
         try:
-            # 全局并发上限：只包裹真正的网络爬取段，缓存写入/标记清理不占额度
             with _toc_fetch_sem:
-                c = SourceCrawler(src)
-                book = c.get_book(book_url, fast=True)
+                crawler = SourceCrawler(src)
+                book = crawler.get_book(book_url, fast=True)
                 book.chapters = []
-                c.get_toc(book)
-            chs = [_toc_chapter(ch, i + 1) for i, ch in enumerate(book.chapters)]
-            info = {"chapter_count": book.chapter_count,
-                    "last_chapter": book.last_chapter,
-                    "name": book.name, "chapters": chs, "ts": time.time()}
+                crawler.get_toc(book)
+            chapters = [_toc_chapter(ch, i + 1) for i, ch in enumerate(book.chapters)]
+            info = {"chapter_count": book.chapter_count, "last_chapter": book.last_chapter,
+                    "name": book.name, "chapters": chapters, "ts": time.time()}
             with _toc_lock:
-                _toc_cache[book_url] = info
+                _toc_cache[key] = info
                 if len(_toc_cache) > 2000:
-                    for k in sorted(_toc_cache,
-                                    key=lambda x: _toc_cache[x].get("ts", 0))[:1000]:
-                        _toc_cache.pop(k, None)
-                _toc_fetching.get(book_url, threading.Event()).set()
-                _toc_fetching.pop(book_url, None)
+                    oldest = sorted(_toc_cache, key=lambda k: _toc_cache[k].get("ts", 0))
+                    for old_key in oldest[:1000]:
+                        _toc_cache.pop(old_key, None)
             _toc_cache_save()
-            box["data"] = info
-        except Exception as e:
-            box["error"] = e
-            with _toc_lock:
-                _toc_fetching.get(book_url, threading.Event()).set()
-                _toc_fetching.pop(book_url, None)
+            future.set_result(info)
+        except Exception as exc:
+            future.set_exception(exc)
         finally:
-            done_ev.set()
+            with _toc_lock:
+                _toc_fetching.pop(key, None)
 
-    threading.Thread(target=_work, daemon=True).start()
-    if not done_ev.wait(timeout=_TOC_FETCH_DEADLINE):
-        return False, None
-    if "data" in box:
-        return True, box["data"]
-    return False, box.get("error")
+    if creator:
+        try:
+            threading.Thread(target=fetch, daemon=True).start()
+        except RuntimeError as exc:
+            with _toc_lock:
+                _toc_fetching.pop(key, None)
+            future.set_exception(exc)
+    if not wait([future], timeout=_TOC_FETCH_DEADLINE).done:
+        return None, False
+    return future.result(), not creator
 
 
 def _run_check_update(book_key):

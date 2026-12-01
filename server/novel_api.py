@@ -12,6 +12,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request, Response, abort, send_file
 
 from engine import novel_locations, source_verify
+from engine.search_service import toc_cache_key
 from engine.source_mgr import (load_all, load_enabled, get_by_uid, find_source, preferred_search_record,
                                import_sources, delete_source, set_enabled,
                                validate_source)
@@ -46,13 +47,13 @@ from server.state import (
     STOP_KIND_USER_PAUSE, STOP_KIND_USER_STOP, _set_stop,
     DATA_DIR, BOOKS_DIR, TASKS_DIR,
     _tasks, _crawlers, _check_jobs, _check_missing,
-    _toc_cache, _search_cache, _toc_lock, _toc_fetching, _lock,
+    _toc_cache, _search_cache, _toc_lock, _lock,
     _slow_tracker, _slow_sources, _search_worker,
     SEARCH_CACHE_VERSION, _cache_ok, _err_response, _err_json,
     _search_cache_save, _toc_cache_save,
     _save_task, _log, _create_task, _launch_task, _task_snapshot,
     _run_check_update, _clean_book, _build_groups, _scan_books,
-    _clean_caches, _toc_fetch_bounded, _TOC_FETCH_DEADLINE,
+    _clean_caches, _toc_fetch_bounded,
     _safe_str_arg, _safe_seg,
     load_book_state, invalidate_book_state,
     _manga_dl,
@@ -2210,117 +2211,39 @@ def api_book_delete(book_key):
     return jsonify({"ok": True, "trash": dst})
 
 
-@bp.route("/api/search-toc-count", methods=["POST"])
-def api_search_toc_count():
-    """获取指定书源+书籍的真实总章数（get_toc，带缓存；慢，前端异步调用）"""
-    data = request.get_json(silent=True) or {}
+@bp.route("/api/search-toc-count", methods=["POST"], defaults={"count_only": True})
+@bp.route("/api/search-toc", methods=["POST"], defaults={"count_only": False})
+def api_search_toc(count_only):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err_json("参数不完整")
     source_uid = data.get("source_uid")
     book_url = data.get("book_url")
-    src = get_by_uid(source_uid) if source_uid else None
-    if not src or not book_url:
+    src = get_by_uid(source_uid) if isinstance(source_uid, str) else None
+    if not src or not isinstance(book_url, str) or not book_url:
         return _err_json("参数不完整")
-    # R29(技术评审4.2): SSRF 防护
     try:
         book_url = _safe_target_url(book_url)
-    except ValueError as _e:
-        return _err_json(str(_e))
-    with _toc_lock:
-        cached = _toc_cache.get(book_url)
-    if cached and time.time() - (cached.get("ts") or 0) < TOC_CACHE_TTL:
-        return jsonify({"ok": True, **cached, "cached": True})
-    # 单飞：同书目录抓取进行中 → 等待其完成复用结果，避免详情页并发
-    # 调用 search-toc + search-toc-count 重复抓目录（代理源一次抓取 10-25s）
-    _im_creator = False
-    with _toc_lock:
-        ev = _toc_fetching.get(book_url)
-        if ev is None:
-            ev = threading.Event()
-            _toc_fetching[book_url] = ev
-            _im_creator = True
-    if not _im_creator:
-        # 等待者：等创建者完成（总时限内），复用其缓存结果
-        ev.wait(timeout=_TOC_FETCH_DEADLINE)
-        with _toc_lock:
-            # 仅当登记的事件仍是本次等待的那个才 pop——否则可能误删
-            # 新一轮创建者登记的事件，导致单飞失效
-            if _toc_fetching.get(book_url) is ev:
-                _toc_fetching.pop(book_url, None)
-            _cached2 = _toc_cache.get(book_url)
-        if _cached2 and "chapters" in _cached2:
-            return jsonify({"ok": True, **{k: _cached2[k] for k in
-                            ("chapter_count", "last_chapter", "name", "ts")},
-                            "cached": True})
-        return jsonify({"error": "源站目录获取超时，请稍后重试",
-                        "code": "TOC_TIMEOUT"}), 504
-    ok, data = _toc_fetch_bounded(src, book_url)
-    if ok:
-        return jsonify({"ok": True, "chapter_count": data["chapter_count"],
-                        "last_chapter": data.get("last_chapter", ""),
-                        "name": data.get("name", ""), "cached": False})
-    if data is None:
-        return jsonify({"error": "源站目录获取超时（35 秒），"
-                                 "稍后自动完成可刷新重试",
-                        "code": "TOC_TIMEOUT"}), 504
-    return _err_response(data, 500, "目录获取失败")
-
-
-@bp.route("/api/search-toc", methods=["POST"])
-def api_search_toc():
-    """搜索结果的该书源完整目录（get_toc，带缓存；详情页展示章节列表）"""
-    data = request.get_json(silent=True) or {}
-    source_uid = data.get("source_uid")
-    book_url = data.get("book_url")
-    src = get_by_uid(source_uid) if source_uid else None
-    if not src or not book_url:
-        return _err_json("参数不完整")
-    # R29(技术评审4.2): SSRF 防护
-    try:
-        book_url = _safe_target_url(book_url)
-    except ValueError as _e:
-        return _err_json(str(_e))
-    try:
-        page = _reading_option("page", 1, 1, 2147483647)
+        page = 1 if count_only else _reading_option("page", 1, 1, 2147483647)
     except ValueError as exc:
         return _err_json(str(exc), 400)
-
-    def toc_page(info, cached):
-        chapters = info.get("chapters") or []
+    try:
+        info, cached = _toc_fetch_bounded(src, book_url, count_only=count_only)
+    except Exception as exc:
+        return _err_response(exc, 500, "目录获取失败")
+    if info is None:
+        return jsonify(error="源站目录获取超时，后台仍在读取，请稍后刷新。", code="TOC_TIMEOUT"), 504
+    chapters = info.get("chapters") or []
+    result = dict(ok=True, cached=cached, name=info.get("name", ""),
+                  chapter_count=info.get("chapter_count", len(chapters)))
+    if count_only:
+        result["last_chapter"] = info.get("last_chapter", "")
+        if cached:
+            result["ts"] = info.get("ts")
+    else:
         start = (page - 1) * 5000
-        return jsonify(ok=True, name=info.get("name", ""), cached=cached,
-                       chapter_count=info.get("chapter_count", len(chapters)),
-                       chapters=chapters[start:start + 5000], has_more=start + 5000 < len(chapters))
-
-    with _toc_lock:
-        cached = _toc_cache.get(book_url)
-    # 只有带完整 chapters 列表（且非空）的条目才算目录缓存；
-    # 仅含 chapter_count 的计数条目（toc-count/search-detail 写入）不算，需重新爬目录
-    if cached and "chapters" in cached and cached.get("chapters") \
-            and time.time() - (cached.get("ts") or 0) < TOC_CACHE_TTL:
-        return toc_page(cached, True)
-    # 单飞：同书目录正在抓取 → 等待复用（详情页 search-toc 与 toc-count 并发）
-    _im_creator2 = False
-    with _toc_lock:
-        _ev = _toc_fetching.get(book_url)
-        if _ev is None:
-            _ev = threading.Event()
-            _toc_fetching[book_url] = _ev
-            _im_creator2 = True
-    if not _im_creator2:
-        _ev.wait(timeout=_TOC_FETCH_DEADLINE)
-        with _toc_lock:
-            _c2 = _toc_cache.get(book_url)
-        if _c2 and "chapters" in _c2:
-            return toc_page(_c2, True)
-        return jsonify({"error": "源站目录获取超时，请稍后重试",
-                        "code": "TOC_TIMEOUT"}), 504
-    ok, data = _toc_fetch_bounded(src, book_url)
-    if ok:
-        return toc_page(data, False)
-    if data is None:
-        return jsonify({"error": "源站目录获取超时（35 秒），"
-                                 "稍后自动完成可刷新重试",
-                        "code": "TOC_TIMEOUT"}), 504
-    return _err_response(data, 500, "目录获取失败")
+        result.update(chapters=chapters[start:start + 5000], has_more=start + 5000 < len(chapters))
+    return jsonify(result)
 
 
 @bp.route("/api/search-detail", methods=["POST"])
@@ -2343,11 +2266,12 @@ def api_search_detail():
         m = re.search(r'(?:共|全书|总)?(\d+)\s*(?:章|节)', (book.last_chapter or '') + ' ' + (getattr(book, 'kind', '') or ''))
         cc = int(m.group(1)) if m else 0
         if cc:
+            key = toc_cache_key(src, book_url)
             with _toc_lock:
                 # 不覆盖已有的完整目录缓存（计数条目缺 chapters，会污染 search-toc/read 的命中）
-                prev = _toc_cache.get(book_url)
+                prev = _toc_cache.get(key)
                 if not (prev and "chapters" in prev):
-                    _toc_cache[book_url] = {"chapter_count": cc,
+                    _toc_cache[key] = {"chapter_count": cc,
                                             "last_chapter": book.last_chapter,
                                             "name": book.name,
                                             "ts": time.time()}
