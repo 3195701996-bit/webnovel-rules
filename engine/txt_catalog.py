@@ -62,6 +62,9 @@ def _snapshot(directory, rule):
             raise KeyError
     except (ValueError, TypeError, KeyError):
         raise CatalogConflict("只有从本地 TXT 导入的书可以调整分章") from None
+    heading_version = imported.get("heading_version", 1)
+    if type(heading_version) is not int or heading_version not in (1, 2):
+        raise CatalogConflict("这本书使用了无法识别的分章版本，已保留原目录")
     sha = imported.get("sha256")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
         raise CatalogConflict("找不到可信的原文件摘要，请检查书籍备份")
@@ -78,6 +81,8 @@ def _snapshot(directory, rule):
     version = hashlib.sha256(raw)
     version.update(json.dumps([directory.name, edition.st_dev, edition.st_ino, rule],
                               sort_keys=True, ensure_ascii=False).encode())
+    if rule["kind"] == "default":
+        version.update(b"default-headings-v2")
     return state, version.hexdigest()
 
 
@@ -110,10 +115,10 @@ def catalog_change(directory):
         os.close(fd)
 
 
-def _legacy_segments(original, identity):
+def _legacy_segments(original, identity, heading_version):
     from .txt_chapter_rules import default_signatures
     return {sig: f"urn:webnovel:local:{identity}:{i}"
-            for i, sig in enumerate(default_signatures(original), 1)}
+            for i, sig in enumerate(default_signatures(original, heading_version=heading_version), 1)}
 
 
 def _chapter_url(identity, sig):
@@ -139,7 +144,9 @@ def _stage(directory, stage, original, rule, state):
     from .txt_chapter_rules import iter_txt_sections
 
     identity = state["local_import"]["sha256"]
-    legacy = _legacy_segments(original, identity)
+    # Ordinal URLs from the first import remain bound to that importer's
+    # actual chapter boundaries, including for a book first opened before v2.
+    legacy = _legacy_segments(original, identity, state["local_import"].get("heading_version", 1))
     previous = _previous(state, legacy)
     chapters, pending = [], []
     with tempfile.SpooledTemporaryFile(max_size=1024 * 1024, dir=stage) as body:

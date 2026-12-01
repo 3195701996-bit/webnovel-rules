@@ -12,10 +12,21 @@ import tempfile
 from .app_utils import cache_key_of, now_iso
 
 
-_HEADING = re.compile(
+_LEGACY_HEADING = re.compile(
     r'^(?:第[零〇一二两三四五六七八九十百千万廿卅\d]+(?:[.．-]\d+)?[章节節回卷部篇話话]'
     r'|chapter\s+\d+(?:\.\d+)?|序章|楔子|序言|前言|后记|後記|尾声|尾聲|番外)'
     r'(?:$|[\s：:、.．·（(\-].{0,100}$)', re.IGNORECASE)
+# Only accept a stand-alone Roman ordinal or an explicitly separated title.
+# An ordinary sentence such as "Chapter I discussed yesterday" stays in the text.
+_ROMAN_HEADING = re.compile(
+    r'chapter\s+(?=[mdclxvi])m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})'
+    r'(?:ix|iv|v?i{0,3})(?:[.]|\s*[:：—–-]\s*\S.{0,99})?', re.IGNORECASE | re.ASCII)
+
+
+def _default_heading(text):
+    return _LEGACY_HEADING.fullmatch(text) or _ROMAN_HEADING.fullmatch(text)
+
+
 _CONTROL = re.compile(r'[\x00-\x08\x0b\x0e-\x1f]')
 
 
@@ -49,7 +60,7 @@ def _import_txt(original, stage, identity):
         with original.open(encoding=_txt_encoding(original)) as source:
             for line in source:
                 stripped = line.strip()
-                if len(stripped) <= 120 and _HEADING.fullmatch(stripped):
+                if len(stripped) <= 120 and _default_heading(stripped):
                     if output is not None:
                         output.close()
                         output = None
@@ -112,6 +123,8 @@ def import_local_novel(books_dir, filename, stream):
         state = {'book': book,
                  'chapters': chapters, 'completed': [c['url'] for c in chapters], 'failed': {},
                  'updated_at': now_iso(), 'local_import': {'format': fmt, 'sha256': identity, 'filename': name}}
+        if fmt == 'txt':
+            state['local_import']['heading_version'] = 2
         (stage / '_state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
         try:
             os.rename(stage, final)

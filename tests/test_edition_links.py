@@ -161,3 +161,23 @@ def test_online_withdrawn_reference_cannot_be_linked(library):
     response = library.post(URL, json=dict(action="link", work=A, other=withdrawn,
                                            revision="0", other_revision="0"))
     assert response.status_code == 409 and group(library, A)["revision"] == "0"
+
+
+def test_withdrawal_after_link_keeps_private_copy_and_drops_online_routes(library, monkeypatch):
+    from server import edition_links
+    change(library, B, "own", owned=True)
+    change(library, A, "link", other=B)
+    monkeypatch.setattr(edition_links, "withdrawn_novel_edition", lambda source, url: url == B["url"])
+    stored = group(library, A)["editions"][1]
+    assert stored["owned"] and not stored["cached"]
+    assert "source" not in stored and "url" not in stored
+    key_only = dict(kind="novel", key=stored["key"])
+    refused = library.post(URL, json=dict(action="link", work=C, other=key_only,
+                           revision="0", other_revision=group(library, key_only)["revision"]))
+    assert refused.status_code == 409
+    assert change(library, key_only, "unlink")["editions"][0]["owned"]
+    comic = dict(kind="manga", source="survey", key="main", title=TITLE)
+    earlier = dict(comic, key="plates")
+    change(library, comic, "link", other=earlier)
+    monkeypatch.setattr(edition_links, "local_only_work", lambda source, key: key == "plates")
+    assert group(library, comic)["editions"][1]["local"] is True

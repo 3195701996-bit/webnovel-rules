@@ -96,6 +96,42 @@ def test_cleaned_text_unchanged_boundaries_keeps_cache_and_progress(shelf):
     assert client.get(base).json["chapters"][0]["url"] == old
 
 
+def test_roman_headings_and_ordinary_english_sentences(shelf):
+    client, add = shelf
+    base, _ = add("CHAPTER I\r\nChapter I discussed yesterday.\r\nChapter IIX\r\nChapter MIXED\r\n"
+                  "chapter ii.\r\nSecond entry.\r\nCHAPTER XIV: Field Notes\r\nFinal entry.")
+    original = client.get(base).json["chapters"]
+    assert [row["name"] for row in original] == ["CHAPTER I", "chapter ii.", "CHAPTER XIV: Field Notes"]
+    assert "Chapter MIXED" in client.get(base + "/chapter/1").json["content"]
+    snapshot = preview(client, base, DEFAULT)
+    assert [c["line"] for c in snapshot["chapters"]] == [1, 5, 7]
+    assert apply(client, base, snapshot, DEFAULT).status_code == 200
+    assert [r["url"] for r in client.get(base).json["chapters"]] == [r["url"] for r in original]
+
+
+def test_pre_upgrade_txt_keeps_ordinal_until_explicit_resplit(shelf, monkeypatch):
+    from engine import local_books
+    client, add = shelf
+    with monkeypatch.context() as old_import:
+        old_import.setattr(local_books, "_default_heading", local_books._LEGACY_HEADING.fullmatch)
+        base, directory = add("CHAPTER I\nA survey.\nCHAPTER II\nRevised map.\nChapter 3\nConclusions.")
+    path = directory / "_state.json"
+    state = json.loads(path.read_bytes())
+    state["local_import"].pop("heading_version")
+    path.write_text(json.dumps(state))
+    old = client.get(base).json["chapters"]
+    assert len(old) == 2 and old[0]["name"] == "正文"
+    assert client.post(base + "/progress", json={"idx": 2, "pct": 76, "chapter_url": old[1]["url"]}).json["ok"]
+    snapshot = preview(client, base, DEFAULT)
+    assert snapshot["count"] == 3 and client.get(base).json["total"] == 2
+    assert apply(client, base, snapshot, DEFAULT).status_code == 200
+    current = client.get(base).json["chapters"]
+    assert old[0]["url"] not in {row["url"] for row in current}
+    assert current[2]["url"] == old[1]["url"]
+    progress = client.get(base + "/progress").json
+    assert (progress["idx"], progress["pct"], progress["needs_selection"]) == (3, 76, False)
+
+
 def test_unchanged_final_section_moves_with_its_bookmark_and_progress(shelf):
     client, add = shelf
     base, _ = add("第一章 校准\n测站 A\n北岸。\n测站 B\n南岸。\n第二章 复核\n闭合误差合格。")

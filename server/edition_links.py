@@ -124,6 +124,10 @@ def _view(revision, members, ident):
         row = dict(members[key], current=key == ident)
         if row["kind"] == "novel":
             row["cached"] = (Path(state.BOOKS_DIR) / row["key"] / "_state.json").is_file()
+            if row.get("url") and withdrawn_novel_edition(row["source"], row["url"]):
+                del row["source"], row["url"]
+        elif local_only_work(row["source"], row["key"]):
+            row["local"] = True
         result.append(row)
     return jsonify(revision=revision, editions=result)
 
@@ -172,6 +176,9 @@ def change_editions():
             _linkable(other)
             other_rev, others = _group(db, other_id, other)
             _check_revision(data.get("other_revision"), other_rev)
+            # Local and online novel routes can address the same saved member.
+            _linkable(current)
+            _linkable(others[other_id])
             if other_id not in members:
                 if any(m["preferred"] for m in members.values()):
                     for member in others.values():

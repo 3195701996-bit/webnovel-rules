@@ -9,7 +9,7 @@ from pathlib import Path
 from re import _compiler, _parser
 from typing import BinaryIO
 
-from .local_books import _HEADING, _txt_encoding
+from .local_books import _LEGACY_HEADING, _default_heading, _txt_encoding
 
 _BLOCK = 64 * 1024
 _MAX_TITLE_CHARS = 120  # Same candidate limit as the original TXT importer.
@@ -111,14 +111,14 @@ def _custom_matcher(pattern):
     return lambda text: len(text) in advance(text, {0})
 
 
-def default_signatures(path: str | Path) -> Iterator[tuple[int, str, str]]:
+def default_signatures(path: str | Path, *, heading_version: int = 2) -> Iterator[tuple[int, str, str]]:
     """Yield (start_line, legacy name, SHA-256 hex of canonical UTF-8/LF body bytes).
 
     Body size and physical line length are unrestricted. Working storage for
     body text is bounded by the read block, even for one headingless chapter.
     Consecutive headings are retained as metadata for the legacy combined name.
     """
-    for chapter in iter_txt_sections(path):
+    for chapter in iter_txt_sections(path, _heading_version=heading_version):
         yield chapter['start_line'], chapter['name'], chapter['sha256']
 
 
@@ -200,10 +200,10 @@ class _StreamedBody:
 
 
 def iter_txt_sections(path: str | Path, rule: dict | None = None, *,
-                      output: BinaryIO | None = None) -> Iterator[dict]:
+                      output: BinaryIO | None = None, _heading_version: int = 2) -> Iterator[dict]:
     """Stream {name, start_line, sha256, excerpt} for each nonempty chapter.
 
-    Use None or {"kind": "default"} for legacy headings, or
+    Use None or {"kind": "default"} for built-in headings, or
     {"kind": "custom", "pattern": ...} to full-match stripped heading candidates.
     start_line is the 1-based first heading line (or first nonblank preface line).
     Decoding follows the legacy importer. Regex work is bounded per scan.
@@ -216,7 +216,7 @@ def iter_txt_sections(path: str | Path, rule: dict | None = None, *,
     The last chapter stays readable after exhaustion or generator close.
     """
     if rule is None or rule == {'kind': 'default'}:
-        is_heading = _HEADING.fullmatch
+        is_heading = _LEGACY_HEADING.fullmatch if _heading_version == 1 else _default_heading
     elif isinstance(rule, dict) and rule.get('kind') == 'custom' and rule.keys() == {'kind', 'pattern'}:
         is_heading = _custom_matcher(rule['pattern'])
     else:
