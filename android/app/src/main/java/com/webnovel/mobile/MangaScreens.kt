@@ -1496,8 +1496,8 @@ internal fun readerStaleProcessingReason(pages: MangaChapterPages): String =
 
 @Composable
 private fun MarkMangaPageSettled(index: Int, settled: MutableMap<Int, Boolean>, onShown: (() -> Unit)? = null) {
-    DisposableEffect(index, settled) {
-        settled[index] = true
+    DisposableEffect(index, settled, onShown != null) {
+        settled[index] = onShown != null
         onShown?.invoke()
         onDispose { settled.remove(index) }
     }
@@ -2223,6 +2223,10 @@ fun MangaReaderScreen(
                         }
                     }
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
+                    VisibleReading("manga", !leaving && !loading && loadedChapterId == ch.id &&
+                        !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
+                        !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
+                        !imageControls.open && visible.any { settled[it] == true })
                     val window by remember(listState, pagerState, reversedOnScreen) {
                         derivedStateOf {
                             if (loading || loadedChapterId != ch.id || progressSliderDragging || readerSeekPage != 0 ||

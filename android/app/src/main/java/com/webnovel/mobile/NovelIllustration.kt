@@ -10,6 +10,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import org.json.JSONObject
 import java.io.File
 
@@ -29,7 +30,8 @@ internal fun novelIllustrations(images: JSONObject?): Map<String, NovelIllustrat
 }
 
 @Composable
-internal fun NovelIllustrationView(bookKey: String, picture: NovelIllustration, han: NovelHanSettings, rules: List<NovelAlias>) {
+internal fun NovelIllustrationView(bookKey: String, picture: NovelIllustration, han: NovelHanSettings, rules: List<NovelAlias>,
+                                 onShown: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val file = remember(context, bookKey, picture.file) {
         if (localBookKey.matches(bookKey) && assetName.matches(picture.file))
@@ -45,6 +47,7 @@ internal fun NovelIllustrationView(bookKey: String, picture: NovelIllustration, 
         contentDescription = description.takeUnless { picture.decorative },
         contentScale = ContentScale.Fit,
         modifier = bounds.testTag("novel_illustration"),
+        success = { onShown(); SubcomposeAsyncImageContent() },
         error = { Text("插图读取失败 · $description") },
     )
 }

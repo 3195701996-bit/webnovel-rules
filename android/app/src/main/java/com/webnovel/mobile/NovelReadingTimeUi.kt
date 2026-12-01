@@ -56,7 +56,7 @@ internal fun NovelTimedGuidedViewport(
     guide: NovelGuidePrefs, title: String,
     paragraphs: List<String>, images: Set<String>, state: LazyListState, layouts: Map<Int, TextLayoutResult>,
     firstParagraphItem: Int, display: NovelHanParagraphs, visible: Boolean, ink: Color, reported: NovelReadingUnits? = null,
-    countMarkers: Set<String> = images, positioned: Boolean = false, restoredEnd: Boolean = false,
+    shownImages: Map<Int, Boolean>, countMarkers: Set<String> = images, positioned: Boolean = false, restoredEnd: Boolean = false,
     content: @Composable (NovelGuideMark?) -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -98,6 +98,19 @@ internal fun NovelTimedGuidedViewport(
         }
     }
     var dialog by rememberSaveable { mutableStateOf(false) }
+    val bodyInView by remember(state, layouts, shownImages, firstParagraphItem) {
+        derivedStateOf {
+            val info = state.layoutInfo
+            info.visibleItemsInfo.any { item ->
+                val text = layouts[item.index]
+                val height = if (shownImages[item.index] == true) item.size
+                    else text?.takeIf { it.layoutInput.text.isNotBlank() }?.size?.height ?: 0
+                item.index >= firstParagraphItem && height > 0 && item.offset < info.viewportEndOffset &&
+                    item.offset + height > info.viewportStartOffset
+            }
+        }
+    }
+    VisibleReading("novel", visible && !dialog && bodyInView)
     var sample by remember { mutableStateOf<NovelReadingSample?>(null) }
     val view = LocalView.current
     val session = sample

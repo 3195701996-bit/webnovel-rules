@@ -1598,8 +1598,9 @@ private fun ChapterBody(
             }
         }
 
+        val shownImages = remember(c) { mutableStateMapOf<Int, Boolean>() }
         NovelTimedGuidedViewport(guide, c.name, paras, c.images.keys, listState, layouts, firstParagraphItem = 1, display = display,
-            visible = readingVisible, ink = colors.fg, positioned = position != null || targetText != null,
+            visible = readingVisible, ink = colors.fg, shownImages = shownImages, positioned = position != null || targetText != null,
             restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
             LazyColumn(
                 state = listState,
@@ -1625,8 +1626,9 @@ private fun ChapterBody(
                     val picture = c.images[p]
                     val hit = targetText?.takeIf { it.paragraph == n }
                     val paragraph = display.paragraphs[n]
-                    if (picture != null) NovelIllustrationView(bookKey, picture, han, rules)
-                    else Text(
+                    if (picture != null) NovelIllustrationView(bookKey, picture, han, rules) {
+                        MarkDecodedPage(n + 1, shownImages)
+                    } else Text(
                         buildAnnotatedString {
                             append(paragraph.text)
                             for (mark in highlights[n].orEmpty()) {

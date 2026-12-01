@@ -149,6 +149,8 @@ chaquopy {
         }
         pip {
             // 阶段 A 要验证的关键依赖：原生四件套 + WSGI + Web 框架
+            // zoneinfo needs IANA files for local dates and daylight-saving transitions on Android.
+            install "tzdata"
             install "flask==3.1.2"
             install "waitress==3.0.2"
             install "lxml==5.3.0"

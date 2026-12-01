@@ -170,10 +170,10 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
 
 @Composable
 internal fun OfflineShelf(onOpenNovel: (String, Int) -> Unit, onOpenManga: (String, String) -> Unit,
-    onMangaDetail: ((String, String) -> Unit)? = null) {
+    onMangaDetail: ((String, String) -> Unit)? = null, onStats: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     OfflineFileContent(ctx, { OfflineShelfData(OfflineStore.novels(ctx), OfflineStore.manga(ctx)) }) {
-        OfflineShelfContent(it, onOpenNovel, onOpenManga, onMangaDetail)
+        OfflineShelfContent(it, onOpenNovel, onOpenManga, onMangaDetail, onStats)
     }
 }
 
@@ -216,6 +216,7 @@ internal fun OfflineShelfContent(
     onOpenNovel: (String, Int) -> Unit,
     onOpenManga: (String, String) -> Unit,
     onMangaDetail: ((String, String) -> Unit)? = null,
+    onStats: (() -> Unit)? = null,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("offline_shelf"),
         contentPadding = PaddingValues(WnSpace.md),
@@ -234,6 +235,7 @@ internal fun OfflineShelfContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
         }
+        if (onStats != null) item { ReadingStatsEntry(onStats) }
         if (data.isEmpty) {
             item {
                 Text("本地还没有已下载的内容。等引擎恢复后可以在书架/详情页下载，之后即使引擎不可用也能在这里读。",
@@ -684,16 +686,18 @@ private fun OfflineNovelChapterBody(
         ready(position.takeIf { listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == offset })
     }
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
+    val shownImages = remember(chapter) { mutableStateMapOf<Int, Boolean>() }
     NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
-        firstParagraphItem = 0, display = display, visible = visible, ink = ink, countMarkers = markers, positioned = position != null) { selection ->
+        firstParagraphItem = 0, display = display, visible = visible, ink = ink, shownImages = shownImages, countMarkers = markers, positioned = position != null) { selection ->
         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body")
             .scrollingReaderController(listState, visible, onChapter, onMenu, onBack), state = listState,
             contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp,
                 top = WnSpace.lg, bottom = WnSpace.lg + extraEnd)) {
             itemsIndexed(paragraphs) { index, paragraph ->
                 val picture = chapter.images[paragraph]
-                if (picture != null) NovelIllustrationView(novelKey, picture, han, rules)
-                else {
+                if (picture != null) NovelIllustrationView(novelKey, picture, han, rules) {
+                    MarkDecodedPage(index, shownImages)
+                } else {
                     DisposableEffect(layouts, index) { onDispose { layouts.remove(index) } }
                     Text(display.paragraphs[index].text, style = prefs.novelTextStyle(), color = selection.textColor(index, ink, paper),
                         onTextLayout = { layouts[index] = it },
@@ -813,6 +817,11 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 }
             }
         }
+        val decoded = remember { mutableStateMapOf<Int, Boolean>() }
+        val imageInView by remember(listState, images) {
+            derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
+        }
+        VisibleReading("manga", imageInView && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -927,7 +936,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                         },
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
-                        items(images) { f ->
+                        itemsIndexed(images) { index, f ->
                             // 与在线阅读器同一排版：按图片原始比例，不写死宽高比
                             // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
                             SubcomposeAsyncImage(
@@ -937,6 +946,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                                 contentScale = ContentScale.FillWidth,
                                 modifier = Modifier.fillMaxWidth().background(WnColors.bg),
                                 success = { state ->
+                                    MarkDecodedPage(index, decoded)
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
                                         .mangaLensPage(lensPages, state.result, fit = false),
                                         colorFilter = imageControls.filter)
