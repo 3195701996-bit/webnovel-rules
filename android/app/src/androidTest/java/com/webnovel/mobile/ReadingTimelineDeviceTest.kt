@@ -1,6 +1,7 @@
 package com.webnovel.mobile
 
 import android.content.ContentValues
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
@@ -238,16 +239,32 @@ class ReadingTimelineDeviceTest {
     private fun exerciseManga(disk: Boolean) {
         manga()
         mount(disk, false)
-        open()
         ui.waitUntil(25_000) { mangaAt(0, 1) }
-        val before = cursor(false)
+        // The engine saves on entry and again after 1.2 s at rest. Drain both before
+        // measuring drag writes, including timestamps, to distinguish them from preview.
+        var before = cursor(false)
+        if (!disk) {
+            var unchangedSince = SystemClock.elapsedRealtime()
+            ui.waitUntil(10_000) {
+                val row = cursor(false)
+                if (row != before) {
+                    before = row
+                    unchangedSince = SystemClock.elapsedRealtime()
+                }
+                SystemClock.elapsedRealtime() - unchangedSince >= 1500
+            }
+        }
+        open()
         holdMark("复核断面图")
+        // Keep the pointer down through the ordinary trailing-save window.
+        SystemClock.sleep(1500)
+        ui.waitForIdle()
         assertEquals(before, cursor(false))
         ui.onNodeWithTag(tag).performTouchInput { up() }
-        ui.waitUntil(25_000) { mangaAt(1, 2) }
+        assertMangaPage(1, 2)
         open()
         selectFromGroup("右岸水尺")
-        ui.waitUntil(25_000) { mangaAt(0, 13) }
+        assertMangaPage(0, 13)
         // Each dense mark remains a distinct keyboard stop. Arrows preview, Enter confirms.
         open()
         val track = ui.onNodeWithTag(tag)
@@ -256,7 +273,7 @@ class ReadingTimelineDeviceTest {
         ui.onNodeWithTag("timeline_preview").assertTextEquals("左岸水尺")
         assertTrue(mangaAt(0, 13))
         track.performKeyInput { pressKey(Key.Enter) }
-        ui.waitUntil(25_000) { mangaAt(0, 12) }
+        assertMangaPage(0, 12)
 
         // A vanished disk file or a bookmark beyond the engine manifest must preserve the cursor.
         if (!disk) {
@@ -273,6 +290,15 @@ class ReadingTimelineDeviceTest {
         waitFor(hasText("已保留当前位置", substring = true))
         assertTrue(mangaAt(0, 12))
     }
+    private fun assertMangaPage(index: Int, page: Int) {
+        ui.waitUntil(25_000) { !has(hasTestTag("timeline_panel")) }
+        val description = if (offline) {
+            val catalog = OfflineStore.mangaFileCatalog(root, "local_cbz", comic)
+            catalog.chapters.single { it.first == chapterIds[index] }.second[page - 1].name
+        } else "第 $page 页"
+        ui.waitUntil(25_000) { mangaAt(index, page) && ui.onNodeWithContentDescription(description).isDisplayed() }
+    }
+
     private fun mangaAt(index: Int, page: Int): Boolean {
         val current = cursor(false)
         if (current == "null") return false
