@@ -1382,7 +1382,7 @@ class DownloadManager:
                         if not chapters:
                             raise MangaError(f"章节获取失败: {_e1}") from _e1
                     if not chapters:
-                        self._mark_done(key, "error", error="源站返回空目录，已保留原下载，请稍后重试。")
+                        self._mark_done(key, "error", error="没有可下载的章节（源站返回空目录，请稍后重试）")
                         return
                     if title == comic_id:
                         title = getattr(_detail, "title", "") or title
