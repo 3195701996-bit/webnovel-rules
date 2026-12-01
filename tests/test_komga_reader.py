@@ -108,6 +108,9 @@ def test_two_accounts_with_identical_remote_ids_return_distinct_pages(readers):
             assert page.status_code == 200 and page.mimetype == "image/png"
             assert page.cache_control.private
             assert Image.open(BytesIO(page.data)).getpixel((0, 0)) == (index * 50, catalog.owner, 0)
+        eligibility = http.get(path + "/import-local")
+        assert eligibility.json == {"ok": True, "comic_id": detail.json["comic_id"], "complete_books": 0, "busy": False}
+        assert eligibility.cache_control.no_store and eligibility.cache_control.private
         assert http.post(path + "/import-local").status_code == 409
 
 
@@ -137,7 +140,9 @@ def test_selected_download_and_independent_offline_import(readers, monkeypatch):
     pages = http.get(path + "/chapter/book-1/urls?catalog=local").json["images"]
     data = [http.get(p["url"]).data for p in pages]
     assert [Image.open(BytesIO(p)).getpixel((0, 0)) for p in data] == [(50, 22, 0), (100, 22, 0)]
+    assert http.get(path + "/import-local").json["complete_books"] == 1
     with state._manga_dl.reserve_work_media_delete(task):
+        assert http.get(path + "/import-local").json["busy"] is True
         assert http.post(path + "/import-local").status_code == 409
     imported = http.post(path + "/import-local")
     assert imported.status_code == 201 and imported.json["source"] == "local_cbz"
@@ -145,6 +150,7 @@ def test_selected_download_and_independent_offline_import(readers, monkeypatch):
     independent = "/api/manga/local_cbz/" + imported.json["comic_id"]
     source_dir = Path(state.MANGA_DOWNLOADS_DIR, "komga", cid)
     (source_dir / "book-1" / "0001.webp").unlink()
+    assert http.get(path + "/import-local").json["complete_books"] == 0
     assert http.post(path + "/import-local").status_code == 409
     detail = http.get(independent).json
     assert detail["title"] == "同名系列"

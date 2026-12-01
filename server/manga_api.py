@@ -1523,7 +1523,7 @@ def import_cbz_stream(filename, stream):
     return jsonify(ok=True, key=cid, comic_id=cid, source=CBZ_SOURCE, created=created), 201 if created else 200
 
 
-@bp.post("/api/manga/komga/<comic_id>/import-local")
+@bp.route("/api/manga/komga/<comic_id>/import-local", methods=["GET", "POST"])
 def import_komga_copy(comic_id):
     from tempfile import TemporaryFile
     from engine.manga.comicinfo_export import write_comicinfo_cbz
@@ -1533,7 +1533,9 @@ def import_komga_copy(comic_id):
     key = _manga_dl_key("komga", cid)
     base = os.path.join(MANGA_DOWNLOADS_DIR, "komga", cid)
     bases = [(MANGA_DOWNLOADS_DIR, base)]
-    with _manga_dl.reserve_work_media_delete(key) as reserved:
+    preview = request.method != "POST"
+    lease = contextlib.nullcontext(True) if preview else _manga_dl.reserve_work_media_delete(key)
+    with lease as reserved:
         if not reserved:
             return _err_json("服务器副本正在下载或整理，请完成后导入", 409)
         try:
@@ -1542,6 +1544,12 @@ def import_komga_copy(comic_id):
             copies, _ = _manga_download_copies(bases, manifests=manifests)
             chapters = [row for row in info.get("chapters", []) if row["id"] in copies
                         and copies[row["id"]].page_count == row.get("download_page_count")]
+            if preview:
+                busy = (_manga_dl.status(key).get("status") in {"queued", "running", "cancel"}
+                        or _manga_dl.is_media_deleting(key))
+                response = jsonify(ok=True, comic_id=cid, complete_books=len(chapters), busy=busy)
+                response.headers["Cache-Control"] = "private, no-store"
+                return response
             if not chapters:
                 return _err_json("还没有完整下载的册，请先下载服务器副本", 409)
             title = info.get("title") or "家庭书库漫画"
