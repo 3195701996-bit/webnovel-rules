@@ -2210,8 +2210,7 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
 @Composable
 private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: String,
                           title: String, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val sourceFileChooser = rememberMangaSourceFileChooser(ep.origin)
     var cookieReady by remember { mutableStateOf(false) }
 
     // 复用网关唯一的 Cookie 注入实现（等待回调完成；不在此处复制一份属性串）
@@ -2233,6 +2232,7 @@ private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: Stri
                         settings.allowContentAccess = false
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        webChromeClient = sourceFileChooser
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                                 val u = req.url

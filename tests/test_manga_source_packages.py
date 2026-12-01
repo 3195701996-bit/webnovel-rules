@@ -145,14 +145,15 @@ def test_failed_validation_and_busy_never_publish(setup):
         pack.safe_url("https://elsewhere.example/image.jpg", p["hosts"]["image"])
 
 
+@pytest.mark.parametrize("width", [320, 1280])
 def test_picker_preview_cancel_upgrade_and_disable(
-    reader_browser, tmp_path, monkeypatch
+    reader_browser, tmp_path, monkeypatch, width
 ):
     from playwright.sync_api import expect
 
     monkeypatch.setattr(pack.config, "MANGA_DIR", str(tmp_path))
     base, page = reader_browser
-    page.set_viewport_size({"width": 320, "height": 680})
+    page.set_viewport_size({"width": width, "height": 680})
     page.goto(base + "/sources")
     page.get_by_role("link", name="安装与管理漫画源包").click()
     page.get_by_role("button", name="预览 Cleveland CC0 版画源").click()
@@ -175,6 +176,23 @@ def test_picker_preview_cancel_upgrade_and_disable(
     page.reload()
     page.get_by_role("button", name="启用", exact=True).click()
     expect(page.locator("#installed")).to_contain_text("v2 · 已启用")
+    broken = dict(spec, version=3)
+    broken["detail"] = dict(spec["detail"], root="other")
+    page.locator("#file").set_input_files({
+        "name": "upgrade.json", "mimeType": "application/json",
+        "buffer": json.dumps(broken).encode(),
+    })
+    expect(page.get_by_role("status")).to_contain_text("身份已改变")
+    expect(page.locator("#review")).to_be_hidden()
+    page.locator("#file").set_input_files({
+        "name": "encoding.json", "mimeType": "application/json",
+        "buffer": SAMPLE.read_bytes().replace(b"Cleveland", b"\xff"),
+    })
+    expect(page.get_by_role("status")).to_contain_text("UTF-8")
+    expect(page.locator("#review")).to_be_hidden()
+    page.reload()
+    expect(page.locator("#installed")).to_contain_text("v2 · 已启用")
+
 
 
 def test_registry_corruption_keeps_builtin_sources_and_original_file(setup):

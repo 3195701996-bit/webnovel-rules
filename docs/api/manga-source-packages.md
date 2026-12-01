@@ -1,6 +1,31 @@
-# #005 手机漫画源声明包 v1（拟议契约）
+# #005 手机漫画源声明包 v1
 
-审查基线为 `ba1c5996569ae6da44e5e7c211feed113e5aa698`。目标是让同一手机引擎从系统文件选择器接收 UTF-8 JSON，安装、升级、停用和重新启用漫画源。以下管理接口、包解释器和生命周期均为拟议能力。本轮交付契约与公共来源探测，Android UI 另行联调。
+## 使用与实现
+
+首个可安装包是 [Cleveland CC0 版画](../../static/manga-sources/cleveland-prints.manga-source.json)。Web 从“内容来源 → 安装与管理漫画源包”进入，Android 从“设置 → 打开网页诊断页 → 管理内容来源”进入同一页面。选择 UTF-8 JSON，核对包标识、版本、目录与图片主机后确认。可取消预览、停用或重新启用；升级沿用原启用状态。移动端使用 Android 系统文件选择器。安装与升级均由本机引擎执行。[管理页面](../../templates/manga_source_packages.html) · [Android 文件选择](../../android/app/src/main/java/com/webnovel/mobile/MangaSourceFileChooser.kt)
+
+引擎已实现通用 `single-image` 映射。搜索结果来自声明指定的公开 JSON 目录，详情再次核对作品身份与授权字段，每件作品生成一章 `main` 和一张图。支持馆方给出的总行数或总页数、分页查询、描述与署名映射。包 ID 决定来源键，同名包可同时安装。版本号必须递增，同一包更换详情地址、查询、根字段或作品 ID 映射会返回冲突；这类变更应使用新包 ID。现阶段可保留原 JSON 供再导入，配置备份 ZIP 尚未收录源包注册表。多页 IIIF 仍是后文的设计方案。[解释器与注册表](../../engine/manga/source_packages.py) · [下载协调](../../engine/manga/download_manager.py)
+
+## 已实现的管理接口
+
+以下路径基于 `/api/manga-source-packages`。所有有效变更生成新的本地 revision。摘要为引擎返回的不透明值，确认时原样回传。
+
+| 方法与相对路径 | 请求 | 成功结果 |
+|---|---|---|
+| `GET` 集合 | 无 | `{ok,items}`，含已停用包。每项含 `source,packageId,name,version,digest,revision,enabled,hosts`。 |
+| `POST /preview` | `{package}` | `{ok,source,action,digest,currentRevision,addedHosts}`。首次安装的 revision 为 null。 |
+| `POST /install` | `{package,digest,expectedRevision,enabled}` | `{ok,item}`。首次安装 201，升级或原样重放 200。 |
+| `POST /<source>/state` | `{enabled,expectedRevision}` | 200，`{ok,item}`。停用后搜索退出该来源，已下载图片保留。 |
+
+错误格式为 `{ok:false,code,error}`。同版本异内容或降级返回 409 `version_conflict`，更换身份返回 409 `identity_conflict`，过时写入返回 409 `conflict`。同一源正在回源、有排队或执行中的下载时，变更返回 409 `source_busy`，保留原配置；结束请求或取消任务后可重试。注册表损坏返回 503，保留原文件。首次安装、升级和停用均可离线操作。[管理路由](../../server/manga_source_packages.py) · [生命周期及冲突回归](../../tests/test_manga_source_packages.py)
+
+## 首包验收
+
+API 35 独立模拟器从馆方搜索 Hokusai，打开作品 111654《凯风快晴》，读取 `main` 并解码出 900 × 617 的 JPEG（249520 字节）。升级后同一来源返回新的每页条数。永久下载后停用来源，强停应用、开启飞行模式并确认无活动网络；冷启动读回同一作品、章节和图片，SHA-256 一致。文件导入另走实际设置页和系统选择器，核对选择后取消、等待确认、停用状态下升级、身份冲突后原 revision 保留。[馆方作品记录](https://openaccess-api.clevelandart.org/api/artworks/111654) · [在线及断网回归](../../android/app/src/androidTest/java/com/webnovel/mobile/MangaSourcePackageTest.kt) · [系统选文件回归](../../android/app/src/androidTest/java/com/webnovel/mobile/MangaSourceFileChooserTest.kt)
+
+## 原设计与研究边界
+
+下文记录 `ba1c5996` 上的原始设计、公开接口探测和后续验收条件。接口字段与当前支持范围以本文前两节为准。
 
 ## 现有调用链
 
@@ -75,22 +100,7 @@
 - **身份与兼容。** `packageId` 为稳定的小写 ASCII 反向域名式 ID，版本为单调递增正整数。`source` 建议用 `ext_` 加包 ID 的 SHA-256 前 32 位小写十六进制，查表同时比对完整包 ID。内置、退役和保留前缀均拒绝占用。作品 ID 只接受稳定的上游字符串或十进制整数，保留合法字符串的前导零，禁止目录分隔符、点路径和超长值。版本升级须沿用同一作品/章节 ID 体系；换目录或换身份体系须另发新包。页序变化时用保存的 Canvas 或页标识核对旧下载，无法对应就保留独立本地快照，禁止把新页混入旧章。
 - **权限与边界。** 示例分别要求 PDM 且开放访问、CC0 且确有图像。父记录和卷、页声明冲突时采用更严格范围。Cleveland 从详情的 attribution 映射读取署名等信息；IIIF 同时保留 v2 attribution/license/related、v3 requiredStatement/rights/homepage。外部链接在用户选择后打开。展示作者、馆藏来源、原作链接、权利标志和来源要求的署名。仅接受精确 HTTPS 主机，按目录/清单/图片区分用途，各跳重定向重新校验主机、公开网络地址及连接目标。扩展的正文图片和封面均走同源服务路由，以便执行源状态、图像类型、字节上限和并发约束。包不能指定代码、脚本、动态模块、任意表达式、凭据或自定义请求头。建议首版本地包 128 KiB、每页最多 50 条、单清单 4 MiB、单卷最多 5000 页、每源同时回源最多 2 个；JSON 与图片均有读取、解码及超时上限。失败时给出阶段和原因，429 尊重 Retry-After。公开样本依据见 [Wellcome Catalogue](https://developers.wellcomecollection.org/docs/catalogue) 和 [Cleveland Open Access API](https://openaccess-api.clevelandart.org/)。
 
-## 手机与共享引擎的管理契约
-
-现有 `GET /api/manga/sources` 继续供发现使用，`/api/manga/search`、作品详情、章节 `/urls` 与 `/img/<idx>` 继续提供原响应。新增管理集合拟用 `/api/manga-source-packages`，避开现有来源校验与作品动态路径。所有写操作沿用本机服务的管理访问控制。
-
-| 方法与路径 | 请求与结果 |
-|---|---|
-| `GET /api/manga-source-packages` | 返回 `{ok,items}`，含停用包。每项含 `packageId,source,name,version,digest,revision,enabled,draining,hosts`。列表只读本机。 |
-| `POST /api/manga-source-packages/preview` | `{package}`。本机严格解析，返回 `{ok,action,packageId,digest,currentRevision,addedHosts,removedHosts,activeJobs}`。action 为 install、upgrade 或 unchanged。预览不注册、不联网；JSON 重复键、未知字段、非法模板或不支持的 schema 在此报错。 |
-| `POST /api/manga-source-packages/install` | `{package,digest,expectedRevision,enabled}`。首次创建用 `expectedRevision:null`；更新必须匹配该源当前 revision，明确确认新增主机。成功首次 201、更新或原样重放 200，返回 `{ok,item}`。同版本异内容、降级、过时 revision、冲突身份均 409。相同目标状态重放返回现值；其他过时写入不覆盖新状态。 |
-| `POST /api/manga-source-packages/<source>/state` | `{enabled,expectedRevision}`，结果 `{ok,item}`。停用立即拒绝新网络工作；等待旧工人退出时 202 且 `draining:true`，清空后 GET 可见 false。排空前重新启用或升级返回 409。启用后由用户显式续传已停任务。 |
-
-手机用系统选择器读取文件交给 preview，确认页呈现安装/升级、来源、版本、主机新增项和正在下载的作品。取消选择或退出预览没有写入。管理列表按本机元数据可离线打开。导入包或升级只接收用户选中的确切内容；同 ID 不能证明发布者身份，不能凭相同显示名、URL 或更高版本后台替换。digest 建议取规范化 JSON（RFC 8785）的 UTF-8 SHA-256，用于确认内容；revision 是每次有效变更更新的本地不透明令牌。400 格式错误，404 未安装，409 冲突或仍在排空，413 超限，422 不支持的格式/能力。管理错误响应统一为 `{ok:false,code,error}`，冲突时可带当前 item。
-
-升级预览默认沿用原启用状态；选择启用是独立的显式意图。相同 digest 和启用状态的重放成功；停用后重放较早的启用请求须按 revision 冲突处理。JSON 规范化须在原始请求字节检查重复键后执行，避免服务框架先合并同名字段。安装时做这些本机检查；现有校验器的联网样本检查仍由用户显式触发。[RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) · [现有漫画源校验器](../../engine/manga/verify.py)
-
-## 并发、离线和恢复
+## 原设计中的并发、离线和恢复目标
 
 1. **更新发布。** 管理写操作串行比较 revision、校验包、原子落盘，再发布新的不可变注册快照。验证与落盘失败继续使用旧版；进程重启以最后完整记录为准。工作请求取 `(source,generation)`，所有联网入口先验启用状态，写缓存、发图及晋升永久下载前再验代际。全源搜索键纳入注册快照版本，按源结果纳入对应代际。磁盘在线详情、章节 URL 清单和失败冷却也必须区分代际。旧搜索单飞的迟到响应不能回填或唤醒为新结果。
 2. **任务边界。** 升级遇到该源已排队、运行、预取中的下载或仍存活的旧工人返回 `409 source_busy`，保留旧版。用户可停用并等排空。停用先封住入队和调度，再取消该源运行/排队任务、后台刷新、预热、自动追新；已发请求允许收尾，旧结果不得提交。取消、续传及删除沿用作品锁、工人槽位和已有检查点，不在持锁期间等网络；其他源继续运行。停用原因随任务保存，重启不自动续跑，部分下载和已确认完成的章节保留。驱逐旧图片下载器时要唤醒单飞等待者。升级后恢复此前暂停的部分章，须对齐章节和每页身份；缺证据时重新暂存该章，完整校验后替换。
@@ -111,7 +121,7 @@
 
 同一固定提交的 38 项既有隔离回归通过，覆盖退役源发现与本机阅读、下载取消及重试、重启任务恢复、配置备份范围。新包安装、升级、停用和恢复仍需新增生命周期回归。
 
-## 上线验收条件
+## 完整方案的验收条件
 
 - 两个合法包在同一引擎完成安装→按源搜索→详情→选卷→打开实际图片；断言源、作品、章节身份与图片解码。Android 后续用独立模拟器验证系统文件选择、进程重启、升级和停用。公开实测与合成 CI 分开记录。
 - 用可阻塞的合成源确定性覆盖四个窗口：搜索单飞返回前升级、图片下载临时文件写完前停用、工人退出前重启同作、停用与自动追新并发。断言无旧结果覆盖、无额外回源、无任务重复、另一来源继续。

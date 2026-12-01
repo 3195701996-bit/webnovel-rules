@@ -67,7 +67,14 @@
   }));
   el('file').onchange = async e => {
     const file=e.target.files[0]; if (!file) return;
-    try { if (file.size>131072) throw Error('声明超过 128 KiB'); await preview(()=>file.text()); }
+    try {
+      await preview(async () => {
+        if (file.size > 131072) throw Error('声明超过 128 KiB');
+        const bytes = await file.arrayBuffer();
+        try { return new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
+        catch { throw Error('声明文件需要 UTF-8 编码'); }
+      });
+    }
     catch (err) { reset(); el('status').textContent=err.message; }
     e.target.value='';
   };
