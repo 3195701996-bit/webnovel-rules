@@ -36,9 +36,18 @@ def main():
         raise RuntimeError("Install the .backup083qa APK and instrumentation first")
     if adb("shell", "pm", "clear", APP) != "Success":
         raise RuntimeError("Could not clear isolated fixture")
-    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
-    adb("shell", "wm", "dismiss-keyguard")
+    try:
+        adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        adb("shell", "wm", "dismiss-keyguard")
+        exercise(adb, command, args.sample)
+    finally:
+        # The exchanged desktop fixture intentionally contains a minimal source JSON.
+        # Retire its synthetic library before other device regressions start.
+        if adb("shell", "pm", "clear", APP) != "Success":
+            raise RuntimeError("Could not retire the isolated backup fixture")
 
+
+def exercise(adb, command, sample_path):
     def phase(name):
         output = adb("shell", "am", "instrument", "-w", "-r", "-e", "class",
                      "com.webnovel.mobile.AutoBackupDeviceTest#" + name,
@@ -71,8 +80,8 @@ def main():
     sample = subprocess.check_output([*command, "exec-out", "run-as", APP, "cat", "cache/android-083-v1.zip"])
     digest = hashlib.sha256(sample).hexdigest()
     assert digest == final["points"][0]["sha"]
-    if args.sample:
-        with args.sample.open("xb") as stream:
+    if sample_path:
+        with sample_path.open("xb") as stream:
             stream.write(sample)
     print("Verified latest restored archive SHA-256", digest, flush=True)
 
