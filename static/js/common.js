@@ -82,6 +82,8 @@
         signal: ctrl.signal,
         headers: Object.assign({}, opts.headers),
       };
+      if (opts.keepalive) init.keepalive = true;
+      if (opts.cache) init.cache = opts.cache;
       if (opts.body !== undefined && opts.body !== null) {
         if (typeof opts.body !== 'string') {
           init.headers['Content-Type'] = 'application/json';

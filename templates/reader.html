@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/novel_annotations.css">
 <link rel="stylesheet" href="/static/css/offline_dictionary.css">
+{% if not private %}<link rel="stylesheet" href="/static/css/parallel_reading.css">{% endif %}
 <link rel="stylesheet" href="/static/css/annotation_topics.css">
 <style>
 /* ── 书库阅读器手机体验（对齐在线阅读器）── */
@@ -350,6 +351,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <div class="sheet-mask" id="m-mask" aria-hidden="true"></div>
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
   <h3>阅读设置</h3>
+{% if not private %}<button class="btn small" type="button" id="parallel-open" aria-haspopup="dialog">双书对读</button>{% endif %}
   <div class="settings-row">
     <label class="label" for="novel-han-mode">阅读字形</label>
     <select id="novel-han-mode" aria-describedby="novel-han-status">
@@ -567,6 +569,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <button type="button" id="dictionary-selection" aria-keyshortcuts="Alt+Shift+D" title="查词（Alt+Shift+D）" hidden aria-haspopup="dialog" aria-controls="word-dictionary">查词</button>
 </div>
 {% include "offline_dictionary.html" %}
+{% if not private %}{% include "parallel_reading.html" %}{% endif %}
 <dialog id="novel-annotations" aria-labelledby="annotation-heading">
   <header><h2 id="annotation-heading" tabindex="-1">划线笔记</h2><button type="button" data-close>关闭</button></header>
   <section data-list>
@@ -1882,6 +1885,7 @@ init();
 </script>
 {% if not private %}<script src="/static/js/book_activity_sessions.js"></script>
 <script src="/static/js/reading_intervals.js"></script>{% endif %}
+{% if not private %}<script src="/static/js/parallel_reading.js"></script>{% endif %}
 <script src="/static/js/novel_reading_timeline.js"></script>
 </body>
 </html>

@@ -1,0 +1,27 @@
+<dialog id="parallel-reader" aria-labelledby="parallel-title">
+  <header><h2 id="parallel-title">双书对读</h2><button class="btn" data-close>关闭对读</button></header>
+  <div class="compare-feedback" role="status"></div>
+  <div class="compare-recovery" hidden><button class="btn" data-retry>重试保存</button>
+    <button class="btn" data-reload>放弃未保存更改并重新读取</button>
+    <button class="btn" data-discard>放弃未保存更改并关闭</button></div>
+  <nav class="compare-tabs" aria-label="切换阅读侧">
+    <button class="btn" data-side="left">左书</button><button class="btn" data-side="right">右书</button>
+  </nav>
+  <div class="compare-columns">
+  {% for side, label in [('left', '左书'), ('right', '右书')] %}
+    <section class="compare-pane" data-pane="{{ side }}" aria-label="{{ label }}">
+      <header><h3>{{ label }}</h3><button class="btn" data-choose>选择{{ label }}</button></header>
+      <small class="compare-edition"></small>
+      <label class="compare-toc">章节<select aria-label="{{ label }}章节"></select></label>
+      <p class="pane-status" role="status"></p>
+      <article class="compare-text" tabindex="0" aria-label="{{ label }}正文"></article>
+    </section>
+  {% endfor %}
+  </div>
+  <dialog id="compare-picker" aria-labelledby="compare-picker-title">
+    <header><h2 id="compare-picker-title">选择作品</h2><button class="btn" data-cancel>取消</button></header>
+    <button class="btn" data-swap hidden>交换左右书</button>
+    <label>查找作品或版本<input type="search" autocomplete="off"></label>
+    <p role="status"></p><ul></ul><button class="btn" data-more hidden>更多作品</button>
+  </dialog>
+</dialog>
