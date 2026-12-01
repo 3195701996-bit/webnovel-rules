@@ -18,6 +18,11 @@ def page():
     return render_template("opds.html")
 
 
+@bp.get("/opds/publish")
+def publication_settings_page():
+    return render_template("opds_publish.html")
+
+
 @bp.get("/api/opds/catalogs")
 def catalogs():
     return jsonify(catalogs=opds.CATALOGS)

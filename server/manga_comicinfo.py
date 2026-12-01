@@ -33,6 +33,35 @@ def _local_manifest(manifests):
     return fields, state._manga_local_chapter_rows(manifests)
 
 
+def write_downloaded_copy(stream, bases, cid, personal, chapter_id=None, direction="auto"):
+    """Write only complete chapters from this edition's local media roots."""
+    manifests = state._manga_book_manifests(bases, strict=True)
+    complete, _ = state._manga_download_copies(bases, chapter_id, manifests=manifests)
+    if not complete:
+        raise FileNotFoundError()
+    info, catalog = _local_manifest(manifests)
+    rows = [dict(catalog.get(key, {"id": key, "name": key}), download_page_count=complete[key].page_count)
+            for key in sorted(complete)]
+    volumes, episodes = split_chapters(rows)
+    ordered = _sort_chapters(volumes) + _sort_chapters(episodes)
+    series = info.get("series") or info.get("title")
+    title = personal.get("title") or info.get("title") or cid
+    info.update(series=series, title=title,
+                description=personal.get("description") or info.get("description") or info.get("intro"))
+    if chapter_id is not None:
+        title = f"{title} · {ordered[0]['name']}"
+        info["title"] = title
+        if ordered[0]["name"] != chapter_id:
+            from server.manga_api import _label_key
+            kind, _, number = _label_key(ordered[0]["name"]).partition(":")
+            if kind == "episode":
+                info["number"] = number
+    write_comicinfo_cbz(stream, metadata=info, chapters=ordered, direction=direction,
+                        book_dirs=[base for _, base in bases],
+                        resolve_chapter_dirs=lambda key: complete[key].directories)
+    return title
+
+
 @bp.get("/api/manga/<source>/<comic_id>/metadata-cbz")
 def export_comicinfo(source, comic_id):
     return _export(source, comic_id)
@@ -93,30 +122,7 @@ def _export(source, comic_id, *, eink=None):
                 except (ValueError, BadZipFile, NotImplementedError) as exc:
                     return state._err_response(exc, 409, "导入原漫画文件校验或解析失败，请从原始文件或备份重新导入")
             else:
-                manifests = state._manga_book_manifests(bases, strict=True)
-                complete, _ = state._manga_download_copies(bases, chapter_id, manifests=manifests)
-                if not complete:
-                    raise FileNotFoundError()
-                info, catalog = _local_manifest(manifests)
-                rows = [dict(catalog.get(key, {"id": key, "name": key}), download_page_count=complete[key].page_count)
-                        for key in sorted(complete)]
-                volumes, episodes = split_chapters(rows)
-                ordered = _sort_chapters(volumes) + _sort_chapters(episodes)
-                series = info.get("series") or info.get("title")
-                title = personal.get("title") or info.get("title") or cid
-                info.update(series=series, title=title,
-                            description=personal.get("description") or info.get("description") or info.get("intro"))
-                if chapter_id is not None:
-                    title = f"{title} · {ordered[0]['name']}"
-                    info["title"] = title
-                    if ordered[0]["name"] != chapter_id:
-                        from server.manga_api import _label_key
-                        kind, _, number = _label_key(ordered[0]["name"]).partition(":")
-                        if kind == "episode":
-                            info["number"] = number
-                write_comicinfo_cbz(stream, metadata=info, chapters=ordered, direction=direction,
-                                    book_dirs=[base for _, base in bases],
-                                    resolve_chapter_dirs=lambda key: complete[key].directories)
+                title = write_downloaded_copy(stream, bases, cid, personal, chapter_id, direction)
             name = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', "_", title)[:120] or cid
             fmt, mime = "cbz", "application/vnd.comicbook+zip"
             if eink:

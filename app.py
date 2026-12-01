@@ -85,6 +85,7 @@ from server import related as _related
 from server import content_advisories, discovery_feed, edition_links, rss_api, source_groups
 from server import saved_searches as _saved_searches
 from server import shelves as _shelves
+from server import opds_publish
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
 from server import reader_han
@@ -110,6 +111,7 @@ app.register_blueprint(_reading_status.bp)
 app.register_blueprint(_transfer_api.bp)
 app.register_blueprint(_source_repository_bp)
 app.register_blueprint(_opds_api.bp)
+app.register_blueprint(opds_publish.bp)
 
 
 # 覆盖修复事务恢复（2026-09-10）：崩溃在"旧目录改名备份"与"暂存改名正式"
@@ -694,8 +696,8 @@ def _before_request():
     # R35: 跨站写操作拦截（CSRF）
     if request.method in _UNSAFE_METHODS and not _same_origin_ok():
         return jsonify({"error": "跨站请求被拒绝", "code": "CSRF_BLOCKED"}), 403
-    # 鉴权：登录页放行，其余全部校验
-    if not _auth_enabled or request.path == "/login":
+    # OPDS 的两条只读路由由其蓝图强制校验专用凭据；管理界面和 API 走原有站点登录。
+    if not _auth_enabled or request.path == "/login" or opds_publish.reader_request():
         pass
     elif not _auth_ok():
         if request.path.startswith("/api/"):

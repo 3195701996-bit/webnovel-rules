@@ -12,7 +12,7 @@ server/ + engine/ + templates/ + static/ + sources/），在手机上提供与�
 - §5 显式生命周期：导入不产生副作用（WR_DEFER_INIT=1），初始化/启动/停止都经
   server.runtime.RuntimeController；本模块只做"宿主"该做的事。
 - §5.3 本机会话：所有路径（页面/API/图片/导出）都要带会话凭据（Cookie 或
-  X-Mobile-Token）；凭据只在本应用内部传递，不进 URL/日志/localStorage。
+  X-Mobile-Token）；OPDS 目录与取书仅使用单独的只读凭据。
 - §3 只绑回环：固定 127.0.0.1，不接受远端指定监听地址。
 - §6.2：不做开机自启、不后台自行拉起。
 
@@ -265,6 +265,7 @@ class MobileRuntime:
 
     # ── 会话凭据（设计 §5.3）：页面/API/图片/导出全部校验 ──
     def _auth_middleware(self, wsgi_app):
+        from server.opds_publish import reader_path
         token = self.token
 
         def _json(start_response, payload, status="200 OK"):
@@ -281,6 +282,10 @@ class MobileRuntime:
                 return _json(start_response,
                              {"ok": self.state == STATE_READY,
                               "state": self.state})
+            # Only the two OPDS reads use Flask's dedicated Basic challenge.
+            # A reader never needs the mobile session token or access to host controls.
+            if self.state == STATE_READY and reader_path(environ.get("REQUEST_METHOD"), path):
+                return wsgi_app(environ, start_response)
             cookie = environ.get("HTTP_COOKIE", "") or ""
             hdr = environ.get("HTTP_X_MOBILE_TOKEN", "") or ""
             got = hdr

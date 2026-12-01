@@ -200,7 +200,7 @@ def _local_novels(entries):
         yield ref, book, has_chapters
 
 
-def catalog_entries(groups) -> dict[str, dict]:
+def catalog_entries(groups, *, saved_only=False) -> dict[str, dict]:
     """Return fresh display rows keyed by shelves._entry identity. Tags are lists."""
     entries = {}
 
@@ -232,21 +232,23 @@ def catalog_entries(groups) -> dict[str, dict]:
         if status:
             row["status"] = status
 
-    for key, record in read_progress_map(novel_api.BOOK_PROGRESS_FILE).items():
-        if _started(record):
-            # The progress 'name' is the chapter title, not the book title.
-            merge({"kind": "novel", "key": key}, {}, status="reading")
-    for ref, record in _manga_records(manga_api.MANGA_HISTORY_FILE):
-        merge(ref, record, status="reading")
+    if not saved_only:
+        for key, record in read_progress_map(novel_api.BOOK_PROGRESS_FILE).items():
+            if _started(record):
+                # The progress 'name' is the chapter title, not the book title.
+                merge({"kind": "novel", "key": key}, {}, status="reading")
+        for ref, record in _manga_records(manga_api.MANGA_HISTORY_FILE):
+            merge(ref, record, status="reading")
     for group in groups.values():
-        if group.get("hidden") or "rule" in group:
+        if (group.get("hidden") and not saved_only) or "rule" in group:
             continue
         shelves._validate_entries(group["entries"])
         for item in group["entries"].values():
             merge(item, item)
-    for ident, item in read_progress_map(reading_status.path()).items():
-        reading_status.validate_record(ident, item)
-        merge(item, item, status=item["status"])
+    if not saved_only:
+        for ident, item in read_progress_map(reading_status.path()).items():
+            reading_status.validate_record(ident, item)
+            merge(item, item, status=item["status"])
 
     for ref, record in _manga_records(manga_api.MANGA_FAV_FILE):
         merge(ref, record)
@@ -278,11 +280,29 @@ def catalog_entries(groups) -> dict[str, dict]:
         for folder in _folders(source):
             path = folder / "_info.json"
             meta = _comic_metadata(path, _file_stamp(path))
-            if meta:
+            if meta or (saved_only and state._manga_download_copies(
+                    state._manga_media_bases(source.name, folder.name))[0]):
                 merge({"kind": "manga", "source": source.name, "key": folder.name, "local": True}, meta,
                       topics=meta.get("content_topics"))
     overrides = manga_metadata.collection_values()
     cache_sources = {path.name: path for path in _folders(manga_api.MANGA_CACHE_DIR)}
+    if saved_only:
+        # Older downloads can live solely under cache. A detail/preview cache by
+        # itself does not qualify: the download manifest must own a complete chapter.
+        for source in cache_sources.values():
+            for folder in _folders(source):
+                manifest = folder / "_info.json"
+                stamp = _file_stamp(manifest)
+                if not stamp:
+                    continue
+                ref = {"kind": "manga", "source": source.name, "key": folder.name, "local": True}
+                try:
+                    ident, _ = shelves._entry(ref)
+                except shelves.ShelfError:
+                    continue
+                if ident not in entries and state._manga_download_copies(
+                        state._manga_media_bases(source.name, folder.name))[0]:
+                    merge(ref, _comic_metadata(manifest, stamp))
     for row in entries.values():
         if row["kind"] != "manga":
             continue

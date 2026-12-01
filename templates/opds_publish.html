@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发布 OPDS 书目</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/opds_publish.css">
+</head>
+<body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" tabindex="-1" class="publication-settings">
+  <a class="btn" data-reader-parent href="/library?view=settings">← 返回设置</a>
+  <h1>发布 OPDS 书目</h1>
+  <p>选择要分享的作品，其他阅读器可用专用帐号浏览书目、下载本机可读的内容。</p>
+  <section id="connection" hidden aria-labelledby="connection-title">
+    <h2 id="connection-title">连接阅读器</h2>
+    <label for="feed">书目地址</label>
+    <div class="pub-row"><input id="feed" type="url" readonly><button class="btn" data-copy="feed">复制地址</button></div>
+    <p>用户名 <strong id="username"></strong></p>
+    <div id="new-password" hidden>
+      <label for="password">本次生成的只读密码</label>
+      <div class="pub-row"><input id="password" type="password" autocomplete="off" readonly>
+        <button class="btn" id="show-password">显示密码</button><button class="btn" data-copy="password">复制密码</button></div>
+      <p>离开此页后，可在这里重新生成密码。</p>
+    </div>
+    <p id="loopback" hidden>此地址可供本机阅读器使用。其他设备需要使用它们能访问的服务地址。</p>
+    <div class="pub-row"><button class="btn" id="rotate">重新生成密码</button><button class="btn" id="stop">停止发布</button></div>
+  </section>
+  <section aria-labelledby="scope-title">
+    <h2 id="scope-title">共享范围</h2>
+    <form class="pub-row" id="filter" role="search"><input id="query" type="search" aria-label="查找作品" placeholder="查找作品">
+      <button class="btn">查找</button></form>
+    <div id="works" role="group" aria-labelledby="scope-title"></div>
+    <div id="pages" class="pub-row" hidden>
+      <button class="btn" id="prev">上一页</button><span id="page-count"></span><button class="btn" id="next">下一页</button>
+    </div>
+    <div class="pub-row" id="selection-actions"><button class="btn primary" id="save" disabled>启用书目</button>
+      <button class="btn" id="save-scope" hidden>仅保存选择</button><span id="count"></span></div>
+  </section>
+  <p id="notice" role="status" aria-live="polite">正在读取书目…</p>
+  <button class="btn" id="reload" hidden>重新载入设置</button>
+</main>
+<script src="/static/js/common.js"></script><script src="/static/js/reader_child_parent.js"></script>
+<script src="/static/js/opds_publish.js"></script>
+</body></html>

@@ -1,0 +1,33 @@
+.publication-settings {
+  box-sizing: border-box;
+  max-width: 52rem;
+  margin: auto;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.publication-settings section { margin: 1.5rem 0; }
+.publication-settings h2 { font-size: 1.2rem; }
+.publication-settings p { margin: .6rem 0; }
+.publication-settings .pub-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
+.publication-settings .btn { min-height: 48px; }
+.publication-settings .pub-row input {
+  box-sizing: border-box; flex: 1 1 12rem; min-width: 0; max-width: 100%; min-height: 48px;
+  padding: .55rem .8rem; color: var(--text); background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+.publication-settings .pub-work {
+  display: flex; gap: .75rem; align-items: center; min-height: 48px; padding: .5rem .15rem;
+  border-bottom: 1px solid var(--border);
+}
+.publication-settings .pub-work input { flex: none; width: 1.15rem; height: 1.15rem; }
+.publication-settings .pub-work small { display: block; color: var(--text-dim); }
+.publication-settings .pub-work input { accent-color: var(--accent); }
+/* Keep a pending action in reach on long lists. Short windows need the height for the keyboard. */
+@media (min-height: 430px) {
+  .publication-settings #selection-actions.pending {
+    position: sticky; bottom: 0; z-index: 1; margin-block: 0;
+    padding-block: .4rem max(.4rem, env(safe-area-inset-bottom));
+    background: var(--bg-elevated); border-top: 1px solid var(--border);
+  }
+  .publication-settings:has(#query:focus) #selection-actions.pending { position: static; }
+}
