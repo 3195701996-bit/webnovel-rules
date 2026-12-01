@@ -30,7 +30,7 @@ import ast
 import os
 import re
 import sys
-from textwrap import dedent
+from copy import deepcopy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLIENT_DIR = os.path.join(ROOT, "android", "app", "src", "main", "java",
@@ -138,7 +138,6 @@ def _call_parts(src, open_paren):
 
 # ── 服务端 ─────────────────────────────────────────────────────────────
 
-ROUTE_RE = re.compile(r'@bp\.(route|post|put|delete)\(\s*"([^"]+)"\s*(?:,\s*methods=\[([^\]]*)\])?\s*\)')
 _SERVER_SRC = {}
 
 
@@ -206,12 +205,11 @@ def _keys_in_text(text, param=None):
     return keys, vars_
 
 
-def _imported_engine_keys(text, body_vars):
+def _imported_engine_keys(tree, body_vars):
     """Follow a positional body argument into a directly imported engine function."""
     keys = set()
-    if not body_vars or "from engine." not in text:
+    if not body_vars:
         return keys
-    tree = ast.parse(dedent(text))
     imports = {name.asname or name.name: (node.module, name.name)
                for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
                and node.module and node.module.startswith("engine.")
@@ -227,11 +225,22 @@ def _imported_engine_keys(text, body_vars):
                 functions = ast.parse(f.read()).body
             for fn in functions:
                 if isinstance(fn, ast.FunctionDef) and fn.name == name and index < len(fn.args.args):
-                    keys |= _parameter_keys(fn, fn.args.args[index].arg)
+                    flags = {param.arg: arg.value for param, arg in zip(fn.args.args, call.args)
+                             if isinstance(arg, ast.Constant) and isinstance(arg.value, bool)}
+                    branch = _WriteBranch(flags).visit(fn)
+                    keys |= _parameter_keys(branch, fn.args.args[index].arg)
     return keys
 
 
-def _parameter_keys(fn, param):
+def _json_request(node):
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or) and len(node.values) == 2:
+        node, fallback = node.values
+        if not isinstance(fallback, ast.Dict) or fallback.keys:
+            return False
+    return isinstance(node, ast.Call) and ast.unparse(node.func) == "request.get_json"
+
+
+def _parameter_keys(fn, *params, inline_request=False):
     keys = set()
     for node in ast.walk(fn):
         if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
@@ -241,8 +250,10 @@ def _parameter_keys(fn, param):
             obj, key = node.func.value, node.args[0]
         else:
             continue
-        if isinstance(obj, ast.Name) and obj.id == param and isinstance(key, ast.Constant) and isinstance(key.value, str):
-            keys.add(key.value)
+        is_body = isinstance(obj, ast.Name) and obj.id in params
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            if is_body or (inline_request and _json_request(obj)):
+                keys.add(key.value)
     return keys
 
 
@@ -313,47 +324,95 @@ def _bounded_json_routes(source):
     return result
 
 
+class _WriteBranch(ast.NodeTransformer):
+    """Select branches determined by this route's defaults, HTTP verb and JSON input."""
+
+    def __init__(self, flags, method=None, json_vars=()):
+        self.flags = flags
+        self.method = method
+        self.json_vars = json_vars
+
+    def visit_Name(self, node):
+        if isinstance(node.ctx, ast.Load) and node.id in self.flags:
+            return ast.Constant(self.flags[node.id])
+        return node
+
+    def visit_Compare(self, node):
+        if len(node.ops) == 1 and isinstance(node.comparators[0], ast.Constant):
+            op, value = node.ops[0], node.comparators[0].value
+            if self.method and ast.unparse(node.left) == "request.method" and isinstance(op, (ast.Eq, ast.NotEq)):
+                return ast.Constant((self.method == value) == isinstance(op, ast.Eq))
+            if (value is None and isinstance(node.left, ast.Name) and node.left.id in self.json_vars
+                    and isinstance(op, (ast.Is, ast.IsNot))):
+                return ast.Constant(isinstance(op, ast.IsNot))
+        return self.generic_visit(node)
+
+    def visit_UnaryOp(self, node):
+        self.generic_visit(node)
+        if isinstance(node.op, ast.Not) and isinstance(node.operand, ast.Constant):
+            return ast.Constant(not node.operand.value)
+        return node
+
+    def visit_If(self, node):
+        self.generic_visit(node)
+        if isinstance(node.test, ast.Constant):
+            return node.body if node.test.value else node.orelse
+        return node
+
+    def visit_IfExp(self, node):
+        self.generic_visit(node)
+        if isinstance(node.test, ast.Constant):
+            return node.body if node.test.value else node.orelse
+        return node
+
+
+def _handler_keys(handler, flags, method):
+    tree = _WriteBranch(flags, method).visit(deepcopy(handler))
+    assignments = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
+    body_vars = {target.id for stmt in assignments if _json_request(stmt.value)
+                 for target in stmt.targets if isinstance(target, ast.Name)}
+    # On the path that consumes a JSON object, "body if body is not None else
+    # request.args" forwards the JSON. The GET fallback contributes no body keys.
+    tree = _WriteBranch({}, json_vars=body_vars).visit(tree)
+    assignments = (n for n in ast.walk(tree) if isinstance(n, ast.Assign))
+    for stmt in sorted(assignments, key=lambda n: n.lineno):
+        if isinstance(stmt.value, ast.Name) and stmt.value.id in body_vars:
+            body_vars.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
+    keys = _parameter_keys(tree, *body_vars, inline_request=True)
+    keys |= _imported_engine_keys(tree, body_vars)
+    keys |= _delegated_keys(ast.unparse(tree), body_vars)
+    return keys
+
+
 def server_routes():
     """{规范化路径: (键集合, 原文路径)}"""
     out = {}
     for fn in sorted(os.listdir(SERVER_DIR)):
         if not fn.endswith(".py"):
             continue
-        text_all = _server_file(fn)
-        bounded_routes = _bounded_json_routes(text_all)
-        lines = text_all.split("\n")
-        for i, line in enumerate(lines):
-            m = ROUTE_RE.search(line)
-            if not m:
+        source = _server_file(fn)
+        bounded_routes = _bounded_json_routes(source)
+        for handler in ast.parse(source).body:
+            if not isinstance(handler, ast.FunctionDef):
                 continue
-            decorator, path, methods = m.groups()
-            methods = (methods or "GET") if decorator == "route" else decorator.upper()
-            if "POST" not in methods and "PUT" not in methods and "DELETE" not in methods:
-                continue
-            # 处理函数 = 装饰器之后第一个 def（可能隔着一个 def 名带参数多行）
-            j = i + 1
-            while j < len(lines) and not lines[j].lstrip().startswith("def "):
-                j += 1
-            if j >= len(lines):
-                continue
-            body = []
-            k = j + 1
-            while k < len(lines):
-                ln = lines[k]
-                if ln.strip() and not ln.startswith((" ", "\t", ")")):
-                    if ln.lstrip().startswith(("def ", "@", "class ")):
-                        break
-                    if not ln.startswith((" ", "\t")):
-                        break
-                body.append(ln); k += 1
-            text = "\n".join(body)
-            keys, body_vars = _keys_in_text(text)
-            keys |= _delegated_keys(text, body_vars)
-            keys |= _imported_engine_keys(text, body_vars)
-            handler = re.match(r"\s*def\s+(\w+)", lines[j])
-            if handler:
-                keys |= bounded_routes.get(handler[1], set())
-            out[_norm(path)] = (keys, path)
+            for deco in handler.decorator_list:
+                if not isinstance(deco, ast.Call) or ast.unparse(deco.func) not in (
+                        "bp.route", "bp.post", "bp.put", "bp.delete"):
+                    continue
+                options = {kw.arg: kw.value for kw in deco.keywords}
+                methods = (ast.literal_eval(options["methods"]) if "methods" in options
+                           else [deco.func.attr.upper()])
+                for method in set(methods) & {"POST", "PUT", "DELETE"}:
+                    path = ast.literal_eval(deco.args[0])
+                    flags = {arg.arg: default.value for arg, default in
+                             zip(reversed(handler.args.args), reversed(handler.args.defaults))
+                             if isinstance(default, ast.Constant) and isinstance(default.value, bool)
+                             and not re.search(r"<(?:[^>]*:)?" + arg.arg + ">", path)}
+                    if "defaults" in options:
+                        flags.update(ast.literal_eval(options["defaults"]))
+                    keys = _handler_keys(handler, flags, method)
+                    keys.update(bounded_routes.get(handler.name, ()))
+                    out.setdefault(_norm(path), (set(), path))[0].update(keys)
     return out
 
 
@@ -418,14 +477,64 @@ def _typed_builder_keys(files, source, before, receiver, method):
     optional = re.search(r'\.apply\s*\{\s*if\s*\([^(){}]*\)\s*(put\(.*\))\s*\}$', chain, re.S)
     if optional:
         chain = chain[:optional.start()].rstrip() + "." + optional.group(1)
+    return _builder_chain(chain)
+
+
+def _put_steps(text, start=0):
+    """Consume receiver-level puts. A nested value is one argument, not another wire key."""
     keys = set()
-    while chain:
-        put = re.match(r'\.\s*put\(', chain)
-        args = _call_parts(chain, put.end() - 1) if put else None
-        if not args or len(args[0]) != 2 or not re.fullmatch(r'"[\w-]+"', args[0][0]):
+    while put := re.match(r'\s*\.\s*put\s*\(', text[start:]):
+        parts = _call_parts(text, start + put.end() - 1)
+        if not parts or len(parts[0]) != 2 or not re.fullmatch(r'"[^"$\\\n]+"', parts[0][0]):
+            return None
+        keys.add(parts[0][0][1:-1])
+        start = parts[1]
+    return keys, start
+
+
+def _builder_chain(chain):
+    steps = _put_steps(chain)
+    if steps is None:
+        return set(), False
+    keys, end = steps
+    tail = chain[end:].strip()
+    if tail:
+        # The batch-shelf builder adds one of two keys to the outer object.
+        also = re.fullmatch(r'\.also\s*\{\s*(\w+)\s*->\s*if\s*\(([^()]*)\)\s*(.*?)\s*\}', tail, re.S)
+        if not also:
             return set(), False
-        keys.add(args[0][0][1:-1])
-        chain = chain[args[1]:].strip()
+        branches = re.split(r'\s+else\s+', also[3])
+        if len(branches) != 2:
+            return set(), False
+        for branch in branches:
+            if not branch.startswith(also[1] + "."):
+                return set(), False
+            steps = _put_steps(branch, len(also[1]))
+            if not steps or steps[1] != len(branch):
+                return set(), False
+            keys |= steps[0]
+    return keys, True
+
+
+def _mutations(text, var):
+    """Trace uses between binding and serialization. Unknown mutations/escapes fail closed."""
+    tokens = re.compile(r'"(?:\\.|[^"\\])*"|\b' + re.escape(var) + r'\b')
+    keys, pos = set(), 0
+    while token := tokens.search(text, pos):
+        pos = token.end()
+        if token[0] != var:
+            continue
+        # An embedded builder can escape to an alias (val other = body.put(...)).
+        line = text[text.rfind("\n", 0, token.start()) + 1:token.start()].strip()
+        if line and not re.fullmatch(r"if\s*\(.*\)", line) and not re.search(r"\belse$", line):
+            return set(), False
+        steps = _put_steps(text, pos)
+        if not steps or steps[1] == pos:
+            return set(), False
+        added, pos = steps
+        if re.match(r'\s*\.', text[pos:]):
+            return set(), False
+        keys |= added
     return keys, True
 
 
@@ -448,10 +557,20 @@ def _keys_from_expr(expr, files, seen=None, same_file=None, before=None, depth=0
         return set(), True                       # 显式空 body
     if e.endswith(".toString()"):                # JSONObject()…toString()
         e = e[: -len(".toString()")].strip()
-    if "JSONObject(" in e:
-        keys = set(PUT_RE.findall(e))
-        # JSONObject(mapOf("a" to 1)) 这类：退化为找 "k" to
-        keys |= set(re.findall(r'"([^"]+)"\s+to\s', e))
+    builder = re.match(r'(?:org\.json\.)?JSONObject\(\)', e)
+    if builder:
+        return _builder_chain(e[builder.end():])
+    mapped = re.fullmatch(r'JSONObject\(mapOf\((.*)\)\)', e, re.S)
+    if mapped:
+        keys = set()
+        args = call_args(e, e.index("mapOf(") + len("mapOf"))
+        if not args:
+            return set(), False
+        for arg in args:
+            key = re.match(r'"([^"$\\]+)"\s+to\s+', arg)
+            if not key:
+                return set(), False
+            keys.add(key[1])
         return keys, True
     m = ESC_JSON_RE.search(e)                    # "{\"dry_run\":false}"
     if m and "\\\"" in e:
@@ -468,32 +587,49 @@ def _keys_from_expr(expr, files, seen=None, same_file=None, before=None, depth=0
         # body —— 那不是"解析不了"，而是更糟的"解析成了别的东西"（核对的是错的键集）。
         if not same_file:
             return set(), False
-        hit = _resolve_local(same_file, var, before)
-        if hit is not None:
-            return _keys_from_expr(hit, files, seen, same_file, before, depth + 1)
-        # 形参：去调用点取实参（如 `doClear(body: JSONObject)` ← doClear(JSONObject()…)）
-        # 注意**不能**用 before 过滤：调用点通常在被调函数**之后**（httpPost 写在函数体里，
-        # 调用点在界面上），带过滤会把它们全排掉，等于这条调用点没核对。
-        #
-        # 策略必须**逐个试、取第一个成功的**，不能在第一个策略上就判死：
-        # `doClear(body)` 传进来的实参恰好也叫 body，形参策略会一直自我指涉直到
-        # 深度耗尽 —— 若因此直接返回失败，后面真正能解开的"解构形参"就永远没机会。
-        for hits in (_resolve_param(same_file, var),
-                     _resolve_destructured(same_file, var)):
-            if not hits:
-                continue
-            keys = set()
-            for h in hits:
-                # 实参在**调用者作用域**里，同名的局部变量是完全不同的东西
-                # （`doClear(body)` 里的 body 不是被调函数那个 body），
-                # 所以递归必须用干净的 seen，否则一撞名字就被判成"解析不了"。
-                k, ok = _keys_from_expr(h, files, set(), same_file, None, depth + 1)
+        # Resolve a parameter in the enclosing function, using each argument's
+        # caller position. Same-named locals in sibling functions are unrelated.
+        param = _enclosing_param(same_file, var, before)
+        if param:
+            decl, index, body_start = param
+            keys, ok = _mutations(same_file[body_start:before], var)
+            if not ok:
+                return set(), False
+            calls = re.finditer(r'\b' + decl[1] + r'\s*\(', same_file)
+            found = False
+            for call in calls:
+                if call.start() == decl.start(1):
+                    continue
+                if re.search(r'(?:\bfun\s+|\.\s*)$', same_file[:call.start()]):
+                    return set(), False  # Overload or qualified receiver with an unproven binding.
+                args = call_args(same_file, call.end() - 1)
+                if not args or index >= len(args):
+                    return set(), False
+                new, ok = _keys_from_expr(args[index], files, set(), same_file, call.start(), depth + 1)
                 if not ok:
-                    keys = None
-                    break
-                keys |= k
-            if keys is not None:
+                    return set(), False
+                keys |= new
+                found = True
+            return (keys, True) if found else (set(), False)
+        binding = _local_binding(same_file, var, before)
+        if binding:
+            value = _capture_stmt(same_file, binding.end())
+            keys, ok = _keys_from_expr(value, files, seen, same_file, binding.start(), depth + 1)
+            if not ok or not value.strip().startswith(("JSONObject()", "org.json.JSONObject()")):
+                return keys, ok
+            if value.strip().endswith(".toString()"):
                 return keys, True
+            added, ok = _mutations(same_file[binding.end() + len(value):before], var)
+            return (keys | added, True) if ok else (set(), False)
+        hits = _resolve_destructured(same_file, var)
+        if hits:
+            keys = set()
+            for expr in hits:
+                new, ok = _keys_from_expr(expr, files, set(), same_file, None, depth + 1)
+                if not ok:
+                    return set(), False
+                keys |= new
+            return keys, True
         return set(), False
     m = re.fullmatch(r'EngineData\.([A-Za-z_][A-Za-z0-9_]*)\([^)]*\)', e, re.DOTALL)
     if m:                                        # EngineData 助手
@@ -515,32 +651,23 @@ def _keys_from_expr(expr, files, seen=None, same_file=None, before=None, depth=0
     return set(), False
 
 
-def _resolve_param(src, var, before=None):
-    """变量是某个**函数形参**时，返回各调用点上对应位置的实参表达式。
-
-    为什么需要：`doClear(body: JSONObject)` 里 body 的键在**调用点**构造，
-    只看被调函数就会判成"解析不了"，于是这条调用点等于没核对。
-    """
-    out = []
-    for fm in re.finditer(r'\bfun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(', src):
-        args = call_args(src, fm.end() - 1)
-        if not args:
+def _enclosing_param(src, var, before):
+    if before is None:
+        return None
+    for fn in re.finditer(r'\bfun\s+(\w+)\s*\(', src[:before]):
+        params = _call_parts(src, fn.end() - 1)
+        if not params:
             continue
-        idx = next((i for i, a in enumerate(args)
-                    if re.match(r'\s*' + re.escape(var) + r'\s*:', a)), None)
+        idx = next((i for i, p in enumerate(params[0]) if re.match(var + r'\s*:', p)), None)
         if idx is None:
             continue
-        fname = fm.group(1)
-        decl_at = fm.start() + src[fm.start():].index(fname)
-        for cm in re.finditer(r'(?<![A-Za-z0-9_.])' + re.escape(fname) + r'\s*\(', src):
-            if cm.start() == decl_at:            # 跳过声明本身
-                continue
-            if before is not None and cm.start() > before:
-                continue
-            cargs = call_args(src, cm.end() - 1)
-            if cargs and idx < len(cargs):
-                out.append(cargs[idx])
-    return out
+        block = re.match(r'\s*(?::[^={\n]+)?\s*\{', src[params[1]:])
+        if block:
+            start = params[1] + block.end()
+            extent = _call_parts(src, start - 1)
+            if extent and start <= before < extent[1]:
+                return fn, idx, start
+    return None
 
 
 def _capture_stmt(src, start):
@@ -628,22 +755,12 @@ def _resolve_destructured(src, var, before=None):
     return out
 
 
-def _resolve_local(src, var, before=None):
-    """在同一个 .kt 里找 `val <var> = <表达式>`，取到该**语句**结束。
-
-    · `before`：调用点在文件里的偏移量。同名变量在一个文件里可能出现多次
-      （SearchScreens.kt 里就有两处 `val body`），必须取**调用点之前最近的一次声明**，
-      否则会把另一个调用点的键算到这条调用上——工具照样"通过"，但核对的是错的。
-    · 结束判据：括号配平到 0，且**下一非空行不以 `.` 开头**（Kotlin 流式链会换行写
-      `.put(...)`）。第一版只看"第一个换行处 depth==0"，于是多行链被截断、键抽成空集
-      —— 覆盖面看起来是满的，实际一个键都没核对。
-    """
+def _local_binding(src, var, before=None):
+    """Find the nearest declaration before the use, returning its source position."""
     pat = re.compile(r'\b(?:val|var)\s+' + re.escape(var)
                      + r'\s*(?::\s*[A-Za-z_][\w<>?.]*\s*)?=')
     hits = [h for h in pat.finditer(src) if before is None or h.start() < before]
-    if not hits:
-        return None
-    return _capture_stmt(src, hits[-1].end())
+    return hits[-1] if hits else None
 
 
 def client_calls():
@@ -657,7 +774,9 @@ def client_calls():
     for fn, src in files.items():
         for m in re.finditer(r'\.(httpPost|httpDelete|httpPut)\s*\(', src):
             args = call_args(src, m.end() - 1)
+            line = src.count("\n", 0, m.start()) + 1
             if not args or len(args) < 2:
+                rows.append((fn, line, m[1], "", "", set(), False, src[m.start():m.end()]))
                 continue
             rest = args[1:]
             raw_path = rest[0]
@@ -665,23 +784,79 @@ def client_calls():
             path = _client_path(raw_path, src, m.start(), files.values())
             keys, ok = _keys_from_expr(body, list(files.values()), same_file=src,
                                        before=m.start())
-            rows.append((fn, src[:m.start()].count("\n") + 1, m.group(1), path,
+            rows.append((fn, line, m.group(1), path,
                          raw_path, keys, ok, (body or "").strip()))
     return rows
+
+
+def _path_field(name, source, before, files):
+    # A second binding could shadow the field. Do not guess which one is used.
+    bindings = list(re.finditer(r'\b(?:val|var)\s+' + name + r'\b|(?<=[(,])\s*' +
+                                name + r'\s*:', source))
+    if len(bindings) != 1 or bindings[0].start() >= before:
+        return None
+    field = bindings[0]
+    if not field[0].startswith("val "):
+        return None
+    initializer = re.match(r'\s*(?::\s*String\s*)?=', source[field.end():])
+    if initializer:
+        value = _capture_stmt(source, field.end() + initializer.end()).strip()
+        return _known_path(value, source, field.start(), files)
+
+    # An immutable constructor property can receive a complete encoded base
+    # path. Every production construction must prove the same URL pattern.
+    for cls in re.finditer(r'\bclass\s+(\w+)\s*\(', source[:field.start()]):
+        signature = _call_parts(source, cls.end() - 1)
+        if not signature or field.end() >= signature[1]:
+            continue
+        if before >= cls.start() + len(_capture_stmt(source, cls.start())):
+            continue
+        params = signature[0]
+        index = next((i for i, arg in enumerate(params)
+                      if re.search(r'\bval\s+' + name + r'\s*:\s*String\s*$', arg)), None)
+        if index is None:
+            return None
+        paths = set()
+        for kt in files:
+            if re.search(r'::\s*' + cls[1] + r'\b', kt):
+                return None
+            for call in re.finditer(r'\b' + cls[1] + r'\s*\(', kt):
+                if kt == source and call.start() == cls.start(1):
+                    continue
+                args = call_args(kt, call.end() - 1)
+                if not args or index >= len(args):
+                    return None
+                # Only positional arguments up to this property have a known binding.
+                if any(re.match(r'\w+\s*=(?!=)', arg) for arg in args[:index + 1]):
+                    return None
+                path = _known_path(args[index], "", 0, files)
+                if path is None:
+                    return None
+                paths.add(path)
+        return paths.pop() if len(paths) == 1 else None
+    return None
+
+
+def _known_path(expr, source, before, files):
+    if re.fullmatch(r'"/api/[^"\n]+"', expr):
+        return _norm(expr[1:-1])
+    prefix = re.fullmatch(r'"\$(?:\{(\w+)\}|(\w+))(/[^"\n]*)"', expr)
+    if prefix and source:
+        base = _path_field(prefix[1] or prefix[2], source, before, files)
+        suffix = _norm(prefix[3])
+        return base + suffix if base and "$" not in suffix else None
+    if re.match(r'(bookPath|mangaPath)\(', expr):
+        path = _client_path(expr, source, before, files)
+        return path if path.startswith("/api/") else None
+    return None
 
 
 def _client_path(expr, source="", before=0, files=()):
     e = expr.strip()
     if source and re.fullmatch(r'\w+', e):
-        # Resolve an unambiguous immutable URL literal. Keep variable paths or
-        # shadowed declarations visible as unresolved routes in the report.
-        name = re.escape(e)
-        declarations = re.findall(r'\b(?:val|var)\s+' + name + r'\b|(?<=[(,])\s*' +
-                                  name + r'\s*:', source)
-        if len(declarations) == 1 and re.search(r'\bval\s+' + name + r'\b', source[:before]):
-            value = _resolve_local(source, e, before)
-            if value and re.fullmatch(r'"/api/[^"\n]+"', value.strip()):
-                e = value.strip()
+        return _path_field(e, source, before, files) or e
+    if e.startswith('"$'):
+        return _known_path(e, source, before, files) or e
     helper = re.match(r'(bookPath|mangaPath)\(', e)
     if helper:
         root, required = ("/api/books/<key>", 1) if helper[1] == "bookPath" else ("/api/manga/<s>/<c>", 2)
@@ -722,6 +897,7 @@ def compare(routes, calls, optional=None):
     optional = REQUEST_OPTIONAL if optional is None else optional
     problems, unresolved = [], []
     sent_by_path = {}
+    payload_paths = set()
     for fn, line, method, path, raw, keys, ok, body in calls:
         if not ok:
             if (path == "/api/manga/favorites/check-updates" and
@@ -732,6 +908,8 @@ def compare(routes, calls, optional=None):
             unresolved.append(f"{fn}:{line} {method} {raw[:60]} → body 解析不了：{body[:60]}")
             continue
         sent_by_path.setdefault(path, set()).update(keys)
+        if keys or method in ("httpPost", "httpPut"):
+            payload_paths.add(path)
 
     # ① 客户端发了、服务端不读
     for fn, line, method, path, raw, keys, ok, body in calls:
@@ -746,7 +924,7 @@ def compare(routes, calls, optional=None):
             label = " ∪ ".join(targets)
         else:
             if path not in routes:
-                if keys:
+                if keys or body.strip() not in ("", '""', "null"):
                     problems.append(f"{fn}:{line} {method} {path} 不在服务端路由表里"
                                     f"（但客户端发了 {sorted(keys)}）")
                 continue
@@ -764,9 +942,9 @@ def compare(routes, calls, optional=None):
     print("-" * 78)
     print("反向核对（服务端读、客户端从不发的键）：")
     for path, (keys, raw) in sorted(routes.items()):
-        sent = sent_by_path.get(path, set())
-        if not sent:
+        if path not in payload_paths:
             continue
+        sent = sent_by_path[path]
         never = sorted(k for k in keys if k not in sent)
         for k in never:
             tag = "登记" if f"{path} {k}" in optional else "**未登记**"

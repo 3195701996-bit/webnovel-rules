@@ -17,8 +17,12 @@
   3. **检测力**：用合成数据验证"客户端发 index、服务端读 idx"这类漂移**真的会被报出来**。
 """
 import os
+import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -36,12 +40,14 @@ def test_url_field_resolves_only_an_unambiguous_immutable_literal():
     assert resolve(field + 'val route = "/api/tasks"') == "route"
 
 
+def _run_checker(root):
+    return subprocess.run([sys.executable, "-B", "tools/check_request_contract.py"],
+                          cwd=root, capture_output=True, text=True, timeout=600,
+                          env={**os.environ, "WR_TEST": "1", "WR_DISABLE_BACKGROUND": "1"})
+
+
 def test_tool_is_green_on_real_sources():
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
-                                                     "check_request_contract.py")],
-                       cwd=ROOT, capture_output=True, text=True, timeout=600, check=False,
-                       env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1",
-                            "WR_TEST": "1", "WR_DISABLE_BACKGROUND": "1"})
+    r = _run_checker(ROOT)
     tail = "\n".join(r.stdout.strip().split("\n")[-8:])
     assert r.returncode == 0, f"发现请求键漂移：\n{tail}\n\n{r.stderr[-800:]}"
     assert "发现问题 0 个" in r.stdout, tail
@@ -261,3 +267,81 @@ def test_bounded_request_body_keeps_nested_edition_keys_out_of_batch_contract():
     assert routes[prefix + "preferences"][0] == {"topics", "previous"}
     assert routes[prefix + "personal"][0] == {"kind", "source", "id", "topics", "previous"}
     assert routes[prefix + "evaluate"][0] == {"works"}
+
+
+def test_daily_schedule_contracts_in_production_sources():
+    base = "/api/books/*"
+    schedule = base + "/daily-plan/schedule"
+    location = base + "/locations/resolve"
+    expected = {
+        schedule: {"action", "day", "revision", "page", "number", "start_on"},
+        location: {"anchor", "read"},
+    }
+    calls = [c for c in T.client_calls() if c[0] == "NovelDailySchedule.kt"]
+    assert len(calls) == 2
+    assert {c[3]: c[5] for c in calls if c[2] == "httpPost" and c[6]} == expected
+    routes = T.server_routes()
+    assert routes[schedule][0] == expected[schedule]
+    assert routes[location][0] == expected[location] | {"cursor"}
+    assert routes[base + "/daily-plan"][0] == {"action", "day", "revision", "target_chars"}
+
+
+def test_forwarded_object_counts_only_its_own_wire_keys_before_serialization():
+    code = ('fun send(command: JSONObject) {\n'
+            '    command.put("day", JSONObject().put("nested", 1))\n'
+            '        .put("revision", rev)\n'
+            '    x.httpPost(p, "/api/x", command.toString())\n'
+            '    command.put("too_late", 1)\n}\n'
+            'fun mark() = send(JSONObject().put("number", n))\n'
+            'fun rewind() = send(JSONObject().put("start_on", day))\n'
+            'fun unrelated(command: JSONObject) { command.put("other", 1) }\n')
+    assert _kt(code) == ({"day", "revision", "number", "start_on"}, True)
+    for changed in (code.replace('"revision"', 'dynamicKey'),
+                    code.replace('"number"', 'dynamicKey'),
+                    code.replace('command.put("day"', 'alias(command)\n    command.put("day"')):
+        assert _kt(changed) == (set(), False)
+
+
+_CLIENT = Path(T.CLIENT_DIR).relative_to(ROOT)
+_SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
+
+
+@pytest.mark.parametrize(("file", "original", "replacement", "diagnostics"), [
+    (_SCHEDULE_KT, '.put("page", snapshot.page)', '.put("paging", snapshot.page)',
+     ("服务端不读的键 ['paging']", "读 page，")),
+    (_SCHEDULE_KT, '.put("revision", snapshot.revision)', '',
+     ("daily-plan/schedule 读 revision，",)),
+    (_SCHEDULE_KT, 'command.put("day", day)', 'command.put(day, day)',
+     ("未解析 body 1 个", "command.toString()")),
+    (_SCHEDULE_KT, '"$book/locations/resolve"', '"$book/locations/typo"',
+     ("/api/books/*/locations/typo 不在服务端路由表里",)),
+    (_SCHEDULE_KT, '"$book/daily-plan/schedule"', '"$book/daily-plan"',
+     ("daily-plan 发了服务端不读的键 ['number', 'page', 'start_on']",)),
+    (_CLIENT / "NovelDailyScheduleDialog.kt", 'DailyScheduleApi(gateway, ep.port, bookPath(bookKey), day)',
+     'DailyScheduleApi(gateway, ep.port, bookKey, day)', ("不在服务端路由表里",)),
+    ("engine/novel_daily_schedule.py", 'params["page"]', 'params["paging"]',
+     ("服务端不读的键 ['page']", "daily-plan/schedule 读 paging，")),
+    (_SCHEDULE_KT, 'path, command.toString()', 'path, JSONObject().toString()',
+     ("daily-plan/schedule 读 action，", "daily-plan/schedule 读 day，")),
+    ("server/novel_api.py", 'params.get("day") if command is not None', 'params.get("write_day") if command is not None',
+     ("daily-plan/schedule 发了服务端不读的键 ['day']", "daily-plan/schedule 读 write_day，")),
+    ("server/novel_api.py", 'defaults={"calendar": True}', 'defaults={"calendar": False}',
+     ("daily-plan/schedule 发了服务端不读的键 ['number', 'page', 'start_on']",
+      "daily-plan/schedule 读 target_chars，")),
+], ids=["typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
+        "wrong-existing-route", "one-unproven-constructor-argument", "engine-read", "empty-object", "get-only-day", "wrong-flask-default"])
+def test_cli_rejects_one_real_source_mutation(tmp_path, file, original, replacement, diagnostics):
+    # Mutate a private copy. The CLI scans the same production inputs as CI.
+    root = Path(ROOT)
+    (tmp_path / "tools").mkdir()
+    shutil.copy(root / "tools/check_request_contract.py", tmp_path / "tools")
+    for directory in (Path("server"), Path("engine"), _CLIENT):
+        shutil.copytree(root / directory, tmp_path / directory, ignore=shutil.ignore_patterns("__pycache__"))
+    target = tmp_path / file
+    source = target.read_text(encoding="utf-8")
+    assert source.count(original) == 1
+    target.write_text(source.replace(original, replacement), encoding="utf-8")
+    result = _run_checker(tmp_path)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    for diagnostic in diagnostics:
+        assert diagnostic in result.stdout, result.stdout
