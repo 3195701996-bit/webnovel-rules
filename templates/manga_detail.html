@@ -304,6 +304,10 @@
   <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">阅读活动</a>
   <a class="op-btn" href="{{ url_for('import_tag_rules.work_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">作品标签</a>
   <button id="read-first" type="button" hidden onclick="openReader(0, 1, true)">从头阅读</button>
+  <div class="cbz-exports" role="group" aria-label="导入的漫画文件">
+    <a id="save-original-cbz" hidden download>保存原 CBZ</a>
+    <a id="export-spread-cbz" hidden download>导出跨页标记版 CBZ</a>
+  </div>
   <h3>作品与书架</h3>
   <div class="detail-options">
     <button type="button" class="op-btn" id="work-retention-open" aria-haspopup="dialog" hidden>管理空间</button>
@@ -356,10 +360,6 @@
   <button type="button" onclick="copyDetailValue('title')">复制标题</button>
   <button type="button" onclick="copyDetailValue('link')">复制链接</button>
   <a id="book-transfer" hidden>转移这本书</a>
-  <div class="cbz-exports">
-    <a id="save-original-cbz" hidden download>保存原 CBZ</a>
-    <a id="export-spread-cbz" hidden download>导出跨页标记版 CBZ</a>
-  </div>
   <button type="button" id="export-volumes" aria-haspopup="dialog">按卷与格式导出</button>
   <button type="button" id="export-metadata-cbz" aria-haspopup="dialog">导出带书目信息的 CBZ</button>
   <button type="button" id="export-eink" aria-haspopup="dialog">导出墨水屏版</button>
