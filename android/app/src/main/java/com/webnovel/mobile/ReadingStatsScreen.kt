@@ -99,7 +99,7 @@ internal fun ReadingStatsEntries(open: (Dest) -> Unit) {
 }
 
 @Composable
-private fun rememberStatsDate(): Pair<String, String> {
+internal fun rememberStatsDate(): Pair<String, String> {
     fun snapshot(): Pair<String, String> {
         val zone = TimeZone.getDefault()
         return zone.id to dailyPlanDay(zone = zone)

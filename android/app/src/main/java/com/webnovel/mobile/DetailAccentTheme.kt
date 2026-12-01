@@ -174,7 +174,8 @@ internal fun DetailAccentScaffold(cover: DetailCover, revision: Any? = null, top
 }
 
 @Composable
-internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> Unit, onRead: () -> Unit) {
+internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> Unit,
+                                   onActivity: (String) -> Unit, onReread: () -> Unit, onRead: () -> Unit) {
     val ctx = LocalContext.current
     var book by remember(source, comic) { mutableStateOf<OfflineStore.OfflineManga?>(null) }
     var loading by remember(source, comic) { mutableStateOf(true) }
@@ -191,6 +192,8 @@ internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> 
                 Text(it.title, style = MaterialTheme.typography.headlineSmall)
                 Text(it.label)
                 Button(onClick = onRead, modifier = Modifier.heightIn(min = 48.dp).testTag("manga_read_primary")) { Text("阅读本地漫画") }
+                BookActivityEntry { onActivity(it.title) }
+                TextButton(onClick = onReread) { Text("从本地首话重读") }
             } ?: Text(if (loading) "正在读取本地书库…" else "本机没有可读的漫画内容")
         }
     }

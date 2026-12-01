@@ -303,7 +303,7 @@ private fun EngineError(st: EngineState.Failed, onRetry: () -> Unit,
 internal sealed interface Dest {
     data class Detail(val key: String, val localCatalog: Boolean = false) : Dest
     data class Novel(val key: String, val index: Int, val pct: Int, val url: String = "",
-                     val sessionId: String = UUID.randomUUID().toString(), val localCatalog: Boolean = false) : Dest
+                     val sessionId: String = UUID.randomUUID().toString(), val localCatalog: Boolean = false, val reread: Boolean = false) : Dest
     data class MangaDetail(val source: String, val comicId: String,
                            val localCatalog: Boolean = false) : Dest
     data class Manga(val source: String, val comicId: String, val index: Int,
@@ -327,7 +327,7 @@ internal sealed interface Dest {
                      /** A fresh identity for each explicit reader launch prevents stale
                       * SaveableStateHolder state from overriding the selected chapter. */
                      val sessionId: String = UUID.randomUUID().toString(),
-                     val requireChapterId: Boolean = false) : Dest
+                     val requireChapterId: Boolean = false, val reread: Boolean = false) : Dest
     data object Explore : Dest
     data class HomeLibraries(val connection: String = "", val connectionName: String = "",
                              val library: String = "", val libraryName: String = "",
@@ -358,9 +358,11 @@ internal sealed interface Dest {
     data class MangaSearch(val sourceKey: String = "", val order: String = "",
                          val presetKeyword: String = "") : Dest
     data class OfflineNovel(val key: String, val index: Int,
-                            val row: OfflineStore.OfflineNovelRow? = null, val pct: Int = 0) : Dest
+                            val row: OfflineStore.OfflineNovelRow? = null, val pct: Int = 0,
+                            val sessionId: String = "", val reread: Boolean = false) : Dest
     data class OfflineManga(val source: String, val comicId: String,
-                            val chapterId: String? = null, val page: Int = 1) : Dest
+                            val chapterId: String? = null, val page: Int = 1,
+                            val sessionId: String = "", val reread: Boolean = false) : Dest
     data class SourceRules(val uid: String) : Dest
     data object Sources : Dest
     data object Storage : Dest
@@ -397,6 +399,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
     is ReadListPage -> "ReadList:" + d.id
+    is BookActivityPage -> encodeDest(d)
     is ReadListVolume -> encodeDest(d)
     is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
@@ -411,8 +414,8 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.ReplaySearch -> "ReplaySearch:" + d.query
     Dest.NovelSearch -> "NovelSearch"
     is Dest.MangaSearch -> "MangaSearch:${d.sourceKey}:${d.order}:${d.presetKeyword}"
-    is Dest.OfflineNovel -> "OfflineNovel:${d.key}"
-    is Dest.OfflineManga -> "OfflineManga:${d.source}:${d.comicId}"
+    is Dest.OfflineNovel -> "OfflineNovel:${d.key}" + if (d.reread) ":${d.sessionId}" else ""
+    is Dest.OfflineManga -> "OfflineManga:${d.source}:${d.comicId}" + if (d.reread) ":${d.sessionId}" else ""
     is Dest.SourceRules -> "SourceRules:${d.uid}"
     Dest.Sources -> "Sources"
     Dest.Storage -> "Storage"
@@ -426,9 +429,11 @@ internal fun destKey(d: Dest): String = when (d) {
 internal fun encodeDest(dest: Dest): String {
     val value = JSONObject()
     when (dest) {
+        is BookActivityPage -> value.put("type", "book_activity").put("kind", dest.book.kind)
+            .put("key", dest.book.key).put("source", dest.book.source).put("title", dest.title)
         is Dest.Detail -> value.put("type", "detail").put("key", dest.key).put("local", dest.localCatalog)
         is Dest.Novel -> value.put("type", "novel").put("key", dest.key).put("local", dest.localCatalog)
-            .put("index", dest.index).put("pct", dest.pct).put("url", dest.url).put("session_id", dest.sessionId)
+            .put("index", dest.index).put("pct", dest.pct).put("url", dest.url).put("session_id", dest.sessionId).put("reread", dest.reread)
         is Dest.MangaDetail -> value.put("type", "manga_detail").put("source", dest.source)
             .put("comic", dest.comicId).put("local", dest.localCatalog)
         is Dest.Manga -> value.put("type", "manga").put("source", dest.source)
@@ -436,7 +441,7 @@ internal fun encodeDest(dest: Dest): String {
             .put("trusted", dest.trusted).put("note", dest.note)
             .put("chapter_id", dest.startChapterId).put("label", dest.startLabel)
             .put("local", dest.localCatalog).put("session_id", dest.sessionId)
-            .put("require_chapter_id", dest.requireChapterId)
+            .put("require_chapter_id", dest.requireChapterId).put("reread", dest.reread)
         Dest.Explore -> value.put("type", "explore")
         is Dest.HomeLibraries -> value.put("type", "home_libraries").put("connection", dest.connection)
             .put("connection_name", dest.connectionName).put("library", dest.library).put("library_name", dest.libraryName)
@@ -472,8 +477,9 @@ internal fun encodeDest(dest: Dest): String {
             .put("order", dest.order).put("keyword", dest.presetKeyword)
         is Dest.OfflineNovel -> value.put("type", "offline_novel").put("key", dest.key)
             .put("index", dest.index).put("url", dest.row?.url).put("title", dest.row?.title).put("pct", dest.pct)
+            .put("session_id", dest.sessionId).put("reread", dest.reread)
         is Dest.OfflineManga -> value.put("type", "offline_manga").put("source", dest.source)
-            .put("comic", dest.comicId).put("chapter", dest.chapterId).put("page", dest.page)
+            .put("comic", dest.comicId).put("chapter", dest.chapterId).put("page", dest.page).put("session_id", dest.sessionId).put("reread", dest.reread)
         is Dest.SourceRules -> value.put("type", "source_rules").put("uid", dest.uid)
         Dest.Sources -> value.put("type", "sources")
         Dest.Storage -> value.put("type", "storage")
@@ -487,18 +493,20 @@ internal fun encodeDest(dest: Dest): String {
 
 internal fun decodeDest(encoded: String): Dest? = runCatching {
     val value = JSONObject(encoded)
+    fun session() = value.optString("session_id").ifBlank { UUID.randomUUID().toString() }
     when (value.getString("type")) {
+        "book_activity" -> BookActivityPage(ActivityBook(value.getString("kind"), value.getString("key"),
+            value.optString("source")), value.getString("title"))
         "detail" -> Dest.Detail(value.getString("key"), value.optBoolean("local"))
         "novel" -> Dest.Novel(value.getString("key"), value.getInt("index"), value.getInt("pct"),
-            value.optString("url"), value.optString("session_id", UUID.randomUUID().toString()), value.optBoolean("local"))
+            value.optString("url"), session(), value.optBoolean("local"), value.optBoolean("reread"))
         "manga_detail" -> Dest.MangaDetail(value.getString("source"), value.getString("comic"),
             value.optBoolean("local"))
         "manga" -> Dest.Manga(value.getString("source"), value.getString("comic"),
             value.getInt("index"), value.getInt("page"), value.optBoolean("trusted", true),
             value.optString("note"), value.optString("chapter_id"), value.optString("label"),
             value.optBoolean("local"),
-            value.optString("session_id").ifBlank { UUID.randomUUID().toString() },
-            value.optBoolean("require_chapter_id"))
+            session(), value.optBoolean("require_chapter_id"), value.optBoolean("reread"))
         "explore" -> Dest.Explore
         "home_libraries" -> Dest.HomeLibraries(value.optString("connection"), value.optString("connection_name"),
             value.optString("library"), value.optString("library_name"), value.optString("series"), value.optString("series_name"))
@@ -534,9 +542,9 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
             value.optString("keyword"))
         "offline_novel" -> Dest.OfflineNovel(value.getString("key"), value.getInt("index"),
             if (value.has("url")) OfflineStore.OfflineNovelRow(value.getInt("index"), value.getString("url"),
-                value.optString("title")) else null, value.optInt("pct"))
+                value.optString("title")) else null, value.optInt("pct"), value.optString("session_id"), value.optBoolean("reread"))
         "offline_manga" -> Dest.OfflineManga(value.getString("source"), value.getString("comic"),
-            value.opt("chapter") as? String, value.optInt("page", 1))
+            value.opt("chapter") as? String, value.optInt("page", 1), value.optString("session_id"), value.optBoolean("reread"))
         "source_rules" -> Dest.SourceRules(value.getString("uid"))
         "sources" -> Dest.Sources
         "storage" -> Dest.Storage
@@ -570,6 +578,9 @@ private fun HomeScaffold(
     val stack = rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>() }
     val context = LocalContext.current
     LaunchedEffect(gateway, ep) {
+        if (ep != null) BookSessionQueue.get(context).deliver(gateway, ep.port)
+    }
+    LaunchedEffect(gateway, ep) {
         if (ep != null) ReadingIntervals.get(context).deliver(gateway, ep.port)
     }
     LaunchedEffect(gateway, ep) {
@@ -588,7 +599,7 @@ private fun HomeScaffold(
     val push: (Dest) -> Unit = { d ->
         val returningToSubscriptions = (d == Dest.DiscoveryFeed || d == Dest.SavedSearches) &&
             stack.size > 1 && stack[stack.lastIndex - 1] == d
-        if (returningToSubscriptions) stack.removeAt(stack.lastIndex) else stack.add(d)
+        if (returningToSubscriptions) stack.removeAt(stack.lastIndex) else stack.add(d.startBookSession())
     }
     val stateHolder = rememberSaveableStateHolder()
     // An edition switch can push the same manga twice. Each visit owns its catalog and tools pane.
@@ -603,10 +614,10 @@ private fun HomeScaffold(
             val closed = stack.removeAt(stack.lastIndex)
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
-                (closed is Dest.OfflineManga && closed.chapterId != null) ||
+                (closed is Dest.OfflineManga && (closed.chapterId != null || closed.reread)) ||
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
-                closed is ReadListPage || closed is ReadListVolume ||
+                closed is BookActivityPage || closed is ReadListPage || closed is ReadListVolume ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
             }
@@ -621,7 +632,7 @@ private fun HomeScaffold(
                 tab = 0
                 if (dest != null) {
                     stateHolder.removeState(entryKey(dest, 0))
-                    stack.add(dest)
+                    stack.add(dest.startBookSession())
                 }
                 onShortcutHandled(shortcut)
             }
@@ -638,7 +649,7 @@ private fun HomeScaffold(
     // 同 key 再进入时原样恢复。
     if (stack.isNotEmpty()) {
         BackHandler { pop() }
-        stateHolder.SaveableStateProvider(entryKey(stack.last(), stack.lastIndex)) {
+        stateHolder.BookReaderEntry(entryKey(stack.last(), stack.lastIndex), stack.last()) {
             val top = stack.last()
             val ready = ep
             when {
@@ -658,18 +669,22 @@ private fun HomeScaffold(
                 top is Dest.OfflineNovel ->
                     OfflineNovelReaderScreen(top.key, top.index, onBack = pop, startRow = top.row, startPct = top.pct)
                 ready == null && top is Dest.Novel && top.localCatalog ->
-                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop, restoreProgress = true,
+                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop, restoreProgress = !top.reread,
                         startRow = OfflineStore.OfflineNovelRow(top.index, top.url, ""), startPct = top.pct)
                 top is Dest.OfflineManga ->
                     OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
+                top is BookActivityPage -> BookActivityScreen(top, gateway, ready, pop, onRetry)
                 top == Dest.ReadingStats || top == Dest.ReadingGoal -> ReadingStatsScreen(gateway, ready, pop, goals = top == Dest.ReadingGoal)
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
-                ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop) {
-                    push(Dest.OfflineManga(top.source, top.comicId))
-                }
+                ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop,
+                    onActivity = { push(BookActivityPage(ActivityBook.manga(top.source, top.comicId), it)) },
+                    onReread = { push(Dest.OfflineManga(top.source, top.comicId, reread = true)) },
+                    onRead = { push(Dest.OfflineManga(top.source, top.comicId)) })
                 ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog,
                     onBack = pop, onFull = { push(Dest.Detail(top.key)) },
+                    onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },
+                    onReread = { row -> push(Dest.OfflineNovel(top.key, row.index, row, reread = true)) },
                     onRead = { row, pct -> push(Dest.OfflineNovel(top.key, row.index, row, pct)) })
                 ready == null -> {
                     // 引擎不可用时不该到得了其它页面（入口都在引擎可用分支）。
@@ -687,6 +702,8 @@ private fun HomeScaffold(
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
                         onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url, localCatalog = top.localCatalog)) },
+                        onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },
+                        onReread = { ch -> push(Dest.Novel(top.key, ch.index, 0, ch.url, localCatalog = top.localCatalog, reread = true)) },
                         localCatalog = top.localCatalog, onFullCatalog = { push(Dest.Detail(top.key)) },
                         onRelated = { push(Dest.Detail(it.key)) },
                         onEditions = { push(Dest.EditionLinks(it)) },
@@ -702,6 +719,9 @@ private fun HomeScaffold(
                                             startChapterId = chId, startLabel = chLabel,
                                             requireChapterId = chId.isNotBlank(), localCatalog = top.localCatalog))
                         },
+                        onActivity = { push(BookActivityPage(ActivityBook.manga(top.source, top.comicId), it)) },
+                        onReread = { ch -> push(Dest.Manga(top.source, top.comicId, 0, 1, startChapterId = ch.id,
+                            startLabel = ch.label, requireChapterId = true, localCatalog = top.localCatalog, reread = true)) },
                         onFullCatalog = { push(Dest.MangaDetail(top.source, top.comicId)) },
                         onOpenLocalCopy = { push(Dest.MangaDetail("local_cbz", it, localCatalog = true)) },
                         onSearchTag = { kw ->
@@ -763,7 +783,7 @@ private fun HomeScaffold(
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
-                    Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
+                    is BookActivityPage, Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
                     Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
             }
@@ -794,7 +814,7 @@ private fun HomeScaffold(
                                 onOpenNovel = { key, _ -> push(Dest.Detail(key, localCatalog = true)) },
                                 onMangaDetail = { src, cid -> push(Dest.MangaDetail(src, cid, localCatalog = true)) },
                                 onOpenManga = { src, cid ->
-                                    stack.add(Dest.OfflineManga(src, cid))
+                                    push(Dest.OfflineManga(src, cid))
                                 },
                             )
                         } else {

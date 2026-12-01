@@ -33,7 +33,8 @@ internal fun VisibleReading(kind: String, hasBody: Boolean) {
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     val view = LocalView.current
-    DisposableEffect(kind, context, owner, view) {
+    val onVisible = LocalBookVisible.current
+    DisposableEffect(kind, context, owner, view, onVisible) {
         val outbox = ReadingIntervals.get(context)
         val clock = ReadingIntervalClock { begin, end -> outbox.record(kind, begin, end) }
         val power = context.getSystemService(PowerManager::class.java)
@@ -60,7 +61,10 @@ internal fun VisibleReading(kind: String, hasBody: Boolean) {
             running = active
             observe(active)
             handler.removeCallbacks(tick)
-            if (active) handler.postDelayed(tick, 5_000)
+            if (active) {
+                onVisible?.invoke()
+                handler.postDelayed(tick, 5_000)
+            }
         }
         val tree = view.viewTreeObserver
         val focus = ViewTreeObserver.OnWindowFocusChangeListener { update(it) }

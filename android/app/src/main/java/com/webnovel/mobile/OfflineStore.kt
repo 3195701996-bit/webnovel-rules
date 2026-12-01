@@ -586,10 +586,11 @@ object OfflineStore {
         val separator = key.indexOf(':')
         if (separator < 0 || !sameMangaIdentitySource(key.substring(0, separator), source)) return false
         val stored = key.substring(separator + 1)
-        if (source != "jm") return stored == comicId
-        fun jmId(id: String) = jmBookNumber.matchEntire(id.trim())?.groupValues?.get(1) ?: id.trim()
-        return jmId(stored) == jmId(comicId)
+        return canonicalMangaId(source, stored) == canonicalMangaId(source, comicId)
     }
+
+    internal fun canonicalMangaId(source: String, id: String): String =
+        if (source == "jm") jmBookNumber.matchEntire(id.trim())?.groupValues?.get(1) ?: id.trim() else id
 
     /** Read the shared history as a stream. Only the selected work contributes read IDs. */
     internal fun mangaFileReadIds(

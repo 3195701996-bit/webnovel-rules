@@ -133,6 +133,8 @@ fun BookDetailScreen(
     onEditions: ((String) -> Unit)? = null,
     localCatalog: Boolean = false,
     onFullCatalog: () -> Unit = {},
+    onActivity: ((String) -> Unit)? = null,
+    onReread: ((ChapterItem) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember(bookKey) { mutableStateOf<BookDetail?>(null) }
@@ -414,6 +416,11 @@ fun BookDetailScreen(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 OutlinedButton(onClick = openCatalog, modifier = Modifier.heightIn(min = 48.dp)) { Text("查看目录") }
                                 NovelRecapButton { showRecap = true }
+                                BookActivityEntry(onActivity?.let { open -> { open(d.name) } })
+                                val first = catalog.firstOrNull()
+                                if (record?.started == true && first?.downloaded == true && onReread != null) {
+                                    TextButton(onClick = { onReread(first) }) { Text(if (localCatalog) "从本地首章重读" else "从头重读") }
+                                }
                                 TextButton(onClick = { toolsExpanded = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("novel_tools_toggle")) { Text("更多工具") }
                             }
                             AdvisoryDetail(gateway, ep, d.advisoryWork())

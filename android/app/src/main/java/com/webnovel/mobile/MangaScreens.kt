@@ -317,6 +317,8 @@ fun MangaDetailScreen(
     onEditions: ((String) -> Unit)? = null,
     onFullCatalog: (() -> Unit)? = null,
     onOpenLocalCopy: ((String) -> Unit)? = null,
+    onActivity: ((String) -> Unit)? = null,
+    onReread: ((MangaChapter) -> Unit)? = null,
 ): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -774,6 +776,11 @@ fun MangaDetailScreen(
                         FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md),
                             verticalArrangement = Arrangement.Center,
                             horizontalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                            BookActivityEntry(onActivity?.let { open -> { open(d.title) } })
+                            val first = readingChapters.firstOrNull()
+                            if (hasRecord && first != null && onReread != null) {
+                                TextButton(onClick = { onReread(first) }) { Text(if (localCatalog) "从本地首话重读" else "从头重读") }
+                            }
                             if (localCatalog && source != "local_cbz" && onFullCatalog != null) {
                                 TextButton(onClick = onFullCatalog) { Text("查看完整目录") }
                             }
