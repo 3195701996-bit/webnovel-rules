@@ -107,6 +107,32 @@ def test_public_feed_handles_invalid_links_and_xml():
     assert opds.search_url(ROOT + "find/{searchTerms}", "a/b") == ROOT + "find/a%2Fb"
 
 
+def test_online_comic_uses_publisher_rating_before_staging_pages(catalog, monkeypatch):
+    from pathlib import Path
+    from server import manga_api
+    client, _, resources, image = catalog
+    url = ROOT + "survey"
+    def submit(declaration):
+        xml = ('<ComicInfo xmlns:x="urn:local:notes"><Title>港口测绘图</Title>'
+               '<Genre>Early Childhood</Genre>' + declaration + '</ComicInfo>')
+        raw = archive([("测绘资料/COMICINFO.XML", xml), ("测绘资料/01.png", image)])
+        resources[url] = ("application/vnd.comicbook+zip", raw)
+        return client.post("/api/opds/import", json=dict(url=url, format="cbz", title="航道测绘资料"))
+
+    with monkeypatch.context() as denied:
+        denied.setattr(manga_api, "import_cbz_stream", lambda *args: pytest.fail("began staging a withdrawn edition"))
+        result = submit("<AgeRating>Early Childhood</AgeRating>")
+        assert result.status_code == 400 and "低龄" in result.json["error"]
+    assert not Path(manga_api.MANGA_LIBRARY_FILE).exists()
+    assert not Path(manga_api.MANGA_FAV_FILE).exists()
+    for marker in ("", "<x:AgeRating>Early Childhood</x:AgeRating>", "<AgeRating>Teen</AgeRating>",
+                   "<AgeRating>Kids to Adults</AgeRating>", "<AgeRating>Everyone</AgeRating>"):
+        result = submit(marker)
+        assert result.status_code == 201, result.json
+        detail = client.get("/api/manga/local_cbz/" + result.json["key"]).json
+        assert detail["title"] == "港口测绘图" and len(detail["chapters"]) == 1
+
+
 def test_mobile_web_catalog_to_offline_reader(catalog, reader_browser):
     from playwright.sync_api import expect
     _, calls, _, _ = catalog

@@ -179,7 +179,7 @@ def _page_order(entry):
     return _natural(entry.filename.replace("\\", "/"))
 
 
-def _archive_catalog(archive):
+def _archive_members(archive):
     members = archive.infolist()
     if len(members) > 20000 or sum(i.file_size for i in members) > MAX_ARCHIVE:
         raise ComicArchiveLimitError('CBZ 展开体积或条目数量超过限制')
@@ -209,6 +209,28 @@ def _archive_catalog(archive):
             raise ValueError(f'漫画页格式暂未支持：{path.name}')
     if not grouped:
         raise ValueError('CBZ 中没有可阅读的漫画页')
+    return grouped, meta
+
+
+def require_available_catalog_cbz(stream):
+    """Check the publisher's ComicInfo rating before opening any page or staging a book."""
+    try:
+        with ZipFile(stream) as archive:
+            _, meta = _archive_members(archive)
+            if meta is not None:
+                root = _metadata_xml(archive, meta)
+                namespace = root.tag.removesuffix('ComicInfo')
+                if any((node.text or '').strip().casefold() == 'early childhood'
+                       for node in root.findall(namespace + 'AgeRating')):
+                    raise ValueError('该漫画的出版分级标明面向低龄儿童，无法从在线书目导入')
+    except (BadZipFile, NotImplementedError) as exc:
+        raise ValueError('CBZ 压缩包损坏或压缩方式暂未支持') from exc
+    finally:
+        stream.seek(0)
+
+
+def _archive_catalog(archive):
+    grouped, meta = _archive_members(archive)
     fields, descriptions = _metadata(archive, meta)
     ordered_paths = sorted((e for entries in grouped.values() for e in entries), key=_page_order)
     page_marks = {e: descriptions[i] for i, e in enumerate(ordered_paths) if i in descriptions}
