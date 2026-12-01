@@ -8,7 +8,8 @@
   // own parent remains the shelf or browse page, even after a reload there.
   if (parent.pathname === '/manga_reader' || parent.pathname.startsWith('/reader/')) return;
   back.href = parent.href;
-  const label = parent.pathname === '/library' ? '返回书架' : '返回上一页';
+  const workDetail = location.pathname.startsWith('/reader/') && parent.pathname === '/novel_detail';
+  const label = parent.pathname === '/library' ? '返回书架' : workDetail ? '返回作品目录' : '返回上一页';
   if (back.hasAttribute('data-reader-back')) {
     back.setAttribute('aria-label', label);
     back.title = label;

@@ -272,6 +272,11 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   #paper { padding-inline: var(--novel-margin, 16px); }
   #paper .body p, #preview-body p { margin-block-end: var(--novel-gap, 1.5em); }
 }
+.novel-reader-header [hidden] { display:none; }
+#reader-book-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.novel-reader-header #work-parent { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
+.novel-reader-header #book-progress { white-space:nowrap; }
+@media (max-width:480px) { .novel-reader-header #book-progress { display:none; } }
 </style>
 <link rel="stylesheet" href="/static/css/novel_reading_guide.css">
 <link rel="stylesheet" href="/static/css/novel_reading_time.css">
@@ -280,18 +285,16 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <link rel="stylesheet" href="/static/css/novel_speech.css">
 </head>
 <body>
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav>
-    <a href="/">书库</a>
-    <a href="/manga">🎨 漫画</a>
-  </nav>
-  <div class="spacer"></div>
+<header class="topbar novel-reader-header">
+  <a class="btn" id="work-parent" data-reader-back
+     href="{{ url_for('novel_detail_page', key=book_key, catalog='local' if request.args.get('catalog') == 'local' else none) }}"
+     aria-label="返回作品目录" title="返回作品目录">←</a>
+  <span id="reader-book-name"></span>
   <span class="novel-eta desktop-eta" hidden></span>
   <span style="font-size:.8rem;color:var(--text-dim);" id="book-progress"></span>
   <button type="button" class="btn small" id="speech-open" aria-haspopup="dialog" aria-controls="novel-speech">朗读</button>
   <button class="reader-desktop-settings" id="desktop-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">⚙ 阅读设置</button>
-  <a class="btn small" id="txt-download" style="display:none;">下载全文</a>
+  <a class="btn small" id="txt-download" href="{{ url_for('novel.api_book_txt', book_key=book_key) }}" download hidden>下载全文</a>
 </header>
 
 <div class="container reader">
@@ -642,6 +645,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 {% include 'novel_speech.html' %}
 <script src="/static/js/novel_speech.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
+<script src="/static/js/work_parent.js"></script>
 <script src="/static/js/novel_catalog_scope.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
@@ -730,8 +734,7 @@ async function init() {
   document.title = displayText(BOOK.name) + ' · 阅读';
   $('#daily-plan-open').hidden = !(BOOK.local_import && BOOK.original_format === 'epub');
   $('#book-progress').textContent = '已下载 ' + BOOK.percent + '%';
-  if (BOOK.done >= BOOK.total) { $('#txt-download').style.display = ''; }
-  $('#txt-download').onclick = () => window.open('/api/books/' + KEY + '/txt', '_blank');
+  $('#txt-download').hidden = !(BOOK.total > 0 && BOOK.done >= BOOK.total);
 
   const list = $('#chapter-list');
   list.innerHTML = '';
@@ -898,6 +901,7 @@ function firstDownloaded() {
 }
 
 function updateBookHeading() {
+  $('#reader-book-name').textContent = displayText(BOOK.name);
   if (localCatalog) {
     $('#side-title').textContent = displayText(BOOK.name) + ' · 本地目录（' + readerCatalog.rows.length + ' 章）';
     return;
@@ -1111,7 +1115,7 @@ async function goto(idx, expectedUrl) {
         syncChapterNavigation();
         toast('第 ' + idx + ' 章尚未下载或内容缺失', 'error');
       } else {
-        paper.innerHTML = '<div class="loading">⚠ 本章尚未下载<br><a href="/">返回书库</a> 或等待爬取完成</div>';
+        paper.innerHTML = '<div class="loading">⚠ 本章尚未下载<br><a href="/library?tab=downloaded">返回已下载</a> 或等待下载完成</div>';
       }
       return;
     }
@@ -1624,7 +1628,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     back() {
       const previous = $('#publication-back');
       if (!previous.hidden) previous.click();
-      else leaveGamepadReader('/novel_detail?key=' + encodeURIComponent(KEY) + (localCatalog ? '&catalog=local' : ''));
+      else $('#work-parent').click();
     }
   });
   applySettings();

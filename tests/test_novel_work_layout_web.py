@@ -70,7 +70,7 @@ def test_detail_catalog_tools_and_explicit_progress(reader_browser, monkeypatch,
     page.locator('#chap-list a[data-ch-idx="3"]').press("Enter")
     expect(page.locator("#paper h1")).to_have_text("第3章 沿岸观测")
     assert parse_qs(urlsplit(page.url).query)["ch"] == ["3"]
-    page.go_back()
+    page.get_by_role("link", name="返回作品目录").press("Enter")
     expect(page.get_by_label("查找章节（章名或目录序号）")).to_have_value("3")
     expect(page.locator('#chap-list a[data-ch-idx="3"]')).to_be_focused()
     assert not errors

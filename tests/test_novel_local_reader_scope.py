@@ -107,3 +107,17 @@ def test_empty_local_book_never_requests_a_chapter(partial_book, tmp_path):
     expect(page.locator("#btn-next")).to_be_disabled()
     assert not reads
     assert not writes
+
+
+@pytest.mark.parametrize("scope, count", [("local", 3), ("full", 8)])
+def test_reader_bookmark_returns_to_its_own_edition(partial_book, scope, count):
+    base, page, _, _, _ = partial_book
+    page.set_viewport_size({"width": 320, "height": 740})
+    page.goto(base + "/reader/field?ch=2&catalog=" + scope)
+    expect(page.locator("#reader-book-name")).to_have_text("灯塔值班簿")
+    parent = page.get_by_role("link", name="返回作品目录")
+    expect(parent).to_be_in_viewport()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    parent.click()
+    expect(page.locator("#chap-list .chap-item")).to_have_count(count)
+    assert parse_qs(urlsplit(page.url).query)["key"] == ["field"]

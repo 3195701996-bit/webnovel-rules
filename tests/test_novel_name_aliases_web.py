@@ -94,7 +94,7 @@ def last_line(page, text):
 
 def download(page, link):
     with page.expect_download() as ready:
-        link.click()
+        link.press("Enter")
     assert ready.value.suggested_filename.endswith(".txt")
     return ready.value.path().read_bytes()
 
