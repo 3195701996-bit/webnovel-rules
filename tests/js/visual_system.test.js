@@ -8,15 +8,24 @@ const manga = fs.readFileSync(path.join(root, 'templates/manga.html'), 'utf8');
 const theme = fs.readFileSync(
   path.join(root, 'android/app/src/main/java/com/webnovel/mobile/WnTheme.kt'), 'utf8');
 const downloads = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/webnovel/mobile/DownloadScreens.kt'), 'utf8');
-assert.doesNotMatch(downloads, /color\s*=\s*MaterialTheme\.colorScheme\.outline\b/,
-  'download explanations and task metadata must use readable text colors, not pale border colors');
+// Ignore the divider's own color argument, keeping adjacent and nested text in scope.
+function assertReadableText(source, file) {
+  const withoutDividerColor = source.replace(
+    /\bHorizontalDivider\s*\(\s*color\s*=\s*MaterialTheme\.colorScheme\.outline\s*,?\s*\)/g, '');
+  assert.doesNotMatch(withoutDividerColor, /color\s*=\s*MaterialTheme\.colorScheme\.outline\b/,
+    file + ': explanatory text must not use the pale border color');
+}
+const divider = 'HorizontalDivider(color = MaterialTheme.colorScheme.outline)';
+assertReadableText(divider, 'divider');
+assert.throws(() => assertReadableText(divider + '\nText(label, color = MaterialTheme.colorScheme.outline)', 'text'),
+  /explanatory text/);
+assertReadableText(downloads, 'DownloadScreens.kt');
 assert.match(downloads, /Text\("暂停全部漫画"\)/);
 assert.match(downloads, /Text\("继续全部漫画"\)/);
 for (const file of ['StorageScreens.kt', 'ReaderScreens.kt', 'MainActivity.kt',
   'NetworkScreens.kt', 'OfflineScreens.kt', 'ExploreScreens.kt']) {
   const source = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/webnovel/mobile', file), 'utf8');
-  assert.doesNotMatch(source, /color\s*=\s*MaterialTheme\.colorScheme\.outline\b/,
-    `${file}: explanatory text must not use the pale border color`);
+  assertReadableText(source, file);
 }
 const novelDetail = fs.readFileSync(path.join(root, 'templates/novel_detail.html'), 'utf8');
 const library = fs.readFileSync(path.join(root, 'templates/library.html'), 'utf8');
