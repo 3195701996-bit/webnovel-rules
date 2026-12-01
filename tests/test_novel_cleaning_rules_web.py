@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from novel_detail_web_actions import open_novel_tools
+
 from engine.app_utils import cache_key_of
 from test_short_chapters_web import write_book
 
@@ -49,6 +51,7 @@ def files(root, key):
 def open_preview(page, base, key):
     page.goto(base + "/novel_detail?key=" + key)
     expect(page).to_have_title("海岸手记 " + key)
+    open_novel_tools(page)
     button(page, "清洗预览").press("Enter")
     return page.get_by_role("dialog", name="清洗已下载正文")
 
@@ -133,7 +136,7 @@ def test_rules_file_to_reviewed_cache_and_restore(books, reader_browser, tmp_pat
     assert first.read_text() == AFTER and kept.read_text() == BODY
     assert all(f.read_text() == BODY for f in files(books, "second"))
     button(preview, "关闭").press("Enter")
-    page.get_by_text("更多工具", exact=True).click()
+    open_novel_tools(page)
     button(page, "恢复清洗前原文").click()
     recovery = page.get_by_role("dialog", name="恢复清洗前原文")
     recovery.get_by_role("checkbox").check()

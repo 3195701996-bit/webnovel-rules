@@ -1,5 +1,7 @@
 import json
 
+from novel_detail_web_actions import open_novel_tools
+
 from manga_detail_web_actions import open_manga_tools
 
 import pytest
@@ -38,10 +40,12 @@ def test_novel_match_identity_order_and_refresh(books):
 def test_related_dialog_navigation(books, reader_browser):
     base, page = reader_browser
     page.goto(base + "/novel_detail?key=start&name=第一本")
+    open_novel_tools(page)
     page.locator("#related-button").click()
     page.get_by_role("link", name="续集", exact=False).click()
     assert "key=same" in page.url
     page.go_back()
+    open_novel_tools(page)
     page.locator("#related-button").click()
     page.get_by_role("dialog").get_by_text("异世界").wait_for(state="visible")
 

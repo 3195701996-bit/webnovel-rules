@@ -1,6 +1,8 @@
 """Rendered edition management against the real shelf search and edition store."""
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from novel_detail_web_actions import open_novel_tools
+
 from manga_detail_web_actions import open_manga_tools
 
 import pytest
@@ -88,7 +90,10 @@ def button(scope, name):
 
 
 def open_versions(page):
-    open_manga_tools(page)
+    if urlsplit(page.url).path == "/novel_detail":
+        open_novel_tools(page)
+    else:
+        open_manga_tools(page)
     button(page, "作品版本").press("Enter")
     dialog = page.get_by_role("dialog", name="作品版本")
     expect(button(dialog, "关联版本")).to_be_focused()
@@ -265,6 +270,7 @@ def test_changed_source_and_query_discard_late_reads(library):
     page.goto(base + detail_url(REMOTE_NOVEL))
     held = []
     page.route("**/api/edition-links?*", lambda r: held.append((r, r.fetch())), times=1)
+    open_novel_tools(page)
     with page.expect_request("**/api/edition-links?*"):
         button(page, "作品版本").press("Enter")
     dialog = page.get_by_role("dialog", name="作品版本")

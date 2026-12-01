@@ -48,9 +48,9 @@ class TestA04SourceRaceGuard:
         m = re.search(r"function selectSource\(src\) \{(?P<body>.*?)\n\}", NOVEL_DETAIL, re.S)
         assert m, "selectSource 未定义"
         body = m.group("body")
-        assert "$('#intro').textContent = '';" in body
+        assert "$('#intro-text').textContent = '';" in body
         assert "$('#intro').style.display = 'none';" in body
-        assert "$('#cover').innerHTML = '📖';" in body
+        assert "setCover('');" in body
         assert "$('#info-sec').innerHTML = '';" in body
         assert "$('#dl-btn').onclick = null;" in body
 

@@ -205,6 +205,8 @@ def test_chrome_save_epub_with_cover_used_twice_in_body(reader_browser, tmp_path
     base, page = reader_browser
     page.add_init_script("Object.defineProperty(window, 'showSaveFilePicker', {value:undefined})")
     page.goto(f'{base}/novel_detail?key={key}')
+    page.wait_for_function("document.querySelector('#cover img')?.naturalWidth > 0")
+    assert page.get_by_role("img", name="作品封面").get_attribute("src") == f"/api/books/{key}/assets/{ASSET}"
     page.get_by_text('更多工具', exact=True).click()
     page.get_by_role('button', name='导出电子书').click()
     page.get_by_role('combobox').select_option('epub')

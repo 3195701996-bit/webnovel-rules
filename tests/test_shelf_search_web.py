@@ -2,6 +2,8 @@
 import json
 from urllib.parse import parse_qs, urlsplit
 
+from novel_detail_web_actions import open_novel_tools
+
 from manga_detail_web_actions import open_manga_tools
 
 import pytest
@@ -137,6 +139,7 @@ def test_save_edit_conflict_and_automatic_membership(reader_browser, collection,
     assert page.get_by_role('button', name='移出', exact=True).count() == 0
     assert page.get_by_role('button', name='排列作品').count() == 0
     page.get_by_role('link', name=TITLE, exact=True).click()
+    open_novel_tools(page)
     page.get_by_role('link', name='书架分组').click()
     smart = page.locator('.shelf-row').filter(has_text='港务研究')
     smart.get_by_text('已自动收录', exact=False).wait_for()
@@ -204,6 +207,8 @@ def search_stream(route, groups, initial=None):
 
 
 def add_from_detail(page):
+    if urlsplit(page.url).path == '/novel_detail':
+        open_novel_tools(page)
     page.get_by_role('link', name='书架分组').click()
     with page.expect_request(lambda req: req.method == 'POST' and urlsplit(req.url).path == '/api/shelves') as sent:
         page.get_by_role('button', name='稍后读，加入', exact=True).click()

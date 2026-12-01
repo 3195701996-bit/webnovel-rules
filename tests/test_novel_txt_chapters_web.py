@@ -3,6 +3,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+from novel_detail_web_actions import open_novel_tools
 from test_novel_jump_history_web import survey_epub
 from test_short_chapters_web import write_book
 
@@ -60,6 +62,7 @@ def test_file_picker_waits_for_shelf_scripts(reader_browser):
 
 
 def open_editor(page):
+    open_novel_tools(page)
     button(page, "调整分章").click()
     dialog = page.get_by_role("dialog", name="调整分章")
     expect(dialog).to_be_visible()
@@ -74,7 +77,7 @@ def preview_custom(dialog):
 
 
 def saved_original(page):
-    page.get_by_text("更多工具", exact=True).click()
+    open_novel_tools(page)
     with page.expect_download() as saved:
         page.get_by_role("link", name="保存导入原文件").click()
     assert saved.value.failure() is None
@@ -275,6 +278,7 @@ def test_epub_and_downloaded_survey_book_have_no_adjust_action(reader_browser, m
     import_file(page, "河岸测绘手记.epub", survey_epub().read(), "application/epub+zip")
     for name in ("河岸测绘手记", title):
         open_detail(page, name)
+        open_novel_tools(page)
         expect(button(page, "清洗预览")).to_be_visible()
         expect(page.locator("#txt-chapters-btn")).to_be_hidden()
         page.go_back()

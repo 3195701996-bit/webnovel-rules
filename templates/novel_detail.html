@@ -20,16 +20,18 @@
   background:var(--bg-elevated); display:flex; align-items:center; justify-content:center;
   font-size:2.6rem; box-shadow:var(--shadow); overflow:hidden;
 }
+.manga-head .cover[hidden] { display:none; }
 .manga-head .cover img { width:100%; height:100%; object-fit:cover; }
 .manga-head .hi { flex:1; display:flex; flex-direction:column; gap:6px; min-width:0; }
-.manga-head .title { font-size:1.15rem; font-weight:700; line-height:1.4; }
+.manga-head .title { margin:0; font-size:1.35rem; font-weight:700; line-height:1.4; }
 .manga-head .sub { font-size:.8rem; color:var(--text-dim); }
 .info-sec { display:flex; flex-wrap:wrap; gap:6px; }
 .info-item { background:var(--bg-elevated); border:1px solid var(--border); padding:3px 10px; border-radius:8px; font-size:.75rem; color:var(--text-dim); }
 /* 主按钮区（复用漫画详情 R3 风格） */
-.fn-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:4px 0 10px; }
+.fn-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; padding:4px 0 10px; }
 .fn-btn { min-height:46px; display:flex; align-items:center; justify-content:center; gap:6px;
   border-radius:12px; border:none; cursor:pointer; font-size:.95rem; font-weight:600; color:#fff; transition:.15s; }
+.fn-row .op-btn { justify-content:center; }
 .fn-btn:hover { filter:brightness(1.08); }
 .fn-continue { background:var(--accent); color:var(--on-accent); box-shadow:none; }
 .fn-download { background:var(--accent-2); color:#fff; }
@@ -42,7 +44,11 @@
 .op-btn:hover { color:var(--text); border-color:var(--accent-2); }
 .op-btn[hidden] { display:none; }
 .op-btn.danger:hover { color:var(--red); border-color:var(--red); }
-.novel-tools { width:100%; }
+.novel-tools { margin-block-end:10px; }
+.novel-tools[hidden] { display:none; }
+.novel-tools .ops-row { margin:0; padding:0; }
+.novel-tools-actions .op-btn { justify-content:center; text-align:center; }
+.novel-tools-actions .danger { color:var(--red); }
 .novel-tools > summary { width:fit-content; min-height:44px; list-style:none; }
 .novel-tools > summary::-webkit-details-marker { display:none; }
 .novel-tools > summary::after { content:'＋'; margin-left:6px; }
@@ -56,12 +62,15 @@
   border-radius:10px; font-size:.85rem;
 }
 /* 简介 */
+.novel-intro summary { width:fit-content; padding:10px 0; cursor:pointer; font-weight:600; }
+.novel-intro p { margin:0 0 8px; }
 .novel-intro { color:var(--text-dim); font-size:.88rem; line-height:1.7; margin-bottom:16px; white-space:pre-wrap; }
 .publisher-accessibility { margin-bottom:16px; font-size:.88rem; overflow-wrap:anywhere; }
 .publisher-accessibility h2 { font-size:1rem; margin:0 0 4px; }
 .publisher-accessibility p { margin:4px 0; white-space:pre-line; }
 /* 章节列表 */
 .chap-sec { background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:16px; }
+.chap-head h2 { font-size:1.12rem; margin:0; }
 .chap-head { display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; font-size:.95rem; font-weight:700; background:var(--bg); }
 .chap-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
 .chap-filter-row { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
@@ -70,9 +79,16 @@
 .chap-filter-summary { color:var(--text-dim); font-size:.78rem; margin:10px 0; }
 .chap-item { padding:9px 12px; border-radius:8px; background:var(--bg); font-size:.85rem;
   color:var(--text-dim); cursor:pointer; display:flex; align-items:center; gap:6px;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:.12s; }
+  white-space:normal; overflow-wrap:anywhere; transition:.12s; }
 .chap-item:hover { color:var(--text); background:var(--bg-hover); }
-.chap-item.dl { color:var(--green); }
+.chap-item.dl { color:var(--text); }
+.chap-item[aria-current="location"] { background:var(--accent-soft); outline:1px solid var(--accent); }
+.chap-item .chapter-status { margin-inline-start:auto; color:var(--text-secondary); font-size:.82em; text-align:end; }
+.chap-item > span { min-width:0; }
+.chap-item[aria-current="location"] .chapter-status { color:var(--accent); }
+.chap-head { gap:8px; flex-wrap:wrap; }
+.chap-head #chap-count { margin-inline-start:auto; font-weight:500; }
+.publisher-accessibility { padding-top:12px; }
 .chap-item.failed { color:var(--red); }
 /* C04 目录分段展开按钮（与阅读器共用 static/js/toc_render.js；网格中独占整行） */
 .chap-sec .toc-expand {
@@ -87,7 +103,9 @@
   .manga-head .cover { width:100px; height:140px; }
   .fn-row { gap:8px; }
   .op-btn { min-height:44px; padding:8px 10px; font-size:.78rem; }
-  .chap-list { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); }
+  .chap-list { grid-template-columns:minmax(0,1fr); }
+  .novel-tools-actions,.novel-tools .ops-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+  .novel-tools .ops-row { grid-column:1/-1; }
 }
 </style>
 <link rel="stylesheet" href="/static/css/novel_cleaning.css">
@@ -113,61 +131,62 @@
 <main class="container shell-work" id="shell-main" tabindex="-1">
 <div class="detail-wrap">
   <div class="manga-head">
-    <div class="cover" id="cover">📖</div>
+    <div class="cover" id="cover" hidden></div>
     <div class="hi">
-      <div class="title" id="title">加载中…</div>
+      <h1 class="title" id="title">加载中…</h1>
       <div class="sub" id="sub"></div>
       <div class="info-sec" id="info-sec"></div>
-      <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
-      <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
-      <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
-    <a class="op-btn" id="reading-status" hidden>阅读状态</a>
-    <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
-    <select class="op-btn" id="src-select" style="display:none;max-width:100%" aria-label="切换书源" title="切换书源"></select>
+      <select class="op-btn" id="src-select" style="display:none;max-width:100%" aria-label="切换书源" title="切换书源"></select>
     </div>
   </div>
 
+  <div class="fn-row">
+    <button class="fn-btn fn-continue" id="read-btn" style="display:none;">▶ 继续阅读</button>
+    <button class="fn-btn fn-download" id="dl-btn" style="display:none;">↓ 下载本书</button>
+    <a class="op-btn" href="#catalog-label" id="jump-catalog" hidden>目录</a>
+  </div>
+  <details class="novel-tools" id="novel-tools" hidden>
+    <summary class="op-btn">更多工具</summary>
+    <div class="novel-tools-actions">
+      <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
+      <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
+      <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
+      <a class="op-btn" id="reading-status" hidden>阅读状态</a>
+      <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
+      <div class="ops-row" id="ops-row" style="display:none;">
+        <button class="op-btn" id="check-btn">↻ 检查更新</button>
+        <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
+        <button class="op-btn" id="clean-btn" type="button">清洗预览</button>
+        <button class="op-btn" id="txt-chapters-btn" type="button" aria-haspopup="dialog" hidden>调整分章</button>
+        {% if request.args.get('key') %}<a class="op-btn" href="{{ url_for('novel_annotation_export_page', book_key=request.args.get('key')) }}">导出划线笔记</a>{% endif %}
+        <button class="op-btn" id="recovery-btn" type="button">恢复清洗前原文</button>
+        <a class="op-btn" id="original-file" hidden download>保存导入原文件</a>
+        <button class="op-btn" id="reader-export-btn" type="button">导出电子书</button>
+        <button class="op-btn" id="metadata-btn" type="button">刷新书名与作者</button>
+        <button class="op-btn danger" id="del-btn">🗑 删除</button>
+      </div>
+    </div>
+    <section id="publisher-accessibility" class="publisher-accessibility" aria-labelledby="accessibility-title" hidden>
+      <h2 id="accessibility-title">无障碍信息（出版者声明）</h2>
+      <p id="accessibility-summary" hidden></p>
+      <p id="accessibility-features" hidden></p>
+      <p id="accessibility-status"></p>
+    </section>
+  </details>
   <section class="topic-detail" aria-label="此版本的题材提示" hidden>
     <div class="topic-detail-result"></div>
     <button type="button" class="btn topic-personal" aria-haspopup="dialog">个人备注</button>
     <button type="button" class="btn topic-settings" aria-haspopup="dialog">题材提示</button>
   </section>
 
-  <div class="fn-row">
-    <button class="fn-btn fn-continue" id="read-btn" style="display:none;">▶ 继续阅读</button>
-    <button class="fn-btn fn-download" id="dl-btn" style="display:none;">↓ 下载本书</button>
-  </div>
-
-  <div class="ops-row" id="ops-row" style="display:none;">
-    <button class="op-btn" id="check-btn">↻ 检查更新</button>
-    <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
-    <button class="op-btn" id="clean-btn" type="button">清洗预览</button>
-    <button class="op-btn" id="txt-chapters-btn" type="button" aria-haspopup="dialog" hidden>调整分章</button>
-    <button class="op-btn danger" id="del-btn">🗑 删除</button>
-    <details class="novel-tools" id="novel-tools">
-      <summary class="op-btn">更多工具</summary>
-      <div class="novel-tools-actions">
-        {% if request.args.get('key') %}<a class="op-btn" href="{{ url_for('novel_annotation_export_page', book_key=request.args.get('key')) }}">导出划线笔记</a>{% endif %}
-        <button class="op-btn" id="recovery-btn" type="button">恢复清洗前原文</button>
-        <a class="op-btn" id="original-file" hidden download>保存导入原文件</a>
-        <button class="op-btn" id="reader-export-btn" type="button">导出电子书</button>
-        <button class="op-btn" id="metadata-btn" type="button">刷新书名与作者</button>
-      </div>
-    </details>
-  </div>
-
   <div class="history-tip" id="history-tip" style="display:none;">🕐 <span id="history-pos"></span></div>
-  <div class="novel-intro" id="intro" style="display:none;"></div>
-  <section id="publisher-accessibility" class="publisher-accessibility" aria-labelledby="accessibility-title" hidden>
-    <h2 id="accessibility-title">无障碍信息（出版者声明）</h2>
-    <p id="accessibility-summary" hidden></p>
-    <p id="accessibility-features" hidden></p>
-    <p id="accessibility-status"></p>
-  </section>
+  <details class="novel-intro" id="intro" style="display:none;"><summary>作品简介</summary><p id="intro-text"></p></details>
 
 </div>
   <div class="chap-sec" id="chap-sec" style="display:none;">
-    <div class="chap-head"><span id="catalog-label">章节列表</span><span id="chap-count"></span></div>
+    <div class="chap-head"><h2 id="catalog-label" tabindex="-1">章节列表</h2><span id="chap-count"></span>
+      <button class="op-btn" type="button" id="locate-current" hidden>定位在读</button>
+    </div>
     <a id="full-catalog" class="op-btn" hidden>查看完整目录</a>
     <div style="padding:0 0 10px;">
       <input id="chap-search" aria-label="查找章节（章名或目录序号）" placeholder="查找章节（章名或目录序号）" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;">
@@ -227,11 +246,26 @@ const BOOK_URL = params.get('book_url') || '';
 // URLSearchParams.get() 已解码一次；二次解码会破坏书名中的字面百分号和编码文本。
 const NAME = params.get('name') || '';
 function showShelfLink(item, ...metadata) {
+  $('#novel-tools').hidden = false;
   showEditionsFor({kind:'novel', ...item});
   const a = document.getElementById('shelf-picker');
   const query = new URLSearchParams({kind:'novel', ...item});
   a.href = '/shelves?' + editionQuery(query, ...metadata); a.hidden = false;
   $('#reading-status').href = '/reading-status?' + query; $('#reading-status').hidden = false;
+}
+function setCover(url) {
+  const frame = $('#cover');
+  frame.replaceChildren();
+  frame.hidden = !url;
+  if (!url) return;
+  const img = new Image();
+  img.alt = '作品封面';
+  img.decoding = 'async';
+  img.onerror = () => {
+    if (frame.contains(img)) frame.hidden = true;
+  };
+  frame.appendChild(img);
+  img.src = url;
 }
 function fmtWords(w) { if (!w) return ''; const n = parseInt(w); if (!n) return w; return n >= 10000 ? Math.round(n/10000) + '万字' : n + '字'; }
 function showPublisherAccessibility(declaration) {
@@ -309,8 +343,37 @@ $('#chap-filter-reset').addEventListener('click', () => {
 function chapterReaderUrl(chapter) {
   return '/reader/' + encodeURIComponent(KEY) + '?ch=' + chapter.index + '&chapter_url=' + encodeURIComponent(chapter.url || '');
 }
+detailTocContainer.addEventListener('click', event => {
+  const link = event.target.closest('a.chap-item');
+  if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const url = new URL(link.href).searchParams.get('chapter_url');
+  if (url) history.replaceState({...history.state, novelChapterFocus: {
+    url, query:chapSearch.value, mode:chapterFilterMode,
+  }}, '');
+});
+function restoreNovelChapterFocus() {
+  const saved = history.state?.novelChapterFocus;
+  if (!saved || !detailToc) return;
+  const state = {...history.state};
+  delete state.novelChapterFocus;
+  history.replaceState(state, '');
+  const matches = detailChapters.filter(chapter => chapter.url === saved.url);
+  if (matches.length !== 1 || !matches[0].downloaded) return;
+  markDetailTocInteraction();
+  chapSearch.value = saved.query;
+  chapterFilterMode = saved.mode;
+  applyDetailChapterFilters();
+  const chapter = matches[0];
+  if (detailToc.revealRelative(chapter, 0) === chapter) {
+    detailTocContainer.querySelector('a[data-ch-idx="' + chapter.index + '"]')?.focus();
+  }
+}
+window.addEventListener('pageshow', event => {
+  if (event.persisted) restoreNovelChapterFocus();
+});
 async function loadLibraryMode() {
   detailToc = null; detailChapters = [];
+  $('#locate-current').hidden = true;
   $('#publisher-accessibility').hidden = true;
   $('#chap-filter-summary').textContent = '正在读取目录…';
   $('#chap-filter-reset').hidden = true;
@@ -341,9 +404,11 @@ async function loadLibraryMode() {
     $('#book-transfer').hidden = false;
     showRelatedFor({kind:'novel',key:KEY,author:d.author});
     showShelfLink({key:KEY,title:d.name || NAME || KEY}, d);
-    $('#sub').textContent = [d.author, d.local_import ? '本地导入' : ('来源：' + (d.source_uid || ''))].filter(Boolean).join(' · ');
-    $('#book-progress').textContent = d.done + '/' + d.total + ' 章（' + d.percent + '%）';
-    if (d.intro) { $('#intro').textContent = d.intro; $('#intro').style.display = ''; }
+    const sourceLabel = d.local_import ? '本地导入' : (d.source_uid || '');
+    $('#sub').textContent = [d.author, sourceLabel].filter(Boolean).join(' · ');
+    setCover(d.cover_asset ? '/api/books/' + encodeURIComponent(KEY) + '/assets/' + encodeURIComponent(d.cover_asset) : '');
+    $('#book-progress').textContent = '';
+    if (d.intro) { $('#intro-text').textContent = d.intro; $('#intro').style.display = ''; }
     const info = [];
     if (d.total) info.push('<span class="info-item">共 ' + d.total + ' 章</span>');
     if (d.done !== undefined) info.push('<span class="info-item">已下载 ' + d.done + ' 章</span>');
@@ -351,8 +416,8 @@ async function loadLibraryMode() {
     $('#info-sec').innerHTML = info.join('');
     // 继续阅读
     $('#read-btn').style.display = '';
-    $('#read-btn').disabled = false;
-    $('#read-btn').textContent = d.done > 0 ? '▶ 继续阅读' : '▶ 开始阅读';
+    $('#read-btn').disabled = d.done === 0;
+    $('#read-btn').textContent = '▶ 开始阅读';
     $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
     // 操作区
     $('#ops-row').style.display = '';
@@ -384,6 +449,7 @@ async function loadLibraryMode() {
     // 章节列表（C04: 分段渲染——长目录首屏只挂载第一段，不等待全量 DOM 建立；
     // 点击跳章仍走 ?ch=N 链接，语义不变）
     $('#chap-sec').style.display = '';
+    $('#jump-catalog').hidden = false;
     const list = $('#chap-list');
     list.innerHTML = '';
     const chs = localCatalog ? (d.chapters || []).filter(c => c.downloaded) : d.chapters || [];
@@ -400,6 +466,13 @@ async function loadLibraryMode() {
         $('#read-btn').textContent = '▶ 开始阅读';
         $('#read-btn').onclick = () => location.href = chapterReaderUrl(first);
       }
+      let readingIndex = 0;
+      function chapterStatus(row, c) {
+        if (c.index === readingIndex) row.setAttribute('aria-current', 'location');
+        const state = row.querySelector('.chapter-status');
+        state.textContent = c.downloaded ? '已下载' : c.failed ? '下载失败' : '未下载';
+        if (c.index === readingIndex) state.textContent = '在读 · ' + state.textContent;
+      }
       detailToc = TocRender.makeTocView({
         container: list,
         captureScroll: captureDetailTocScroll,
@@ -407,7 +480,12 @@ async function loadLibraryMode() {
           const it = document.createElement(c.downloaded ? 'a' : 'div');
           it.dataset.chIdx = c.index;
           it.className = 'chap-item' + (c.downloaded ? ' dl' : '') + (c.failed ? ' failed' : '');
-          it.textContent = (c.downloaded ? '↓ ' : '') + c.index + '. ' + c.name + (c.failed ? ' ⚠' : '');
+          const label = document.createElement('span');
+          label.textContent = c.name || ('目录第 ' + c.index + ' 项');
+          const state = document.createElement('span');
+          state.className = 'chapter-status';
+          it.append(label, state);
+          chapterStatus(it, c);
           // C03: 点已下载章节携带章节参数，阅读器直接打开该章（而非一律续读）
           if (c.downloaded) it.href = chapterReaderUrl(c);
           return it;
@@ -415,13 +493,16 @@ async function loadLibraryMode() {
       });
       detailToc.setData(chs);
       applyDetailChapterFilters();
-      // 定位当前阅读章：异步取服务器进度（不阻塞首屏核心信息），到达后切到该章所在段
+      if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') restoreNovelChapterFocus();
+      const loadedToc = detailToc;
       fetch('/api/books/' + encodeURIComponent(KEY) + '/progress')
         .then(r => r.json()).then(pd => {
+          if (loadedToc !== detailToc) return;
           if (pd?.ok) {
             $('#read-btn').textContent = pd.needs_selection ? '选择章节' : (pd.idx > 0 ? '▶ 继续阅读' : '▶ 开始阅读');
           }
           const idx = (pd && pd.ok) ? (parseInt(pd.idx, 10) || 0) : 0;
+          if (idx > 0 && !pd.needs_selection) $('#book-progress').textContent = '读到第 ' + idx + ' 章';
           const ordinal = chs.findIndex(c => c.index === idx) + 1;
           if (localCatalog && ordinal && !pd.needs_selection) {
             $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
@@ -429,12 +510,25 @@ async function loadLibraryMode() {
             $('#read-btn').textContent = '选择本地章节';
             $('#read-btn').onclick = () => chapSearch.focus();
           }
-          if (!ordinal || !detailToc || detailTocInteracted) return;
-          if (detailToc.locate(ordinal)) {
-            detailToc.render();
-            const el = list.querySelector('.chap-item[data-ch-idx="' + idx + '"]');
-            if (el && el.scrollIntoView) el.scrollIntoView({block: 'center'});
-          }
+          if (!ordinal || pd.needs_selection) return;
+          readingIndex = idx;
+          const mounted = list.querySelector('.chap-item[data-ch-idx="' + idx + '"]');
+          if (mounted) chapterStatus(mounted, chs[ordinal - 1]);
+          const locate = $('#locate-current');
+          locate.hidden = false;
+          locate.onclick = () => {
+            chapSearch.value = '';
+            chapterFilterMode = 'all';
+            applyDetailChapterFilters();
+            if (detailToc.locate(ordinal)) detailToc.render();
+            const row = list.querySelector('.chap-item[data-ch-idx="' + idx + '"]');
+            if (row) {
+              if (!row.hasAttribute('href')) row.tabIndex = -1;
+              row.focus({preventScroll:true});
+              row.scrollIntoView({block:'center'});
+            }
+          };
+          if (!detailTocInteracted && detailToc.locate(ordinal)) detailToc.render();
         }).catch(() => {});
     }
   } catch (e) {
@@ -520,6 +614,8 @@ async function loadSearchMode() {
   } else {
     sel.style.display = 'none';
   }
+  $('#novel-tools').hidden = false;
+  $('#jump-catalog').hidden = false;
   // 目录区（搜索模式也显示）
   $('#chap-sec').style.display = '';
   $('#chap-count').textContent = '';
@@ -563,8 +659,8 @@ function selectSource(src) {
   _srcAbort = new AbortController();
   const signal = _srcAbort.signal;
   // 切源时清理上一源专有字段：新源无简介/封面/统计时不得沿用旧值
-  $('#intro').textContent = ''; $('#intro').style.display = 'none';
-  $('#cover').innerHTML = '📖';
+  $('#intro-text').textContent = ''; $('#intro').style.display = 'none'; $('#intro').open = false;
+  setCover('');
   $('#info-sec').innerHTML = '';
   $('#dl-btn').onclick = null;
   loadSearchDetail(src, gen, signal, work, fromLink);
@@ -631,18 +727,15 @@ async function loadSearchDetail(src, gen, signal, work, fromLink) {
     showPublisherAccessibility(d.publisher_accessibility);
     showRelatedFor({kind:'novel',source:src.source_uid,url:src.book_url,author:d.author});
     // 封面
-    if (d.cover) {
-      const cv = $('#cover');
-      cv.innerHTML = '<img src="' + esc(d.cover) + '" loading="lazy" decoding="async" onerror="this.parentNode.innerHTML=\'📖\'" alt="封面" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">';
-    }
+    setCover(d.cover || '');
     $('#sub').textContent = (src.source_name || '') + (d.update_time ? ' · 更新：' + d.update_time : '');
     const info = [];
     if (d.chapter_count) info.push('<span class="info-item">共 ' + d.chapter_count + ' 章</span>');
     if (d.word_count) info.push('<span class="info-item">' + fmtWords(d.word_count) + '</span>');
     if (d.last_chapter) info.push('<span class="info-item">最新章节：' + esc(d.last_chapter.slice(0, 24)) + '</span>');
     $('#info-sec').innerHTML = info.join('');
-    if (d.intro) { $('#intro').textContent = d.intro; $('#intro').style.display = ''; }
-    else { $('#intro').textContent = ''; $('#intro').style.display = 'none'; }  // A04: 新源无简介不得沿用旧简介
+    if (d.intro) { $('#intro-text').textContent = d.intro; $('#intro').style.display = ''; }
+    else { $('#intro-text').textContent = ''; $('#intro').style.display = 'none'; }  // A04: 新源无简介不得沿用旧简介
     $('#history-tip').style.display = '';
     $('#history-pos').textContent = '全网搜索 · ' + (src.source_name || '当前书源') + ' · 点击下载后自动进入书库';
     $('#dl-btn').textContent = '↓ 下载本书' + (d.chapter_count ? '（' + d.chapter_count + '章）' : '');

@@ -4,6 +4,8 @@ from urllib.parse import urlencode
 
 import pytest
 
+from novel_detail_web_actions import open_novel_tools
+
 from engine.app_utils import book_key_of
 
 ROOT = '/api/shelves'
@@ -112,6 +114,7 @@ def test_chrome_manage_from_imported_detail(shelf, reader_browser):
     key = shelf.post('/api/books/import?filename=行记.txt', data=raw).json['key']
     page.set_viewport_size(dict(width=390, height=760))
     page.goto(f'{base}/novel_detail?key={key}')
+    open_novel_tools(page)
     page.get_by_role('link', name='书架分组').click()
     page.get_by_label('新分组名称').fill('出门读')
     page.get_by_role('button', name='新建分组').click()
@@ -159,6 +162,7 @@ def test_chrome_saves_requested_remote_edition(shelf, reader_browser, other_in_l
         route.fulfill(json={'ok': True, 'chapters': []})
     page.route('**/api/search-*', metadata)
     page.goto(base + '/novel_detail?' + urlencode(edition))
+    open_novel_tools(page)
     page.get_by_role('link',name='书架分组').click()
     page.get_by_role('button',name='稍后读，加入').click()
     page.get_by_role('button',name='稍后读，已加入').wait_for()

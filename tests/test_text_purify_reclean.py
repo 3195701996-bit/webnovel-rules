@@ -26,6 +26,8 @@ import sys
 
 import pytest
 
+from novel_detail_web_actions import open_novel_tools
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from engine.cleaner import clean_text  # noqa: E402
@@ -620,6 +622,7 @@ def test_chrome_compares_inline_edit_and_preserves_selected_chapter(client, book
     first.write_text("他笑着说：“我在给朋友推书。”\n桥边🌧️ www.example.com 雨停了。")
     original = second.read_bytes()
     page.goto(base + f"/novel_detail?key={key}")
+    open_novel_tools(page)
     page.locator("#clean-btn").click()
     dialog = page.get_by_role("dialog", name="清洗已下载正文")
     one = dialog.locator("section").filter(has_text="目录第 1 项")
@@ -638,6 +641,7 @@ def test_chrome_compares_inline_edit_and_preserves_selected_chapter(client, book
     txt = client.get(f"/api/books/{key}/txt").data.decode("utf-8-sig")
     assert "我在给朋友推书。" in txt and "www.example.com" not in txt and "小书亭app" in txt
     dialog.get_by_text("关闭", exact=True).click()
+    open_novel_tools(page)
     page.locator("#clean-btn").click()
     expect(two.get_by_role("checkbox")).to_be_checked()
     two.get_by_role("checkbox").uncheck()
@@ -660,6 +664,7 @@ def test_thousand_chapter_filter_preserves_identity_and_cancel(book, reader_brow
     base, page = reader_browser
     page.set_viewport_size({"width":390, "height":780})
     page.goto(base + f"/novel_detail?key={key}")
+    open_novel_tools(page)
     page.locator("#clean-btn").click()
     dialog = page.get_by_role("dialog", name="清洗已下载正文")
     search = dialog.get_by_role("searchbox")

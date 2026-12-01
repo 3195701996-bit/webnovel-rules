@@ -3,6 +3,8 @@ from xml.sax.saxutils import escape, quoteattr
 
 import pytest
 
+from novel_detail_web_actions import open_novel_tools
+
 from test_epub_import import illustrated_epub
 
 
@@ -117,6 +119,7 @@ def test_chrome_import_and_read_publisher_information_before_opening_book(librar
         page.locator('#local-book-file').set_input_files({'name': 'sample.epub', 'mimeType': 'application/epub+zip',
                                                          'buffer': raw})
         page.get_by_role('link', name='打开作品').click()
+        open_novel_tools(page)
         region = page.get_by_role('region', name='无障碍信息（出版者声明）')
         expect(region).to_be_visible()
         if present:
@@ -136,5 +139,6 @@ def test_chrome_search_detail_without_publisher_metadata(reader_browser):
     page.route('**/api/search-detail', lambda route: route.fulfill(json={'ok': True, 'intro': '简介'}))
     page.route('**/api/search-toc', lambda route: route.fulfill(json={'ok': True, 'chapters': []}))
     page.goto(base + '/novel_detail?source_uid=fixture&book_url=urn:fixture')
+    open_novel_tools(page)
     region = page.get_by_role('region', name='无障碍信息（出版者声明）')
     expect(region.get_by_text('未提供信息', exact=True)).to_be_visible()

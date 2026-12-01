@@ -1539,6 +1539,7 @@ def api_import_local_book():
 
 @bp.route("/api/books/<book_key>")
 def api_book_detail(book_key):
+    from engine.epub_assets import asset_path
     from engine.epub_import import detail_accessibility, imported_content_topics
     book_key = _safe_seg(book_key, "书籍")
     d = os.path.join(BOOKS_DIR, book_key)
@@ -1552,6 +1553,13 @@ def api_book_detail(book_key):
     failed = state.get("failed", {}) or {}
     live_failed = _failed_live(d, failed)
     info = state.get("book") or {}
+    cover_asset = info.get("epub_cover")
+    if cover_asset:
+        try:
+            if not asset_path(d, cover_asset).is_file():
+                cover_asset = None
+        except (ValueError, OSError, RuntimeError):
+            cover_asset = None
     imported = state.get("local_import")
     source_uid = info.get("source_uid") or ""
     book_url = info.get("book_url") or ""
@@ -1580,6 +1588,7 @@ def api_book_detail(book_key):
         "book_url": book_url,
         "content_topics": imported_content_topics(d, info, imported) if imported else info.get("content_topics", []),
         "intro": info.get("intro", ""),
+        "cover_asset": cover_asset or None,
         "total": len(chapters),
         "done": done,
         "percent": round(done * 100 / len(chapters), 1) if chapters else 0,

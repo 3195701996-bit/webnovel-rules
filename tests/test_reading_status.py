@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from novel_detail_web_actions import open_novel_tools
+
 from engine.app_utils import book_key_of
 
 API = "/api/reading-status"
@@ -184,6 +186,7 @@ def test_chrome_pause_find_open_and_resume(library, reader_browser):
     page.goto(base + "/library")
     page.get_by_role("link", name="阅读状态", exact=True).click()
     page.get_by_role("link", name="航行", exact=True).click()
+    open_novel_tools(page)
     page.get_by_role("link", name="阅读状态", exact=True).click()
     expect(page.get_by_role("status")).to_have_text("当前状态 · 在读")
     page.get_by_role("button", name="暂停", exact=True).click()

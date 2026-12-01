@@ -4,6 +4,8 @@ from zipfile import ZipFile
 
 import pytest
 
+from novel_detail_web_actions import open_novel_tools
+
 from engine.app_utils import cache_key_of
 
 
@@ -369,6 +371,7 @@ def test_chrome_transfer_download_cancel_and_open(libraries, reader_browser):
     key = client.post("/api/books/import?filename=迁徙.txt", data=raw).json["key"]
     page.set_viewport_size(dict(width=390, height=760))
     page.goto(f"{base}/novel_detail?key={key}")
+    open_novel_tools(page)
     page.get_by_role("link", name="转移这本书").click()
     page.get_by_label("包含清洗前的原文存档").check()
     with page.expect_download() as event:

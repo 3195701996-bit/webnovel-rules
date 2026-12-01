@@ -34,7 +34,6 @@ def test_novel_tools_default_closed_and_preserve_existing_button_identities():
     markup = ToolsMarkup()
     markup.feed(response.get_data(as_text=True))
     assert markup.closed_tools
-    for identity in ("recovery-btn", "reader-export-btn", "metadata-btn"):
+    for identity in ("recovery-btn", "reader-export-btn", "metadata-btn", "clean-btn", "del-btn", "check-btn"):
         assert markup.buttons[identity] == ("novel-tools",)
-    for identity in ("read-btn", "check-btn", "clean-btn", "del-btn"):
-        assert markup.buttons[identity] == ()
+    assert markup.buttons["read-btn"] == ()

@@ -27,5 +27,5 @@ for (const event of ['pointerdown', 'keydown', 'scroll', 'wheel', 'touchmove', '
   else handlers[event]();
   assert.equal(vm.runInContext('detailTocInteracted', context), true, event);
 }
-assert.match(source, /if \(!ordinal \|\| !detailToc \|\| detailTocInteracted\) return;/);
+assert.match(source, /if \(!detailTocInteracted && detailToc\.locate\(ordinal\)\) detailToc\.render\(\);/);
 console.log('novel detail intent: late history is gated after directory/search/scroll interaction');
