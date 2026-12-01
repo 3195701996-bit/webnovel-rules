@@ -1,0 +1,14 @@
+#epub-update { overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
+#epub-update[open] { display:flex; flex-direction:column; }
+#epub-update .epub-update-body { overflow:auto; min-height:0; overscroll-behavior:contain; }
+#epub-update [role="status"] { flex:none; max-height:22dvh; overflow:auto; }
+#epub-update p { margin:.65rem 0; }
+#epub-update p:empty { display:none; }
+#epub-update summary { cursor:pointer; padding:.45rem 0; }
+#epub-update ul { margin:.25rem 0 .75rem; padding-inline-start:1.5rem; }
+#epub-update [data-diff] { margin-block:.75rem; }
+#epub-update .novel-cleaning-actions { margin-top:.85rem; }
+@media(max-width:480px) {
+  #epub-update { padding:16px; }
+  #epub-update .novel-cleaning-actions { justify-content:flex-start; gap:6px; }
+}

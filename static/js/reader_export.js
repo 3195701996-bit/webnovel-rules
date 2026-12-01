@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  root.mountReaderExport = function ({button, key, request, name}) {
+  root.mountReaderExport = function ({button, key, request, name, openUpdate}) {
     const dialog = document.createElement('dialog'); dialog.className = 'novel-cleaning reader-edition';
     const title = document.createElement('h2'); title.id = 'reader-export-title'; title.textContent = '导出电子书';
     dialog.setAttribute('aria-labelledby', title.id);
@@ -28,6 +28,10 @@
     function makeButton(text) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; return b; }
     const close = makeButton('取消'), preview = makeButton('生成预览'), save = makeButton('保存阅读版');
     actions.append(close, preview, save); dialog.append(title, note, controls, content, status, actions); document.body.append(dialog);
+    const update = makeButton('更新已有 EPUB');
+    update.className = 'op-btn'; update.setAttribute('aria-haspopup', 'dialog');
+    epubOptions.append(update);
+    update.onclick = () => openUpdate(options());
     const base = () => '/api/books/' + encodeURIComponent(key) + '/' + format.value;
     let busy = false, report = null, inspection = null, failedCheck = false;
     const options = () => `clean=${clean.checked ? 1 : 0}&omit_promotions=${omit.checked ? 1 : 0}` +
@@ -36,6 +40,7 @@
     function sync() {
       epubOptions.hidden = format.value !== 'epub';
       for (const b of [button, close, preview, clean, omit, format, vertical]) b.disabled = busy;
+      update.disabled = busy || !!inspection;
       preview.disabled = busy || !!inspection;
       save.disabled = busy || !!inspection || failedCheck || !report;
     }
