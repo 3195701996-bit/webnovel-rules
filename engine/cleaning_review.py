@@ -255,14 +255,6 @@ def reclean(directory, chapters, *, dry, revision=None, keep=None, state=None):
             selected = old.difference(owners).union(keep)
         if revision and not dry and report['failed']:
             raise ReviewError("部分章节无法核对，请重新预览后处理", 409)
-        if not dry and selected != old:
-            def save(store):
-                if selected:
-                    store[Path(directory).name] = sorted(selected)
-                else:
-                    store.pop(Path(directory).name, None)
-                return store
-            update_json(str(_keep_path(directory)), save, default={}, require_mapping=True)
         applying = [row for row in rows if row['id'] not in selected and row['changed']]
         batch = None
         if not dry and applying:
@@ -281,6 +273,14 @@ def reclean(directory, chapters, *, dry, revision=None, keep=None, state=None):
 
             batch = cleaning_batches.prepare(db, editions())
             snapshots = {r['id']: r for r in cleaning_batches.chapters(db, batch)[1]}
+        if not dry and selected != old:
+            def save(store):
+                if selected:
+                    store[Path(directory).name] = sorted(selected)
+                else:
+                    store.pop(Path(directory).name, None)
+                return store
+            update_json(str(_keep_path(directory)), save, default={}, require_mapping=True)
         changed = removed_lines = removed_chars = 0
         samples = []
         for row in applying:

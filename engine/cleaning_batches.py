@@ -125,6 +125,8 @@ def _inspect(db, record, catalog, selected):
     ident = record['id']
     item = {key: record[key] for key in ('id', 'name', 'before_sha256', 'after_sha256')}
     item.update(index=record['position'], status='conflict', current_sha256='', error='')
+    item['write_state'] = {'applied': 'applied', 'planned': 'not_applied',
+                           'failed': 'not_applied'}.get(record['phase'], 'unconfirmed')
     path = catalog.get(ident)
     if path is None:
         item['error'] = '章节已移出目录或缓存身份不唯一'
@@ -145,6 +147,7 @@ def _inspect(db, record, catalog, selected):
             elif current != item['after_sha256']:
                 item['error'] = '当前正文与本批次清洗后版本不同，已保留'
             else:
+                item['write_state'] = 'applied'
                 original = read_edition(db, item['before_sha256'])
                 item['status'] = 'ready'
                 if selected:

@@ -145,9 +145,10 @@ def test_catalog_identity_and_corrupt_snapshot_keep_later_data(library):
 
 def test_incomplete_checkpoint_never_starts_cache_writes(library, monkeypatch):
     client, create = library
-    base, paths = create('diskfull', bodies=('旧称一。', '旧称二。'))
+    base, paths = create('diskfull', bodies=('旧称一。', '旧称二。', '保留旧称。'))
     assert rules_fixture.save(client, base, [rules_fixture.rule('literal', '旧称', '新称')]).status_code == 200
     preview = client.post(base).json
+    keep = [preview['candidates'][-1]['id']]
     save = cleaning_batches._save_edition
 
     def fail_last(db, text):
@@ -157,7 +158,7 @@ def test_incomplete_checkpoint_never_starts_cache_writes(library, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(cleaning_batches, '_save_edition', fail_last)
-        assert rules_fixture.confirm(client, base, preview).status_code == 503
+        assert rules_fixture.confirm(client, base, preview, keep).status_code == 503
     assert client.get(base + '/batches').json['items'] == []
-    assert [p.read_text() for p in paths] == ['旧称一。', '旧称二。']
-    assert rules_fixture.confirm(client, base, preview).json['changed'] == 2
+    assert [p.read_text() for p in paths] == ['旧称一。', '旧称二。', '保留旧称。']
+    assert rules_fixture.confirm(client, base, preview, keep).json['changed'] == 2
