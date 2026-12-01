@@ -1,6 +1,7 @@
 (() => {
   const el = id => document.getElementById(id);
   let points = [], busy = false, chosen = '', ready = false;
+  let generation = 0, refreshing = false;
   const message = text => { el('message').textContent = text; };
   async function json(url, method = 'GET', body) {
     const response = await fetch(url, {method, cache:'no-store',
@@ -45,6 +46,7 @@
   async function run(action) {
     if (busy) return;
     busy = true;
+    generation++;
     controls();
     try { await action(); }
     catch (error) {
@@ -87,5 +89,21 @@
       message('已恢复 ' + result.restored + ' 个文件');
     });
   };
+  async function refreshRecords() {
+    if (!ready || busy || refreshing || document.hidden || el('confirm').open ||
+        document.activeElement === el('points')) return;
+    const current = generation;
+    refreshing = true;
+    try {
+      const state = await json('/api/backups');
+      if (current === generation && !el('confirm').open && document.activeElement !== el('points')) {
+        render(state, false);
+      }
+    } catch {
+      // Keep the last known records; explicit refresh reports connection errors.
+    } finally { refreshing = false; }
+  }
+  document.addEventListener('visibilitychange', refreshRecords);
+  setInterval(refreshRecords, 15000);
   run(async () => render(await json('/api/backups'), true));
 })();

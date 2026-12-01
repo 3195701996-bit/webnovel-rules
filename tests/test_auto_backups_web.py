@@ -50,3 +50,17 @@ def test_setting_to_failed_backup_cancel_and_restore(library, reader_browser, mo
     verify_library(client, group, progress, True)
     assert not errors, errors
 
+
+def test_live_backup_records_preserve_unsaved_settings(library, reader_browser):
+    client, *_ = library
+    base, page = reader_browser
+    page.clock.install()
+    page.goto(base + "/settings/backups")
+    expect(page.locator("#success")).to_contain_text("暂无")
+    page.get_by_label("保留份数").fill("19")
+    assert client.post("/api/backups").status_code == 201
+    with page.expect_response(lambda r: r.url.endswith("/api/backups") and r.request.method == "GET"):
+        page.clock.fast_forward(16000)
+    expect(page.locator("#success")).to_contain_text("小说进度")
+    expect(page.get_by_label("保留份数")).to_have_value("19")
+    assert client.get("/api/backups").json["config"]["keep"] == 7
