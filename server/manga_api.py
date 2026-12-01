@@ -1524,6 +1524,39 @@ def import_cbz_stream(filename, stream):
     return jsonify(ok=True, key=cid, comic_id=cid, source=CBZ_SOURCE, created=created), 201 if created else 200
 
 
+@bp.post("/api/manga/komga/<comic_id>/import-local")
+def import_komga_copy(comic_id):
+    from tempfile import TemporaryFile
+    from engine.manga.comicinfo_export import write_comicinfo_cbz
+    from server.state import _manga_download_copies
+
+    cid = _safe_comic_id("komga", comic_id)
+    key = _manga_dl_key("komga", cid)
+    base = os.path.join(MANGA_DOWNLOADS_DIR, "komga", cid)
+    bases = [(MANGA_DOWNLOADS_DIR, base)]
+    with _manga_dl.reserve_work_media_delete(key) as reserved:
+        if not reserved:
+            return _err_json("服务器副本正在下载或整理，请完成后导入", 409)
+        try:
+            manifests = _manga_book_manifests(bases, strict=True)
+            info = manifests.get((base, "_info.json"), {})
+            copies, _ = _manga_download_copies(bases, manifests=manifests)
+            chapters = [row for row in info.get("chapters", []) if row["id"] in copies
+                        and copies[row["id"]].page_count == row.get("download_page_count")]
+            if not chapters:
+                return _err_json("还没有完整下载的册，请先下载服务器副本", 409)
+            title = info.get("title") or "家庭书库漫画"
+            with TemporaryFile() as stream:
+                write_comicinfo_cbz(stream, metadata={**info, "title": title}, chapters=chapters,
+                                    book_dirs=[base], resolve_chapter_dirs=lambda book: copies[book].directories)
+                filename = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", title)[:120] or "家庭书库漫画"
+                return import_cbz_stream(filename + ".cbz", stream)
+        except (KeyError, ValueError) as exc:
+            return _err_response(exc, 409, "服务器副本目录或图片不完整，请核对下载后再导入")
+        except OSError as exc:
+            return _err_response(exc, 503, "本地导入未完成，请检查存储后重试")
+
+
 @bp.get("/api/manga/local_cbz/<comic_id>/original")
 def api_original_cbz(comic_id):
     from server.imported_file import original_file

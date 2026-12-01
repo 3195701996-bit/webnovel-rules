@@ -7,7 +7,7 @@ import stat
 from contextlib import contextmanager
 from copy import copy
 from pathlib import Path, PurePosixPath
-from zipfile import ZIP_STORED, ZipFile
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 from lxml import etree
 
@@ -270,10 +270,11 @@ def write_comicinfo_cbz(
                     mark.set("DoublePage", "true")
                 if not index and label:
                     mark.set("Bookmark", label)
-                archive.writestr(f"{folder}/{index + 1:05d}{ext}", data)
+                archive.writestr(ZipInfo(f"{folder}/{index + 1:05d}{ext}"), data)
                 total_pages += 1
         _field(root, "PageCount", total_pages)
-        archive.writestr("ComicInfo.xml", _xml(root))
+        # A content-addressed local import must keep its identity across retries.
+        archive.writestr(ZipInfo("ComicInfo.xml"), _xml(root))
 
 
 def _chapter_xml_pages(root, images, entries):
