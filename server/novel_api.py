@@ -2246,8 +2246,13 @@ def api_search_toc(count_only):
         if cached:
             result["ts"] = info.get("ts")
     else:
+        # A refresh or a source-rule change between pages can shift every later chapter.
+        revision = hashlib.sha256(f"{toc_cache_key(src, book_url)}:{info['ts']}".encode()).hexdigest()
+        if "catalog_revision" in request.args and request.args["catalog_revision"] != revision:
+            return _err_json("目录已更新，请重新加载完整目录", 409)
         start = (page - 1) * 5000
-        result.update(chapters=chapters[start:start + 5000], has_more=start + 5000 < len(chapters))
+        result.update(chapters=chapters[start:start + 5000], has_more=start + 5000 < len(chapters),
+                      catalog_revision=revision)
         if chapters and src.get("enabled", True) and not withdrawn_novel_edition(source_uid, book_url):
             result["position_target"] = {
                 "kind": "novel", "key": book_key_of(source_uid, book_url),

@@ -35,13 +35,14 @@ class TestA04SourceRaceGuard:
         guards = re.findall(r"if \(gen !== _srcGen\) return;", NOVEL_DETAIL)
         assert len(guards) >= 4, f"序号守卫不足：{len(guards)}"
         # 错误提示路径：AbortError 或过期序号都不落地（目录 + 详情各一处）
-        abort_guards = re.findall(r"e\.name === 'AbortError' \|\| gen !== _srcGen", NOVEL_DETAIL)
-        assert len(abort_guards) >= 2, f"AbortError 守卫不足：{len(abort_guards)}"
+        for name in ("loadSearchToc", "loadSearchDetail"):
+            body = NOVEL_DETAIL.split("async function " + name + "(", 1)[1].split("\n}", 1)[0]
+            assert re.search(r"(?:signal\.aborted|e\.name === 'AbortError') \|\| gen !== _srcGen", body)
 
     def test_fetch_carries_abort_signal(self):
-        # search-detail / search-toc 两个请求都挂 signal
         assert re.search(r"/api/search-detail'[^\n]*signal", NOVEL_DETAIL)
-        assert re.search(r"/api/search-toc'[^\n]*signal", NOVEL_DETAIL)
+        toc_request = re.search(r"await fetch\(([^;]+?)\);", NOVEL_DETAIL.split("async function loadSearchToc", 1)[1])
+        assert toc_request and "/api/search-toc" in toc_request[1] and re.search(r"\bsignal\b", toc_request[1])
 
     def test_source_specific_fields_cleared_on_switch(self):
         # selectSource 内清理上一源专有字段（简介/封面/统计/按钮绑定）

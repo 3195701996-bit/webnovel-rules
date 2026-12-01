@@ -27,7 +27,9 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
     var page by rememberSaveable(source, url) { mutableIntStateOf(1) }
     var hasMore by remember(page) { mutableStateOf(false) }
     var rows by remember(page) { mutableStateOf<List<String>?>(null) }
-    var total by remember { mutableIntStateOf(0) }
+    var revision by rememberSaveable(source, url) { mutableStateOf("") }
+    var changed by remember(source, url, page) { mutableStateOf(false) }
+    var total by remember(source, url) { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(ep, source, url, page, attempt) {
@@ -43,7 +45,15 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
                 if (local.code != 404) error("本机目录读取失败（HTTP ${local.code}）")
             }
             val body = JSONObject().put("source_uid", source).put("book_url", url)
-            val response = gateway.httpPost(ep.port, "/api/search-toc?page=$page", body.toString()).shelfResponse("读取书源目录")
+            val revisionQuery = if (page > 1 && revision.isNotEmpty()) "&catalog_revision=" + android.net.Uri.encode(revision) else ""
+            val result = gateway.httpPost(ep.port, "/api/search-toc?page=$page$revisionQuery", body.toString())
+            if (result.code == 409 && page > 1) {
+                changed = true
+                error = "来源目录已更新，请从第一页重新查看。"
+                return@LaunchedEffect
+            }
+            val response = result.shelfResponse("读取书源目录")
+            if (page == 1) revision = response.optString("catalog_revision")
             val chapters = response.getJSONArray("chapters")
             hasMore = response.optBoolean("has_more")
             total = response.optInt("chapter_count", chapters.length())
@@ -62,7 +72,12 @@ internal fun SearchNovelCatalogDialog(gateway: MangaSearchGateway, ep: EngineEnd
         Column {
             val chapters = rows
             when {
-                error.isNotEmpty() -> { Text(error); TextButton(onClick = { attempt++ }) { Text("重试") } }
+                error.isNotEmpty() -> {
+                    Text(error)
+                    TextButton(onClick = { if (changed) page = 1 else attempt++ }) {
+                        Text(if (changed) "查看新版目录" else "重试")
+                    }
+                }
                 chapters == null -> Text("正在读取目录…")
                 chapters.isEmpty() -> Text("书源没有返回章节")
                 else -> {

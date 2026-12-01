@@ -222,6 +222,8 @@
         <button class="btn" id="chap-filter-missing" aria-pressed="false">待下载</button>
       </div>
       <p id="chap-filter-summary" class="chap-filter-summary" role="status" aria-live="polite"></p>
+      <span id="catalog-load-status" role="status"></span>
+      <button class="btn" id="catalog-retry" type="button" hidden>重试目录</button>
       <button class="btn" id="chap-filter-reset" hidden>清除章节筛选</button>
     </div>
     <div class="chap-list" id="chap-list"><div class="loading" style="padding:20px;color:var(--text-dim);">加载章节…</div></div>
@@ -344,14 +346,14 @@ if (detailTocContainer) {
 ['wheel', 'touchmove'].forEach(type =>
   window.addEventListener(type, markDetailTocInteraction, {passive: true}));
 const chapSearch = $('#chap-search');
-function applyDetailChapterFilters() {
+function applyDetailChapterFilters(preserveMatches = false) {
   if (!detailToc) return;
   const query = chapSearch ? chapSearch.value : '';
   const mode = KEY ? chapterFilterMode : 'all';
   const rows = filterNovelChapters(detailChapters, query, mode);
   const active = query.trim() !== '' || mode !== 'all';
   detailToc.setFilter('', active ? () => rows : null);
-  detailToc.render();
+  detailToc.render(preserveMatches);
   $('#chap-filter-summary').textContent = '显示 ' + rows.length + ' / ' + detailChapters.length + ' 章 · 纯数字按目录序号定位';
   $('#chap-filter-reset').hidden = !active;
   ['all', 'downloaded', 'missing'].forEach(value => {
@@ -726,50 +728,80 @@ function selectSource(src) {
 // 加载该源目录
 async function loadSearchToc(src, gen, signal) {
   const list = $('#chap-list');
+  showPositionRecovery('', false);
   detailToc = null; detailChapters = [];
   $('#chap-filter-summary').textContent = '正在读取目录…';
   $('#chap-filter-reset').hidden = true;
   list.innerHTML = '<div style="padding:16px;color:var(--text-dim);">⏳ 加载目录…</div>';
-  try {
-    const r = await fetch('/api/search-toc', {method:'POST', headers:{'Content-Type':'application/json'}, signal,
-      body: JSON.stringify({source_uid: src.source_uid, book_url: src.book_url})});
-    const d = await r.json();
-    if (gen !== _srcGen) return;   // A04: 已换源，过期目录响应直接丢弃
-    if (!d.ok) throw new Error(d.error || '目录获取失败');
-    const chs = d.chapters || [];
-    if (chs.length && d.position_target?.catalog?.source_uid === src.source_uid) {
-      showPositionRecovery(d.name || NAME || src.book_url, true, d.position_target);
+  $('#chap-count').textContent = '';
+  const status = $('#catalog-load-status');
+  const retry = $('#catalog-retry');
+  status.textContent = '';
+  retry.hidden = true;
+  retry.onclick = null;
+  let page = 1;
+  let revision = '';
+  async function readPages() {
+    retry.hidden = true;
+    try {
+      for (;;) {
+        const query = new URLSearchParams({page:String(page)});
+        if (revision) query.set('catalog_revision', revision);
+        const response = await fetch(page === 1 ? '/api/search-toc' : '/api/search-toc?' + query, {
+          method:'POST', headers:{'Content-Type':'application/json'}, signal,
+          body:JSON.stringify({source_uid:src.source_uid, book_url:src.book_url})
+        });
+        if (gen !== _srcGen) return;
+        if (response.status === 409) {
+          retry.onclick = () => { if (gen === _srcGen) loadSearchToc(src, gen, signal); };
+          throw new Error('目录已更新，请重新加载。');
+        }
+        const data = await response.json().catch(() => ({}));
+        if (gen !== _srcGen) return;
+        if (!response.ok || !data.ok) throw new Error(data.error || '目录读取失败（HTTP ' + response.status + '）');
+        const batch = data.chapters || [];
+        if (data.has_more && !batch.length) throw new Error('未收到下一组章节');
+        if (page === 1) {
+          revision = data.catalog_revision || '';
+          if (batch.length && data.position_target?.catalog?.source_uid === src.source_uid) {
+            showPositionRecovery(data.name || NAME || src.book_url, true, data.position_target);
+          }
+          detailToc = TocRender.makeTocView({
+            container:list, captureScroll:captureDetailTocScroll,
+            emptyHTML:'<div style="color:var(--text-dim);">该源未返回章节目录</div>',
+            makeItem(c) {
+              const it = document.createElement('div');
+              it.className = 'chap-item';
+              it.textContent = c.index + '. ' + c.name;
+              it.title = '下载本书后可阅读';
+              it.onclick = () => toast('请先点击「↓ 下载本书」，完成后在书库阅读', '');
+              return it;
+            }
+          });
+          detailToc.setData(detailChapters);
+        }
+        detailChapters.push(...batch);
+        $('#chap-count').textContent = detailChapters.length + ' 章';
+        applyDetailChapterFilters(page > 1);
+        if (!data.has_more) {
+          status.textContent = '';
+          return;
+        }
+        page += 1;
+        status.textContent = '已读取 ' + detailChapters.length + ' 章，正在读取后续章节…';
+      }
+    } catch (error) {
+      if (signal.aborted || gen !== _srcGen) return;
+      if (!detailToc) {
+        list.replaceChildren();
+        $('#chap-filter-summary').textContent = '目录读取失败，筛选暂不可用';
+      }
+      status.textContent = (detailChapters.length ? '已保留前 ' + detailChapters.length + ' 章。' : '') + error.message;
+      retry.hidden = false;
     }
-    detailChapters = chs;
-    $('#chap-count').textContent = chs.length ? chs.length + ' 章' : '';
-    list.innerHTML = '';
-    if (!chs.length) {
-      $('#chap-filter-summary').textContent = '显示 0 / 0 章';
-      list.innerHTML = '<div style="color:var(--text-dim);">该源未返回章节目录</div>'; return;
-    }
-    // C04: 搜索模式目录同样分段渲染（长目录不一次性全量挂载）
-    detailToc = TocRender.makeTocView({
-      container: list,
-      captureScroll: captureDetailTocScroll,
-      makeItem: (c) => {
-        const it = document.createElement('div');
-        it.className = 'chap-item';
-        it.textContent = c.index + '. ' + c.name;
-        it.title = '下载本书后可阅读';
-        it.onclick = () => {
-          // 搜索模式未下载：点击章节 → 提示下载后阅读（在线阅读已移除）
-          toast('请先点击「↓ 下载本书」，完成后在书库阅读', '');
-        };
-        return it;
-      },
-    });
-    detailToc.setData(chs);
-    applyDetailChapterFilters();
-  } catch (e) {
-    if (e.name === 'AbortError' || gen !== _srcGen) return;  // A04: 已换源，旧源错误提示不落地
-    $('#chap-filter-summary').textContent = '目录读取失败，筛选暂不可用';
-    list.innerHTML = '<div style="color:var(--text-dim);">目录加载失败: ' + esc(e) + '</div>';
   }
+  retry.onclick = readPages;
+  await readPages();
 }
 
 async function loadSearchDetail(src, gen, signal, work, fromLink) {

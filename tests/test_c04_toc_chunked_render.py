@@ -45,7 +45,8 @@ class TestTocRenderComponent:
     def test_bounded_mount_by_design(self):
         # 未过滤态只渲染 [from, to] 区间；过滤态按 chunk 步长增量挂载
         assert "for (var i = from; i <= to; i++)" in TOC_JS
-        assert "var end = Math.min(hitMounted + chunk, hits.length);" in TOC_JS
+        # render(true) may also restore matches already expanded before the next server page arrived.
+        assert "Math.min(Math.max(hitMounted + chunk, through || 0), hits.length)" in TOC_JS
 
 
 # ═══════════ reader.html ═══════════

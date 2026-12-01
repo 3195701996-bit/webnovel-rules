@@ -136,6 +136,14 @@ const afterMounted = allText(container).filter(t => /^\d+\. /.test(t));
 assert.deepStrictEqual(afterMounted.slice(0, firstMounted.length), firstMounted,
   '增量挂载不重绘/不打乱已挂载条目');
 
+// A second server page arrives while the first two groups of search results are open.
+const extra = { index: 9999, name: '第19999章' };
+chapters.push(extra);
+view.render(true);
+assert.deepStrictEqual(allText(container).filter(t => /^\d+\. /.test(t)), afterMounted);
+assert.ok(expandBtns(container).some(b => b.textContent.includes('剩余 ' + (hitCount + 1 - afterMounted.length))));
+chapters.pop();
+
 // 清空搜索恢复分段视图（保留先前扩展的区间，挂载数仍有界）
 view.setFilter('');
 view.render();

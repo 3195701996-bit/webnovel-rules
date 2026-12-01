@@ -175,3 +175,73 @@ def test_switching_edition_with_delayed_catalog_only_offers_current_destination(
     assert response.value.ok
     assert response.value.request.post_data_json["work"]["catalog"]["book_url"] == other
     expect(dialog.locator("[data-target]")).to_contain_text("港区修订本")
+
+
+@pytest.mark.parametrize("refresh", [False, True], ids=["retry-page", "changed-catalog"])
+def test_long_catalog_reaches_last_chapter_after_retry(harbour, reader_browser, refresh):
+    from playwright.sync_api import expect
+
+    _, _, source, _, _ = harbour
+    base, page = reader_browser
+    key = toc_cache_key(source, URL)
+    rows = [{"index": n, "name": f"水位记录 {n}", "url": URL + str(n)} for n in range(1, 5104)]
+    cached = {"ts": time.time(), "chapters": rows, "chapter_count": len(rows), "name": TITLE}
+    state._toc_cache[key] = cached
+    attempts = []
+
+    def second_page(route):
+        attempts.append(route.request.url)
+        if len(attempts) == 1 and refresh:
+            revised = [dict(row, name="修订 " + row["name"]) for row in rows]
+            state._toc_cache[key] = dict(cached, ts=cached["ts"] + 1, chapters=revised)
+        if len(attempts) == 1 and not refresh:
+            route.fulfill(status=503, json={"error": "暂时断线"})
+        else:
+            route.continue_()
+
+    page.route("**/api/search-toc?*", second_page)
+    page.goto(base + "/novel_detail?" + urlencode(dict(source_uid=UID, book_url=URL, name=TITLE)))
+    retry = page.locator("#catalog-retry")
+    expect(retry).to_be_visible()
+    expect(page.locator("#catalog-load-status")).to_contain_text("已保留前 5000 章")
+    expect(page.locator("#chap-list .chap-item")).to_have_count(200)
+    search = page.get_by_role("textbox", name="查找章节（章名或目录序号）")
+    search.fill("5103")
+    expect(page.locator("#chap-list")).to_contain_text("无匹配章节")
+    retry.click()
+    expect(page.locator("#chap-count")).to_have_text("5103 章")
+    expect(page.locator("#chap-list .chap-item")).to_have_text(
+        "5103. " + ("修订 " if refresh else "") + "水位记录 5103")
+    expect(retry).to_be_hidden()
+    search.fill("1")
+    expect(page.locator("#chap-list .chap-item")).to_have_text(
+        "1. " + ("修订 " if refresh else "") + "水位记录 1")
+    assert len(attempts) == 2
+    assert (attempts[0] == attempts[1]) is not refresh
+
+
+def test_switching_source_cancels_remaining_catalog_pages(harbour, reader_browser):
+    import json
+    from playwright.sync_api import expect
+
+    _, _, source, _, pages = harbour
+    base, page = reader_browser
+    other = URL + "other/"
+    pages[other] = pages[URL].replace("港区前言", "新港前言")
+    state._toc_cache[toc_cache_key(source, URL)] = {
+        "ts": time.time(), "chapters": [{"index": n, "name": f"旧港 {n}"} for n in range(1, 5002)]}
+    editions = [{"source_uid": UID, "book_url": url, "source_name": name}
+                for url, name in [(URL, "旧港"), (other, "新港")]]
+    page.add_init_script("sessionStorage.setItem('novel_detail_sources', " + json.dumps(json.dumps(editions)) + ")")
+    held, cancelled = [], []
+    page.route("**/api/search-toc?*", lambda route: held.append(route))
+    page.on("requestfailed", lambda request: cancelled.append(request.url))
+    with page.expect_request("**/api/search-toc?*") as pending:
+        page.goto(base + "/novel_detail?" + urlencode(dict(source_uid=UID, book_url=URL, name=TITLE)))
+    expect(page.locator("#chap-count")).to_have_text("5000 章")
+    page.locator("#src-select").select_option("1")
+    expect(page.locator("#chap-list")).to_contain_text("新港前言")
+    held[0].fulfill(json={"ok": True, "chapters": [{"index": 5001, "name": "迟到的旧港章节"}]})
+    expect(page.locator("#chap-count")).to_have_text("3 章")
+    expect(page.locator("#chap-list")).not_to_contain_text("旧港")
+    assert pending.value.url in cancelled

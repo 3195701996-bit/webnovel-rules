@@ -112,10 +112,10 @@
       return a;
     }
 
-    function render() {
+    function render(preserveMatches) {
       container.innerHTML = '';
       if (!chapters.length) { container.innerHTML = emptyHTML; return; }
-      if (kw || customFilter) { renderFiltered(); return; }
+      if (kw || customFilter) { renderFiltered(preserveMatches === true); return; }
       if (!to) { var w = chunkWindow(1, chapters.length, chunk); from = w.from; to = w.to; }
       var total = chapters.length;
       if (from > 1) {
@@ -145,11 +145,11 @@
     }
 
     // 过滤态：整段重绘为首段；「显示更多」增量挂载下一段（不重绘已挂载条目）
-    function renderFiltered() {
+    function renderFiltered(preserveMatches) {
       hits = customFilter ? customFilter(chapters, kw) : filterChapters(chapters, kw);
-      renderHitWindow(0);
+      renderHitWindow(preserveMatches ? hitFrom : 0, preserveMatches ? hitMounted : 0);
     }
-    function renderHitWindow(index) {
+    function renderHitWindow(index, through) {
       container.innerHTML = '';
       hitFrom = Math.floor(index / chunk) * chunk;
       hitMounted = hitFrom;
@@ -160,10 +160,10 @@
       }));
       var more = makeExpand('', null);
       more.onclick = function () { mountHitChunk(more); };
-      mountHitChunk(more);
+      mountHitChunk(more, through);
     }
-    function mountHitChunk(more) {
-      var end = Math.min(hitMounted + chunk, hits.length);
+    function mountHitChunk(more, through) {
+      var end = Math.min(Math.max(hitMounted + chunk, through || 0), hits.length);
       var frag = doc.createDocumentFragment();
       for (; hitMounted < end; hitMounted++) frag.appendChild(makeItem(hits[hitMounted]));
       container.insertBefore(frag, more.parentNode ? more : null);
