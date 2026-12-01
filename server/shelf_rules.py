@@ -61,6 +61,6 @@ def matches(rule, entry):
     if not terms:
         return True
     fields = {"title": _values(entry.get("title")), "author": _values(entry.get("author")),
-              "tag": _values(entry.get("tags"))}
+              "tag": _values(entry.get("tags")) + _values(entry.get("personal_tags"))}
     fields[""] = fields["title"] + fields["author"] + fields["tag"]
     return all(any(value in label for label in fields[field]) != exclude for field, value, exclude in terms)

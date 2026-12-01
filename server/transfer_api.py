@@ -15,7 +15,7 @@ from uuid import uuid4
 from flask import Blueprint, jsonify, render_template, request, send_file
 
 from engine import book_transfer as pack
-from engine import annotation_archive
+from engine import annotation_archive, import_tags
 from engine.novel_annotations import edition_id
 from engine.txt_catalog import CatalogConflict, catalog_change
 from engine.app_utils import InvalidProgressStore, atomic_write
@@ -416,8 +416,16 @@ def commit_import(token):
                 target = directory / "book" if status == "new" else dest
                 annotation_archive.merge_transfer(target, dest, annotations)
             if status == "new":
+                staged = directory / "book"
+                if meta["kind"] == "novel":
+                    catalog = data._json(staged / "_state.json")
+                    fmt = (catalog.get("local_import") or {}).get("format", "download")
+                else:
+                    fmt = "cbz" if meta["source"] == "local_cbz" else "download"
+                import_tags.record_intake(staged, "transfer", fmt)
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                os.rename(directory / "book", dest)
+                os.rename(staged, dest)
+            origin = import_tags.read_intake(dest)
             if meta["kind"] == "manga":
                 source, key = meta["source"], meta["key"]
                 if not listed:
@@ -432,11 +440,14 @@ def commit_import(token):
                         f"/api/manga/{source}/{key}/cover?catalog=local",
                         meta["chapters"],
                         count,
+                        tag_directory=state.DATA_DIR, tag_origin=origin, tag_created=False,
                     )
                 state._invalidate_manga_download_scan(source, key)
                 state._manga_catalog_invalidate(source, key)
                 if source == "local_cbz":
                     (dest / ".registered").touch()
+            ident = import_tags.work_id(meta["kind"], meta["key"], meta.get("source", ""))
+            import_tags.intake(state.DATA_DIR, ident, origin)
             data.restore_records(meta)
             shutil.rmtree(directory)
             return jsonify(ok=True, **_identity(meta))

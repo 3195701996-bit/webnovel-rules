@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>自动标签 · 入库规则</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css"><link rel="stylesheet" href="/static/css/import_tags.css"></head>
+<body class="reader-shell shell-child">{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="import-tags">
+<a href="/library?view=settings">← 设置</a><h1>自动标签</h1>
+<p>按来源和导入类型为新入库作品加标签。回填旧书前可逐本选择。</p>
+<p role="status" id="message"></p><button type="button" id="reload">刷新规则</button>
+<h2>已保存规则</h2><ul id="rules"></ul><button type="button" id="new-rule" hidden>另建规则</button>
+<form id="rule-form"><h2 id="editing">新建规则</h2>
+<label>来源标识 <input id="source" list="sources" maxlength="256" placeholder="留空匹配任意来源"></label><datalist id="sources"></datalist>
+<p>可选书库中的来源，也可输入书源 UID、漫画源标识或网页来源（如 web:example.org）。</p>
+<label>导入类型 <select id="import-type"><option value="">任意类型</option><option value="txt">TXT 小说</option><option value="epub">EPUB 小说</option><option value="cbz">CBZ 漫画</option><option value="web">保存的网页</option><option value="download">书源下载</option></select></label>
+<label>标签（每行一个）<textarea id="tags" required rows="3" maxlength="5000"></textarea></label>
+<button type="submit" id="preview">预览规则</button> <button type="button" hidden id="delete">预览删除</button></form>
+<section id="review" hidden aria-labelledby="review-title"><h2 id="review-title" tabindex="-1">变更预览</h2>
+<p id="count"></p><p>勾选要添加规则关联的旧书。失效关联在保存时移除，手工标签及其他规则的关联保留。</p>
+<button type="button" id="all">选择所有可回填作品</button> <button type="button" id="none">清除选择</button>
+<ul id="items"></ul><button id="more" hidden type="button">显示更多作品</button>
+<button type="button" id="save">保存规则</button></section>
+</main><script src="/static/js/import_tag_rules.js"></script></body></html>

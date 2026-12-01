@@ -1,0 +1,36 @@
+.import-tags {
+  box-sizing: border-box;
+  max-width: 48rem;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.import-tags h1 { margin: .5rem 0; }
+.import-tags :is(h2, form) { margin-block: 1.1rem .5rem; }
+.import-tags :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  padding: .45rem .65rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.import-tags form > label { display: grid; gap: .3rem; margin-block: .7rem; }
+.import-tags ul { list-style: none; padding: 0; }
+.import-tags li { padding-block: .5rem; border-bottom: 1px solid var(--border); }
+.import-tags li label { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; }
+.import-tags :is(button, summary) { cursor: pointer; }
+.import-tags li button { margin-inline-start: .5rem; }
+.import-tags #message { color: var(--text-secondary); margin-block: .6rem; }
+.import-tags :is(#preview, #save, #manual button) {
+  color: var(--bg-elevated);
+  background: var(--accent);
+}
+.import-tags :is(#items, #labels) p { color: var(--text-secondary); }
+.import-tags #review { border-top: 1px solid var(--border); margin-top: 1rem; }
+body .shell-skip:not(:focus) { clip-path: inset(50%); }
+@media (max-width: 600px) {
+  .import-tags button, .import-tags summary { min-height: 44px; }
+}

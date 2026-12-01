@@ -302,6 +302,7 @@
 <dialog id="detail-more" class="detail-more-dialog" aria-labelledby="detail-more-title">
   <h2 id="detail-more-title">更多操作</h2>
   <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">阅读活动</a>
+  <a class="op-btn" href="{{ url_for('import_tag_rules.work_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">作品标签</a>
   <button id="read-first" type="button" hidden onclick="openReader(0, 1, true)">从头阅读</button>
   <h3>作品与书架</h3>
   <div class="detail-options">

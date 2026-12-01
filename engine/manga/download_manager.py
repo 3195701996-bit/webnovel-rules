@@ -15,12 +15,14 @@ import threading
 import time
 import traceback
 from contextlib import contextmanager, suppress
+from pathlib import Path
 
 from .base import MangaError  # R67: 必须模块级导入——函数内局部 import 在
 # 走缓存章节路径时不执行，538 行 raise MangaError 会抛 UnboundLocalError，
 # 把所有图片获取失败误记成章节失败（实测渣女沒渣報 34 章全灭）
 from .manager import adapter_class, local_only_work
 from .reading_priority import ChapterPages, ReadingOrder, transfer_slice
+from .. import import_tags
 from ..app_utils import atomic_write  # P2-2: _tasks.json 原子写单一事实源
 
 
@@ -1982,7 +1984,7 @@ class DownloadManager:
                 self._release_worker_locked(key)
             self._kick_workers()
 
-    def _write_library(self, ad, key, title, cover, total, images):
+    def _write_library(self, ad, key, title, cover, total, images, *, tag_directory=None, tag_origin=None, tag_created=True):
         """写入书库记录（data/manga/_library.json）
         R29(技术评审5.3): 全程持锁 + 原子替换——并发任务完成时
         后写入者不再覆盖先写入者的更新。坏 JSON 先保留原始字节并从上一
@@ -2022,6 +2024,15 @@ class DownloadManager:
             if old:
                 images = max(int(old.get("images") or 0), int(images or 0))
                 total = max(int(old.get("chapters") or 0), int(total or 0))
+            identity = import_tags.work_id("manga", comic_id, source)
+            prior = old
+            if prior is None and source in ("copymanga", "copymanga_web", "jm"):
+                prior = next((row for row in lib if import_tags.work_id(
+                    "manga", str(row.get("comic_id")), row.get("source")) == identity), None)
+            origin = prior.get("tag_intake") if prior is not None else tag_origin
+            if prior is None and not origin and tag_created:
+                origin = import_tags.provenance(import_tags.download_source(source, comic_id),
+                                                "cbz" if source == "local_cbz" else "download")
             now = time.time()
             now_ms = int(now * 1000)
             now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now))
@@ -2033,11 +2044,13 @@ class DownloadManager:
                         "chapters": total, "images": images, "status": "done",
                         "downloaded_at": now_str, "downloaded_at_ms": now_ms,
                         **({"added_at_ms": added_ms} if added_ms is not None else {}),
+                        **({"tag_intake": origin} if origin else {}),
                         "source_name": getattr(ad, "name", source)})
             # 先原子备份当前有效代，再原子替换主记录；任何一步失败都不会
             # 误报成功。下载媒体本身保留，可在修复索引后安全续传/重试。
             atomic_write(backup_path, previous_lib)
             atomic_write(lib_p, lib)
+        import_tags.intake(tag_directory or Path(lib_p).parent.parent, identity, origin)
         # B03: 写库成功 → 通知 server 增量重扫该部快照（锁外）。
         _hook = library_change_hook
         if _hook:

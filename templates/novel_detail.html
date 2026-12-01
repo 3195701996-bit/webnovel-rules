@@ -169,6 +169,7 @@
     <div class="novel-tools-actions">
       {% if request.args.get('key') %}
       <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='novel',key=request.args.get('key'),catalog=request.args.get('catalog','')) }}">阅读活动</a>
+      <a class="op-btn" href="{{ url_for('import_tag_rules.work_page',kind='novel',key=request.args.get('key'),catalog=request.args.get('catalog','')) }}">作品标签</a>
       <button class="op-btn" id="activity-reread" type="button" hidden>从头重读</button>
       {% endif %}
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>

@@ -8,8 +8,10 @@ import re
 import json
 import time
 import hashlib
+from pathlib import Path
 import threading
 
+from . import import_tags
 from .adapters.content_evidence import rule_content_topics
 from .rules import (parse_rule_document, RuleEngine, fill_template, normalize_url,
                     parse_search_config, parse_html)
@@ -900,6 +902,7 @@ class CrawlTask:
         self.completed = []        # url 列表（已下载，持久化格式保持 list 不变）
         self.failed = {}           # url -> reason
         self._activity_initialized = False
+        self._tags_saved = False
         self._resume = resume
         self._cache_set = None    # 已有缓存 URL 集（爬取期惰性构建一次）
         # B06: completed 的运行时 set 镜像——断点检查 is_done 由 O(n) 列表
@@ -937,6 +940,7 @@ class CrawlTask:
                     prior = json.load(stream)
                 self._added_at_ms = prior.get("added_at_ms") if isinstance(prior, dict) else None
             except FileNotFoundError:
+                import_tags.record_intake(self.book_dir, bd["source_uid"], "download")
                 self._added_at_ms = time.time_ns() // 1_000_000
             except (OSError, ValueError):
                 self._added_at_ms = None
@@ -945,6 +949,11 @@ class CrawlTask:
             state["added_at_ms"] = self._added_at_ms
         self._atomic_json(self.state_file, state)
         self._atomic_json(self.chapters_file, state['chapters'])
+        if not self._tags_saved and state["chapters"]:
+            directory = Path(self.book_dir)
+            identity = import_tags.work_id("novel", directory.name)
+            import_tags.intake(directory.parent.parent, identity, import_tags.read_intake(directory))
+            self._tags_saved = True
 
     def _load_state(self):
         if not os.path.exists(self.state_file):

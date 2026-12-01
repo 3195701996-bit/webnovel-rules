@@ -11,6 +11,7 @@ import tempfile
 import time
 
 from .app_utils import cache_key_of, now_iso
+from . import import_tags
 
 
 _LEGACY_HEADING = re.compile(
@@ -90,7 +91,7 @@ def _import_txt(original, stage, identity):
     return chapters
 
 
-def import_local_novel(books_dir, filename, stream, *, display_title=None):
+def import_local_novel(books_dir, filename, stream, *, display_title=None, tag_source="local", tag_type=None):
     """Prepare outside the scanned shelf and publish a complete directory by rename."""
     name = Path(filename.replace('\\', '/')).name
     fmt = Path(name).suffix.lower().lstrip('.')
@@ -111,8 +112,14 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None):
         identity = digest.hexdigest()
         key = 'local_' + identity
         final = books / key
-        if final.is_dir() and (final / '_state.json').is_file():
+
+        def existing():
+            if (books.parent / import_tags.FILE).exists():
+                import_tags.intake(books.parent, import_tags.work_id('novel', key), import_tags.read_intake(final))
             return {'key': key, 'created': False}
+
+        if final.is_dir() and (final / '_state.json').is_file():
+            return existing()
         book = {'name': title, 'author': ''}
         if fmt == 'epub':
             from .epub_import import read_epub
@@ -124,6 +131,7 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None):
         state = {'book': book, 'added_at_ms': time.time_ns() // 1_000_000,
                  'chapters': chapters, 'completed': [c['url'] for c in chapters], 'failed': {},
                  'updated_at': now_iso(), 'local_import': {'format': fmt, 'sha256': identity, 'filename': name}}
+        origin = import_tags.record_intake(stage, tag_source, tag_type or fmt)
         if fmt == 'txt':
             state['local_import']['heading_version'] = 2
         (stage / '_state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
@@ -131,6 +139,7 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None):
             os.rename(stage, final)
         except OSError as error:
             if error.errno in (errno.EEXIST, errno.ENOTEMPTY) and (final / '_state.json').is_file():
-                return {'key': key, 'created': False}
+                return existing()
             raise
+        import_tags.intake(books.parent, import_tags.work_id('novel', key), origin)
         return {'key': key, 'created': True}

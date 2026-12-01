@@ -1525,6 +1525,7 @@ def _failed_live(book_dir, failed):
 
 @bp.route("/api/books/import", methods=["POST"])
 def api_import_local_book():
+    from engine.import_tags import IntakeWriteError
     from engine.local_books import import_local_novel
     filename = request.args.get("filename", "").strip()
     if not filename:
@@ -1533,6 +1534,8 @@ def api_import_local_book():
         result = import_local_novel(BOOKS_DIR, filename, request.stream)
     except ValueError as error:
         return _err_json(str(error), 400)
+    except IntakeWriteError as error:
+        return _err_json(str(error), 503)
     except OSError:
         return _err_json("导入失败，请检查本地存储空间及书库目录", 500)
     return jsonify({"ok": True, **result}), 201 if result["created"] else 200

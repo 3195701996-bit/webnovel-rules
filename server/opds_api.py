@@ -1,5 +1,6 @@
 """Browse public OPDS catalogs and import a single selected publication."""
 import re
+from urllib.parse import urlsplit
 
 from flask import Blueprint, jsonify, render_template, request
 import requests
@@ -75,6 +76,9 @@ def acquire():
     title = re.sub(r'[/\\\x00-\x1f]', "_", title)[:120] if isinstance(title, str) else ""
     name = (title.strip() or "书目作品") + "." + fmt
     url = opds.address("", raw.get("url"))
+    if not url:
+        raise ValueError("书目和文件需要有效的公网 HTTP 或 HTTPS 地址")
+    tag_source = "opds:" + urlsplit(url).hostname
     opds.require_available_acquisition(url)
     with opds.resource(url, 256 << 20, 120) as (_, media, body):
         prefix = body.read(512).lstrip().lower()
@@ -84,11 +88,11 @@ def acquire():
         if fmt == "cbz":
             from engine.manga.local_cbz import require_available_catalog_cbz
             require_available_catalog_cbz(body)
-            return manga_api.import_cbz_stream(name, body)
+            return manga_api.import_cbz_stream(name, body, tag_source=tag_source)
         try:
             if fmt == "epub":
                 require_available_epub(body)
-            result = import_local_novel(novel_api.BOOKS_DIR, name, body)
+            result = import_local_novel(novel_api.BOOKS_DIR, name, body, tag_source=tag_source)
         except OSError:
             return jsonify(error="写入书库失败，请检查剩余空间后重试"), 503
     return jsonify(ok=True, **result), 201 if result["created"] else 200

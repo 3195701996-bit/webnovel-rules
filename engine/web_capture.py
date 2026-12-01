@@ -91,7 +91,8 @@ class Capture:
 
     def import_book(self, books):
         filename = re.sub(r'[<>:"/\\|?*]', "_", self.title)[:80] + ".txt"
-        return import_local_novel(books, filename, BytesIO(self.document()), display_title=self.title)
+        return import_local_novel(books, filename, BytesIO(self.document()), display_title=self.title,
+                                  tag_source="web:" + urlsplit(self.url).hostname, tag_type="web")
 
 
 def prepare(url, title, scope, text=NO_TEXT, *, fetch=False):

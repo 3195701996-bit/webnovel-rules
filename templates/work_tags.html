@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>作品标签</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css"><link rel="stylesheet" href="/static/css/import_tags.css"></head>
+<body class="reader-shell shell-child">{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="import-tags" data-kind="{{ work.kind }}" data-key="{{ work.key }}" data-source="{{ work.source }}">
+<a href="{{ url_for('novel_detail_page',key=work.key,catalog=request.args.get('catalog','')) if work.kind=='novel' else url_for('manga_detail_page',source=request.args.get('source'),id=work.key,catalog=request.args.get('catalog','')) }}">← 返回作品详情</a>
+<h1>作品标签</h1><details><summary>本书版本</summary><p>{{ work.source }} {{ work.key }}</p></details>
+<p id="message" role="status"></p><button type="button" id="reload">重新读取</button><ul id="labels"></ul>
+<form id="manual"><label>手工标签 <input id="tag" required maxlength="150"></label><button type="submit">添加手工标签</button></form>
+<p>手工保留的标签会在规则移除后继续显示。移除的标签可再次手工添加。</p></main>
+<script src="/static/js/work_tags.js"></script></body></html>

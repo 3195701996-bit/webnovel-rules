@@ -1482,7 +1482,9 @@ def api_import_cbz():
     return import_cbz_stream(request.args.get("filename", ""), request.stream)
 
 
-def import_cbz_stream(filename, stream):
+def import_cbz_stream(filename, stream, *, tag_source="local_cbz"):
+    from engine import import_tags
+    from server import state
     try:
         with prepare_archive(MANGA_DOWNLOADS_DIR, filename, stream) as archive:
             stage, directory, info = archive
@@ -1504,13 +1506,17 @@ def import_cbz_stream(filename, stream):
                             if isinstance(old_info.get(field), str) and old_info[field].strip():
                                 info[field] = old_info[field]
                     (stage / "_info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+                origin = import_tags.read_intake(directory)
+                if not directory.exists():
+                    origin = import_tags.record_intake(stage, tag_source, "cbz")
                 publish_archive(stage, directory)
                 cover = f"/api/manga/{CBZ_SOURCE}/{cid}/cover?catalog=local"
                 chapters = info["chapters"]
                 _invalidate_manga_download_scan(CBZ_SOURCE, cid)
                 _manga_catalog_invalidate(CBZ_SOURCE, cid)
                 _manga_dl._write_library(SimpleNamespace(name="本地漫画"), key, info["title"], cover,
-                                         len(chapters), sum(c["download_page_count"] for c in chapters))
+                                         len(chapters), sum(c["download_page_count"] for c in chapters),
+                                         tag_directory=state.DATA_DIR, tag_origin=origin, tag_created=False)
                 if created:
                     _manga_auto_favorite(CBZ_SOURCE, cid, info["title"], cover)
                     marker.touch()
@@ -1557,7 +1563,7 @@ def import_komga_copy(comic_id):
                 write_comicinfo_cbz(stream, metadata={**info, "title": title}, chapters=chapters,
                                     book_dirs=[base], resolve_chapter_dirs=lambda book: copies[book].directories)
                 filename = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", title)[:120] or "家庭书库漫画"
-                return import_cbz_stream(filename + ".cbz", stream)
+                return import_cbz_stream(filename + ".cbz", stream, tag_source="komga:" + comic_id.split("~")[0])
         except (KeyError, ValueError) as exc:
             return _err_response(exc, 409, "服务器副本目录或图片不完整，请核对下载后再导入")
         except OSError as exc:

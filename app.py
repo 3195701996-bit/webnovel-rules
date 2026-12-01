@@ -89,6 +89,7 @@ from server import related as _related
 from server import content_advisories, discovery_feed, edition_links, rss_api, source_groups
 from server import saved_searches as _saved_searches
 from server import web_capture
+from server import import_tag_rules
 from server import shelves as _shelves
 from server import home_libraries, opds_publish
 from server import opds_api as _opds_api
@@ -109,6 +110,7 @@ app.register_blueprint(book_activity.bp)
 app.register_blueprint(manga_read_lists.bp)
 app.register_blueprint(_storage_api.bp)
 app.register_blueprint(_net_api.bp)
+app.register_blueprint(import_tag_rules.bp)
 app.register_blueprint(_shelves.bp)
 app.register_blueprint(_saved_searches.bp)
 app.register_blueprint(discovery_feed.bp)

@@ -81,6 +81,7 @@ def _novel_metadata(path, stamp, overlay_stamp):
     fields["tags"] = book.get("tags", book.get("kind"))
     imported = data.get("local_import")
     if isinstance(imported, dict):
+        fields["import_format"] = imported.get("format")
         # Listing a library must never reopen legacy originals. Detail can recover one on demand.
         digest = imported.get("sha256")
         if (imported.get("format") == "epub" and isinstance(digest, str)
@@ -324,4 +325,8 @@ def catalog_entries(groups, *, saved_only=False) -> dict[str, dict]:
     for row in entries.values():
         # Keep cached records private. An explicit [] prevents fallback to personal display tags.
         row["content_topics"] = [topic.copy() for topic in row.get("content_topics", ())]
+    from engine import import_tags
+    for ident, labels in import_tags.effective(state.DATA_DIR).items():
+        if ident in entries:
+            entries[ident]["personal_tags"] = labels
     return entries
