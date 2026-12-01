@@ -149,8 +149,8 @@ class NoteExportEngineUiTest {
         }
         ui.pickDocumentNode { it.viewIdResourceName == "android:id/button1" ||
             it.text?.toString()?.lowercase() in setOf("use this folder", "使用此文件夹", "save", "保存") }
-        if (tree) ui.pickDocumentNode { it.viewIdResourceName == "android:id/button1" ||
-            it.text?.toString()?.lowercase() in setOf("allow", "允许") }
+        // The folder button and the subsequent permission dialog can both be button1.
+        if (tree) ui.pickDocumentNode { it.text?.toString()?.lowercase() in setOf("allow", "允许") }
         waitForAppWindow()
     }
     private fun bytes(filename: String): ByteArray {

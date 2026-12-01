@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 
 class NovelAnnotationsEngineUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
-    private val book = SelfTestBook("批注验收_" + UUID.randomUUID())
+    private val book = SelfTestBook("批注验收_" + UUID.randomUUID(), "两段划线与批注验收")
     private val first = "📚甲乙😀"
     private val second = "𠀀潮水缓缓经过南岸。"
     private val quote = "乙😀\n𠀀潮"
@@ -52,8 +52,7 @@ class NovelAnnotationsEngineUiTest {
         gateway = EngineGateway(ui.activity.applicationContext)
         ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
         ui.activityRule.scenario.recreate()
-        ui.openCachedShelf()
-        click(SelfTestBook.BOOK_NAME)
+        ui.openCachedNovel(book.title)
         click("开始阅读")
         waitFor(body(first))
     }
