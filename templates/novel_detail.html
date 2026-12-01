@@ -93,6 +93,7 @@
 <link rel="stylesheet" href="/static/css/novel_cleaning.css">
 <link rel="stylesheet" href="/static/css/novel_txt_chapters.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
+<link rel="stylesheet" href="/static/css/edition_links.css">
 </head>
 <body>
 <div class="manga-topbar">
@@ -109,6 +110,7 @@
       <div class="sub" id="sub"></div>
       <div class="info-sec" id="info-sec"></div>
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
+      <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
       <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
@@ -192,6 +194,7 @@
   </div>
 </dialog>
 {% include 'related_dialog.html' %}
+{% include 'edition_links.html' %}
 <script src="/static/js/common.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/toc_render.js"></script>
@@ -209,6 +212,7 @@ const BOOK_URL = params.get('book_url') || '';
 // URLSearchParams.get() 已解码一次；二次解码会破坏书名中的字面百分号和编码文本。
 const NAME = params.get('name') || '';
 function showShelfLink(item, ...metadata) {
+  showEditionsFor({kind:'novel', ...item});
   const a = document.getElementById('shelf-picker');
   const query = new URLSearchParams({kind:'novel', ...item});
   a.href = '/shelves?' + editionQuery(query, ...metadata); a.hidden = false;
@@ -496,6 +500,7 @@ function selectSource(src) {
   if (!src) return;
   $('#publisher-accessibility').hidden = true;
   showRelatedFor(null);
+  showEditionsFor(null);
   const work = {source:src.source_uid, url:src.book_url, title:NAME || src.book_url};
   const fromLink = src.source_uid === SRC_UID && src.book_url === BOOK_URL ?
     {author:params.get('author'), tags:params.getAll('tags')} : null;

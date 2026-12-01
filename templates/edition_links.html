@@ -1,0 +1,35 @@
+<dialog id="edition-dialog" aria-labelledby="edition-heading">
+  <header>
+    <h2 id="edition-heading">作品版本</h2>
+    <button class="btn" type="button" data-close autofocus>关闭</button>
+  </header>
+  <p role="status"></p>
+  <button class="btn" type="button" data-reload hidden>重新读取版本</button>
+  <div data-panel></div>
+  <template data-member>
+    <article>
+      <h3></h3>
+      <p class="edition-route"></p>
+      <div class="edition-actions">
+        <button class="btn" type="button" data-own>已持有</button>
+        <button class="btn" type="button" data-prefer>阅读副本</button>
+        <button class="btn" type="button" data-label>版本名称</button>
+        <a class="btn" data-open>打开详情</a>
+        <button class="btn" type="button" data-unlink>解除关联</button>
+      </div>
+    </article>
+  </template>
+  <template data-picker>
+    <form class="edition-search">
+      <label>在书库中查找<input name="query" type="search"></label>
+      <button class="btn" type="submit">搜索</button>
+    </form>
+    <div data-results></div>
+    <nav class="edition-actions" aria-label="搜索结果分页" hidden>
+      <button class="btn" type="button" data-prev>上一页</button>
+      <span data-page></span>
+      <button class="btn" type="button" data-next>下一页</button>
+    </nav>
+  </template>
+</dialog>
+<script src="/static/js/edition_links.js"></script>

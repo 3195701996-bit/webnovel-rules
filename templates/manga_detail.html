@@ -172,6 +172,7 @@
 <link rel="stylesheet" href="/static/css/manga_detail.css">
 <link rel="stylesheet" href="/static/css/manga_eink_export.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
+<link rel="stylesheet" href="/static/css/edition_links.css">
 </head>
 <body>
 <div id="loading-bar-wrap" class="loading-bar-wrap"><div class="loading-bar"></div></div>
@@ -225,6 +226,7 @@
   <div class="ops-row">
     <button class="op-btn op-read" id="start-btn" onclick="startRead()">▶ 开始</button>
     <button class="op-btn op-like" id="like-btn">♥ <span id="like-num"></span></button>
+    <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
     <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
     <button class="op-btn" type="button" id="edit-manga-metadata" aria-haspopup="dialog" disabled>编辑漫画资料</button>
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
@@ -430,6 +432,7 @@
   <button type="button" class="duplicate-close">关闭</button>
 </dialog>
 {% include 'related_dialog.html' %}
+{% include 'edition_links.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/manga_metadata_cbz.js"></script>
 <script src="/static/js/manga_eink_export.js"></script>
@@ -660,7 +663,10 @@ async function load() {
     $('#title').textContent = detail.title;
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'manga',source:SOURCE,key:CID});
     $('#book-transfer').hidden = !(detail.local_import || detail.downloaded?.length || detail.partial_downloaded?.length);
-    const workQuery = new URLSearchParams({kind:'manga',source:SOURCE,key:CID,title:detail.title || CID,local:LOCAL_CATALOG ? '1' : '0'});
+    const work = {kind:'manga', source:SOURCE, key:CID, title:detail.title || CID};
+    if (LOCAL_CATALOG) work.local = true;
+    showEditionsFor(work);
+    const workQuery = new URLSearchParams({...work, local:LOCAL_CATALOG ? '1' : '0'});
     let searchItem;
     try {
       const saved = new URLSearchParams(sessionStorage.getItem('manga_detail_search_edition') || '');
