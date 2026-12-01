@@ -368,6 +368,8 @@ fun BookDetailScreen(
                                         launcher.launch(Export.safeFileName(d.name, "book") + "." + format)
                                     }, enabled = !exporting) { Text("保存导入原文件") }
                                 }
+                                TextButton(onClick = { ctx.startActivity(VolumeExportActivity.novel(ctx, bookKey, d.name)) },
+                                    enabled = !exporting && !cleaning) { Text("按卷与格式导出") }
                                 BookTransferButton(gateway, ep, "novel", bookKey)
                             }
                             exportMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = MaterialTheme.colorScheme.primary) }

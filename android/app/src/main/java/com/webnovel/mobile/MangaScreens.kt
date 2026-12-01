@@ -978,6 +978,9 @@ fun MangaDetailScreen(
                                         enabled = !exporting && !deleting,
                                     ) { Text("导出跨页标记版 CBZ") }
                                 }
+                                TextButton(onClick = {
+                                    ctx.startActivity(VolumeExportActivity.manga(ctx, source, comicId, d.title))
+                                }, enabled = !exporting && !deleting) { Text("按卷与格式导出") }
                                 MangaDetailFileActions(enabled = !deleting,
                                     onEinkExport = if (!exporting) ({ showEinkExport = true }) else null,
                                     onMetadataCbz = if (!exporting) ({ showMetadataCbz = true }) else null,

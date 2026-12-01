@@ -1,10 +1,10 @@
 """Package selected volumes from the same local reading editions as TXT/EPUB export."""
 
-import json
 import os
 import re
 import shutil
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryFile
 from zipfile import ZipFile, ZipInfo
@@ -18,6 +18,16 @@ from engine.epub_import import original_volume_catalog
 from engine.novel_volumes import volume_catalog
 from engine.reader_export import build_reader_export, reader_book_options
 from server.state import _err_json, load_book_state
+
+
+@dataclass(frozen=True)
+class VolumeSelection:
+    catalog: str
+    volumes: list
+    formats: list
+    clean: bool
+    omit_promotions: bool
+    vertical: bool
 
 
 class InvalidSelection(ValueError):
@@ -67,20 +77,13 @@ def _filename(value):
     return value.encode()[:92].decode(errors="ignore").strip(" .") or "小说"
 
 
-def _editions(directory, key, body, package=None):
+def _editions(directory, key, selection, package=None):
     state, scopes, catalog = _load(directory, key)
-    if body.get("catalog") != catalog:
+    if selection.catalog != catalog:
         raise CatalogChanged("目录或作品身份已变化，请重新核对卷册")
-    ids = _selected(body.get("volumes"), {s.key for s in scopes})
-    formats = sorted(_selected(body.get("formats"), {"txt", "epub"}))
-    clean, omit, vertical = [
-        body.get(k, default)
-        for k, default in (
-            ("clean", True),
-            ("omit_promotions", False),
-            ("vertical", False),
-        )
-    ]
+    ids = _selected(selection.volumes, {s.key for s in scopes})
+    formats = sorted(_selected(selection.formats, {"txt", "epub"}))
+    clean, omit, vertical = selection.clean, selection.omit_promotions, selection.vertical
     if any(type(v) is not bool for v in (clean, omit, vertical)) or (
         vertical and "epub" not in formats
     ):
@@ -158,31 +161,24 @@ def _editions(directory, key, body, package=None):
     }
 
 
-def export_volumes(directory, key):
-    preview = request.path.endswith("/preview")
+def export_volumes(directory, key, selection, *, preview, expected):
     try:
         if request.method in ("GET", "HEAD"):
             _, scopes, catalog = _load(directory, key)
             return {"catalog": catalog, "volumes": [s.describe() for s in scopes]}
-        body = (
-            request.get_json()
-            if request.is_json
-            else json.loads(request.form.get("selection", "null"))
-        )
-        if not isinstance(body, dict) or not is_digest(body.get("catalog")):
+        if not is_digest(selection.catalog):
             return _err_json("请先读取本书卷册范围", 400)
         if preview:
-            return _editions(directory, key, body)
-        expected = body.get("revision")
+            return _editions(directory, key, selection)
         if not is_digest(expected):
             return _err_json("请先预览分卷和格式组合", 400)
         with ExitStack() as resources:
             stream = resources.enter_context(TemporaryFile())
             with ZipFile(stream, "w") as package:
-                report = _editions(directory, key, body, package)
+                report = _editions(directory, key, selection, package)
             if (
                 report["revision"] != expected
-                or _editions(directory, key, body)["revision"] != expected
+                or _editions(directory, key, selection)["revision"] != expected
             ):
                 raise CatalogChanged("所选卷的正文、目录或导出选项已变化，请重新预览")
             size = stream.tell()

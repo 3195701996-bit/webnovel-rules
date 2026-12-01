@@ -183,6 +183,20 @@ def test_server_keys_cover_tasks_and_progress():
     assert {"idx", "pct", "name"} <= routes["/api/books/*/progress"][0]
 
 
+def test_volume_export_preview_and_save_contracts_in_real_sources():
+    novel = "/api/books/*/volume-export"
+    preview = novel + "/preview"
+    manga = "/api/manga/*/*/volume-export"
+    choices = {"catalog", "volumes", "formats", "clean", "omit_promotions", "vertical"}
+    routes = T.server_routes()
+    assert routes[preview][0] == choices
+    assert routes[novel][0] == choices | {"revision"}
+    assert routes[manga][0] == {"volumes", "formats", "revision"}
+    calls = [call for call in T.client_calls() if call[3] == preview]
+    assert len(calls) == 1
+    assert T.compare({preview: routes[preview]}, calls, optional={}) == ([], [], {preview: choices})
+
+
 def test_reading_priority_daily_plan_and_alias_search_contracts_in_real_sources():
     expected = {
         "/api/manga/*/*/download/reading-priority": ("MangaScreens.kt", {"chapter_id", "next_id"}),

@@ -2746,12 +2746,31 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     return response
 
 
-@bp.route("/api/books/<book_key>/volume-export", methods=["GET", "POST"])
-@bp.post("/api/books/<book_key>/volume-export/preview")
-def api_novel_volume_export(book_key):
-    from server.novel_volume_export import export_volumes
+@bp.route("/api/books/<book_key>/volume-export", methods=["GET", "POST"], defaults={"preview": False})
+@bp.post("/api/books/<book_key>/volume-export/preview", defaults={"preview": True})
+def api_novel_volume_export(book_key, preview):
+    from server.novel_volume_export import VolumeSelection, export_volumes
+
     key = _safe_seg(book_key, "书籍")
-    return export_volumes(os.path.join(BOOKS_DIR, key), key)
+    selection = expected = None
+    if request.method == "POST":
+        if request.is_json:
+            body = request.get_json()
+        else:
+            try:
+                body = json.loads(request.form.get("selection", "null"))
+            except ValueError:
+                return _err_json("无法读取分卷导出选项", 400)
+        if not isinstance(body, dict):
+            return _err_json("请先读取本书卷册范围", 400)
+        selection = VolumeSelection(
+            catalog=body.get("catalog"), volumes=body.get("volumes"), formats=body.get("formats"),
+            clean=body.get("clean", True), omit_promotions=body.get("omit_promotions", False),
+            vertical=body.get("vertical", False),
+        )
+        if not preview:
+            expected = body.get("revision")
+    return export_volumes(os.path.join(BOOKS_DIR, key), key, selection, preview=preview, expected=expected)
 
 
 @bp.route("/api/books/<book_key>/txt/preview")

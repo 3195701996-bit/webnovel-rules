@@ -62,6 +62,7 @@
             <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
         </provider>
         <activity android:name=".EpubUpdateActivity" android:exported="false" />
+        <activity android:name=".VolumeExportActivity" android:exported="false" />
 
         <activity android:name=".DailyReminderActivity" android:exported="false"
             android:taskAffinity=".dailyReading" android:excludeFromRecents="true" />
