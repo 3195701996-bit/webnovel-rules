@@ -1657,6 +1657,9 @@ def _sort_split_chapters(chapters):
     - 含"卷"字样的条目归入 volumes（合集/整卷），其余为 chapters——
       卷不参与话的阅读序列
     """
+    from engine.manga.komga import KomgaBook
+    if chapters and isinstance(chapters[0], KomgaBook):
+        return [], [book.row() for book in chapters]
     try:
         from engine.manga.download_manager import _sort_chapters
         ch_sorted = _sort_chapters(
@@ -2665,7 +2668,7 @@ def _manga_catalog_ids_for_disk_ids(source, comic_id, chapters, disk_ids, comple
     current_ids = {str(row["id"]) for row in chapters if isinstance(row, dict) and row.get("id")}
     matches = (current_ids & disk_ids) - complete_ids
     old_ids = (disk_ids | complete_ids) - current_ids
-    if not old_ids:
+    if not old_ids or source == "komga":
         return matches
     saved, _ = _manga_manifest_identities(_manga_media_bases(source, comic_id))
     current = _MangaChapterIndex(chapters)
@@ -2742,7 +2745,7 @@ def _manga_reader_chapter_index(source, comic_id, detail_revisions, checked_revi
 
 def _manga_reader_ids(source, comic_id, chapter_id, bases, saved):
     candidates = [chapter_id]
-    if saved.id_by_name and chapter_id not in saved.name_by_id:
+    if source != "komga" and saved.id_by_name and chapter_id not in saved.name_by_id:
         details = tuple(_manga_metadata_revision(os.path.join(base, "_info_full.json"))
                         for root, base in bases if root == MANGA_CACHE_DIR)
         checked = tuple(_manga_metadata_revision(os.path.join(
@@ -3734,4 +3737,11 @@ def _norm_comic_id(source, comic_id):
 
 def _safe_comic_id(source, comic_id):
     """校验并归一化漫画 ID（漫画路由统一入口）"""
+    if source == "komga":
+        from engine.komga_client import KomgaError, split_work
+        try:
+            split_work(comic_id)
+        except KomgaError:
+            abort(404, "家庭书库作品标识无效")
+        return comic_id
     return _norm_comic_id(source, _safe_seg(comic_id, "漫画"))

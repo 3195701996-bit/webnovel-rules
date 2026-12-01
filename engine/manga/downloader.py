@@ -366,7 +366,7 @@ def _downloaded_page_indices(chapter_dir):
     return indices
 
 
-def _cached_bytes(cp, min_size=4096):
+def _cached_bytes(cp, min_size=4096, *, allow_small=False):
     """Reuse cached pages, including legitimate small strips accepted by the downloader."""
     try:
         if not _valid_image_header(cp):
@@ -374,14 +374,14 @@ def _cached_bytes(cp, min_size=4096):
         with open(cp, 'rb') as f:
             data = f.read()
         if len(data) <= min_size:
-            if len(data) < 500:
+            if len(data) < 500 and not allow_small:
                 return None
             from .image_validation import page_info
             try:
                 _, width, height = page_info(data, "缓存页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))
             except ValueError:
                 return None
-            if min(width, height) <= 1:
+            if not allow_small and min(width, height) <= 1:
                 return None
         return data
     except OSError:
@@ -805,12 +805,13 @@ class ImageDownloader:
         if ext.lower() not in ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'):
             ext = '.webp'
         cp = self.cache_path(comic_id, chapter_id, idx, ext)
+        private_book = getattr(self.adapter, "key", None) == "komga"
         # 混淆源的旧算法缓存即使图片头合法也可能是花图。先在下载器实例锁内
         # 清理整章旧版本，再判断本页命中；不能只重下当前页后写新 marker。
         with self._lock:
             invalidate_stale_processed_dir(os.path.dirname(cp), self.adapter,
                                            chapter_id=chapter_id)
-            _hit = _cached_bytes(cp)
+            _hit = _cached_bytes(cp, allow_small=private_book)
         if _hit is not None:
             return _hit, cp
         # ── 同图单飞：同 cache_path 只允许一个回源者，其余等它的结果 ──
@@ -830,7 +831,7 @@ class ImageDownloader:
             # 清理"损坏/过小文件"只能 leader 做：跟随者此时动手会把 leader
             # 刚写入的文件删掉（实测窄条图 <4096B 会被这样误删 → 用户报错）。
             # 清理前再复核一次缓存：上一个 leader 可能刚好写完。
-            _pre = _cached_bytes(cp)
+            _pre = _cached_bytes(cp, allow_small=private_book)
             if _pre is None and os.path.exists(cp):
                 try:
                     os.remove(cp)   # 损坏/过小 → 重下
@@ -864,6 +865,14 @@ class ImageDownloader:
                     # R29(技术评审5.4): 章节/URL 作为显式参数传入——不再写实例属性
                     # _cur_ep/_cur_url（多线程并发下载时互相覆盖，导致按章节还原的
                     # 图片用错上下文）
+                    if private_book:
+                        # Resolve by account, book and page, never by a cached or client-supplied URL.
+                        _check_image_cancelled(cancel_check)
+                        content, _ = self.adapter.fetch_page(comic_id, chapter_id, idx)
+                        from .image_validation import page_info
+                        page_info(content, "家庭书库页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))
+                        self._store_page(cp, content, cancel_check)
+                        return content, cp
                     return self._download(image_url, cp, timeout, chapter_id, image_url,
                                           cancel_check=cancel_check)
                 finally:
@@ -928,20 +937,7 @@ class ImageDownloader:
                     # 被 tests/test_jm_unscramble_ingest.py 当场抓到）
                     mark_processed_for_dir(os.path.dirname(cp), self.adapter,
                                            chapter_id=chapter_id)
-                with self._lock:
-                    # P2-7: tmp + 校验 + os.replace 原子落盘，
-                    # 读端只查存在性，直写会读到半图
-                    _check_image_cancelled(cancel_check)
-                    try:
-                        atomic_write_image(cp, content)
-                    except BadImageError:
-                        raise
-                    except OSError as _we:
-                        # 目录不可写/磁盘满：重试没有意义，且必须让上层**立刻**
-                        # 知道原因（原实现会当成网络失败反复重试，任务长期卡在 running）
-                        raise StorageWriteError(
-                            "本地写入失败（存储不可写或空间不足）：%s"
-                            % (_we.strerror or _we.__class__.__name__)) from _we
+                self._store_page(cp, content, cancel_check)
                 self._note_image(image_url, time.time() - _t0, True)
                 return content, cp
             except ImageRequestCancelled:
@@ -963,6 +959,15 @@ class ImageDownloader:
                 if attempt < 2:
                     _wait_image_retry(1.5 * (attempt + 1), cancel_check)
         raise MangaError(f"图片下载失败: {last}")
+
+    def _store_page(self, path, content, cancel_check):
+        with self._lock:
+            _check_image_cancelled(cancel_check)
+            try:
+                atomic_write_image(path, content)
+            except OSError as exc:
+                raise StorageWriteError("本地写入失败（存储不可写或空间不足）：%s"
+                                        % (exc.strerror or type(exc).__name__)) from exc
 
     def _note_image(self, image_url, seconds, ok):
         """把取图耗时/成败回传给适配器（宽松钩子：没有该方法的适配器不做任何事）。

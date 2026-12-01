@@ -28,8 +28,9 @@ class Komga(MangaAdapter):
 
     def _work(self, comic_id):
         from engine.komga_client import KomgaClient, split_work
+        from engine.config import MANGA_STATE_DIR
         connection, series = split_work(comic_id)
-        return KomgaClient.from_store(self.state_dir, connection), series
+        return KomgaClient.from_store(self.state_dir or MANGA_STATE_DIR, connection), series
 
     def _books(self, client, series):
         from engine.komga_client import item_id
@@ -79,16 +80,21 @@ class Komga(MangaAdapter):
                             cover=f"/api/manga/komga/{comic_id}/cover", chapters=self._books(client, series))
 
     def _book(self, comic_id, chapter_id):
-        from engine.komga_client import item_id
+        from engine.komga_client import KomgaError, item_id
         book_id = item_id(chapter_id)
         client, series = self._work(comic_id)
         book = client.get_json(f"books/{book_id}")
         if book.get("id") != book_id or book.get("seriesId") != series:
-            raise MangaError("该册不属于当前家庭书库系列")
+            raise KomgaError("该册不属于当前家庭书库系列", 404)
         return client, _page_count(book)
 
     def images(self, comic_id, chapter_id):
-        _, count = self._book(comic_id, chapter_id)
+        client, count = self._book(comic_id, chapter_id)
+        pages = client.get_json(f"books/{chapter_id}/pages")
+        if (not isinstance(pages, list) or len(pages) != count or
+                any(not isinstance(page, dict) or page.get("number") != i
+                    for i, page in enumerate(pages, 1))):
+            raise MangaError("家庭书库页目录不完整，请刷新该册")
         base = f"/api/manga/komga/{comic_id}/chapter/{chapter_id}/img"
         return [f"{base}/{i}" for i in range(count)]
 

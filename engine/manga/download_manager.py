@@ -315,6 +315,9 @@ def _sort_chapters(chapters):
     附加类（带文字但无话号的休載公告/特別篇/贺图/番外等）排正片之后；
     整卷条目排正片后、附加前；无数字章节排最后）
     修复：'特別篇2'/'休載公告1' 等带文字的章节被兜底数字误当话号插入正片中间"""
+    if chapters and all(type(row.get("komga_order")) is int for row in chapters):
+        return sorted(chapters, key=lambda row: row["komga_order"])
+
     def _num_key(ch):
         name = ch.get("name") or ""
         # 话号（第X话/話/回/章/集；繁简都要识别，否则"第01話"被误判为附加）
@@ -1330,6 +1333,8 @@ class DownloadManager:
                                       f"强制重拉", flush=True)
                             else:
                                 chapters = _cand
+                                if source == "komga" and title == comic_id:
+                                    title = info.get("title") or title
                                 cover = info.get("cover") or cover
                     except Exception:
                         pass
@@ -1342,8 +1347,10 @@ class DownloadManager:
                     _detail = None
                     try:
                         _detail = ad.comic_info(comic_id)
-                        chapters = [{"id": c.id, "name": c.name, "group": c.group}
-                                    for c in _detail.chapters]
+                        if source == "komga" and title == comic_id:
+                            title = _detail.title
+                        chapters = [c.row() if source == "komga" else
+                                    {"id": c.id, "name": c.name, "group": c.group} for c in _detail.chapters]
                     except Exception as _e1:
                         print(f"[manga-dl] worker {key} 源章节失败: {_e1}，尝试降级渠道", flush=True)
                         chapters = None

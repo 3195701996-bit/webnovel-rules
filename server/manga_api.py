@@ -17,11 +17,12 @@ from types import SimpleNamespace
 
 from flask import Blueprint, current_app, jsonify, request, abort, Response
 
+from engine.komga_client import KomgaError
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
 from engine.manga.download_manager import (
     _CHAPTER_NUMERAL, _read_library_list, chapter_number, latest_main_chapter, MangaLibraryWriteError,
 )
-from engine.manga.manager import RETIRED_SOURCE_KEYS, adapter_class, local_only_work
+from engine.manga.manager import PRIVATE_SOURCE_KEYS, RETIRED_SOURCE_KEYS, adapter_class, local_only_work
 from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, chapter_spreads, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
 from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_FAV_FILE, MANGA_CACHE_DIR,
@@ -70,6 +71,24 @@ _manga_favorites_check_state = {
     "failed": 0, "started_at": 0.0, "finished_at": 0.0,
 }
 _manga_favorites_check_generation = 0
+
+
+@bp.before_request
+def _validate_private_book():
+    args = request.view_args or {}
+    if args.get("source") == "komga" and "chapter_id" in args:
+        from engine.komga_client import item_id
+        try:
+            item_id(args["chapter_id"])
+        except KomgaError:
+            abort(404, "家庭书库册标识无效")
+
+
+@bp.after_request
+def _private_book_response(response):
+    if (request.view_args or {}).get("source") in PRIVATE_SOURCE_KEYS:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _img_fail_hint(exc):
@@ -282,6 +301,8 @@ def _manga_search_adapters(source):
         if key == "copymanga":
             return _manga_read_adapter(key)
         return _manga_adapter(key)
+    if source in PRIVATE_SOURCE_KEYS:
+        return []
     if source:
         ad = _get_ad(source)
         return [ad] if ad else []
@@ -987,6 +1008,8 @@ def api_manga_sources_verify():
             return dflt
 
     keys = data.get("keys")
+    if isinstance(keys, list) and keys and all(isinstance(k, str) and k in PRIVATE_SOURCE_KEYS for k in keys):
+        return _err_json("家庭书库不参与公共漫画源自检", 404)
     if isinstance(keys, list) and keys and all(isinstance(k, str) and k in RETIRED_SOURCE_KEYS for k in keys):
         return _err_json("漫画源已移除", 404)
     r = manga_verify.start(keyword=(data.get("keyword") or None),
@@ -1748,6 +1771,8 @@ def api_manga_detail(source, comic_id):
                                    "group": c.get("group", "")} for c in _chs])
                 _volumes = [c for c in _ch_sorted if _vo(c.get("name") or "")]
                 _episodes = [c for c in _ch_sorted if not _vo(c.get("name") or "")]
+                if source == "komga":
+                    _volumes, _episodes = _sc(_chs), []
                 _quick = {
                     # 0.63.1：**必须同时给 comic_id**。客户端用 (source, comic_id) 去
                     # /api/manga/history 里找阅读进度；此前 quick 路径只给 "id"，
@@ -1870,6 +1895,8 @@ def api_manga_detail(source, comic_id):
         source, comic_id,
         lambda: _refresh_detail_cache(source, comic_id, _info_p, _fast_web))
     if _derr is not None:
+        if isinstance(_derr, KomgaError):
+            return _err_json(str(_derr), _derr.status)
         if isinstance(_derr, DetailUnavailable):
             # 冷却中 / 等待同书在飞构建超时：明确"暂不可用"
             return _err_json(str(_derr), 503)
@@ -1938,6 +1965,8 @@ def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
     try:
         d = ad.comic_info(comic_id)
     except Exception as e:
+        if source == "komga":
+            raise
         # 404（漫画下架/不存在）与风控(210/502)区分提示（对齐 Kotatsu 建议）
         _msg = str(e)
         _http_code = getattr(e, "code", None) or getattr(e, "status_code", None)
@@ -1948,7 +1977,7 @@ def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
         if _fast_web is None:
             _fast_web = _api_detail_fallback(source, comic_id, e)
         return _fast_web or None
-    if not d.chapters:
+    if not d.chapters and source != "komga":
         if _fast_web is None:
             _fast_web = _api_detail_fallback(source, comic_id, None)
         return _fast_web or None
@@ -1969,7 +1998,7 @@ def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
     # R25: 少章节告警——源仅收录极少章节时提示读者找更完整版本
     # （包子《迷宫饭》简版仅 1 话，完整版是"日版"条目 112 话）
     _total_ch = len(_episodes) + len(_volumes)
-    if 0 < _total_ch <= 2:
+    if source not in PRIVATE_SOURCE_KEYS and 0 < _total_ch <= 2:
         _data["warning"] = (
             f"⚠ 该源仅收录 {_total_ch} 话，可能存在更完整版本"
             f"（试试切换其他源或搜索含“日版”的条目）")
@@ -2149,6 +2178,8 @@ def api_manga_chapter(source, comic_id, chapter_id):
         return jsonify({"images": imgs, "count": len(imgs),
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id})
+    except KomgaError as exc:
+        return _err_json(str(exc), exc.status)
     except Exception as e:
         return _err_response(e, 500, _img_fail_hint(e))
 
@@ -2383,7 +2414,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
             out = []
             # 混淆源（jm 等：图片块倒序）缺页必须走服务器懒下载通道——直连
             # CDN 只会拿到未还原的乱序图（页面看起来是花的）
-            _scr = hasattr(ad, "unscramble_image")
+            _scr = source in PRIVATE_SOURCE_KEYS or hasattr(ad, "unscramble_image")
             for i in range(_n):
                 if i in _idx:
                     out.append({"local": True,
@@ -2404,7 +2435,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         ad, imgs = _manga_read_images(ad, source, comic_id, chapter_id)
         # 混淆源（jm 等：图片块倒序，需服务器还原）→ 一律走服务器懒下载通道，
         # 避免 App/浏览器直连 CDN 拿到未还原的乱序图片
-        _scrambled = hasattr(ad, "unscramble_image")
+        _scrambled = source in PRIVATE_SOURCE_KEYS or hasattr(ad, "unscramble_image")
         out = []
         for i, u in enumerate(imgs):
             if _scrambled:
@@ -2416,6 +2447,8 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         return jsonify({"images": out, "count": len(out),
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id})
+    except KomgaError as exc:
+        return _err_json(str(exc), exc.status)
     except Exception as e:
         return _err_response(e, 500, _img_fail_hint(e))
 
@@ -2584,6 +2617,13 @@ def api_manga_cover(source, comic_id):
         return _hit
     if local_only_work(source, comic_id) or source == CBZ_SOURCE or request.args.get("catalog") == "local":
         abort(404, "本地无封面")
+    if source == "komga":
+        try:
+            data, mime = _manga_read_adapter(source).cover_image(comic_id)
+            _save_cover_bytes(source, comic_id, data)
+        except KomgaError as exc:
+            return _err_json(str(exc), exc.status)
+        return Response(data, mimetype=mime)
     _url = _library_cover_url(source, comic_id)
     if not _url:
         abort(404, "无封面")
@@ -2719,6 +2759,8 @@ def api_manga_cover_proxy():
     import io as _io
 
     source = _safe_seg(request.args.get("source", ""), "漫画源")
+    if source in PRIVATE_SOURCE_KEYS:
+        return _err_json("家庭书库封面请使用作品封面接口", 404)
     if source in RETIRED_SOURCE_KEYS:
         return _err_json("漫画源已移除", 404)
     url = (request.args.get("url") or "").strip()
@@ -3027,7 +3069,9 @@ def api_manga_library():
         if not values["cover"]:
             _c["cover_view"] = (f"/api/manga/{_cs}/{_cc}/cover"
                                 if (_cs and _cc and (_has_local or _remote)) else "")
-        if not _has_local and not values["cover"] and manga_metadata.source_cover_url(_remote):
+        if _cs in PRIVATE_SOURCE_KEYS and not values["cover"]:
+            _c["cover_view"] = f"/api/manga/{_cs}/{_cc}/cover?catalog=local" if _has_local else ""
+        if _cs not in PRIVATE_SOURCE_KEYS and not _has_local and not values["cover"] and manga_metadata.source_cover_url(_remote):
             # 本地还没有封面 → 后台补齐（打开一次书库，之后离线也有封面）
             _warm_items.append({"source": _cs, "comic_id": _cc,
                                 "_cover_url": _remote})
@@ -3423,6 +3467,8 @@ def api_manga_download_start(source, comic_id):
     title, cover = manga_metadata.source_inputs(source, comic_id, title, data.get("cover", ""))
     title = title or comic_id
     chapters = data.get("chapters") or []  # 章节选择下载（可选）
+    if source == "komga":
+        cover = f"/api/manga/komga/{comic_id}/cover"
     _invalidate_manga_download_scan(source, comic_id)
     # R68: 启动即带封面——避免书库/任务 cover 为空导致封面缺失
     key, status = _manga_dl.start(source, comic_id, title, chapters=chapters,
@@ -4956,6 +5002,8 @@ def _serve_remote_image(ad, source, comic_id, chapter_id, idx):
     # 未下载：走源站（带 URL 缓存，避免重复请求；copymanga 210 自动降级 web 通道）
     ad, imgs = _manga_read_images(ad, source, comic_id, chapter_id)
     if idx < 0 or idx >= len(imgs):
+        if source == "komga":
+            raise KomgaError("家庭书库页号越界", 404)
         abort(404, "图片序号越界")
     dl = _read_downloader(ad, source, comic_id)
     try:
@@ -4977,13 +5025,13 @@ def _serve_remote_image(ad, source, comic_id, chapter_id, idx):
             _ext = os.path.splitext(_cp)[1].lower()
             resp = send_from_directory(
                 os.path.dirname(_cp), os.path.basename(_cp),
-                mimetype=("image/" + _ext.lstrip(".")) if _ext else "image/webp",
+                mimetype=_sniff_image_mime(_cp) or ("image/" + _ext.lstrip(".") if _ext else "image/webp"),
                 conditional=True, max_age=7 * 86400)
             resp.headers["Cache-Control"] = "public, max-age=604800, immutable"
             return resp
         except Exception:
             pass
-    return send_file(_io.BytesIO(data), mimetype="image/webp",
+    return send_file(_io.BytesIO(data), mimetype=_image_header_mime(data[:16]) or "image/webp",
                      max_age=3600 * 24)
 
 
@@ -5144,6 +5192,8 @@ def api_manga_image(source, comic_id, chapter_id, idx):
         _resp = _serve_remote_image(ad, source, comic_id, chapter_id, idx)
         _fl.ok = True
         return _resp
+    except KomgaError as exc:
+        return _err_json(str(exc), exc.status)
     except Exception as e:
         with _img_fetching_lock:
             _img_fail_ts[_sf_key] = time.time()
@@ -5893,6 +5943,8 @@ def api_manga_proxy(source, comic_id, chapter_id):
     请求: ?u=<源站图片URL>（URL 编码）
     带源站 Referer 防盗链 + 服务器中转下载，缓存到本地
     """
+    if source in PRIVATE_SOURCE_KEYS:
+        return _err_json("家庭书库页请使用作品图片接口", 404)
     u = request.args.get("u", "")
     # R29(技术评审7.1): SSRF 防护——代理只允许公网 http/https 目标
     try:
