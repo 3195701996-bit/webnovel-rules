@@ -652,7 +652,7 @@ private fun OfflineNovelChapterBody(
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val display by rememberUpdatedState(rememberHanParagraphs(paragraphs, chapter.images.keys, han, rules,
         list = listState.takeIf { onPositioned == null }, layouts = layouts))
-    if (speech != null) NovelSpeechPanel(novelKey, chapter, paragraphs, display, markers, listState, layouts, 0, speech)
+    if (speech != null) NovelSpeechPanel(novelKey, chapter, paragraphs, display, markers, listState, layouts, 0, speech, han, rules)
     val ink = LocalContentColor.current
     val paper = MaterialTheme.colorScheme.background
     var extraEndPx by remember { mutableIntStateOf(0) }

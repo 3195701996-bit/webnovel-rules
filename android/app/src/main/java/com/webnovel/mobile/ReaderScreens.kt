@@ -1294,6 +1294,10 @@ fun NovelReaderScreen(
                         recap = RecapPage(bookKey, item.chapter.content, gateway, ep.port),
                         annotationApi = annotationApi, noteVersion = noteVersion,
                         speech = if (!showSpeech || preparing) null else SpeechNavigation(
+                            segments = { ch ->
+                                val query = "chapter_url=${Uri.encode(ch.url)}&revision=${Uri.encode(ch.revision)}"
+                                gateway.httpText(ep.port, bookPath(bookKey, "/speech-segments?$query")).parsed()
+                            },
                             read = { _, row ->
                                 val reply = gateway.httpText(ep.port, chapterPath(bookKey, row.index, row.url))
                                 if (!reply.ok) null else EngineData.chapter(reply.body)?.takeIf { it.downloaded }?.let {
@@ -1555,7 +1559,7 @@ private fun ChapterBody(
         var positioned by remember { mutableStateOf(position == null) }
         val display by rememberUpdatedState(rememberHanParagraphs(paras, c.images.keys, han, rules,
             list = listState.takeIf { positioned }, layouts = layouts, firstParagraph = 1))
-        if (speech != null) NovelSpeechPanel(bookKey, c, paras, display, markers, listState, layouts, 1, speech)
+        if (speech != null) NovelSpeechPanel(bookKey, c, paras, display, markers, listState, layouts, 1, speech, han, rules)
         val title by rememberUpdatedState(rememberHanParagraphs(remember(c.name) { listOf(c.name) },
             emptySet(), han, rules, list = listState.takeIf { positioned }, layouts = layouts))
         SideEffect { onDisplayMode(display.mode) }

@@ -9,28 +9,44 @@ private fun fingerprint(text: String) = MessageDigest.getInstance("SHA-256")
 
 internal data class SpeechPosition(
     val edition: String, val url: String, val title: String, val revision: String, val paragraph: Int, val original: String,
+    val imageMarker: String? = null, val chapterRevision: String? = null,
 ) {
     fun encode() = JSONObject().put("edition", edition).put("url", url).put("title", title)
-        .put("revision", revision).put("paragraph", paragraph).put("original", original).toString()
+        .put("revision", revision).put("paragraph", paragraph).put("original", original)
+        .put("image_marker", imageMarker).put("chapter_revision", chapterRevision).toString()
 
-    fun verify(version: String, chapter: ChapterContent, source: List<String>, markers: Set<String>) {
-        val line = source.getOrNull(paragraph)
-        check(edition == version && chapter.url == url && url.isNotBlank() && line != null &&
-            revision == speechRevision(source, markers) && fingerprint(line) == original &&
-            line !in markers && source.count { it == line } == 1) {
+    /** Returns the reader's row after checking the stored position against the current edition. */
+    fun verify(version: String, chapter: ChapterContent, source: List<String>, markers: Set<String>): Int {
+        val address = chapter.recapAddress
+        val row = if (imageMarker == null) paragraph else paragraph - (address?.paragraphShift ?: 0)
+        val line = source.getOrNull(row)
+        val matches = if (imageMarker == null) {
+            revision == speechRevision(source, markers) && line !in markers && source.count { it == line } == 1
+        } else {
+            chapterRevision != null && chapterRevision == address?.revision && imageMarker == line && line in markers
+        }
+        check(matches && edition == version && chapter.url == url && url.isNotBlank() && line != null && fingerprint(line) == original) {
             "版本、正文已变化或原段重复，请核对原文后从当前段朗读。"
         }
+        return row
     }
 
     companion object {
         fun decode(value: String?) = value?.let { runCatching {
             val o = JSONObject(it)
             SpeechPosition(o.getString("edition"), o.getString("url"), o.getString("title"),
-                o.getString("revision"), o.getInt("paragraph"), o.getString("original"))
+                o.getString("revision"), o.getInt("paragraph"), o.getString("original"),
+                o.optString("image_marker").takeIf(String::isNotEmpty), o.optString("chapter_revision").takeIf(String::isNotEmpty))
         }.getOrNull() }
 
-        fun at(edition: String, chapter: ChapterContent, revision: String, index: Int, raw: String) =
-            SpeechPosition(edition, chapter.url, chapter.name, revision, index, fingerprint(raw))
+        fun at(edition: String, chapter: ChapterContent, revision: String, index: Int, raw: String): SpeechPosition {
+            val marker = raw.takeIf { it in chapter.imageMarkers }
+            val address = marker?.let {
+                requireNotNull(chapter.recapAddress?.takeIf { it.revision.isNotBlank() }) { "插图所属原章已变化。" }
+            }
+            return SpeechPosition(edition, chapter.url, chapter.name, revision,
+                index + (address?.paragraphShift ?: 0), fingerprint(raw), marker, address?.revision)
+        }
     }
 }
 

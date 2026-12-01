@@ -7,10 +7,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,11 +33,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+import org.json.JSONObject
+
 internal data class SpeechSource(val chapter: ChapterContent, val lines: List<String>, val markers: Set<String>)
 
 internal class SpeechNavigation(
     val read: suspend (OfflineStore.OfflineNovelCatalog, OfflineStore.OfflineNovelRow) -> SpeechSource?,
     val jump: ((ChapterContent, Int) -> Unit)?,
+    val segments: (suspend (ChapterContent) -> JSONObject)? = null,
     val close: () -> Unit,
 )
 
@@ -51,10 +57,14 @@ internal fun SpeechButton(enabled: Boolean = true, open: () -> Unit) {
 @Composable
 internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: List<String>, display: NovelHanParagraphs,
                               markers: Set<String>, list: LazyListState, layouts: Map<Int, TextLayoutResult>,
-                              firstBodyItem: Int, nav: SpeechNavigation) {
+                              firstBodyItem: Int, nav: SpeechNavigation, han: NovelHanSettings, rules: List<NovelAlias>) {
     val context = LocalContext.current.applicationContext
     val privateReading = LocalPrivateReading.current
     val library = remember(context, bookKey) { SpeechLibrary(context, bookKey) }
+    val preferences = remember(context) { SpeechRolePreferences(context) }
+    var roles by remember { mutableStateOf(preferences.read()) }
+    val transform = remember(rules, han.request.convert) { NovelDisplayTransform(rules, han.request.convert) }
+    var script by remember(chapter, transform) { mutableStateOf<SpeechScript?>(null) }
     fun firstVisible(): Int {
         val layout = list.layoutInfo
         return layout.visibleItemsInfo.firstOrNull {
@@ -62,9 +72,9 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             val measured = layouts[it.index]
             // A previous item can still be laid out in the top content padding after
             // scrollToItem. Start at the reader's content edge, including partial text.
-            it.index >= list.firstVisibleItemIndex && n in raw.indices && raw[n] !in markers && measured != null &&
-                measured.layoutInput.text.text == display.paragraphs[n].text && display.paragraphs[n].text.isNotBlank() &&
-                it.offset < layout.viewportEndOffset && it.offset + measured.size.height > maxOf(0, layout.viewportStartOffset)
+            it.index >= list.firstVisibleItemIndex && n in raw.indices &&
+                (raw[n] in markers || measured?.layoutInput?.text?.text == display.paragraphs[n].text && display.paragraphs[n].text.isNotBlank()) &&
+                it.offset < layout.viewportEndOffset && it.offset + (measured?.size?.height ?: it.size) > maxOf(0, layout.viewportStartOffset)
         }?.index?.minus(firstBodyItem) ?: -1
     }
     var edition by remember { mutableStateOf("") }
@@ -79,8 +89,8 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     var engineAttempt by remember { mutableIntStateOf(0) }
-    val session = remember(chapter, display.paragraphs, engineAttempt) {
-        NovelSpeechSession(AndroidNovelSpeech(context), scope, display.paragraphs.map { it.text }, raw, markers, firstVisible(),
+    val session = remember(chapter, script, engineAttempt) {
+        NovelSpeechSession(AndroidNovelSpeech(context), scope, script.orEmpty(), firstVisible(),
             rememberParagraph = { n ->
                 val place = SpeechPosition.at(edition, chapter, revision, n, raw[n])
                 if (place != saved) {
@@ -88,7 +98,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
                     saved = place
                 }
             }, reveal = { list.requestScrollToItem(it + firstBodyItem) },
-            online = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null })
+            online = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null }).apply { setRoles(roles) }
     }
     SideEffect { session.setPronunciations(pronunciations) }
     LaunchedEffect(session) {
@@ -96,7 +106,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
         if (session.paragraph < 0) session.attachVisible(snapshotFlow { firstVisible() }.first { it >= 0 })
     }
     DisposableEffect(session, owner) {
-        session.open()
+        if (script != null) session.open()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) session.checkDeadline()
             if (event == Lifecycle.Event.ON_PAUSE && session.busy) session.pause("阅读器已离开前台，朗读已暂停。")
@@ -105,15 +115,20 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
         onDispose { owner.lifecycle.removeObserver(observer); session.close() }
     }
     val navigation by rememberUpdatedState(nav)
-    LaunchedEffect(chapter) {
+    var loadAttempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(chapter, transform, loadAttempt) {
+        checking = true
+        error = ""
         try {
             withContext(Dispatchers.IO) {
+                check(chapter.downloaded && chapter.url.isNotBlank() && chapter.revision.isNotBlank()) { "当前章节没有可核对的本地正文。" }
                 val catalog = library.catalog()
                 val source = navigation.read(catalog, library.row(catalog, chapter.url))
                 check(source?.chapter?.url == chapter.url && source.chapter.revision == chapter.revision &&
                     source.lines == raw) { "当前正文已变化，请重新打开章节核对。" }
-                catalog.speechEdition to speechRevision(raw, markers)
-            }.let { (version, body) -> edition = version; revision = body }
+                val mapped = navigation.loadScript(context, bookKey, chapter, raw.size, transform)
+                Triple(catalog.speechEdition, speechRevision(raw, markers), mapped)
+            }.let { (version, body, mapped) -> edition = version; revision = body; script = mapped }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message ?: "无法确认本机正文。" }
         finally { checking = false }
@@ -137,8 +152,8 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
                     check(navigation.jump != null || row.url == chapter.url) { "停读位置在当前筛选范围以外，请从本书目录打开。" }
                     val source = navigation.read(catalog, row) ?: error("本地正文不可用，请核对目录。")
                     check(source.chapter.downloaded && source.chapter.url == row.url) { "章节身份已变化，请核对目录。" }
-                    place?.verify(catalog.speechEdition, source.chapter, source.lines, source.markers)
-                    val n = place?.paragraph ?: source.lines.indexOfFirst { it !in source.markers && it.isNotBlank() }
+                    val n = place?.verify(catalog.speechEdition, source.chapter, source.lines, source.markers)
+                        ?: source.lines.indexOfFirst { it.isNotBlank() }
                     check(n in source.lines.indices) { "该章没有可朗读的段落。" }
                     source.chapter to n
                 }
@@ -157,7 +172,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
     }
 
     if (showPronunciations) {
-        NovelPronunciationDialog(session.lines.getOrNull(session.paragraph).orEmpty(), pronunciations, session, save = {
+        NovelPronunciationDialog(session.selectedText(), pronunciations, session, save = {
             pronunciationStore.save(bookKey, it)
             pronunciations = it
         }, close = { showPronunciations = false })
@@ -182,10 +197,11 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
         SpeechWindowFocus(session)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("speech_controls")) {
             Text("${chapter.name} · ${if (session.paragraph >= 0) "第 ${session.paragraph + 1} 段" else "当前无可见正文"}")
-            Text(session.lines.getOrNull(session.paragraph).orEmpty(), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(if (checking) "正在核对本地正文…" else session.message, modifier = Modifier.testTag("speech_status"))
+            Text(session.playingText().ifBlank { if (script != null) "此段没有已选的朗读内容。" else "" }, modifier = Modifier.testTag("speech_passage"), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(if (checking) "正在核对本地正文…" else if (script == null) "尚未开始朗读" else session.message, modifier = Modifier.testTag("speech_status"))
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            val available = !checking && edition.isNotBlank()
+            if (!checking && script == null) TextButton(onClick = { loadAttempt++ }) { Text("重新核对正文") }
+            val available = !checking && edition.isNotBlank() && script != null
             Row {
                 TextButton(enabled = available && session.voice != null && session.paragraph >= 0 && display.ready,
                     onClick = { if (session.busy) session.pause() else { error = ""; session.play() } }) {
@@ -202,7 +218,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             }
             if (session.state == SpeechState.Ended && nav.jump != null && chapter.index < chapter.total)
                 TextButton(enabled = !checking, onClick = { locate(null) }) { Text("打开下一章") }
-            saved?.let { place -> TextButton(enabled = !checking, onClick = { locate(place) }) {
+            saved?.let { place -> TextButton(enabled = available, onClick = { locate(place) }) {
                 Text("回到停读段落 · ${place.title} 第 ${place.paragraph + 1} 段")
             } }
             HorizontalDivider()
@@ -214,6 +230,18 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
                 if (session.busy) session.pause()
                 showPronunciations = true
             }) { Text("本书发音") }
+            Text("朗读内容", style = MaterialTheme.typography.titleSmall)
+            for (role in SpeechRole.entries.filter { it != SpeechRole.Text }) {
+                val enabled = role in roles
+                Row(Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Checkbox) {
+                    roles = if (it) roles + role else roles - role
+                    session.setRoles(roles)
+                    preferences.save(role, it)
+                }.heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = enabled, onCheckedChange = null)
+                    Text(role.label, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
             Text("语速 ${session.rate} 倍")
             Slider(value = session.rate, onValueChange = session::speed, valueRange = 0.5f..2f, steps = 5,
                 modifier = Modifier.testTag("speech_rate").semantics { contentDescription = "朗读语速" })

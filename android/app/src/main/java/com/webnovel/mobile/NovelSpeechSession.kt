@@ -12,7 +12,7 @@ internal enum class SpeechState { Idle, Waiting, Playing, Paused, Ended }
 
 internal class NovelSpeechSession(
     private val output: SpeechOutput, private val scope: CoroutineScope,
-    val lines: List<String>, private val original: List<String>, private val markers: Set<String>, first: Int,
+    private val script: SpeechScript, first: Int,
     private val rememberParagraph: (Int) -> Unit, private val reveal: (Int) -> Unit,
     private val online: () -> Boolean, private val now: () -> Long = SystemClock::elapsedRealtime,
 ) : SpeechEvents {
@@ -81,23 +81,45 @@ internal class NovelSpeechSession(
         rate = value
     }
 
+    private var segment by mutableIntStateOf(0)
+    private var enabledRoles by mutableStateOf(setOf(SpeechRole.Text))
+
+    fun setRoles(value: Set<SpeechRole>) {
+        if (value == enabledRoles) return
+        enabledRoles = value
+        if (busy && !example && !included(paragraph, segment)) {
+            pause()
+            play()
+        }
+    }
+
+    private fun included(row: Int, part: Int): Boolean {
+        val item = script.getOrNull(row)?.getOrNull(part) ?: return false
+        return item.role in enabledRoles && item.text.isNotBlank()
+    }
+
+    fun playingText(): String = if (busy && !example) script[paragraph][segment].text else selectedText()
+
+    fun selectedText() = script.getOrNull(paragraph).orEmpty().filter { it.role in enabledRoles }.joinToString("") { it.text }
+
     fun attachVisible(index: Int) {
-        if (paragraph < 0 && index in lines.indices) paragraph = index
+        if (paragraph < 0 && index in script.indices) paragraph = index
     }
 
     fun neighbor(step: Int): Int? {
         var next = paragraph + step
-        while (next in lines.indices) {
-            if (original[next] !in markers && lines[next].isNotBlank()) return next
+        while (next in script.indices) {
+            if (script[next].indices.any { included(next, it) }) return next
             next += step
         }
         return null
     }
 
     fun move(index: Int, continuePlaying: Boolean = busy) {
-        if (closed || index !in lines.indices || original[index] in markers || lines[index].isBlank()) return
+        if (closed || index !in script.indices) return
         invalidate()
         paragraph = index
+        segment = 0
         cursor = 0
         state = SpeechState.Idle
         message = "已定位到第 ${index + 1} 段"
@@ -114,9 +136,28 @@ internal class NovelSpeechSession(
 
     fun play() {
         if (closed || busy || expired()) return
-        if (paragraph !in lines.indices) { message = "当前视口没有可朗读的正文段落。"; return }
+        if (paragraph !in script.indices) { message = "当前视口没有可朗读的正文段落。"; return }
         if (!obtainVoiceFocus()) return
-        utterance = pronunciations.render(lines[paragraph])
+        queueSelected()
+    }
+
+    private fun queueSelected() {
+        while (!included(paragraph, segment)) {
+            cursor = 0
+            segment++
+            if (segment >= script[paragraph].size) {
+                val next = neighbor(1)
+                if (next == null) {
+                    stop("本章朗读结束")
+                    state = SpeechState.Ended
+                    return
+                }
+                paragraph = next
+                segment = 0
+                reveal(next)
+            }
+        }
+        utterance = pronunciations.render(script[paragraph][segment].text)
         queue()
     }
 
@@ -189,17 +230,9 @@ internal class NovelSpeechSession(
         cursor = chunkEnd
         if (cursor < utterance.length) { queue(); return }
         if (example) { pause("试听结束"); return }
-        val next = neighbor(1)
         cursor = 0
-        if (next == null) {
-            stop("本章朗读结束")
-            state = SpeechState.Ended
-        } else {
-            paragraph = next
-            reveal(next)
-            utterance = pronunciations.render(lines[next])
-            queue()
-        }
+        segment++
+        queueSelected()
     }
 
     override fun failed(id: String, reason: String) { if (active == id) pause(reason) }
@@ -233,6 +266,7 @@ internal class NovelSpeechSession(
         sleepFor(0)
         previewResult = null
         cursor = 0
+        segment = 0
         state = SpeechState.Idle
         message = reason
     }
