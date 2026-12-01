@@ -149,8 +149,11 @@ class ImportTagDeviceTest {
     }
     private fun openFile(doc: Document) {
         root()
-        ui.openCachedShelf()
-        wait(hasText("导入 TXT、EPUB 或 CBZ") and hasClickAction()).performClick()
+        tag("nav_shelf").performClick()
+        val importButton = hasText("导入 TXT、EPUB 或 CBZ") and hasClickAction()
+        wait(importButton or hasText("已缓存"))
+        if (!visible(importButton)) tap("已缓存")
+        wait(importButton).performClick()
         ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots","显示根目录","显示根文件夹") }
         ui.pickDocumentNode { n -> n.text?.toString() in setOf("Downloads","下载","下载内容") &&
             generateSequence(n) { it.parent }.any { it.viewIdResourceName?.substringAfterLast('/') == "roots_list" } }
@@ -287,9 +290,11 @@ class ImportTagDeviceTest {
             val url = "https://$host/note/$runId"
             val intent = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(ctx.packageName)
                 .putExtra(Intent.EXTRA_SUBJECT,epub.title).putExtra(Intent.EXTRA_TEXT,"自制观测选段\n\n$url")
+            // Drive the cross-activity handoff in touch mode, as it is from the Android share sheet.
+            ins.setInTouchMode(true)
             ui.activityRule.scenario.onActivity { it.startActivity(intent) }
-            tag("capture_preview").performClick()
-            tag("capture_save").performClick()
+            tag("capture_preview").assertIsDisplayed().performTouchInput { click() }
+            tag("capture_save").assertIsDisplayed().performTouchInput { click() }
             wait(hasText("已加入稍后读"))
             tap("完成")
             val books = File(OfflineStore.runtimeDir(ctx),"books")
