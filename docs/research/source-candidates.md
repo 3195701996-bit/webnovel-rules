@@ -27,7 +27,7 @@
 | 漫画柜 | 1.2.1 | 待核对来源、运行时及可读范围 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/manhuagui.js) |
 | 漫蛙吧 | 1.0.2 | 待核对来源、运行时及可读范围 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/manwaba.js) |
 | Lanraragi | 1.1.0 | 家庭服务器 · 候选 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/lanraragi.js) |
-| Komga | 1.0.0 | 家庭服务器 · 086 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/komga.js) |
+| Komga | 1.0.0 | 双端已接入并验证 [Komga 1.30.2](../4.0.0-development.md#连接-komga-家庭漫画书库) | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/komga.js) |
 | カドコミ | 1.0.1 | 待核对来源、运行时及可读范围 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/comic_walker.js) |
 | 漫画1234 | 1.0.0 | 待核对来源、运行时及可读范围 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/mh1234.js) |
 | CCC追漫台 | 1.0.1 | 待核对来源、运行时及可读范围 | [配置](https://github.com/venera-app/venera-configs/blob/a04e05591f7832f7166d6660546613c114d6738a/ccc.js) |
