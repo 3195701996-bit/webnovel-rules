@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 
 from .app_utils import cache_key_of, now_iso
 
@@ -120,7 +121,7 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None):
         else:
             chapters = _import_txt(original, stage, identity)
         book.update(source_uid='local', book_url='urn:webnovel:local:' + identity)
-        state = {'book': book,
+        state = {'book': book, 'added_at_ms': time.time_ns() // 1_000_000,
                  'chapters': chapters, 'completed': [c['url'] for c in chapters], 'failed': {},
                  'updated_at': now_iso(), 'local_import': {'format': fmt, 'sha256': identity, 'filename': name}}
         if fmt == 'txt':

@@ -298,7 +298,8 @@
 </dialog>
 <dialog id="detail-more" class="detail-more-dialog" aria-labelledby="detail-more-title">
   <h2 id="detail-more-title">更多操作</h2>
-  <button id="read-first" type="button" hidden onclick="openReader(0)">从头阅读</button>
+  <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">阅读活动</a>
+  <button id="read-first" type="button" hidden onclick="openReader(0, 1, true)">从头阅读</button>
   <h3>作品与书架</h3>
   <div class="detail-options">
     <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
@@ -895,12 +896,13 @@ function continueRead() {
   }
   openReader(readingPosition?.index ?? 0, readingPosition?.page ?? 1);
 }
-function openReader(idx, pg) {
+function openReader(idx, pg, reread = false) {
   const chapter = chapters[idx];
   if (!chapter || !chapter.id) return;
   history.replaceState({...history.state, mangaChapterFocus:String(chapter.id)}, '');
-  location.href = readerUrl() + '&ch=' + idx + '&chapter_id=' + encodeURIComponent(chapter.id)
+  const url = readerUrl() + '&ch=' + idx + '&chapter_id=' + encodeURIComponent(chapter.id)
     + '&pg=' + (pg > 1 ? pg : 1);
+  if (reread) BookActivity.reread(url); else location.href = url;
 }
 function readerUrl() {
   return '/manga_reader?source=' + encodeURIComponent(SOURCE) + '&cid=' + encodeURIComponent(CID)
@@ -1102,5 +1104,6 @@ if (!SOURCE || !CID) {
 }
 </script>
 <script src="/static/js/work_parent.js"></script>
+<script src="/static/js/book_activity_sessions.js"></script>
 </body>
 </html>

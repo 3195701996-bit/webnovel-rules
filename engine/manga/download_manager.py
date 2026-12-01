@@ -2022,13 +2022,17 @@ class DownloadManager:
             if old:
                 images = max(int(old.get("images") or 0), int(images or 0))
                 total = max(int(old.get("chapters") or 0), int(total or 0))
-            now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+            now = time.time()
+            now_ms = int(now * 1000)
+            now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now))
+            added_ms = old.get("added_at_ms") if old is not None else now_ms
             lib = [x for x in lib if not (x.get("source") == source
                                           and x.get("comic_id") == comic_id)]
             lib.append({"source": source, "comic_id": comic_id, "title": title,
                         "cover": cover or (old or {}).get("cover", ""),
                         "chapters": total, "images": images, "status": "done",
-                        "downloaded_at": now_str,
+                        "downloaded_at": now_str, "downloaded_at_ms": now_ms,
+                        **({"added_at_ms": added_ms} if added_ms is not None else {}),
                         "source_name": getattr(ad, "name", source)})
             # 先原子备份当前有效代，再原子替换主记录；任何一步失败都不会
             # 误报成功。下载媒体本身保留，可在修复索引后安全续传/重试。

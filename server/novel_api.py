@@ -2147,7 +2147,7 @@ def api_book_bookmarks(book_key):
             if n == 1 and matches[0] == anchor:
                 prior[0].update(anchor)
                 return
-        items[str(uuid.uuid4())] = anchor
+        items[str(uuid.uuid4())] = dict(anchor, created_at=time.time())
 
     return _change_bookmarks(book_key, add)
 

@@ -1087,7 +1087,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     // 跳到缺页章节时从现存第一页开始，地址栏保留实际原页码。
     if (pg0 === null) {
       pg0 = original;
-      try { history.replaceState(null, '', readerChapterUrl(i, original)); } catch (e) {}
+      try { history.replaceState(history.state, '', readerChapterUrl(i, original)); } catch (e) {}
     }
     // 打开章节时**只给显式打开**写记录：书库/详情点进某一话 = 用户选了这一话；
     // 自动续读打开则保持原记录不动（否则会把"第47话 P30"冲成"第1话 P1"）。
@@ -1834,7 +1834,7 @@ function jumpChapter(i, initialPage = 1, manifest = null) {
   _locateY = -1;       // 丢弃上一章的滚动定位锚点，避免旧校正逻辑干扰新章
   _userMoved = false;
   try {
-    history.replaceState(null, '', chapterUrl);
+    history.replaceState(history.state, '', chapterUrl);
   } catch (e) {}
   gotoChapter(i, true, manifest);      // 目录点选：用户明确选了这一话
 }
@@ -2041,6 +2041,7 @@ bindMangaPageMarks({
 {% if from_list %}<script src="/static/js/manga_read_list_position.js"></script>{% endif %}
 <script src="/static/js/manga_auto_read.js"></script>
 <script src="/static/js/manga_reader_magnifier.js"></script>
+<script src="/static/js/book_activity_sessions.js"></script>
 <script src="/static/js/reading_intervals.js"></script>
 <script src="/static/js/manga_reading_timeline.js"></script>
 </body>

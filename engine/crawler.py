@@ -899,6 +899,7 @@ class CrawlTask:
         self.book: Book = None
         self.completed = []        # url 列表（已下载，持久化格式保持 list 不变）
         self.failed = {}           # url -> reason
+        self._activity_initialized = False
         self._resume = resume
         self._cache_set = None    # 已有缓存 URL 集（爬取期惰性构建一次）
         # B06: completed 的运行时 set 镜像——断点检查 is_done 由 O(n) 列表
@@ -930,6 +931,18 @@ class CrawlTask:
             'failed': self.failed,
             'updated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
         }
+        if not self._activity_initialized:
+            try:
+                with open(self.state_file, encoding="utf-8") as stream:
+                    prior = json.load(stream)
+                self._added_at_ms = prior.get("added_at_ms") if isinstance(prior, dict) else None
+            except FileNotFoundError:
+                self._added_at_ms = time.time_ns() // 1_000_000
+            except (OSError, ValueError):
+                self._added_at_ms = None
+            self._activity_initialized = True
+        if self._added_at_ms:
+            state["added_at_ms"] = self._added_at_ms
         self._atomic_json(self.state_file, state)
         self._atomic_json(self.chapters_file, state['chapters'])
 
@@ -941,6 +954,8 @@ class CrawlTask:
                 st = json.load(f)
             from .novel_metadata import overlay_metadata
             st = overlay_metadata(self.state_file, st)
+            self._added_at_ms = st.get('added_at_ms')
+            self._activity_initialized = True
             self.book = Book(self.source, st['book'].get('book_url', self.book_url))
             for k, v in st.get('book', {}).items():
                 setattr(self.book, k, v)

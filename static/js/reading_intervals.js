@@ -84,7 +84,14 @@ const ReadingIntervals = (() => {
       }
       return false;
     }
-    function sample() { meter(readable(), Date.now(), performance.now()); }
+    function sample() {
+      const active = readable();
+      meter(active, Date.now(), performance.now());
+      if (active && window.BookActivity) {
+        if (kind === 'novel') BookActivity.observe(kind, KEY, '');
+        else BookActivity.observe(kind, CID, SOURCE);
+      }
+    }
     const observer = new IntersectionObserver(entries => {
       for (const e of entries) {
         if (e.target.isConnected && e.isIntersecting) visible.add(e.target);

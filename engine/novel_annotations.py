@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 import json
 import re
 import sqlite3
+import time
 import unicodedata
 from uuid import uuid4
 
@@ -163,6 +164,9 @@ def _store(directory, *, write=False, create=False):
                 p1 INTEGER NOT NULL, a1 INTEGER NOT NULL, quote TEXT NOT NULL,
                 before_text TEXT NOT NULL, after_text TEXT NOT NULL,
                 color TEXT NOT NULL, note TEXT NOT NULL, revision TEXT NOT NULL)""")
+            if not any(row[1] == "at_ms" for row in db.execute("PRAGMA table_info(annotations)")):
+                db.execute("ALTER TABLE annotations ADD COLUMN at_ms INTEGER")
+            db.execute("CREATE INDEX IF NOT EXISTS annotation_activity ON annotations(edition,at_ms,id) WHERE at_ms IS NOT NULL")
             db.execute("CREATE INDEX IF NOT EXISTS chapter_annotations ON annotations(edition, url)")
         yield db
 
@@ -222,9 +226,9 @@ def create(directory, state, url, chapter_revision, start, end, quote, color, no
     ident, edition = uuid4().hex, _edition(directory, state)
     with _store(directory, write=True, create=True) as db:
         db.execute("""INSERT INTO annotations (id,edition,url,title,chapter_revision,p0,a0,p1,a1,quote,
-                      before_text,after_text,color,note,revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      before_text,after_text,color,note,revision,at_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                    (ident, edition, url, chapter["name"], chapter_revision, start["paragraph"], start["offset"],
-                    end["paragraph"], end["offset"], quote, before, after, color, note, uuid4().hex))
+                    end["paragraph"], end["offset"], quote, before, after, color, note, uuid4().hex, time.time_ns() // 1_000_000))
         return _item(_row(db, edition, ident))
 
 

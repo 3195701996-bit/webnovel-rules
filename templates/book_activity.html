@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>阅读活动</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+#activity{max-width:44rem;margin:auto;padding:1rem;overflow-wrap:anywhere}
+#activity details{margin-block:.6rem}#activity select,#activity button{font:inherit;padding:.45rem;color:inherit;background:var(--surface);border:1px solid currentColor;border-radius:.4rem}
+#activity ol{padding-inline-start:1.5rem}#activity li{padding:.4rem 0}
+#activity time{font-variant-numeric:tabular-nums;margin-inline-end:.8rem}#activity p{line-height:1.45}
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main"><section id="activity" data-kind="{{ work.kind }}" data-key="{{ work.key }}" data-source="{{ work.source }}">
+<a href="{{ url_for('novel_detail_page',key=work.key,catalog=request.args.get('catalog','')) if work.kind=='novel' else url_for('manga_detail_page',source=request.args.get('source'),id=work.key,catalog=request.args.get('catalog','')) }}">← 返回作品详情</a>
+<h1>阅读活动</h1>
+<details><summary id="edition">作品版本</summary><p>{{ '小说' if work.kind == 'novel' else '漫画 · ' + work.source }} · {{ work.key }}</p></details>
+<label>时间顺序 <select id="order"><option value="desc">从新到旧</option><option value="asc">从旧到新</option></select></label>
+<p id="status" role="status"></p><div id="days"></div>
+<button type="button" id="load" hidden>加载更多</button></section></main>
+<script src="/static/js/book_activity_sessions.js"></script><script src="/static/js/book_activity.js"></script>
+</body></html>

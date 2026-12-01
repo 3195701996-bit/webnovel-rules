@@ -165,6 +165,10 @@
   <details class="novel-tools" id="novel-tools" hidden>
     <summary class="op-btn">更多工具</summary>
     <div class="novel-tools-actions">
+      {% if request.args.get('key') %}
+      <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='novel',key=request.args.get('key'),catalog=request.args.get('catalog','')) }}">阅读活动</a>
+      <button class="op-btn" id="activity-reread" type="button" hidden>从头重读</button>
+      {% endif %}
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
       <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
       <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
@@ -534,6 +538,12 @@ async function loadLibraryMode() {
           }
           const idx = (pd && pd.ok) ? (parseInt(pd.idx, 10) || 0) : 0;
           if (idx > 0 && !pd.needs_selection) $('#book-progress').textContent = '读到第 ' + idx + ' 章';
+          const restart = $('#activity-reread');
+          const first = chs[0];
+          if (restart) {
+            restart.hidden = !(idx > 0 && first.index === 1 && first.downloaded);
+            restart.onclick = () => BookActivity.reread(chapterReaderUrl(first));
+          }
           const ordinal = chs.findIndex(c => c.index === idx) + 1;
           if (localCatalog && ordinal && !pd.needs_selection) {
             $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY) + (localCatalog ? '?catalog=local' : '');
@@ -815,5 +825,6 @@ else {
 }
 </script>
 <script src="/static/js/work_parent.js"></script>
+<script src="/static/js/book_activity_sessions.js"></script>
 </body>
 </html>
