@@ -107,7 +107,10 @@ class MangaSourceMigrationDeviceTest {
         }
     }
 
-    private fun click(label: String) = wait(hasText(label) and hasClickAction()).performClick()
+    private fun click(label: String) {
+        val action = hasText(label) and hasClickAction()
+        if (label == "返回详情") wait(action).performClick() else panel(action).performClick()
+    }
     private fun chooseOne() {
         panel(hasTestTag("migration_row:id:a")).performClick()
         panel(hasText("名称相同", substring = true) and hasClickAction()).performClick()
@@ -154,9 +157,13 @@ class MangaSourceMigrationDeviceTest {
         click("核对所选记录（2）")
         panel(hasText("海堤 →", substring = true)).assertExists()
         panel(hasText("潮位 →", substring = true)).assertExists()
+        panel(hasText("确认迁入") and hasClickAction()).assertIsDisplayed()
         shot("核对")
         assertEquals(setOf("n5"), readSet(stored(target)))
-        click("确认迁入")
+        val button = panel(hasText("确认迁入") and hasClickAction()).fetchSemanticsNode()
+        val coordinates = button.layoutInfo.coordinates
+        val center = coordinates.localToScreen(androidx.compose.ui.geometry.Offset(coordinates.size.width / 2f, coordinates.size.height / 2f))
+        Shell.run("input tap ${center.x.toInt()} ${center.y.toInt()}")
         panel(hasText("续读位置已更新。", substring = true))
         val merged = stored(target)
         assertEquals(setOf("n1", "n5"), readSet(merged))
@@ -187,7 +194,7 @@ class MangaSourceMigrationDeviceTest {
         panel(hasText("请重新核对。", substring = true))
         assertEquals(newer, stored(target).toString())
         panel(hasText("重新读取") and hasClickAction()).performClick()
-        wait(hasText("核对所选记录（0）")).assertIsNotEnabled()
+        panel(hasText("核对所选记录（0）")).assertIsNotEnabled()
         chooseOne()
         click("核对所选记录（1）")
         click("确认迁入")

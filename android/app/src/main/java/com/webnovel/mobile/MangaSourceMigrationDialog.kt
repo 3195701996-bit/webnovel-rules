@@ -204,42 +204,42 @@ internal fun MangaSourceMigrationDialog(gateway: EngineGateway, ep: EngineEndpoi
                             }
                         }
                     }
-                }
-                if (saved.isEmpty() && error.isEmpty() && proof != null && old != null) {
-                    val target = candidate
-                    val used = row != null && target != null && choices.values.any { it.oldId != row.oldId && it.target.id == target.id }
-                    when {
-                        row != null -> {
-                            if (used) Text("目标话已由另一条原话选用。")
-                            Button({
-                                if (target != null && (read || cursor != MigrationCursor.Keep)) {
-                                    choices[row.oldId] = MigrationChoice(row.oldId, row.name, target, read, cursor)
-                                } else choices.remove(row.oldId)
-                                editor = null
-                            }, enabled = !used && (existing != null || target != null && (read || cursor != MigrationCursor.Keep))) {
-                                Text(if (!read && cursor == MigrationCursor.Keep && existing != null) "撤销本话选择" else "选好这一话")
+                    if (saved.isEmpty() && error.isEmpty() && proof != null && old != null) item {
+                        val target = candidate
+                        val used = row != null && target != null && choices.values.any { it.oldId != row.oldId && it.target.id == target.id }
+                        when {
+                            row != null -> {
+                                if (used) Text("目标话已由另一条原话选用。")
+                                Button({
+                                    if (target != null && (read || cursor != MigrationCursor.Keep)) {
+                                        choices[row.oldId] = MigrationChoice(row.oldId, row.name, target, read, cursor)
+                                    } else choices.remove(row.oldId)
+                                    editor = null
+                                }, enabled = !used && (existing != null || target != null && (read || cursor != MigrationCursor.Keep))) {
+                                    Text(if (!read && cursor == MigrationCursor.Keep && existing != null) "撤销本话选择" else "选好这一话")
+                                }
                             }
-                        }
-                        review -> Button({
-                            if (saving) return@Button
-                            val batch = choices.values.toList()
-                            saving = true
-                            attempted = true
-                            scope.launch {
-                                try {
-                                    api.apply(old, proof.revision, batch)
-                                    saved = "已迁入 ${batch.count { it.read }} 条已读记录。" +
-                                        if (batch.any { it.cursor != MigrationCursor.Keep }) "续读位置已更新。" else "已保留目标续读位置。"
-                                } catch (e: CancellationException) { throw e }
-                                catch (e: Exception) {
-                                    choices.clear()
-                                    review = false
-                                    error = e.message ?: "迁入失败，请重新核对。"
-                                } finally { saving = false }
+                            review -> Button({
+                                if (saving) return@Button
+                                val batch = choices.values.toList()
+                                saving = true
+                                attempted = true
+                                scope.launch {
+                                    try {
+                                        api.apply(old, proof.revision, batch)
+                                        saved = "已迁入 ${batch.count { it.read }} 条已读记录。" +
+                                            if (batch.any { it.cursor != MigrationCursor.Keep }) "续读位置已更新。" else "已保留目标续读位置。"
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        choices.clear()
+                                        review = false
+                                        error = e.message ?: "迁入失败，请重新核对。"
+                                    } finally { saving = false }
+                                }
+                            }, enabled = !saving) { Text(if (saving) "正在迁入…" else "确认迁入") }
+                            else -> Button({ focus.clearFocus(); review = true }, enabled = choices.isNotEmpty()) {
+                                Text("核对所选记录（${choices.size}）")
                             }
-                        }, enabled = !saving) { Text(if (saving) "正在迁入…" else "确认迁入") }
-                        else -> Button({ focus.clearFocus(); review = true }, enabled = choices.isNotEmpty()) {
-                            Text("核对所选记录（${choices.size}）")
                         }
                     }
                 }
