@@ -350,6 +350,7 @@ fun MangaDetailScreen(
     MangaAutoDownloadSubscription(gateway, ep, source, comicId, membership, currentAutoDownload)
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var showRetention by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showEinkExport by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -493,6 +494,13 @@ fun MangaDetailScreen(
     // 目录模式属于详情请求身份的一部分：同作品从完整目录切到本地书架目录时，
     // 必须取消旧请求并重载，不能只靠按模式分开的缓存而继续显示旧目录。
     LaunchedEffect(gateway, ep, source, comicId, localCatalog) { reload() }
+    if (showRetention) WorkRetentionDialog(gateway, ep, comicId, source, detail?.title.orEmpty()) { changed ->
+        showRetention = false
+        if (changed) {
+            MangaReadCache.invalidate(source, comicId)
+            reload()
+        }
+    }
     LaunchedEffect(undoFavorite.revision, detail != null) {
         val current = detail ?: return@LaunchedEffect
         val changed = undoFavorite.revision
@@ -834,6 +842,7 @@ fun MangaDetailScreen(
                                     TextButton(onClick = { showMetadata = true }) { Text("编辑漫画资料") }
                                 }
                                 DetailSection("下载与更新")
+                                if (d.downloadedCount > 0) RetentionEntry { showRetention = true }
                                 if (autoDownload != null) {
                                     MangaAutoDownloadRow(autoDownload, canEdit = !favoriteBusy && !undoFavorite.busy(edition),
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg))

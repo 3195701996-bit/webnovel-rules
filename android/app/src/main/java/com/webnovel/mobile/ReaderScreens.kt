@@ -151,6 +151,7 @@ fun BookDetailScreen(
     var cleaning by remember { mutableStateOf(false) }
     var cleanPreview by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var showReplacementRules by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showRetention by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
     var exportNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -242,6 +243,10 @@ fun BookDetailScreen(
         }
     }
 
+    if (showRetention) WorkRetentionDialog(gateway, ep, bookKey, null, detail?.name.orEmpty()) { changed ->
+        showRetention = false
+        if (changed) reload()
+    }
     if (showOriginalRecovery) {
         NovelRecoveryScreen(bookKey, ep.port, gateway, onClose = { showOriginalRecovery = false },
             onChanged = { reload() })
@@ -366,6 +371,7 @@ fun BookDetailScreen(
                         }
                         item {
                             NovelToolGroup("正文与书库维护") {
+                                if (d.chapters.any { it.downloaded }) RetentionEntry { showRetention = true }
                                 if (!localCatalog && !d.localImport) {
                                     TextButton(onClick = ::checkForUpdates, enabled = !checking) { Text(if (checking) "检查中…" else "检查更新") }
                                     if (missingCount > 0) TextButton(onClick = ::downloadMissing) { Text("下载缺失章节（$missingCount）") }

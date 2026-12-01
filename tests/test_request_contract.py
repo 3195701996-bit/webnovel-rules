@@ -308,6 +308,8 @@ _SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
 
 
 @pytest.mark.parametrize(("file", "original", "replacement", "diagnostics"), [
+    (_CLIENT / "WorkRetention.kt", '"/api/storage/retention/apply"', '"/api/storage/retention/preview"',
+     ("retention/preview 发了服务端不读的键 ['chapter_ids', 'revision']",)),
     (_SCHEDULE_KT, '.put("page", snapshot.page)', '.put("paging", snapshot.page)',
      ("服务端不读的键 ['paging']", "读 page，")),
     (_SCHEDULE_KT, '.put("revision", snapshot.revision)', '',
@@ -329,7 +331,7 @@ _SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
     ("server/novel_api.py", 'defaults={"calendar": True}', 'defaults={"calendar": False}',
      ("daily-plan/schedule 发了服务端不读的键 ['number', 'page', 'start_on']",
       "daily-plan/schedule 读 target_chars，")),
-], ids=["typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
+], ids=["retention-apply-sent-to-preview", "typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
         "wrong-existing-route", "one-unproven-constructor-argument", "engine-read", "empty-object", "get-only-day", "wrong-flask-default"])
 def test_cli_rejects_one_real_source_mutation(tmp_path, file, original, replacement, diagnostics):
     # Mutate a private copy. The CLI scans the same production inputs as CI.

@@ -366,6 +366,67 @@ class _WriteBranch(ast.NodeTransformer):
         return node
 
 
+class _LiteralDispatch(_WriteBranch):
+    """Specialize a delegated request reader for its route's literal operation."""
+
+    def visit_Compare(self, node):
+        node = super().visit_Compare(node)
+        if (isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.left, ast.Constant)
+                and isinstance(node.comparators[0], ast.Constant) and isinstance(node.ops[0], (ast.Eq, ast.NotEq))):
+            return ast.Constant((node.left.value == node.comparators[0].value) == isinstance(node.ops[0], ast.Eq))
+        return node
+
+    def visit_BoolOp(self, node):
+        self.generic_visit(node)
+        first = node.values[0]
+        if isinstance(first, ast.Constant):
+            if bool(first.value) == isinstance(node.op, ast.Or):
+                return first
+            return node.values[1] if len(node.values) == 2 else ast.BoolOp(node.op, node.values[1:])
+        return node
+
+    def generic_visit(self, node):
+        node = super().generic_visit(node)
+        for _, block in ast.iter_fields(node):
+            if isinstance(block, list):
+                for i, stmt in enumerate(block):
+                    if isinstance(stmt, (ast.Return, ast.Raise)):
+                        del block[i + 1:]
+                        break
+        return node
+
+
+def _dispatch_keys(handler, method):
+    """Follow a direct, locally imported server handler invoked with one literal mode."""
+    if len(handler.body) != 2 or not isinstance(handler.body[1], ast.Return):
+        return set()
+    imp = handler.body[0]
+    if not (isinstance(imp, ast.ImportFrom) and imp.module and imp.module.startswith("server.")):
+        return set()
+    call = handler.body[1].value
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and not call.keywords
+            and len(call.args) == 1 and isinstance(call.args[0], ast.Constant)):
+        return set()
+    name = next((ref.name for ref in imp.names if (ref.asname or ref.name) == call.func.id), None)
+    if not name:
+        return set()
+    module = _server_file(imp.module.removeprefix("server.").replace(".", "/") + ".py")
+    for target in ast.parse(module).body:
+        if not (isinstance(target, ast.FunctionDef) and target.name == name and len(target.args.args) == 1):
+            continue
+        mode = target.args.args[0].arg
+        tree = _LiteralDispatch({mode: call.args[0].value}, method).visit(target)
+        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        # A lookup assigned for another operation has no consumer on this route.
+        for stmt in ast.walk(tree):
+            if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                    and stmt.targets[0].id not in used and isinstance(stmt.value, ast.Call)
+                    and isinstance(stmt.value.func, ast.Attribute) and stmt.value.func.attr == "get"):
+                stmt.value = ast.Constant(None)
+        return _handler_keys(tree, {}, method)
+    return set()
+
+
 def _version_reassigned_inputs(tree):
     """Distinguish successive straight-line bindings before collecting request reads.
 
@@ -458,6 +519,7 @@ def server_routes():
                         flags.update(ast.literal_eval(options["defaults"]))
                     keys = _handler_keys(handler, flags, method)
                     keys.update(bounded_routes.get(handler.name, ()))
+                    keys.update(_dispatch_keys(handler, method))
                     out.setdefault(_norm(path), (set(), path))[0].update(keys)
     return out
 

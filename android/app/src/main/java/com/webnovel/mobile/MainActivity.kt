@@ -677,11 +677,11 @@ private fun HomeScaffold(
                 top is BookActivityPage -> BookActivityScreen(top, gateway, ready, pop, onRetry)
                 top == Dest.ReadingStats || top == Dest.ReadingGoal -> ReadingStatsScreen(gateway, ready, pop, goals = top == Dest.ReadingGoal)
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
-                ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop,
+                ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop, onReconnect = onRetry,
                     onActivity = { push(BookActivityPage(ActivityBook.manga(top.source, top.comicId), it)) },
                     onReread = { push(Dest.OfflineManga(top.source, top.comicId, reread = true)) },
                     onRead = { push(Dest.OfflineManga(top.source, top.comicId)) })
-                ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog,
+                ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog, onReconnect = onRetry,
                     onBack = pop, onFull = { push(Dest.Detail(top.key)) },
                     onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },
                     onReread = { row -> push(Dest.OfflineNovel(top.key, row.index, row, reread = true)) },
