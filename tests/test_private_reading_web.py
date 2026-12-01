@@ -5,6 +5,7 @@ from uuid import uuid4
 from io import BytesIO
 from zipfile import ZipFile
 
+from PIL import Image
 from playwright.sync_api import expect
 
 from novel_reader_controls import open_chapter_steps, reveal_reader_tools
@@ -171,16 +172,24 @@ def test_manga_private_read_set_refresh_and_ordinary_page(libraries, reader_brow
     expect(page.locator("#work-parent")).to_have_attribute("aria-label", "退出无痕阅读")
     expect(page.locator("#reader-chapter-label")).to_have_text(chapters[1]["name"])
     page.wait_for_function("[...document.querySelectorAll('#stage img')].some(i=>i.naturalWidth)")
+    first_image = page.locator("#stage img").first
+    first_image.scroll_into_view_if_needed()
+    first_image.evaluate("image => image.decode()")
     page.context.set_offline(True)
     try:
-        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        first_image.evaluate("image => image.scrollIntoView({block: 'center'})")
         page.wait_for_function("!navigator.onLine")
     finally:
         page.context.set_offline(False)
     page.wait_for_function("navigator.onLine")
     reveal_manga(page)
     page.wait_for_function("document.querySelector('#reader-top').getBoundingClientRect().top >= -0.5")
-    page.screenshot(path=tmp_path/"manga-private.png")
+    capture = tmp_path / "manga-private.png"
+    page.screenshot(path=capture)
+    with Image.open(capture) as shot:
+        paper = (231, 238, 234)  # background of the synthetic survey chart
+        colors = shot.convert("RGB").getcolors(shot.width * shot.height)
+        assert any(color == paper and count > shot.width * shot.height // 20 for count, color in colors)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("link", name="退出无痕阅读").click()
     expect(page).to_have_url(detail)
