@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自动备份与恢复</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.backups {max-width:58rem;margin-inline:auto;padding:1rem}
+.backups section {margin-block:1.5rem}.backups fieldset {border:0;padding:0;margin:0}
+.backups label {display:inline-flex;align-items:center;gap:.5rem;min-height:48px}
+.backups .fields,.backups .actions {display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem}
+.backups input:not([type=checkbox]),.backups select,.backups .btn {min-height:48px}
+.backups select {max-width:100%}.backups [hidden] {display:none!important}
+.backups dialog {max-width:min(28rem,92vw);color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin:auto}
+.backups dialog::backdrop {background:#0007}.backups p {overflow-wrap:anywhere}
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main class="backups" id="shell-main" tabindex="-1">
+<a class="btn" data-reader-parent href="/library?view=settings">← 返回设置</a>
+<h1>自动备份与恢复</h1>
+<p>备份书源、分组、书签、批注、清洗例外及阅读进度。恢复点保存在本机引擎的数据目录，可下载 ZIP 另存。</p>
+<section><h2>每日计划</h2>
+<form id="config"><fieldset id="fields" disabled>
+<label><input id="enabled" type="checkbox">启用自动备份</label>
+<div class="fields"><label>每天 <input id="time" type="time" required></label><span id="zone"></span>
+<label>保留份数 <input id="keep" type="number" min="1" max="30" required style="width:5rem"></label>
+<button class="btn" type="submit">保存计划</button></div></fieldset></form>
+<p>引擎运行时按本机时间执行。当天错过的计划在启动后补一次；下次成功备份后清理超额恢复点。</p></section>
+<section><h2>备份记录</h2>
+<p id="success"></p><p id="failure"></p><p id="pending"></p>
+<div class="actions"><button class="btn primary" id="create" disabled>立即备份</button>
+<button class="btn" id="refresh">刷新记录</button></div></section>
+<section><h2>恢复点</h2>
+<label for="points">选择恢复点</label> <select id="points" disabled></select>
+<p id="inventory"></p><p>{{ excluded }}</p>
+<div class="actions"><a id="download" class="btn" hidden>下载备份 ZIP</a>
+<button id="restore" class="btn" disabled>恢复所选备份</button></div></section>
+<p id="message" role="status"></p>
+<dialog id="confirm" aria-labelledby="confirm-title"><h2 id="confirm-title">确认恢复</h2>
+<p id="summary"></p><p>包内配置和进度将覆盖当前同名记录，小说划线与批注按版本合并。包外文件保留。</p>
+<div class="actions"><button class="btn" id="cancel" autofocus>取消</button><button class="btn primary" id="apply">确认恢复这个版本</button></div></dialog>
+</main><script src="/static/js/reader_child_parent.js"></script><script src="/static/js/auto_backups.js"></script></body></html>
