@@ -30,13 +30,14 @@ MOCK_HTML = """<html><body>
 </body></html>"""
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def _mock_fetcher():
     """替换 Fetcher.get/post 为返回固定 HTML"""
     from engine import fetcher as fetcher_mod
     # 保留原始类引用（供限流等静态方法测试）
     import engine.fetcher as _rf
-    _rf.REAL_FETCHER_CLASS = _rf.Fetcher
+    real = _rf.Fetcher
+    _rf.REAL_FETCHER_CLASS = real
 
     class _R:
         status_code = 200
@@ -78,6 +79,14 @@ def _mock_fetcher():
             continue
         if getattr(_mod, "Fetcher", None) is _rf.REAL_FETCHER_CLASS:
             _mod.Fetcher = MockFetcher
+    try:
+        yield
+    finally:
+        # Also restore modules imported by this suite after the fixture started.
+        for name, module in list(_sys.modules.items()):
+            if name.startswith("engine.") and getattr(module, "Fetcher", None) is MockFetcher:
+                module.Fetcher = real
+        del _rf.REAL_FETCHER_CLASS
 
 
 @pytest.fixture(scope="module")

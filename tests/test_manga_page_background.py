@@ -155,7 +155,16 @@ def test_anchor_and_unreadable_edges(reader, mode, width):
         page.goto(page.url + "&pg=2")
         expect(page.locator(".page-view.double img")).to_have_count(2)
     expect(body).to_have_css("background-color", GREEN)
-    fallback = page.locator(".chap-banner").evaluate("e => getComputedStyle(e).backgroundColor")
+    # A chapter banner may be replaced while the paged view settles. Sample the
+    # theme fallback itself in one browser task, independent of that transient node.
+    fallback = page.evaluate("""() => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--bg)";
+        document.body.append(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+    }""")
     page.evaluate("jumpChapter(1)")
     page.wait_for_function("document.querySelector('#stage img')?.src.includes('/art/broken')")
     expect(body).to_have_css("background-color", fallback)
