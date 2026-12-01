@@ -22,6 +22,21 @@ def inspect_notes(page):
     }""", SCOPE)
 
 
+def hold_next_inbox_response(page):
+    page.add_init_script("""(() => {
+        if (location.pathname !== '/manga_inbox' || sessionStorage.getItem('held-notice-response')) return;
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+            const response = await original(...args);
+            if (!response.url.includes('/favorites/notifications?') || window.heldCursorResponse) return response;
+            sessionStorage.setItem('held-notice-response', '1');
+            window.heldCursorResponse = response.status;
+            await new Promise(resolve => { window.releaseCursorResponse = resolve; });
+            return response;
+        };
+    })()""")
+
+
 def check_inbox(page, failed=False):
     with page.expect_response(lambda r: r.url.endswith("/favorites/check-updates") and r.request.method == "POST"):
         page.get_by_role("button", name="检查收藏", exact=True).click()
@@ -82,12 +97,20 @@ def test_from_favorite_to_real_notification_and_stable_reader(library, reader_br
         assert "/cover?catalog=local" in note["icon"]
         assert page.request.get(note["icon"]).body() == library.photo
         assert parse_qs(urlsplit(note["href"]).query)["chapter_id"] == [new.id]
-        assert page.locator(".favorite-notification-item img").evaluate("img => img.complete && img.naturalWidth === 320")
+        assert page.locator(".favorite-notification-item img").evaluate("img => img.decode().then(() => img.naturalWidth)") == 320
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.screenshot(path=tmp_path / f"notification-{width}.png")
         if width == 1280:
+            # The new document must display an existing system notification even
+            # while delivery of its next cursor response is still outstanding.
+            hold_next_inbox_response(page)
             page.get_by_role("link", name="追更收件箱").click()
-            expect(card).to_be_visible()
+            page.wait_for_function("window.heldCursorResponse === 200")
+            assert inspect_notes(page) == notes
+            try:
+                expect(card).to_be_visible()
+            finally:
+                page.evaluate("window.releaseCursorResponse()")
         original_rows = list(catalog)
         catalog.clear()
         check_inbox(page, failed=True)
@@ -123,6 +146,31 @@ def test_from_favorite_to_real_notification_and_stable_reader(library, reader_br
         assert inspect_notes(page) == [] and not errors
     finally:
         context.close()
+
+
+def test_completed_check_during_previous_empty_feed(library, reader_browser):
+    base, page = reader_browser
+    page.context.grant_permissions(["notifications"], origin=base)
+    detail((base, page))
+    favorite(page, False).click()
+    expect(favorite(page, True)).to_be_enabled()
+    page.goto(base + "/manga_inbox")
+    check_inbox(page)
+    page.get_by_role("button", name="开启本机新章通知").click()
+    expect(page.get_by_role("button", name="关闭本机新章通知")).to_be_enabled()
+    hold_next_inbox_response(page)
+    page.reload()
+    page.wait_for_function("window.heldCursorResponse === 200")
+    new = Chapter("late-chart", "第4话 复测")
+    library.catalogs[FIELD].append(new)
+    try:
+        check_inbox(page)
+        assert inspect_notes(page) == []
+    finally:
+        page.evaluate("window.releaseCursorResponse()")
+    expect(page.get_by_role("link", name=TITLE + " · " + new.name)).to_be_visible()
+    notes = inspect_notes(page)
+    assert len(notes) == 1 and notes[0]["label"] == new.name
 
 
 def test_denied_permission_creates_no_subscription(reader_browser):

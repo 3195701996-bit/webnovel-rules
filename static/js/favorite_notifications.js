@@ -9,7 +9,7 @@
   const list = document.querySelector('[data-notification-list]');
   const supported = window.isSecureContext && 'Notification' in window && navigator.serviceWorker && navigator.locks;
   const tagPrefix = 'favorite-chapter-';
-  let busy = false;
+  let busy = false, refreshAgain = false;
   function message(text) { if (status) status.textContent = text; }
   function cursor() { return localStorage.getItem(key); }
   function controls() {
@@ -108,16 +108,29 @@
     await showCurrent(reg);
   }
   async function refresh() {
-    if (!supported || busy || !cursor()) return;
+    if (!supported || !cursor()) return;
+    if (busy) { refreshAgain = true; return; }
     busy = true;
     try {
-      await navigator.locks.request(key, async () => {
-        try { await deliver(); }
-        catch (error) {
-          if (error.status === 409) { clear(); await closeNotes(); }
-          message(error.message);
-        }
-      });
+      // The device already owns these notifications. Navigating to the inbox or
+      // shelf must not wait for a network response or another tab's delivery lock.
+      if (Notification.permission === 'granted') {
+        const existing = await navigator.serviceWorker.getRegistration(scope);
+        if (existing) await showCurrent(existing);
+      }
+      do {
+        refreshAgain = false;
+        await navigator.locks.request(key, async () => {
+          try { await deliver(); }
+          catch (error) {
+            if (error.status === 409) { clear(); await closeNotes(); }
+            message(error.message);
+          }
+        });
+        // A catalog check can finish while an earlier response is in flight.
+      } while (refreshAgain && cursor());
+    } catch (error) {
+      message(error.message);
     } finally { busy = false; }
   }
   if (toggle) toggle.onclick = async () => {
