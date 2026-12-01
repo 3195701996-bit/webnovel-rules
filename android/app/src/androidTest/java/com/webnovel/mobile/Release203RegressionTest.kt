@@ -533,8 +533,10 @@ class Release203RegressionTest {
 
     @Test fun novelDetailActionsRemainReadableOnPhone() {
         connect()
-        book = SelfTestBook("selftest_release203_layout").also { it.create() }
-        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
+        val fixture = SelfTestBook("selftest_release203_layout", "详情工具排版验收")
+        book = fixture
+        fixture.create()
+        rule.openCachedNovel(fixture.title)
         rule.waitUntil(30_000) { rule.onAllNodesWithText("查看完整目录").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("查看完整目录").performClick()
         val advanced = listOf("novel_recovery_button", "reader_edition_button", "novel_metadata_button")

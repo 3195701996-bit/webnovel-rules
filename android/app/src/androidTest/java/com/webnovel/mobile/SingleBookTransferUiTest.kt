@@ -44,6 +44,7 @@ class SingleBookTransferUiTest {
             rule.closeNovelTools()
             click("← 返回")
             assertTrue(dir.deleteRecursively())
+            rule.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText("导入单书转移包"))
             click("导入单书转移包")
             rule.pickDocumentNode { it.text?.toString() == name }
             rule.waitUntil(30_000) { rule.onAllNodesWithText("确认后加入本机书库。").fetchSemanticsNodes().isNotEmpty() }

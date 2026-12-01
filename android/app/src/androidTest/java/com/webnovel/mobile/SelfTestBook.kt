@@ -21,7 +21,7 @@ import java.io.File
  *
  * 测试结束必须 [cleanup]：删掉书目录、把全局阅读进度文件恢复原样。
  */
-class SelfTestBook(private val key: String = "自检_reader_path") {
+class SelfTestBook(private val key: String = "自检_reader_path", val title: String = BOOK_NAME) {
 
     companion object {
         private const val URL1 = "https://selftest.invalid/book/chapter-1.html"
@@ -74,7 +74,7 @@ class SelfTestBook(private val key: String = "自检_reader_path") {
 
         val state = JSONObject().apply {
             put("book", JSONObject().apply {
-                put("name", BOOK_NAME)
+                put("name", title)
                 put("author", "自检")
                 put("intro", "本目录由仪器化自检创建，用于验证详情页与原生阅读器的数据链路。")
                 put("source_uid", "selftest")

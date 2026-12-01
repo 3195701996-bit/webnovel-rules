@@ -77,7 +77,7 @@ class ReadingStatusUiTest {
     @Test fun pauseAndResumeWithSavedChapter() {
         val ctx = rule.activity.applicationContext
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
-        val book = SelfTestBook("qa_reading_status")
+        val book = SelfTestBook("qa_reading_status", "暂停与续读验收")
         val file = File(ctx.filesDir, "runtime/reading_status.json")
         val previous = file.takeIf { it.exists() }?.readBytes()
         try {
@@ -91,8 +91,8 @@ class ReadingStatusUiTest {
             rule.activityRule.scenario.recreate()
             rule.openCachedShelf()
             rule.onNodeWithTag("open_reading_status").performClick()
-            rule.onNode(hasSetTextAction()).performTextReplacement(SelfTestBook.BOOK_NAME)
-            click(SelfTestBook.BOOK_NAME)
+            rule.onNode(hasSetTextAction()).performTextReplacement(book.title)
+            click(book.title)
             rule.novelTool(hasText("阅读状态")).performClick()
             visible("当前状态 · 在读")
             click("暂停"); visible("当前状态 · 暂停")
@@ -103,12 +103,12 @@ class ReadingStatusUiTest {
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
             visible("没有符合条件的作品")
             click("暂停")
-            visible(SelfTestBook.BOOK_NAME); click("更改状态")
+            visible(book.title); click("更改状态")
             click("弃读"); visible("当前状态 · 弃读"); click("← 返回")
             visible("没有符合条件的作品")
             click("弃读"); click("更改状态")
             click("在读"); visible("当前状态 · 在读"); click("← 返回")
-            click("在读"); visible(SelfTestBook.BOOK_NAME)
+            click("在读"); visible(book.title)
             assertEquals(original, runBlocking { gateway.httpText(port,position).body })
             assertTrue(book.exists())
             val archive = File.createTempFile("reading-status", ".zip", ctx.cacheDir)

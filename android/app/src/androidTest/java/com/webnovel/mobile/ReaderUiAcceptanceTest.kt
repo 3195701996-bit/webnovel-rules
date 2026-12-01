@@ -82,7 +82,7 @@ class ReaderUiAcceptanceTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         savedPrefs = ReaderPrefs.load(ctx)
         ReaderPrefs.save(ctx, ReaderPrefs())
-        book = SelfTestBook()
+        book = SelfTestBook(title = "原生阅读路径验收")
         book.create()
         rule.activityRule.scenario.recreate()
         ev("已造自检书 key=${book.bookKey}")
@@ -102,7 +102,7 @@ class ReaderUiAcceptanceTest {
 
     @Test
     fun customTypographyPersistsAndReflowsBody() {
-        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(book.title)
         clickText("开始阅读")
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
         rule.onNodeWithContentDescription("阅读设置").performClick()
@@ -141,7 +141,7 @@ class ReaderUiAcceptanceTest {
         val directory = File(ctx.filesDir, "runtime/books/" + book.bookKey)
         directory.listFiles().orEmpty().single { it.extension == "cache" }
             .writeText("长段落里的实际阅读位置。".repeat(350))
-        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(book.title)
         clickText("开始阅读")
         waitText("1 / 3")
         fun position(): Int? {
@@ -174,7 +174,7 @@ class ReaderUiAcceptanceTest {
         state.put("chapters", JSONArray().put(old.getJSONObject(1)).put(old.getJSONObject(0)).put(old.getJSONObject(2)))
         file.writeText(state.toString())
         dir.listFiles().orEmpty().single { it.extension == "cache" }.writeText("用于复验章内位置。".repeat(900))
-        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(book.title)
         clickText("继续阅读 第 2 章")
         rule.waitUntil(15_000) {
             val text = rule.onAllNodesWithText("2 / 3 · ", substring = true).fetchSemanticsNodes()
@@ -185,7 +185,7 @@ class ReaderUiAcceptanceTest {
 
     @Test
     fun leavingMissingChapterKeepsLastReadableChapter() {
-        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(book.title)
         clickText("查看完整目录")
         clickText("开始阅读")
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
@@ -200,13 +200,13 @@ class ReaderUiAcceptanceTest {
         assertChromeSystemBars()
         // 1) 冷启动落到书架，并列出合成书
         rule.openCachedShelf()
-        rule.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText(SelfTestBook.BOOK_NAME))
-        waitText(SelfTestBook.BOOK_NAME)
-        ev("书架已列出 ${SelfTestBook.BOOK_NAME}")
-        rule.onAllNodesWithText(SelfTestBook.BOOK_NAME)[0].assertIsDisplayed()
+        rule.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText(book.title))
+        waitText(book.title)
+        ev("书架已列出 ${book.title}")
+        rule.onAllNodesWithText(book.title)[0].assertIsDisplayed()
 
         // 2) 进入详情：目录统计与失败章节照实标注
-        clickText(SelfTestBook.BOOK_NAME)
+        clickText(book.title)
         clickText("查看完整目录")
         waitText("开始阅读")
         rule.novelInfoNode(hasText("自检 · 共 3 章")).assertIsDisplayed()
@@ -299,7 +299,7 @@ class ReaderUiAcceptanceTest {
         clickText("← 返回")
         waitText("本地目录 · 1 章")
         clickText("← 返回")
-        waitText(SelfTestBook.BOOK_NAME)
+        waitText(book.title)
         // 该书同时出现在"继续阅读"与"小说"分区，故取第一个匹配
         rule.onAllNodesWithText("读到 ${SelfTestBook.CHAPTER1_NAME}", substring = true)[0]
             .assertIsDisplayed()

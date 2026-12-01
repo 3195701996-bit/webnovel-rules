@@ -97,7 +97,7 @@ class PersonalShelvesUiTest {
         val runtime = File(ctx.filesDir, "runtime")
         val store = File(runtime, "personal_shelves.json")
         val before = store.takeIf { it.exists() }?.readBytes()
-        val book = SelfTestBook("自检_personal_shelves")
+        val book = SelfTestBook("自检_personal_shelves", "分组与还原验收")
         val archive = File.createTempFile("personal-shelves", ".zip", ctx.cacheDir)
         try {
             store.delete()
@@ -105,7 +105,7 @@ class PersonalShelvesUiTest {
             val cache = File(runtime, "books/" + book.bookKey).listFiles()!!.single { it.extension == "cache" }
             val original = cache.readBytes()
             rule.activityRule.scenario.recreate()
-            rule.openCachedNovel(SelfTestBook.BOOK_NAME)
+            rule.openCachedNovel(book.title)
             visible("开始阅读")
             rule.novelTool(hasText("书架分组")).performClick()
             click("新建分组")
@@ -125,13 +125,13 @@ class PersonalShelvesUiTest {
             click("← 返回")
             rule.onNodeWithTag("open_personal_shelves").performClick()
             click("通勤")
-            click(SelfTestBook.BOOK_NAME)
+            click(book.title)
             visible("开始阅读")
             click("← 返回")
             click("移出")
             visible("撤销移出")
             click("撤销移出")
-            visible(SelfTestBook.BOOK_NAME)
+            visible(book.title)
             val expected = store.readBytes()
             runBlocking {
                 Backup.create(ctx, Uri.fromFile(archive), appVersion = "shelf-test")
@@ -143,7 +143,7 @@ class PersonalShelvesUiTest {
             visible("删除「通勤」分组？")
             rule.onNode(hasText("删除分组") and hasAnyAncestor(isDialog())).performClick()
             click("稍后读")
-            visible(SelfTestBook.BOOK_NAME)
+            visible(book.title)
             assertArrayEquals(original, cache.readBytes())
             assertEquals(1, JSONObject(store.readText()).getJSONObject("groups").length())
         } finally {

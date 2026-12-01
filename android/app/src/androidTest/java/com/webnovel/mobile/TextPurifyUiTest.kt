@@ -562,6 +562,15 @@ api.SourceCrawler = fixture_crawler
         }
         val initialBindings = liveServiceConnections()
         assertTrue(initialBindings > 0)
+        fun rotate(request: Int, orientation: Int) {
+            val previous = rule.activity
+            rule.activityRule.scenario.onActivity { it.requestedOrientation = request }
+            rule.waitUntil("重建的窗口已恢复且可交互", 15_000) {
+                val current = rule.activity
+                current !== previous && current.resources.configuration.orientation == orientation &&
+                    current.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED && current.hasWindowFocus()
+            }
+        }
         repeat(6) { cycle ->
             ev("recovery rotation cycle=$cycle opening")
             val opener = rule.novelTool(hasTestTag("novel_recovery_button")).assertIsDisplayed()
@@ -570,12 +579,8 @@ api.SourceCrawler = fixture_crawler
             val openerTop = offsetInTools(opener)
             opener.performClick()
             // Rotate immediately after opening, not only after the async listing is idle.
-            rule.activityRule.scenario.onActivity {
-                it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            }
-            rule.waitUntil(15_000) {
-                rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            }
+            rotate(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE)
             try {
                 rule.waitUntil(20_000) { texts("请选择需要恢复的存档。") > 0 }
             } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
@@ -594,12 +599,8 @@ api.SourceCrawler = fixture_crawler
             if (cycle == 0) recoveryScreenshot("landscape")
             // Selection survives a second recreation, but a write must still need
             // a fresh dry-run. This test never confirms restoration of any archive.
-            rule.activityRule.scenario.onActivity {
-                it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            }
-            rule.waitUntil(15_000) {
-                rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-            }
+            rotate(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                android.content.res.Configuration.ORIENTATION_PORTRAIT)
             try {
                 rule.waitUntil(20_000) { texts("请选择需要恢复的存档。") > 0 }
             } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
