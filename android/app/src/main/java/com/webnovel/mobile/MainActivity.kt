@@ -329,6 +329,9 @@ internal sealed interface Dest {
                      val sessionId: String = UUID.randomUUID().toString(),
                      val requireChapterId: Boolean = false) : Dest
     data object Explore : Dest
+    data class HomeLibraries(val connection: String = "", val connectionName: String = "",
+                             val library: String = "", val libraryName: String = "",
+                             val series: String = "", val seriesName: String = "") : Dest
     data object MangaSources : Dest
     data object MangaDiagnostics : Dest
     data class MangaSource(val key: String, val name: String) : Dest
@@ -379,6 +382,7 @@ internal fun destKey(d: Dest): String = when (d) {
     // 会把上次章节恢复回来，覆盖用户刚从目录点选的章节。
     is Dest.Manga -> "Manga:${d.source}:${d.comicId}:${d.localCatalog}:${d.startChapterId}:${d.index}:${d.sessionId}"
     Dest.Explore -> "Explore"
+    is Dest.HomeLibraries -> "HomeLibraries:${d.connection}:${d.library}:${d.series}"
     Dest.MangaSources -> "MangaSources"
     Dest.MangaDiagnostics -> "MangaDiagnostics"
     is Dest.MangaSource -> "MangaSource:${d.key}"
@@ -426,6 +430,9 @@ internal fun encodeDest(dest: Dest): String {
             .put("local", dest.localCatalog).put("session_id", dest.sessionId)
             .put("require_chapter_id", dest.requireChapterId)
         Dest.Explore -> value.put("type", "explore")
+        is Dest.HomeLibraries -> value.put("type", "home_libraries").put("connection", dest.connection)
+            .put("connection_name", dest.connectionName).put("library", dest.library).put("library_name", dest.libraryName)
+            .put("series", dest.series).put("series_name", dest.seriesName)
         Dest.MangaSources -> value.put("type", "manga_sources")
         Dest.MangaDiagnostics -> value.put("type", "manga_diagnostics")
         is Dest.MangaSource -> value.put("type", "manga_source").put("key", dest.key)
@@ -479,6 +486,8 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
             value.optString("session_id").ifBlank { UUID.randomUUID().toString() },
             value.optBoolean("require_chapter_id"))
         "explore" -> Dest.Explore
+        "home_libraries" -> Dest.HomeLibraries(value.optString("connection"), value.optString("connection_name"),
+            value.optString("library"), value.optString("library_name"), value.optString("series"), value.optString("series_name"))
         "manga_sources" -> Dest.MangaSources
         "manga_diagnostics" -> Dest.MangaDiagnostics
         "manga_source" -> Dest.MangaSource(value.getString("key"), value.getString("name"))
@@ -540,6 +549,12 @@ private fun HomeScaffold(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val stack = rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>() }
     val context = LocalContext.current
+    LaunchedEffect(gateway, ep) {
+        if (ep != null) {
+            val progress = HomeLibraryProgress.get(context)
+            progress.changes.collect { progress.handoff(gateway, ep.port) }
+        }
+    }
     // 离线模式也要有 loader（读本地图片文件，不需要引擎凭据）
     val loader = remember(ep) {
         engineImageLoader(context, ep)
@@ -567,7 +582,7 @@ private fun HomeScaffold(
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
                 closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
-                closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss ||
+                closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
             }
@@ -660,6 +675,7 @@ private fun HomeScaffold(
                                             requireChapterId = chId.isNotBlank(), localCatalog = top.localCatalog))
                         },
                         onFullCatalog = { push(Dest.MangaDetail(top.source, top.comicId)) },
+                        onOpenLocalCopy = { push(Dest.MangaDetail("local_cbz", it, localCatalog = true)) },
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))
                         }, onRelated = { push(Dest.MangaDetail(it.source, it.key, it.local)) },
@@ -672,6 +688,7 @@ private fun HomeScaffold(
                         startChapterId = top.startChapterId, startLabel = top.startLabel,
                         localCatalog = top.localCatalog, requireChapterId = top.requireChapterId)
                     is Dest.Explore -> ExploreScreen(gateway, ready, loader, push, onBack = pop)
+                    is Dest.HomeLibraries -> HomeLibraryScreen(gateway, ready, top, push, pop)
                     is Dest.MangaSources -> MangaSourceListScreen(gateway, ready, push, onBack = pop)
                     Dest.MangaDiagnostics -> MangaDiagnosticsScreen(gateway, ready, push, pop)
                     is Dest.MangaSource -> MangaSourceScreen(gateway, ready, loader, top.key,
@@ -1569,6 +1586,7 @@ private fun MangaCard(m: MangaItem, ep: EngineEndpoint, loader: ImageLoader,
         Column(Modifier.padding(horizontal = WnSpace.sm)) {
             Text(m.title, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
+            mangaCopyOrigin(m.source)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
             Text(m.progressLabel, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
@@ -1675,6 +1693,9 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
         item { ListRow("RSS 订阅", "阅读自己添加的 RSS 或 Atom 信息源", Modifier.testTag("rss_open")) { onOpen(Dest.Rss) } }
         item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
         item { SectionTitle("发现漫画") }
+        item { ListRow("家庭书库", "连接 Komga，浏览账号可访问的书库", Modifier.testTag("home_library_open")) {
+            onOpen(Dest.HomeLibraries())
+        } }
         item {
             ListRow("搜漫画", "按作品名或作者查找，选择喜欢的来源") {
                 onOpen(Dest.MangaSearch())

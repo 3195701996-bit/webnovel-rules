@@ -80,12 +80,14 @@ internal object WidgetDiskReading {
 
 @Composable
 internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter: String, label: String,
-                                          list: LazyListState, count: Int) {
+                                          list: LazyListState, count: Int, chapterIndex: Int = 0) {
     val ctx = LocalContext.current
-    LaunchedEffect(ctx, key, chapter, list, count) {
+    LaunchedEffect(ctx, key, chapter, list, count, chapterIndex) {
         if (count == 0) return@LaunchedEffect
         snapshotFlow {
             if (list.isScrollInProgress || list.layoutInfo.visibleItemsInfo.isEmpty()) null
+            else if (manga && key.startsWith("komga:") && !list.canScrollForward &&
+                (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) count - 1
             else list.firstVisibleItemIndex.takeIf { it in 0 until count }
         }.filterNotNull().collect { index ->
             // Round up to reproduce this paragraph under the reader's floor(pct * count / 100).
@@ -95,7 +97,13 @@ internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter:
                 .put("pct", ((index * 100L + count - 1) / count).coerceAtMost(100).toInt())
             withContext(Dispatchers.IO) {
                 try {
-                    WidgetDiskReading.save(OfflineStore.runtimeDir(ctx), key, manga, row)
+                    val root = OfflineStore.runtimeDir(ctx)
+                    if (manga && key.startsWith("komga:")) {
+                        val work = key.removePrefix("komga:")
+                        val title = WidgetBookTitle.read(File(root, "manga/downloads/komga/$work/_info.json"), manga = true)
+                        HomeLibraryProgress.get(ctx).fromDisk(work, chapterIndex, row, title.orEmpty())
+                    }
+                    WidgetDiskReading.save(root, key, manga, row)
                     RecentReadingWidget.refresh(ctx)
                 } catch (e: java.io.IOException) {
                     android.util.Log.w("RecentReadingWidget", "无法记录离线阅读位置", e)

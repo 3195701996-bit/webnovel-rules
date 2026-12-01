@@ -316,6 +316,7 @@ fun MangaDetailScreen(
     onRelated: ((RelatedWork) -> Unit)? = null,
     onEditions: ((String) -> Unit)? = null,
     onFullCatalog: (() -> Unit)? = null,
+    onOpenLocalCopy: ((String) -> Unit)? = null,
 ): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -943,6 +944,9 @@ fun MangaDetailScreen(
                                     },
                                     enabled = !exporting && !deleting && (source == "local_cbz" || d.downloadedCount > 0),
                                 ) { Text(if (source == "local_cbz") "保存原 CBZ" else if (exporting) "导出中…" else "导出 ZIP") }
+                                if (source == "komga" && onOpenLocalCopy != null) {
+                                    HomeImportCopy(gateway, ep, comicId, d.downloadedCount > 0 && !deleting, onOpenLocalCopy)
+                                }
                                 if (spreadLauncher != null) {
                                     TextButton(
                                         onClick = { spreadLauncher.launch(Export.safeFileName(d.title, comicId) + "-跨页标记版.cbz") },
@@ -1725,16 +1729,10 @@ fun MangaReaderScreen(
             }
             return false
         }
-        val body = JSONObject()
-            .put("source", d.source).put("comic_id", d.comicId)
-            .put("idx", chIdx)
-            .put("chapter_id", ch.id)
-            .put("chapter_label", ch.label)
-            .put("pos", EngineData.mangaPos(ch.label, pages?.originalPage(page) ?: liveOriginalPage))
-            .put("title", d.originalTitle ?: d.title)
-            .toString()
-        val r = gateway.httpPost(ep.port, "/api/manga/history", body)
-        val saved = r.ok && runCatching { JSONObject(r.body).opt("ok") == true }.getOrDefault(false)
+        val position = MangaHistoryPosition(d.source, d.comicId, chIdx, ch.id, ch.label,
+            EngineData.mangaPos(ch.label, pages?.originalPage(page) ?: liveOriginalPage), d.originalTitle ?: d.title)
+        val saved = if (d.source == "komga") HomeLibraryProgress.get(ctx).online(gateway, ep.port, position)
+            else postMangaPosition(gateway, ep.port, position)
         if (saved && ch.id !in readIds) readIds = readIds + ch.id
         return saved
     }

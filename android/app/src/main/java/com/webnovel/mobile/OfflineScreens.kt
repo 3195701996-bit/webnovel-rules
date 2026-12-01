@@ -256,7 +256,7 @@ internal fun OfflineShelfContent(
                     Text(m.title, style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)
-                    Text(m.label + " · " + m.source, style = MaterialTheme.typography.labelSmall,
+                    Text(m.label + " · " + (mangaCopyOrigin(m.source) ?: m.source), style = MaterialTheme.typography.labelSmall,
                         color = WnColors.inkDim)
                 }
             }
@@ -784,7 +784,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     key(current?.id) {
         val turnScope = rememberCoroutineScope()
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
-        if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size)
+        if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx)
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
         var panOffset by remember { mutableStateOf(Offset.Zero) }
