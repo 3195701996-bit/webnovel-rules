@@ -9,8 +9,6 @@ from uuid import uuid4
 
 from flask import Blueprint, jsonify, request
 
-from engine.manga.manager import local_only_work
-from engine.source_mgr import withdrawn_novel_edition
 from server import shelves, state
 
 bp = Blueprint("edition_links", __name__)
@@ -48,7 +46,7 @@ def _work(raw):
             ):
                 raise shelves.ShelfError("作品标识含无效字符")
     ident, route = shelves._entry(raw)
-    if route["kind"] == "manga" and local_only_work(route["source"], route["key"]):
+    if route["kind"] == "manga" and shelves.local_only_work(route["source"], route["key"]):
         if not route["local"]:
             raise shelves.ShelfError("该漫画已退出在线书目，请从本地书库打开", 409)
     title = raw.get("title") or route["key"]
@@ -121,14 +119,7 @@ def _save(db, members):
 def _view(revision, members, ident):
     result = []
     for key in [ident, *(k for k in members if k != ident)]:
-        row = dict(members[key], current=key == ident)
-        if row["kind"] == "novel":
-            row["cached"] = (Path(state.BOOKS_DIR) / row["key"] / "_state.json").is_file()
-            if row.get("url") and withdrawn_novel_edition(row["source"], row["url"]):
-                del row["source"], row["url"]
-        elif local_only_work(row["source"], row["key"]):
-            row["local"] = True
-        result.append(row)
+        result.append(dict(shelves._display_entry(members[key]), current=key == ident))
     return jsonify(revision=revision, editions=result)
 
 
@@ -140,7 +131,7 @@ def _check_revision(expected, actual):
 
 
 def _linkable(work):
-    if work.get("url") and withdrawn_novel_edition(work["source"], work["url"]):
+    if work.get("url") and shelves.withdrawn_novel_edition(work["source"], work["url"]):
         raise shelves.ShelfError("该在线版本已退出内置书目", 409)
 
 

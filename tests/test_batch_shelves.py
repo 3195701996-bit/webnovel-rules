@@ -107,6 +107,37 @@ def test_stale_official_edition_in_mixed_batch_preserves_shelf(library):
         assert path.read_bytes() == before
 
 
+def test_added_or_restored_single_reference_respects_current_catalog(isolated_comic_library, monkeypatch):
+    from server import novel_api
+    c, root = isolated_comic_library
+    monkeypatch.setattr(state, "DATA_DIR", str(root))
+    for module in (novel_api, state):
+        monkeypatch.setattr(module, "BOOKS_DIR", str(root / "books"))
+        monkeypatch.setattr(module, "BOOK_PROGRESS_FILE", str(root / "progress.json"))
+    old = dict(novel("old-search"), url="https://www.gutenberg.org/ebooks/14838")
+    def add(item):
+        return c.post("/api/shelves", json=dict(op="add", id="later", item=item))
+
+    assert add(old).status_code == 409
+    legacy_manga = comic("peppercarrot", "retired-reference")
+    assert add(legacy_manga).status_code == 409
+    assert not Path(shelves._path()).exists()
+    # Emulate an old saved reference, without fetching or importing the book.
+    with monkeypatch.context() as previous:
+        previous.setattr(shelves, "withdrawn_novel_edition", lambda *_: False)
+        assert add(old).status_code == 200
+    personal = dict(legacy_manga, local=True)
+    assert add(personal).status_code == 200
+    saved = Path(shelves._path()).read_bytes()
+    for path in ("/api/shelves/later", "/api/shelves/search?kind=novel"):
+        entries = c.get(path).json["entries"]
+        row = next(e for e in entries if e["kind"] == "novel")
+        assert not row["cached"] and "url" not in row and "source" not in row
+    picked = c.get("/api/shelves/later/pick", query_string={"q":old["title"]}).json["entry"]
+    assert "url" not in picked
+    assert Path(shelves._path()).read_bytes() == saved
+
+
 @pytest.mark.parametrize("favorite", [False, True])
 def test_concurrent_saves_and_io_failure_are_atomic(library, monkeypatch, favorite):
     from engine import app_utils

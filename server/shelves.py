@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 from flask import Blueprint, jsonify, request
 
 from engine.app_utils import InvalidProgressStore, book_key_of, read_progress_map, update_json
+from engine.manga.manager import local_only_work
+from engine.source_mgr import withdrawn_novel_edition
 from server import manga_metadata, shelf_rules, state
 
 bp = Blueprint("shelves", __name__)
@@ -208,8 +210,13 @@ def _ordered_keys(group):
 
 def _display_entry(item):
     row = item.copy()
-    if row["kind"] == "novel" and "cached" not in row:
-        row["cached"] = os.path.isfile(os.path.join(state.BOOKS_DIR, _segment(row["key"]), "_state.json"))
+    if row["kind"] == "novel":
+        if "cached" not in row:
+            row["cached"] = os.path.isfile(os.path.join(state.BOOKS_DIR, _segment(row["key"]), "_state.json"))
+        if row.get("url") and withdrawn_novel_edition(row["source"], row["url"]):
+            del row["source"], row["url"]
+    elif local_only_work(row["source"], row["key"]):
+        row["local"] = True
     return row
 
 
@@ -276,8 +283,12 @@ def shelf_contents(gid):
 
 def _work_to_add(raw, *, with_cover=False):
     ident, work = _entry(raw)
+    if work.get("url") and withdrawn_novel_edition(work["source"], work["url"]):
+        raise ShelfError("所选版本已退出内置书目，请刷新搜索结果", 409)
     title = _text(raw.get("title"), 1024, "书名")
     if work["kind"] == "manga":
+        if not work["local"] and local_only_work(work["source"], work["key"]):
+            raise ShelfError("所选作品已退出在线书目，请刷新搜索结果", 409)
         cover = _text(raw["cover"], 8192, "封面地址") if with_cover and raw.get("cover") else ""
         title, cover = manga_metadata.source_inputs(work["source"], work["key"], title, cover)
         if cover:
@@ -310,9 +321,6 @@ def _add_work(group, ident, item, position=None):
 
 
 def _selected_editions(raw_items, favorite):
-    from engine.manga.manager import local_only_work
-    from engine.source_mgr import withdrawn_novel_edition
-
     if not isinstance(raw_items, list) or not raw_items:
         raise ShelfError("请至少选择一个作品版本")
     works = {}
@@ -325,8 +333,6 @@ def _selected_editions(raw_items, favorite):
                 raise ShelfError("漫画源标识无效")
         elif favorite:
             raise ShelfError("漫画收藏仅支持漫画，请选择书架分组")
-        elif work.get("url") and withdrawn_novel_edition(work["source"], work["url"]):
-            raise ShelfError("所选版本已退出内置书目，请刷新搜索结果", 409)
         works.setdefault(ident, work)
     return works
 
