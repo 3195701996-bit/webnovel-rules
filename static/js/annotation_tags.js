@@ -26,7 +26,8 @@ function annotationTags(bookKey, item, changed, suggestions) {
   async function save(tags) {
     if (busy) return;
     busy = true;
-    for (const control of group.querySelectorAll('button,input')) control.disabled = true;
+    input.readOnly = true;
+    for (const button of group.querySelectorAll('button')) button.disabled = true;
     try {
       const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({revision:item.revision, tags})});
@@ -40,7 +41,8 @@ function annotationTags(bookKey, item, changed, suggestions) {
     } catch (error) { status.textContent = error.message; }
     finally {
       busy = false;
-      for (const control of group.querySelectorAll('button,input')) control.disabled = false;
+      input.readOnly = false;
+      for (const button of group.querySelectorAll('button')) button.disabled = false;
     }
   }
   function draw() {

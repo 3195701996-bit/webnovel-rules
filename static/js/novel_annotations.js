@@ -1,3 +1,14 @@
+function novelTextPoint(p, offset, preferNext = false) {
+  const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (offset < node.length || (offset === node.length && !preferNext))
+      return [node, offset];
+    offset -= node.length;
+  }
+  return [p, p.childNodes.length];
+}
+
 // The API addresses Unicode code points in original paragraphs. DOM Ranges and
 // the existing display projector address UTF-16 boundaries in rendered text.
 function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, closeReaderToc, read}) {
@@ -123,16 +134,6 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
     else openEditor(selected);
   }
 
-  function domPoint(p, offset) {
-    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (offset <= node.length)
-        return [node, offset];
-      offset -= node.length;
-    }
-    return [p, p.childNodes.length];
-  }
   function paint() {
     paintFrame = 0;
     if (!window.CSS?.highlights || !window.Highlight) return;
@@ -147,8 +148,8 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
       const a = body.children[start.paragraph], b = body.children[end.paragraph];
       if (!a || !b) continue;
       const range = document.createRange();
-      range.setStart(...domPoint(a, projectionAt(start.paragraph).displayOffset(match.left)));
-      range.setEnd(...domPoint(b, projectionAt(end.paragraph).displayOffset(match.right, true)));
+      range.setStart(...novelTextPoint(a, projectionAt(start.paragraph).displayOffset(match.left)));
+      range.setEnd(...novelTextPoint(b, projectionAt(end.paragraph).displayOffset(match.right, true)));
       groups[item.color].add(range);
     }
     for (const [color, group] of Object.entries(groups)) {
@@ -207,9 +208,9 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
     if (writing) return;
     setWriting(true);
     try {
-      await callback();
+      const result = await callback();
       chapterChanged();
-      await after();
+      await after(result);
     } catch (e) { status.textContent = e.message; }
     finally { setWriting(false); }
   }
@@ -259,13 +260,14 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
         actions.lastChild.focus();
       }));
     controls();
+    li.dataset.annotationId = item.id;
     li.append(title, excerpt);
     if (item.note) li.append(note);
     li.append(annotationTags(key, item, () => {}));
     li.append(actions);
     return li;
   }
-  async function showList(message = '') {
+  async function showList(message = '', savedId) {
     const id = ++operation;
     draft = null;
     openDialog(); editor(false);
@@ -278,6 +280,10 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
       const {items} = await request(scope.value === 'chapter' ? paragraphPath(url) : '');
       if (id !== operation || !dialog.open) return;
       rows.replaceChildren(...items.map(row));
+      if (savedId) {
+        const saved = [...rows.children].find(li => li.dataset.annotationId === savedId);
+        if (saved) { saved.tabIndex = -1; saved.focus(); }
+      }
       status.textContent = message || (items.length ? '共 ' + items.length + ' 条笔记。' : '还没有划线笔记。');
       if (url === chapter()?.url) {
         ++chapterRequest;
@@ -292,7 +298,7 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
     const {id, revision, url, chapter_revision, start, end, quote} = draft;
     const color = form.elements.color.value, note = form.elements.note.value;
     mutate(() => id ? request('/' + encodeURIComponent(id), 'POST', {revision, color, note}) :
-      request('', 'POST', {url, chapter_revision, start, end, quote, color, note}), () => showList('划线笔记已保存。'));
+      request('', 'POST', {url, chapter_revision, start, end, quote, color, note}), result => showList('划线笔记已保存。', result.item.id));
   };
   opener.onclick = () => showList();
   field('[data-refresh]').onclick = () => showList();

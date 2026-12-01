@@ -250,6 +250,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 @media (max-width:480px) { .novel-reader-header #book-progress { display:none; } }
 </style>
 <link rel="stylesheet" href="/static/css/novel_reading_guide.css">
+<link rel="stylesheet" href="/static/css/novel_keyboard_reading.css">
 <link rel="stylesheet" href="/static/css/novel_reading_time.css">
 <link rel="stylesheet" href="/static/css/novel_references.css">
 <link rel="stylesheet" href="/static/css/novel_daily_schedule.css">
@@ -259,6 +260,9 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 </head>
 <body>
 <button type="button" id="reveal-reader-tools" hidden>显示阅读工具</button>
+<button type="button" class="btn" data-keyboard-read id="keyboard-reading-entry">从当前位置键盘阅读正文</button>
+<p id="keyboard-reading-help" hidden>↑↓ 移段，←→ 移字，Home / End 到段首或段末。按住 Shift 选文，Alt + Shift + N 划线或查看笔记，Esc 退出键盘阅读。</p>
+<span id="keyboard-reading-caret" aria-hidden="true" hidden></span>
 <header class="topbar novel-reader-header">
   <a class="btn" id="work-parent" data-reader-back
      href="{{ url_for('novel_detail_page', key=book_key, catalog='local' if request.args.get('catalog') == 'local' else none) }}"
@@ -279,6 +283,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <div style="padding:0 10px 8px;">
       <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.8rem;">
     </div>
+    <button class="btn" type="button" data-keyboard-read>键盘阅读正文</button>
     <button class="btn" id="locations-open" type="button">书签与正文查找</button>
     <div id="publication-entries">
       <button class="btn small" id="annotations-open" type="button" aria-controls="novel-annotations" aria-haspopup="dialog"
@@ -639,6 +644,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
 <script src="/static/js/novel_annotations.js"></script>
+<script src="/static/js/novel_keyboard_reading.js"></script>
 <script src="/static/js/annotation_tags.js"></script>
 <script src="/static/js/novel_calendar_subscription.js"></script>
 <script src="/static/js/novel_daily_schedule.js"></script>
@@ -1739,6 +1745,8 @@ annotations = bindNovelAnnotations({
       {verifyRange:ch => verifyRange(ch, readableLines(ch))});
   }
 });
+bindNovelKeyboardReading({layout:readerLayout, guide:readingGuide, projectionAt, closeToc:closeReaderToc,
+  navigation:() => _gotoSeq});
 bindNovelLocations({
   key: KEY, beginJump, getHanMode, getAliasRules,
   visible() {

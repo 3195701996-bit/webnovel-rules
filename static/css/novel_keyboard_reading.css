@@ -1,0 +1,25 @@
+body:not([data-novel-reading]) [data-keyboard-read] { display:none; }
+#keyboard-reading-entry {
+  position:fixed; inset:4px auto auto 4px; z-index:86; clip-path:inset(50%);
+  width:1px; height:1px; padding:0; overflow:hidden;
+}
+#keyboard-reading-entry:focus {
+  clip-path:none; width:auto; height:auto; min-height:44px; padding:.5rem .9rem;
+  color:var(--text); background:var(--bg-elevated);
+}
+#keyboard-reading-help {
+  position:fixed; z-index:76; bottom:calc(var(--chapter-dock-height, 90px) + .4rem);
+  inset-inline:0; width:fit-content; max-width:calc(100% - 1rem); margin:0 auto;
+  box-sizing:border-box; padding:.4rem .65rem; border:1px solid var(--border);
+  border-radius:.45rem; background:var(--bg-elevated); color:var(--text); font-size:.85rem;
+}
+body[data-novel-tools-hidden] #keyboard-reading-help { bottom:max(.4rem,env(safe-area-inset-bottom)); }
+#keyboard-reading-caret { position:fixed; z-index:15; width:2px; background:var(--text); pointer-events:none; }
+#paper:has(p[aria-describedby="keyboard-reading-help"]:focus) ::selection {
+  color:var(--on-accent); background:var(--accent);
+}
+@media (forced-colors:active) {
+  #paper:has(p[aria-describedby="keyboard-reading-help"]:focus) ::selection {
+    color:HighlightText; background:Highlight;
+  }
+}
