@@ -361,6 +361,7 @@ internal sealed interface Dest {
     data class Shelves(val itemJson: String = "", val groupId: String = "") : Dest
     data class EditionLinks(val itemJson: String) : Dest
     data class ShelfSearch(val groupJson: String = "") : Dest
+    data object ShelfReadText : Dest
     data object ExcerptTopics : Dest
     data class TopicOriginal(val key: String, val id: String, val revision: String) : Dest
     data object ShortChapters : Dest
@@ -423,6 +424,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is ReadListVolume -> encodeDest(d)
     is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
+    Dest.ShelfReadText -> "ShelfReadText"
     Dest.ExcerptTopics -> "ExcerptTopics"
     is Dest.TopicOriginal -> encodeDest(d)
     Dest.ShortChapters -> "ShortChapters"
@@ -486,6 +488,7 @@ internal fun encodeDest(dest: Dest): String {
             .put("entry", dest.entryId).put("target", dest.target.json())
         is Dest.EditionLinks -> value.put("type", "edition_links").put("item", dest.itemJson)
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
+        Dest.ShelfReadText -> value.put("type", "shelf_read_text")
         Dest.ExcerptTopics -> value.put("type", "excerpt_topics")
         is Dest.TopicOriginal -> value.put("type", "topic_original").put("key", dest.key).put("id", dest.id).put("revision", dest.revision)
         Dest.ShortChapters -> value.put("type", "short_chapters")
@@ -552,6 +555,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
             ListBookTarget.from(value.getJSONObject("target")))
         "edition_links" -> Dest.EditionLinks(value.getString("item"))
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
+        "shelf_read_text" -> Dest.ShelfReadText
         "excerpt_topics" -> Dest.ExcerptTopics
         "topic_original" -> Dest.TopicOriginal(value.getString("key"), value.getString("id"), value.getString("revision"))
         "short_chapters" -> Dest.ShortChapters
@@ -653,7 +657,8 @@ private fun HomeScaffold(
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
                 closed is MergedMangaCatalog || closed is BookActivityPage || closed is ReadListPage || closed is ReadListVolume ||
-                closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
+                closed is Dest.EditionLinks || closed is Dest.ShelfSearch || closed == Dest.ShelfReadText ||
+                (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
             }
         }
@@ -805,6 +810,7 @@ private fun HomeScaffold(
                     }
                     is Dest.EditionLinks -> EditionLinksScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
+                    Dest.ShelfReadText -> ShelfReadTextScreen(gateway, ready, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
                     Dest.Rss -> RssScreen(gateway, ready, pop)
                     Dest.SourceGroups -> SourceGroupsScreen(gateway, ready, push, pop)
@@ -849,7 +855,7 @@ private fun HomeScaffold(
         if (tab == 0 && ep == null) TextButton(onClick = { push(Dest.ExcerptTopics) }) { Text("摘录主题") }
         if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
         if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
-            modifier = Modifier.testTag("open_shelf_search")) { Text("高级检索") }
+            modifier = Modifier.testTag("open_shelf_search")) { Text("跨书目搜索") }
         if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
             modifier = Modifier.testTag("open_reading_status")) { Text("阅读状态") }
         if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },

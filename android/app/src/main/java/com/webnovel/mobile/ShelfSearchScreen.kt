@@ -165,12 +165,14 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !saving, onClick = back) { Text("← 返回") }
-            Text(if (group == null) "书架高级检索" else "编辑「${group.getString("name")}」的规则",
+            Text(if (group == null) "跨书目搜索" else "编辑「${group.getString("name")}」的规则",
                 style = MaterialTheme.typography.titleLarge)
         }
         LazyColumn(Modifier.fillMaxSize().testTag("shelf_search_list"), state = if (result == null) pendingList else list,
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
+                if (group == null) OutlinedButton(onClick = { focus.clearFocus(); open(Dest.ShelfReadText) },
+                    modifier = Modifier.testTag("read_text_entry")) { Text("已读正文") }
                 AdvisoryPreferencesButton(gateway, ep, readings)
                 OutlinedTextField(rule.q, { filter(rule.copy(q = it)) }, singleLine = true, enabled = !saving,
                     label = { Text("检索条件") }, supportingText = { Text("可组合使用 \"完整短语\"、-排除词、author:作者、tag:标签") },
