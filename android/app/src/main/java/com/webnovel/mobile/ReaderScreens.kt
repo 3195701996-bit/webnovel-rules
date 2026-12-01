@@ -334,8 +334,9 @@ fun BookDetailScreen(
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        if (onReadingStatus != null || onShelves != null || onEditions != null || onRelated != null) item {
+                        item {
                             NovelToolGroup("阅读与书架") {
+                                WorkTagButton(gateway, ep, ActivityBook("novel", bookKey))
                                 onReadingStatus?.let { edit ->
                                     TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("阅读状态") }
                                 }

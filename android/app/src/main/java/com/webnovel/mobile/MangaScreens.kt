@@ -839,6 +839,7 @@ fun MangaDetailScreen(
                                     onShelves?.let { open ->
                                         TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("书架分组") }
                                     }
+                                    WorkTagButton(gateway, ep, ActivityBook.manga(source, d.comicId.ifBlank { comicId }))
                                     TextButton(onClick = { showMetadata = true }) { Text("编辑漫画资料") }
                                 }
                                 DetailSection("下载与更新")

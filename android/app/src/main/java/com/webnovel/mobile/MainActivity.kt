@@ -368,6 +368,7 @@ internal sealed interface Dest {
     data object Storage : Dest
     data object LibraryDuplicates : Dest
     data object OpdsPublish : Dest
+    data object AutoTagRules : Dest
     data object Backup : Dest
     data class Web(val path: String, val title: String) : Dest
 }
@@ -421,6 +422,7 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.Storage -> "Storage"
     Dest.LibraryDuplicates -> "LibraryDuplicates"
     Dest.OpdsPublish -> "OpdsPublish"
+    Dest.AutoTagRules -> "AutoTagRules"
     Dest.Backup -> "Backup"
     is Dest.Web -> "Web:${d.path}"
 }
@@ -485,6 +487,7 @@ internal fun encodeDest(dest: Dest): String {
         Dest.Storage -> value.put("type", "storage")
         Dest.LibraryDuplicates -> value.put("type", "library_duplicates")
         Dest.OpdsPublish -> value.put("type", "opds_publish")
+        Dest.AutoTagRules -> value.put("type", "auto_tag_rules")
         Dest.Backup -> value.put("type", "backup")
         is Dest.Web -> value.put("type", "web").put("path", dest.path).put("title", dest.title)
     }
@@ -550,6 +553,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "storage" -> Dest.Storage
         "library_duplicates" -> Dest.LibraryDuplicates
         "opds_publish" -> Dest.OpdsPublish
+        "auto_tag_rules" -> Dest.AutoTagRules
         "backup" -> Dest.Backup
         "web" -> Dest.Web(value.getString("path"), value.getString("title"))
         else -> null
@@ -780,6 +784,7 @@ private fun HomeScaffold(
                     Dest.LibraryDuplicates -> LibraryDuplicatesScreen(gateway, ready, loader,
                         duplicateReport, onReport = { duplicateReport = it }, open = push, close = pop)
                     Dest.OpdsPublish -> OpdsPublishScreen(gateway, ready, pop)
+                    Dest.AutoTagRules -> AutoTagRulesScreen(gateway, ready, pop)
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
@@ -2165,6 +2170,11 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
         SectionTitle("家庭书库")
         ListRow("发布 OPDS", "选择可供本机其他阅读器获取的版本",
             modifier = Modifier.testTag("opds_publish_entry")) { onOpen(Dest.OpdsPublish) }
+
+        Spacer(Modifier.height(12.dp))
+        SectionTitle("入库规则")
+        ListRow("自动标签", "管理新入库作品的赋标规则，预览旧书后可回填",
+            modifier = Modifier.testTag("auto_tags_entry")) { onOpen(Dest.AutoTagRules) }
 
         Spacer(Modifier.height(12.dp))
         SectionTitle("书源与数据")
