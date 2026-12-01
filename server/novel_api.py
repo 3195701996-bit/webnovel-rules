@@ -2152,9 +2152,9 @@ def api_book_resolve_location(book_key):
     if not isinstance(data, dict):
         raise novel_locations.LocationError("缺少阅读位置")
     anchor = data.get("anchor")
-    if isinstance(anchor, dict) and "read_edition" in anchor:
-        from server.novel_recap import resolve_read_text
-        return resolve_read_text(book_key, anchor, data.get("read") is True)
+    if isinstance(anchor, dict) and ("read_edition" in anchor or "map_edition" in anchor):
+        from server.novel_recap import resolve_scoped_location
+        return resolve_scoped_location(book_key, anchor, data.get("read") is True)
     directory, chapters = _location_book(book_key)
     cursor = data.get("cursor", "")
     chapter, choices, count = novel_locations.resolve(directory, chapters, data.get("anchor"), cursor)

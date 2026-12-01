@@ -91,13 +91,37 @@ def search_read_text():
     return jsonify(result)
 
 
-def resolve_read_text(key, anchor, open_chapter):
-    from engine import read_text_search
+@bp.get("/api/books/<book_key>/mind-map/chapters")
+def mind_map_chapters(book_key):
+    from engine import reading_mind_map
+    directory = _open(book_key)
+    with catalog_change(directory):
+        result = reading_mind_map.catalog(directory, _catalog(directory), request.args.get("page", 1),
+                                          request.args.get("q", ""))
+    return jsonify(ok=True, **result)
+
+
+@bp.post("/api/books/<book_key>/mind-map")
+def mind_map(book_key):
+    from engine import reading_mind_map
+    request.max_content_length = 256 << 10
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise LocationError("请选择用于生成导图的本书章节")
+    directory = _open(book_key)
+    with catalog_change(directory):
+        result = reading_mind_map.build(directory, _catalog(directory), data)
+    return jsonify(ok=True, **result)
+
+
+def resolve_scoped_location(key, anchor, open_chapter):
+    from engine import read_text_search, reading_mind_map
+    resolver = read_text_search if "read_edition" in anchor else reading_mind_map
 
     directory = _open(key)
     try:
         with catalog_change(directory):
-            chapter, confirmed = read_text_search.resolve(directory, _catalog(directory), anchor)
+            chapter, confirmed = resolver.resolve(directory, _catalog(directory), anchor)
     except CatalogConflict:
         return changed(None)
     except (OSError, sqlite3.Error):
