@@ -34,6 +34,7 @@ class ImportTagDeviceTest {
     private val removable = "待移除-$runId"
     private val pinned = "手记-$runId"
     private val media = mutableListOf<Uri>()
+    private val works = mutableSetOf<ActivityBook>()
     private val gateway by lazy { EngineGateway(ctx) }
     private lateinit var api: ImportTagApi
     private lateinit var ep: EngineEndpoint
@@ -51,12 +52,20 @@ class ImportTagDeviceTest {
         try {
             runBlocking {
                 val rules = api.rules().rules.filter { rule -> rule.tags.any { runId in it } }
+                for (work in works.filter { it.kind == "novel" }) {
+                    gateway.httpPost(ep.port,"/api/shelves",JSONObject().put("op","remove").put("id","later")
+                        .put("item",JSONObject().put("kind","novel").put("key",work.key)).toString()).shelfResponse()
+                }
                 for (rule in rules) {
                     val preview = api.preview(api.rules().revision, rule, true)
                     api.apply(preview, rule, true, emptySet())
                 }
             }
         } finally {
+            works.forEach { work ->
+                if (work.kind == "novel") SelfTestBook(work.key).cleanupFixtureOnly()
+                else SelfTestComic(source = work.source, comicId = work.key).cleanupFixtureOnly()
+            }
             marker.delete()
             media.forEach { ctx.contentResolver.delete(it, null, null) }
             gateway.close()
@@ -95,6 +104,7 @@ class ImportTagDeviceTest {
         }
         val sha = MessageDigest.getInstance("SHA-256").digest(contents).joinToString("") { "%02x".format(it) }
         val work = if (manga) ActivityBook.manga("local_cbz",sha) else ActivityBook("novel","local_$sha")
+        works.add(work)
         return Document(uri,actualName,title,work)
     }
 
@@ -286,7 +296,7 @@ class ImportTagDeviceTest {
             val book = books.listFiles().orEmpty().single { folder ->
                 File(folder,"original.txt").let { it.isFile && "来源：$url\n" in it.readText() }
             }
-            return ActivityBook("novel",book.name)
+            return ActivityBook("novel",book.name).also(works::add)
         }
         val matched = capture(source)
         val other = capture("other-$runId.example")
@@ -301,6 +311,8 @@ class ImportTagDeviceTest {
             val row = JSONObject(marker.readText())
             val work = ActivityBook.manga("local_cbz",row.getString("key"))
             val doc = Document(Uri.parse(row.getString("uri")),row.getString("filename"),row.getString("title"),work)
+            works.add(work)
+            works.add(ActivityBook("novel",row.getString("novel")))
             val saved = row.getJSONArray("media")
             for (i in 0 until saved.length()) media.add(Uri.parse(saved.getString(i)))
             openRules()
@@ -359,7 +371,7 @@ class ImportTagDeviceTest {
         assertFalse(label in read(novel.work).effective)
         assertEquals(listOf("另一来源-$runId"),read(novel.work).effective)
         if (coldPhase == "seed") {
-            marker.writeText(JSONObject().put("key",comic.work.key).put("uri",comic.uri.toString())
+            marker.writeText(JSONObject().put("novel",novel.work.key).put("key",comic.work.key).put("uri",comic.uri.toString())
                 .put("filename",comic.filename).put("title",comic.title)
                 .put("media",JSONArray(media.map(Uri::toString))).toString())
             retained = true
