@@ -1812,6 +1812,30 @@ def api_original_local_book(book_key):
                          "application/epub+zip" if fmt == "epub" else "application/octet-stream")
 
 
+@bp.get("/api/books/<book_key>/publisher-layout")
+def api_publisher_layout(book_key):
+    from engine.publisher_layout import page
+    from zipfile import BadZipFile
+
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    url = request.args.get("chapter_url", "")
+    document, anchor = request.args.get("document", ""), request.args.get("anchor", "")
+    if bool(document) == bool(url) or (url and anchor) or any(
+            len(request.args.getlist(key)) > 1 for key in ("chapter_url", "document", "anchor")):
+        return _err_json("请选择一个章节或原书链接", 400)
+    try:
+        saved = load_book_state(str(directory / "_state.json"))
+        if not saved:
+            return _err_json("此书未导入本地书库", 404)
+        return jsonify(page(directory, saved, url, document, anchor))
+    except FileNotFoundError:
+        return _err_json("此书没有可读取的 EPUB 原件", 404)
+    except (ValueError, BadZipFile, RecursionError) as exc:
+        return _err_json(str(exc) or "原书排版无法读取", 409)
+    except OSError:
+        return _err_json("无法读取本地出版文件，请检查存储后重试", 503)
+
+
 @bp.get("/api/books/<book_key>/local-cover")
 def api_book_local_cover(book_key):
     """Existing edition cover, including pre-upgrade EPUBs and saved source covers."""

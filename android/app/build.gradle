@@ -171,6 +171,7 @@ chaquopy {
             //   opencc-python-reimplemented —— 提供 opencc 模块（简体/繁体转换）；
             //     不用 opencc（C++ 绑定，无 Android wheel）
             install "cssselect"
+            install "tinycss2>=1.4,<2"
             install "jsonpath-ng"
             install "opencc-python-reimplemented"
             // curl-cffi 在 Android 暂不可用（阶段 A 实测结论，见能力清单）：

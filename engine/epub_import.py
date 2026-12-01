@@ -268,12 +268,13 @@ def _target_nodes(root, wanted):
     return targets
 
 
-def _sections(root, labels, default, image_for, wanted):
+def _sections(root, labels, default, image_for, wanted, section_starts=None):
     """Split at navigation anchors in document order, retaining text before the first anchor."""
     body = next(iter(root.xpath('//*[local-name()="body"]')), root)
     heading = next(iter(body.xpath('.//*[local-name()="h1" or local-name()="h2"]')), None)
     title = labels.get('') or (_label(heading) if heading is not None else '') or default
     sections, blocks, inline = [], [], []
+    start_fragment = ''
     anchors = set()
     targets = _target_nodes(root, wanted - {''})
     pending, positions = {}, {}
@@ -296,7 +297,7 @@ def _sections(root, labels, default, image_for, wanted):
         inline.clear()
 
     def visit(node):
-        nonlocal title, blocks, positions, pending
+        nonlocal title, blocks, positions, pending, start_fragment
         tag = _name(node)
         if not tag or tag in {'script', 'style', 'head', 'nav', 'noscript'} or node.get('hidden') is not None:
             return
@@ -306,12 +307,15 @@ def _sections(root, labels, default, image_for, wanted):
             flush()
             if blocks:
                 sections.append((title, blocks, positions))
+                if section_starts is not None:
+                    section_starts.append(start_fragment)
                 blocks, positions = [], {}
             if pending:
                 # A wrapper can begin with the next TOC heading. An empty
                 # sibling left at the end of the previous chapter cannot.
                 pending = {n: pending[n] for n in node.iterancestors() if n in pending}
             title = labels[fragment]
+            start_fragment = fragment
         if tag in _BLOCKS or tag in ('br', 'img', 'image'):
             flush()
         paragraph_start = (len(sections), len(blocks)) if tag == 'p' and targets else None
@@ -347,6 +351,8 @@ def _sections(root, labels, default, image_for, wanted):
     flush()
     if blocks:
         sections.append((title, blocks, positions))
+        if section_starts is not None:
+            section_starts.append(start_fragment)
     if sections:
         # The XHTML document and its root/body IDs address the chapter heading.
         for node in (root, body):
@@ -552,7 +558,8 @@ def detail_accessibility(directory, book, imported):
             'features': [{'code': code, 'label': _FEATURE_LABELS.get(code, code)} for code in declaration['features']]}
 
 
-def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_files, encrypted):
+def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_files, encrypted,
+                    section_starts=None):
     path, kind, _ = entry
     if path in encrypted:
         raise ValueError('此 EPUB 正文已加密，无法导入')
@@ -572,13 +579,15 @@ def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_fi
         return {**image, 'alt': alt}
 
     if kind in MEDIA_TYPES.values():
+        if section_starts is not None:
+            section_starts.append('')
         title = titles.get('') or f'第{next_index}页'
         image = _image(archive, path, assets, image_files) if assets is not None else {}
         return [(title, [{**image, 'alt': title}], {})]
     if kind not in ('application/xhtml+xml', 'text/html', 'image/svg+xml'):
         raise ValueError(f'此 EPUB 的正文格式暂未支持：{kind}')
     sections = _sections(_xml(archive, path, html=True), titles, posixpath.basename(path).rsplit('.', 1)[0],
-                         image_for, wanted)
+                         image_for, wanted, section_starts)
     if not sections and kind == 'image/svg+xml':
         raise ValueError('暂不支持此 EPUB 的矢量排版页')
     return sections
