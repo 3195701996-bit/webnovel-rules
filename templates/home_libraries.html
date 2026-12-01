@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>家庭书库</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/home_libraries.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'browse' %}{% include 'reader_shell_nav.html' %}
+<main class="home-libraries" id="shell-main">
+<a id="parent" href="/manga">← 返回漫画浏览</a>
+<h1 id="heading">家庭书库</h1>
+<form id="filter" hidden><label for="term">在本库搜索系列</label><div class="actions">
+<input type="search" id="term" maxlength="256"><button class="btn" type="submit">搜索</button></div></form>
+<p id="status" role="status"></p><button type="button" class="btn" id="retry" hidden>重试</button>
+<ul id="items" aria-labelledby="heading"></ul>
+<nav id="pages" class="actions" aria-label="系列翻页" hidden></nav>
+<details id="connect" hidden><summary>连接 Komga 服务器</summary>
+<form id="connection-form">
+<label for="server-name">连接名称</label><input id="server-name" maxlength="100" required>
+<label for="server-url">服务器地址</label><input id="server-url" type="url" placeholder="https://komga.example.org" required>
+<label for="api-key">API 密钥</label><input id="api-key" type="password" autocomplete="off" required aria-describedby="key-help">
+<small id="key-help">在 Komga 的账号设置中创建 API 密钥。</small>
+<button class="btn primary" type="submit">验证并连接</button><span id="connect-status" role="status"></span>
+</form></details>
+</main><script src="/static/js/home_libraries.js"></script></body></html>

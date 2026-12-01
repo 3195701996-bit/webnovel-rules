@@ -1,0 +1,15 @@
+.home-libraries { width:min(100%,50rem); padding:1.2rem; margin-inline:auto; box-sizing:border-box; overflow-wrap:anywhere; }
+.home-libraries [hidden] { display:none!important; }
+.home-libraries :is(a,summary) { display:inline-flex; align-items:center; min-height:44px; }
+.home-libraries h1 { margin:.55rem 0 1rem; }
+.home-libraries form { display:grid; gap:.45rem; max-width:35rem; }
+.home-libraries input { font:inherit; min-width:0; box-sizing:border-box; min-height:44px; padding:.55rem; border:1px solid var(--border); border-radius:6px; color:var(--text); background:var(--bg-card); }
+.home-libraries .actions { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+.home-libraries .actions input { flex:1; }
+.home-libraries .btn { min-height:44px; }
+.home-libraries #items { padding:0; list-style:none; }
+.home-libraries #items li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.25rem 1rem; padding:.35rem 0; border-bottom:1px solid var(--border); }
+.home-libraries #items li > a { flex:1; min-width:8rem; font-weight:600; }
+.home-libraries small { color:var(--text-dim); }
+.home-libraries summary { cursor:pointer; color:var(--accent); }
+.home-libraries form button { justify-self:start; }

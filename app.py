@@ -85,7 +85,7 @@ from server import related as _related
 from server import content_advisories, discovery_feed, edition_links, rss_api, source_groups
 from server import saved_searches as _saved_searches
 from server import shelves as _shelves
-from server import opds_publish
+from server import home_libraries, opds_publish
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
 from server import reader_han
@@ -113,6 +113,7 @@ app.register_blueprint(_transfer_api.bp)
 app.register_blueprint(_source_repository_bp)
 app.register_blueprint(_opds_api.bp)
 app.register_blueprint(opds_publish.bp)
+app.register_blueprint(home_libraries.bp)
 
 
 # 覆盖修复事务恢复（2026-09-10）：崩溃在"旧目录改名备份"与"暂存改名正式"
@@ -704,6 +705,8 @@ def _before_request():
         if request.path.startswith("/api/"):
             return jsonify({"error": "未登录", "code": "UNAUTHORIZED"}), 401
         return redirect("/login")
+    else:
+        g.authenticated_owner = True
     g.request_id = uuid.uuid4().hex[:12]
     g.start = time.time()
 
