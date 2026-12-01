@@ -1836,6 +1836,18 @@ def api_publisher_layout(book_key):
         return _err_json("无法读取本地出版文件，请检查存储后重试", 503)
 
 
+@bp.get("/api/books/<book_key>/narration")
+def api_narration_timeline(book_key):
+    from server.epub_narration import timeline
+    return timeline(book_key)
+
+
+@bp.get("/api/books/<book_key>/narration/audio/<track>")
+def api_narration_audio(book_key, track):
+    from server.epub_narration import audio
+    return audio(book_key, track)
+
+
 @bp.get("/api/books/<book_key>/speech-segments")
 def api_book_speech_segments(book_key):
     from zipfile import BadZipFile

@@ -151,7 +151,7 @@ def _image(archive, member, ref, types, encrypted, directory):
     return f"/api/books/{quote(directory.name, safe='')}/assets/{filename}"
 
 
-def _render(archive, member, digest, types, docs, encrypted, directory):
+def _render(archive, member, digest, types, docs, encrypted, directory, *, structure_only=False):
     if types[member] in MEDIA_TYPES.values():
         image = etree.Element("img", alt="原书插图", src=_image(archive, member, "", types, encrypted, directory))
         return etree.tostring(image, method="html", encoding="unicode"), "", set(), {}
@@ -161,7 +161,7 @@ def _render(archive, member, digest, types, docs, encrypted, directory):
     anchors, images, targets = set(), {}, {}
     members = set(docs.values())
     styles, css_bytes = [], 0
-    for element in root.iter():
+    for element in (() if structure_only else root.iter()):
         tag = epub._name(element)
         if tag == "style":
             source = element.text or ""
@@ -233,7 +233,7 @@ def _render(archive, member, digest, types, docs, encrypted, directory):
         if picture:
             ref = node.get("src") or node.get("href") or node.get("{http://www.w3.org/1999/xlink}href")
             out.set("alt", node.get("alt", ""))
-            if ref:
+            if ref and not structure_only:
                 if ref not in images:
                     try:
                         images[ref] = _image(archive, member, ref, types, encrypted, directory)
