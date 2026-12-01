@@ -16,7 +16,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The full suite, including real browser flows, takes about 20 minutes locally.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +72,20 @@ jobs:
           # 只拦真错误：未定义名/重复定义/语法问题；风格问题不阻断
           ruff check . --select E9,F63,F7,F82,F811 \
             --exclude venv,android,opensource
+
+      - name: Verify Chrome can run the browser regressions
+        run: |
+          if ! command -v google-chrome >/dev/null; then
+            python -m playwright install --with-deps chrome
+          fi
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as driver:
+              with driver.chromium.launch(channel="chrome") as browser:
+                  page = browser.new_page()
+                  page.set_content("<title>reader-ci</title>")
+                  assert page.title() == "reader-ci"
+          PY
 
       - name: Run tests
         env:
