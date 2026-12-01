@@ -276,3 +276,44 @@ def test_late_entry_history_cannot_replace_manual_selection(chart):
     displayed(page, 1)
     expect(page.locator(".page-ind")).to_have_text("1 / 3")
     assert chart.hints == [{"chapter_id": MIXED, "next_id": SAVED}]
+
+
+def test_pending_deep_link_keeps_end_in_controls_before_turning_from_requested_chapter(chart):
+    page = chart.page
+    history = []
+    page.route("**/api/manga/history?*", lambda route: history.append(route))
+    with page.expect_request("**/api/manga/history?*"):
+        open_reader(chart, SAVED, ch=0)  # The stable chapter ID takes precedence over a stale index.
+    stage = page.locator("#stage")
+    entry_url = page.url
+    stage.press("Tab")
+    toc_button = page.locator(".toc-btn")
+    toc_button.press("End")
+    expect(page).to_have_url(entry_url)
+    toc_button.click()
+    search = page.locator("#toc-search")
+    search.fill("测线")
+    search.press("Home")
+    assert search.evaluate("input => input.selectionStart") == 0
+    search.press("End")
+    assert search.evaluate("input => input.selectionStart") == 2
+    page.locator("#toc-list").press("End")
+    stage.press("End")
+    expect(page).to_have_url(entry_url)
+    page.locator("#open-page-marks").click()
+    dialog = page.locator("#manga-page-marks")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("End")
+    expect(page).to_have_url(entry_url)
+    dialog.locator(".mark-close").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#toc-panel")).to_be_hidden()
+
+    stage.press("End")
+    displayed(page, 3)
+    history[0].fulfill(json={"history": [{"source": "xkcd", "comic_id": chart.cid, "idx": 0,
+                                          "chapter_id": FIRST, "read_chapter_ids": [FIRST]}]})
+    page.wait_for_load_state("networkidle")
+    displayed(page, 3)
+    assert parse_qs(urlsplit(page.url).query)["chapter_id"] == [LAST]
+    assert chart.hints == [{"chapter_id": LAST}]

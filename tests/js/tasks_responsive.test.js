@@ -54,6 +54,9 @@ for (const name of primaryPages) {
     assert.match(nav, /'书架'.*'浏览'.*'下载'.*'设置'/);
   } else if (name === 'reader') {
     assert.match(page, /<header[^>]*novel-reader-header[^>]*>[\s\S]*?id="reader-book-name"[\s\S]*?<\/header>/);
+    const backLink = page.match(/<a\b[^>]*\bdata-reader-back\b[^>]*>/)?.[0] || '';
+    assert.match(backLink, /\bhref="{{\s*url_for\('novel_detail_page'/,
+      'the novel reader must link back to the work catalog');
     assert.match(page, /id="reveal-reader-tools"[^>]*>显示阅读工具</);
   } else assert.match(page, /发现 · 收藏 · 阅读/,
     `${name} should use the user-facing product tagline consistently`);

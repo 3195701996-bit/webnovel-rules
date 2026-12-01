@@ -1272,7 +1272,14 @@ function handleReaderNavigationKey(e) {
   if (_locateY >= 0) _userMoved = true;
   if (action.id === 'previousChapter' || action.id === 'nextChapter') {
     const next = action.id === 'nextChapter';
-    const index = chIdx + (next ? 1 : -1);
+    let from = chIdx;
+    if (!chapterChosen && _fallbackChIdx === null) {
+      // History may still be pending while the catalog and deep link are already available.
+      const entry = !_urlChExplicit && _resume?.index >= 0 ? _resume.index : chIdx0;
+      from = resolveEntryChapter(chapters, _entryChapterId, entry);
+      if (from < 0) return;
+    }
+    const index = from + (next ? 1 : -1);
     if (index >= 0 && index < chapters.length) jumpChapter(index);
     else if (!loading && _curChId && settings.mode === 'scroll') window.scrollTo(0, next ? document.body.scrollHeight : 0);
     return;
