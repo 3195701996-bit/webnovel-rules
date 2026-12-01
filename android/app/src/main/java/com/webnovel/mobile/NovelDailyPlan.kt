@@ -14,7 +14,7 @@ internal fun dailyPlanDay(now: Long = System.currentTimeMillis(), zone: TimeZone
     SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }.format(Date(now))
 
 private val isoDay = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
-private fun validPlanDay(day: String): Boolean = isoDay.matches(day) &&
+internal fun validPlanDay(day: String): Boolean = isoDay.matches(day) &&
     SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
         isLenient = false
         timeZone = TimeZone.getTimeZone("UTC")
@@ -37,9 +37,30 @@ internal sealed interface DailyPlanView {
 }
 
 private const val invalidPlan = "计划数据不完整，请重新加载。"
-private fun JSONObject.planText(key: String) = (opt(key) as? String)?.takeIf { it.isNotBlank() } ?: error(invalidPlan)
-private fun JSONObject.planInt(key: String) = opt(key) as? Int ?: error(invalidPlan)
-private fun JSONObject.planBool(key: String) = opt(key) as? Boolean ?: error(invalidPlan)
+internal fun JSONObject.planText(key: String) = (opt(key) as? String)?.takeIf { it.isNotBlank() } ?: error(invalidPlan)
+internal fun JSONObject.planInt(key: String) = opt(key) as? Int ?: error(invalidPlan)
+internal fun JSONObject.planBool(key: String) = opt(key) as? Boolean ?: error(invalidPlan)
+
+internal fun JSONObject.planStatus() = when (planText("status")) {
+    "active" -> DailyPlanStatus.Active
+    "paused" -> DailyPlanStatus.Paused
+    "done" -> DailyPlanStatus.Done
+    else -> error(invalidPlan)
+}
+
+internal fun JSONObject.dailyPortion(): DailyPortion {
+    val number = planInt("number")
+    val chars = planInt("chars")
+    val start = NovelReferenceMatch.from(getJSONObject("start"))
+    val end = NovelReferenceMatch.from(getJSONObject("end"))
+    check(number > 0 && chars > 0) { invalidPlan }
+    if (start.anchor.url == end.anchor.url) {
+        check(start.anchor.index == end.anchor.index && start.anchor.revision == end.anchor.revision &&
+            (start.anchor.paragraph < end.anchor.paragraph ||
+                start.anchor.paragraph == end.anchor.paragraph && end.start.toLong() - start.start + 1 == chars.toLong())) { invalidPlan }
+    } else check(start.anchor.index < end.anchor.index) { invalidPlan }
+    return DailyPortion(number, chars, start, end)
+}
 
 internal fun HttpText.dailyPlanView(day: String): DailyPlanView {
     if (code == 409) {
@@ -53,12 +74,7 @@ internal fun HttpText.dailyPlanView(day: String): DailyPlanView {
     if (data.get("plan") === JSONObject.NULL) return if (eligible) DailyPlanView.Empty else DailyPlanView.Ineligible
     check(eligible) { invalidPlan }
     val plan = data.getJSONObject("plan")
-    val status = when (plan.planText("status")) {
-        "active" -> DailyPlanStatus.Active
-        "paused" -> DailyPlanStatus.Paused
-        "done" -> DailyPlanStatus.Done
-        else -> error(invalidPlan)
-    }
+    val status = plan.planStatus()
     val total = plan.planInt("total")
     val completed = plan.planInt("completed")
     val target = plan.planInt("target_chars")
@@ -68,18 +84,9 @@ internal fun HttpText.dailyPlanView(day: String): DailyPlanView {
         (status == DailyPlanStatus.Done) == (completed == total) &&
         (!available || status == DailyPlanStatus.Active && ready <= day)) { invalidPlan }
     val portion = if (plan.get("portion") === JSONObject.NULL) null else {
-        val p = plan.getJSONObject("portion")
-        val number = p.planInt("number")
-        val chars = p.planInt("chars")
-        val start = NovelReferenceMatch.from(p.getJSONObject("start"))
-        val end = NovelReferenceMatch.from(p.getJSONObject("end"))
-        check(number == completed + 1 && number <= total && chars > 0) { invalidPlan }
-        if (start.anchor.url == end.anchor.url) {
-            check(start.anchor.index == end.anchor.index && start.anchor.revision == end.anchor.revision &&
-                (start.anchor.paragraph < end.anchor.paragraph ||
-                    start.anchor.paragraph == end.anchor.paragraph && end.start.toLong() - start.start + 1 == chars.toLong())) { invalidPlan }
-        } else check(start.anchor.index < end.anchor.index) { invalidPlan }
-        DailyPortion(number, chars, start, end)
+        plan.getJSONObject("portion").dailyPortion().also {
+            check(it.number <= total && it.number - 1 == completed) { invalidPlan }
+        }
     }
     check((portion == null) == (status == DailyPlanStatus.Done)) { invalidPlan }
     return DailyPlanView.Current(plan.planText("revision"), status, completed, total, target, ready, available, portion)

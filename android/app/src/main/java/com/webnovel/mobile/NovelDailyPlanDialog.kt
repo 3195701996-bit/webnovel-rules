@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,6 +39,9 @@ internal fun NovelDailyPlanDialog(
     onDayChange: () -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     var day by remember { mutableStateOf(dailyPlanDay()) }
+    var schedule by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
     val cancelLanding by rememberUpdatedState(onDayChange)
     fun syncDay(): String {
         val local = dailyPlanDay()
@@ -60,7 +64,17 @@ internal fun NovelDailyPlanDialog(
             addAction(Intent.ACTION_TIME_TICK)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) syncDay() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                paused = true
+                cancelLanding()
+            }
+            if (event == Lifecycle.Event.ON_RESUME && paused) {
+                paused = false
+                syncDay()
+                refresh++
+            }
+        }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
@@ -68,15 +82,23 @@ internal fun NovelDailyPlanDialog(
         }
     }
     val requestedDay = day
-    key(bookKey, ep, requestedDay) {
-        DailyPlanContent(gateway, ep, bookKey, requestedDay, { syncDay() == requestedDay }, positioning, onRead, onClose)
+    val generation = refresh
+    key(bookKey, ep, requestedDay, generation) {
+        val current = { !paused && syncDay() == requestedDay && refresh == generation }
+        if (schedule) {
+            NovelDailyScheduleDialog(gateway, ep, bookKey, requestedDay, current, positioning, onRead,
+                onBack = { cancelLanding(); schedule = false })
+        } else {
+            DailyPlanContent(gateway, ep, bookKey, requestedDay, current, positioning, onRead,
+                onSchedule = { schedule = true }, onClose = onClose)
+        }
     }
 }
 
 @Composable
 private fun DailyPlanContent(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, day: String, currentDay: () -> Boolean,
-    positioning: Boolean, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
+    positioning: Boolean, onRead: (ChapterContent, NovelTextTarget) -> Unit, onSchedule: () -> Unit, onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf<DailyPlanView?>(null) }
@@ -144,7 +166,12 @@ private fun DailyPlanContent(
                     match.exactExcerpt(reply.parsed(), stale, sameOrdinal = true)
                 }
                 checkCurrent()
-                onRead(chapter, hit)
+                val current = fetch().dailyPlanView(day)
+                checkCurrent()
+                if (current == plan) onRead(chapter, hit) else {
+                    view = current
+                    message = "计划已变化，请重新选择。"
+                }
             }
         }
     }
@@ -174,7 +201,7 @@ private fun DailyPlanContent(
                         DailyPlanView.Empty, is DailyPlanView.EditionChanged -> {
                             val replacing = state is DailyPlanView.EditionChanged
                             Text(if (replacing) "重新制定会清除旧计划的完成记录，从当前版本的第一段开始。"
-                                else "每天读一段。点「完成本段」后，下一段最早于次日开放。")
+                                else "按目标字数分段，每天开放一段。读完可点「完成本段」，也可在阅读日程中查看已开放的各段。")
                             val valid = target.toIntOrNull()?.let { it in dailyPlanTargets } == true
                             OutlinedTextField(value = target, onValueChange = { target = it },
                                 label = { Text("每段目标字数") }, singleLine = true,
@@ -190,6 +217,9 @@ private fun DailyPlanContent(
                             Text(state.status.label, Modifier.testTag("daily_plan_status"), style = MaterialTheme.typography.titleMedium)
                             Text("已完成 ${state.completed} / ${state.total} 段", Modifier.testTag("daily_plan_progress"))
                             Text("每段目标 ${state.targetChars} 字")
+                            OutlinedButton(onClick = onSchedule, modifier = Modifier.testTag("daily_plan_schedule")) {
+                                Text("阅读日程")
+                            }
                             state.portion?.let { portion ->
                                 HorizontalDivider()
                                 Text("第 ${portion.number} 段 · ${portion.chars} 字", Modifier.testTag("daily_plan_portion"))
