@@ -269,7 +269,7 @@
 | 136 | 缺少入口 | 朋友读到第 30 章，我刚到第 12 章，也想一起交流 | 用阅读位置控制共读留言显隐。重排目录和跳读时按章身份核对；给不同版本用同一百分比解锁会提前暴露内容。先做离线分享样机，再决定多人服务。 | [StoryGraph 共读发布记录](https://roadmap.thestorygraph.com/changelog/buddy-reads-) · [开发者对进度与显隐的说明](https://roadmap.thestorygraph.com/requests-ideas/posts/buddy-read-progress) | 待核验 |
 | 137 | 缺少入口 | 暂停或弃读一本书，想保留之前实际读到的内容 | 单独保存阅读意愿。用户可把暂停书移出当前在读列表，继续查找它、翻看旧章或恢复阅读。验收时检查进度、已读集合与本地文件，避免把暂停误作取消收藏或删除下载。 | [Hardcover 暂停作品仍可记录进度](https://hardcover.app/blog/hardcover-report-for-october-2026) · [StoryGraph 已读页数与弃读状态](https://apps.apple.com/us/app/storygraph-reading-tracker/id1570489264) | [双端已验收，暂停、弃读、回读和恢复](4.0.0-development.md#暂停弃读与恢复阅读) |
 | 138 | 可深化 | 同一作品同时有单行本和合订本，想记住我持有哪一版 | 现有本地文件可各自拥有身份，缺少可见的作品与版本关系。由用户关联版本、标明持有版本并指定阅读副本；换封面和切换副本后仍保留两套不同的页码。适合漫画卷与单话合收的场景。 | [Hardcover 持有版本与版本关注](https://hardcover.app/blog/hardcover-report-for-november-2026) | 待核验 |
-| 139 | 缺少入口 | 浏览作品时希望提前知道是否含自己想避开的题材 | 书目卡按个人选择提示，并标明依据来自出版者、读者还是个人备注；无资料的作品显示信息未知。分类、搜索、详情分别验收，记录偏好不必向外部服务提交阅读史。 | [StoryGraph 内容偏好与提示](https://roadmap.thestorygraph.com/changelog/disliked-topics-and-content-types-in-recommendations) | 待核验 |
+| 139 | 缺少入口 | 浏览作品时希望提前知道是否含自己想避开的题材 | 书目卡按个人选择提示，并标明依据来自出版者、读者还是个人备注；无资料的作品显示信息未知。分类、搜索、详情分别验收，记录偏好不必向外部服务提交阅读史。 | [StoryGraph 内容偏好与提示](https://roadmap.thestorygraph.com/changelog/disliked-topics-and-content-types-in-recommendations) | [双端已验收](4.0.0-development.md#按版本查看题材提示) · [书架检索](../tests/test_shelf_catalog.py) |
 
 优先级最高的是 137。它直接服务已有几十部收藏的读者，且可复用作品身份和阅读记录。138 能改善本项目处理卷、单话和本地副本的体验，但需要先让用户看清版本间的关系。134–135 适合在段落定位可复用后实现。136 需要共读参与者和跨版本定位，139 需要可信的内容描述来源，两项先保留为探索任务。
 
