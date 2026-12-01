@@ -1,4 +1,7 @@
 """Per-subscription chapter changes. A first successful check establishes the baseline."""
+from datetime import datetime, timedelta
+from statistics import median
+
 import hashlib
 import json
 import shutil
@@ -145,6 +148,19 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notific
                         notification_revision=uuid.uuid4().hex)
     atomic_write(str(path), snapshot)
     return snapshot
+
+
+def estimated_next_date(snapshot):
+    """Estimate a cadence only after three distinct days with confirmed new main chapters."""
+    events = snapshot.get("added", {})
+    days = sorted({datetime.fromtimestamp(events[row["id"]][1]).date()
+                   for row in snapshot["chapters"] if row["id"] in events
+                   and events[row["id"]][0] == "new" and not is_extra_chapter(row)})
+    if len(days) < 3:
+        return ""
+    recent = days[-6:]
+    interval = median((later - earlier).days for earlier, later in zip(recent, recent[1:]))
+    return (recent[-1] + timedelta(days=round(interval))).isoformat()
 
 
 def chapter_notices(snapshot, history, read_ids, partial_ids):

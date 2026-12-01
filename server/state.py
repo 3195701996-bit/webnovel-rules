@@ -3426,6 +3426,7 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         # worker 拉取的章节 id 一致（旧详情缓存可能导致 id 不匹配 → 误报）
         cur_chapters = None
         _update_time = ""
+        release_fields = {}
         # force_refresh：跳过快照缓存，直接源站（批量一键检查用）
         _dl_info = (os.path.join(MANGA_DOWNLOADS_DIR, source, comic_id,
                                  "_info.json") if not force_refresh else "")
@@ -3484,6 +3485,13 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         if cur_chapters is None:
             # R57: 统一网页渲染(copy4000 域, 稳定); copymanga 与 web 同库
             d = ad.comic_info(comic_id)
+            announced = str(getattr(d, "publisher_next_date", "") or "")
+            try:
+                from datetime import date
+                announced = date.fromisoformat(announced).isoformat()
+            except ValueError:
+                announced = ""
+            release_fields["publisher_next_date"] = announced
             _update_time = str(getattr(d, "update_time", "") or "")
             cur_chapters = [{"id": c.id, "name": c.name,
                              "group": getattr(c, "group", "")} for c in d.chapters]
@@ -3557,6 +3565,7 @@ def _manga_check_one(source, comic_id, force_refresh=False):
             "latest": latest.get("name") or "",
             "latest_chapter_id": str(latest.get("id") or ""),
             "update_time": _update_time,
+            **release_fields,
             "integrity": _integrity,
         }
     except Exception as e:

@@ -91,7 +91,7 @@ from server import content_advisories, discovery_feed, edition_links, rss_api, s
 from server import saved_searches as _saved_searches
 from server import web_capture
 from server import import_tag_rules
-from server import offline_dictionaries
+from server import favorite_schedule, offline_dictionaries
 from server import shelves as _shelves
 from server import home_libraries, opds_publish
 from server import opds_api as _opds_api
@@ -118,6 +118,7 @@ app.register_blueprint(_storage_api.bp)
 app.register_blueprint(_net_api.bp)
 app.register_blueprint(import_tag_rules.bp)
 app.register_blueprint(offline_dictionaries.bp)
+app.register_blueprint(favorite_schedule.bp)
 app.register_blueprint(_shelves.bp)
 app.register_blueprint(_saved_searches.bp)
 app.register_blueprint(discovery_feed.bp)
@@ -1073,6 +1074,7 @@ _RUNTIME = _runtime_mod.RuntimeController(
     workers={"prewarm": _worker_prewarm,
              "manga-stats-verify": _worker_manga_stats_verify,
              "auto-follow": _worker_auto_follow,
+             "favorite-schedule": favorite_schedule.worker,
              "task-watchdog": _worker_task_watchdog,
              "source-health": _worker_source_health},
 )

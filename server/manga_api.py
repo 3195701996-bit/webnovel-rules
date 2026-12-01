@@ -4452,10 +4452,134 @@ def _dispatch_favorite_chapters(source, cid, snapshot):
         manga_auto_download.deliver(path, policy, snapshot, _label_key, downloaded, enqueue)
 
 
+def _favorite_check_history():
+    """Never interpret unreadable history as an empty read set.
+
+    Doing so would persist a false unread count for every chapter. The file
+    is user data; the GET endpoint already reports corruption as recoverable.
+    """
+    return read_progress_map(MANGA_HISTORY_FILE)
+
+
+def check_favorite_catalog(src, cid, original_rows, receipt=None):
+    def save_result(fields, chapters=None):
+        snapshot = None
+        def merge(current):
+            nonlocal snapshot
+            # A corrupt file read during a check must not replace the user's shelf.
+            if not isinstance(current, dict):
+                raise ValueError("收藏文件不可读取")
+            rows = _manga_identity_rows(current, src, cid)
+            if not rows:
+                return current
+            saved = _merge_identity_values(rows)
+            original = _merge_identity_values(original_rows)
+            if saved.get("ts") != original.get("ts"):
+                return current
+            if chapters is not None:
+                subscription = saved.get("inbox_subscription") or uuid.uuid4().hex
+                path = manga_inbox.snapshot_path(MANGA_FAV_FILE, src, cid, subscription)
+                snapshot = manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _label_key,
+                    notification_epoch=favorite_notifications.local_epoch(MANGA_FAV_FILE))
+                saved["inbox_subscription"] = subscription
+                saved["estimated_next_date"] = manga_inbox.estimated_next_date(snapshot)
+                if snapshot.get("notification_revision"):
+                    saved["notification_revision"] = snapshot["notification_revision"]
+                else:
+                    saved.pop("notification_revision", None)
+            saved.update(fields)
+            if fields.get("last_check_error"):
+                saved["last_check_failed_at"] = time.time()
+            else:
+                saved.pop("last_check_error", None)
+                saved.pop("last_check_failed_at", None)
+            channel = saved.get("transport_source")
+            return _store_canonical_identity(current, channel if channel in manga_source_aliases(src) else src, cid, saved)
+        update_json(MANGA_FAV_FILE, merge, {}, require_mapping=True)
+        if snapshot is not None:
+            _dispatch_favorite_chapters(src, cid, snapshot)
+        return snapshot is not None
+
+    try:
+        # Fail before making source requests if reading progress cannot
+        # be trusted; otherwise the check would count every chapter as
+        # unread and persist that misleading baseline.
+        _favorite_check_history()
+        try:
+            r = _manga_check_one(src, cid, force_refresh=True)
+        except Exception as exc:
+            print(f"[manga-favorites] {src}/{cid}: {type(exc).__name__}", flush=True)
+            r = {"ok": False, "error": "未能读取来源目录，可重试这部作品"}
+        if not r.get("ok"):
+            save_result({"last_check_error": str(r.get("error") or "来源暂未返回目录")[:200]})
+            return "failed"
+        # 读记录在每本漫画检查时重新加载，阅读中的用户不会被启动时快照覆盖。
+        hist = _favorite_check_history()
+        h = _manga_identity_record(hist, src, cid)
+        all_chapters = r.get("_catalog_chapters")
+        if all_chapters is None:
+            # Compatibility with adapters/tests that provide the historical
+            # result shape; production returns the complete internal catalog.
+            all_chapters = r.get("all_chapters") or []
+        if not all_chapters:
+            save_result({"last_check_error": "来源返回空目录，已保留上次有效检查"})
+            return "failed"
+        # Persist the successfully checked catalog separately from the
+        # full-detail snapshot. It is small (identity + label only), does
+        # not degrade cached detail metadata, and keeps unread counts
+        # correct after process restart without another source request.
+        try:
+            from engine.manga.base import Chapter
+            chapter_models = [Chapter(
+                id=str(c.get("id") or ""),
+                name=str(c.get("name") or ""),
+                group=str(c.get("group") or ""),
+            ) for c in all_chapters if c.get("id")]
+            episodes, volumes = _sort_split_chapters(chapter_models)
+            catalog_time = time.time()
+            catalog_dir = os.path.join(MANGA_CACHE_DIR, src, cid)
+            atomic_write(os.path.join(catalog_dir, "_favorites_catalog.json"), {
+                "ts": catalog_time,
+                "data": {"volumes": volumes, "chapters": episodes},
+            })
+            import server.state as _state
+            _state._manga_catalog_publish(
+                src, cid, list(volumes) + list(episodes), catalog_time)
+        except Exception as _catalog_error:
+            print(f"[manga-favorites] 目录快照保存失败 {src}/{cid}: "
+                  f"{type(_catalog_error).__name__}", flush=True)
+            save_result({"last_check_error": "本地目录保存失败，请检查存储空间后重试"})
+            return "failed"
+        unread, _ = _favorite_unread(h, all_chapters)
+        fields = {"latest_chapter_id": str(r.get("latest_chapter_id") or ""),
+                  "latest_chapter_label": str(r.get("latest") or ""),
+                  "unread_count": unread, "checked_at": time.time()}
+        if r.get("update_time"):
+            fields["update_time"] = str(r["update_time"])
+        if receipt:
+            fields["schedule_receipt"] = receipt
+        if "publisher_next_date" in r:
+            fields["publisher_next_date"] = r["publisher_next_date"]
+        return "succeeded" if save_result(fields, list(volumes) + list(episodes)) else "skipped"
+    except Exception as _check_error:
+        print(f"[manga-favorites] 收藏更新检查失败 {src}/{cid}: "
+              f"{type(_check_error).__name__}", flush=True)
+        # If a required local store is unreadable, preserve every user record.
+        # The check status reports the failure and the inbox exposes the read error.
+        return "failed"
+
+
 @bp.route("/api/manga/favorites/check-updates", methods=["POST"])
 @bp.route("/api/manga/favorites/check-updates/<source>/<comic_id>", methods=["POST"])
 def api_manga_favorites_check_updates(source=None, comic_id=None):
     """启动一次收藏更新检查；与书库检查分离，收藏不要求本地已下载。"""
+    if source is None and request.args.get("trigger") == "startup":
+        from server.favorite_schedule import startup_uses_schedule
+        try:
+            if startup_uses_schedule():
+                return jsonify(ok=True, started=0, already_running=False, scheduled=True)
+        except (ValueError, sqlite3.Error, OSError):
+            return _err_json("无法读取检查计划，已暂停启动检查", 503)
     if os.path.exists(MANGA_FAV_FILE):
         try:
             with open(MANGA_FAV_FILE, encoding="utf-8") as _f:
@@ -4480,133 +4604,13 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
     if not items:
         return jsonify({"ok": True, "started": 0, "already_running": False})
 
-    def _load_history_for_check():
-        """Never interpret unreadable history as an empty read set.
-
-        Doing so would persist a false unread count for every chapter. The file
-        is user data; the GET endpoint already reports corruption as recoverable.
-        """
-        if not os.path.exists(MANGA_HISTORY_FILE):
-            return {}
-        with open(MANGA_HISTORY_FILE, encoding="utf-8") as _f:
-            _history = json.load(_f)
-        if not isinstance(_history, dict):
-            raise ValueError("漫画阅读历史格式异常")
-        return _history
-
-    def save_result(src, cid, fields, chapters=None):
-        snapshot = None
-        def merge(current):
-            nonlocal snapshot
-            # A corrupt file read during a check must not replace the user's shelf.
-            if not isinstance(current, dict):
-                raise ValueError("收藏文件不可读取")
-            rows = _manga_identity_rows(current, src, cid)
-            if not rows:
-                return current
-            saved = _merge_identity_values(rows)
-            original = _merge_identity_values(identities[(src, cid)])
-            if saved.get("ts") != original.get("ts"):
-                return current
-            if chapters is not None:
-                subscription = saved.get("inbox_subscription") or uuid.uuid4().hex
-                path = manga_inbox.snapshot_path(MANGA_FAV_FILE, src, cid, subscription)
-                snapshot = manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _label_key,
-                    notification_epoch=favorite_notifications.local_epoch(MANGA_FAV_FILE))
-                saved["inbox_subscription"] = subscription
-                if snapshot.get("notification_revision"):
-                    saved["notification_revision"] = snapshot["notification_revision"]
-                else:
-                    saved.pop("notification_revision", None)
-            saved.update(fields)
-            if fields.get("last_check_error"):
-                saved["last_check_failed_at"] = time.time()
-            else:
-                saved.pop("last_check_error", None)
-                saved.pop("last_check_failed_at", None)
-            channel = saved.get("transport_source")
-            return _store_canonical_identity(current, channel if channel in manga_source_aliases(src) else src, cid, saved)
-        update_json(MANGA_FAV_FILE, merge, {}, require_mapping=True)
-        if snapshot is not None:
-            _dispatch_favorite_chapters(src, cid, snapshot)
-
     def _work():
         for src, cid in items:
-            try:
-                # Fail before making source requests if reading progress cannot
-                # be trusted; otherwise the check would count every chapter as
-                # unread and persist that misleading baseline.
-                _load_history_for_check()
-                try:
-                    r = _manga_check_one(src, cid, force_refresh=True)
-                except Exception as exc:
-                    print(f"[manga-favorites] {src}/{cid}: {type(exc).__name__}", flush=True)
-                    r = {"ok": False, "error": "未能读取来源目录，可重试这部作品"}
-                if not r.get("ok"):
-                    save_result(src, cid, {"last_check_error": str(r.get("error") or "来源暂未返回目录")[:200]})
-                    with _manga_favorites_check_lock:
-                        _manga_favorites_check_state["failed"] += 1
-                    continue
-                # 读记录在每本漫画检查时重新加载，阅读中的用户不会被启动时快照覆盖。
-                hist = _load_history_for_check()
-                h = _manga_identity_record(hist, src, cid)
-                all_chapters = r.get("_catalog_chapters")
-                if all_chapters is None:
-                    # Compatibility with adapters/tests that provide the historical
-                    # result shape; production returns the complete internal catalog.
-                    all_chapters = r.get("all_chapters") or []
-                if not all_chapters:
-                    save_result(src, cid, {"last_check_error": "来源返回空目录，已保留上次有效检查"})
-                    with _manga_favorites_check_lock:
-                        _manga_favorites_check_state["failed"] += 1
-                    continue
-                # Persist the successfully checked catalog separately from the
-                # full-detail snapshot. It is small (identity + label only), does
-                # not degrade cached detail metadata, and keeps unread counts
-                # correct after process restart without another source request.
-                try:
-                    from engine.manga.base import Chapter
-                    chapter_models = [Chapter(
-                        id=str(c.get("id") or ""),
-                        name=str(c.get("name") or ""),
-                        group=str(c.get("group") or ""),
-                    ) for c in all_chapters if c.get("id")]
-                    episodes, volumes = _sort_split_chapters(chapter_models)
-                    catalog_time = time.time()
-                    catalog_dir = os.path.join(MANGA_CACHE_DIR, src, cid)
-                    atomic_write(os.path.join(catalog_dir, "_favorites_catalog.json"), {
-                        "ts": catalog_time,
-                        "data": {"volumes": volumes, "chapters": episodes},
-                    })
-                    import server.state as _state
-                    _state._manga_catalog_publish(
-                        src, cid, list(volumes) + list(episodes), catalog_time)
-                except Exception as _catalog_error:
-                    print(f"[manga-favorites] 目录快照保存失败 {src}/{cid}: "
-                          f"{type(_catalog_error).__name__}", flush=True)
-                    save_result(src, cid, {"last_check_error": "本地目录保存失败，请检查存储空间后重试"})
-                    with _manga_favorites_check_lock:
-                        _manga_favorites_check_state["failed"] += 1
-                    continue
-                unread, _ = _favorite_unread(h, all_chapters)
-                fields = {"latest_chapter_id": str(r.get("latest_chapter_id") or ""),
-                          "latest_chapter_label": str(r.get("latest") or ""),
-                          "unread_count": unread, "checked_at": time.time()}
-                if r.get("update_time"):
-                    fields["update_time"] = str(r["update_time"])
-                save_result(src, cid, fields, list(volumes) + list(episodes))
-                with _manga_favorites_check_lock:
-                    _manga_favorites_check_state["succeeded"] += 1
-            except Exception as _check_error:
-                print(f"[manga-favorites] 收藏更新检查失败 {src}/{cid}: "
-                      f"{type(_check_error).__name__}", flush=True)
-                # If a required local store is unreadable, preserve every user record.
-                # The check status reports the failure and the inbox exposes the read error.
-                with _manga_favorites_check_lock:
-                    _manga_favorites_check_state["failed"] += 1
-            finally:
-                with _manga_favorites_check_lock:
-                    _manga_favorites_check_state["checked"] += 1
+            result = check_favorite_catalog(src, cid, identities[(src, cid)])
+            with _manga_favorites_check_lock:
+                _manga_favorites_check_state["checked"] += 1
+                if result in ("succeeded", "failed"):
+                    _manga_favorites_check_state[result] += 1
     # 同一进程避免启动重复检查（Web 与 APK 页面刷新/切换可能并发触发）。
     with _manga_favorites_check_lock:
         if _manga_favorites_check_state["running"]:

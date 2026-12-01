@@ -120,6 +120,7 @@ class ComicDetails:
     chapters: List[Chapter] = field(default_factory=list)
     recommend: List[Comic] = field(default_factory=list)
     content_topics: list[dict[str, str]] = field(default_factory=list)
+    publisher_next_date: str = ""  # Explicit publisher notice, ISO local date
 
 
 class MangaAdapter:
