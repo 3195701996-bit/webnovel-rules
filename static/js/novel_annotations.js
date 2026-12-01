@@ -261,6 +261,7 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
     controls();
     li.append(title, excerpt);
     if (item.note) li.append(note);
+    li.append(annotationTags(key, item, () => {}));
     li.append(actions);
     return li;
   }
@@ -313,5 +314,16 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
   // A bookmark or search can split an existing paragraph around its own <mark>.
   // Rebuild live ranges without rewriting those nodes or the native selection.
   new MutationObserver(schedulePaint).observe(document.querySelector('#paper'), {childList:true, subtree:true, characterData:true});
-  return {chapterChanged, displayChanged() { schedulePaint(); queueSelection(); }};
+  async function openFromTopic(ident) {
+    const id = ++operation;
+    openDialog(); editor(false);
+    status.textContent = '正在核对摘录…';
+    try {
+      const {item} = await request('/' + encodeURIComponent(ident));
+      if (id !== operation || !dialog.open) return;
+      rows.replaceChildren(row(item));
+      await locate(item);
+    } catch (e) { if (id === operation && dialog.open) status.textContent = e.message; }
+  }
+  return {chapterChanged, openFromTopic, displayChanged() { schedulePaint(); queueSelection(); }};
 }

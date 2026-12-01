@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, render_template, request
 
 from engine import novel_annotations as marks
 from engine import annotation_archive, annotation_topics, book_transfer
@@ -160,3 +160,8 @@ def topic_list():
     except ValueError:
         raise LocationError("页码应为正整数") from None
     return jsonify(ok=True, **annotation_topics.catalog(_annotated_books(), request.args.get("tag"), page))
+
+
+@bp.get("/annotations/topics")
+def topic_page():
+    return render_template("annotation_topics.html")

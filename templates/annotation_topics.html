@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>摘录主题 · 我的书架</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/annotation_topics.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" tabindex="-1" class="topic-library">
+  <a class="btn small" href="/library?tab=favorites">返回书架收藏</a>
+  <h1>摘录主题</h1>
+  <div class="topic-layout">
+    <aside aria-label="按主题筛选"><h2>主题</h2><div id="topics"></div></aside>
+    <section aria-labelledby="result-title">
+      <header><h2 id="result-title">全部摘录</h2><button class="btn small" id="refresh" type="button">刷新</button></header>
+      <p id="summary" role="status" aria-live="polite"></p>
+      <ol id="excerpts" aria-label="跨书摘录"></ol>
+      <nav id="pages" aria-label="摘录分页" hidden><button class="btn" id="previous">上一页</button>
+        <span id="page-number"></span><button class="btn" id="next">下一页</button></nav>
+    </section>
+  </div>
+  <datalist id="known-topics"></datalist>
+</main>
+<script src="/static/js/annotation_tags.js"></script><script src="/static/js/annotation_topics.js"></script>
+</body></html>

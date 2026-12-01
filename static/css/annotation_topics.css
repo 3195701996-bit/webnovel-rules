@@ -1,0 +1,19 @@
+.topic-library { max-width: 64rem; margin: auto; padding: 1.5rem clamp(1rem,4vw,3rem) 5rem; }
+.topic-layout { display: grid; grid-template-columns: minmax(10rem,1fr) minmax(0,3fr); gap: 2rem; }
+.topic-layout h2 { font-size: 1.12rem; }
+.topic-library [hidden] { display: none !important; }
+.topic-layout header, #pages, .excerpt-tags form { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.topic-layout header { justify-content: space-between; }
+#topics { display: flex; flex-wrap: wrap; gap: .4rem; }
+#topics [aria-pressed=true] { background: var(--accent); color: white; }
+#excerpts { list-style: none; padding: 0; }
+#excerpts li { border-top: 1px solid var(--border); padding: 1.2rem 0; overflow-wrap: anywhere; }
+#excerpts blockquote { margin: .75rem 0; padding-left: 1rem; border-left: 3px solid var(--accent); white-space: pre-wrap; }
+#excerpts .personal-note { white-space: pre-wrap; color: var(--text-dim); }
+.excerpt-tags { margin: .5rem 0; overflow-wrap: anywhere; }
+.excerpt-tags details { margin: .5rem 0; }
+.excerpt-tags summary { cursor: pointer; width: fit-content; }
+.excerpt-tags input { max-width: 100%; box-sizing: border-box; margin: .35rem; padding: .4rem; font: inherit; }
+.excerpt-tags button, .topic-chip { margin: .2rem .4rem .2rem 0; }
+.topic-chip { display: inline-block; border: 1px solid var(--border); border-radius: 1rem; padding: .15rem .65rem; font-size: .9em; }
+@media(max-width:650px) { .topic-layout { grid-template-columns: minmax(0,1fr); gap: .5rem; } }

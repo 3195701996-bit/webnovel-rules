@@ -7,6 +7,7 @@
 <title>阅读 · webnovel_rules</title>
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/novel_annotations.css">
+<link rel="stylesheet" href="/static/css/annotation_topics.css">
 <style>
 /* ── 书库阅读器手机体验（对齐在线阅读器）── */
 :root { --reader-fs: 17px; --reader-lh: 1.9; }
@@ -582,6 +583,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <label>查看范围 <select data-scope><option value="chapter">本章</option><option value="book">全书</option></select></label>
     <button type="button" data-refresh>刷新</button>
     <a class="btn" href="{{ url_for('novel_annotation_export_page', book_key=book_key, origin='reader') }}">导出划线笔记</a>
+    <a class="btn" href="/annotations/topics">跨书摘录主题</a>
     <ol aria-label="笔记列表"></ol>
   </section>
   <form hidden>
@@ -657,6 +659,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
 <script src="/static/js/novel_annotations.js"></script>
+<script src="/static/js/annotation_tags.js"></script>
 <script src="/static/js/novel_calendar_subscription.js"></script>
 <script src="/static/js/novel_daily_schedule.js"></script>
 <script src="/static/js/novel_daily_plan.js"></script>
@@ -807,6 +810,13 @@ async function init() {
   };
   _renderTocList();
   publication.refresh();
+  if (topicAnnotation) {
+    const id = topicAnnotation;
+    topicAnnotation = null;
+    requireChapterChoice('请从目录选择章节，或在笔记中回到原文。');
+    await annotations.openFromTopic(id);
+    return;
+  }
   if (localCatalog && !readerCatalog.rows.length) {
     requireChapterChoice('本机没有可读章节，请返回书架查看下载。');
     return;
@@ -1849,6 +1859,7 @@ window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
   visible:() => readerLayout.capture(), place:paragraph => readerLayout.place({paragraph, offset:0}),
   openChapter:openSpeechChapter});
 
+let topicAnnotation = new URLSearchParams(location.search).get('annotation');
 init();
 </script>
 </body>
