@@ -25,7 +25,7 @@ import org.json.JSONObject
 /** Native selection handles, keyboard selection and accessibility ACTION_SET_SELECTION
  * all publish the same real offsets. A newly opened editor has only a caret. */
 @Composable
-private fun SourceSelector(source: String, anchor: Int, focus: Int, changed: (Int, Int) -> Unit) {
+internal fun SourceSelector(source: String, anchor: Int, focus: Int, description: String = "选择划线原文", changed: (Int, Int) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface.toArgb()
     val onSelection by rememberUpdatedState(changed)
     AndroidView(modifier = Modifier.fillMaxWidth().height(154.dp), factory = { context ->
@@ -35,7 +35,7 @@ private fun SourceSelector(source: String, anchor: Int, focus: Int, changed: (In
                 if (selStart >= 0 && selEnd >= 0) onSelection(selStart, selEnd)
             }
         }.apply {
-            contentDescription = "选择划线原文"
+            contentDescription = description
             textSize = 18f
             setTextColor(ink)
             isVerticalScrollBarEnabled = true

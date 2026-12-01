@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -77,8 +76,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -1281,9 +1278,9 @@ fun NovelReaderScreen(
                                 requestJump(ReaderJumpRequest(fresh.index, fresh.url, PublicationPosition(anchor)))
                             }, close = { showSpeech = false }),
                         onDisplayMode = { item.displayedHanMode = it },
-                        onReference = if (cachedOnly || preparing || item.chapter.content.url.isBlank() ||
-                            item.chapter.content.revision.isBlank()) null else { paragraph, character ->
-                            item.chapter.content.referenceSource(paragraph, character)?.let(::openReferences)
+                        dictionaryEndpoint = ep, onReference = if (cachedOnly || preparing || item.chapter.content.url.isBlank() ||
+                            item.chapter.content.revision.isBlank()) null else { paragraph, character, selection ->
+                            item.chapter.content.referenceSource(paragraph, character)?.copy(selection = selection)?.let(::openReferences)
                         },
                         onControllerMenu = { closeNavigation(); if (cachedOnly) showPrefs = true else showToc = true },
                         onControllerChapter = ::stepChapter,
@@ -1499,12 +1496,14 @@ private fun ChapterBody(
     reported: NovelReadingUnits?, markers: Set<String>,
     onControllerChapter: (Int) -> Unit, onControllerMenu: () -> Unit, onControllerBack: () -> Unit,
     recap: RecapPage, annotationApi: AnnotationApi, noteVersion: Int, speech: SpeechNavigation?,
-    onDisplayMode: (NovelHanMode) -> Unit, onReference: ((Int, Int) -> Unit)?,
+    onDisplayMode: (NovelHanMode) -> Unit, dictionaryEndpoint: EngineEndpoint, onReference: ((Int, Int, DictionarySelection) -> Unit)?,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
     onNext: () -> Unit,
 ) {
     val selectReference by rememberUpdatedState(onReference)
+    var lookupSelection by rememberSaveable(c.url, c.index) { mutableStateOf<DictionarySelection?>(null) }
+    lookupSelection?.let { ReaderDictionaryDialog(it,dictionaryEndpoint) { lookupSelection = null } }
     val paras = remember(c) { c.paragraphs }
     key(bookKey, c.url, c.revision, c.index) {
         val highlights by produceState(emptyMap<Int, List<AnnotationSpan>>(), annotationApi, c, noteVersion) {
@@ -1649,12 +1648,12 @@ private fun ChapterBody(
 
         val shownImages = remember(c) { mutableStateMapOf<Int, Boolean>() }
         NovelTimedGuidedViewport(guide, c.name, paras, c.images.keys, listState, layouts, firstParagraphItem = 1, display = display,
-            visible = readingVisible, ink = colors.fg, shownImages = shownImages, positioned = position != null || targetText != null,
+            visible = readingVisible && lookupSelection == null, ink = colors.fg, shownImages = shownImages, positioned = position != null || targetText != null,
             recap = recap.takeIf { positioned }, restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("novel_chapter_body")
-                    .scrollingReaderController(listState, readingVisible && positioned,
+                    .scrollingReaderController(listState, readingVisible && lookupSelection == null && positioned,
                         onControllerChapter, onControllerMenu, onControllerBack),
                 contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp, top = 16.dp,
                     bottom = 16.dp + with(density) { extraEndPadding.toDp() }),
@@ -1695,24 +1694,9 @@ private fun ChapterBody(
                         style = prefs.novelTextStyle(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
                             .novelGuideMark(n + 1, selection, colors.fg)
-                            .then(if (onReference == null) Modifier else Modifier
-                                .pointerInput(n) {
-                                    detectTapGestures(onLongPress = { at ->
-                                        layouts[n + 1]?.let { layout ->
-                                            val mapping = display.paragraphs[n]
-                                            if (layout.layoutInput.text.text != mapping.text) return@let
-                                            // Layout returns the nearest insertion edge. On the trailing
-                                            // half of a glyph that edge may already be outside the alias.
-                                            val edge = layout.getOffsetForPosition(at)
-                                            val previous = if (edge == 0) 0 else mapping.text.offsetByCodePoints(edge, -1)
-                                            val glyph = if (edge > 0 && layout.getBoundingBox(previous).contains(at))
-                                                previous else edge
-                                            selectReference?.invoke(n, mapping.sourceOffset(glyph))
-                                        }
-                                    })
-                                }
-                                .semantics {
-                                    onLongClick(label = "引用或划线") { selectReference?.invoke(n, 0); true }
+                            .dictionarySelection(paragraph.text, { layouts[n + 1] }, { lookupSelection = it },
+                                if (onReference == null) null else { glyph, word ->
+                                    selectReference?.invoke(n, display.paragraphs[n].sourceOffset(glyph), word)
                                 }),
                     )
                 }

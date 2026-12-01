@@ -1,5 +1,7 @@
 package com.webnovel.mobile
 
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -29,7 +31,7 @@ import org.json.JSONObject
 
 internal data class NovelReferenceSource(
     val url: String, val revision: String, val paragraph: Int, val start: Int,
-    val title: String, val preview: String,
+    val title: String, val preview: String, val selection: DictionarySelection? = null,
 ) {
     fun anchor() = JSONObject().put("url", url).put("revision", revision)
         .put("paragraph", paragraph).put("start", start)
@@ -105,6 +107,11 @@ internal fun NovelParagraphReferenceDialog(
     positioning: Boolean, onAnnotate: (NovelReferenceSource) -> Unit, onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    var lookup by rememberSaveable { mutableStateOf(false) }
+    if (lookup && source?.selection != null) {
+        ReaderDictionaryDialog(source.selection, ep, onClose)
+        return
+    }
     val clipboard = remember(context) { context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
@@ -225,6 +232,10 @@ internal fun NovelParagraphReferenceDialog(
                     if (choices == null) {
                         if (source != null) item {
                             Text("${source.title} · 第 ${source.paragraph + 1} 段", style = MaterialTheme.typography.titleSmall)
+                            source.selection?.let { selection ->
+                                TextButton(onClick = { lookup = true }, enabled = !busy,
+                                    modifier = Modifier.testTag("word_lookup")) { Text("查词 · ${selection.word}") }
+                            }
                             Text(source.preview)
                             TextButton(enabled = !busy, onClick = { onAnnotate(source) }) { Text("划线并批注") }
                             TextButton(enabled = !busy, onClick = { perform {

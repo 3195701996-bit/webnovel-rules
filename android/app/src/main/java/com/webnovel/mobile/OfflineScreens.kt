@@ -640,7 +640,10 @@ private fun OfflineNovelChapterBody(
     val percentIndex = (startPct.coerceIn(0, 100).toLong() * paragraphs.size / 100).toInt()
     val target = (position?.anchor?.paragraph ?: percentIndex.coerceAtMost(paragraphs.lastIndex)).coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
-    if (visible) RememberOfflineWidgetPosition(novelKey, false, chapter.url, chapter.name, listState, paragraphs.size)
+    var lookupSelection by rememberSaveable(novelKey, chapter.url) { mutableStateOf<DictionarySelection?>(null) }
+    val readingVisible = visible && lookupSelection == null
+    if (readingVisible) RememberOfflineWidgetPosition(novelKey, false, chapter.url, chapter.name, listState, paragraphs.size)
+    lookupSelection?.let { ReaderDictionaryDialog(it,null) { lookupSelection = null } }
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val display by rememberUpdatedState(rememberHanParagraphs(paragraphs, chapter.images.keys, han, rules,
         list = listState.takeIf { onPositioned == null }, layouts = layouts))
@@ -717,9 +720,9 @@ private fun OfflineNovelChapterBody(
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
     val shownImages = remember(chapter) { mutableStateMapOf<Int, Boolean>() }
     NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
-        firstParagraphItem = 0, recap = RecapPage(novelKey, chapter), display = display, visible = visible, ink = ink, shownImages = shownImages, countMarkers = markers, positioned = position != null) { selection ->
+        firstParagraphItem = 0, recap = RecapPage(novelKey, chapter), display = display, visible = readingVisible, ink = ink, shownImages = shownImages, countMarkers = markers, positioned = position != null) { selection ->
         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body")
-            .scrollingReaderController(listState, visible, onChapter, onMenu, onBack), state = listState,
+            .scrollingReaderController(listState, readingVisible, onChapter, onMenu, onBack), state = listState,
             contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp,
                 top = WnSpace.lg, bottom = WnSpace.lg + extraEnd)) {
             itemsIndexed(paragraphs) { index, paragraph ->
@@ -731,7 +734,8 @@ private fun OfflineNovelChapterBody(
                     Text(display.paragraphs[index].text, style = prefs.novelTextStyle(), color = selection.textColor(index, ink, paper),
                         onTextLayout = { layouts[index] = it },
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
-                            .novelGuideMark(index, selection, ink))
+                            .novelGuideMark(index, selection, ink)
+                            .dictionarySelection(display.paragraphs[index].text, { layouts[index] }, { lookupSelection = it }))
                 }
             }
         }
