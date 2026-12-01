@@ -1,5 +1,6 @@
 """#074. Export self-authored survey sheets through Chrome and read the saved archive."""
 
+import asyncio
 import base64
 import json
 import os
@@ -488,6 +489,7 @@ def test_cancel_before_and_during_export(downloaded, http_browser, exports):
     assert not exports and not downloads
 
     started, release = Event(), Event()
+    page.expose_function("waitForCbzRequest", lambda: asyncio.to_thread(started.wait, 3))
 
     def hold(sender, **kwargs):
         if request.path.endswith("/metadata-cbz"):
@@ -499,7 +501,8 @@ def test_cancel_before_and_during_export(downloaded, http_browser, exports):
     with request_started.connected_to(hold, app):
         try:
             dialog.get_by_role("button", name="导出 CBZ").click()
-            assert started.wait(3)
+            # Wait off the Playwright thread so it can forward the iframe GET to Flask.
+            assert page.evaluate("() => window.waitForCbzRequest()")
             expect(dialog.get_by_role("button", name="导出 CBZ")).to_be_disabled()
             with page.expect_event(
                 "requestfailed",
