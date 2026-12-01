@@ -87,8 +87,40 @@ def test_imported_epub_can_move_to_another_library_with_original_navigation(libr
     assert target["paragraph"] == 1 and "追加调查" in chapter["content"]
 
 
+@pytest.mark.parametrize("tamper", [False, True])
+def test_volume_identity_survives_transfer_to_another_library(libraries, tamper):
+    from test_epub_import import illustrated_epub
+
+    client, use = libraries
+    root = use("from")
+    toc = ('<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>'
+           '<li><span>第1卷</span><ol><li><a href="t.xhtml#one">同名</a></li></ol></li>'
+           '<li><span>第2卷</span><ol><li><a href="end.xhtml">同名</a></li></ol></li>'
+           '</ol></nav></body></html>')
+    raw = illustrated_epub(extra={"Book/toc": toc})
+    key = client.post("/api/books/import?filename=分卷.epub", data=raw).json["key"]
+    endpoint = "/api/books/" + key + "/volume-export"
+    original = client.get(endpoint).json["volumes"]
+    assert [row["label"] for row in original] == ["第1卷", "第2卷"]
+    if tamper:
+        path = root / "books" / key / "_state.json"
+        record = json.loads(path.read_bytes())
+        record["chapters"][0]["volume_id"] = record["chapters"][-1]["volume_id"]
+        path.write_text(json.dumps(record), encoding="utf-8")
+    transfer = export(client, kind="novel", key=key)
+    dest = use("to")
+    if tamper:
+        assert client.post("/api/transfer/import", data=transfer).status_code == 400
+        assert not (dest / "books" / key).exists()
+    else:
+        assert confirm(client, stage(client, transfer)).status_code == 200
+        assert client.get(endpoint).json["volumes"] == original
+
+
 @pytest.mark.parametrize(("field", "value"), [
     ("epub_cover", "../outside.png"),
+    ("epub_volume_catalog", True),
+    ("epub_volume_catalog", 1),
     ("tags", [{"label": "unexpected object"}]),
     ("publisher_accessibility", {"summary": "说明", "features": {"other": "value"}}),
     ("publication_navigation", {"pages": [{}], "landmarks": []}),

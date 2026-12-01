@@ -148,6 +148,9 @@ def _valid_novel_metadata(book):
         if key in scalar_fields:
             if isinstance(value, (list, dict)):
                 return False
+        elif key == "epub_volume_catalog":
+            if type(value) is not int or value != 1:
+                return False
         elif key == "epub_cover":
             if not isinstance(value, str) or (value and not pack.ASSET_NAME.fullmatch(value)):
                 return False
@@ -218,6 +221,9 @@ def _validate(meta, directory):
             ):
                 raise pack.TransferError("小说插图记录无效")
         local = catalog.get("local_import")
+        has_volume_index = "epub_volume_catalog" in catalog["book"]
+        if has_volume_index and (not isinstance(local, dict) or local.get("format") != "epub"):
+            raise pack.TransferError("分卷目录需要原 EPUB 文件")
         if local is not None:
             if not isinstance(local, dict) or local.get("format") not in (
                 "txt",
@@ -233,6 +239,18 @@ def _validate(meta, directory):
                 != digest
             ):
                 raise pack.TransferError("本地小说原件与作品身份不一致")
+            if has_volume_index:
+                from engine.epub_import import original_volume_catalog
+                original = directory / "original.epub"
+                stat = original.stat()
+                try:
+                    volumes = original_volume_catalog(original, digest,
+                        (stat.st_ino, stat.st_size, stat.st_ctime_ns, stat.st_mtime_ns))
+                except (ValueError, OSError) as exc:
+                    raise pack.TransferError("无法核对原 EPUB 的分卷目录") from exc
+                for chapter in catalog["chapters"]:
+                    if (chapter.get("volume"), chapter.get("volume_id")) != volumes.get(chapter["url"], (None, None)):
+                        raise pack.TransferError("分卷目录与所附原件不符")
             if "content_topics" in catalog["book"]:
                 from engine.epub_import import original_subjects
                 expected = []
