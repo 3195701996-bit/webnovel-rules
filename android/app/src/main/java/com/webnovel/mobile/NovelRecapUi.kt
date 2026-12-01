@@ -52,6 +52,7 @@ internal fun visibleRecapFrame(state: LazyListState, layouts: Map<Int, TextLayou
 @Composable
 internal fun RecordRecapViewport(page: RecapPage, state: LazyListState, layouts: Map<Int, TextLayoutResult>,
     display: NovelHanParagraphs, first: Int, markers: Set<String>, visible: Boolean) {
+    if (LocalPrivateReading.current) return
     if (!page.chapter.downloaded || page.chapter.url.isBlank() || page.chapter.revision.isBlank()) return
     val ctx = LocalContext.current
     val store = remember(ctx, page.key) { NovelRecapStore(ctx, page.key) }

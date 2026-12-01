@@ -98,8 +98,10 @@ internal class BookSessionQueue private constructor(ctx: Context) : SQLiteOpenHe
 }
 
 @Composable
-internal fun androidx.compose.runtime.saveable.SaveableStateHolder.BookReaderEntry(key: String, dest: Dest, content: @Composable () -> Unit) {
-    SaveableStateProvider(key) { BookSessionOwner(dest, content) }
+internal fun androidx.compose.runtime.saveable.SaveableStateHolder.BookReaderEntry(key: String, dest: Dest, close: () -> Unit, content: @Composable () -> Unit) {
+    SaveableStateProvider(key) {
+        if (dest is PrivateReading) PrivateReaderFrame(close, content) else BookSessionOwner(dest, content)
+    }
 }
 
 internal val LocalBookVisible = staticCompositionLocalOf<(() -> Unit)?> { null }

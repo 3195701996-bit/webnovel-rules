@@ -81,6 +81,7 @@ internal object WidgetDiskReading {
 @Composable
 internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter: String, label: String,
                                           list: LazyListState, count: Int, chapterIndex: Int = 0) {
+    if (LocalPrivateReading.current) return
     val ctx = LocalContext.current
     LaunchedEffect(ctx, key, chapter, list, count, chapterIndex) {
         if (count == 0) return@LaunchedEffect

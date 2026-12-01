@@ -53,6 +53,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
                               markers: Set<String>, list: LazyListState, layouts: Map<Int, TextLayoutResult>,
                               firstBodyItem: Int, nav: SpeechNavigation) {
     val context = LocalContext.current.applicationContext
+    val privateReading = LocalPrivateReading.current
     val library = remember(context, bookKey) { SpeechLibrary(context, bookKey) }
     fun firstVisible(): Int {
         val layout = list.layoutInfo
@@ -82,7 +83,10 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
         NovelSpeechSession(AndroidNovelSpeech(context), scope, display.paragraphs.map { it.text }, raw, markers, firstVisible(),
             rememberParagraph = { n ->
                 val place = SpeechPosition.at(edition, chapter, revision, n, raw[n])
-                if (place != saved) { library.save(place); saved = place }
+                if (place != saved) {
+                    if (!privateReading) library.save(place)
+                    saved = place
+                }
             }, reveal = { list.requestScrollToItem(it + firstBodyItem) },
             online = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null })
     }

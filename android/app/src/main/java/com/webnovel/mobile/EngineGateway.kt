@@ -72,15 +72,16 @@ interface MangaSearchGateway {
  * - **代次守卫**：并发的连接/停止/重连，旧异步结果不得覆盖新状态。
  * - 日志只记路径/状态码/阶段，**不记 token**。
  */
-open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
+open class EngineGateway private constructor(private val appContext: Context, private val privateReading: Boolean) : MangaSearchGateway {
+    constructor(appContext: Context) : this(appContext, false)
 
     companion object {
         private const val TAG = "EngineGateway"
         const val PROBE_PATH = "/__mobile/health"
         const val STATUS_PATH = "/__mobile/status"
         const val COOKIE_NAME = "mobile_session"
-        internal fun requestClient(context: Context, ep: EngineEndpoint) =
-            EngineGateway(context.applicationContext).also { it.endpoint = ep }
+        internal fun requestClient(context: Context, ep: EngineEndpoint, privateReading: Boolean = false) =
+            EngineGateway(context.applicationContext, privateReading).also { it.endpoint = ep }
     }
 
     private val gen = AtomicInteger(0)
@@ -366,6 +367,7 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
             }
             c.setRequestProperty("Connection", "close")
             if (auth && token.isNotEmpty()) c.setRequestProperty("X-Mobile-Token", token)
+            if (privateReading) c.setRequestProperty("X-Reader-Private", "1")
             NetState.header(appContext).takeIf { it.isNotEmpty() }
                 ?.let { c.setRequestProperty("X-Device-Net", it) }
             if (json != null) {

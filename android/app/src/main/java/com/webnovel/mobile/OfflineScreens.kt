@@ -136,7 +136,8 @@ private fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Compo
 @Composable
 internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBack: () -> Unit,
                                    onFull: () -> Unit, onActivity: (String) -> Unit, onReconnect: () -> Unit,
-                                   onReread: (OfflineNovelRow) -> Unit, onRead: (OfflineNovelRow, Int) -> Unit) {
+                                   onReread: (OfflineNovelRow) -> Unit, onPrivateRead: ((OfflineNovelRow, Int) -> Unit)? = null,
+                                   onRead: (OfflineNovelRow, Int) -> Unit) {
     val root = OfflineStore.runtimeDir(LocalContext.current)
     var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
     if (showRecap) NovelRecapDialog(bookKey) { showRecap = false }
@@ -158,6 +159,10 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
                         onClick = { onRead(resume.first, resume.second) }) {
                         Text("读本地 · 第 ${resume.first.index} 章")
                     } else Text("请从本地目录选章")
+                    onPrivateRead?.let { open ->
+                        val start = resume ?: catalog.downloaded.values.firstOrNull()?.let { it to 0 }
+                        PrivateReadingEntry(start != null) { start?.let { open(it.first, it.second) } }
+                    }
                     NovelRecapButton { showRecap = true }
                     BookActivityEntry { onActivity(catalog.title) }
                     if (catalog.downloaded.isNotEmpty()) DiskRetentionEntry(onReconnect)

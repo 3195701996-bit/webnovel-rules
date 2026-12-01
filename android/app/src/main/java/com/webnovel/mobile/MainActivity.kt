@@ -392,6 +392,7 @@ internal sealed interface Dest {
  * 那些本身就是要被恢复的状态。
  */
 internal fun destKey(d: Dest): String = when (d) {
+    is PrivateReading -> "Private:" + destKey(d.reader)
     is Dest.Detail -> if (d.localCatalog) "LocalDetail:${d.key}" else "Detail:${d.key}"
     is Dest.Novel -> "Novel:${d.key}:${d.sessionId}"
     is Dest.MangaDetail -> "MangaDetail:${d.source}:${d.comicId}:${d.localCatalog}"
@@ -443,6 +444,7 @@ internal fun destKey(d: Dest): String = when (d) {
 internal fun encodeDest(dest: Dest): String {
     val value = JSONObject()
     when (dest) {
+        is PrivateReading -> value.put("type", "private_reading").put("reader", encodeDest(dest.reader))
         is MergedMangaCatalog -> value.put("type", "merged_manga").put("source", dest.source)
             .put("key", dest.key).put("local", dest.local)
         is BookActivityPage -> value.put("type", "book_activity").put("kind", dest.book.kind)
@@ -512,6 +514,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
     val value = JSONObject(encoded)
     fun session() = value.optString("session_id").ifBlank { UUID.randomUUID().toString() }
     when (value.getString("type")) {
+        "private_reading" -> PrivateReading(requireNotNull(decodeDest(value.getString("reader"))))
         "book_activity" -> BookActivityPage(ActivityBook(value.getString("kind"), value.getString("key"),
             value.optString("source")), value.getString("title"))
         "detail" -> Dest.Detail(value.getString("key"), value.optBoolean("local"))
@@ -631,7 +634,7 @@ private fun HomeScaffold(
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
-            if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
+            if (closed is PrivateReading || closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && (closed.chapterId != null || closed.reread)) ||
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
@@ -668,9 +671,11 @@ private fun HomeScaffold(
     // 同 key 再进入时原样恢复。
     if (stack.isNotEmpty()) {
         BackHandler { pop() }
-        stateHolder.BookReaderEntry(entryKey(stack.last(), stack.lastIndex), stack.last()) {
-            val top = stack.last()
+        val entry = stack.last()
+        stateHolder.BookReaderEntry(entryKey(entry, stack.lastIndex), entry, pop) {
+            val top = if (entry is PrivateReading) entry.reader else entry
             val ready = ep
+            val readerGateway = if (entry is PrivateReading && ready != null) rememberPrivateReaderClient(ready) else gateway
             when {
                 top == Dest.ExcerptTopics -> ExcerptTopicsScreen(gateway, ready, pop) { push(it) }
                 top is Dest.TopicOriginal -> TopicOriginalScreen(top, gateway, ready, pop) { push(Dest.ExcerptTopics) }
@@ -698,11 +703,13 @@ private fun HomeScaffold(
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
                 ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop, onReconnect = onRetry,
                     onActivity = { push(BookActivityPage(ActivityBook.manga(top.source, top.comicId), it)) },
+                    onPrivateRead = { chapter, page -> push(PrivateReading(Dest.OfflineManga(top.source, top.comicId, chapter, page))) },
                     onReread = { push(Dest.OfflineManga(top.source, top.comicId, reread = true)) },
                     onRead = { chapter, page -> push(Dest.OfflineManga(top.source, top.comicId, chapter, page)) })
                 ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog, onReconnect = onRetry,
                     onBack = pop, onFull = { push(Dest.Detail(top.key)) },
                     onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },
+                    onPrivateRead = { row, pct -> push(PrivateReading(Dest.OfflineNovel(top.key, row.index, row, pct))) },
                     onReread = { row -> push(Dest.OfflineNovel(top.key, row.index, row, reread = true)) },
                     onRead = { row, pct -> push(Dest.OfflineNovel(top.key, row.index, row, pct)) })
                 ready == null -> {
@@ -720,6 +727,7 @@ private fun HomeScaffold(
                 }
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
+                        onPrivateRead = { idx, pct, url -> push(PrivateReading(Dest.Novel(top.key, idx, pct, url, localCatalog = top.localCatalog))) },
                         onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url, localCatalog = top.localCatalog)) },
                         onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },
                         onReread = { ch -> push(Dest.Novel(top.key, ch.index, 0, ch.url, localCatalog = top.localCatalog, reread = true)) },
@@ -728,11 +736,17 @@ private fun HomeScaffold(
                         onEditions = { push(Dest.EditionLinks(it)) },
                         onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
-                    is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
-                        top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog, onTopics = { push(Dest.ExcerptTopics) })
+                    is Dest.Novel -> NovelReaderScreen(readerGateway, ready, top.key, top.index,
+                        top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog,
+                        onTopics = { push(Dest.ExcerptTopics) })
                     is MergedMangaCatalog -> MergedMangaCatalogScreen(top, gateway, ready, pop, push)
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
                         top.comicId, loader, onBack = pop,
+                        onPrivateRead = { idx, page, exact, note, id, label ->
+                            push(PrivateReading(Dest.Manga(top.source, top.comicId, idx, page, trusted = exact,
+                                note = note, startChapterId = id, startLabel = label, requireChapterId = id.isNotBlank(),
+                                localCatalog = top.localCatalog)))
+                        },
                         onRead = { idx, page, exact, note, chId, chLabel ->
                             push(Dest.Manga(top.source, top.comicId, idx, page,
                                             trusted = exact, note = note,
@@ -751,7 +765,7 @@ private fun HomeScaffold(
                         onEditions = { push(Dest.EditionLinks(it)) },
                         localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
-                    is Dest.Manga -> MangaReaderScreen(gateway, ready, top.source, top.comicId,
+                    is Dest.Manga -> MangaReaderScreen(readerGateway, ready, top.source, top.comicId,
                         top.index, top.page, loader, onBack = pop,
                         startTrusted = top.trusted, resumeNote = top.note,
                         startChapterId = top.startChapterId, startLabel = top.startLabel,
@@ -805,7 +819,7 @@ private fun HomeScaffold(
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
-                    is BookActivityPage, Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
+                    is PrivateReading, is BookActivityPage, Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
                     Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
             }

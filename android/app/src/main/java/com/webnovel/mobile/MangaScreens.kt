@@ -320,6 +320,7 @@ fun MangaDetailScreen(
     onActivity: ((String) -> Unit)? = null,
     onReread: ((MangaChapter) -> Unit)? = null,
     onMergedCatalog: (() -> Unit)? = null,
+    onPrivateRead: ((Int, Int, Boolean, String, String, String) -> Unit)? = null,
 ): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -636,6 +637,10 @@ fun MangaDetailScreen(
                     val hasRecord = res?.hasRecord == true || readIdx >= 0
                     val exact = res?.exact ?: (readIdx >= 0)
                     val note = res?.note.orEmpty()
+                    fun openResume(open: (Int, Int, Boolean, String, String, String) -> Unit) {
+                        val ch = readingChapters.getOrNull(resume) ?: return
+                        open(resume, res?.page ?: 1, !hasRecord || exact, note, ch.id, ch.label)
+                    }
                     val summary: @Composable () -> Unit = {
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md,
                             vertical = WnSpace.xs).clip(WnCardShape)
@@ -713,21 +718,7 @@ fun MangaDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                             Button(
-                                onClick = {
-                                    // 页码也要续（记录形如 "第47话 P30"，书库那行就写着
-                                    // P30）；同时把该话的**身份**传给阅读器，让它在自己
-                                    // 的列表里再定位一次（两份列表可能不一致）。
-                                    if (resume >= 0) {
-                                        val ch = readingChapters[resume]
-                                        // trusted：只有"有记录、但没能精确定位"时才是 false
-                                        // （那时阅读器不写回，避免覆盖用户进度）。
-                                        // 完全没有记录时必须 trusted=true —— 否则第一次阅读
-                                        // 也不会保存，永远建不出记录（实测：详情页永远停在
-                                        // "开始阅读"，四条用例连锁超时）。
-                                        onRead(resume, res?.page ?: 1, !hasRecord || exact,
-                                               note, ch.id, ch.label)
-                                    }
-                                },
+                                onClick = { openResume(onRead) },
                                 enabled = resume >= 0 && !deleting,
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -837,6 +828,9 @@ fun MangaDetailScreen(
                                     Spacer(Modifier.height(WnSpace.sm))
                                 }
                                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm)) {
+                                    onPrivateRead?.let { open ->
+                                        PrivateReadingEntry(resume >= 0 && !deleting) { openResume(open) }
+                                    }
                                     AdvisoryDetail(gateway, ep, d.advisoryWork())
                                     onEditions?.let { show ->
                                         TextButton(onClick = {
@@ -1690,6 +1684,7 @@ fun MangaReaderScreen(
     var chapterLoadGeneration by remember(source, comicId, localCatalog) { mutableIntStateOf(0) }
     var openRequest by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
+    val privateReading = LocalPrivateReading.current
     val priorityQueue = remember(gateway, ep) { MangaReadingPriorityQueue() }
     // Rotation restores the same chapter. Only suppress a hint that already reached the sender.
     var lastPriorityChapter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1766,6 +1761,7 @@ fun MangaReaderScreen(
      * 目录一变（加更/删章/插番外）下标就指向别的一话，续读会落到错误章节。
      */
     suspend fun saveProgress(chIdx: Int, page: Int): Boolean {
+        if (privateReading) return false
         val d = detail ?: return false
         val ch = d.readingChapters.getOrNull(chIdx) ?: return false
         // 只写"**本屏正在读**的那一话"：以"本章是否已被 loadChapter 接管"为准，
@@ -2224,7 +2220,7 @@ fun MangaReaderScreen(
                     val priority = remember { d.readingPriority(chapterIndex, localCatalog, p) }
                     // A decoded page in the live viewport confirms entry, including a Coil cache hit.
                     fun pageShown() {
-                        if (renderedRequest != openRequest || leaving) return
+                        if (privateReading || renderedRequest != openRequest || leaving) return
                         if (priority == null) lastPriorityChapter = null
                         priorityQueue.commit(priority)
                     }
@@ -2604,7 +2600,7 @@ fun MangaReaderScreen(
                         !handsFree.running && !progressSliderDragging && readerSeekPage == 0 && zoom == 1f) {
                         fun chooseStrip(scroll: Boolean) {
                             if (loading || leaving || renderedRequest != openRequest) return
-                            if (scroll && stripPrefs.automatic && strip.geometryConfirmed && !strip.tagged) {
+                            if (!privateReading && scroll && stripPrefs.automatic && strip.geometryConfirmed && !strip.tagged) {
                                 stripPrefs.rememberGeometry(shapeChapter)
                             }
                             stripChoice = scroll

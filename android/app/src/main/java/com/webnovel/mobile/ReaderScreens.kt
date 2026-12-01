@@ -132,6 +132,7 @@ fun BookDetailScreen(
     onFullCatalog: () -> Unit = {},
     onActivity: ((String) -> Unit)? = null,
     onReread: ((ChapterItem) -> Unit)? = null,
+    onPrivateRead: ((Int, Int, String) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember(bookKey) { mutableStateOf<BookDetail?>(null) }
@@ -315,6 +316,13 @@ fun BookDetailScreen(
     BackHandler(enabled = toolsExpanded) { toolsExpanded = false }
     DetailAccentScaffold(DetailCover.Novel(bookKey), revision = showReaderEdition) { pad ->
         val d = detail
+        val record = progress
+        val localStart = if (localCatalog) catalog.localResume(record) else null
+        val resume = if (localCatalog) localStart?.index else d?.resumeIndex(record)?.takeIf { catalog.isNotEmpty() }
+        fun start(open: (Int, Int, String) -> Unit) {
+            if (resume != null) open(resume, record?.pct ?: 0, localStart?.url
+                ?: record?.url?.ifBlank { null } ?: catalog.firstOrNull { it.index == resume }?.url.orEmpty())
+        }
         Box(Modifier.fillMaxSize().padding(pad)) {
             when {
                 loading || d == null || error != null -> Column(Modifier.padding(WnSpace.lg)) {
@@ -338,6 +346,9 @@ fun BookDetailScreen(
                         }
                         item {
                             NovelToolGroup("阅读与书架") {
+                                onPrivateRead?.let { open ->
+                                    PrivateReadingEntry(resume != null && record?.note.isNullOrBlank()) { start(open) }
+                                }
                                 WorkTagButton(gateway, ep, ActivityBook("novel", bookKey))
                                 onReadingStatus?.let { edit ->
                                     TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("阅读状态") }
@@ -399,9 +410,6 @@ fun BookDetailScreen(
                     }
                 }
                 else -> detailStates.SaveableStateProvider("overview") {
-                    val record = progress
-                    val localStart = if (localCatalog) catalog.localResume(record) else null
-                    val resume = if (localCatalog) localStart?.index else d.resumeIndex(record).takeIf { catalog.isNotEmpty() }
                     val current = if (record?.started == true && record.note.isBlank()) {
                         if (record.url.isNotBlank()) catalog.singleOrNull { it.url == record.url }
                         else catalog.firstOrNull { it.index == record.idx }
@@ -414,8 +422,7 @@ fun BookDetailScreen(
                             if (!record?.note.isNullOrBlank()) Text(record?.note.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Button(onClick = {
                                 if (!record?.note.isNullOrBlank()) reload()
-                                else if (resume != null) onRead(resume, record?.pct ?: 0, localStart?.url
-                                    ?: record?.url?.ifBlank { null } ?: catalog.firstOrNull { it.index == resume }?.url.orEmpty())
+                                else start(onRead)
                             }, enabled = resume != null || !record?.note.isNullOrBlank(), shape = WnPillShape,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("novel_detail_read")) {
                                 Text(when {
@@ -711,6 +718,7 @@ fun NovelReaderScreen(
     var activeLayoutId by rememberSaveable { mutableIntStateOf(0) }
     var nextLayoutId by remember { mutableIntStateOf(activeLayoutId) }
     var page by remember { mutableStateOf<NovelReaderPage?>(null) }
+    val privateReading = LocalPrivateReading.current
     val reminder = LocalReminderTarget.current
     var reminderOpened by rememberSaveable { mutableStateOf(false) }
     val openingReminder = reminder != null && !reminderOpened
@@ -1017,6 +1025,7 @@ fun NovelReaderScreen(
 
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
+        if (privateReading) return false
         val current = page?.chapter?.content
         if (reminder != null && !reminderOpened || showReferences || showNotes || draftUrl != null || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))

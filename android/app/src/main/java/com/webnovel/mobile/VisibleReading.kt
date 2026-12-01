@@ -29,7 +29,7 @@ internal fun MarkDecodedPage(index: Int, decoded: MutableMap<Int, Boolean>) {
 
 @Composable
 internal fun VisibleReading(kind: String, hasBody: Boolean) {
-    if (!hasBody) return
+    if (!hasBody || LocalPrivateReading.current) return
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     val view = LocalView.current
