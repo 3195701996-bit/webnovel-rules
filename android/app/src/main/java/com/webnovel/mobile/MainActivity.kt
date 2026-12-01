@@ -396,6 +396,8 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.MangaInbox -> "MangaInbox"
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
+    is ReadListPage -> "ReadList:" + d.id
+    is ReadListVolume -> encodeDest(d)
     is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
     Dest.ExcerptTopics -> "ExcerptTopics"
@@ -450,6 +452,9 @@ internal fun encodeDest(dest: Dest): String {
         Dest.MangaInbox -> value.put("type", "manga_inbox")
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson).put("group", dest.groupId)
+        is ReadListPage -> value.put("type", "read_list").put("id", dest.id)
+        is ReadListVolume -> value.put("type", "read_list_volume").put("list", dest.listId)
+            .put("entry", dest.entryId).put("target", dest.target.json())
         is Dest.EditionLinks -> value.put("type", "edition_links").put("item", dest.itemJson)
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
         Dest.ExcerptTopics -> value.put("type", "excerpt_topics")
@@ -507,6 +512,9 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "manga_inbox" -> Dest.MangaInbox
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"), value.optString("group"))
+        "read_list" -> ReadListPage(value.getString("id"))
+        "read_list_volume" -> ReadListVolume(value.getString("list"), value.getString("entry"),
+            ListBookTarget.from(value.getJSONObject("target")))
         "edition_links" -> Dest.EditionLinks(value.getString("item"))
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
         "excerpt_topics" -> Dest.ExcerptTopics
@@ -598,6 +606,7 @@ private fun HomeScaffold(
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
+                closed is ReadListPage || closed is ReadListVolume ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
             }
@@ -716,6 +725,11 @@ private fun HomeScaffold(
                     Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
                     is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop, top.groupId)
+                    is ReadListPage -> MangaReadListScreen(gateway, ready, top.id, push, pop)
+                    is ReadListVolume -> MangaListReader(gateway, ready, top, loader, pop) {
+                        pop()
+                        push(it)
+                    }
                     is Dest.EditionLinks -> EditionLinksScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
@@ -1342,6 +1356,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                 verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Column(verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                                        OutlinedButton(onClick = { onOpen(ReadListPage()) }) { Text("阅读清单") }
                                         OutlinedButton(onClick = { onOpen(Dest.ExcerptTopics) }) { Text("摘录主题") }
                                         OutlinedButton(onClick = { onOpen(Dest.MangaInbox) },
                                             modifier = Modifier.testTag("open_manga_inbox")) { Text("追更收件箱") }

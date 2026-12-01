@@ -1532,6 +1532,8 @@ fun MangaReaderScreen(
     startChapterId: String = "",
     startLabel: String = "",
     localCatalog: Boolean = false,
+    onVisibleDecodedChapter: ((String) -> Unit)? = null,
+    readListControls: (@Composable () -> Unit)? = null,
     requireChapterId: Boolean = false,
 ) = key(source, comicId, localCatalog) {
     ReadingScreenAwake()
@@ -2234,10 +2236,14 @@ fun MangaReaderScreen(
                         }
                     }
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
-                    VisibleReading("manga", !leaving && !loading && loadedChapterId == ch.id &&
+                    val chapterVisible = !leaving && !loading && loadedChapterId == ch.id &&
                         !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
-                        !imageControls.open && visible.any { settled[it] == true })
+                        !imageControls.open && visible.any { settled[it] == true }
+                    VisibleReading("manga", chapterVisible)
+                    if (onVisibleDecodedChapter != null && chapterVisible) {
+                        ReadListPageDisplayed(ch.id, onVisibleDecodedChapter)
+                    }
                     val window by remember(listState, pagerState, reversedOnScreen) {
                         derivedStateOf {
                             if (loading || loadedChapterId != ch.id || progressSliderDragging || readerSeekPage != 0 ||
@@ -2682,6 +2688,7 @@ fun MangaReaderScreen(
                             TextButton(onClick = { showToc = false; showPageMarks = true }) { Text("页书签") }
                         }
                         HorizontalDivider(color = WnColors.line)
+                        readListControls?.invoke()
                         // 重开目录时直接回到当前阅读单元附近，长目录无需反复从卷首找进度。
                         // 每个章节占一个 LazyColumn item（卷标题包含在对应章节 item 内），
                         // 所以章节索引可直接作为初始列表位置。
