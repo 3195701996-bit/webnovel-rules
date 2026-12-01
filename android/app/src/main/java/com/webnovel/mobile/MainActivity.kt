@@ -400,6 +400,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
     is ReadListPage -> "ReadList:" + d.id
+    is MergedMangaCatalog -> encodeDest(d)
     is BookActivityPage -> encodeDest(d)
     is ReadListVolume -> encodeDest(d)
     is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
@@ -431,6 +432,8 @@ internal fun destKey(d: Dest): String = when (d) {
 internal fun encodeDest(dest: Dest): String {
     val value = JSONObject()
     when (dest) {
+        is MergedMangaCatalog -> value.put("type", "merged_manga").put("source", dest.source)
+            .put("key", dest.key).put("local", dest.local)
         is BookActivityPage -> value.put("type", "book_activity").put("kind", dest.book.kind)
             .put("key", dest.book.key).put("source", dest.book.source).put("title", dest.title)
         is Dest.Detail -> value.put("type", "detail").put("key", dest.key).put("local", dest.localCatalog)
@@ -516,6 +519,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "manga_sources" -> Dest.MangaSources
         "manga_diagnostics" -> Dest.MangaDiagnostics
         "manga_source" -> Dest.MangaSource(value.getString("key"), value.getString("name"))
+        "merged_manga" -> MergedMangaCatalog(value.getString("source"), value.getString("key"), value.getBoolean("local"))
         "reader_prefs" -> Dest.ReaderPrefs
         "reading_goal" -> Dest.ReadingGoal
         "reading_stats" -> Dest.ReadingStats
@@ -621,7 +625,7 @@ private fun HomeScaffold(
                 (closed is Dest.OfflineManga && (closed.chapterId != null || closed.reread)) ||
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
-                closed is BookActivityPage || closed is ReadListPage || closed is ReadListVolume ||
+                closed is MergedMangaCatalog || closed is BookActivityPage || closed is ReadListPage || closed is ReadListVolume ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
             }
@@ -715,6 +719,7 @@ private fun HomeScaffold(
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
                         top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog, onTopics = { push(Dest.ExcerptTopics) })
+                    is MergedMangaCatalog -> MergedMangaCatalogScreen(top, gateway, ready, pop, push)
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
                         top.comicId, loader, onBack = pop,
                         onRead = { idx, page, exact, note, chId, chLabel ->
@@ -726,6 +731,7 @@ private fun HomeScaffold(
                         onActivity = { push(BookActivityPage(ActivityBook.manga(top.source, top.comicId), it)) },
                         onReread = { ch -> push(Dest.Manga(top.source, top.comicId, 0, 1, startChapterId = ch.id,
                             startLabel = ch.label, requireChapterId = true, localCatalog = top.localCatalog, reread = true)) },
+                        onMergedCatalog = { push(MergedMangaCatalog(top.source, top.comicId, top.localCatalog)) },
                         onFullCatalog = { push(Dest.MangaDetail(top.source, top.comicId)) },
                         onOpenLocalCopy = { push(Dest.MangaDetail("local_cbz", it, localCatalog = true)) },
                         onSearchTag = { kw ->

@@ -319,6 +319,7 @@ fun MangaDetailScreen(
     onOpenLocalCopy: ((String) -> Unit)? = null,
     onActivity: ((String) -> Unit)? = null,
     onReread: ((MangaChapter) -> Unit)? = null,
+    onMergedCatalog: (() -> Unit)? = null,
 ): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -1101,6 +1102,8 @@ fun MangaDetailScreen(
                                         TextButton(onClick = { showChapterFinder = true },
                                             modifier = Modifier.testTag("open_chapter_finder")) { Text("查找章节") }
                                     }
+                                    if (onMergedCatalog != null) TextButton(onClick = onMergedCatalog,
+                                        modifier = Modifier.testTag("merged_catalog_entry")) { Text("合并来源目录") }
                                 }
                             }
                             actionMsg?.let {
