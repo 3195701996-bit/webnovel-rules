@@ -33,31 +33,31 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** #134. Production shelf, detail, reader and loopback engine on a disposable emulator. */
-@RunWith(AndroidJUnit4::class)
-class NovelDailyPlanUiTest {
+/** Shared real shelf, reader, loopback engine and exact source landing assertions. */
+internal abstract class DailyPlanReaderHarness {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
-    private val manual = SurveyManual()
+    protected var manual = SurveyManual()
+    protected var keepBook = false
     private val calendar = Calendar.getInstance()
-    private lateinit var engine: PlanGateway
-    private lateinit var endpoint: EngineEndpoint
-    private lateinit var source: File
-    private lateinit var book: SelfTestBook
-    private lateinit var context: Context
-    private var markId: String? = null
+    protected lateinit var engine: PlanGateway
+    protected lateinit var endpoint: EngineEndpoint
+    protected lateinit var source: File
+    protected lateinit var book: SelfTestBook
+    protected lateinit var context: Context
+    protected var markId: String? = null
     private var startupClaim: String? = null
-    private val base get() = bookPath(book.bookKey)
-    private val today get() = day(0)
-    private val body = hasTestTag("novel_chapter_body")
+    protected val base get() = bookPath(book.bookKey)
+    protected val today get() = day(0)
+    protected val body = hasTestTag("novel_chapter_body")
 
-    private fun day(delta: Int): String {
+    protected fun day(delta: Int): String {
         val date = calendar.clone() as Calendar
         date.add(Calendar.DAY_OF_MONTH, delta)
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = date.timeZone }.format(date.time)
     }
 
-    @Before fun importManual() {
+    protected fun importManual(existingKey: String? = null) {
         check(Shell.run("getprop ro.kernel.qemu").trim() == "1") { "Use a disposable Android emulator" }
         context = ui.activity.applicationContext
         engine = PlanGateway(context)
@@ -66,11 +66,15 @@ class NovelDailyPlanUiTest {
         source = File.createTempFile("survey-manual-", ".epub", context.cacheDir)
         manual.write(source)
         val hash = MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") { "%02x".format(it) }
-        val imported = runBlocking {
-            uploadDocument(context, endpoint, Uri.fromFile(source), "/api/books/import?filename=survey-manual.epub")
+        if (existingKey == null) {
+            val imported = runBlocking {
+                uploadDocument(context, endpoint, Uri.fromFile(source), "/api/books/import?filename=survey-manual.epub")
+            }
+            assertTrue(imported.getBoolean("created"))
+            assertEquals("local_$hash", imported.getString("key"))
+        } else {
+            assertEquals("cold restart must reopen the same EPUB", existingKey, "local_$hash")
         }
-        assertTrue(imported.getBoolean("created"))
-        assertEquals("local_$hash", imported.getString("key"))
         book = SelfTestBook("local_$hash")
         engine.planPath = "$base/daily-plan"
     }
@@ -78,38 +82,38 @@ class NovelDailyPlanUiTest {
     @After fun cleanUp() {
         try {
             ui.activityRule.scenario.close()
-            markId?.let { runBlocking { engine.httpDelete(endpoint.port, "$base/bookmarks/$it").parsed() } }
+            if (!keepBook) markId?.let { runBlocking { engine.httpDelete(endpoint.port, "$base/bookmarks/$it").parsed() } }
         } finally {
             startupClaim?.let { MangaFavoriteStartupCheck.release(it) }
             if (::engine.isInitialized) engine.close()
-            if (::book.isInitialized) book.cleanupFixtureOnly()
+            if (!keepBook && ::book.isInitialized) book.cleanupFixtureOnly()
             if (::source.isInitialized) source.delete()
-            if (::context.isInitialized) context.deleteSharedPreferences(manual.id)
+            if (!keepBook && ::context.isInitialized) context.deleteSharedPreferences(manual.id)
         }
     }
 
-    private fun get(suffix: String) = engine.inspect(endpoint.port, base + suffix)
-    private fun plan(date: String = today) = get("/daily-plan?day=$date").getJSONObject("plan")
-    private fun mutate(action: String, date: String, revision: String, target: Int? = null): HttpText {
+    protected fun get(suffix: String) = engine.inspect(endpoint.port, base + suffix)
+    protected fun plan(date: String = today) = get("/daily-plan?day=$date").getJSONObject("plan")
+    protected fun mutate(action: String, date: String, revision: String, target: Int? = null): HttpText {
         val data = JSONObject().put("action", action).put("day", date).put("revision", revision)
         target?.let { data.put("target_chars", it) }
         return engine.submit(endpoint.port, "$base/daily-plan", data)
     }
 
-    private fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+    protected fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
         ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
         return ui.onNode(matcher)
     }
 
-    private fun tag(name: String) = hasTestTag("daily_plan_$name")
-    private fun press(name: String) {
+    protected fun tag(name: String) = hasTestTag("daily_plan_$name")
+    protected fun press(name: String) {
         val control = find(tag(name) and isEnabled())
         if (name != "close") control.performScrollTo()
         control.performClick()
     }
-    private fun click(label: String) = find(hasText(label) and hasClickAction() and isEnabled()).performClick()
+    protected fun click(label: String) = find(hasText(label) and hasClickAction() and isEnabled()).performClick()
 
-    private fun enterReader() {
+    protected fun enterReader(resume: Boolean = false) {
         val prefsContext = object : ContextWrapper(ui.activity) {
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
                 super.getSharedPreferences(if (name == "reader_prefs") manual.id else name, mode)
@@ -123,12 +127,13 @@ class NovelDailyPlanUiTest {
         val shelf = find(hasTestTag("shelf_cached_list"))
         ui.waitUntil(30_000) { runCatching { shelf.performScrollToNode(hasText(manual.title)) }.isSuccess }
         click(manual.title)
-        find(hasTestTag("book_detail_list")).performScrollToNode(hasText("开始阅读"))
-        click("开始阅读")
+        val read = if (resume) hasText("继续阅读", substring = true) else hasText("开始阅读")
+        find(hasTestTag("book_detail_list")).performScrollToNode(read)
+        find(read and hasClickAction() and isEnabled()).performClick()
         find(body)
     }
 
-    private fun openPlan() {
+    protected fun openPlan() {
         val count = engine.reads.size
         click("目录")
         val entry = find(tag("entry") and isEnabled())
@@ -141,7 +146,7 @@ class NovelDailyPlanUiTest {
         find(tag("dialog"))
     }
 
-    private fun expectPlan(p: JSONObject, status: String) {
+    protected fun expectPlan(p: JSONObject, status: String) {
         find(tag("status") and hasText(status))
         find(tag("progress") and hasText("已完成 ${p.getInt("completed")} / ${p.getInt("total")} 段"))
         val portion = p.optJSONObject("portion")
@@ -159,7 +164,7 @@ class NovelDailyPlanUiTest {
         }
     }
 
-    private fun applyAction(action: String, revision: String, target: Int? = null): JSONObject {
+    protected fun applyAction(action: String, revision: String, target: Int? = null): JSONObject {
         val count = engine.actions.size
         press(action)
         ui.waitUntil(30_000) { engine.actions.size > count }
@@ -173,7 +178,7 @@ class NovelDailyPlanUiTest {
         return data.getJSONObject("plan").also { assertTrue(it.getString("revision").isNotBlank()) }
     }
 
-    private fun jump(which: String, portion: JSONObject): Int {
+    protected fun jump(which: String, portion: JSONObject): Int {
         val anchor = portion.getJSONObject(which)
         val chapter = anchor.getInt("index")
         val count = engine.resolves.size
@@ -196,7 +201,7 @@ class NovelDailyPlanUiTest {
         return assertLanding(anchor)
     }
 
-    private fun assertLanding(anchor: JSONObject): Int {
+    protected fun assertLanding(anchor: JSONObject): Int {
         val text = manual.chapters[anchor.getInt("index") - 1][anchor.getInt("paragraph")]
         val utf16 = text.offsetByCodePoints(0, anchor.getInt("start"))
         val quote = anchor.getString("quote")
@@ -222,6 +227,13 @@ class NovelDailyPlanUiTest {
         }
         return line
     }
+
+}
+
+/** #134. Original single-portion reader controls. */
+@RunWith(AndroidJUnit4::class)
+internal class NovelDailyPlanUiTest : DailyPlanReaderHarness() {
+    @Before fun setUp() = importManual()
 
     @Test fun repeatedBoundarySurvivesPauseReopenAndFontChange() {
         enterReader()
@@ -419,7 +431,7 @@ class NovelDailyPlanUiTest {
 }
 
 /** Keep UI traffic observable; fixture setup and independent reads use the same authenticated transport. */
-private class PlanGateway(context: Context) : EngineGateway(context) {
+internal class PlanGateway(context: Context) : EngineGateway(context) {
     lateinit var planPath: String
     val reads = CopyOnWriteArrayList<String>()
     val actions = CopyOnWriteArrayList<Pair<JSONObject, HttpText>>()
@@ -441,8 +453,7 @@ private class PlanGateway(context: Context) : EngineGateway(context) {
 }
 
 /** Authored here for adult surveying crews. All offsets in the generated body are known before import. */
-private class SurveyManual {
-    val id = UUID.randomUUID().toString()
+internal class SurveyManual(val id: String = UUID.randomUUID().toString()) {
     val title = "成人测绘员外业手册-${id.take(8)}"
     val names = listOf("水准路线复测", "控制网成果复核")
     private val instructions = "整平仪器后复核标尺读数并记录测站高程。"
@@ -471,7 +482,7 @@ private class SurveyManual {
         ZipOutputStream(file.outputStream()).use { zip ->
             fun add(path: String, content: String) {
                 val bytes = content.toByteArray(Charsets.UTF_8)
-                val entry = ZipEntry(path)
+                val entry = ZipEntry(path).apply { time = 1_700_000_000_000L }
                 if (path == "mimetype") {
                     entry.method = ZipEntry.STORED
                     entry.size = bytes.size.toLong()

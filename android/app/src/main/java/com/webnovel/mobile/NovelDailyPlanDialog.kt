@@ -81,12 +81,13 @@ internal fun NovelDailyPlanDialog(
             context.unregisterReceiver(receiver)
         }
     }
+    val reminder = rememberDailyReminderControl(bookKey)
     val requestedDay = day
     val generation = refresh
     key(bookKey, ep, requestedDay, generation) {
         val current = { !paused && syncDay() == requestedDay && refresh == generation }
         if (schedule) {
-            NovelDailyScheduleDialog(gateway, ep, bookKey, requestedDay, current, positioning, onRead,
+            NovelDailyScheduleDialog(gateway, ep, bookKey, requestedDay, current, positioning, onRead, reminder,
                 onBack = { cancelLanding(); schedule = false })
         } else {
             DailyPlanContent(gateway, ep, bookKey, requestedDay, current, positioning, onRead,
@@ -100,6 +101,7 @@ private fun DailyPlanContent(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, day: String, currentDay: () -> Boolean,
     positioning: Boolean, onRead: (ChapterContent, NovelTextTarget) -> Unit, onSchedule: () -> Unit, onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf<DailyPlanView?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -114,7 +116,7 @@ private fun DailyPlanContent(
         if (busy || positioning || !currentDay()) return
         busy = true
         message = null
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             try {
                 checkCurrent()
                 work()
@@ -145,6 +147,7 @@ private fun DailyPlanContent(
         perform {
             val body = expected.command(action, day, target.toIntOrNull())
             val reply = gateway.httpPost(ep.port, bookPath(bookKey, "/daily-plan"), body.toString())
+            DailyReminders.changed(context, bookKey)
             show(reply)
         }
     }
@@ -180,12 +183,12 @@ private fun DailyPlanContent(
         onClose()
     }
     LaunchedEffect(Unit) { perform { show(fetch()) } }
-    val state = view
     AlertDialog(
         modifier = Modifier.testTag("daily_plan_dialog"),
         onDismissRequest = ::close,
         title = { Text("每日分段阅读计划") },
         text = {
+            val state = view
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy || positioning) Text("正在读取…")
                 else {

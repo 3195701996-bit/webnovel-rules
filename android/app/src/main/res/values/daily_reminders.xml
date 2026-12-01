@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder_title">每日阅读提醒</string>
+    <string name="reminder_due">第 %1$d 段等你阅读，共有 %2$d 段到期未读。</string>
+    <string name="reminder_unavailable">暂时无法加载本书日程，阅读进度已保留。</string>
+    <string name="reminder_retry">重试</string>
+    <string name="reminder_close">关闭</string>
+    <string name="reminder_expired">这条阅读提醒已过期。请从本书的阅读日程查看当前未读分段。</string>
+    <string name="reminder_book_switch">本书阅读提醒</string>
+    <string name="reminder_frequency">有到期未读分段时，每天最多提醒一次。</string>
+    <string name="reminder_blocked">系统通知已关闭，仍可在这里查看阅读日程。</string>
+    <string name="reminder_settings">打开通知设置</string>
+</resources>

@@ -85,6 +85,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -697,6 +701,12 @@ fun NovelReaderScreen(
     var activeLayoutId by rememberSaveable { mutableIntStateOf(0) }
     var nextLayoutId by remember { mutableIntStateOf(activeLayoutId) }
     var page by remember { mutableStateOf<NovelReaderPage?>(null) }
+    val reminder = LocalReminderTarget.current
+    var reminderOpened by rememberSaveable { mutableStateOf(false) }
+    val openingReminder = reminder != null && !reminderOpened
+    var reminderAttempt by remember { mutableIntStateOf(0) }
+    var reminderProblem by remember { mutableStateOf<Int?>(null) }
+    var reminderMeasured by remember { mutableStateOf<CompletableDeferred<Int?>?>(null) }
     val chapter = page?.chapter?.content
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -961,14 +971,47 @@ fun NovelReaderScreen(
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
         val current = page?.chapter?.content
-        if (showReferences || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
+        if (reminder != null && !reminderOpened || showReferences || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
             .put("name", name.take(100)).put("chapter_url", current.url).toString()
         val r = gateway.httpPost(ep.port, bookPath(bookKey, "/progress"), body)
         return r.ok && !r.body.contains("\"ok\": false") && !r.body.contains("\"ok\":false")
     }
 
-    LaunchedEffect(bookKey, startIndex) { load(index, posPct, liveUrl, reopening = true) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(bookKey, startIndex, reminder, reminderAttempt) {
+        if (reminder == null || reminderOpened) {
+            load(index, posPct, liveUrl, reopening = true)
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (reminderOpened) return@repeatOnLifecycle
+            reminderProblem = null
+            val measured = CompletableDeferred<Int?>()
+            reminderMeasured = measured
+            try {
+                val api = DailyScheduleApi(ReminderGateway(gateway), ep.port, bookPath(bookKey), reminder.day)
+                var percent: Int? = null
+                resolveReminder(api, reminder, {
+                    DailyReminders.enabled(ctx, bookKey) && dailyPlanDay() == reminder.day
+                }) { fresh, target ->
+                    openExcerpt(fresh, target)
+                    percent = checkNotNull(kotlinx.coroutines.withTimeoutOrNull(15_000) { measured.await() })
+                }
+                finishLanding(checkNotNull(landing), percent)
+                reminderOpened = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ScheduleChanged) {
+                reminderProblem = R.string.reminder_expired
+            } catch (_: Exception) {
+                reminderProblem = R.string.reminder_unavailable
+            } finally {
+                landing = null
+                reminderMeasured = null
+            }
+        }
+    }
     LaunchedEffect(page?.viewport) {
         val c = chapter ?: return@LaunchedEffect
         if (c.downloaded && c.index == index) {
@@ -1006,7 +1049,6 @@ fun NovelReaderScreen(
         closeNavigation()
     }
     // 切后台/锁屏也要保存：Android 可能在之后随时冻结进程，那时协程不会再跑
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
             if (ev == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
@@ -1023,7 +1065,7 @@ fun NovelReaderScreen(
                 TopAppBar(
                     title = {
                         Text(
-                            chapter?.let { han.label(it.name, aliases.value.active) } ?: "第 $index 章",
+                            chapter?.let { han.label(it.name, aliases.value.active) } ?: if (openingReminder) "每日阅读提醒" else "第 $index 章",
                             modifier = Modifier.testTag("novel_reader_title"),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontSize = 16.sp,
@@ -1045,7 +1087,7 @@ fun NovelReaderScreen(
                             TextButton(onClick = { closeNavigation(); showLocations = true }) { Text("书签/查找") }
                             TextButton(onClick = { closeNavigation(); showToc = true }) { Text("目录") }
                         }
-                        IconButton(onClick = { closeNavigation(); showPrefs = true }) {
+                        IconButton(enabled = !openingReminder, onClick = { closeNavigation(); showPrefs = true }) {
                             Icon(
                                 Icons.Outlined.TextFields,
                                 contentDescription = "阅读设置",
@@ -1071,7 +1113,7 @@ fun NovelReaderScreen(
                         if (!cachedOnly) TextButton(onClick = { stepChapter(-1) }, enabled = !loading && index > 1) {
                             Text("上一章")
                         }
-                        val progress = "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
+                        val progress = if (openingReminder) "" else "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
                         if (cachedOnly || history.cursor <= 0) {
                             Text(progress, style = MaterialTheme.typography.labelMedium, color = WnColors.inkDim,
                                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
@@ -1098,6 +1140,9 @@ fun NovelReaderScreen(
         Box(Modifier.padding(pad).fillMaxSize().background(bg.bg)) {
             val c = chapter
             when {
+                openingReminder -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    ReminderStatus(reminderProblem, { reminderAttempt++ }, onBack)
+                }
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 cachedOnly && (error != null || c?.downloaded != true) ->
                     Column(Modifier.fillMaxSize().padding(WnSpace.xl).testTag("short_chapter_unavailable"), Arrangement.Center) {
@@ -1164,7 +1209,10 @@ fun NovelReaderScreen(
                         readingVisible = landing == null && !preparing && !showReferences && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
-                            if (candidate != null && candidate.page === item) finishLanding(candidate, percent)
+                            if (candidate != null && landing === candidate && candidate.page === item) {
+                                val measured = reminderMeasured
+                                if (measured != null) measured.complete(percent) else finishLanding(candidate, percent)
+                            }
                         },
                         onVisible = { if (page?.viewport === item.viewport) visibleParagraph = it },
                         onPos = { if (page?.viewport === item.viewport) posPct = it },

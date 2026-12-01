@@ -12,9 +12,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -24,9 +26,10 @@ import org.json.JSONException
 @Composable
 internal fun NovelDailyScheduleDialog(
     gateway: EngineGateway, ep: EngineEndpoint, bookKey: String, day: String, currentDay: () -> Boolean,
-    positioning: Boolean, onRead: (ChapterContent, NovelTextTarget) -> Unit, onBack: () -> Unit,
+    positioning: Boolean, onRead: (ChapterContent, NovelTextTarget) -> Unit, reminder: @Composable () -> Unit, onBack: () -> Unit,
 ) {
     val api = remember(gateway, ep, bookKey, day) { DailyScheduleApi(gateway, ep.port, bookPath(bookKey), day) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf<DailySchedule?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -43,11 +46,15 @@ internal fun NovelDailyScheduleDialog(
         view = data
         editing = false
     }
+    suspend fun changed(data: DailySchedule) {
+        DailyReminders.changed(context, bookKey)
+        show(data)
+    }
     fun perform(expected: DailySchedule?, work: suspend () -> Unit) {
         if (busy || positioning || view !== expected || !currentDay()) return
         busy = true
         message = null
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             try {
                 checkCurrent()
                 try {
@@ -81,19 +88,20 @@ internal fun NovelDailyScheduleDialog(
         }
     }
     LaunchedEffect(Unit) { perform(null) { show(api.list()) } }
-    val state = view
-    val portion = state?.portion
-    val listState = key(state?.page) { rememberLazyListState() }
     AlertDialog(
         modifier = Modifier.testTag("daily_schedule_dialog"),
         onDismissRequest = ::back,
         title = { Text(if (editing) "重排未读日程" else "阅读日程") },
         text = {
+            val state = view
+            val portion = state?.portion
+            val listState = key(state?.page) { rememberLazyListState() }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (busy || positioning) LinearProgressIndicator(Modifier.fillMaxWidth())
                 message?.let { Text(it, Modifier.testTag("daily_schedule_error"), color = MaterialTheme.colorScheme.error) }
                 when {
-                    state == null -> if (!busy) {
+                    state == null -> if (!busy && message != null) {
+                        reminder()
                         TextButton(onClick = { perform(null) { show(api.list()) } }, modifier = Modifier.testTag("daily_schedule_retry")) {
                             Text("重新加载")
                         }
@@ -104,7 +112,7 @@ internal fun NovelDailyScheduleDialog(
                         OutlinedTextField(value = startOn, onValueChange = { startOn = it }, label = { Text("起始日期") },
                             supportingText = { Text("格式 YYYY-MM-DD，最早可选 $day") }, isError = !valid,
                             enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("daily_schedule_start_on"))
-                        Button(onClick = { perform(state) { show(api.rewind(state, startOn)) } }, enabled = valid && !busy,
+                        Button(onClick = { perform(state) { changed(api.rewind(state, startOn)) } }, enabled = valid && !busy,
                             modifier = Modifier.testTag("daily_schedule_apply")) { Text("确认重排") }
                     }
                     portion != null -> {
@@ -115,9 +123,9 @@ internal fun NovelDailyScheduleDialog(
                                 checkCurrent()
                                 onRead(chapter, target)
                             }
-                        }, onMark = { perform(state) { show(api.markRead(state)) } })
+                        }, onMark = { perform(state) { changed(api.markRead(state)) } })
                     }
-                    else -> ScheduleList(state, listState, !busy && !positioning,
+                    else -> ScheduleList(state, listState, !busy && !positioning, reminder,
                         onPage = { page -> perform(state) { show(api.list(page)) } },
                         onSelect = { number -> perform(state) { show(api.inspect(state, number)) } },
                         onRewind = { startOn = day; message = null; editing = true })
@@ -126,7 +134,7 @@ internal fun NovelDailyScheduleDialog(
         },
         confirmButton = {
             TextButton(onClick = ::back, modifier = Modifier.testTag("daily_schedule_back")) {
-                Text(if ((editing || portion != null) && !busy && !positioning) "返回日程" else "返回每日计划")
+                Text(if ((editing || view?.portion != null) && !busy && !positioning) "返回日程" else "返回每日计划")
             }
         },
     )
@@ -137,7 +145,7 @@ private val DailyScheduleItem.dateLabel: String
 
 @Composable
 private fun ScheduleList(
-    state: DailySchedule, listState: LazyListState, enabled: Boolean,
+    state: DailySchedule, listState: LazyListState, enabled: Boolean, reminder: @Composable () -> Unit,
     onPage: (Int) -> Unit, onSelect: (Int) -> Unit, onRewind: () -> Unit,
 ) {
     Column {
@@ -148,6 +156,7 @@ private fun ScheduleList(
                 state.firstUnread?.let { number ->
                     Text("最早未读：第 $number 段 · ${state.nextOn ?: "日期待定"}", Modifier.testTag("daily_schedule_next_on"))
                 }
+                reminder()
                 if (state.canRewind) {
                     TextButton(onClick = onRewind, enabled = enabled, modifier = Modifier.testTag("daily_schedule_rewind")) {
                         Text("重排未读日程")
