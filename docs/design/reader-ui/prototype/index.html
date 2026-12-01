@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>社長與酒與星 · 阅读原型</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./ui.js"></script>
+</head>
+<body>
+  <div id="app" class="shell">
+    <nav class="nav" aria-label="主导航">
+      <a class="nav-item" href="#/shelf/recent"><span class="nav-icon" aria-hidden="true">▤</span><span>书架</span></a>
+      <a class="nav-item" href="#/browse"><span class="nav-icon" aria-hidden="true">⌕</span><span>浏览</span></a>
+      <a class="nav-item" href="#/downloads"><span class="nav-icon" aria-hidden="true">↓</span><span>下载</span></a>
+      <a class="nav-item" href="#/settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>设置</span></a>
+    </nav>
+    <main class="main" id="main" tabindex="-1">
+      <noscript>请启用 JavaScript 后打开本地交互原型。</noscript>
+    </main>
+    <div class="management-bar" id="management" role="group" aria-label="管理操作" hidden></div>
+  </div>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <form method="dialog">
+      <h2 id="confirm-title">确认删除</h2>
+      <p id="confirm-message"></p>
+      <div class="action-row">
+        <button value="cancel" autofocus>取消</button>
+        <button class="danger" id="confirm-action" value="delete">确认删除</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

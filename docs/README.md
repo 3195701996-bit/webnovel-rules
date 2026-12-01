@@ -16,6 +16,7 @@
 
 ## 版本与维护
 
+- [跨端界面定稿与可点击原型](design/reader-ui/README.md)覆盖 Android、桌面及触屏 Web 的页面、按键、返回行为和功能入口。
 - [下一阶段功能盘点与迭代清单](iteration-backlog.md)记录 iQOO 真机走查、候选版功能、性能对比及下一阶段的验收清单。
 - [同类阅读产品功能差距与迭代机会](competitor-feature-gaps.md)收录原 139 项验收清单和新增研究候选 140–153。[第七轮研究](research/reader-workflows-round-7.md)给出优先顺序、代码依据和双端验收情境。
 - [书源和同类项目扩展调查](source-and-project-audit.md)汇总逐源实测、GitHub 项目索引和新增验收场景。
