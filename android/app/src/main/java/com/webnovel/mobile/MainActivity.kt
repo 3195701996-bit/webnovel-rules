@@ -169,6 +169,17 @@ internal fun ReaderApp(gateway: EngineGateway, shortcut: ReaderShortcutRequest? 
     // 方向基线 §5.4：主框架**不再**只在 ready 时出现——否则错误页承诺的
     // "已下载内容仍可离线阅读"根本进不去。现在始终渲染外壳，未就绪时给横幅，
     // 书架退化为本地只读索引（离线可读已下载内容）。
+    val context = LocalContext.current.applicationContext
+    val endpoint = (engine as? EngineState.Ready)?.endpoint
+    LaunchedEffect(endpoint) {
+        if (endpoint != null) {
+            try {
+                val reply = gateway.httpText(endpoint.port, FAVORITE_PLAN)
+                if (reply.ok) FavoriteScheduleWake.reconcile(context, JSONObject(reply.body))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { Log.w("FavoriteSchedule", "无法登记检查计划", e) }
+        }
+    }
     AppShell(gateway, engine, stage, onRetry = { reconnect() }, shortcut = shortcut,
         onShortcutHandled = onShortcutHandled)
 }
@@ -1117,7 +1128,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 // 收藏检查仅在本引擎进程首次进入书架时发起，不随手动刷新重复扫源。
                 if (checkFavoritesAtStartup) {
                     val check = gateway.httpPost(ep.port,
-                        "/api/manga/favorites/check-updates")
+                        "/api/manga/favorites/check-updates?trigger=startup")
                     val start = if (check.ok)
                         EngineData.mangaFavoriteCheckStart(check.body) else null
                     shouldWatchFavoriteCheck = check.ok && start != null &&
@@ -1250,7 +1261,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onBrowseMangaSources = { onOpen(Dest.MangaSources) },
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
                 onShortChapters = { onOpen(Dest.ShortChapters) },
-                onStats = onOpen,
+                onOpen = onOpen,
                 importBook = { LocalBookImportButton(ep, gateway, onOpen) },
             )
             else -> {
@@ -1610,7 +1621,7 @@ private fun ShelfBar(ratio: Int, color: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Unit,
-                       onSearchNovel: () -> Unit, onShortChapters: () -> Unit, onStats: (Dest) -> Unit,
+                       onSearchNovel: () -> Unit, onShortChapters: () -> Unit, onOpen: (Dest) -> Unit,
                        importBook: @Composable () -> Unit) =
     WnEmptyState(
         icon = Icons.AutoMirrored.Filled.MenuBook,
@@ -1618,7 +1629,10 @@ private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Un
         title = "书架还是空的",
         body = "内置漫画源与书源已随应用提供，无需导入规则，也不用连接电脑。",
     ) {
-        ReadingStatsEntries(onStats)
+        ReadingStatsEntries(onOpen)
+        OutlinedButton({ onOpen(Dest.MangaInbox) }, modifier = Modifier.testTag("open_manga_inbox")) {
+            Text("追更收件箱")
+        }
         importBook()
         Button(onClick = onSearchManga, modifier = Modifier.testTag("empty_shelf_search_manga")) {
             Text("搜漫画")

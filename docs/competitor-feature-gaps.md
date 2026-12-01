@@ -96,7 +96,7 @@
 | 022 | 可深化 | 合并不同来源的漫画目录 | 现有卷话排序、同源身份归并已有实现；同作品多源的独占章节仍缺统一目录和冲突选择。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [Web 详情已验证关联版本、独占章与同名章选源、过期刷新、按章 ID 打开与返回](../tests/test_manga_merged_catalog_web.py) |
 | 023 | 缺少入口 | 与第三方追番服务同步 | 把阅读进度与 AniList、MAL 等外部账户关联，按服务能力回写或接收进度。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[专项文档](https://mihon.app/docs/guides/tracking) | 待核验 |
 | 024 | 可深化 | 人工编辑漫画资料和封面 | 小说元数据已有修正预览；漫画还能允许用户改简介、封面、个人显示名。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端已验，改名、更换封面与恢复](4.0.0-development.md#为漫画改名和更换封面) |
-| 025 | 可深化 | 定时并按条件检查追更 | 已有启动检查；可设置时间、追哪些收藏夹、是否略过积压未读的书，控制流量与时间。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme)、[TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[专项文档](https://mihon.app/docs/faq/updates/smart) | 待核验 |
+| 025 | 可深化 | 定时并按条件检查追更 | 已有启动检查；可设置时间、追哪些收藏夹、是否略过积压未读的书，控制流量与时间。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme)、[TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[专项文档](https://mihon.app/docs/faq/updates/smart) | [Web、Android 已验](api/favorite-check-schedule.md) |
 | 026 | 缺少入口 | 独立的稍后阅读队列 | 发现有兴趣的作品时先放入候读，避免“想看看”与“持续追更”混成一个收藏状态。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [已有稍后读验收](4.0.0-development.md#自建书架与稍后读) |
 | 027 | 缺少入口 | 从指定范围随机选书 | 在选定收藏夹中随机抽一本，帮助从积压书单中决定今天读什么。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [双端已验收，按分组和筛选范围抽选](4.0.0-development.md#隐藏分组手动排列与随机选书) |
 

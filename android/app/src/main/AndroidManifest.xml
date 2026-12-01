@@ -66,6 +66,18 @@
 
         <activity android:name=".DailyReminderActivity" android:exported="false"
             android:taskAffinity=".dailyReading" android:excludeFromRecents="true" />
+        <service android:name=".FavoriteScheduleJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".FavoriteScheduleReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <service android:name=".DailyReminderJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".DailyReminderReceiver" android:exported="false">

@@ -24,7 +24,7 @@
 
 ## 运行语义
 
-启用后首次从下一个设定时刻开始。引擎停止后，当天已到期的计划可在同日启动时补跑，往日漏跑不累积。重复时钟小时按当地日期只运行一轮，跳时按系统对缺失时间的前移规则处理。受管任务 `favorite-schedule` 遵循引擎后台任务开关。Android 无需另设并行查更闹钟。
+启用后首次从下一个设定时刻开始。引擎停止后，当天已到期的计划可在同日启动时补跑，往日漏跑不累积。重复时钟小时按当地日期只运行一轮，跳时按系统对缺失时间的前移规则处理。受管任务 `favorite-schedule` 遵循引擎后台任务开关。Android 系统唤醒后绑定同一引擎，由该任务认领当天的作品。
 
 状态为 `running`（包含等待重试）、`done`、`partial`（仍有失败）或 `interrupted`（计划变更或跨日中止）。成功逐部登记，失败在五分钟后重试，单部每日最多尝试三次。停用或修改计划时，已发出的请求可完成，剩余项停止派发。重新收藏按新订阅处理。
 
@@ -35,3 +35,13 @@
 `GET /api/manga/favorites/check-schedule/dates?page=1` 返回 `{ok,page,pages,total,items}`，每页 20 部在线漫画收藏。条目含 `source,comic_id,title,publisher_next_date,estimated_next_date,checked_at`。前两种日期为 YYYY-MM-DD，最近成功检查为 Unix 秒数，三者缺值各自返回 null。
 
 出版方预告只采用适配器明确提供的日期，后续改期或撤回在下次成功检查后替换。历史估算至少需三个不同日期实际观察到新增正篇，取最近至多六个观察日之间的间隔中位数。只有实际章节目录参与未读与通知计算。
+
+## Android 后台执行
+
+原生「检查计划」和本机 Web 保存同一份设置。启用后手机按引擎返回的下次时刻登记非精确闹钟，到点交给要求联网的系统作业。应用进程已退出时，作业可以重新绑定引擎。关闭计划会撤销闹钟和作业。通知权限只影响通知展示，计划查更无需精确闹钟权限。省电策略、网络和系统后台限制可能推迟执行。[Android 闹钟](https://developer.android.com/develop/background-work/services/alarms)
+
+系统强行停止应用后，重新打开可恢复下一次调度。应用内明确停止引擎时也暂停计划唤醒。设备启动、应用升级或时间变动时，接收器会重新核对已启用的计划。[Android 强行停止语义](https://developer.android.com/about/versions/15/behavior-changes-all#stopped-state)
+
+### 隔离设备回归
+
+在名为 `ReaderSchedule025` 的专用模拟器上安装 debug 和 androidTest 两个 APK。构建时用 Gradle 初始化脚本给 debug 的 `applicationIdSuffix` 设为 `.schedule025qa`。运行 `python3 android/tools/verify_favorite_schedule.py --serial emulator-端口`。脚本会清空该测试包，使用回环 Komga 夹具，并在系统唤醒期间从应用外只读检查 SQLite 回执。[设备测试](../../android/app/src/androidTest/java/com/webnovel/mobile/FavoriteCheckScheduleDeviceTest.kt) · [进程退出验收脚本](../../android/tools/verify_favorite_schedule.py)

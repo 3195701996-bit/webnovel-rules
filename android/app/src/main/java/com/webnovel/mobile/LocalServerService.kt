@@ -59,21 +59,15 @@ class LocalServerService : Service() {
     @Volatile private var lastStopReason: String = ""
     @Volatile private var restoreRecoveryBlocked: Boolean = false
     private var starting = false
+    @Volatile private var foreground = false
 
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        // 先满足前台通知要求（5 秒内），Python 初始化放到后台线程。
-        // 容错：Android 12+ 若在后台启动前台服务会被平台拒绝（ForegroundService-
-        // StartNotAllowedException）；此时**不应让服务进程崩溃**——服务照常提供
-        // 绑定能力，前台化与配额策略在阶段 D 按设计单独处理。
-        try {
-            startForeground(NOTIF_ID, buildNotification("正在启动本机服务…"))
-        } catch (t: Throwable) {
-            Log.w(TAG, "前台化被平台拒绝（服务继续以绑定方式运行）: ${t.javaClass.simpleName}")
-        }
+        // A JobService may bind from the background. Only an explicit start command owns
+        // a foreground notification; a background binding ends when its job releases it.
         lastStopReason = prefs().getString(KEY_LAST_REASON, "") ?: ""
     }
 
@@ -84,6 +78,7 @@ class LocalServerService : Service() {
                 // 同一个 Service 实例可能在 stopForeground() 后尚未销毁时再次收到
                 // startForegroundService()。此时不会重跑 onCreate；若只在 onCreate
                 // 前台化，新的 FGS startId 会一直 pending，最终触发系统 ANR。
+                FavoriteScheduleWake.foreground(this)
                 promoteToForeground()
                 ensureForegroundAndStart()
             }
@@ -123,6 +118,7 @@ class LocalServerService : Service() {
         startForeground(NOTIF_ID, buildNotification(
             if (stateDesc == "ready" && port > 0) "运行中 · 127.0.0.1:$port"
             else "正在启动本机服务…"))
+        foreground = true
     }
 
     @Synchronized
@@ -173,6 +169,7 @@ class LocalServerService : Service() {
             "现有 ${BundledSources.count(srcDir)} 个，种子改动 $seeded 个）")
         rt.initialize(dataDir, cacheDir, token, preferred)
         Log.i(TAG, "步骤5 初始化完成，启动 WSGI 服务")
+        py.getModule("android_favorite_wake").callAttr("install", FavoriteScheduleObserver(applicationContext))
         val st = rt.start()
         port = (st["port"] as? Number)?.toInt() ?: 0
         stateDesc = st["state"] as? String ?: "unknown"
@@ -201,6 +198,7 @@ class LocalServerService : Service() {
         }
         stateDesc = st["state"] as? String ?: "stopped"
         recordReason(reason)
+        if (reason in setOf("ui", "user_notification", "fgs_timeout")) FavoriteScheduleWake.pause(this)
         if (stateDesc == "stopped") {
             chapterNotices?.close()
             chapterNotices = null
@@ -259,11 +257,13 @@ class LocalServerService : Service() {
     }
 
     private fun updateNotification(text: String) {
+        if (!foreground) return
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIF_ID, buildNotification(text))
     }
 
     private fun stopForegroundCompat() {
+        foreground = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         else @Suppress("DEPRECATION") stopForeground(true)
     }

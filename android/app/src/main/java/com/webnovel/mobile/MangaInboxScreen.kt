@@ -48,6 +48,7 @@ private fun parseInbox(body: String, kind: String): InboxPage {
 @Composable
 internal fun MangaInboxScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                              onOpen: (Dest) -> Unit, onBack: () -> Unit) {
+    var editingPlan by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf("main") }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -127,6 +128,10 @@ internal fun MangaInboxScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         }
     }
 
+    if (editingPlan) {
+        FavoriteCheckScheduleScreen(gateway, ep, onOpen) { editingPlan = false }
+        return
+    }
     val content = data
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets(0)) { inset ->
         LazyColumn(Modifier.fillMaxSize().padding(inset).testTag("manga_inbox"), contentPadding = PaddingValues(16.dp),
@@ -144,7 +149,10 @@ internal fun MangaInboxScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                 }
                 OutlinedTextField(query, { query = it; page = 1 }, Modifier.fillMaxWidth(),
                     label = { Text("查找作品或来源") }, singleLine = true)
-                TextButton({ check(null) }, enabled = !checking) { Text("检查收藏") }
+                FlowRow {
+                    TextButton({ check(null) }, enabled = !checking) { Text("检查收藏") }
+                    TextButton({ editingPlan = true }, modifier = Modifier.testTag("favorite_schedule_open")) { Text("检查计划") }
+                }
                 if (feedback.isNotBlank()) Text(feedback)
                 when {
                     loadError.isNotEmpty() -> {
