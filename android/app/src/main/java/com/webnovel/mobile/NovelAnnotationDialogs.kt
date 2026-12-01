@@ -146,6 +146,7 @@ internal fun BookNotesDialog(
 ) {
     var tagEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var exporting by rememberSaveable { mutableStateOf(false) }
+    var vault by rememberSaveable { mutableStateOf(false) }
     var currentOnly by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf(emptyList<BookAnnotation>()) }
@@ -185,6 +186,10 @@ internal fun BookNotesDialog(
         ExcerptTagEditor(api, mark, onSaved = { tagEditor = null; changed() }, onBack = { tagEditor = null; refresh++ })
         return
     }
+    if (vault) {
+        ExcerptVaultDialog(api) { vault = false; refresh++ }
+        return
+    }
     if (exporting) {
         NoteExportDialog(api, if (currentOnly) url else null) { exporting = false; refresh++ }
         return
@@ -213,6 +218,7 @@ internal fun BookNotesDialog(
                 FilterChip(selected = currentOnly, enabled = !busy && !positioning && !url.isNullOrBlank(),
                     onClick = { currentOnly = true }, label = { Text("本章") })
             }
+            TextButton(onClick = { vault = true }, enabled = !busy, modifier = Modifier.testTag("vault_entry")) { Text("投递到 Obsidian") }
             onTopics?.let { TextButton(onClick = it, enabled = !locked) { Text("跨书摘录主题") } }
             if (message.isNotBlank()) {
                 Text(message, color = MaterialTheme.colorScheme.error)

@@ -112,6 +112,8 @@ internal fun ExcerptTagEditor(api: AnnotationApi, initial: BookAnnotation, onSav
 @Composable
 internal fun ExcerptTopicsScreen(gateway: EngineGateway, ep: EngineEndpoint?, onBack: () -> Unit, onOpen: (Dest.TopicOriginal) -> Unit) {
     val context = LocalContext.current
+    var vault by rememberSaveable { mutableStateOf(false) }
+    if (vault && ep != null) VaultHistoryDialog(gateway, ep) { vault = false }
     val prefs = remember { context.getSharedPreferences("annotation_topics", 0) }
     var tag by rememberSaveable { mutableStateOf(prefs.getString("tag", "").orEmpty()) }
     var page by rememberSaveable { mutableIntStateOf(1) }
@@ -148,6 +150,7 @@ internal fun ExcerptTopicsScreen(gateway: EngineGateway, ep: EngineEndpoint?, on
                 item {
                     TextButton(onClick = onBack) { Text("← 返回") }
                     Text("摘录主题", style = MaterialTheme.typography.titleLarge)
+                    if (ep != null) TextButton(onClick = { vault = true }) { Text("Obsidian 投递记录") }
                     if (ep == null || data?.offline == true) Text("本机引擎未运行 · 离线只读")
                     TextButton(onClick = { choosing = true }, enabled = data != null) { Text("筛选主题 · " + tag.ifEmpty { "全部" }) }
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)

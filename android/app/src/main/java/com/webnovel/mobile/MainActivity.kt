@@ -605,6 +605,13 @@ private fun HomeScaffold(
     val stack = rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>() }
     val context = LocalContext.current
     LaunchedEffect(gateway, ep) {
+        if (ep != null) ExcerptVault.changes.collect {
+            try { ExcerptVault.sync(context, gateway, ep.port) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* The vault screen exposes retry and storage errors. */ }
+        }
+    }
+    LaunchedEffect(gateway, ep) {
         if (ep != null) BookSessionQueue.get(context).deliver(gateway, ep.port)
     }
     LaunchedEffect(gateway, ep) {
@@ -654,6 +661,11 @@ private fun HomeScaffold(
     if (shortcut != null) {
         key(shortcut) {
             ReaderShortcutEntry(gateway, ep, shortcut) { dest ->
+                if (shortcut.action == VAULT_OPEN) {
+                    if (dest != null) push(dest)
+                    onShortcutHandled(shortcut)
+                    return@ReaderShortcutEntry
+                }
                 stack.forEachIndexed { i, entry -> stateHolder.removeState(entryKey(entry, i)) }
                 stack.clear()
                 tab = 0

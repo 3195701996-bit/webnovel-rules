@@ -42,7 +42,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="webnovel" android:host="annotation" />
+            </intent-filter>
         </activity>
+        <service android:name=".ExcerptVaultJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <activity android:name=".WebCaptureActivity" android:exported="true"
             android:label="@string/web_capture_share" android:excludeFromRecents="true"

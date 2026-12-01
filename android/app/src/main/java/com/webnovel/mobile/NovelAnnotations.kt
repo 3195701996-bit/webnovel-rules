@@ -83,7 +83,8 @@ internal class BookAnnotation(val json: JSONObject) {
 
 internal data class AnnotationSpan(val start: Int, val end: Int, val color: AnnotationColor)
 
-internal class AnnotationApi(private val gateway: EngineGateway, private val port: Int, private val key: String) {
+internal class AnnotationApi(private val gateway: EngineGateway, private val port: Int, val key: String) {
+    suspend fun syncVault(context: android.content.Context) = ExcerptVault.sync(context, gateway, port, key)
     private fun HttpText.result(): JSONObject {
         val data = parsed()
         check(data.optBoolean("ok")) { data.optString("error", "笔记请求失败，请重试。") }
@@ -104,6 +105,7 @@ internal class AnnotationApi(private val gateway: EngineGateway, private val por
         val reply = gateway.httpPost(port, bookPath(key, "/annotations/${Uri.encode(id)}/tags"), body.toString())
         if (reply.code == 409) throw TopicConflict()
         reply.result().getJSONObject("item")
+        ExcerptVault.sourceChanged()
     }
 
     suspend fun export(selected: Map<String, String>, includeNotes: Boolean): NoteExportPayload {
@@ -119,18 +121,21 @@ internal class AnnotationApi(private val gateway: EngineGateway, private val por
             .put("start", range.start.json()).put("end", range.end.json()).put("quote", range.quote)
             .put("color", color.wire).put("note", note)
         gateway.httpPost(port, bookPath(key, "/annotations"), body.toString()).result().getJSONObject("item")
+        ExcerptVault.sourceChanged()
     }
 
     suspend fun update(item: BookAnnotation, color: AnnotationColor, note: String) {
         val id = Uri.encode(item.id)
         val body = JSONObject().put("revision", item.revision).put("color", color.wire).put("note", note)
         gateway.httpPost(port, bookPath(key, "/annotations/$id"), body.toString()).result().getJSONObject("item")
+        ExcerptVault.sourceChanged()
     }
 
     suspend fun delete(item: BookAnnotation) {
         val id = Uri.encode(item.id)
         val rev = Uri.encode(item.revision)
         gateway.httpDelete(port, bookPath(key, "/annotations/$id?revision=$rev")).result()
+        ExcerptVault.sourceChanged()
     }
 
     private suspend fun location(item: BookAnnotation): JSONObject {

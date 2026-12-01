@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
+internal const val VAULT_OPEN = "com.webnovel.mobile.shortcut.EXCERPT_VAULT"
 private const val RECENT = "com.webnovel.mobile.shortcut.RECENT"
 private const val SEARCH = "com.webnovel.mobile.shortcut.NOVEL_SEARCH"
 
@@ -32,6 +33,7 @@ private const val SEARCH = "com.webnovel.mobile.shortcut.NOVEL_SEARCH"
 internal class ReaderShortcutRequest private constructor(val action: String, val anchor: String? = null) {
     companion object {
         fun fromIntent(intent: Intent): ReaderShortcutRequest? {
+            if (intent.action == Intent.ACTION_VIEW) return from(VAULT_OPEN, intent.dataString)
             if (intent.action == RecentReadingWidget.OPEN &&
                 intent.component != RecentReadingWidget.entryComponent(intent.component?.packageName.orEmpty())) return null
             if (intent.action == ChapterNotices.OPEN) {
@@ -43,6 +45,14 @@ internal class ReaderShortcutRequest private constructor(val action: String, val
 
         fun from(action: String?, anchor: String? = null) = when (action) {
             ChapterNotices.OPEN, RecentReadingWidget.OPEN -> ReaderShortcutRequest(action, anchor)
+            VAULT_OPEN -> anchor?.let { raw ->
+                val uri = android.net.Uri.parse(raw)
+                val valid = uri.scheme == "webnovel" && uri.authority == "annotation" &&
+                    uri.query == null && uri.fragment == null && uri.pathSegments.size == 2 &&
+                    uri.pathSegments.all { it.isNotBlank() && it != "." && !it.contains("..") &&
+                        it.none { c -> c == '/' || c == '\\' || c.isISOControl() } }
+                if (valid) ReaderShortcutRequest(VAULT_OPEN, raw) else null
+            }
             RECENT -> ReaderShortcutRequest(RECENT)
             SEARCH -> ReaderShortcutRequest(SEARCH)
             else -> null
@@ -99,6 +109,14 @@ internal fun ReaderShortcutEntry(gateway: EngineGateway, ep: EngineEndpoint?, re
             return@LaunchedEffect
         }
         val result = when {
+            request.action == VAULT_OPEN && ep != null -> {
+                val path = android.net.Uri.parse(request.anchor).pathSegments
+                try {
+                    val note = AnnotationApi(gateway, ep.port, path[0]).topicMark(path[1])
+                    ShortcutResult.Open(Dest.TopicOriginal(path[0], note.id, note.revision))
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { ShortcutResult.Unavailable("原书或摘录暂不可用，请核对书库后重试。") }
+            }
             request.action == ChapterNotices.OPEN -> chapterNoticeDestination(root, request.anchor, ep != null)
             request.action == RecentReadingWidget.OPEN -> openWidgetReading(root, request.anchor, ep?.let {
                 { path -> gateway.httpText(it.port, path) }
