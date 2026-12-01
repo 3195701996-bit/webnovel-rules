@@ -70,7 +70,7 @@
 | 003 | 缺少入口 | 从当前作品找相似作品 | 详情已有作者与标签；可补站内相关推荐或第三方相似作品入口。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端本地作品跳转已验，来源推荐保留独立入口](4.0.0-development.md#从详情打开相似作品) |
 | 004 | 可深化 | 按个人习惯组织来源 | 已有按名称、网址、原始分组过滤及启停；可自建“常用日漫”等来源组。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端分组搜索、成员管理、备份恢复已验](4.0.0-development.md#个人来源分组) |
 | 005 | 可深化 | 手机上增装漫画源 | 小说支持导入规则，漫画适配器随引擎注册；阅读器可提供独立漫画源扩展的安装、升级、停用。 | [Venera](https://github.com/venera-app/venera#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme) | 待核验 |
-| 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
+| 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | [双端规则试跑、保存与冲突核对已验证](4.0.0-development.md#在书源编辑器中试跑和保存规则) |
 | 007 | 缺少入口 | 订阅 RSS 内容 | 书源搜索和探索之外，可添加自定义信息源，不依赖作品先进入收藏。 | [KOReader](https://github.com/koreader/koreader#readme)、[阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | [双端已验证添加、未读、刷新与离线重读](4.0.0-development.md#自定义-rss-与-atom-订阅) |
 | 008 | 缺少入口 | 从浏览器收藏当前文章或连载 | 可在浏览器直接把正在看的网页收进阅读库或制作为离线书。 | [WebToEpub](https://github.com/dteviot/WebToEpub#readme)、[BookFusion](https://www.bookfusion.com/features)、[专项文档](https://www.bookfusion.com/reading/articles) | 待核验 |
 | 009 | 缺少入口 | 登录来源后进行作品互动 | 支持的站点可在阅读器内查看、发表站点评价或评论，动作需要源能力与用户授权。 | [Venera](https://github.com/venera-app/venera#readme) | 待核验 |
@@ -191,8 +191,8 @@
 | 089 | 缺少入口 | 家庭成员独立书架与访问范围 | 不同账号各有进度，可按库、年龄或标签授权；当前 Web 的访问认证与个人档案不同。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
 | 090 | 缺少入口 | 接入现有身份提供方 | 自托管用户可用 OIDC 等方式登录，统一管理家庭或组织账号。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | 待核验 |
 | 091 | 缺少入口 | 外部书目服务补齐元数据 | 按标识或标题从目录服务拉取封面、简介等并允许校订。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
-| 092 | 缺少入口 | 真实阅读时长与习惯统计 | 按日、周或年查看时长和热力图；当前收藏未读数可保留独立含义。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
-| 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) | 待核验 |
+| 092 | 缺少入口 | 真实阅读时长与习惯统计 | 按日、周或年查看时长和热力图；当前收藏未读数可保留独立含义。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端前台、离线与日历已验证](4.0.0-development.md#实际阅读时长与每日目标) |
+| 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) | [双端每日分钟目标与历史连续记录已验证](4.0.0-development.md#实际阅读时长与每日目标) |
 | 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) | 待核验 |
 | 095 | 缺少入口 | 与好友分享读书想法 | 按用户选择分享读物、阅读想法与评论，社区范围和隐私开关可单独设计。 | [微信读书](https://cdn.weread.qq.com/app/weread_user_agreement_android.html) | 待核验 |
 | 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
@@ -205,7 +205,7 @@
 
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
-| 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端同名版本、固定配色与离线回退已验证](4.0.0-development.md#作品详情跟随本地封面配色) |
 | 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，漫画宽封面完整展示](4.0.0-development.md#漫画宽封面全景) |
 | 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端搜索、分类和订阅列表的就地操作已验收](4.0.0-development.md#在作品列表中收藏与加入稍后读) |
 | 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
