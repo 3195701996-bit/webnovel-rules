@@ -84,12 +84,8 @@ class NovelReplacementRulesUiTest {
         click(label)
     }
     private fun openManager(title: String = name) {
-        ui.openCachedShelf()
-        waitText(title)
-        click(title)
-        ui.waitUntil(30_000) { ui.onAllNodesWithTag("book_detail_list").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("book_detail_list").performScrollToNode(hasTestTag("novel_replacement_rules"))
-        ui.onNodeWithTag("novel_replacement_rules").performClick()
+        ui.openCachedNovel(title)
+        ui.novelTool(hasTestTag("novel_replacement_rules")).performClick()
         waitText("生效范围")
     }
     private fun importDocument(filename: String, content: String) {
@@ -177,7 +173,7 @@ class NovelReplacementRulesUiTest {
         ui.onNodeWithTag("reclean_confirm").performClick()
         ui.waitUntil(30_000) { cache.readText().contains("北港书店") }
         waitText("已净化 1 章")
-        ui.onNodeWithTag("book_detail_list").performScrollToNode(hasText("导出 TXT"))
+        ui.novelTool(hasText("导出 TXT")).assertIsDisplayed()
         val txt = saveDocument("导出 TXT", "$name.txt")
         assertTrue(txt.contains(chapter))
         assertFalse(txt.contains("第一章 北港来信"))
@@ -185,7 +181,7 @@ class NovelReplacementRulesUiTest {
         assertTrue(txt.contains(note))
         assertFalse(txt.contains(advert))
         assertFalse(txt.contains(footer))
-        click("正文替换规则")
+        ui.novelTool(hasText("正文替换规则")).performClick()
         waitText("生效范围")
         ruleRow("恢复清洗前原文")
         val response = runBlocking { engine.httpText(port, bookPath(key, "/reclean/recovery")) }

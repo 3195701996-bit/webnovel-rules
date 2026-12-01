@@ -102,8 +102,7 @@ class ReaderUiAcceptanceTest {
 
     @Test
     fun customTypographyPersistsAndReflowsBody() {
-        rule.openCachedShelf()
-        clickText(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
         clickText("开始阅读")
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
         rule.onNodeWithContentDescription("阅读设置").performClick()
@@ -142,8 +141,7 @@ class ReaderUiAcceptanceTest {
         val directory = File(ctx.filesDir, "runtime/books/" + book.bookKey)
         directory.listFiles().orEmpty().single { it.extension == "cache" }
             .writeText("长段落里的实际阅读位置。".repeat(350))
-        rule.openCachedShelf()
-        clickText(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
         clickText("开始阅读")
         waitText("1 / 3")
         fun position(): Int? {
@@ -176,8 +174,7 @@ class ReaderUiAcceptanceTest {
         state.put("chapters", JSONArray().put(old.getJSONObject(1)).put(old.getJSONObject(0)).put(old.getJSONObject(2)))
         file.writeText(state.toString())
         dir.listFiles().orEmpty().single { it.extension == "cache" }.writeText("用于复验章内位置。".repeat(900))
-        rule.openCachedShelf()
-        clickText(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
         clickText("继续阅读 第 2 章")
         rule.waitUntil(15_000) {
             val text = rule.onAllNodesWithText("2 / 3 · ", substring = true).fetchSemanticsNodes()
@@ -188,8 +185,7 @@ class ReaderUiAcceptanceTest {
 
     @Test
     fun leavingMissingChapterKeepsLastReadableChapter() {
-        rule.openCachedShelf()
-        clickText(SelfTestBook.BOOK_NAME)
+        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
         clickText("查看完整目录")
         clickText("开始阅读")
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
@@ -204,6 +200,7 @@ class ReaderUiAcceptanceTest {
         assertChromeSystemBars()
         // 1) 冷启动落到书架，并列出合成书
         rule.openCachedShelf()
+        rule.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText(SelfTestBook.BOOK_NAME))
         waitText(SelfTestBook.BOOK_NAME)
         ev("书架已列出 ${SelfTestBook.BOOK_NAME}")
         rule.onAllNodesWithText(SelfTestBook.BOOK_NAME)[0].assertIsDisplayed()
@@ -212,17 +209,21 @@ class ReaderUiAcceptanceTest {
         clickText(SelfTestBook.BOOK_NAME)
         clickText("查看完整目录")
         waitText("开始阅读")
-        rule.onNodeWithText("目录 3 章 · 已下载 1 章 · 失败 1 章").assertIsDisplayed()
-        // 作者与章数是同一行合并语义节点，按整行断言
-        rule.onNodeWithText("自检 · 共 3 章").assertIsDisplayed()
+        rule.novelInfoNode(hasText("自检 · 共 3 章")).assertIsDisplayed()
+        val catalog = rule.onNodeWithTag("book_detail_list")
+        for (label in listOf("完整目录 3 章", "已下载 1 章 · 失败 1 章")) {
+            catalog.performScrollToNode(hasText(label))
+            rule.onNodeWithText(label).assertIsDisplayed()
+        }
         ev("详情页：目录统计、失败标注与作者行均可见")
 
         // 2b) 详情页应提供"从书架删除"入口（点了会弹确认框，本用例不点确认）
-        rule.onNodeWithText("从书架删除").assertIsDisplayed()
+        rule.novelTool(hasText("从书架删除")).assertIsDisplayed()
+        rule.closeNovelTools()
         ev("详情页含『从书架删除』入口")
 
         // 3) 进入原生阅读器：渲染第一段正文
-        clickText("开始阅读")
+        rule.novelInfoNode(hasText("开始阅读")).performClick()
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
 
         assertChromeSystemBars()

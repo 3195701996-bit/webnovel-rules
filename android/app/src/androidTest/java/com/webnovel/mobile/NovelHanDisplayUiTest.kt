@@ -158,8 +158,7 @@ class NovelHanDisplayUiTest {
     }
 
     private fun enterOnline(label: String) {
-        waitFor(hasTestTag("book_detail_list")).performScrollToNode(hasText(label))
-        ui.onNodeWithText(label).performClick()
+        ui.novelInfoNode(hasText(label)).performClick()
     }
 
     private fun enterOffline() {

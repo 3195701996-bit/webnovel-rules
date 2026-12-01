@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -137,7 +138,7 @@ fun BookDetailScreen(
     var progress by remember { mutableStateOf<ReadProgress?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var introExpanded by remember { mutableStateOf(false) }
+    var introExpanded by rememberSaveable(bookKey) { mutableStateOf(false) }
     var exportMsg by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var checkMsg by remember { mutableStateOf<String?>(null) }
@@ -157,7 +158,8 @@ fun BookDetailScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var chapterQuery by rememberSaveable(bookKey) { mutableStateOf("") }
     var chapterMode by rememberSaveable(bookKey) { mutableStateOf("all") }
-    val detailListState = rememberLazyListState()
+    val toolsListState = rememberLazyListState()
+    val detailStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val catalog = remember(detail, localCatalog) {
         val all = detail?.chapters.orEmpty()
         if (localCatalog) all.localNovelRows() else all
@@ -249,232 +251,218 @@ fun BookDetailScreen(
         return
     }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(detail?.name ?: "书籍详情", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { TextButton(onClick = onBack) { Text("← 返回") } },
-        )
-    }) { pad ->
-        val d = detail
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when {
-                loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                d == null || error != null -> Column(Modifier.fillMaxSize().padding(WnSpace.xl), Arrangement.Center) {
-                    Text(error ?: "书籍不存在", color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(WnSpace.md))
-                    Button(onClick = { reload() }) { Text("重试") }
+    fun checkForUpdates() {
+        scope.launch {
+            checking = true
+            checkMsg = "正在检查更新…"
+            // 检查是**异步**的：先 202，再轮询 check-status（与网页端一致）
+            val start = gateway.httpPost(
+                ep.port, bookPath(bookKey, "/check-update"))
+            if (!start.ok && start.code != 202) {
+                checkMsg = "检查更新失败：HTTP ${start.code}"
+            } else {
+                // 检查更新本身**不建任务**（只有"下载缺失章节"才建），
+                // 所以超时不能说"可在下载页看任务"——那是另一件事。
+                // 实测慢源（分页目录 60+ 页）单次检查可到 20s 左右。
+                var msg = "检查仍在进行（源站较慢），稍后再点一次「检查更新」查看结果"
+                for (i in 0 until 20) {
+                    delay(1500)
+                    val st = gateway.httpText(
+                        ep.port, bookPath(bookKey, "/check-status"))
+                    // 文案与缺失数口径的唯一来源是
+                    // EngineData.novelUpdateCheck（可被用例钉住）：
+                    //  · 缺失数用服务端的 missing_count；
+                    //  · "目录未取全/源站不可达"如实透出；
+                    //  · 老服务端缺字段时回退 new+failed。
+                    val chk = EngineData.novelUpdateCheck(st.body)
+                    // 仍在检查就继续轮询（慢源目录 60+ 页，实测可到 20s）
+                    if (chk.status == "checking") continue
+                    missingCount = chk.missingCount
+                    msg = chk.label
+                    break
                 }
-                else -> LazyColumn(Modifier.fillMaxSize().testTag("book_detail_list"), state = detailListState,
-                    contentPadding = PaddingValues(bottom = WnSpace.xl)) {
-                    if (localCatalog) item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("本地目录 · ${catalog.size} 章", modifier = Modifier.weight(1f))
-                            TextButton(onClick = onFullCatalog) { Text("查看完整目录") }
+                checkMsg = msg
+            }
+            checking = false
+        }
+    }
+
+    fun downloadMissing() {
+        scope.launch {
+            // 缺失章节由服务端登记，这里只提交"按缺失清单增量下载"
+            val r = gateway.httpPost(
+                ep.port, bookPath(bookKey, "/download-missing"))
+            checkMsg = if (r.ok) {
+                "已创建增量下载任务（见下载页）"
+            } else {
+                "创建失败：HTTP ${r.code} ${r.body.take(80)}"
+            }
+        }
+    }
+
+    BackHandler(enabled = toolsExpanded) { toolsExpanded = false }
+    Scaffold { pad ->
+        val d = detail
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            when {
+                loading || d == null || error != null -> Column(Modifier.padding(WnSpace.lg)) {
+                    TextButton(onClick = onBack) { Text("← 返回") }
+                    if (loading) CircularProgressIndicator()
+                    else {
+                        Text(error ?: "书籍不存在", color = MaterialTheme.colorScheme.error)
+                        Button(onClick = ::reload) { Text("重试") }
+                    }
+                }
+                toolsExpanded -> {
+                    LazyColumn(Modifier.align(Alignment.TopCenter).widthIn(max = 840.dp).fillMaxSize().testTag("novel_detail_tools"),
+                        state = toolsListState, contentPadding = PaddingValues(bottom = WnSpace.xl)) {
+                        item {
+                            Column(Modifier.padding(horizontal = WnSpace.lg)) {
+                                TextButton(onClick = { toolsExpanded = false }, modifier = Modifier.heightIn(min = 48.dp).testTag("novel_tools_toggle")) { Text("← 返回") }
+                                Text("更多工具 · ${d.name}", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                                Text(if (localCatalog) "本地目录 ${catalog.size} 章" else "完整目录 ${d.total} 章 · 已下载 ${d.done} 章",
+                                    style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+                            }
                         }
-                    }
-                    item { DetailHeader(d, progress, introExpanded) { introExpanded = !introExpanded } }
-                    item { AdvisoryDetail(gateway, ep, d.advisoryWork()) }
-                    if (onEditions != null) item {
-                        TextButton(onClick = { onEditions(d.editionRef(bookKey).json().toString()) },
-                            modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("edition_entry")) { Text("作品版本") }
-                    }
-                    item {
-                        val localStart = catalog.localResume(progress)
-                        val resume = if (localCatalog) localStart?.index else d.resumeIndex(progress)
-                        WnHairlineCard(Modifier.padding(horizontal = WnSpace.lg)) {
-                            Column(Modifier.padding(WnSpace.md)) {
-                                val record = progress
-                                if (!record?.note.isNullOrBlank()) {
-                                    Text(record?.note.orEmpty(), color = WnColors.inkDim)
-                                }
-                                Button(
-                                    onClick = {
-                                        if (!record?.note.isNullOrBlank()) reload()
-                                        else if (resume != null) onRead(resume, record?.pct ?: 0, record?.url?.ifBlank { null }
-                                            ?: d.chapters.firstOrNull { it.index == resume }?.url.orEmpty())
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = resume != null || !record?.note.isNullOrBlank(),
-                                    shape = WnPillShape,
-                                ) {
-                                    Text(if (!record?.note.isNullOrBlank()) "重新检查进度" else if (resume == null) "请从本地目录选章" else if (record?.started == true) "继续阅读 第 $resume 章" else "开始阅读")
-                                }
-                                Spacer(Modifier.height(WnSpace.sm))
-                                Row(Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            exportPath = bookPath(bookKey, "/txt")
-                                            exportLauncher.launch(Export.safeFileName(d.name, "book") + ".txt")
-                                        },
-                                        enabled = !exporting,
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text(if (exporting) "导出中…" else "导出 TXT") }
-                                    OutlinedButton(
-                                        onClick = { confirmDelete = true },
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text("从书架删除") }
-                                }
-                                Spacer(Modifier.height(WnSpace.sm))
-                                Row(Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                    if (!localCatalog && !d.localImport) OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                checking = true
-                                                checkMsg = "正在检查更新…"
-                                                // 检查是**异步**的：先 202，再轮询 check-status（与网页端一致）
-                                                val start = gateway.httpPost(
-                                                    ep.port, bookPath(bookKey, "/check-update"))
-                                                if (!start.ok && start.code != 202) {
-                                                    checkMsg = "检查更新失败：HTTP ${start.code}"
-                                                } else {
-                                                    // 检查更新本身**不建任务**（只有"下载缺失章节"才建），
-                                                    // 所以超时不能说"可在下载页看任务"——那是另一件事。
-                                                    // 实测慢源（分页目录 60+ 页）单次检查可到 20s 左右。
-                                                    var msg = "检查仍在进行（源站较慢），稍后再点一次「检查更新」查看结果"
-                                                    for (i in 0 until 20) {
-                                                        delay(1500)
-                                                        val st = gateway.httpText(
-                                                            ep.port, bookPath(bookKey, "/check-status"))
-                                                        // 文案与缺失数口径的唯一来源是
-                                                        // EngineData.novelUpdateCheck（可被用例钉住）：
-                                                        //  · 缺失数用服务端的 missing_count；
-                                                        //  · "目录未取全/源站不可达"如实透出；
-                                                        //  · 老服务端缺字段时回退 new+failed。
-                                                        val chk = EngineData.novelUpdateCheck(st.body)
-                                                        // 仍在检查就继续轮询（慢源目录 60+ 页，实测可到 20s）
-                                                        if (chk.status == "checking") continue
-                                                        missingCount = chk.missingCount
-                                                        msg = chk.label
-                                                        break
-                                                    }
-                                                    checkMsg = msg
-                                                }
-                                                checking = false
-                                            }
-                                        },
-                                        enabled = !checking,
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text(if (checking) "检查中…" else "检查更新") }
-                                    OutlinedButton(
-                                        onClick = ::previewCleaning,
-                                        enabled = !cleaning && !checking,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("reclean_button"),
-                                    ) { Text(if (cleaning) "统计中…" else "净化正文") }
-                                }
-                                TextButton(onClick = { showReplacementRules = true }, enabled = !cleaning,
-                                    modifier = Modifier.testTag("novel_replacement_rules")) { Text("正文替换规则") }
-                                TextButton(onClick = { exportNotes = true }, modifier = Modifier.testTag("detail_note_export")) { Text("导出阅读笔记") }
-                                onRelated?.let { RelatedWorksButton(gateway, ep, "novel", key = bookKey, open = it) }
+                        if (onReadingStatus != null || onShelves != null || onEditions != null || onRelated != null) item {
+                            NovelToolGroup("阅读与书架") {
                                 onReadingStatus?.let { edit ->
                                     TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("阅读状态") }
                                 }
                                 onShelves?.let { open ->
                                     TextButton(onClick = { open(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("书架分组") }
                                 }
-                                TextButton(onClick = { toolsExpanded = !toolsExpanded },
-                                    modifier = Modifier.testTag("novel_tools_toggle")) {
-                                    Text(if (toolsExpanded) "收起更多工具" else "更多工具")
+                                onEditions?.let { open ->
+                                    TextButton(onClick = { open(d.editionRef(bookKey).json().toString()) },
+                                        modifier = Modifier.testTag("edition_entry")) { Text("作品版本") }
                                 }
-                                if (toolsExpanded) {
-                                    BookTransferButton(gateway, ep, "novel", bookKey)
-                                    if (d.canAdjustTxtChapters) {
-                                        TextButton(onClick = { showTxtChapters = true }, enabled = !cleaning,
-                                            modifier = Modifier.testTag("novel_txt_chapters_button")) { Text("调整分章") }
-                                    }
-                                    d.originalFormat?.let { format ->
-                                        TextButton(onClick = {
-                                            exportPath = bookPath(bookKey, "/original")
-                                            val launcher = if (format == "epub") epubLauncher else exportLauncher
-                                            launcher.launch(Export.safeFileName(d.name, "book") + "." + format)
-                                        }, enabled = !exporting) { Text("保存导入原文件") }
-                                    }
-                                    TextButton(onClick = { showOriginalRecovery = true }, enabled = !cleaning && !checking,
-                                        modifier = Modifier.testTag("novel_recovery_button")) { Text("恢复清洗前原文") }
-                                    TextButton(onClick = { showReaderEdition = true }, enabled = !exporting && !cleaning,
-                                        modifier = Modifier.testTag("reader_edition_button")) { Text("导出电子书") }
-                                    if (!localCatalog && !d.localImport) TextButton(onClick = { showMetadata = true }, enabled = !checking && !cleaning,
+                                onRelated?.let { RelatedWorksButton(gateway, ep, "novel", key = bookKey, open = it) }
+                            }
+                        }
+                        item {
+                            NovelToolGroup("导出与转移") {
+                                TextButton(onClick = { exportNotes = true }, modifier = Modifier.testTag("detail_note_export")) { Text("导出阅读笔记") }
+                                TextButton(onClick = {
+                                    exportPath = bookPath(bookKey, "/txt")
+                                    exportLauncher.launch(Export.safeFileName(d.name, "book") + ".txt")
+                                }, enabled = !exporting) { Text(if (exporting) "导出中…" else "导出 TXT") }
+                                TextButton(onClick = { showReaderEdition = true }, enabled = !exporting && !cleaning,
+                                    modifier = Modifier.testTag("reader_edition_button")) { Text("导出电子书") }
+                                d.originalFormat?.let { format ->
+                                    TextButton(onClick = {
+                                        exportPath = bookPath(bookKey, "/original")
+                                        val launcher = if (format == "epub") epubLauncher else exportLauncher
+                                        launcher.launch(Export.safeFileName(d.name, "book") + "." + format)
+                                    }, enabled = !exporting) { Text("保存导入原文件") }
+                                }
+                                BookTransferButton(gateway, ep, "novel", bookKey)
+                            }
+                            exportMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = WnColors.accent) }
+                        }
+                        item {
+                            NovelToolGroup("正文与书库维护") {
+                                if (!localCatalog && !d.localImport) {
+                                    TextButton(onClick = ::checkForUpdates, enabled = !checking) { Text(if (checking) "检查中…" else "检查更新") }
+                                    if (missingCount > 0) TextButton(onClick = ::downloadMissing) { Text("下载缺失章节（$missingCount）") }
+                                    TextButton(onClick = { showMetadata = true }, enabled = !checking && !cleaning,
                                         modifier = Modifier.testTag("novel_metadata_button")) { Text("刷新书名与作者") }
                                 }
-                                if (!localCatalog && missingCount > 0) {
-                                    Spacer(Modifier.height(WnSpace.sm))
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                // 缺失章节由服务端登记，这里只提交"按缺失清单增量下载"
-                                                val r = gateway.httpPost(
-                                                    ep.port, bookPath(bookKey, "/download-missing"))
-                                                checkMsg = if (r.ok) {
-                                                    "已创建增量下载任务（见下载页）"
-                                                } else {
-                                                    "创建失败：HTTP ${r.code} ${r.body.take(80)}"
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("下载缺失章节（$missingCount）") }
-                                }
-                                exportMsg?.let {
-                                    Spacer(Modifier.height(WnSpace.sm))
-                                    Text(it, style = MaterialTheme.typography.labelMedium,
-                                         color = WnColors.accent)
-                                }
-                                checkMsg?.let {
-                                    Spacer(Modifier.height(WnSpace.xs))
-                                    Text(it, style = MaterialTheme.typography.labelMedium,
-                                         color = WnColors.inkDim)
-                                }
-                                Spacer(Modifier.height(WnSpace.sm))
-                                HorizontalDivider(color = WnColors.line)
-                                Spacer(Modifier.height(WnSpace.sm))
-                                Text(
-                                    buildString {
-                                        append("目录 ").append(d.total).append(" 章 · 已下载 ")
-                                            .append(d.done).append(" 章")
-                                        if (d.failedCount > 0) append(" · 失败 ").append(d.failedCount).append(" 章")
-                                        if (d.crawlStatus == "running") {
-                                            append(" · 抓取中 ").append(d.crawlCompleted)
-                                                .append("/").append(d.crawlTotal)
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = WnColors.inkDim,
-                                )
+                                TextButton(onClick = ::previewCleaning, enabled = !cleaning && !checking,
+                                    modifier = Modifier.testTag("reclean_button")) { Text(if (cleaning) "统计中…" else "净化正文") }
+                                TextButton(onClick = { showReplacementRules = true }, enabled = !cleaning,
+                                    modifier = Modifier.testTag("novel_replacement_rules")) { Text("正文替换规则") }
+                                TextButton(onClick = { showOriginalRecovery = true }, enabled = !cleaning && !checking,
+                                    modifier = Modifier.testTag("novel_recovery_button")) { Text("恢复清洗前原文") }
+                                if (d.canAdjustTxtChapters) TextButton(onClick = { showTxtChapters = true }, enabled = !cleaning,
+                                    modifier = Modifier.testTag("novel_txt_chapters_button")) { Text("调整分章") }
+                                TextButton(onClick = { confirmDelete = true }) { Text("从书架删除", color = MaterialTheme.colorScheme.error) }
                             }
-                        }
-                        Spacer(Modifier.height(WnSpace.md))
-                    }
-                    item(key = "chapter_filters") {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg)) {
-                            OutlinedTextField(value = chapterQuery, onValueChange = { chapterQuery = it },
-                                label = { Text("查找章节（章名或目录序号）") }, singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("novel_chapter_query"))
-                            if (!localCatalog) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for ((mode, label) in listOf("all" to "全部", "downloaded" to "已下载", "missing" to "待下载")) {
-                                    FilterChip(selected = chapterMode == mode, onClick = { chapterMode = mode },
-                                        label = { Text(label) }, modifier = Modifier.testTag("novel_chapter_filter_$mode"))
-                                }
-                            }
-                            Text("显示 ${visibleChapters.size} / ${catalog.size} 章 · 纯数字按目录序号定位",
-                                style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
-                                modifier = Modifier.testTag("novel_chapter_filter_summary"))
-                            if (chapterQuery.isNotEmpty() || chapterMode != "all") {
-                                TextButton(onClick = { chapterQuery = ""; chapterMode = "all" },
-                                    modifier = Modifier.testTag("novel_chapter_filter_reset")) { Text("清除章节筛选") }
-                            }
-                            if (visibleChapters.isEmpty()) Text("没有匹配的章节，可更换关键词或筛选条件。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = WnSpace.md))
+                            checkMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = WnColors.inkDim) }
                         }
                     }
-                    items(visibleChapters, key = { it.index }) { c ->
-                        val readIdx = progress?.idx ?: 0
-                        ChapterRow(c, isCurrent = c.index == readIdx,
-                            isRead = readIdx >= 1 && c.index < readIdx) { onRead(c.index, 0, c.url) }
+                }
+                else -> detailStates.SaveableStateProvider("overview") {
+                    val record = progress
+                    val localStart = if (localCatalog) catalog.localResume(record) else null
+                    val resume = if (localCatalog) localStart?.index else d.resumeIndex(record).takeIf { catalog.isNotEmpty() }
+                    val current = if (record?.started == true && record.note.isBlank()) {
+                        if (record.url.isNotBlank()) catalog.singleOrNull { it.url == record.url }
+                        else catalog.firstOrNull { it.index == record.idx }
+                    } else null
+                    NovelDetailPanes(information = { openCatalog ->
+                        Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg, vertical = WnSpace.sm)) {
+                            TextButton(onClick = onBack) { Text("← 返回") }
+                            NovelSummary(d, record, if (localCatalog) catalog.size else null, introExpanded) { introExpanded = !introExpanded }
+                            Spacer(Modifier.height(WnSpace.sm))
+                            if (!record?.note.isNullOrBlank()) Text(record?.note.orEmpty(), color = WnColors.inkDim)
+                            Button(onClick = {
+                                if (!record?.note.isNullOrBlank()) reload()
+                                else if (resume != null) onRead(resume, record?.pct ?: 0, localStart?.url
+                                    ?: record?.url?.ifBlank { null } ?: catalog.firstOrNull { it.index == resume }?.url.orEmpty())
+                            }, enabled = resume != null || !record?.note.isNullOrBlank(), shape = WnPillShape,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("novel_detail_read")) {
+                                Text(when {
+                                    !record?.note.isNullOrBlank() -> "重新检查进度"
+                                    resume == null -> if (localCatalog) "请从本地目录选章" else "暂无章节"
+                                    record?.started == true -> "继续阅读 第 $resume 章"
+                                    else -> "开始阅读"
+                                })
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                                OutlinedButton(onClick = openCatalog, modifier = Modifier.heightIn(min = 48.dp)) { Text("查看目录") }
+                                TextButton(onClick = { toolsExpanded = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("novel_tools_toggle")) { Text("更多工具") }
+                            }
+                            AdvisoryDetail(gateway, ep, d.advisoryWork())
+                            PublisherDetails(d)
+                        }
+                    }) { heading, locate ->
+                        item(key = "chapter_filters") {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg, vertical = WnSpace.sm)) {
+                                Text(if (localCatalog) "本地目录 · ${catalog.size} 章" else "完整目录 ${d.total} 章",
+                                    heading.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                                if (!localCatalog) Text(buildString {
+                                    append("已下载 ${d.done} 章")
+                                    if (d.failedCount > 0) append(" · 失败 ${d.failedCount} 章")
+                                    if (d.crawlStatus == "running") append(" · 抓取中 ${d.crawlCompleted}/${d.crawlTotal}")
+                                }, style = MaterialTheme.typography.bodySmall)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                                    if (localCatalog) TextButton(onClick = onFullCatalog) { Text("查看完整目录") }
+                                    if (current != null) TextButton(onClick = {
+                                        chapterQuery = ""
+                                        chapterMode = "all"
+                                        locate(catalog.indexOf(current))
+                                    }) { Text("定位在读") }
+                                }
+                                OutlinedTextField(value = chapterQuery, onValueChange = { chapterQuery = it },
+                                    label = { Text("查找章节（章名或目录序号）") }, singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("novel_chapter_query"))
+                                if (!localCatalog) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for ((mode, label) in listOf("all" to "全部", "downloaded" to "已下载", "missing" to "待下载")) {
+                                        FilterChip(selected = chapterMode == mode, onClick = { chapterMode = mode },
+                                            label = { Text(label) }, modifier = Modifier.testTag("novel_chapter_filter_$mode"))
+                                    }
+                                }
+                                Text("显示 ${visibleChapters.size} / ${catalog.size} 章 · 纯数字按目录序号定位",
+                                    style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
+                                    modifier = Modifier.testTag("novel_chapter_filter_summary"))
+                                if (chapterQuery.isNotEmpty() || chapterMode != "all") {
+                                    TextButton(onClick = { chapterQuery = ""; chapterMode = "all" },
+                                        modifier = Modifier.testTag("novel_chapter_filter_reset")) { Text("清除章节筛选") }
+                                }
+                                if (visibleChapters.isEmpty()) Text(when {
+                                    catalog.isNotEmpty() -> "没有匹配的章节，可更换关键词或筛选条件。"
+                                    localCatalog -> "本机还没有可读章节。"
+                                    else -> "本书暂无章节。"
+                                },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(vertical = WnSpace.md))
+                            }
+                        }
+                        items(visibleChapters, key = { it.index }) { c ->
+                            ChapterRow(c, isCurrent = c == current, beforeCurrent = current != null && c.index < current.index) {
+                                onRead(c.index, if (c == current) record?.pct ?: 0 else 0, c.url)
+                            }
+                        }
                     }
                 }
             }
@@ -575,59 +563,27 @@ fun BookDetailScreen(
 }
 
 @Composable
-private fun DetailHeader(d: BookDetail, p: ReadProgress?, expanded: Boolean, onToggleIntro: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg, vertical = WnSpace.md)) {
-        Text(
-            d.name,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = WnColors.ink,
-        )
-        Spacer(Modifier.height(WnSpace.xs))
-        Text(
-            buildString {
-                append(d.author.ifBlank { "佚名" })
-                append(" · 共 ").append(d.total).append(" 章")
-                if (p != null && p.started) append(" · 读到第 ").append(p.idx).append(" 章")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = WnColors.inkDim,
-        )
-        if (d.intro.isNotBlank()) {
-            Spacer(Modifier.height(WnSpace.sm))
-            Text(
-                d.intro,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (expanded) Int.MAX_VALUE else 5,
-                overflow = TextOverflow.Ellipsis,
-            )
-            TextButton(onClick = onToggleIntro, contentPadding = PaddingValues(0.dp)) {
-                Text(if (expanded) "收起简介" else "展开简介", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Spacer(Modifier.height(WnSpace.sm))
-        Text("无障碍信息（出版者声明）", modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleSmall)
-        val publisher = d.publisherAccessibility
-        if (publisher.summary.isNotBlank()) Text(publisher.summary, style = MaterialTheme.typography.bodyMedium)
-        if (publisher.features.isNotEmpty()) {
-            Text("声明特性：" + publisher.features.joinToString("、"), style = MaterialTheme.typography.bodyMedium)
-        }
-        val status = when {
-            publisher.unavailable -> "无法从导入原文件读取声明"
-            publisher.summary.isBlank() && publisher.features.isEmpty() -> "未提供信息"
-            else -> "本机尚未验证这些声明。"
-        }
-        Text(status, style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
-        Spacer(Modifier.height(WnSpace.xs))
+private fun PublisherDetails(d: BookDetail) {
+    Text("无障碍信息（出版者声明）", modifier = Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleSmall)
+    val publisher = d.publisherAccessibility
+    if (publisher.summary.isNotBlank()) Text(publisher.summary, style = MaterialTheme.typography.bodyMedium)
+    if (publisher.features.isNotEmpty()) {
+        Text("声明特性：" + publisher.features.joinToString("、"), style = MaterialTheme.typography.bodyMedium)
     }
+    val status = when {
+        publisher.unavailable -> "无法从导入原文件读取声明"
+        publisher.summary.isBlank() && publisher.features.isEmpty() -> "未提供信息"
+        else -> "本机尚未验证这些声明。"
+    }
+    Text(status, style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+
 }
 
 @Composable
-private fun ChapterRow(c: ChapterItem, isCurrent: Boolean, isRead: Boolean, onClick: () -> Unit) {
+private fun ChapterRow(c: ChapterItem, isCurrent: Boolean, beforeCurrent: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onClick() }
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onClick() }
             .padding(horizontal = WnSpace.lg, vertical = WnSpace.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -635,32 +591,25 @@ private fun ChapterRow(c: ChapterItem, isCurrent: Boolean, isRead: Boolean, onCl
             "${c.index}",
             style = MaterialTheme.typography.labelMedium,
             color = WnColors.inkDim,
-            modifier = Modifier.width(44.dp),
+            modifier = Modifier.padding(end = WnSpace.sm),
         )
         Text(
             c.label,
             style = MaterialTheme.typography.bodyMedium,
             color = WnColors.ink,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        val tag = when {
-            isCurrent -> "在读"
-            c.failed -> "失败"
-            c.downloaded -> "已下载"
-            isRead -> "已读"
-            else -> "未下载"
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = WnSpace.sm)) {
+            if (isCurrent) Text("在读", style = MaterialTheme.typography.labelSmall, color = WnColors.accent)
+            else if (beforeCurrent) Text("进度之前", style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim)
+            Text(when {
+                c.failed -> "失败"
+                c.downloaded -> "已下载"
+                else -> "未下载"
+            }, style = MaterialTheme.typography.labelSmall, color = if (c.failed) WnColors.danger else WnColors.inkDim)
         }
-        Text(
-            tag,
-            style = MaterialTheme.typography.labelSmall,
-            color = when {
-                isCurrent -> WnColors.accent
-                c.failed -> WnColors.danger
-                else -> WnColors.inkDim
-            },
-        )
     }
     HorizontalDivider(color = WnColors.line)
 }

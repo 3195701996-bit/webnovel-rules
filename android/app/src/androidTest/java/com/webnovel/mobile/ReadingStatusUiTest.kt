@@ -93,13 +93,13 @@ class ReadingStatusUiTest {
             rule.onNodeWithTag("open_reading_status").performClick()
             rule.onNode(hasSetTextAction()).performTextReplacement(SelfTestBook.BOOK_NAME)
             click(SelfTestBook.BOOK_NAME)
-            click("阅读状态")
+            rule.novelTool(hasText("阅读状态")).performClick()
             visible("当前状态 · 在读")
             click("暂停"); visible("当前状态 · 暂停")
             rule.activityRule.scenario.recreate()
             visible("当前状态 · 暂停")
             click("← 返回")
-            rule.waitUntil(30_000) { rule.onAllNodesWithTag("book_detail_list").fetchSemanticsNodes().isNotEmpty() }
+            rule.closeNovelTools()
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
             visible("没有符合条件的作品")
             click("暂停")

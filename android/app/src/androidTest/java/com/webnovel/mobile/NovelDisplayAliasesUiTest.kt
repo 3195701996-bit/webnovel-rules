@@ -357,8 +357,7 @@ class NovelDisplayAliasesUiTest {
         val ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
         endpoint = ep
         mount(ep)
-        tag("book_detail_list").performScrollToNode(hasText("开始阅读"))
-        click("开始阅读")
+        ui.novelInfoNode(hasText("开始阅读")).performClick()
         paragraph(sourceRow)
         addRules()
 
@@ -402,10 +401,7 @@ class NovelDisplayAliasesUiTest {
         assertOriginalExport(ep)
 
         back()
-        val detail = hasTestTag("book_detail_list")
-        val details = waitFor(detail)
-        details.performScrollToNode(hasText(northTitle))
-        ui.onNode(hasText(northTitle) and hasAnyAncestor(detail)).assertIsDisplayed()
+        ui.novelInfoNode(hasText(northTitle)).assertIsDisplayed()
         // Same edition and device preferences, with only its disk catalog available to the shell.
         ui.activityRule.scenario.recreate()
         mount()
@@ -416,8 +412,7 @@ class NovelDisplayAliasesUiTest {
         tag("offline_shelf")
         ui.activityRule.scenario.recreate()
         mount(ep)
-        tag("book_detail_list").performScrollToNode(hasText("继续阅读 第 1 章"))
-        click("继续阅读 第 1 章")
+        ui.novelInfoNode(hasText("继续阅读 第 1 章")).performClick()
         tag("novel_chapter_body").performScrollToIndex(1)
         paragraph(rowWithLastRuleOff)
         paragraph(aliasTarget)

@@ -218,8 +218,7 @@ class LibraryDuplicatesEngineUiTest {
         for ((key, author) in listOf(survey.importKey to "佚名", survey.eastKey to "东岸记录员", survey.westKey to "西岸记录员")) {
             val position = if (key == survey.importKey) original else compiled
             occurrenceAction(position, "小说 ID $key", "打开作品").performClick()
-            find(hasTestTag("book_detail_list"))
-            find(hasText(author, substring = true) and hasAnyAncestor(hasTestTag("book_detail_list"))).assertIsDisplayed()
+            ui.novelInfoNode(hasText(author, substring = true)).assertIsDisplayed()
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             find(hasTestTag("library_duplicates_close"))
             groupSize(3)

@@ -38,10 +38,8 @@ class PublicationNavigationEngineUiTest {
             createdBook = SelfTestBook(key)
 
             rule.activityRule.scenario.recreate()
-            rule.openCachedShelf()
-            click(title)
-            rule.onNodeWithTag("book_detail_list").performScrollToNode(hasText("开始阅读"))
-            click("开始阅读")
+            rule.openCachedNovel(title)
+            rule.novelInfoNode(hasText("开始阅读")).performClick()
 
             val origin = NavigationEpub.preface(18)
             waitForBody(NavigationEpub.preface(1))

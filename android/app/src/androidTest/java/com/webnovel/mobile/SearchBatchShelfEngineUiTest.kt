@@ -298,10 +298,9 @@ class SearchBatchShelfEngineUiTest {
         find(hasText("查看完整目录") and isEnabled())
         click("返回")
         openEdition(press)
-        val detail = hasAnyAncestor(hasTestTag("book_detail_list"))
-        find(detail and hasText(title)).assertIsDisplayed()
-        find(detail and hasText(author, substring = true)).assertIsDisplayed()
-        find(detail and hasText(intro)).assertIsDisplayed()
+        ui.novelInfoNode(hasText(title)).assertIsDisplayed()
+        ui.novelInfoNode(hasText(author, substring = true)).assertIsDisplayed()
+        ui.novelInfoNode(hasText(intro)).assertIsDisplayed()
     }
 
     @Test fun mangaFavoritePersistsSelectedSourceAndOpensItsActualCatalog() {

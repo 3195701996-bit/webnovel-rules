@@ -128,8 +128,7 @@ internal abstract class DailyPlanReaderHarness {
         ui.waitUntil(30_000) { runCatching { shelf.performScrollToNode(hasText(manual.title)) }.isSuccess }
         click(manual.title)
         val read = if (resume) hasText("继续阅读", substring = true) else hasText("开始阅读")
-        find(hasTestTag("book_detail_list")).performScrollToNode(read)
-        find(read and hasClickAction() and isEnabled()).performClick()
+        ui.novelInfoNode(read and hasClickAction() and isEnabled()).performClick()
         find(body)
     }
 

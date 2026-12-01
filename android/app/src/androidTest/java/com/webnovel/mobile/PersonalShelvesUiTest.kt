@@ -105,11 +105,9 @@ class PersonalShelvesUiTest {
             val cache = File(runtime, "books/" + book.bookKey).listFiles()!!.single { it.extension == "cache" }
             val original = cache.readBytes()
             rule.activityRule.scenario.recreate()
-            rule.openCachedShelf()
-            click(SelfTestBook.BOOK_NAME)
+            rule.openCachedNovel(SelfTestBook.BOOK_NAME)
             visible("开始阅读")
-            rule.onNodeWithTag("book_detail_list").performScrollToNode(hasText("书架分组"))
-            click("书架分组")
+            rule.novelTool(hasText("书架分组")).performClick()
             click("新建分组")
             rule.onNode(hasSetTextAction()).performTextInput("通勤")
             click("保存名称")
@@ -123,6 +121,7 @@ class PersonalShelvesUiTest {
                 rule.waitUntil(20_000) { runCatching { chip.assertIsSelected() }.isSuccess }
             }
             click("← 返回")
+            rule.closeNovelTools()
             click("← 返回")
             rule.onNodeWithTag("open_personal_shelves").performClick()
             click("通勤")

@@ -2,6 +2,10 @@ package com.webnovel.mobile
 
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,4 +44,14 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
     waitUntil(10_000) {
         onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isNotEmpty()
     }
+}
+
+internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openCachedNovel(title: String) {
+    openCachedShelf()
+    val shelf = hasTestTag("shelf_cached_list")
+    val book = hasText(title)
+    waitUntil("Cached novel $title", 30_000) {
+        runCatching { onNode(shelf).performScrollToNode(book) }.isSuccess
+    }
+    onNode(book and hasAnyAncestor(shelf)).performClick()
 }

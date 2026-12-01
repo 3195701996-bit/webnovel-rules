@@ -1,6 +1,8 @@
 package com.webnovel.mobile
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -151,10 +153,15 @@ class StaleCacheHealTest {
     @Test
     fun readerShowsServerReasonForMissingCache() {
         // 书架 → 合成书 → 详情：头部必须显示磁盘口径的"已下载 1 章"
-        rule.openCachedShelf()
-        rule.waitUntil(150_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        rule.waitUntil(60_000) { texts("目录 3 章 · 已下载 1 章") > 0 }
+        rule.openCachedNovel(BOOK_NAME)
+        rule.waitUntil(60_000) { nodes("book_detail_list") > 0 }
+        val catalog = rule.onNodeWithTag("book_detail_list")
+        catalog.performScrollToNode(hasText("本地目录 · 1 章"))
+        catalog.performScrollToNode(hasText("查看完整目录"))
+        rule.onNodeWithText("查看完整目录").performClick()
+        rule.waitUntil(30_000) { texts("完整目录 3 章") > 0 }
+        catalog.performScrollToNode(hasText("已下载 1 章", substring = true))
+        catalog.performScrollToNode(hasText(CH2))
         ev("详情头部：目录 3 章 · 已下载 1 章（磁盘口径）")
 
         // 点第 2 章（缓存丢失那一章）→ 阅读器必须说明原因，而不是空白页

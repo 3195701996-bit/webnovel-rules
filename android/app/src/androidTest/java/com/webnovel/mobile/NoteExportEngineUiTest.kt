@@ -76,8 +76,7 @@ class NoteExportEngineUiTest {
             short = marks.single { it.range.quote == shortQuote }
         }
         ui.activityRule.scenario.recreate()
-        ui.openCachedShelf()
-        click(title)
+        ui.openCachedNovel(title)
         wait(hasTestTag("book_detail_list"))
     }
 
@@ -105,7 +104,7 @@ class NoteExportEngineUiTest {
         return ui.onNode(target)
     }
     private fun detail() {
-        inList("book_detail_list", hasTestTag("detail_note_export")).performClick()
+        ui.novelTool(hasTestTag("detail_note_export")).performClick()
         wait(hasTestTag("note_export_choices"))
     }
     private fun choice(mark: BookAnnotation) = inList("note_export_choices", hasTestTag("note_export_${mark.id}"))
@@ -130,12 +129,24 @@ class NoteExportEngineUiTest {
     }
     private fun destination(tree: Boolean = false) {
         picker()
-        if (!tree) {
-            ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots", "显示根目录", "显示根文件夹") }
-            ui.pickDocumentNode { it.text?.toString() in setOf(Build.MODEL, "Internal storage", "内部存储空间") }
+        // CreateDocument can reopen the directory just granted by OpenDocumentTree.
+        // The toolbar/breadcrumb names the current folder; a folder tile alone does not.
+        fun inDestination() = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(folder).orEmpty().any { node ->
+            node.text?.toString() == folder && generateSequence(node) { it.parent }.any {
+                it.viewIdResourceName?.substringAfterLast('/') in setOf("toolbar", "dir_path", "breadcrumb")
+            }
         }
-        ui.pickDocumentNode { it.text?.toString() == "Documents" }
-        ui.pickDocumentNode { it.text?.toString() == folder }
+        if (!inDestination()) {
+            if (!tree) {
+                ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots", "显示根目录", "显示根文件夹") }
+                ui.pickDocumentNode { node ->
+                    node.text?.toString() in setOf(Build.MODEL, "Internal storage", "内部存储空间") &&
+                        generateSequence(node) { it.parent }.any { it.viewIdResourceName?.endsWith("/roots_list") == true }
+                }
+            }
+            ui.pickDocumentNode { it.text?.toString() == "Documents" }
+            ui.pickDocumentNode { it.text?.toString() == folder }
+        }
         ui.pickDocumentNode { it.viewIdResourceName == "android:id/button1" ||
             it.text?.toString()?.lowercase() in setOf("use this folder", "使用此文件夹", "save", "保存") }
         if (tree) ui.pickDocumentNode { it.viewIdResourceName == "android:id/button1" ||
@@ -205,7 +216,7 @@ class NoteExportEngineUiTest {
 
     @Test fun readerExportsEveryMeasuredPngPageAndOpensOnlySystemChooser() {
         assertTrue("Run the card export on a narrow phone", ui.activity.resources.configuration.screenWidthDp <= 360)
-        inList("book_detail_list", hasText("开始阅读") and hasClickAction()).performClick()
+        ui.novelInfoNode(hasText("开始阅读") and hasClickAction()).performClick()
         click("书签/查找")
         click("本书笔记")
         click("导出笔记")

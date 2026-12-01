@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
@@ -29,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -532,19 +534,9 @@ class Release203RegressionTest {
     @Test fun novelDetailActionsRemainReadableOnPhone() {
         connect()
         book = SelfTestBook("selftest_release203_layout").also { it.create() }
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { rule.onAllNodesWithText(SelfTestBook.BOOK_NAME).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodesWithText(SelfTestBook.BOOK_NAME)[0].performClick()
+        rule.openCachedNovel(SelfTestBook.BOOK_NAME)
         rule.waitUntil(30_000) { rule.onAllNodesWithText("查看完整目录").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("查看完整目录").performClick()
-        rule.waitUntil(30_000) { rule.onAllNodesWithText("导出 TXT").fetchSemanticsNodes().isNotEmpty() }
-        for (label in listOf("导出 TXT", "从书架删除", "检查更新", "净化正文")) {
-            val node = rule.onNodeWithText(label)
-            node.assertIsDisplayed()
-            val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("$label 被挤成竖排：$bounds",
-                (bounds.right - bounds.left).value > 120 && (bounds.bottom - bounds.top).value < 80)
-        }
         val advanced = listOf("novel_recovery_button", "reader_edition_button", "novel_metadata_button")
         for (tag in advanced) {
             assertTrue("低频工具默认收起", rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty())
@@ -554,14 +546,25 @@ class Release203RegressionTest {
         fun snapshot() = fixtureRoot.walkTopDown().filter { it.isFile }
             .associate { it.relativeTo(fixtureRoot).path to it.readBytes().toList() }
         val beforeTools = snapshot()
-        rule.onNodeWithTag("novel_tools_toggle").performScrollTo().performClick()
-        for (tag in advanced) rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("novel_tools_toggle").performScrollTo().performClick()
+        for (label in listOf("导出 TXT", "从书架删除", "检查更新", "净化正文")) {
+            val action = rule.novelTool(hasText(label)).assertIsDisplayed()
+            val bounds = action.getUnclippedBoundsInRoot()
+            assertTrue("$label 缺少可触达宽度：$bounds", (bounds.right - bounds.left).value >= 48)
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            rule.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$label 必须完整占一行", 1, layout.lineCount)
+            assertTrue("$label 不得省略", !layout.isLineEllipsized(0))
+            assertEquals("$label 未完整排入行内", label.length, layout.getLineEnd(0, visibleEnd = true))
+        }
+        for (tag in advanced) rule.novelTool(hasTestTag(tag)).assertIsDisplayed()
+        rule.closeNovelTools()
         for (tag in advanced) {
             assertTrue("工具可再次收起", rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty())
         }
         assertTrue("展开/收起工具不得修改小说", beforeTools == snapshot())
-        println("RELEASE203 novel_detail_actions_two_column_readable")
+        println("RELEASE203 novel_detail_tools_readable")
     }
 
     @Test fun categorySourceTabsSwitchAndThemeButtonsWrap() {

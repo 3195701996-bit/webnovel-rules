@@ -35,16 +35,13 @@ class SingleBookTransferUiTest {
             val chapter = dir.listFiles()!!.single { it.extension == "cache" }
             val before = chapter.readBytes()
             rule.activityRule.scenario.recreate()
-            rule.openCachedShelf()
-            click(title)
-            rule.onNodeWithTag("book_detail_list").performScrollToNode(hasText("更多工具"))
-            click("更多工具")
-            rule.onNodeWithTag("book_detail_list").performScrollToNode(hasText("转移这本书"))
-            click("转移这本书")
+            rule.openCachedNovel(title)
+            rule.novelTool(hasText("转移这本书")).performClick()
             click("保存转移包")
             rule.pickDocumentNode { it.viewIdResourceName == "android:id/button1" ||
                 it.text?.toString()?.lowercase() in setOf("save", "保存") }
             click("关闭")
+            rule.closeNovelTools()
             click("← 返回")
             assertTrue(dir.deleteRecursively())
             click("导入单书转移包")

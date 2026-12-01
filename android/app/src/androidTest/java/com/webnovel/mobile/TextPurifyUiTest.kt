@@ -14,9 +14,12 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasTestTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -84,13 +87,6 @@ class TextPurifyUiTest {
     private fun nodes(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
     private fun texts(t: String, substring: Boolean = false) =
         rule.onAllNodesWithText(t, substring = substring).fetchSemanticsNodes().size
-
-    private fun expandNovelTools() {
-        rule.waitUntil(60_000) { nodes("novel_tools_toggle") > 0 }
-        if (texts("更多工具") > 0) {
-            rule.onAllNodesWithTag("novel_tools_toggle")[0].performScrollTo().performClick()
-        }
-    }
 
     private fun landscape() {
         rule.activityRule.scenario.onActivity {
@@ -196,6 +192,7 @@ class TextPurifyUiTest {
         gateway = EngineGateway(ctx)
         val st = runBlocking { gateway.connect() }
         assertTrue("引擎未就绪：$st", st is EngineState.Ready)
+        rule.activityRule.scenario.recreate()
     }
 
     @After
@@ -322,11 +319,10 @@ def sample(url):
 covers._fetch = sample
         """.trimIndent(), globals)
         try {
-            rule.openCachedShelf()
-            rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-            rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-            expandNovelTools()
-            rule.onNodeWithTag("reader_edition_button").performScrollTo().performClick()
+            rule.openCachedNovel(BOOK_NAME)
+            rule.onNodeWithTag("book_detail_list").performScrollToNode(hasText("查看完整目录"))
+            rule.onNodeWithText("查看完整目录").performClick()
+            rule.novelTool(hasTestTag("reader_edition_button")).performClick()
             rule.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
             rule.onNodeWithTag("reader_edition_confirm").performClick()
             rule.waitUntil(20_000) { texts("下载书源封面") > 0 }
@@ -380,11 +376,8 @@ covers._fetch = sample
             val imported = runBlocking { importDocument(ctx, ep, uri) } as Dest.Detail
             book = imported.key
             rule.activityRule.scenario.recreate()
-            rule.openCachedShelf()
-            rule.waitUntil(60_000) { texts(title) > 0 }
-            rule.onAllNodesWithText(title)[0].performScrollTo().performClick()
-            expandNovelTools()
-            rule.onNodeWithTag("reader_edition_button").performScrollTo().performClick()
+            rule.openCachedNovel(title)
+            rule.novelTool(hasTestTag("reader_edition_button")).performClick()
             rule.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
             rule.onNodeWithTag("reader_edition_confirm").performClick()
             rule.waitUntil(30_000) { texts("含原书封面 · 正文插图 1 处 · 图像文件 1 个") > 0 }
@@ -423,11 +416,8 @@ covers._fetch = sample
         val temp = File(ctx.cacheDir, "$title.epub")
         try {
             rule.activityRule.scenario.recreate()
-            rule.openCachedShelf()
-            rule.waitUntil(60_000) { texts(title) > 0 }
-            rule.onAllNodesWithText(title)[0].performScrollTo().performClick()
-            expandNovelTools()
-            rule.onNodeWithTag("reader_edition_button").performScrollTo().performClick()
+            rule.openCachedNovel(title)
+            rule.novelTool(hasTestTag("reader_edition_button")).performClick()
             assertEquals(0, nodes("reader_edition_vertical"))
             rule.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
             rule.onNodeWithTag("reader_edition_confirm").performClick()
@@ -461,14 +451,10 @@ covers._fetch = sample
     fun ui_readerEditionPreviewInvalidatesOptionsAndStreamsWithoutCacheWrites() {
         val cache = File(bookDir, cacheKeyOf(URL2) + ".cache")
         val before = cache.readBytes()
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        expandNovelTools()
-        rule.waitUntil(60_000) { nodes("reader_edition_button") > 0 }
+        rule.openCachedNovel(BOOK_NAME)
+        rule.novelTool(hasTestTag("reader_edition_button")).assertIsDisplayed()
         landscape()
-        rule.waitUntil(60_000) { nodes("reader_edition_button") > 0 }
-        rule.onAllNodesWithTag("reader_edition_button")[0].performScrollTo().performClick()
+        rule.novelTool(hasTestTag("reader_edition_button")).performClick()
         rule.onAllNodesWithTag("reader_edition_confirm")[0].assertIsDisplayed()
         rule.onAllNodesWithTag("reader_edition_cancel")[0].assertIsDisplayed()
         rule.onAllNodesWithTag("reader_edition_confirm")[0].performClick()
@@ -526,15 +512,11 @@ api.get_by_uid = fixture_source
 api.SourceCrawler = fixture_crawler
 """.trimIndent())
         val original = bookDir.listFiles()!!.filter { it.isFile }.associate { it.name to it.readBytes().toList() }
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
+        rule.openCachedNovel(BOOK_NAME)
         rule.waitUntil(30_000) { texts("查看完整目录") > 0 }
         rule.onAllNodesWithText("查看完整目录")[0].performClick()
-        expandNovelTools()
-        rule.waitUntil(60_000) { nodes("novel_metadata_button") > 0 }
         fun openAndPreview() {
-            rule.onAllNodesWithTag("novel_metadata_button")[0].performScrollTo().performClick()
+            rule.novelTool(hasTestTag("novel_metadata_button")).performClick()
             rule.onAllNodesWithTag("novel_metadata_confirm")[0].performClick()
             rule.waitUntil(20_000) { texts("确认修改") > 0 }
         }
@@ -556,7 +538,7 @@ api.SourceCrawler = fixture_crawler
         rule.onAllNodesWithTag("novel_metadata_confirm")[0].performClick()
         rule.waitUntil(20_000) { texts("确认修改") > 0 }
         rule.onAllNodesWithTag("novel_metadata_confirm")[0].performClick()
-        rule.waitUntil(20_000) { nodes("novel_metadata_cancel") == 0 && texts("已确认测试书名") > 0 }
+        rule.waitUntil(20_000) { nodes("novel_metadata_cancel") == 0 && texts("更多工具 · 已确认测试书名") > 0 }
         assertEquals(afterChange, bookDir.listFiles()!!.filter { it.isFile && it.name != "_metadata.json" }.associate { it.name to it.readBytes().toList() })
         assertEquals("已确认测试书名", JSONObject(File(bookDir, "_metadata.json").readText()).getJSONObject("metadata").getString("name"))
         assertEquals("已确认测试书名", OfflineStore.novelsFrom(OfflineStore.runtimeDir(ctx)).first { it.key == key }.name)
@@ -571,23 +553,21 @@ api.SourceCrawler = fixture_crawler
         assertTrue(cleaned.ok)
         val before = bookDir.walkTopDown().filter { it.isFile }
             .associate { it.relativeTo(bookDir).path to it.readBytes() }
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        expandNovelTools()
+        rule.openCachedNovel(BOOK_NAME)
         rule.activityRule.scenario.onActivity {
             it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         rule.waitUntil(15_000) {
             rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         }
-        rule.waitUntil(20_000) { nodes("novel_recovery_button") > 0 }
         val initialBindings = liveServiceConnections()
         assertTrue(initialBindings > 0)
         repeat(6) { cycle ->
             ev("recovery rotation cycle=$cycle opening")
-            val opener = rule.onAllNodesWithTag("novel_recovery_button")[0].performScrollTo().assertIsDisplayed()
-            val openerTop = opener.getUnclippedBoundsInRoot().top.value
+            val opener = rule.novelTool(hasTestTag("novel_recovery_button")).assertIsDisplayed()
+            fun offsetInTools(node: SemanticsNodeInteraction) = node.getUnclippedBoundsInRoot().top.value -
+                rule.onNodeWithTag("novel_detail_tools").getUnclippedBoundsInRoot().top.value
+            val openerTop = offsetInTools(opener)
             opener.performClick()
             // Rotate immediately after opening, not only after the async listing is idle.
             rule.activityRule.scenario.onActivity {
@@ -602,7 +582,7 @@ api.SourceCrawler = fixture_crawler
                 val visible = rule.onAllNodesWithTag("novel_recovery_status").fetchSemanticsNodes().map {
                     it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
                 }
-                throw AssertionError("旋转后未恢复选择页。状态=$visible 详情页=${nodes("book_detail_list")}，第 ${cycle+1} 轮", failure)
+                throw AssertionError("旋转后未恢复选择页。状态=$visible 详情页=${nodes("novel_detail_tools")}，第 ${cycle+1} 轮", failure)
             }
             rule.onNodeWithTag("novel_recovery_screen").assertIsDisplayed()
             rule.onAllNodes(isDialog()).assertCountEquals(0)
@@ -626,7 +606,7 @@ api.SourceCrawler = fixture_crawler
                 val visible = rule.onAllNodesWithTag("novel_recovery_status").fetchSemanticsNodes().map {
                     it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
                 }
-                throw AssertionError("旋转后未恢复选择页。状态=$visible 详情页=${nodes("book_detail_list")}，第 ${cycle+1} 轮", failure)
+                throw AssertionError("旋转后未恢复选择页。状态=$visible 详情页=${nodes("novel_detail_tools")}，第 ${cycle+1} 轮", failure)
             }
             rule.waitUntil(5_000) { texts("预览恢复（100）") > 0 }
             assertEquals("旋转不能恢复旧预览的写入授权", 0, texts("确认恢复"))
@@ -637,10 +617,10 @@ api.SourceCrawler = fixture_crawler
                 rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             } else rule.onAllNodesWithTag("novel_recovery_close")[0].assertIsDisplayed().performClick()
             rule.waitUntil(5_000) { nodes("novel_recovery_close") == 0 }
-            rule.onNodeWithTag("book_detail_list").assertIsDisplayed()
+            rule.onNodeWithTag("novel_detail_tools").assertIsDisplayed()
             val returnedOpener = rule.onAllNodesWithTag("novel_recovery_button")[0].assertIsDisplayed()
-            assertTrue("关闭管理页应保留详情滚动位置", kotlin.math.abs(
-                returnedOpener.getUnclippedBoundsInRoot().top.value - openerTop) < 2f)
+            val returnedTop = offsetInTools(returnedOpener)
+            assertEquals("第 ${cycle + 1} 次返回应保留工具列表滚动位置", openerTop, returnedTop, 2f)
             ev("recovery rotation cycle=$cycle closed")
         }
         val after = bookDir.walkTopDown().filter { it.isFile }
@@ -662,14 +642,10 @@ api.SourceCrawler = fixture_crawler
         assertEquals(100, listing.getInt("count"))
         val lastId = listing.getJSONArray("items").getJSONObject(99).getString("id")
         val before = bookDir.walkTopDown().filter { it.isFile }.associate { it.relativeTo(bookDir).path to it.readBytes() }
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        expandNovelTools()
-        rule.waitUntil(60_000) { nodes("novel_recovery_button") > 0 }
+        rule.openCachedNovel(BOOK_NAME)
+        rule.novelTool(hasTestTag("novel_recovery_button")).assertIsDisplayed()
         landscape()
-        rule.waitUntil(60_000) { nodes("novel_recovery_button") > 0 }
-        rule.onAllNodesWithTag("novel_recovery_button")[0].performScrollTo().performClick()
+        rule.novelTool(hasTestTag("novel_recovery_button")).performClick()
         rule.waitUntil(20_000) { nodes("novel_recovery_select_all") > 0 }
         // The control is composed while the HTTP listing is still loading and disabled.
         // Wait for successful data readiness, not merely the presence of the button.
@@ -697,14 +673,10 @@ api.SourceCrawler = fixture_crawler
         assertFalse(original.contentEquals(cleaned))
         val listing = runBlocking { gateway.httpText(ep.port, "/api/books/$key/reclean/recovery") }
         val identity = JSONObject(listing.body).getJSONArray("items").getJSONObject(0).getString("id")
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        expandNovelTools()
-        rule.waitUntil(60_000) { nodes("novel_recovery_button") > 0 }
+        rule.openCachedNovel(BOOK_NAME)
+        rule.novelTool(hasTestTag("novel_recovery_button")).assertIsDisplayed()
         landscape()
-        rule.waitUntil(60_000) { nodes("novel_recovery_button") > 0 }
-        rule.onAllNodesWithTag("novel_recovery_button")[0].performScrollTo().performClick()
+        rule.novelTool(hasTestTag("novel_recovery_button")).performClick()
         rule.waitUntil(20_000) { texts("本地存档 1 项", substring = true) > 0 }
         rule.onNodeWithTag("novel_recovery_list").performScrollToNode(hasTestTag("novel_recovery_pick_$identity"))
         rule.onAllNodesWithTag("novel_recovery_confirm")[0].assertIsDisplayed()
@@ -724,12 +696,9 @@ api.SourceCrawler = fixture_crawler
 
     @Test
     fun ui_filterThousandCandidatesWithoutChangingTheBook() {
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        rule.waitUntil(30_000) { nodes("reclean_button") > 0 }
+        rule.openCachedNovel(BOOK_NAME)
         val started = android.os.SystemClock.elapsedRealtime()
-        rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
+        rule.novelTool(hasTestTag("reclean_button")).performClick()
         rule.waitUntil(90_000) { texts("按章名或目录序号查找") > 0 }
         ev("1000章预览到可查找 " + (android.os.SystemClock.elapsedRealtime() - started) + " ms")
         rule.onAllNodesWithText("按章名或目录序号查找")[0].performTextInput("1000")
@@ -754,12 +723,9 @@ api.SourceCrawler = fixture_crawler
         val keepFile = File(bookDir.parentFile!!.parentFile!!, "novel_cleaning_exceptions.json")
         val previous = keepFile.takeIf { it.exists() }?.readBytes()
         try {
-            rule.openCachedShelf()
-            rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-            rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
+            rule.openCachedNovel(BOOK_NAME)
             fun preview() {
-                rule.waitUntil(30_000) { nodes("reclean_button") > 0 }
-                rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
+                rule.novelTool(hasTestTag("reclean_button")).performClick()
                 rule.waitUntil(30_000) { nodes("reclean_preview_content") > 0 }
             }
             preview()
@@ -795,11 +761,8 @@ api.SourceCrawler = fixture_crawler
     fun ui_promotionReviewCanBeCancelledWithoutWriting() {
         val cache = File(bookDir, cacheKeyOf(URL2) + ".cache")
         val before = cache.readBytes()
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        rule.waitUntil(60_000) { nodes("reclean_button") > 0 }
-        rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
+        rule.openCachedNovel(BOOK_NAME)
+        rule.novelTool(hasTestTag("reclean_button")).performClick()
         rule.waitUntil(60_000) { texts("发现 1 个疑似推广章节", substring = true) > 0 }
         rule.onAllNodesWithText("目录第 2 项 · 推书《测试作品》")[0].performScrollTo()
         assertTrue(texts("不会自动删除", substring = true) > 0)
@@ -815,13 +778,10 @@ api.SourceCrawler = fixture_crawler
         runBlocking { gateway.connect() }
         // 仪器测试之间会保留 MainActivity 当前 tab；显式回到缓存书架，
         // 不依赖前一用例恰好停在默认页。
-        rule.openCachedShelf()
-        rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
-        rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
-        rule.waitUntil(60_000) { nodes("reclean_button") > 0 }
+        rule.openCachedNovel(BOOK_NAME)
         ev("详情页有「净化正文」入口")
 
-        rule.onAllNodesWithTag("reclean_button")[0].performScrollTo().performClick()
+        rule.novelTool(hasTestTag("reclean_button")).performClick()
         rule.waitUntil(60_000) { texts("净化已下载正文？") > 0 }
         val dialogTexts = texts("将重新净化", substring = true)
         assertTrue("确认框必须给出预检数字（将重新净化 N 章…）", dialogTexts > 0)

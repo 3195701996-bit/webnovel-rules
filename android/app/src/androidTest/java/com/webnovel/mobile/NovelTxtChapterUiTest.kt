@@ -40,13 +40,7 @@ class NovelTxtChapterUiTest {
         ui.waitUntil(30_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private fun openTools() {
-        val tools = hasTestTag("novel_tools_toggle")
-        waitFor(tools)
-        ui.onNode(tools).performScrollTo().performClick()
-    }
-
-    private fun openDialog() = ui.onNodeWithTag("novel_txt_chapters_button").performScrollTo().performClick()
+    private fun openDialog() = ui.novelTool(hasTestTag("novel_txt_chapters_button")).performClick()
     private fun click(text: String) = ui.onNodeWithText(text).performClick()
     private fun custom(value: String) {
         form.performScrollToNode(hasText("自定义规则"))
@@ -125,7 +119,6 @@ class NovelTxtChapterUiTest {
         assertEquals(1, before.total)
         ui.setContent { MaterialTheme { BookDetailScreen(engine, ep, book, {}, { _, _, _ -> }) } }
 
-        openTools()
         openDialog()
         ui.onNodeWithText("默认规则").assertIsSelected()
         custom(pattern)
@@ -230,12 +223,10 @@ class NovelTxtChapterUiTest {
         ui.setContent { MaterialTheme { key(book.value) {
             BookDetailScreen(engine, EngineEndpoint("survey", 1, ""), book.value, {}, { _, _, _ -> })
         } } }
-        openTools()
-        ui.onNodeWithText("保存导入原文件").performScrollTo().assertIsDisplayed()
+        ui.novelTool(hasText("保存导入原文件")).assertIsDisplayed()
         ui.onNodeWithTag("novel_txt_chapters_button").assertDoesNotExist()
         ui.runOnIdle { book.value = "外业资料索引" }
-        openTools()
-        ui.onNodeWithTag("novel_metadata_button").performScrollTo().assertIsDisplayed()
+        ui.novelTool(hasTestTag("novel_metadata_button")).assertIsDisplayed()
         ui.onNodeWithTag("novel_txt_chapters_button").assertDoesNotExist()
     }
 }

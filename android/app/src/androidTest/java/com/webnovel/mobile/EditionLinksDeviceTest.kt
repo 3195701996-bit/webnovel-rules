@@ -145,8 +145,10 @@ class EditionLinksDeviceTest {
     }
 
     private fun editions(list: String = "manga_detail_list") {
-        if (list == "manga_detail_list") ui.openMangaDetailTools()
-        detailAction(list, tag("edition_entry"))
+        if (list == "manga_detail_list") {
+            ui.openMangaDetailTools()
+            detailAction(list, tag("edition_entry"))
+        } else ui.novelTool(tag("edition_entry")).performClick()
     }
     private fun identity(key: String) = tag(if (key.startsWith("local_")) "edition_identity:novel::$key"
         else "edition_identity:manga:local_cbz:$key")
@@ -374,18 +376,18 @@ class EditionLinksDeviceTest {
         for (i in listOf(1, 0)) {
             click(rowAction(keys[i], "open"))
             node(tag("book_detail_list"))
-            detailAction("book_detail_list", hasText("开始阅读"))
+            ui.novelInfoNode(hasText("开始阅读")).performClick()
             node(hasText(paragraphs[i], substring = true)).assertIsDisplayed()
             ui.onAllNodesWithText(paragraphs[1 - i], substring = true).assertCountEquals(0)
             back()
-            editions("book_detail_list")
+            ui.novelInfoNode(hasText(volumes[i])).assertIsDisplayed()
+            if (i == 1) editions("book_detail_list")
         }
         // Simulate removal of this imported copy only. Leave its edition record in place.
         val cachedBook = File(ctx.filesDir, "runtime/books/${keys[1]}")
         val parked = File(ctx.cacheDir, "parked-$issueRun")
         check(cachedBook.renameTo(parked))
         try {
-            back()
             editions("book_detail_list")
             node(rowAction(keys[1], "open")).assertIsNotEnabled()
             node(identity(keys[1])).assertTextContains("本地文件不可用", substring = true)
