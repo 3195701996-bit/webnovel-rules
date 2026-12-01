@@ -146,6 +146,7 @@ fun BookSourceScreen(
     ep: EngineEndpoint,
     onBack: () -> Unit,
     onGroups: () -> Unit = {},
+    onRules: (String) -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var sources by remember { mutableStateOf<List<BookSource>>(emptyList()) }
@@ -160,7 +161,7 @@ fun BookSourceScreen(
     var verifyMeta by remember { mutableStateOf("" to "") }
     var verifySummary by remember { mutableStateOf<EngineData.VerifySummary?>(null) }
     // 筛选：源多的时候（内置 34 个）必须能按状态看，否则"哪些该启用"无从下手
-    var filter by remember { mutableStateOf("all") }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
     var bulkBusy by remember { mutableStateOf(false) }
     // 重复源文件（同一 uid/同站地址的两份文件）：检测结论 + 是否在工作 + 对话框开关
     var dupReport by remember { mutableStateOf<org.json.JSONObject?>(null) }
@@ -688,6 +689,7 @@ fun BookSourceScreen(
                                 }
                             },
                             onSample = { sampleSource = s },
+                            onRules = { onRules(s.uid) },
                             onRollback = {
                                 scope.launch {
                                     busy = true
@@ -854,6 +856,7 @@ private fun BookSourceCard(
     onToggle: (Boolean) -> Unit,
     onValidate: () -> Unit,
     onSample: () -> Unit,
+    onRules: () -> Unit,
     onRollback: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -942,6 +945,9 @@ private fun BookSourceCard(
                 Text("实测证据：${s.evidenceLabel}",
                      style = MaterialTheme.typography.labelSmall,
                      color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onRules, modifier = Modifier.testTag("source_rules_${s.uid}")) {
+                Text("规则编辑与试跑")
             }
             if (s.rollbackRevision.isNotBlank()) {
                 TextButton(onClick = onRollback, enabled = !busy) { Text("撤回规则更新") }

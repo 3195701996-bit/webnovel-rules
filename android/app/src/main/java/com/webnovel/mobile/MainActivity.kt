@@ -360,6 +360,7 @@ internal sealed interface Dest {
                             val row: OfflineStore.OfflineNovelRow? = null, val pct: Int = 0) : Dest
     data class OfflineManga(val source: String, val comicId: String,
                             val chapterId: String? = null, val page: Int = 1) : Dest
+    data class SourceRules(val uid: String) : Dest
     data object Sources : Dest
     data object Storage : Dest
     data object LibraryDuplicates : Dest
@@ -408,6 +409,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.MangaSearch -> "MangaSearch:${d.sourceKey}:${d.order}:${d.presetKeyword}"
     is Dest.OfflineNovel -> "OfflineNovel:${d.key}"
     is Dest.OfflineManga -> "OfflineManga:${d.source}:${d.comicId}"
+    is Dest.SourceRules -> "SourceRules:${d.uid}"
     Dest.Sources -> "Sources"
     Dest.Storage -> "Storage"
     Dest.LibraryDuplicates -> "LibraryDuplicates"
@@ -464,6 +466,7 @@ internal fun encodeDest(dest: Dest): String {
             .put("index", dest.index).put("url", dest.row?.url).put("title", dest.row?.title).put("pct", dest.pct)
         is Dest.OfflineManga -> value.put("type", "offline_manga").put("source", dest.source)
             .put("comic", dest.comicId).put("chapter", dest.chapterId).put("page", dest.page)
+        is Dest.SourceRules -> value.put("type", "source_rules").put("uid", dest.uid)
         Dest.Sources -> value.put("type", "sources")
         Dest.Storage -> value.put("type", "storage")
         Dest.LibraryDuplicates -> value.put("type", "library_duplicates")
@@ -522,6 +525,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
                 value.optString("title")) else null, value.optInt("pct"))
         "offline_manga" -> Dest.OfflineManga(value.getString("source"), value.getString("comic"),
             value.opt("chapter") as? String, value.optInt("page", 1))
+        "source_rules" -> Dest.SourceRules(value.getString("uid"))
         "sources" -> Dest.Sources
         "storage" -> Dest.Storage
         "library_duplicates" -> Dest.LibraryDuplicates
@@ -588,7 +592,7 @@ private fun HomeScaffold(
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
-                closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
+                closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
@@ -730,7 +734,9 @@ private fun HomeScaffold(
                         // 详情页点作者/标签进来时带上预设关键词（搜索栏自动填入）
                         presetSource = top.sourceKey, presetOrder = top.order,
                         presetKeyword = top.presetKeyword)
-                    is Dest.Sources -> BookSourceScreen(gateway, ready, onBack = pop, onGroups = { push(Dest.SourceGroups) })
+                    is Dest.Sources -> BookSourceScreen(gateway, ready, onBack = pop, onGroups = { push(Dest.SourceGroups) },
+                        onRules = { push(Dest.SourceRules(it)) })
+                    is Dest.SourceRules -> SourceRuleEditorScreen(gateway, ready.port, top.uid, pop)
                     Dest.Storage -> StorageScreen(gateway, ready, onBack = pop,
                         onCompareLibrary = { push(Dest.LibraryDuplicates) })
                     Dest.LibraryDuplicates -> LibraryDuplicatesScreen(gateway, ready, loader,
