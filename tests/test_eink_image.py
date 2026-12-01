@@ -4,7 +4,8 @@ from io import BytesIO
 import pytest
 from PIL import Image, ImageChops, ImageStat
 
-from engine.manga.eink_image import _webp_orientation, render_eink_page
+from engine.manga.eink_image import render_eink_page
+from engine.manga.page_decode import _webp_orientation
 
 
 def encoded(image, fmt="PNG", **options):

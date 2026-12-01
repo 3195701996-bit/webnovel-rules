@@ -5136,6 +5136,35 @@ def _serve_remote_image(ad, source, comic_id, chapter_id, idx):
                      max_age=3600 * 24)
 
 
+_scan_preview_slot = threading.BoundedSemaphore(1)
+
+
+@bp.post("/api/manga/scan-enhancement")
+def api_scan_enhancement():
+    """Transform the exact original page bytes provided by the reader in memory."""
+    from engine.manga.image_validation import MAX_PAGE
+    from engine.manga.scan_enhancement import SCAN_TYPES, enhance_scan_page
+
+    if request.mimetype not in SCAN_TYPES:
+        return _err_json("请选择 JPEG、PNG 或静态 WebP 漫画页", 415)
+    if (request.content_length or 0) > MAX_PAGE:
+        return _err_json("单页文件过大", 413)
+    if not _scan_preview_slot.acquire(blocking=False):
+        return _err_json("另一页正在增强，请稍后再试", 429)
+    try:
+        data = request.stream.read(MAX_PAGE + 1)
+        if len(data) > MAX_PAGE:
+            return _err_json("单页文件过大", 413)
+        result = enhance_scan_page(data)
+        response = Response(result, mimetype="image/png")
+        response.cache_control.no_store = True
+        return response
+    except ValueError as exc:
+        return _err_json(str(exc), 422)
+    finally:
+        _scan_preview_slot.release()
+
+
 @bp.route("/api/manga/<source>/<comic_id>/chapter/<chapter_id>/img/<int:idx>")
 def api_manga_image(source, comic_id, chapter_id, idx):
 
