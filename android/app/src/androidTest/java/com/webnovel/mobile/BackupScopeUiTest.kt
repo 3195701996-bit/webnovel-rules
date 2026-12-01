@@ -196,7 +196,8 @@ class BackupScopeUiTest {
         rule.waitUntil(15_000) {
             rule.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         }
-        rule.waitUntil(60_000) { nodes("backup_create") > 0 }
+        // Rotation recreates the view. The actions appear before the disk-scope request returns.
+        rule.waitUntil(60_000) { nodes("backup_scope_note") > 0 }
         for (tag in listOf("backup_create", "backup_restore", "backup_scope_note")) {
             rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
         }
