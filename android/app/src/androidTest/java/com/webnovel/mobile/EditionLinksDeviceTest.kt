@@ -32,7 +32,7 @@ import kotlin.math.abs
 @OptIn(ExperimentalTestApi::class)
 class EditionLinksDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
-    private val ctx get() = ui.activity.applicationContext
+    private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
     private lateinit var engine: EngineGateway
     private lateinit var endpoint: EngineEndpoint
     private lateinit var prefs: ReaderPrefs
@@ -157,6 +157,7 @@ class EditionLinksDeviceTest {
     }
 
     private fun link(other: String, query: String) {
+        android.util.Log.i("EditionLinks138", "Open candidate search for $other")
         click(tag("edition_link"))
         node(tag("edition_query")).performTextReplacement(query)
         val choice = tag("edition_candidate") and hasAnyDescendant(identity(other))
