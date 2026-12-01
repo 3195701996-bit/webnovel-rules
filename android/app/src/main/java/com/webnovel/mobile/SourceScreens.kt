@@ -1079,6 +1079,11 @@ fun BackupScreen(
     appVersion: String,
     onBack: () -> Unit,
 ) {
+    var externalImport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (externalImport) {
+        MihonImportScreen(ep) { externalImport = false }
+        return
+    }
     var automatic by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (automatic) {
         AutoBackupScreen(gateway) { automatic = false }
@@ -1160,6 +1165,9 @@ fun BackupScreen(
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(WnSpace.lg)) {
             OutlinedButton({ automatic = true }, enabled = !busy, modifier = Modifier.testTag("backup_automatic")) {
                 Text("自动备份")
+            }
+            OutlinedButton(onClick = { externalImport = true }, enabled = !busy) {
+                Text("从其他阅读器导入")
             }
             WnSectionHeader("备份内容")
             Text(

@@ -128,6 +128,19 @@ tasks.register('writeBuildIdentity') {
 }
 android.sourceSets.main.assets.srcDir(buildIdentityDir)
 android.sourceSets.androidTest.assets.srcDir(buildIdentityDir)
+
+// The native SAF tests use the same external documents as the shared importer.
+def mihonTestAssets = layout.buildDirectory.dir('generated/mihon-test-assets')
+def syncMihonTestAssets = tasks.register('syncMihonTestAssets', Sync) {
+    from(rootProject.file('../tests/fixtures')) {
+        include 'mihon-library.tachibk', 'mihon-0.21.3-harbour.tachibk'
+    }
+    into mihonTestAssets
+}
+android.sourceSets.androidTest.assets.srcDir(mihonTestAssets)
+tasks.matching { it.name.startsWith('merge') && it.name.endsWith('AndroidTestAssets') }.configureEach {
+    dependsOn syncMihonTestAssets
+}
 tasks.matching {
     it.name == 'mergeDebugAssets' || it.name == 'mergeReleaseAssets' ||
         it.name == 'mergeDebugAndroidTestAssets' || it.name == 'mergeReleaseAndroidTestAssets' ||
