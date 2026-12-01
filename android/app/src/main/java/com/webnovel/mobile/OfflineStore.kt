@@ -592,30 +592,37 @@ object OfflineStore {
     internal fun canonicalMangaId(source: String, id: String): String =
         if (source == "jm") jmBookNumber.matchEntire(id.trim())?.groupValues?.get(1) ?: id.trim() else id
 
+    internal data class MangaFileHistory(val readIds: Set<String>, val claimedPosition: MangaShortcutPosition?)
+    private data class FileCursor(val at: Double, val claimed: Boolean, val position: MangaShortcutPosition)
+
     /** Read the shared history as a stream. Only the selected work contributes read IDs. */
     internal fun mangaFileReadIds(
         rootDir: File, source: String, comicId: String, catalog: MangaFileCatalog,
-    ): Set<String> {
+    ): Set<String> = mangaFileHistory(rootDir, source, comicId, catalog).readIds
+
+    internal fun mangaFileHistory(rootDir: File, source: String, comicId: String, catalog: MangaFileCatalog): MangaFileHistory {
         val history = File(rootDir, "manga/_history.json")
-        if (!history.exists()) return emptySet()
+        if (!history.exists()) return MangaFileHistory(emptySet(), null)
+        var newest: FileCursor? = null
         val ids = mutableSetOf<String>()
         val decoder = Charsets.UTF_8.newDecoder()
         JsonReader(java.io.InputStreamReader(history.inputStream(), decoder).buffered()).use { reader ->
             reader.beginObject()
             while (reader.hasNext()) {
                 if (matchesMangaHistoryKey(reader.nextName(), source, comicId)) {
-                    readMangaHistoryRow(reader) { id, label ->
+                    val cursor = readMangaHistoryRow(reader) { id, label ->
                         catalog.resolveReadId(id, label)?.let(ids::add)
                     }
+                    if (cursor.at >= (newest?.at ?: Double.NEGATIVE_INFINITY)) newest = cursor
                 } else reader.skipValue()
             }
             reader.endObject()
             check(reader.peek() == JsonToken.END_DOCUMENT)
         }
-        return ids
+        return MangaFileHistory(ids, newest?.takeIf { it.claimed }?.position)
     }
 
-    private fun readMangaHistoryRow(reader: JsonReader, record: (String, String) -> Unit) {
+    private fun readMangaHistoryRow(reader: JsonReader, record: (String, String) -> Unit): FileCursor {
         fun optionalText(): String {
             if (reader.peek() != JsonToken.NULL) return reader.nextString()
             reader.nextNull()
@@ -624,12 +631,16 @@ object OfflineStore {
         var currentId = ""
         var currentLabel = ""
         var position = ""
+        var claimed = false
+        var at = 0.0
         reader.beginObject()
         while (reader.hasNext()) {
             when (reader.nextName()) {
                 "chapter_id" -> currentId = optionalText()
                 "chapter_label" -> currentLabel = optionalText()
                 "pos" -> position = optionalText()
+                "ts" -> if (reader.peek() in listOf(JsonToken.NUMBER, JsonToken.STRING)) at = reader.nextString().toDoubleOrNull() ?: 0.0 else reader.skipValue()
+                "position_claimed" -> if (reader.peek() == JsonToken.BOOLEAN) claimed = reader.nextBoolean() else reader.skipValue()
                 "read_chapter_ids" -> {
                     reader.beginArray()
                     while (reader.hasNext()) record(reader.nextString(), "")
@@ -655,7 +666,9 @@ object OfflineStore {
             }
         }
         reader.endObject()
-        record(currentId, currentLabel.ifBlank { position.replace(Regex("""\s*P\d+\s*$"""), "").trim() })
+        val pos = MangaShortcutPosition.from(JSONObject().put("chapter_id", currentId).put("chapter_label", currentLabel).put("pos", position))
+        if (!claimed) record(pos.id, pos.label)
+        return FileCursor(at, claimed, pos)
     }
 
     private fun scanMangaChapters(

@@ -684,7 +684,7 @@ private fun HomeScaffold(
                 ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop, onReconnect = onRetry,
                     onActivity = { push(BookActivityPage(ActivityBook.manga(top.source, top.comicId), it)) },
                     onReread = { push(Dest.OfflineManga(top.source, top.comicId, reread = true)) },
-                    onRead = { push(Dest.OfflineManga(top.source, top.comicId)) })
+                    onRead = { chapter, page -> push(Dest.OfflineManga(top.source, top.comicId, chapter, page)) })
                 ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog, onReconnect = onRetry,
                     onBack = pop, onFull = { push(Dest.Detail(top.key)) },
                     onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },

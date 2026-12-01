@@ -175,14 +175,27 @@ internal fun DetailAccentScaffold(cover: DetailCover, revision: Any? = null, top
 
 @Composable
 internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> Unit,
-                                   onActivity: (String) -> Unit, onReconnect: () -> Unit, onReread: () -> Unit, onRead: () -> Unit) {
+                                   onActivity: (String) -> Unit, onReconnect: () -> Unit, onReread: () -> Unit, onRead: (String?, Int) -> Unit) {
     val ctx = LocalContext.current
     var book by remember(source, comic) { mutableStateOf<OfflineStore.OfflineManga?>(null) }
     var loading by remember(source, comic) { mutableStateOf(true) }
+    var badge by remember(source, comic) { mutableStateOf("") }
+    var claim by remember(source, comic) { mutableStateOf<MangaShortcutPosition?>(null) }
     LaunchedEffect(source, comic) {
-        book = withContext(Dispatchers.IO) {
-            OfflineStore.diskManga(OfflineStore.runtimeDir(ctx), source, comic)
+        val (copy, history) = withContext(Dispatchers.IO) {
+            val root = OfflineStore.runtimeDir(ctx)
+            val copy = OfflineStore.diskManga(root, source, comic)
+            val history = copy?.let {
+                val catalog = OfflineStore.mangaFileCatalog(root, source, comic)
+                try { OfflineStore.mangaFileHistory(root, source, comic, catalog) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+            }
+            copy to history
         }
+        if (copy != null) badge = history?.let { "本地未读 ${copy.chapterCount - it.readIds.size} 话" } ?: "本地已读记录暂不可用"
+        claim = history?.claimedPosition
+        book = copy
         loading = false
     }
     DetailAccentScaffold(DetailCover.Manga(source, comic)) { pad ->
@@ -191,7 +204,12 @@ internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> 
             book?.let {
                 Text(it.title, style = MaterialTheme.typography.headlineSmall)
                 Text(it.label)
-                Button(onClick = onRead, modifier = Modifier.heightIn(min = 48.dp).testTag("manga_read_primary")) { Text("阅读本地漫画") }
+                Text(badge, Modifier.testTag("disk_manga_unread"))
+                val position = claim
+                Button(onClick = { onRead(position?.id, position?.page ?: 1) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("manga_read_primary")) {
+                    Text(if (position == null) "阅读本地漫画" else "从认领位置续读 · 第 ${position.page} 页")
+                }
                 BookActivityEntry { onActivity(it.title) }
                 DiskRetentionEntry(onReconnect)
                 TextButton(onClick = onReread) { Text("从本地首话重读") }

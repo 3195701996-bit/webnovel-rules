@@ -151,6 +151,7 @@ fun BookDetailScreen(
     var cleaning by remember { mutableStateOf(false) }
     var cleanPreview by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var showReplacementRules by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showReadingPosition by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showRetention by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -243,6 +244,10 @@ fun BookDetailScreen(
         }
     }
 
+    if (showReadingPosition) ReadingPositionDialog(gateway, ep, PositionWork("novel", bookKey), detail?.name.orEmpty()) { changed ->
+        showReadingPosition = false
+        if (changed) reload()
+    }
     if (showRetention) WorkRetentionDialog(gateway, ep, bookKey, null, detail?.name.orEmpty()) { changed ->
         showRetention = false
         if (changed) reload()
@@ -372,6 +377,7 @@ fun BookDetailScreen(
                         }
                         item {
                             NovelToolGroup("正文与书库维护") {
+                                ReadingPositionEntry { showReadingPosition = true }
                                 if (d.chapters.any { it.downloaded }) RetentionEntry { showRetention = true }
                                 if (!localCatalog && !d.localImport) {
                                     TextButton(onClick = ::checkForUpdates, enabled = !checking) { Text(if (checking) "检查中…" else "检查更新") }

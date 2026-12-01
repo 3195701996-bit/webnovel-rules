@@ -427,14 +427,14 @@ def _dispatch_keys(handler, method):
     return set()
 
 
-def _version_reassigned_inputs(tree):
+def _version_reassigned_inputs(tree, initial=()):
     """Distinguish successive straight-line bindings before collecting request reads.
 
     Only an unconditional assignment ends the previous binding. At branch joins
     retain both possibilities. Evaluate the RHS with the old names first.
     """
     bindings = {}
-    inputs = set()
+    inputs = set(initial)
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
 
     def rename(node):
@@ -491,6 +491,40 @@ def _handler_keys(handler, flags, method):
     return keys
 
 
+def _tuple_request_keys(handler, functions):
+    """Track the raw JSON object returned alongside derived metadata by a local helper."""
+    keys = set()
+    for index, stmt in enumerate(handler.body):
+        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Tuple)
+                and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Name)):
+            continue
+        helper = functions.get(stmt.value.func.id)
+        if helper is None:
+            continue
+        helper = deepcopy(helper)
+        _version_reassigned_inputs(helper)
+        raw = {s.targets[0].id for s in helper.body if isinstance(s, ast.Assign) and len(s.targets) == 1
+               and isinstance(s.targets[0], ast.Name) and _json_request(s.value)}
+        returns = [s.value for s in ast.walk(helper) if isinstance(s, ast.Return)]
+        if not raw or len(returns) != 1 or not isinstance(returns[0], ast.Tuple):
+            continue
+        keys.update(_parameter_keys(helper, *raw))
+        for target, value in zip(stmt.targets[0].elts, returns[0].elts):
+            if not (isinstance(target, ast.Name) and isinstance(value, ast.Name) and value.id in raw):
+                continue
+            suffix = ast.Module(body=deepcopy(handler.body[index + 1:]), type_ignores=[])
+            _version_reassigned_inputs(suffix, (target.id,))
+            keys.update(_parameter_keys(suffix, target.id))
+            for call in ast.walk(suffix):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in functions:
+                    continue
+                callee = functions[call.func.id]
+                for arg, param in zip(call.args, callee.args.args):
+                    if isinstance(arg, ast.Name) and arg.id == target.id:
+                        keys.update(_parameter_keys(callee, param.arg))
+    return keys
+
+
 def server_routes():
     """{规范化路径: (键集合, 原文路径)}"""
     out = {}
@@ -499,9 +533,13 @@ def server_routes():
             continue
         source = _server_file(fn)
         bounded_routes = _bounded_json_routes(source)
-        for handler in ast.parse(source).body:
-            if not isinstance(handler, ast.FunctionDef):
-                continue
+        module = ast.parse(source).body
+        functions = {node.name: node for node in module if isinstance(node, ast.FunctionDef)}
+        prefix = next((kw.value.value for stmt in module if isinstance(stmt, ast.Assign)
+                       and any(isinstance(t, ast.Name) and t.id == "bp" for t in stmt.targets)
+                       and isinstance(stmt.value, ast.Call) and ast.unparse(stmt.value.func) == "Blueprint"
+                       for kw in stmt.value.keywords if kw.arg == "url_prefix" and isinstance(kw.value, ast.Constant)), "")
+        for handler in functions.values():
             for deco in handler.decorator_list:
                 if not isinstance(deco, ast.Call) or ast.unparse(deco.func) not in (
                         "bp.route", "bp.post", "bp.put", "bp.delete"):
@@ -510,7 +548,7 @@ def server_routes():
                 methods = (ast.literal_eval(options["methods"]) if "methods" in options
                            else [deco.func.attr.upper()])
                 for method in set(methods) & {"POST", "PUT", "DELETE"}:
-                    path = ast.literal_eval(deco.args[0])
+                    path = prefix.rstrip("/") + ast.literal_eval(deco.args[0])
                     flags = {arg.arg: default.value for arg, default in
                              zip(reversed(handler.args.args), reversed(handler.args.defaults))
                              if isinstance(default, ast.Constant) and isinstance(default.value, bool)
@@ -520,6 +558,7 @@ def server_routes():
                     keys = _handler_keys(handler, flags, method)
                     keys.update(bounded_routes.get(handler.name, ()))
                     keys.update(_dispatch_keys(handler, method))
+                    keys.update(_tuple_request_keys(handler, functions))
                     out.setdefault(_norm(path), (set(), path))[0].update(keys)
     return out
 

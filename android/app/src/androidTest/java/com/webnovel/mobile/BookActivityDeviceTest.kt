@@ -240,9 +240,9 @@ class BookActivityDeviceTest {
         ui.activityRule.scenario.onActivity { host ->
             host.setContent { AppShell(engine, EngineState.Failed("磁盘模式", ""), "", onRetry = {}) }
         }
-        wait(hasTestTag("offline_shelf")).performScrollToNode(hasText(SelfTestComic.TITLE))
-        wait(hasText("作品详情") and hasAnyAncestor(hasAnyDescendant(hasText(SelfTestComic.TITLE))))
-            .performScrollTo().assertIsDisplayed().performClick()
+        val detail = hasTestTag("disk_manga_detail:${work.source}:${work.key}")
+        wait(hasTestTag("offline_shelf")).performScrollToNode(detail)
+        wait(detail).performScrollTo().assertIsDisplayed().performClick()
         wait(entry).performScrollTo().performClick()
         row("本机引擎未连接")
         back()

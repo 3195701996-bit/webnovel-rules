@@ -308,6 +308,10 @@ _SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
 
 
 @pytest.mark.parametrize(("file", "original", "replacement", "diagnostics"), [
+    (_CLIENT / "ReadingPosition.kt", '"/api/reading-position/preview"', '"/api/reading-position/history"',
+     ("reading-position/history 发了服务端不读的键 ['previous']",)),
+    ("server/reading_position.py", 'old = work_of(body.get("previous"))', 'old = work_of(body.get("old_copy"))',
+     ("服务端不读的键 ['previous']", "reading-position/apply 读 old_copy，")),
     (_CLIENT / "WorkRetention.kt", '"/api/storage/retention/apply"', '"/api/storage/retention/preview"',
      ("retention/preview 发了服务端不读的键 ['chapter_ids', 'revision']",)),
     (_SCHEDULE_KT, '.put("page", snapshot.page)', '.put("paging", snapshot.page)',
@@ -331,7 +335,7 @@ _SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
     ("server/novel_api.py", 'defaults={"calendar": True}', 'defaults={"calendar": False}',
      ("daily-plan/schedule 发了服务端不读的键 ['number', 'page', 'start_on']",
       "daily-plan/schedule 读 target_chars，")),
-], ids=["retention-apply-sent-to-preview", "typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
+], ids=["position-preview-sent-to-history", "position-delegated-read", "retention-apply-sent-to-preview", "typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
         "wrong-existing-route", "one-unproven-constructor-argument", "engine-read", "empty-object", "get-only-day", "wrong-flask-default"])
 def test_cli_rejects_one_real_source_mutation(tmp_path, file, original, replacement, diagnostics):
     # Mutate a private copy. The CLI scans the same production inputs as CI.
@@ -348,6 +352,26 @@ def test_cli_rejects_one_real_source_mutation(tmp_path, file, original, replacem
     assert result.returncode == 1, (result.stdout, result.stderr)
     for diagnostic in diagnostics:
         assert diagnostic in result.stdout, result.stdout
+
+def test_tuple_factory_distinguishes_request_object_from_version_metadata_and_later_response():
+    module = ast.parse("""
+def payload():
+    row = request.get_json(silent=True)
+    return row, identity(row.get('work'))
+def page(data):
+    return data.get('offset')
+def caller():
+    data = response()
+    title = data.get('title')
+    data, identity = payload()
+    caption = identity.get('key')
+    offset = page(data)
+    data = fetch(offset)
+    return data.get('items')
+""")
+    functions = {f.name: f for f in module.body}
+    assert T._tuple_request_keys(functions["caller"], functions) == {"work", "offset"}
+
 
 def test_response_rebinding_keeps_only_request_reads_and_retained_aliases():
     tree = ast.parse("""

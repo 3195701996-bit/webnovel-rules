@@ -273,7 +273,8 @@ internal fun OfflineShelfContent(
                     Text(m.label + " · " + (mangaCopyOrigin(m.source) ?: m.source), style = MaterialTheme.typography.labelSmall,
                         color = WnColors.inkDim)
                     onMangaDetail?.let { open ->
-                        TextButton(onClick = { open(m.source, m.comicId) }) { Text("作品详情") }
+                        TextButton(onClick = { open(m.source, m.comicId) },
+                            modifier = Modifier.testTag("disk_manga_detail:${m.source}:${m.comicId}")) { Text("作品详情") }
                     }
                 }
             }
