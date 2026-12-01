@@ -92,6 +92,8 @@
 
 ## 5. 下载与设置按钮目录
 
+「设置 → 家庭书库 → 发布 OPDS」是进程可恢复的原生目的地。输入书名后按系统键盘搜索键筛选，勾选版本时可跨页，手动确认共享范围后才向其他阅读器供书。生成的专用密码可以直接复制，在确认框关闭后隐藏。出现版本冲突时重新加载共享范围，供读者核对。[原生发布页](../../../android/app/src/main/java/com/webnovel/mobile/OpdsPublish.kt) · [实际引擎取书与操作测试](../../../android/app/src/androidTest/java/com/webnovel/mobile/OpdsPublishEngineUiTest.kt)
+
 **下载**是任务列表。现有 `DownloadsScreen` 将标题、查找、筛选和队列操作放在同一 `LazyColumn`。定稿将任务行放在筛选摘要后，低频队列操作收进“管理”。返回一级页不会取消任务。
 
 | 入口 | 主键及次键 | 范围与反馈 |

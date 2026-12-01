@@ -158,7 +158,7 @@
 | 063 | 缺少入口 | 外部漫画压缩包直接阅读 | 可将现成 CBZ、CBR 等文件作为书打开，保留分页并记忆进度。现有漫画 ZIP 用于向外导出。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | 已测 CBZ；CBR 待补 |
 | 064 | 缺少入口 | 把已有文件夹接入书库 | 指定已有媒体目录，程序持续索引新增文件或让用户审核后入库，免逐本导入。 | [BookLore](https://github.com/booklore-app/booklore#readme) | 待核验 |
 | 065 | 缺少入口 | 从局域网或对象存储按需读 | 用 SMB、WebDAV、S3 等直接浏览远端私有文件，打开时取当前书或页面。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
-| 066 | 可深化 | 可导入的正文替换规则 | 现有内置净化、推广审查和原文恢复；可让用户维护或导入自用替换规则，针对特定书源处理误判。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | 待核验 |
+| 066 | 可深化 | 可导入的正文替换规则 | 同源作品可复用有序的正文规则，本地书可单独配置。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | [双端验证规则导入导出、逐章核对与原文恢复](4.0.0-development.md#按书源处理正文广告) |
 | 067 | 缺少入口 | 给不同 TXT 指定分章规则 | 导入用户自己的纯文本后，能调整标题匹配规则重新生成目录。中文数字、番外和卷名是关键用例。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | [双端已验收，按原文行号预览并应用](4.0.0-development.md#按原文行号重新划分本地-txt) |
 | 068 | 可深化 | 导出带结构目录的小说 EPUB | 已有普通及阅读版 TXT；EPUB 可给每章独立文档与导航，降低第三方猜测标题的依赖。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [已有 EPUBCheck 及第三方阅读验证](4.0.0-development.md) |
 | 069 | 缺少入口 | 导出含完整插图的轻小说 | 把封面、章节插图一起离线打包，并校验引用、解码和文件清单。 | [wenku8-downloader](https://github.com/Messiahhh/wenku8-downloader#readme)、[FanFicFare](https://github.com/JimmXinu/FanFicFare#readme) | [本地 EPUB 封面、插图与清单已验收](4.0.0-development.md#图文小说导出的封面与插图)，在线书源图片采集待补 |
@@ -184,7 +184,7 @@
 | 082 | 可深化 | 离线书文件随设备迁移 | 当前配置备份明确排除正文和漫画图片；可同步书文件，在另一设备上按需下载。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 单书转移已测；跨设备按需下载待补 |
 | 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
 | 084 | 缺少入口 | 接入外部 OPDS 书目 | 用户可在阅读器内浏览公共或家庭 OPDS 书库，按需下载。 | [KOReader](https://github.com/koreader/koreader#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Thorium Reader](https://github.com/edrlab/thorium-reader#readme) | 公共书目已在两端接入，Android 模拟器实取 EPUB 和 CBZ。局域网私有书目及认证待接入。[验收](4.0.0-development.md#公共书目取书) |
-| 085 | 缺少入口 | 将个人书库发布为 OPDS | 把自己的已收藏书目提供给其他兼容阅读器浏览和取书。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 085 | 缺少入口 | 将个人书库发布为 OPDS | 库主选定版本，兼容阅读器可获取其中的本地内容。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | [Web 与 Android 已验证独立读者取书及撤销访问](4.0.0-development.md#从其他阅读器访问个人书目) |
 | 086 | 缺少入口 | 把家庭书库当作漫画来源 | 原生客户端直连 Komga、Kavita 或 Suwayomi，保留服务端的书库组织。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme) | 待核验 |
 | 087 | 缺少入口 | 把书发送到电子阅读器 | 在书目上直接发送到指定邮箱或电纸书，无须手动搬文件。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
 | 088 | 缺少入口 | 与专用阅读设备互通阅读状态 | 在 Kobo 或 KOReader 设备间同步进度，具体协议和注释支持视实现。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Readest](https://github.com/Readest/readest#readme)、[专项文档](https://wiki.kavitareader.com/guides/features/kobo-sync/) | 待核验 |
@@ -214,7 +214,7 @@
 | 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [系统桌面已添加，离线点击、同名版本及卡片尺寸已验](4.0.0-development.md#android-桌面续读小组件) |
 | 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 桌面的最近阅读与搜小说已验收](4.0.0-development.md#从-android-桌面继续阅读) |
 | 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端漫画单手布局已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
-| 108 | 可深化 | 书库移除后的限时撤销 | 已有移除操作与确认；可在指定时间内从提示条撤销。实现时须区分移除收藏和实际删除媒体。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | 待核验 |
+| 108 | 可深化 | 书库移除后的限时撤销 | 用户取消单部漫画的收藏后，可从提示条撤销。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | [双端验证恢复收藏、追更订阅及独立倒计时](4.0.0-development.md#取消漫画收藏后撤销) |
 | 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) | 待核验 |
 | 110 | 可深化 | 纯键盘完成阅读与标注 | Web 已有部分翻页和导航；还可逐段移动焦点、划线、打标签和写批注，免鼠标。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | 待核验 |
 
