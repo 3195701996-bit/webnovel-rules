@@ -1,0 +1,101 @@
+"""Private annotation API shared by the Web and embedded readers."""
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import sqlite3
+
+from flask import Blueprint, jsonify, request
+
+from engine import novel_annotations as marks
+from engine.novel_locations import LocationError
+from engine.txt_catalog import CatalogConflict, catalog_change
+from server import novel_api, state
+
+bp = Blueprint("novel_annotations", __name__)
+MAX_BODY = 256 * 1024
+
+
+@bp.errorhandler(LocationError)
+def invalid(exc):
+    return jsonify(ok=False, error=str(exc)), exc.status
+
+
+@bp.errorhandler(OSError)
+@bp.errorhandler(sqlite3.Error)
+def storage_error(_exc):
+    return jsonify(ok=False, error="批注存储暂时不可用，请检查本地文件后重试"), 503
+
+
+@bp.after_request
+def private(response):
+    response.cache_control.no_store = True
+    return response
+
+
+def _body():
+    if request.content_length and request.content_length > MAX_BODY:
+        raise LocationError("批注请求最多 256 KiB", 413)
+    raw = request.stream.read(MAX_BODY + 1)
+    if len(raw) > MAX_BODY:
+        raise LocationError("批注请求最多 256 KiB", 413)
+    try:
+        body = json.loads(raw)
+    except (ValueError, UnicodeError, RecursionError):
+        body = None
+    if not request.is_json or not isinstance(body, dict):
+        raise LocationError("请提供 JSON 格式的批注对象")
+    return body
+
+
+@contextmanager
+def _book(key):
+    directory = Path(novel_api.BOOKS_DIR) / state._safe_seg(key, "书籍")
+    if directory.is_symlink() or not directory.is_dir():
+        raise LocationError("本机没有这本书", 404)
+    try:
+        with catalog_change(directory):
+            path = directory / "_state.json"
+            data = None if path.is_symlink() else state.load_book_state(str(path))
+            if not isinstance(data, dict) or not isinstance(data.get("chapters"), list):
+                raise LocationError("无法读取本书的本地目录", 409)
+            yield directory, data
+    except CatalogConflict as exc:
+        raise LocationError("本书目录已变化，请刷新后核对", 409) from exc
+
+
+@bp.get("/api/books/<book_key>/annotations")
+def list_marks(book_key):
+    with _book(book_key) as (directory, data):
+        return jsonify(ok=True, items=marks.list_items(directory, data, request.args.get("chapter_url")))
+
+
+@bp.post("/api/books/<book_key>/annotations")
+def create_mark(book_key):
+    body = _body()
+    with _book(book_key) as (directory, data):
+        item = marks.create(directory, data, body.get("url"), body.get("chapter_revision"), body.get("start"),
+                            body.get("end"), body.get("quote"), body.get("color"), body.get("note"))
+        return jsonify(ok=True, item=item)
+
+
+@bp.post("/api/books/<book_key>/annotations/<ident>")
+def edit_mark(book_key, ident):
+    body = _body()
+    with _book(book_key) as (directory, data):
+        item = marks.change(directory, data, ident, body.get("revision"), style=(body.get("color"), body.get("note")))
+        return jsonify(ok=True, item=item)
+
+
+@bp.delete("/api/books/<book_key>/annotations/<ident>")
+def delete_mark(book_key, ident):
+    with _book(book_key) as (directory, data):
+        marks.change(directory, data, ident, request.args.get("revision"))
+        return jsonify(ok=True)
+
+
+@bp.post("/api/books/<book_key>/annotations/<ident>/resolve")
+def resolve_mark(book_key, ident):
+    if _body():
+        raise LocationError("定位请求应为空 JSON 对象")
+    with _book(book_key) as (directory, data):
+        return jsonify(ok=True, location=marks.resolve(directory, data, ident))
