@@ -1,0 +1,51 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导入其他阅读器备份 · webnovel_rules</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+  .mihon-import { max-width:54rem; margin:auto; padding:1rem; overflow-wrap:anywhere; }
+  .mihon-import h1 { font-size:1.5rem; margin:.8rem 0; }
+  .mihon-import h2 { font-size:1.15rem; margin:.8rem 0; }
+  .mihon-import .tools, .mihon-import .choices { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1rem; }
+  .mihon-import .choices { border:1px solid var(--border); padding:0 .8rem .4rem; border-radius:.5rem; min-width:0; }
+  .mihon-import label { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; }
+  .mihon-import input[type=file] { max-width:100%; font:inherit; }
+  .mihon-import input[type=checkbox] { width:1.1rem; height:1.1rem; flex:none; }
+  .mihon-import .btn { min-height:44px; white-space:normal; }
+  .mihon-import p { margin:.45rem 0; }
+  .mihon-import ul { list-style:none; padding:0; }
+  .mihon-import li { padding:.55rem 0; border-top:1px solid var(--border); }
+  .mihon-import li label { font-weight:600; }
+  .mihon-import .tools { margin:.65rem 0; }
+  .mihon-import summary { cursor:pointer; color:var(--text-secondary); }
+  .mihon-import .commit { margin-top:1rem; }
+  .mihon-import [hidden] { display:none!important; }
+</style></head><body class="reader-shell shell-child">
+{% set settings = request.args.get('from') == 'settings' %}
+{% set destination = 'settings' if settings else 'library' %}{% include 'reader_shell_nav.html' %}
+<main class="mihon-import" id="shell-main" tabindex="-1">
+<a class="btn" data-reader-parent href="{{ '/library?view=settings' if settings else '/library' }}">← {{ '返回设置' if settings else '返回书架' }}</a>
+<h1>导入其他阅读器备份</h1>
+<p id="file-help">支持 Mihon 的 .tachibk 和 .proto.gz，最大 32 MiB。选择文件后先预览，确认时才写入书库。</p>
+<div class="tools"><label for="backup">选择 Mihon 备份</label><input type="file" id="backup" accept=".tachibk,.proto.gz" aria-describedby="file-help"></div>
+<p id="notice" role="status" aria-live="polite"></p>
+<div class="tools"><button id="preview-again" class="btn" type="button" hidden>重新预览</button>
+<button id="clear" class="btn" type="button" hidden>清除所选文件</button></div>
+<section id="review" aria-labelledby="review-title" hidden>
+<h2 id="review-title" tabindex="-1">核对导入内容</h2>
+<fieldset class="choices" id="options"><legend>对所选作品导入</legend>
+<label><input type="checkbox" name="favorites" checked>收藏</label>
+<label><input type="checkbox" name="groups" checked>分组</label>
+<label><input type="checkbox" name="read" checked>已读章节</label>
+<label><input type="checkbox" name="resume" checked>续读位置</label>
+</fieldset>
+<p>已有的较新续读位置会保留。</p>
+<p id="counts"></p>
+<div class="tools"><button class="btn" type="button" id="select-all">全选可导入作品</button><button class="btn" type="button" id="select-none">清空勾选</button></div>
+<ul id="works" aria-label="备份中的作品"></ul>
+<nav aria-label="作品分页" class="tools" id="paging" hidden><button class="btn" type="button" id="prev">上一页</button>
+<span id="page-count"></span><button class="btn" type="button" id="next">下一页</button></nav>
+<button class="btn primary commit" type="button" id="apply" disabled>确认导入</button>
+</section>
+</main><script src="/static/js/reader_child_parent.js"></script><script src="/static/js/mihon_import.js"></script>
+</body></html>
