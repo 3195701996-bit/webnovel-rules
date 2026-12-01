@@ -1,0 +1,5 @@
+#komga-import { margin-block: 14px; padding-block: 12px; border-block-start: 1px solid var(--border); }
+#komga-import p { margin-block: 6px; color: var(--text-secondary); line-height: 1.5; }
+#komga-import .btn { min-height: 44px; }
+#komga-import button:disabled { opacity: .6; }
+#komga-import [hidden] { display: none !important; }

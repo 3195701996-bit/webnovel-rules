@@ -59,6 +59,7 @@
       <button class="btn primary" id="start-btn" onclick="startDl()">开始下载</button>
       <button class="btn" id="zip-btn" onclick="downloadZip()" disabled>打包 ZIP</button>
     </div>
+    {% with import_comic_id=request.args.get('cid', '') %}{% include 'komga_local_import.html' %}{% endwith %}
   </div>
 </div>
 <script src="/static/js/common.js"></script>
@@ -150,6 +151,7 @@ async function startDl() {
   }
   $('#status').textContent = d.status === 'running' ? '请求已接受，下载进行中…' : '请求已接受，等待任务状态…';
   $('#status').dataset.state = d.status === 'running' ? 'running' : 'queued';
+  globalThis.refreshKomgaImport?.();
   if (d.favorited === false)
     autoFavoriteWarning = d.favorite_warning || '自动收藏失败，请稍后手动收藏';
   pollErrors = 0;
@@ -194,6 +196,7 @@ async function poll() {
   // C06: 状态文案细分——cancel=停止中（worker 收尾）、paused/stopped 可恢复、
   // error 为部分失败可续传
   $('#status').textContent = ({running:'⏳ 下载中…',done:'✅ 完成',error:'⚠️ 部分失败：'+(d.error||'有章节失败')+'（可重新启动续传）',idle:'等待开始',queued:'排队中…',paused:'⏸ 已暂停',stopped:'已停止',cancel:'⏹ 停止中…'}[d.status]||d.status);
+  if ($('#status').dataset.state !== d.status) globalThis.refreshKomgaImport?.();
   $('#status').dataset.state = d.status;
   // R49h: 图片级进度优先(单张实时); 章级兜底; 附速度与剩余时间
   if (d.images_total) {

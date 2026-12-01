@@ -1,0 +1,10 @@
+{% if request.args.get('source') == 'komga' %}
+<link rel="stylesheet" href="/static/css/komga_local_import.css">
+<section id="komga-import" aria-label="独立本地漫画" data-comic-id="{{ import_comic_id }}">
+  <button type="button" class="btn" data-import disabled>导入为独立 CBZ</button>
+  <p role="status" aria-live="polite"></p>
+  <button type="button" class="btn" data-refresh hidden>重新检查下载</button>
+  <a class="btn" data-open hidden>打开独立本地漫画</a>
+</section>
+<script defer src="/static/js/komga_local_import.js"></script>
+{% endif %}

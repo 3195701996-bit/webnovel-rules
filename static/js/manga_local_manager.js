@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  window.mountMangaLocalManager = function (host, detail, source, comicId, reload) {
+  window.mountMangaLocalManager = function (host, detail, source, comicId, reload, refreshImport) {
     host.replaceChildren();
     let ids = [];
     let names = new Map();
@@ -41,6 +41,7 @@
     retry.textContent = '重新读取本地缓存';
     async function refresh() {
       if (loading) return;
+      refreshImport?.();
       loading = true;
       failed = false;
       status.textContent = '正在读取本地缓存…';

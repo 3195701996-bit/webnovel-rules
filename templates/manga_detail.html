@@ -337,6 +337,7 @@
       </div>
       <button type="button" class="op-btn" data-retry hidden>重新读取设置</button>
     </section>
+  {% with import_comic_id=request.args.get('id', '') %}{% include 'komga_local_import.html' %}{% endwith %}
   <div class="detail-tools">
     <div id="local-manager"></div>
     <div id="update-preview"></div>
@@ -765,7 +766,7 @@ async function load() {
       (!LOCAL_CATALOG || partialDownloaded.has(c.id)) && SOURCE !== 'local_cbz' && !detail.gone).map(c => String(c.id));
     updateCatalogActions(readingUnits.length, detail.title);
     $('#catalog-heading').textContent = LOCAL_CATALOG ? '本地目录' : '完整目录';
-    mountMangaLocalManager(document.getElementById('local-manager'), detail, SOURCE, CID, load);
+    mountMangaLocalManager(document.getElementById('local-manager'), detail, SOURCE, CID, load, () => globalThis.refreshKomgaImport?.());
     if (SOURCE !== 'local_cbz') mountMangaUpdatePreview(document.getElementById('update-preview'), sourceMetadata(), SOURCE, CID);
     for (const id of downloaded) partialDownloaded.delete(id);
     const dlCount = readingUnits.filter(c => downloaded.has(c.id)).length;
@@ -1003,7 +1004,7 @@ document.addEventListener('close', event => {
 window.addEventListener('popstate', () => {
   if (history.state?.mangaTools && detail && !toolsDialog.open) {
     toolsVisit = true;
-    toolsDialog.showModal();
+    showMore();
     return;
   }
   if (!toolsVisit || history.state?.mangaTools) return;
@@ -1022,6 +1023,7 @@ function showMore() {
   if (!detail) return;
   $('#detail-more-status').textContent = '';
   $('#detail-more').showModal();
+  globalThis.refreshKomgaImport?.();
 }
 async function copyDetailValue(kind) {
   if (!detail) return;
