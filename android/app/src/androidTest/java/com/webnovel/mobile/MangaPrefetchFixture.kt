@@ -22,6 +22,10 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
     val root = "/api/manga/$source/$book"
     val requests = CopyOnWriteArrayList<Uri>()
     val failManifests = AtomicInteger()
+    val historyWrites = CopyOnWriteArrayList<JSONObject>()
+    @Volatile var holdManifest = ""
+    val releaseManifest = CountDownLatch(1)
+    val manifestFinished = CountDownLatch(1)
     private val server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
     val endpoint = EngineEndpoint("prefetch-test", server.localPort, "")
     private val workers = Executors.newCachedThreadPool()
@@ -73,7 +77,7 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
             if (line.isNullOrEmpty()) break
             if (line.startsWith("Content-Length:", true)) contentLength = line.substringAfter(':').trim().toInt()
         }
-        repeat(contentLength) { input.read() }
+        val payload = ByteArray(contentLength) { input.read().toByte() }
         val uri = Uri.parse(request.substringAfter(' ').substringBefore(' '))
         requests.add(uri)
         val path = uri.path.orEmpty()
@@ -81,7 +85,14 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
         var code = 200
         var type = "application/json"
         val held = path.startsWith("$root/chapter/a/img/") && path.substringAfterLast('/').toInt() + 1 == holdPage
+        val heldManifest = holdManifest.isNotEmpty() && path == "$root/chapter/$holdManifest/urls"
+        if (heldManifest) releaseManifest.await()
         val body = when {
+            path == "$root/bookmarks" -> """{"ok":true,"items":[{"id":"b2","chapter_id":"b","label":"B","page":2,"note":"B 校样"}]}""".toByteArray()
+            path == "/api/manga/history" && request.startsWith("POST ") -> {
+                historyWrites += JSONObject(payload.toString(Charsets.UTF_8))
+                """{"ok":true}""".toByteArray()
+            }
             path == root -> """{"source":"$source","comic_id":"$book","title":"Calibration charts","chapters":[{"id":"a","name":"A"},{"id":"b","name":"B"}],"downloaded":["a","b"],"local_only":$local}""".toByteArray()
             path.endsWith("/urls") -> {
                 if (failManifests.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
@@ -104,10 +115,12 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
             }
         } finally {
             if (held) heldResponseFinished.countDown()
+            if (heldManifest) manifestFinished.countDown()
         }
     }
 
     override fun close() {
+        releaseManifest.countDown()
         releasePage.countDown()
         server.close()
         acceptor.join(2000)

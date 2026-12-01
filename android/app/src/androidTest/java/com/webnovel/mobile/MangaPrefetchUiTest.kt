@@ -257,6 +257,73 @@ class MangaPrefetchUiTest {
     @Test fun localPrestageAndRetryKeepBothQueryParameters() = detailAndRetry(true)
     @Test fun onlinePrestageAndRetryKeepServerWarmupDisabled() = detailAndRetry(false)
 
+    private fun openTimeline(): SemanticsNodeInteraction {
+        if (nodes("open_reading_timeline") == 0) rule.onNodeWithTag("manga_pager").performTouchInput { click(center) }
+        rule.onNodeWithTag("open_reading_timeline").performClick()
+        rule.waitUntil(10_000) { nodes("timeline_track") == 1 }
+        return rule.onNodeWithTag("timeline_track").performScrollTo()
+    }
+
+    private fun waitForPosition(chapter: String, page: Int) {
+        rule.waitUntil(10_000) {
+            fixture.historyWrites.lastOrNull()?.let {
+                it.getString("chapter_id") == chapter && it.getString("pos").endsWith(" P$page")
+            } == true
+        }
+    }
+
+    @Test fun timelineChecksOriginalPageOnlyOnReleaseAndUsesThatManifestToOpen() {
+        configure(0)
+        fixture.sparse = true
+        mount(local = true, start = 5)
+        waitForPosition("a", 5)
+        val track = openTimeline()
+        track.performTouchInput { down(center); moveTo(Offset(width - 2f, centerY)) }
+        rule.onNodeWithTag("timeline_preview").assertTextEquals("B 校样")
+        assertTrue(fixture.manifests("b").isEmpty())
+        track.performTouchInput { up() }
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("已保留当前位置", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, fixture.manifests("b").size)
+        assertTrue(fixture.imagePages("b").isEmpty())
+        assertTrue(fixture.historyWrites.all { it.getString("chapter_id") == "a" && it.getString("pos").endsWith(" P5") })
+        // The file is available again. One more explicit confirmation must fetch it only once.
+        fixture.sparse = false
+        track.performTouchInput { click(Offset(width - 2f, centerY)) }
+        waitForPosition("b", 2)
+        rule.waitUntil(10_000) { nodes("timeline_panel") == 0 && rule.onNodeWithContentDescription("第 2 页").isDisplayed() }
+        expectPages(listOf(2), chapter = "b")
+        assertEquals(listOf("0", "0"), fixture.manifests("b").map { it.getQueryParameter("prefetch") })
+        assertTrue(fixture.manifests("b").all { it.getQueryParameter("catalog") == "local" })
+        report("preview B manifests=0, missing B P2 retained A P5, retry B P2 manifests=2 total")
+    }
+
+    @Test fun dismissedTimelineIgnoresManifestArrivingAfterANewerPageWasSaved() {
+        configure(0)
+        fixture.holdManifest = "b"
+        mount(start = 5)
+        waitForPosition("a", 5)
+        val track = openTimeline()
+        track.performTouchInput { click(Offset(width - 2f, centerY)) }
+        rule.waitUntil(10_000) { fixture.manifests("b").size == 1 }
+        rule.onNodeWithText("返回正文").performClick()
+        rule.waitUntil(10_000) { nodes("timeline_panel") == 0 }
+        rule.onNodeWithContentDescription("第 5 页").assertIsDisplayed()
+        waitForPosition("a", 5)
+        rule.onNodeWithTag("manga_pager").performTouchInput { click(Offset(width * .15f, centerY)) }
+        waitForPosition("a", 6)
+        fixture.releaseManifest.countDown()
+        assertTrue(fixture.manifestFinished.await(5, TimeUnit.SECONDS))
+        expectPages(listOf(5, 6))
+        rule.onNodeWithContentDescription("第 6 页").assertIsDisplayed()
+        assertTrue(fixture.imagePages("b").isEmpty())
+        assertTrue(fixture.historyWrites.none { it.getString("chapter_id") == "b" })
+        assertEquals("A P6", fixture.historyWrites.last().getString("pos"))
+        assertEquals(1, fixture.manifests("b").size)
+        report("cancelled B manifest arrived after A P6 was saved; B images=0, B progress writes=0")
+    }
+
     @Test fun successfulDetailPrestageFetchesOnlyTheManifestEvenAtDepthTen() {
         configure(10)
         mount(detail = true)
