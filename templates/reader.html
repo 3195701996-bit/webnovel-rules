@@ -1893,5 +1893,6 @@ init();
 {% if not private %}<script src="/static/js/parallel_reading.js"></script>{% endif %}
 <script src="/static/js/publisher_layout.js"></script>
 <script src="/static/js/novel_reading_timeline.js"></script>
+{% if not private %}{% include "excerpt_vault_scripts.html" %}{% endif %}
 </body>
 </html>

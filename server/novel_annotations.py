@@ -162,6 +162,11 @@ def topic_list():
     return jsonify(ok=True, **annotation_topics.catalog(_annotated_books(), request.args.get("tag"), page))
 
 
+@bp.get("/settings/excerpt-vault")
+def excerpt_vault_page():
+    return render_template("excerpt_vault.html")
+
+
 @bp.get("/annotations/topics")
 def topic_page():
     return render_template("annotation_topics.html")

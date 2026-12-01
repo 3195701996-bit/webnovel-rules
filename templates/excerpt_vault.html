@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摘录同步到 Obsidian</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.vault {max-width:56rem;margin-inline:auto;padding:1rem}.vault section {margin-block:1.4rem}
+.vault .fields {display:flex;gap:.5rem 1rem;align-items:center;flex-wrap:wrap}
+.vault label,.vault .btn,.vault select {min-height:48px}.vault label {display:inline-flex;align-items:center;gap:.5rem}
+.vault select {max-width:100%}.vault ul {padding:0;list-style:none}.vault li {border-bottom:1px solid var(--border);padding-block:.5rem}
+.vault p,.vault li,.vault pre {overflow-wrap:anywhere}.vault pre {white-space:pre-wrap}
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main class="vault" id="shell-main" tabindex="-1">
+<a class="btn" data-reader-parent href="/library?view=settings">← 返回设置</a>
+<h1>摘录同步到 Obsidian</h1>
+<p>选择本机知识库目录。每条摘录对应一份 Markdown，可在标记块前后写自己的笔记。</p>
+<section><h2>知识库目录</h2>
+<p id="directory"></p><button class="btn" id="choose">选择目录</button>
+<button class="btn" id="authorize" hidden>恢复当前目录授权</button>
+<div class="fields"><label><input type="checkbox" id="auto" disabled>持续同步</label>
+<label><input type="checkbox" id="notes" disabled>包含个人想法</label></div>
+<p>持续同步在此页、书架、小说详情或普通小说阅读器可见时运行。取消勾选的摘录会保留在目录中。</p></section>
+<section><h2>选择摘录</h2><label for="edition">作品版本</label> <select id="edition"></select>
+<p id="catalog" role="status"></p><ul id="marks"></ul>
+<div class="fields"><button class="btn" id="prev" hidden>上一页</button><span id="number"></span>
+<button class="btn" id="next" hidden>下一页</button></div></section>
+<section><h2>投递记录</h2>
+<button class="btn primary" id="sync" disabled>同步与重试</button> <button class="btn" id="refresh">刷新记录</button>
+<p id="message" role="status"></p><ul id="records"></ul></section>
+</main><script src="/static/js/reader_child_parent.js"></script>
+{% include 'excerpt_vault_scripts.html' %}<script src="/static/js/excerpt_vault_settings.js"></script></body></html>
