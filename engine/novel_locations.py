@@ -85,16 +85,19 @@ def chapter_name(entry, index):
     return (value.strip() if isinstance(value, str) else "") or f"第{index}章"
 
 
+def chapter_text(name, content):
+    """Canonical text and revision shared by the reader and saved text locations."""
+    content = content.strip()
+    first = content.partition("\n")[0].strip()
+    return {"content": content, "skip_title": is_chapter_heading(first, name),
+            "revision": digest(name + "\0" + content)}
+
+
 def chapter_payload(chapters, index, content):
     entry = chapters[index - 1]
     name = chapter_name(entry, index)
-    content = content.strip()
-    first = content.partition("\n")[0].strip()
-
-    skip = is_chapter_heading(first, name)
     return dict(index=index, name=name, url=entry.get("url", ""), downloaded=True,
-                revision=digest(name + "\0" + content), skip_title=skip, content=content,
-                images=entry.get("images") or {}, total=len(chapters),
+                **chapter_text(name, content), images=entry.get("images") or {}, total=len(chapters),
                 prev=index - 1 if index > 1 else None, next=index + 1 if index < len(chapters) else None)
 
 

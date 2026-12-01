@@ -188,3 +188,41 @@ def test_changed_chapter_order_follows_urls_and_does_not_read_future_bodies(
     monkeypatch.setattr(novel_recap, "_chapter", watch)
     assert [r["chapter_url"] for r in report(c)["entries"]] == ["urn:c:3"]
     assert seen == ["urn:c:3"]
+
+
+def test_scroll_reuses_lengths_and_rechecks_same_size_rewrite(library, monkeypatch):
+    import os
+    from pathlib import Path
+
+    app, root = library
+    c = app.test_client()
+    chapter = c.get("/api/books/a/chapter/1").json
+    path = root / "a" / (cache_key_of(chapter["url"]) + ".cache")
+    reads = []
+    original_read = Path.read_text
+
+    def count_read(self, *args, **kwargs):
+        if self == path:
+            reads.append(self)
+        return original_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", count_read)
+    data = {
+        "chapter_url": chapter["url"],
+        "revision": chapter["revision"],
+        "passages": [{"paragraph": 0, "start": 0, "end": 3}],
+    }
+    endpoint = "/api/books/a/recap/passages"
+    for end in [3, 4, 5]:
+        data["passages"][0]["end"] = end
+        assert c.post(endpoint, json=data).status_code == 200
+    assert reads == [path]
+    before = path.stat()
+    replacement = path.with_suffix(".incoming")
+    replacement.write_text(original_read(path).replace("林舟", "何帆"))
+    assert replacement.stat().st_size == before.st_size
+    os.utime(replacement, ns=(before.st_atime_ns, before.st_mtime_ns))
+    replacement.replace(path)
+    assert c.post(endpoint, json=data).status_code == 409
+    assert reads == [path, path]
+    assert report(c)["entries"] == []

@@ -2,10 +2,13 @@
 
 import re
 import sqlite3
+import stat
+from array import array
 from contextlib import closing, contextmanager
+from functools import lru_cache
 
 from . import novel_locations as loc
-from .app_utils import cache_key_of, text_write_lock
+from .app_utils import cache_key_of, file_fingerprint, text_write_lock
 from .novel_annotations import edition_id
 from .reading_time import image_markers
 
@@ -37,16 +40,40 @@ def _database(directory, *, write=False):
         yield db
 
 
+def _stamp(path):
+    try:
+        result = path.lstat()
+        return file_fingerprint(result) if stat.S_ISREG(result.st_mode) else None
+    except FileNotFoundError:
+        return None
+
+
 def _chapter(directory, chapters, index, urls, ambiguous):
     path = directory / (cache_key_of(urls[index - 1]) + ".cache")
     with text_write_lock(path):
-        if not path.is_symlink():
+        if _stamp(path):
             return loc.local_chapter(
                 directory, chapters, index, urls=urls, ambiguous=ambiguous
             )
 
 
-def _positions(passages, lines, markers):
+@lru_cache(maxsize=12)
+def _layout(path, stamp, name, markers):
+    """Keep only paragraph lengths; scrolling an unchanged chapter requires no body read."""
+    try:
+        document = loc.chapter_text(name, path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, UnicodeError):
+        return None
+    if _stamp(path) != stamp:
+        return None
+    limits = array(
+        "I",
+        (0 if line in markers else len(line) for line in loc.visible_lines(document)),
+    )
+    return document["revision"], limits
+
+
+def _positions(passages, limits):
     positions = []
     for item in passages:
         if not isinstance(item, dict):
@@ -54,9 +81,8 @@ def _positions(passages, lines, markers):
         p, a, b = (item.get(key) for key in ("paragraph", "start", "end"))
         if (
             any(type(n) is not int for n in (p, a, b))
-            or not 0 <= p < len(lines)
-            or not 0 <= a < b <= len(lines[p])
-            or lines[p] in markers
+            or not 0 <= p < len(limits)
+            or not 0 <= a < b <= limits[p]
         ):
             raise loc.LocationError("已读片段超出可见正文范围。")
         positions.append((p, a, b))
@@ -78,10 +104,26 @@ def record(directory, state, url, revision, passages):
     if urls.count(url) != 1:
         raise loc.LocationError("无法唯一定位这段正文。", 409)
     index = urls.index(url) + 1
-    page = _chapter(directory, chapters, index, urls, loc.ambiguous_cache_keys(urls))
-    if not page or page[0]["revision"] != revision:
+    key = cache_key_of(url)
+    if key in loc.ambiguous_cache_keys(urls):
+        raise loc.LocationError("多个章节共用同一份正文，无法确认片段。", 409)
+    path = directory / (key + ".cache")
+    entry = chapters[index - 1]
+    with text_write_lock(path):
+        stamp = _stamp(path)
+        layout = (
+            _layout(
+                path,
+                stamp,
+                loc.chapter_name(entry, index),
+                frozenset(image_markers(entry)),
+            )
+            if stamp
+            else None
+        )
+    if not layout or layout[0] != revision:
         raise loc.LocationError("本地正文版本已变化，请重新打开章节。", 409)
-    spans = _positions(passages, page[1], image_markers(chapters[index - 1]))
+    spans = _positions(passages, layout[1])
     edition = edition_id(directory.name, state)
     prefix = (edition, url, revision)
     with _database(directory, write=True) as db:
