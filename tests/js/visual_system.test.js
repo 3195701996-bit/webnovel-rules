@@ -153,7 +153,8 @@ assert.match(reader, /m-theme-group button'[\s\S]*?\n  \}\);\n  document\.queryS
   'theme and line-height handlers must initialize independently');
 assert.match(sources, /class="src-filter"[\s\S]*?<\/select>\s*<\/div>\s*<div class="batch-bar"/,
   'source filters and batch actions must be separate toolbars');
-assert.match(sources, /<div class="container">[\s\S]*?<div id="source-list"[\s\S]*?<\/div>\s*<\/div>\s*<script/s,
+const sourcesMain = sources.match(/<main\b[^>]*class="container"[^>]*>([\s\S]*?)<\/main>/)?.[1] || '';
+assert.match(sourcesMain, /<div id="source-list">/,
   'source list must remain inside the responsive page container');
 assert.match(sources, /class="source-check-status" role="status" aria-live="polite"/,
   'source self-check progress must be announced to assistive technology');
