@@ -98,7 +98,7 @@ from server import home_libraries, opds_publish
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
 from server import source_rule_editor, novel_recap
-from server import reader_han
+from server import private_reading, reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
 app.register_blueprint(_novel_api.bp)
@@ -734,6 +734,7 @@ def _before_request():
         g.authenticated_owner = True
     g.request_id = uuid.uuid4().hex[:12]
     g.start = time.time()
+    return private_reading.protect_record()
 
 
 @app.after_request
@@ -837,7 +838,7 @@ def tasks_page():
 def reader(book_key):
 
     book_key = _safe_seg(book_key, "书籍")
-    return render_template("reader.html", book_key=book_key)
+    return private_reading.render_reader("reader.html", book_key=book_key)
 
 
 @app.route("/task/<task_id>")
@@ -894,7 +895,7 @@ def manga_detail_page():
 
 @app.route("/manga_reader")
 def manga_reader_page():
-    return render_template("manga_reader.html")
+    return private_reading.render_reader("manga_reader.html")
 
 
 @app.route("/manga_download")
