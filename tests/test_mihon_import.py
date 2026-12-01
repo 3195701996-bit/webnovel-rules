@@ -149,3 +149,94 @@ def test_broken_file_does_not_modify_library(library, raw):
     client, root = library
     assert upload(client, "preview", raw=raw).status_code == 400
     assert not list(root.rglob("*.json"))
+
+
+def test_batched_selection_persists_each_store_once_per_batch_and_is_repeatable(
+    library, monkeypatch
+):
+    from collections import Counter
+
+    from engine import app_utils
+    from server import mihon_import
+
+    client, _ = library
+    source = gzip.decompress(BACKUP)
+    raw = gzip.compress(
+        b"".join(
+            source.replace(WORK.encode(), f"11111111-2222-4333-8444-{i:012d}".encode())
+            for i in range(20000, 20091)
+        )
+    )
+    seen = Counter()
+    write = app_utils.atomic_write
+
+    def counted(path, data):
+        seen[Path(path).name] += 1
+        return write(path, data)
+
+    monkeypatch.setattr(app_utils, "atomic_write", counted)
+    monkeypatch.setattr(mihon_import, "_BATCH_SIZE", 40)
+    preview = upload(client, "preview", raw).json
+    choices = [
+        {k: r[k] for k in ("id", "version")}
+        for r in preview["rows"]
+        if r["status"] == "ready"
+    ]
+    assert len(choices) == 91
+    form = {
+        "revision": preview["revision"],
+        "selected": json.dumps(choices),
+        "options": json.dumps(OPTIONS),
+    }
+    paths = [
+        Path(manga_api.MANGA_HISTORY_FILE),
+        Path(manga_api.MANGA_FAV_FILE),
+        Path(shelves._path()),
+    ]
+    for expected in ["imported", "unchanged"]:
+        seen.clear()
+        response = upload(client, "apply", raw, **form)
+        assert [r["status"] for r in response.json["rows"]] == [expected] * 91
+        assert seen == {f.name: 3 for f in paths}
+        current = [p.read_bytes() for p in paths]
+        if expected == "imported":
+            originals = current
+        else:
+            assert current == originals
+
+
+def test_retry_completes_failed_history_stage_without_repeating_favorites_or_groups(
+    library, monkeypatch
+):
+    from engine import app_utils
+
+    client, _ = library
+    _, selection = review(client)
+    ready = upload(
+        client,
+        "apply",
+        options=json.dumps(dict(OPTIONS, read=False, resume=False)),
+        **selection,
+    )
+    assert ready.json["rows"][0]["status"] == "imported"
+    fav, groups = Path(manga_api.MANGA_FAV_FILE), Path(shelves._path())
+    saved = (fav.read_bytes(), groups.read_bytes())
+    write = app_utils.atomic_write
+
+    def disk_full(path, data):
+        if path == manga_api.MANGA_HISTORY_FILE:
+            raise OSError("synthetic volume is full")
+        return write(path, data)
+
+    with monkeypatch.context() as m:
+        m.setattr(app_utils, "atomic_write", disk_full)
+        failure = upload(client, "apply", options=json.dumps(OPTIONS), **selection)
+    assert (
+        failure.json["rows"][0]["status"] == "failed"
+        and not Path(manga_api.MANGA_HISTORY_FILE).exists()
+    )
+    result = upload(client, "apply", options=json.dumps(OPTIONS), **selection)
+    assert (
+        result.json["rows"][0]["status"] == "imported" and history()["pos"] == "礁石 P7"
+    )
+    assert saved == (fav.read_bytes(), groups.read_bytes())

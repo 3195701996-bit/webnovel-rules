@@ -1291,14 +1291,14 @@ def _manga_identity_record(mapping, source, comic_id):
     return _merge_identity_values(_manga_identity_rows(mapping, source, comic_id))
 
 
-def _store_canonical_identity(mapping, source, comic_id, value):
+def _store_canonical_identity(mapping, source, comic_id, value, *, identity_rows=None):
     """Lazily merge transport/legacy aliases under one durable work identity."""
     transport_source = str(source or "")
     source = manga_identity_source(source)
     comic_id = _norm_comic_id(source, comic_id)
     value = dict(value or {})
     value["transport_source"] = transport_source or source
-    rows = _manga_identity_rows(mapping, source, comic_id)
+    rows = _manga_identity_rows(mapping, source, comic_id) if identity_rows is None else identity_rows
     for key, _ in rows:
         if key != f"{source}:{comic_id}":
             mapping.pop(key, None)
@@ -4066,30 +4066,40 @@ def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
     return True
 
 
+def merge_search_favorites(store, works):
+    """Merge editions under the caller's store lock. Report created and updated rows in input order."""
+    _validate_favorites(store)
+    indexed = _manga_identity_index(store)
+    now = time.time()
+    for work in works:
+        transport = work["source"]
+        source = manga_identity_source(transport)
+        comic_id = _norm_comic_id(source, work["key"])
+        ident = source, comic_id
+        rows = indexed.get(ident)
+        fields = ("title", "author", "tags", "cover")
+        if rows:
+            # Preserve legacy transport keys and timestamps when filling an empty label.
+            _, row = max(rows, key=lambda pair: _safe_timestamp(pair[1].get("ts")))
+            missing = {f: work[f] for f in fields if work.get(f) and not any(data.get(f) for _, data in rows)}
+            row.update(missing)
+            yield False, bool(missing)
+        else:
+            row = {f: work[f] for f in fields if work.get(f)}
+            row.update(ts=now, transport_source=transport)
+            key = f"{source}:{comic_id}"
+            store[key] = row
+            indexed[ident] = [(key, row)]
+            yield True, True
+
+
 def add_search_favorites(works):
     """Save the selected editions together; an existing subscription keeps its timestamps and read state."""
     added = 0
 
     def collect(store):
         nonlocal added
-        _validate_favorites(store)
-        indexed = _manga_identity_index(store)
-        now = time.time()
-        for work in works:
-            transport, comic_id = work["source"], work["key"]
-            source = manga_identity_source(transport)
-            rows = indexed.get((source, comic_id))
-            if rows:
-                # Leave legacy aliases in place. Fill missing labels without
-                # changing the source used for a previous download or subscription.
-                _, row = max(rows, key=lambda pair: _safe_timestamp(pair[1].get("ts")))
-                for field in ("title", "author", "tags", "cover"):
-                    if work.get(field) and not any(data.get(field) for _, data in rows):
-                        row[field] = work[field]
-            else:
-                row = {key: work[key] for key in ("title", "author", "tags", "cover") if work.get(key)}
-                store[f"{source}:{comic_id}"] = dict(row, ts=now, transport_source=transport)
-                added += 1
+        added = sum(created for created, _ in merge_search_favorites(store, works))
         return store
 
     update_json(MANGA_FAV_FILE, collect, default={}, require_mapping=True)

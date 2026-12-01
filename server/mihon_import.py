@@ -11,7 +11,7 @@ from uuid import uuid4
 from flask import Blueprint, jsonify, request
 
 from engine import mihon_backup
-from engine.app_utils import InvalidProgressStore, update_json
+from engine.app_utils import update_json
 from engine.manga.manager import local_only_work
 from server import manga_api as manga
 from server import shelves, state
@@ -198,100 +198,168 @@ def _preview(work, sources, groups, duplicate_ids):
     return row, read, cursor
 
 
-def _groups(row):
-    ident, item = shelves._work_to_add(
-        {
-            "kind": "manga",
-            "source": row["source"],
-            "key": row["key"],
-            "title": row["title"],
-        }
-    )
-    added = False
+_BATCH_SIZE = 256
+_WRITE_FAILURE = "本地存储写入失败，已保存的记录可保留，请重试这部作品"
 
-    def merge(store):
-        nonlocal added
-        groups = shelves._groups(store)
-        for name in row["groups"]:
-            name = shelves._text(name, 48, "分组名")
-            group = next(
-                (v for v in groups.values() if v["name"].casefold() == name.casefold()),
-                None,
-            )
+
+def _group_entries(store, operations):
+    groups = shelves._groups(store)
+    names = {group["name"].casefold(): group for group in groups.values()}
+    results = {}
+    for rid, (ident, item, labels) in operations.items():
+        targets = [names.get(name.casefold()) for name in labels]
+        if any(group is not None and "rule" in group for group in targets):
+            results[rid] = "同名分组是智能分组，请调整分组后重试"
+            continue
+        added = False
+        for name in labels:
+            group = names.get(name.casefold())
             if group is None:
-                groups[uuid4().hex] = group = shelves._new(name)
-            elif "rule" in group:
-                raise shelves.ShelfError("同名分组是智能分组，请调整分组后重试", 409)
+                group = shelves._new(name)
+                groups[uuid4().hex] = names[name.casefold()] = group
             added |= shelves._add_work(group, ident, item)
-        return store
-
-    update_json(shelves._path(), merge, {}, require_mapping=True)
-    return added
+        results[rid] = added
+    return results
 
 
-def _progress(row, read, cursor):
+def _favorite_entries(store, operations):
+    updates = manga.merge_search_favorites(store, operations.values())
+    return {rid: changed for rid, (_, changed) in zip(operations, updates, strict=True)}
+
+
+def _progress_value(records, row, read, cursor):
     changed = False
-    source, key = row["source"], row["key"]
-
-    def merge(store):
-        nonlocal changed
-        records = manga._manga_identity_rows(store, source, key)
-        saved = manga._merge_identity_values(records, retain_current_read=True)
-        current_ids = set(saved.get("read_chapter_ids") or [])
-        if read.keys() - current_ids:
-            labels = {
-                manga._read_record_key(r): r for r in saved.get("read_chapters") or []
-            }
-            for cid in read.keys() - current_ids:
-                labels["id", cid] = {"id": cid, "label": read[cid]}
+    saved = manga._merge_identity_values(records, retain_current_read=True)
+    current_ids = set(saved.get("read_chapter_ids") or [])
+    if read.keys() - current_ids:
+        labels = {
+            manga._read_record_key(r): r for r in saved.get("read_chapters") or []
+        }
+        for cid in read.keys() - current_ids:
+            labels["id", cid] = {"id": cid, "label": read[cid]}
+        saved.update(
+            read_chapter_ids=sorted(current_ids | read.keys()),
+            read_chapters=list(labels.values()),
+        )
+        changed = True
+    if cursor:
+        cid, label, index, page, stamp = cursor
+        has_cursor = any(field in saved for field in ("chapter_id", "idx", "pos"))
+        previous = manga._safe_timestamp(saved.get("ts"))
+        if not has_cursor or (previous and stamp > previous):
             saved.update(
-                read_chapter_ids=sorted(current_ids | read.keys()),
-                read_chapters=list(labels.values()),
+                chapter_id=cid,
+                chapter_label=label,
+                pos=f"{label} P{page}",
+                ts=stamp,
+                position_claimed=True,
             )
+            if index is None:
+                saved.pop("idx", None)
+            else:
+                saved["idx"] = index
             changed = True
-        if cursor:
-            cid, label, index, page, stamp = cursor
-            has_cursor = any(field in saved for field in ("chapter_id", "idx", "pos"))
-            previous = manga._safe_timestamp(saved.get("ts"))
-            if not has_cursor or (previous and stamp > previous):
-                saved.update(
-                    chapter_id=cid,
-                    chapter_label=label,
-                    pos=f"{label} P{page}",
-                    ts=stamp,
-                    position_claimed=True,
-                )
-                if index is None:
-                    saved.pop("idx", None)
-                else:
-                    saved["idx"] = index
-                changed = True
-        if changed:
-            saved.setdefault("title", row["title"])
-            return manga._store_canonical_identity(store, source, key, saved)
+    if changed:
+        saved.setdefault("title", row["title"])
+        return saved
+    return None
+
+
+def _history_entries(store, operations):
+    index = manga._manga_identity_index(store)
+    results = {}
+    for rid, (row, read, cursor) in operations.items():
+        identity = row["source"], row["key"]
+        records = index.get(identity, [])
+        value = _progress_value(records, row, read, cursor)
+        results[rid] = value is not None
+        if value is not None:
+            manga._store_canonical_identity(
+                store, *identity, value, identity_rows=records
+            )
+            key = ":".join(identity)
+            index[identity] = [(key, store[key])]
+    return results
+
+
+def _write_batch(path, operations, merge, results):
+    if not operations:
+        return
+    outcomes = {}
+
+    def update(store):
+        outcomes.update(merge(store, operations))
         return store
 
-    update_json(manga.MANGA_HISTORY_FILE, merge, {}, require_mapping=True)
-    return changed
+    try:
+        update_json(path, update, {}, require_mapping=True)
+    except (ValueError, OSError):
+        # update_json commits one atomic replacement. No success from this stage
+        # may be published when writing the batch itself failed.
+        outcomes = dict.fromkeys(operations, _WRITE_FAILURE)
+    for rid, outcome in outcomes.items():
+        if isinstance(outcome, str):
+            results[rid].update(status="failed", message=outcome)
+        elif outcome:
+            results[rid].update(status="imported", message="已导入")
 
 
-def _apply(proposal, options):
-    row, read, cursor = proposal
-    changed = False
-    if options["groups"] and row["groups"]:
-        changed = _groups(row)
-    if options["favorites"] and row["favorite"]:
-        changed |= bool(manga.add_search_favorites([row]))
-    if not options["read"]:
-        read = {}
-    if not options["resume"]:
-        cursor = None
-    if read or cursor:
-        changed |= _progress(row, read, cursor)
-    return changed
+def _apply_selected(proposals, options):
+    results = {
+        r["id"]: {
+            "id": r["id"],
+            "title": r["title"],
+            "status": "unchanged",
+            "message": "已是最新",
+        }
+        for r, _, _ in proposals
+    }
+    for offset in range(0, len(proposals), _BATCH_SIZE):
+        batch = proposals[offset : offset + _BATCH_SIZE]
+        memberships = {}
+        if options["groups"]:
+            for row, _, _ in batch:
+                if not row["groups"]:
+                    continue
+                rid = row["id"]
+                try:
+                    # This reads the work's local metadata outside the JSON write lock.
+                    ident, item = shelves._work_to_add({"kind": "manga", **row})
+                    labels = [
+                        shelves._text(name, 48, "分组名") for name in row["groups"]
+                    ]
+                    memberships[rid] = ident, item, labels
+                except (ValueError, OSError) as exc:
+                    message = (
+                        str(exc)
+                        if isinstance(exc, shelves.ShelfError)
+                        else _WRITE_FAILURE
+                    )
+                    results[rid].update(status="failed", message=message)
+        _write_batch(shelves._path(), memberships, _group_entries, results)
+        favorites = {
+            r["id"]: r
+            for r, _, _ in batch
+            if options["favorites"]
+            and r["favorite"]
+            and results[r["id"]]["status"] != "failed"
+        }
+        _write_batch(manga.MANGA_FAV_FILE, favorites, _favorite_entries, results)
+        history = {}
+        for row, read, cursor in batch:
+            rid = row["id"]
+            read = read if options["read"] else {}
+            cursor = cursor if options["resume"] else None
+            if (read or cursor) and results[rid]["status"] != "failed":
+                history[rid] = row, read, cursor
+        _write_batch(manga.MANGA_HISTORY_FILE, history, _history_entries, results)
+    return list(results.values())
 
 
 def _load():
+    # A 10,000-work selection contains two SHA-256 values per row.
+    request.max_form_memory_size = 2 << 20
+    request.max_content_length = mihon_backup.MAX_UPLOAD + (3 << 20)
     uploads = request.files.getlist("backup")
     if len(uploads) != 1:
         raise ValueError("请选择一个 Mihon 备份")
@@ -346,28 +414,6 @@ def apply():
             or proposal[0]["version"] != item.get("version")
         ):
             return jsonify(error="本地书目已变化，请重新预览"), 409
-    result = []
-    for item in selected:
-        proposal = by_id[item["id"]]
-        row = proposal[0]
-        try:
-            changed = _apply(proposal, options)
-            status, message = (
-                ("imported", "已导入") if changed else ("unchanged", "已是最新")
-            )
-        except (ValueError, OSError, InvalidProgressStore) as exc:
-            status = "failed"
-            message = (
-                str(exc)
-                if isinstance(exc, shelves.ShelfError)
-                else "未能完成此项导入，请检查分组和本地存储后重试"
-            )
-        result.append(
-            {
-                "id": row["id"],
-                "title": row["title"],
-                "status": status,
-                "message": message,
-            }
-        )
-    return jsonify(ok=True, rows=result)
+    return jsonify(
+        ok=True, rows=_apply_selected([by_id[item["id"]] for item in selected], options)
+    )
