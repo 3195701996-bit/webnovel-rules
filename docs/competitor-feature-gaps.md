@@ -133,7 +133,7 @@
 | 045 | 缺少入口 | 多个位置书签 | 当前能续读一个位置；可保存多个漫画页或小说段落并主动跳回。 | [Readest](https://github.com/Readest/readest#readme)、[Yomikiru](https://github.com/mienaiyami/yomikiru#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [已测小说段落和漫画页书签](4.0.0-development.md#收藏漫画中的一页) |
 | 046 | 缺少入口 | 带批注的划线 | 保存具体文本选区、颜色和个人想法，按书或章节查回。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme) | [Android 与 Web 实测跨段划线、改版回定位及并发编辑](4.0.0-development.md#划线批注与回原文) |
 | 047 | 缺少入口 | 导出笔记与摘录卡片 | 可集中导出 Markdown 等格式，或生成适合分享的图卡。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | [双端已验证 Markdown、分页图卡与个人想法选择](4.0.0-development.md#导出笔记与摘录图卡) |
-| 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 单书定位已验，[跨书已显示原文、跳读和改版保护已测](api/read-text-search.md)，两端入口联调中 |
+| 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | [Web 与 Android 已验跨书查找已读原句、跳读边界、版本核对与原段高亮](api/read-text-search.md) |
 | 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | Web 和 Android 已支持四项设置。[验收](4.0.0-development.md#小说正文排版) |
 | 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | [双端已验收，含 Android 磁盘阅读入口](4.0.0-development.md#小说行标尺与段落聚焦) |
 | 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [双端已验证本机朗读、恢复与定时停止](4.0.0-development.md#听读小说和定时停止) |
@@ -197,7 +197,7 @@
 | 095 | 缺少入口 | 与好友分享读书想法 | 按用户选择分享读物、阅读想法与评论，社区范围和隐私开关可单独设计。 | [微信读书](https://cdn.weread.qq.com/app/weread_user_agreement_android.html) | 待核验 |
 | 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
 | 097 | 缺少入口 | 自托管用户用量配额 | 为不同用户设置资源配额，避免家庭成员的大任务挤占共享服务。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
-| 098 | 可深化 | 离开页面后接收下载完成邮件 | 已有任务状态与手机前台服务；长任务结束可另发邮件，满足电脑自托管用户离站后的通知需求。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
+| 098 | 可深化 | 离开页面后接收下载完成邮件 | 已有任务状态与手机前台服务；长任务结束可另发邮件，满足电脑自托管用户离站后的通知需求。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | [自托管 Web 已验小说与漫画离站投递、失败重试及重启去重](api/task-mail.md) |
 
 ### 交互与个性化
 
