@@ -70,6 +70,9 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
     var revision by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(true) }
+    val pronunciationStore = remember(context) { PronunciationStore(context) }
+    var pronunciations by remember(bookKey) { mutableStateOf(pronunciationStore.read(bookKey)) }
+    var showPronunciations by remember { mutableStateOf(false) }
     var voicePicker by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(library.position()) }
     val scope = rememberCoroutineScope()
@@ -83,6 +86,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             }, reveal = { list.requestScrollToItem(it + firstBodyItem) },
             online = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null })
     }
+    SideEffect { session.setPronunciations(pronunciations) }
     LaunchedEffect(session) {
         // The toolbar can be reached before the chapter's first text measurement.
         if (session.paragraph < 0) session.attachVisible(snapshotFlow { firstVisible() }.first { it >= 0 })
@@ -148,6 +152,13 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
         }
     }
 
+    if (showPronunciations) {
+        NovelPronunciationDialog(session.lines.getOrNull(session.paragraph).orEmpty(), pronunciations, session, save = {
+            pronunciationStore.save(bookKey, it)
+            pronunciations = it
+        }, close = { showPronunciations = false })
+        return
+    }
     if (voicePicker) {
         AlertDialog(onDismissRequest = { voicePicker = false }, title = { Text("选择系统声音") }, text = {
             LazyColumn { items(session.voices, key = { it.id }) { voice ->
@@ -164,14 +175,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
         }
     }
     AlertDialog(onDismissRequest = nav.close, title = { Text("朗读") }, text = {
-        val window = LocalView.current
-        DisposableEffect(window, session) {
-            val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-                if (!focused && session.busy) session.pause("朗读窗口已失焦，朗读已暂停。")
-            }
-            window.viewTreeObserver.addOnWindowFocusChangeListener(listener)
-            onDispose { if (window.viewTreeObserver.isAlive) window.viewTreeObserver.removeOnWindowFocusChangeListener(listener) }
-        }
+        SpeechWindowFocus(session)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("speech_controls")) {
             Text("${chapter.name} · ${if (session.paragraph >= 0) "第 ${session.paragraph + 1} 段" else "当前无可见正文"}")
             Text(session.lines.getOrNull(session.paragraph).orEmpty(), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -202,6 +206,10 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             TextButton(enabled = session.voices.isNotEmpty(), onClick = { if (session.busy) session.pause(); voicePicker = true }) {
                 Text(session.voice?.label ?: "选择系统声音", maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            TextButton(enabled = available && display.ready, onClick = {
+                if (session.busy) session.pause()
+                showPronunciations = true
+            }) { Text("本书发音") }
             Text("语速 ${session.rate} 倍")
             Slider(value = session.rate, onValueChange = session::speed, valueRange = 0.5f..2f, steps = 5,
                 modifier = Modifier.testTag("speech_rate").semantics { contentDescription = "朗读语速" })
@@ -213,4 +221,16 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             if (session.deadline > 0) TextButton(onClick = { session.sleepFor(0) }) { Text("取消定时") }
         }
     }, confirmButton = { TextButton(onClick = nav.close) { Text("关闭朗读") } })
+}
+
+@Composable
+internal fun SpeechWindowFocus(session: NovelSpeechSession) {
+    val window = LocalView.current
+    DisposableEffect(window, session) {
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+            if (!focused && session.busy) session.pause("朗读窗口已失焦，朗读已暂停。")
+        }
+        window.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+        onDispose { if (window.viewTreeObserver.isAlive) window.viewTreeObserver.removeOnWindowFocusChangeListener(listener) }
+    }
 }

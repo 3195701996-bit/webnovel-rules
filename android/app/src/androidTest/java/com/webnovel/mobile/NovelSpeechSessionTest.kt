@@ -86,6 +86,58 @@ class NovelSpeechSessionTest {
         }
     }
 
+    @Test fun pronunciationPreviewUsesSameVoiceWithoutMovingOrSavingAndIgnoresLateCallbacks() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val scope = CoroutineScope(Dispatchers.Main.immediate)
+            val output = Driver()
+            val saved = mutableListOf<Int>()
+            val moved = mutableListOf<Int>()
+            val raw = listOf("原名", "[图]", "单行")
+            val displayed = listOf("句".repeat(6) + "小舟", "[图]", "單行")
+            val rules = NovelPronunciations(listOf(Pronunciation("單", "短"), Pronunciation("單行", "小舟"),
+                Pronunciation("句", "J".repeat(53)), Pronunciation("小舟", "𠮷 sailor")))
+            val session = NovelSpeechSession(output, scope, displayed, raw, setOf("[图]"), 0,
+                saved::add, moved::add, { false })
+            try {
+                session.open()
+                output.events.ready(listOf(local), "")
+                session.setPronunciations(rules)
+                session.play()
+                val first = output.requests.last()
+                assertEquals("J".repeat(318) + "𠮷", first.second)
+                output.events.started(first.first)
+                output.events.range(first.first, 318)
+                session.pause()
+                session.preview(rules.render("單行"))
+                val example = output.requests.last()
+                assertEquals("小舟", example.second)
+                output.events.started(example.first)
+                output.events.done(example.first)
+                assertEquals(SpeechState.Paused, session.state)
+                assertEquals(listOf(0), saved)
+                assertTrue(moved.isEmpty())
+                session.play()
+                val resumed = output.requests.last()
+                assertEquals("𠮷 sailor", resumed.second)
+                output.events.done(example.first)
+                assertEquals(resumed, output.requests.last())
+                output.events.started(resumed.first)
+                output.events.done(resumed.first)
+                val second = output.requests.last()
+                assertEquals("小舟", second.second)
+                assertEquals(listOf(2), moved)
+                session.setPronunciations(rules.remove("單行"))
+                output.events.started(second.first)
+                output.events.done(second.first)
+                assertEquals(SpeechState.Paused, session.state)
+                session.play()
+                assertEquals("短行", output.requests.last().second)
+                assertEquals(displayed, session.lines)
+                assertEquals(2, session.paragraph)
+            } finally { session.close(); scope.cancel() }
+        }
+    }
+
     @Test fun missingEngineRemoteOnlyAndDeniedFocusNeverClaimPlayback() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val scope = CoroutineScope(Dispatchers.Main.immediate)

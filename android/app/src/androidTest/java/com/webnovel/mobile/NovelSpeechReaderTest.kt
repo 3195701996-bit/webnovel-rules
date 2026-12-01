@@ -192,7 +192,8 @@ class NovelSpeechReaderTest {
 
     @Test fun unavailableSystemServiceGivesVisibleReason() {
         // Change engine availability only on this task's disposable AVDs.
-        Assume.assumeTrue(Shell.run("getprop ro.boot.qemu.avd_name").trim().startsWith("Speech051_"))
+        val avd = Shell.run("getprop ro.boot.qemu.avd_name").trim()
+        Assume.assumeTrue(avd.startsWith("Speech051_") || avd in setOf("Pronunciation124_API35", "Pronunciation124_API36"))
         val pm = ctx.packageManager
         val service = pm.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
             .map { it.serviceInfo.packageName }.distinct().single()
@@ -202,6 +203,10 @@ class NovelSpeechReaderTest {
             click("朗读")
             wait(status("引擎无法启动"))
             ui.onNodeWithText("开始朗读").assertIsNotEnabled()
+            click("本书发音")
+            ui.onNodeWithText("试听例句").assertIsNotEnabled()
+            ui.onNodeWithText("添加读法").assertIsEnabled()
+            click("返回朗读")
             assertNull(library.position())
         } finally {
             val command = if (original == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) "default-state" else "enable"

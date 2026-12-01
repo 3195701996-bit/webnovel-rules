@@ -34,6 +34,14 @@ internal class NovelSpeechSession(
     private var watchdog: Job? = null
     private var active: String? = null
     private var cursor = 0
+    private var pronunciations = NovelPronunciations()
+    private var utterance = ""
+    private var example = false
+    private var readingCursor = 0
+    private var readingState = SpeechState.Idle
+    private var readingMessage = ""
+    var previewResult by mutableStateOf<String?>(null)
+        private set
     private var chunkStart = 0
     private var chunkEnd = 0
     private var closed = false
@@ -97,18 +105,48 @@ internal class NovelSpeechSession(
         if (continuePlaying) play()
     }
 
+    fun setPronunciations(rules: NovelPronunciations) {
+        if (pronunciations === rules) return
+        if (busy) pause()
+        pronunciations = rules
+        cursor = 0
+    }
+
     fun play() {
         if (closed || busy || expired()) return
-        val selected = voice ?: return
         if (paragraph !in lines.indices) { message = "当前视口没有可朗读的正文段落。"; return }
-        if (selected.online && !online()) { pause("当前断网，请选择本机声音。"); return }
-        if (!output.focus()) { pause("未获得音频焦点，请回到前台后重试。"); return }
+        if (!obtainVoiceFocus()) return
+        utterance = pronunciations.render(lines[paragraph])
         queue()
+    }
+
+    fun preview(text: String) {
+        previewResult = null
+        if (closed || busy || text.isBlank() || expired() || !obtainVoiceFocus()) return
+        readingState = state
+        readingMessage = message
+        readingCursor = cursor
+        cursor = 0
+        example = true
+        utterance = text
+        queue()
+    }
+
+    fun dismissPreview() {
+        if (example) pause()
+        previewResult = null
+    }
+
+    private fun obtainVoiceFocus(): Boolean {
+        val selected = voice ?: return false
+        if (selected.online && !online()) { pause("当前断网，请选择本机声音。"); return false }
+        if (!output.focus()) { pause("未获得音频焦点，请回到前台后重试。"); return false }
+        return true
     }
 
     private fun queue() {
         if (expired()) return
-        val line = lines[paragraph]
+        val line = utterance
         chunkStart = cursor
         // Small chunks also bound how much older engines repeat when range callbacks are absent.
         var end = (cursor + 320).coerceAtMost(line.length)
@@ -133,14 +171,14 @@ internal class NovelSpeechSession(
         if (active != id || expired()) return
         watchdog?.cancel()
         state = SpeechState.Playing
-        message = "正在朗读"
-        rememberParagraph(paragraph)
+        message = if (example) "正在试听" else "正在朗读"
+        if (!example) rememberParagraph(paragraph)
     }
 
     override fun range(id: String, start: Int) {
         if (active != id || start !in 0 until chunkEnd - chunkStart) return
         val at = chunkStart + start
-        if (at > 0 && Character.isSurrogatePair(lines[paragraph][at - 1], lines[paragraph][at])) return
+        if (at > 0 && Character.isSurrogatePair(utterance[at - 1], utterance[at])) return
         cursor = at
     }
 
@@ -149,7 +187,8 @@ internal class NovelSpeechSession(
         if (state != SpeechState.Playing) { pause("系统未确认实际开始朗读。"); return }
         active = null
         cursor = chunkEnd
-        if (cursor < lines[paragraph].length) { queue(); return }
+        if (cursor < utterance.length) { queue(); return }
+        if (example) { pause("试听结束"); return }
         val next = neighbor(1)
         cursor = 0
         if (next == null) {
@@ -158,6 +197,7 @@ internal class NovelSpeechSession(
         } else {
             paragraph = next
             reveal(next)
+            utterance = pronunciations.render(lines[next])
             queue()
         }
     }
@@ -165,17 +205,33 @@ internal class NovelSpeechSession(
     override fun failed(id: String, reason: String) { if (active == id) pause(reason) }
     override fun focusLost() { if (busy) pause("已失去音频焦点，朗读已暂停。") }
 
-    private fun invalidate() { active = null; watchdog?.cancel(); output.silence() }
+    private fun invalidate() {
+        active = null
+        watchdog?.cancel()
+        output.silence()
+        if (example) {
+            cursor = readingCursor
+            example = false
+        }
+    }
 
     fun pause(reason: String = "已暂停") {
+        val wasExample = example
         invalidate()
-        state = SpeechState.Paused
-        message = reason
+        if (wasExample) {
+            previewResult = reason
+            state = readingState
+            message = readingMessage
+        } else {
+            state = SpeechState.Paused
+            message = reason
+        }
     }
 
     fun stop(reason: String = "已停止") {
         invalidate()
         sleepFor(0)
+        previewResult = null
         cursor = 0
         state = SpeechState.Idle
         message = reason
