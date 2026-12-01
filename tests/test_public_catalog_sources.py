@@ -141,6 +141,9 @@ def test_aozora_retired_category_and_search_results():
 def test_web_discovery_can_select_adapter_without_rule_url(reader_browser):
     from playwright.sync_api import expect
     base, page = reader_browser
+    # This case exercises edition search. Visible rows also request optional
+    # chapter counts; keep those network jobs out of the offline browser run.
+    page.route("**/api/search-toc-count", lambda route: route.fulfill(json={"ok": False}))
     page.goto(base + "/")
     selector = page.locator("#search-source")
     selector.select_option("zh.wikisource.org", timeout=10000)

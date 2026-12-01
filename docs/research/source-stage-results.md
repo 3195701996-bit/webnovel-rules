@@ -181,6 +181,12 @@ Android API 36 从来源分组分别搜索日、韩、德、西语译本。从�
 
 ### 内置书目受众调整
 
+2026-12-01 从古登堡官方总目核对了 79,769 条版本元数据。此前在分类、搜索和文件入口都能复现三个遗漏：图画书主题附带地区名（23594）、副标题明示给幼儿的戏剧（51180），以及完整记录标明儿童故事、搜索结果却缺少该标记的版本（54050）。修订后，有低龄受众依据的版本从 1,504 个增加到 2,015 个。新增的 511 个版本中，510 个有明确的儿童文学体裁，另一个有明确的出版副标题。仅有宽泛青少年体裁的书不作为这一轮新增排除项。原表中有依据的版本全部保留。[古登堡总目](https://www.gutenberg.org/ebooks/offline_catalogs.html) · [副标题实例](https://www.gutenberg.org/ebooks/51180) · [可复跑的元数据核对工具](../../tools/check_opds_audience_snapshot.py)
+
+手机宽度 Chrome 重放原始书目字段，确认三个版本的列表和详情均无取书按钮，直接重放旧文件地址也会在传输前被拒绝。《傲慢与偏见》的卡片和取书入口可用。同样的三条旧取书请求在断网的 Android API 35 模拟器上经内置引擎核对，没有请求文件，也没有创建本地书籍。单本加入书架、批量加入和已保存的旧版本入口也按当前书目重新判断。[书架回归](../../tests/test_batch_shelves.py) · [Android 书目回归](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
+
+公开书目未注明年龄时，取得文件后、写入书库前还会检查文件本身。EPUB 使用当前阅读版本的出版受众与适读年龄字段；CBZ 使用 ComicInfo 的 Early Childhood 分级。用同名工程报告及测绘图的合成样本验证，教师版、混合受众版、适合所有人的漫画均可导入。不含受众说明的文件无法仅凭这些字段判断。这里检查的是下载文件的元数据，无须解析故事正文推测读者年龄。[EPUB 取书回归](../../tests/test_opds_epub_audience.py) · [漫画取书回归](../../tests/test_opds.py) · [ComicInfo 分级规范](https://anansi-project.github.io/docs/comicinfo/schemas/v2.0)
+
 2026-12-01 复核古登堡初级读本。第 40415 版《Tower's Little Primer》的出版分类为初级读本，副标题明确指向小学最低年级。另外 11 个版本同时归入初级读本和儿童故事、诗歌或戏剧等类别，已一并补入。对账后的古登堡版本快照含 1,504 个有受众依据的版本。相同题名的私人条目、面向教师的研究版和仅有「初级读本」分类的未核实版本有各自的对照用例。[出版方版本卡](https://www.gutenberg.org/ebooks/40415) · [初级读本主题目录](https://www.gutenberg.org/ebooks/subject/5491) · [快照生成与回归](../../tests/test_opds_preset_audience.py)
 
 使用同一批官方元数据重放，搜索与详情入口中第 40415 版均由 1 条变为 0 条。第 14642 版的 25 条推荐在应用中原有 13 条可见，现在保留 11 条。《傲慢与偏见》等其余作品保持原序。Android API 36 的隔离书库断网后重放旧链接，第 40415 版 EPUB 和第 26164 版 TXT 均在请求书籍和写入书架前返回受众提示。[推荐页](https://opds-test.pglaf.org/opds/also?id=14642) · [Android 旧目录验收](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicCatalogTest.kt)
