@@ -142,7 +142,8 @@ def chapter_notices(snapshot, history, read_ids, partial_ids):
     last_read = max((i for i, row in enumerate(chapters) if row["id"] in read_ids), default=-1) if tracked else -1
     exact = set(history.get("read_chapter_ids") or ())
     exact.update(str(r.get("id") or "") for r in history.get("read_chapters", []) if isinstance(r, dict))
-    exact.add(str(history.get("chapter_id") or ""))
+    if not history.get("position_claimed"):
+        exact.add(str(history.get("chapter_id") or ""))
     for index, row in enumerate(chapters):
         cid = row["id"]
         if cid in partial_ids:

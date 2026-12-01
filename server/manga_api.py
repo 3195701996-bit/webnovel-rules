@@ -1230,7 +1230,7 @@ def _merge_identity_values(rows, *, retain_current_read=False):
     for i, (_, value) in enumerate(rows):
         if "idx" in value:
             # Cursor fields must describe the same read, even across transport aliases.
-            for field in ("chapter_id", "chapter_label", "pos"):
+            for field in ("chapter_id", "chapter_label", "pos", "position_claimed"):
                 merged.pop(field, None)
         merged.update(value)
         stored_ids = value.get("read_chapter_ids") or []
@@ -1244,7 +1244,7 @@ def _merge_identity_values(rows, *, retain_current_read=False):
         stored_rows = value.get("read_chapters") or []
         if not isinstance(stored_rows, list):
             stored_rows = []
-        if (retain_current_read or i < len(rows) - 1) and "idx" in value:
+        if (retain_current_read or i < len(rows) - 1) and "idx" in value and not value.get("position_claimed"):
             # Pre-tracking versions kept only this cursor. Preserve it before
             # a new read or a newer alias replaces it, without inventing earlier reads.
             cursor_id = str(value.get("chapter_id") or "")
@@ -1304,7 +1304,7 @@ def _manga_read_id_set(history, chapters):
     latest_id = str(history.get("chapter_id") or "")
     latest_label = str(history.get("chapter_label") or _pos_chapter_label(
         history.get("pos", "")))
-    if latest_id or latest_label:
+    if (latest_id or latest_label) and not history.get("position_claimed"):
         records = [*records, {"id": latest_id, "label": latest_label}]
     current_ids = {str(chapter.get("id") or "") for chapter in chapters}
     unresolved = []

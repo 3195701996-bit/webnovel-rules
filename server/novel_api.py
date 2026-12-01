@@ -2909,9 +2909,16 @@ def api_book_progress_save(book_key):
     elif chapter_url:
         return jsonify(ok=False, error="本机目录不可用，已保留原进度"), 409
 
+    if state and isinstance(state.get("book"), dict):
+        title = state["book"].get("name")
+        if isinstance(title, str) and title.strip():
+            record["book_title"] = title[:1024]
+
     def _merge(data):
         if book_key in data and not isinstance(data[book_key], dict):
             raise InvalidProgressStore("这本小说的阅读进度格式异常")
+        if "book_title" not in record and (data.get(book_key) or {}).get("book_title"):
+            record["book_title"] = data[book_key]["book_title"]
         data[book_key] = dict(record, ts=time.time())
         return data
 
