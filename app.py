@@ -80,6 +80,7 @@ from server import manga_api as _manga_api
 from server import capabilities as _capabilities
 from server import storage_api as _storage_api
 from server import net_api as _net_api
+from server import reading_stats
 from server import reading_status as _reading_status
 from server import related as _related
 from server import content_advisories, discovery_feed, edition_links, rss_api, source_groups
@@ -108,6 +109,7 @@ app.register_blueprint(edition_links.bp)
 app.register_blueprint(rss_api.bp)
 app.register_blueprint(source_groups.bp)
 app.register_blueprint(_related.bp)
+app.register_blueprint(reading_stats.bp)
 app.register_blueprint(_reading_status.bp)
 app.register_blueprint(_transfer_api.bp)
 app.register_blueprint(_source_repository_bp)

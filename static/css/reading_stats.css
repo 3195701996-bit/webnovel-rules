@@ -1,0 +1,15 @@
+.reading-stats { max-width: 64rem; margin: auto; padding: clamp(1rem,4vw,2.5rem); }
+.reading-stats h1, .reading-stats h2 { margin-block: .65em; }
+.reading-stats form { display:flex; gap:.75rem; align-items:end; flex-wrap:wrap; }
+.reading-stats label { display:grid; gap:.25rem; }
+.reading-stats :is(input,select) { font:inherit; color:inherit; background:var(--bg-card); border:1px solid var(--border); border-radius:.4rem; padding:.45rem; }
+.reading-stats #calendar { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap:1.25rem; }
+.reading-stats .days { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+.reading-stats .days span { text-align:center; }
+.reading-stats .days button { min-height:2rem; border:0; border-radius:.25rem; font:inherit; color:var(--text-primary); background:var(--bg-hover); }
+.reading-stats .days [data-level="1"] { background:#c5e1d7; color:#172f28; }
+.reading-stats .days [data-level="2"] { background:#81baa7; color:#152e26; }
+.reading-stats .days [data-level="3"] { background:#39796a; color:white; }
+.reading-stats .days [data-level="4"] { background:#194e42; color:white; }
+.reading-stats .days [aria-pressed=true] { outline:2px solid var(--text-primary); outline-offset:-2px; font-weight:bold; }
+.reading-stats [hidden] { display:none!important; }

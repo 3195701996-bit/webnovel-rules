@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阅读统计 · 书架</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/reading_stats.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="reading-stats"><a href="/library?tab=recent">← 最近阅读</a>
+<h1>阅读统计</h1>
+<form id="range"><label>查看范围 <select name="period"><option value="week">周</option><option value="month">月</option><option value="year">年</option></select></label>
+<label>选择日期 <input type="date" name="date" required></label><button class="btn" type="submit">查看</button></form>
+<p id="notice" role="status"></p>
+<section id="report" aria-labelledby="period-title" hidden>
+<h2 id="period-title"></h2><p id="total"></p>
+<p id="timezone"></p>
+<div id="calendar" aria-label="每日阅读时长热力图"></div>
+<p>颜色越深，阅读时间越长。点选日期可查看当天时长。</p><output id="selected-day"></output>
+</section></main>
+<script src="/static/js/reading_intervals.js"></script><script src="/static/js/reading_stats.js"></script>
+</body></html>

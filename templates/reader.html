@@ -935,6 +935,7 @@ function requireChapterChoice(message = '上次阅读的章节无法唯一定位
   ++_gotoSeq;
   _progressReady = false;
   window._retryProgressRead = null;
+  $('#paper').removeAttribute('aria-busy');
   $('#paper').textContent = message;
   currentIdx = 0;
   displayedChapter = null;
@@ -1074,6 +1075,7 @@ async function goto(idx, expectedUrl) {
     preloadAdjacent(idx);
     return;
   }
+  paper.setAttribute('aria-busy', 'true');
   const hasOld = currentIdx >= 1;   // 已有成功显示的章节：加载期间保留旧正文与旧进度
   if (hasOld) $('#nav-info').textContent = '⏳ 加载第 ' + idx + ' 章…';
   else paper.innerHTML = '<div class="loading">加载中…</div>';
@@ -1131,6 +1133,8 @@ async function goto(idx, expectedUrl) {
     } else {
       paper.innerHTML = '<div class="loading">⚠ 加载失败: ' + e + '</div>';
     }
+  } finally {
+    if (seq === _gotoSeq) paper.removeAttribute('aria-busy');
   }
 }
 
@@ -1155,11 +1159,13 @@ function chapterParagraph(ch, line, paragraph) {
     return '<p><img loading="lazy"' + size + ' style="display:block;max-width:100%;height:auto;margin:auto" src="/api/books/'
       + encodeURIComponent(KEY) + '/assets/' + image.file + '" alt="' + escapeHtml(displayText(image.decorative ? '' : image.alt || '插图')) + '"></p>';
   }
-  return '<p>' + escapeHtml(paragraph == null ? displayText(text) : projectionAt(paragraph).text) + '</p>';
+  const tag = ch.unavailable_images?.includes(text) ? '<p data-unavailable-image>' : '<p>';
+  return tag + escapeHtml(paragraph == null ? displayText(text) : projectionAt(paragraph).text) + '</p>';
 }
 
 function renderChapter(ch) {
   // 过滤与章节标题重复的首段（部分源正文首行重复章节标题）
+  $('#paper').removeAttribute('aria-busy');
   displayedChapter = ch;
   displayedRawLines = readableLines(ch);
   projectedLines.clear();
@@ -1839,5 +1845,6 @@ window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
 let topicAnnotation = new URLSearchParams(location.search).get('annotation');
 init();
 </script>
+<script src="/static/js/reading_intervals.js"></script>
 </body>
 </html>
