@@ -339,15 +339,25 @@ def candidates(dialog):
 @contextmanager
 def only_resolve_request(book):
     requests = []
+    intervals = []
 
     def record(request):
         if request.resource_type in ("xhr", "fetch"):
-            requests.append((request.method, request.url))
+            if request.method == "POST" and request.url == book.base + "/api/reading-stats/intervals":
+                intervals.append(request.post_data_json)
+            else:
+                requests.append((request.method, request.url))
 
     book.page.on("request", record)
     try:
         yield
         assert requests == [("POST", book.api + "/references/resolve")]
+        # Opening a dialog ends the preceding foreground interval. That independent
+        # write may finish here and must contain no chapter, quotation or reference.
+        for batch in intervals:
+            assert set(batch) == {"intervals"} and batch["intervals"]
+            assert all(set(row) == {"id", "kind", "start_ms", "end_ms"} and row["kind"] == "novel"
+                       for row in batch["intervals"])
     finally:
         book.page.remove_listener("request", record)
 
