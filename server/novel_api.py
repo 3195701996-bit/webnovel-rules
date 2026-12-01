@@ -15,7 +15,7 @@ from engine import novel_locations, source_verify
 from engine.search_service import toc_cache_key
 from engine.source_mgr import (load_all, load_enabled, get_by_uid, find_source, preferred_search_record,
                                import_sources, delete_source, set_enabled,
-                               validate_source)
+                               validate_source, withdrawn_novel_edition)
 from engine.crawler import SourceCrawler
 from engine.crawler import (export_is_fresh as _export_is_fresh,
                             merge_book_txt as _merge_book_txt)
@@ -2248,6 +2248,11 @@ def api_search_toc(count_only):
     else:
         start = (page - 1) * 5000
         result.update(chapters=chapters[start:start + 5000], has_more=start + 5000 < len(chapters))
+        if chapters and src.get("enabled", True) and not withdrawn_novel_edition(source_uid, book_url):
+            result["position_target"] = {
+                "kind": "novel", "key": book_key_of(source_uid, book_url),
+                "catalog": {"source_uid": source_uid, "book_url": book_url},
+            }
     return jsonify(result)
 
 

@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,6 +13,7 @@ from flask import Blueprint, jsonify, request
 from engine import novel_locations, txt_catalog
 from engine.app_utils import (
     InvalidProgressStore,
+    book_key_of,
     cache_key_of,
     chapter_cache_valid,
     file_fingerprint,
@@ -24,6 +25,8 @@ from engine.manga.download_manager import _sort_chapters
 from engine.manga.local_cbz import split_chapters
 from engine.manga.position import history_label, history_page
 from engine.novel_annotations import edition_id
+from engine.search_service import toc_cache_key
+from engine.source_mgr import withdrawn_novel_edition
 from server import book_activity, manga_api, novel_api, state
 
 bp = Blueprint("reading_position", __name__, url_prefix="/api/reading-position")
@@ -344,8 +347,42 @@ def manga_catalog(work):
     )
 
 
-def catalog(work):
-    return novel_catalog(work) if work["kind"] == "novel" else manga_catalog(work)
+def source_catalog_key(work, reference):
+    if "catalog" not in reference:
+        return None
+    remote = reference["catalog"]
+    if work["kind"] != "novel" or not isinstance(remote, dict):
+        raise PositionError("换源需要小说来源目录")
+    uid, url = remote.get("source_uid"), remote.get("book_url")
+    if (not isinstance(uid, str) or not isinstance(url, str) or not 0 < len(url) <= 8192
+            or not url.startswith(("https://", "http://"))
+            or any(ord(c) < 32 or 0xd800 <= ord(c) <= 0xdfff for c in url)
+            or book_key_of(uid, url) != work["key"]):
+        raise PositionError("所选书源与作品标识不一致")
+    source = novel_api.get_by_uid(uid)
+    if not source or not source.get("enabled", True) or withdrawn_novel_edition(uid, url):
+        raise PositionError("当前书源或作品已不可用", 409)
+    return toc_cache_key(source, url)
+
+
+def catalog(work, lookup):
+    if lookup is None:
+        return novel_catalog(work) if work["kind"] == "novel" else manga_catalog(work)
+    # The caller holds the TOC lock. This lookup never calls a source or downloads chapters.
+    info = state._toc_cache.get(lookup)
+    if (not isinstance(info, dict) or not isinstance(info.get("chapters"), list)
+            or not info["chapters"] or type(info.get("ts")) not in (int, float)
+            or not 0 <= time.time() - info["ts"] < state.TOC_CACHE_TTL):
+        raise PositionError("来源目录已过期，请重新打开该来源的详情", 409)
+    chapters = info["chapters"]
+    urls = novel_locations.chapter_urls(chapters)
+    duplicates = novel_locations.ambiguous_cache_keys(urls)
+    rows = [
+        (ident, novel_locations.chapter_name(ch, i), i, None, None)
+        for i, (ch, ident) in enumerate(zip(chapters, urls), 1)
+        if ident and cache_key_of(ident) not in duplicates
+    ]
+    return lookup, info.get("name") or work["key"], rows
 
 
 def digest(value):
@@ -411,7 +448,9 @@ def preview():
     old_work = previous_work(body, work)
     offset, limit, query = paging(body)
     old, current = unpack_records(read_progress_map(store_path(work)), old_work, work)
-    data = catalog(work)
+    lookup = source_catalog_key(work, body["work"])
+    with state._toc_lock if lookup else nullcontext():
+        data = catalog(work, lookup)
     kind = work["kind"]
     choices = data[2]
     value = value_at(old, kind)
@@ -467,8 +506,10 @@ def apply():
         or not isinstance(revision, str)
     ):
         raise PositionError("请明确选择目标章节和章内位置")
-    with reserve(work):
-        data = catalog(work)
+    lookup = source_catalog_key(work, body["work"])
+    lock = state._toc_lock if lookup else reserve(work)
+    with lock:
+        data = catalog(work, lookup)
         stamp = digest(data)
         selected = next((row for row in data[2] if row[0] == ident), None)
 
@@ -485,9 +526,9 @@ def apply():
         def save(store):
             old, current = unpack_records(store, old_work, work)
             if digest([work, old_work, stamp, old, current]) != revision:
-                raise PositionError("阅读位置或本地目录已变化，请重新预览", 409)
+                raise PositionError("阅读位置或作品目录已变化，请重新预览", 409)
             if selected is None:
-                raise PositionError("所选章节不在当前本地目录")
+                raise PositionError("所选章节不在当前可选目录")
             cid, name, index, _count, _ = selected
             value = value_at(old, work["kind"])
             if mode == "previous" and (

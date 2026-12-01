@@ -1,5 +1,5 @@
 // Only apply writes. Every chapter button is bound to the preview that displayed it.
-function bindReadingPosition(work, reloadDetail) {
+function bindReadingPosition(localWork, reloadDetail) {
   const opener = document.getElementById('recover-position-open');
   const dialog = document.getElementById('recover-position');
   const el = selector => dialog.querySelector(selector);
@@ -7,6 +7,7 @@ function bindReadingPosition(work, reloadDetail) {
   const status = el('[role=status]'), results = el('[data-results]');
   const freshPage = () => ({query:'', offsets:[0], next:null});
   let historyPage, chapterPage, previous, preview, chosen, pending, writing = false;
+  let work = localWork;
 
   function clearReview() {
     chosen = preview = null;
@@ -165,7 +166,7 @@ function bindReadingPosition(work, reloadDetail) {
       if (!data.ok) throw Error(data.error || '无法确认保存结果');
       el('[data-compare]').hidden = true;
       status.textContent = '已更新本版本的续读位置。' + chapterLabel(data);
-      reloadDetail();
+      if (!body.work.catalog) reloadDetail();
     } catch (error) {
       status.textContent = (error.status === 409 ? '阅读记录或目录已变化。' : error.message + '。') + '请重新核对后选择。';
       el('[data-compare]').hidden = true;
@@ -185,8 +186,15 @@ function bindReadingPosition(work, reloadDetail) {
   el('[data-close]').onclick = () => dialog.close();
   dialog.addEventListener('cancel', event => { if (writing) event.preventDefault(); });
   dialog.addEventListener('close', () => { if (!dialog.open) pending?.abort(); });
-  return (title, local) => {
-    opener.hidden = !local;
-    el('[data-target]').textContent = '本版本 · ' + title;
+  return (title, visible, sourceTarget = null) => {
+    const target = sourceTarget || localWork;
+    if (dialog.open && (work.key !== target.key || !visible)) dialog.close();
+    work = target;
+    opener.hidden = !visible;
+    const label = sourceTarget ? '从其他版本迁入阅读位置' : '找回其他版本的阅读位置';
+    opener.textContent = el('#recover-position-heading').textContent = label;
+    el('[data-target]').textContent = sourceTarget
+      ? title + ' · ' + sourceTarget.catalog.source_uid + '。下载这个版本后可从所选位置继续阅读。'
+      : '本版本 · ' + title;
   };
 }

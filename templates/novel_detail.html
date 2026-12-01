@@ -693,6 +693,7 @@ function showSearchTopics(src, metadata) {
 
 function selectSource(src) {
   if (!src) return;
+  showPositionRecovery('', false);
   $('#publisher-accessibility').hidden = true;
   showRelatedFor(null);
   showEditionsFor(null);
@@ -736,6 +737,9 @@ async function loadSearchToc(src, gen, signal) {
     if (gen !== _srcGen) return;   // A04: 已换源，过期目录响应直接丢弃
     if (!d.ok) throw new Error(d.error || '目录获取失败');
     const chs = d.chapters || [];
+    if (chs.length && d.position_target?.catalog?.source_uid === src.source_uid) {
+      showPositionRecovery(d.name || NAME || src.book_url, true, d.position_target);
+    }
     detailChapters = chs;
     $('#chap-count').textContent = chs.length ? chs.length + ' 章' : '';
     list.innerHTML = '';
