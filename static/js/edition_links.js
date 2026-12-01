@@ -22,17 +22,62 @@
   }
 
   function routeInfo(row) {
-    const work = reference(row);
-    if (work.kind === 'manga') {
-      const query = new URLSearchParams({source:work.source, id:work.key});
-      if (work.local) query.set('catalog', 'local');
-      return {href:'/manga_detail?' + query,
-        text:[work.local ? '本地目录' : '在线目录', work.source, work.key].join(' · ')};
+    let source = row.source === 'local_cbz' ? 'CBZ' : row.source || '';
+    if (/^https?:\/\//i.test(source)) {
+      try { source = new URL(source).hostname; } catch { /* Keep the supplied source name. */ }
     }
-    const online = work.url && !row.cached && !row.local;
-    const query = online ? {source_uid:work.source, book_url:work.url} : {key:row.key};
-    return {href:'/novel_detail?' + new URLSearchParams({...query, name:work.title}),
-      text:online ? work.source + ' · ' + work.url : '本地书库 · ' + row.key};
+    if ([...source].length > 24) source = [...source].slice(0, 23).join('') + '…';
+    if (row.kind === 'manga') {
+      const query = new URLSearchParams({source:row.source, id:row.key});
+      if (row.local) query.set('catalog', 'local');
+      return {href:'/manga_detail?' + query, text:[row.local ? '本地目录' : '在线目录', source].filter(Boolean).join(' · ')};
+    }
+    const online = row.url && row.source && row.source !== 'local' && !row.cached && !row.local;
+    const missing = !online && row.cached === false;
+    const query = online ? {source_uid:row.source, book_url:row.url} : {key:row.key};
+    return {href:missing ? null : '/novel_detail?' + new URLSearchParams({...query, name:row.title}),
+      text:[online ? '在线书源' : '本地书库', source, missing && '本地文件不可用'].filter(Boolean).join(' · ')};
+  }
+
+  function displayTitle(row) {
+    if (row.title?.length > 32 && (row.title === row.key || row.title === row.url)) {
+      return row.kind === 'novel' ? '未命名小说' : '未命名漫画';
+    }
+    return row.title;
+  }
+
+  function editionRows(rows) {
+    const ties = new Map();
+    const editions = rows.map(row => {
+      const {href, text} = routeInfo(row);
+      const title = displayTitle(row);
+      const heading = row.label || title;
+      const detail = [heading !== title && title, text].filter(Boolean).join(' · ');
+      const entry = {row, heading, detail, href};
+      const key = JSON.stringify([heading, detail]);
+      if (!ties.has(key)) ties.set(key, []);
+      ties.get(key).push(entry);
+      return entry;
+    });
+    for (const matches of ties.values()) {
+      if (matches.length < 2) continue;
+      const copies = matches.map(entry => {
+        const {source, key, url} = entry.row;
+        return {entry, code:[...(key || url)].slice(-6).join(''), identity:JSON.stringify([source, key, url])};
+      });
+      const collision = new Set(copies.map(copy => copy.code)).size < copies.length;
+      // The current edition moves to the top. Rank colliding codes by exact identity, never by display order.
+      if (collision) {
+        copies.sort((a, b) => {
+          if (a.identity === b.identity) return 0;
+          return a.identity < b.identity ? -1 : 1;
+        });
+      }
+      copies.forEach(({entry, code}, index) => {
+        entry.detail += ' · #' + code + (collision ? '-' + (index + 1) : '');
+      });
+    }
+    return editions;
   }
 
   function sameEdition(a, b) {
@@ -70,13 +115,13 @@
     return el;
   }
 
-  function describe(article, row, index) {
+  function describe(article, edition, index) {
     const title = article.querySelector('h3'), route = article.querySelector('.edition-route');
     title.id = 'edition-title-' + index; route.id = 'edition-route-' + index;
     article.setAttribute('aria-labelledby', title.id);
     article.setAttribute('aria-describedby', route.id);
-    title.textContent = row.label || row.title;
-    route.textContent = [row.current && '当前版本', row.label && row.title, routeInfo(row).text].filter(Boolean).join(' · ');
+    title.textContent = edition.heading;
+    route.textContent = (edition.row.current ? '当前版本 · ' : '') + edition.detail;
   }
 
   function renderMembers(message = '', focusRow, focusAction) {
@@ -84,21 +129,27 @@
     const link = button('关联版本', () => picker(), true);
     panel.replaceChildren(link);
     let nextFocus = link;
-    for (const [index, row] of group.editions.entries()) {
+    for (const [index, edition] of editionRows(group.editions).entries()) {
+      const {row, heading, detail, href} = edition;
       const article = dialog.querySelector('template[data-member]').content.firstElementChild.cloneNode(true);
-      describe(article, row, index);
+      describe(article, edition, index);
       const control = key => article.querySelector('[data-' + key + ']');
-      control('open').href = routeInfo(row).href;
+      const open = control('open');
+      if (href) open.href = href;
+      else { open.setAttribute('role', 'link'); open.setAttribute('aria-disabled', 'true'); }
       control('own').setAttribute('aria-pressed', String(!!row.owned));
       control('prefer').setAttribute('aria-pressed', String(!!row.preferred));
       control('own').onclick = () => save('own', row, {owned:!row.owned});
       control('prefer').onclick = () => save(row.preferred ? 'clear_preferred' : 'prefer', row);
-      control('label').onclick = () => editLabel(row);
+      control('label').onclick = () => editLabel(edition);
       control('unlink').hidden = group.editions.length < 2;
       control('unlink').onclick = () => {
-        if (confirm('解除「' + (row.label || row.title) + '」与其他版本的关联？\n' + routeInfo(row).text)) save('unlink', row);
+        if (confirm('解除「' + heading + '」与其他版本的关联？\n' + detail)) save('unlink', row);
       };
-      if (focusRow && sameEdition(row, focusRow)) nextFocus = control(focusAction) || link;
+      if (focusRow && sameEdition(row, focusRow)) {
+        const action = focusAction === 'open' && !href ? 'label' : focusAction;
+        nextFocus = control(action) || link;
+      }
       panel.append(article);
     }
     if (focusAction) nextFocus.focus();
@@ -141,7 +192,7 @@
     }
   }
 
-  function editLabel(row) {
+  function editLabel({row, heading, detail}) {
     begin();
     const form = document.createElement('form'), label = document.createElement('label');
     const input = document.createElement('input'), submit = button('保存名称', null, true);
@@ -150,7 +201,7 @@
     input.oninput = () => input.setCustomValidity([...input.value.trim()].length > 120 ? '版本名称最多 120 个字符' : '');
     form.onsubmit = event => { event.preventDefault(); save('label', row, {label:input.value.trim()}); };
     const context = document.createElement('p');
-    context.textContent = row.title + ' · ' + routeInfo(row).text;
+    context.textContent = heading + ' · ' + detail;
     panel.replaceChildren(context, form, button('取消', () => renderMembers('', row, 'label')));
     input.focus();
   }
@@ -170,12 +221,12 @@
         const params = new URLSearchParams({kind:anchor.kind, q:query, page:pageNumber});
         const data = await requestJSON('/api/shelves/search?' + params, {signal});
         if (signal.aborted) return;
-        for (const [index, item] of data.entries.entries()) {
-          if (item.kind !== anchor.kind || group.editions.some(row => sameEdition(item, row))) continue;
+        const candidates = data.entries.filter(item => item.kind === anchor.kind && !group.editions.some(row => sameEdition(item, row)));
+        for (const [index, edition] of editionRows(candidates).entries()) {
           const article = document.createElement('article'), title = document.createElement('h3');
           const info = document.createElement('p');
-          info.className = 'edition-route'; article.append(title, info); describe(article, item, index);
-          article.append(button('选择', () => choose(item, query, data.page)));
+          info.className = 'edition-route'; article.append(title, info); describe(article, edition, index);
+          article.append(button('选择', () => choose(edition, query, data.page)));
           results.append(article);
         }
         notice.textContent = results.childElementCount ? '' : '本页没有可关联的版本。';
@@ -196,8 +247,8 @@
     input.value = term; input.focus(); search(page);
   }
 
-  async function choose(item, term, page) {
-    const other = reference(item);
+  async function choose(edition, term, page) {
+    const other = reference(edition.row);
     const signal = begin('正在读取所选版本…');
     const back = button('返回搜索', () => picker(term, page));
     panel.replaceChildren(back); back.focus();
@@ -209,7 +260,7 @@
       }
       const selected = candidate.editions.find(row => row.current);
       const context = document.createElement('p');
-      context.textContent = [selected?.label, other.title, routeInfo(item).text].filter(Boolean).join(' · ');
+      context.textContent = [selected?.label !== edition.heading && selected?.label, edition.heading, edition.detail].filter(Boolean).join(' · ');
       notice.textContent = candidate.editions.length > 1 ? '将同时关联所选版本组的 ' + candidate.editions.length + ' 个版本。' : '';
       const confirmLink = button('确认关联', () => save('link', anchor, {other, other_revision:candidate.revision}), true);
       panel.append(context, confirmLink); confirmLink.focus();
