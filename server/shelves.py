@@ -320,6 +320,16 @@ def _add_work(group, ident, item, position=None):
     return False
 
 
+def add_local_novel_to_later(key, title):
+    ident, item = _work_to_add({"kind": "novel", "key": key, "title": title})
+
+    def add(store):
+        _add_work(_groups(store)[BUILTIN], ident, item)
+        return store
+
+    update_json(_path(), add, default={}, require_mapping=True)
+
+
 def _selected_editions(raw_items, favorite):
     if not isinstance(raw_items, list) or not raw_items:
         raise ShelfError("请至少选择一个作品版本")

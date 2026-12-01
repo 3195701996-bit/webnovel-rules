@@ -43,14 +43,14 @@ class FeedEntries(list):
         self.withheld_ids = withheld_ids
 
 
-def subscription_url(value):
+def normalized_public_url(value, label):
     if not isinstance(value, str) or len(value) > 4096 or not address("", value):
-        raise ValueError("请输入有效的公网 HTTP 或 HTTPS 订阅地址")
+        raise ValueError(f"请输入有效的公网 HTTP 或 HTTPS {label}")
     parts = urlsplit(value.strip())
     try:
         port = parts.port
     except ValueError:
-        raise ValueError("订阅地址端口无效") from None
+        raise ValueError(f"{label}端口无效") from None
     host = parts.hostname.lower()
     if ":" in host:
         host = f"[{host}]"
@@ -59,7 +59,11 @@ def subscription_url(value):
     return parts._replace(netloc=host, path=parts.path or "/", fragment="").geturl()
 
 
-def _markup_text(root):
+def subscription_url(value):
+    return normalized_public_url(value, "订阅地址")
+
+
+def markup_text(root):
     parts = []
 
     def visit(node):
@@ -90,11 +94,11 @@ def _content(node, kind):
     if node is None:
         return ""
     if len(node) and kind in ("html", "xhtml"):
-        return _markup_text(node)
+        return markup_text(node)
     value = (node.text or "").strip()
     if kind == "html" and value:
         try:
-            return _markup_text(html.fragment_fromstring(value, create_parent="div"))
+            return markup_text(html.fragment_fromstring(value, create_parent="div"))
         except (ValueError, etree.ParserError):
             return value
     return value if kind in ("text", "text/plain") else ""

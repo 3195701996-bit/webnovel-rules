@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>收藏网页 · 书架</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/web_capture.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="capture" tabindex="-1">
+  <a href="/library?tab=favorites">← 返回收藏</a><h1>收藏网页</h1>
+  <details><summary>从正在浏览的网页收藏</summary>
+    <p>将下方书签拖到浏览器书签栏，或复制书签地址并新建书签。浏览文章时打开此书签，即可在这里预览并保存；先选中文字可只保存选段。</p>
+    <div class="actions"><a id="bookmark" class="btn" draggable="true">存到阅读器</a>
+    <button id="copy" type="button" class="btn">复制书签地址</button></div>
+    <label id="manual-copy" hidden>书签地址<textarea readonly rows="2"></textarea></label>
+    <p>若阅读器要求登录，请登录后回到文章页再点一次书签。浏览器限制书签工具时，可在下方粘贴网址或选段。</p>
+  </details>
+  <form id="capture-form">
+    <fieldset id="draft">
+      <label>来源网址<input name="url" type="url" placeholder="https://…" required maxlength="4096"></label>
+      <label>标题（可选）<input name="title" maxlength="300"></label>
+      <label>保存范围<select name="scope">
+        <option value="link">仅链接</option><option value="selection">网页选段</option><option value="article">本页全文</option>
+      </select></label>
+      <p id="scope-hint"></p>
+      <label id="passage" hidden>保存的文字<textarea name="text" rows="6" aria-describedby="scope-hint"></textarea></label>
+      <button class="btn" type="submit">预览收藏</button>
+    </fieldset>
+  </form>
+  <section id="preview" aria-labelledby="preview-title" hidden>
+    <h2 id="preview-title" tabindex="-1">核对收藏内容</h2>
+    <h3 id="book-title"></h3><a id="source" target="_blank" rel="noreferrer noopener"></a>
+    <p id="range"></p><div id="excerpt" role="region" aria-label="待保存正文"></div><p id="versions"></p>
+    <div class="actions"><button id="save" class="btn primary">存入稍后读</button>
+    <button id="edit" class="btn">返回编辑</button></div>
+  </section>
+  <p id="message" role="status" aria-live="polite"></p>
+  <nav id="result" aria-label="收藏后操作" hidden><a class="btn" id="read">离线阅读</a>
+    <a class="btn" id="detail">作品详情</a><a class="btn" href="/shelves?group=later">稍后读</a></nav>
+</main><script src="/static/js/common.js"></script><script src="/static/js/web_capture.js"></script></body></html>

@@ -89,7 +89,7 @@ def _import_txt(original, stage, identity):
     return chapters
 
 
-def import_local_novel(books_dir, filename, stream):
+def import_local_novel(books_dir, filename, stream, *, display_title=None):
     """Prepare outside the scanned shelf and publish a complete directory by rename."""
     name = Path(filename.replace('\\', '/')).name
     fmt = Path(name).suffix.lower().lstrip('.')
@@ -97,7 +97,7 @@ def import_local_novel(books_dir, filename, stream):
         raise ValueError('请选择 TXT 或 EPUB 小说文件')
     books = Path(books_dir)
     books.mkdir(parents=True, exist_ok=True)
-    title = Path(name).stem.strip() or '本地小说'
+    title = display_title or Path(name).stem.strip() or '本地小说'
     with tempfile.TemporaryDirectory(prefix='.import-', dir=books) as temp:
         stage = Path(temp) / 'book'
         stage.mkdir()

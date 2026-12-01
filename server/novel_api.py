@@ -1540,6 +1540,7 @@ def api_import_local_book():
 
 @bp.route("/api/books/<book_key>")
 def api_book_detail(book_key):
+    from engine.web_capture import provenance
     from engine.epub_assets import asset_path
     from engine.epub_import import detail_accessibility, imported_content_topics
     book_key = _safe_seg(book_key, "书籍")
@@ -1596,6 +1597,7 @@ def api_book_detail(book_key):
         "state_completed": len(completed),
         "stale_completed": stale,
         "local_import": bool(imported),
+        "web_capture": provenance(Path(d) / "original.txt") if original_format == "txt" else None,
         "original_format": original_format if original_format in ("txt", "epub") else None,
         "txt_chapter_rule": imported.get("chapter_rule", {"kind": "default"})
                             if original_format == "txt" else None,

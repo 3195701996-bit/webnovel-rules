@@ -136,6 +136,7 @@
     <div class="hi">
       <h1 class="title" id="title">加载中…</h1>
       <div class="sub" id="sub"></div>
+      <a id="capture-source" hidden target="_blank" rel="noreferrer noopener"></a>
       <div class="info-sec" id="info-sec"></div>
       <select class="op-btn" id="src-select" style="display:none;max-width:100%" aria-label="切换书源" title="切换书源"></select>
     </div>
@@ -409,6 +410,12 @@ async function loadLibraryMode() {
     $('#book-transfer').hidden = false;
     showRelatedFor({kind:'novel',key:KEY,author:d.author});
     showShelfLink({key:KEY,title:d.name || NAME || KEY}, d);
+    const sourceLink = $('#capture-source');
+    sourceLink.hidden = !d.web_capture;
+    if (d.web_capture) {
+      sourceLink.href = d.web_capture.url;
+      sourceLink.textContent = d.web_capture.label + ' · 打开来源网页';
+    }
     const sourceLabel = d.local_import ? '本地导入' : (d.source_uid || '');
     $('#sub').textContent = [d.author, sourceLabel].filter(Boolean).join(' · ');
     const bookPath = '/api/books/' + encodeURIComponent(KEY);
