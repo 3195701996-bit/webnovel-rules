@@ -102,9 +102,9 @@ import org.json.JSONObject
 
 // ── 主题配色：正文与纸张成对定义 ──────────────────────────────
 
-private data class ReaderColors(val bg: Color, val fg: Color, val dim: Color, val bar: Color)
+internal data class ReaderColors(val bg: Color, val fg: Color, val dim: Color, val bar: Color)
 
-private fun colorsFor(t: ReaderTheme): ReaderColors = when (t) {
+internal fun colorsFor(t: ReaderTheme): ReaderColors = when (t) {
     ReaderTheme.Light -> ReaderColors(Color(0xFFFFFFFF), Color(0xFF1A1A1A), Color(0xFF8A8A8A), Color(0xFFF2F2F2))
     ReaderTheme.Paper -> ReaderColors(Color(0xFFF5EFE0), Color(0xFF3A3325), Color(0xFF8C8271), Color(0xFFEAE2CF))
     ReaderTheme.Dark -> ReaderColors(Color(0xFF23221F), Color(0xFFE8E6DD), Color(0xFF8A8A80), Color(0xFF2C2B27))
@@ -735,6 +735,7 @@ fun NovelReaderScreen(
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
     var showTimeline by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var parallelEntry by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var noteVersion by remember { mutableIntStateOf(0) }
     var showSpeech by remember { mutableStateOf(false) }
     var showNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -1027,7 +1028,7 @@ fun NovelReaderScreen(
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
         if (privateReading) return false
         val current = page?.chapter?.content
-        if (reminder != null && !reminderOpened || showReferences || showNotes || draftUrl != null || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
+        if (reminder != null && !reminderOpened || parallelEntry != null || showReferences || showNotes || draftUrl != null || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
             .put("name", name.take(100)).put("chapter_url", current.url).toString()
         val r = gateway.httpPost(ep.port, bookPath(bookKey, "/progress"), body)
@@ -1179,9 +1180,17 @@ fun NovelReaderScreen(
                 Column {
                     HorizontalDivider(color = WnColors.line)
                     val separateProgress = !cachedOnly && LocalConfiguration.current.screenWidthDp <
-                        340 * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                        440 * LocalDensity.current.fontScale.coerceAtLeast(1f)
                     val progressControls: @Composable RowScope.() -> Unit = {
                         val progress = if (openingReminder) "" else "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
+                        if (!privateReading && !cachedOnly && !loading && chapter?.downloaded == true) {
+                            TextButton(onClick = {
+                                page?.viewport?.parallel?.invoke()?.let {
+                                    closeNavigation()
+                                    parallelEntry = it.json().toString()
+                                }
+                            }, modifier = Modifier.testTag("parallel_entry")) { Text("对读") }
+                        }
                         if (!cachedOnly && !loading && chapter?.downloaded == true) TimelineButton {
                             closeNavigation()
                             showTimeline = true
@@ -1300,7 +1309,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = parallelEntry == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1336,6 +1345,11 @@ fun NovelReaderScreen(
                         else requestJump(ReaderJumpRequest(target.index, target.url, PublicationPosition(target)))
                     },
                 )
+            }
+            parallelEntry?.let { encoded ->
+                ParallelReadingDialog(ep, bookKey, remember(encoded) { ParallelCursor.parse(JSONObject(encoded)) }, prefs) {
+                    parallelEntry = null
+                }
             }
             if (showTimeline && c != null && !loading) {
                 ReadingTimelineDialog(c.url, visibleParagraph + 1, load = {
@@ -1557,7 +1571,8 @@ private fun ChapterBody(
                     }
                 }
             }
-            onDispose { viewport.capture = null }
+            viewport.parallel = { listState.parallelCursor(c) }
+            onDispose { viewport.capture = null; viewport.parallel = null }
         }
 
         fun progressPercent(): Int? {
@@ -1577,19 +1592,7 @@ private fun ChapterBody(
         var extraEndPadding by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         suspend fun alignTarget(offset: Int) {
-            listState.scrollToItem(target, offset)
-            val layout = listState.layoutInfo
-            val placed = layout.visibleItemsInfo.firstOrNull { it.index == target }
-            if (placed != null && !listState.canScrollForward && placed.offset + offset > 0) {
-                val last = layout.visibleItemsInfo.last()
-                // When the entire chapter fits, first fill unused space below the footer.
-                val unused = (layout.viewportEndOffset - last.offset - last.size - layout.afterContentPadding).coerceAtLeast(0)
-                val extension = unused + placed.offset + offset
-                extraEndPadding += extension
-                val required = layout.afterContentPadding + extension
-                snapshotFlow { listState.layoutInfo.afterContentPadding }.first { it >= required }
-                listState.scrollToItem(target, offset)
-            }
+            listState.alignPublicationItem(target, offset) { extraEndPadding += it }
         }
         LaunchedEffect(position) {
             if (position == null) return@LaunchedEffect

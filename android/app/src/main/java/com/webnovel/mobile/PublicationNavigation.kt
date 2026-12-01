@@ -1,6 +1,9 @@
 package com.webnovel.mobile
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextLayoutResult
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
@@ -78,6 +81,22 @@ internal data class PublicationPosition(
     }
 }
 
+/** Position the requested paragraph at the top even when the rest of the chapter fits in the viewport. */
+internal suspend fun LazyListState.alignPublicationItem(target: Int, offset: Int, extendEnd: (Int) -> Unit) {
+    scrollToItem(target, offset)
+    val layout = layoutInfo
+    val placed = layout.visibleItemsInfo.firstOrNull { it.index == target } ?: return
+    if (canScrollForward || placed.offset + offset <= 0) return
+    val last = layout.visibleItemsInfo.last()
+    val unused = (layout.viewportEndOffset - last.offset - last.size - layout.afterContentPadding).coerceAtLeast(0)
+    val extension = unused + placed.offset + offset
+    extendEnd(extension)
+    val required = layout.afterContentPadding + extension
+    snapshotFlow { layoutInfo.afterContentPadding }.first { it >= required }
+    scrollToItem(target, offset)
+}
+
 internal class PublicationViewport {
     var capture: (() -> PublicationPosition?)? = null
+    var parallel: (() -> ParallelCursor?)? = null
 }
