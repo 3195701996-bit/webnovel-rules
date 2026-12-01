@@ -6,6 +6,7 @@ import requests
 
 from engine import opds
 from engine.local_books import import_local_novel
+from engine.opds_epub_audience import require_available_epub
 from engine.urlsec import DNSResolveUnavailable, PinUnavailable
 from server import manga_api, novel_api
 
@@ -76,8 +77,12 @@ def acquire():
         if media in ("text/html", "application/xhtml+xml") or prefix.startswith((b"<!doctype html", b"<html")):
             raise ValueError("来源返回了网页，请重新选择可下载的文件")
         if fmt == "cbz":
+            from engine.manga.local_cbz import require_available_catalog_cbz
+            require_available_catalog_cbz(body)
             return manga_api.import_cbz_stream(name, body)
         try:
+            if fmt == "epub":
+                require_available_epub(body)
             result = import_local_novel(novel_api.BOOKS_DIR, name, body)
         except OSError:
             return jsonify(error="写入书库失败，请检查剩余空间后重试"), 503
