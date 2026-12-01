@@ -33,6 +33,35 @@ def _has_rule(mask, horizontal, pos):
     return max(long_runs, default=0) >= cross * 0.55 or sum(long_runs) >= cross * 0.72
 
 
+def _captioned_gutter(mask, horizontal, density, margin):
+    """Short captions can occupy the paper between two otherwise continuous rules."""
+    cross = mask.width if horizontal else mask.height
+    best = None
+    start = 0
+    while start < len(density):
+        if density[start] > 56:
+            start += 1
+            continue
+        end = start + 1
+        while end < len(density) and density[end] <= 56:
+            end += 1
+        gap = end - start
+        if (
+            start >= margin
+            and len(density) - end >= margin
+            and max(4, round(cross * 0.007)) <= gap <= max(9, cross * 0.065)
+            and min(density[start - 1], density[end]) >= 218
+            and max(density[start], density[end - 1]) < 25
+            and sum(density[start:end]) <= 40 * gap
+            and all(_has_rule(mask, horizontal, pos) for pos in (start - 1, end))
+        ):
+            score = min(density[start - 1], density[end]) / 255 + gap / cross
+            if best is None or score > best[0]:
+                best = score, (start + end) // 2
+        start = end
+    return best
+
+
 def _separator(mask, horizontal, page_size):
     """Find paper/ink gutters supported by a neighboring panel edge.
 
@@ -83,7 +112,7 @@ def _separator(mask, horizontal, page_size):
                 if best is None or score > best[0]:
                     best = score, (start + end) // 2
         start = end
-    return best
+    return best or _captioned_gutter(mask, horizontal, density, margin)
 
 
 def _panels(mask, direction):

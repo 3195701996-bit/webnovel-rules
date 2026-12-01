@@ -9,3 +9,5 @@
 使用 Randall Munroe 的三张原图核对了实际边界和顺序。第 353 篇的第一格占满整行，下面三格按左右阅读方向打开。第 327 篇横排四格，第二格未画边框，格内对白仍在同一画格。第 303 篇是单幅场景，检测结果为空。[第 353 篇](https://xkcd.com/353/) · [第 327 篇](https://xkcd.com/327/) · [第 303 篇](https://xkcd.com/303/)
 
 自动回归使用独立生成的图片，覆盖黑白底、彩色长条、单格、无框对白、斜分漫画、EXIF 方向、透明图层、左右顺序以及损坏与超限输入。[分镜识别回归](../../tests/test_manga_guided_panels.py)
+
+另用瀬尾浩史《うぶんちゅ！》第一话日文原版的第 02、03、04 页核对了右向左分镜。三页分别有 3、6、7 格。将原图按比例缩小并压成 JPEG 后，通过正式接口逐格比对原画中的位置与顺序。第 02、04 页的格间小字曾使两行被合并，现以小字两侧的连续格线识别间隔。第 03 页右侧跨行的大格保留为同一格。[作者的作品页](https://seotch.wordpress.com/ubunchu/) · [日文原稿](https://github.com/ubunchu-translators/ubunchu/tree/master/chapters/01/ubunchu01_ja_release)

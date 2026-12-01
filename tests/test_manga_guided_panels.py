@@ -109,3 +109,20 @@ def test_slanted_split_uses_overlapping_bounds_to_preserve_the_whole_trapezoid()
     right, left = panels
     assert covers(right, (0.49, 0.02)) and covers(left, (0.55, 0.985))
     assert right["x"] > 0.3 and left["w"] < 0.7 and right["x"] < left["w"]
+
+
+def test_note_printed_inside_gutter_keeps_rows_separate_and_tall_panel_intact():
+    im = Image.new("L", (420, 440), 255)
+    draw = ImageDraw.Draw(im)
+    for box in [(5, 5, 414, 126), (5, 148, 283, 280), (5, 302, 283, 431), (304, 148, 414, 431)]:
+        draw.rectangle(box, fill=200, outline=8, width=4)
+    # Short printer's note occupies every scanline between the first two frames.
+    for x in range(118, 185, 6):
+        draw.line((x, 127, x + 2, 147), fill=68, width=2)
+    # Ink from borders/art in the right-hand column continues past the lower gutter.
+    draw.line((350, 210, 380, 400), fill=0, width=12)
+    boxes = guided_panels.detect(encoded(im), "rtl")
+    assert len(boxes) == 4
+    assert covers(boxes[0], (0.45, 0.17))
+    assert covers(boxes[1], (0.84, 0.4)) and covers(boxes[1], (0.84, 0.85))
+    assert covers(boxes[2], (0.32, 0.49)) and covers(boxes[3], (0.32, 0.84))
