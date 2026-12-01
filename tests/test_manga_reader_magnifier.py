@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import time
 from io import BytesIO
 from urllib.parse import urlencode
 from zipfile import ZipFile
@@ -223,9 +224,12 @@ def test_cross_origin_sheet_and_page_replacement(atlas, reader_browser):
 def touch_input(page):
     cdp = page.context.new_cdp_session(page)
 
-    def touch(kind, *points):
-        cdp.send("Input.dispatchTouchEvent", {"type": "touch" + kind, "touchPoints": [
-            {"id": i, "x": x, "y": y} for i, (x, y) in enumerate(points, 1)]})
+    def touch(kind, *points, timestamp=None):
+        event = {"type": "touch" + kind, "touchPoints": [
+            {"id": i, "x": x, "y": y} for i, (x, y) in enumerate(points, 1)]}
+        if timestamp is not None:
+            event["timestamp"] = timestamp
+        cdp.send("Input.dispatchTouchEvent", event)
     return touch
 
 
@@ -264,17 +268,23 @@ def test_touch_hold_swipe_cancel_and_small_toolbar_hotspot(atlas):
     expect(label).to_have_text("2 / 4 页")
 
 
-def test_scroll_zoom_and_quick_pan(atlas):
+@pytest.mark.parametrize("queued_move", [False, True], ids=["immediate", "queued"])
+def test_scroll_zoom_and_quick_pan(atlas, queued_move):
     page, _ = atlas("scroll", width=390, mobile=True)
     settings(page)
     page.get_by_role("button", name="放大", exact=True).click()
     page.get_by_role("button", name="局部放大镜").click()
     touch = touch_input(page)
     page.evaluate("document.addEventListener('scrollend', () => window.panEnded = true, {once:true})")
-    touch("Start", (180, 618))
-    touch("Move", (180, 470))
-    touch("Move", (180, 315))
-    touch("End")
+    # A 110 ms swipe can reach the renderer after its long-press timer. Keep
+    # the sampled input times independent of scheduling between CDP calls.
+    start = time.time() - 0.110
+    touch("Start", (180, 618), timestamp=start)
+    if queued_move:
+        expect(page.locator("#reader-lens")).to_be_visible()
+    touch("Move", (180, 470), timestamp=start + 0.045)
+    touch("Move", (180, 315), timestamp=start + 0.085)
+    touch("End", timestamp=start + 0.110)
     page.wait_for_function("window.panEnded && scrollY > 100")
     img = page.locator("#manga-page-1")
     img.scroll_into_view_if_needed()
@@ -298,12 +308,15 @@ def test_scroll_zoom_and_quick_pan(atlas):
     page.wait_for_function("before => scrollY > before + 20", arg=y)
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_pinch_zoom_preserves_page(atlas, enabled):
+@pytest.mark.parametrize("lens", ["off", "enabled", "holding"])
+def test_pinch_zoom_preserves_page(atlas, lens):
     page, _ = atlas("paged", width=390, pg=2, mobile=True)
-    if enabled:
+    if lens != "off":
         toggle_lens(page)
     touch = touch_input(page)
+    if lens == "holding":
+        touch("Start", (160, 410))
+        expect(page.locator("#reader-lens")).to_be_visible()
     touch("Start", (160, 410), (230, 410))
     for distance in [50, 70, 95, 125]:
         touch("Move", (195 - distance, 410), (195 + distance, 410))

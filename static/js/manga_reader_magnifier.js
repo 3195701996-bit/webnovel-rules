@@ -4,6 +4,7 @@
   const lens = document.getElementById('reader-lens');
   const canvas = lens.querySelector('canvas');
   const scale = 2.5;
+  const holdMs = 350;
   let listeners, press, holdTimer, consumeClick = false;
 
   // A page-zone button can be above either leaf in a spread. Use the painted
@@ -62,13 +63,13 @@
   const pageChanges = new MutationObserver(() => {
     if (press && !press.img.isConnected) finish();
   });
-  function begin(x, y, pointerId) {
+  function begin(x, y, pointerId, timeStamp) {
     finish();
     consumeClick = false;
     const img = imageAt(x, y);
     if (!img) return;
-    press = {img, x, y, pointerId};
-    holdTimer = setTimeout(() => activate(x, y), 350);
+    press = {img, x, y, pointerId, holdAt:timeStamp + holdMs};
+    holdTimer = setTimeout(() => activate(x, y), holdMs);
   }
   function moved(x, y) {
     return Math.hypot(x - press.x, y - press.y) >= 6;
@@ -77,7 +78,7 @@
     listeners = new AbortController();
     const {signal} = listeners;
     stage.addEventListener('pointerdown', e => {
-      if (e.isPrimary && e.pointerType !== 'touch' && e.button === 0) begin(e.clientX, e.clientY, e.pointerId);
+      if (e.isPrimary && e.pointerType !== 'touch' && e.button === 0) begin(e.clientX, e.clientY, e.pointerId, e.timeStamp);
     }, {signal});
     window.addEventListener('pointermove', e => {
       if (press?.pointerId !== e.pointerId) return;
@@ -95,13 +96,18 @@
     // touchmove if the hold has already opened the lens.
     window.addEventListener('touchstart', e => {
       if (e.touches.length !== 1) { finish(); consumeClick = false; return; }
-      if (stage.contains(e.target)) begin(e.touches[0].clientX, e.touches[0].clientY, null);
+      if (stage.contains(e.target)) begin(e.touches[0].clientX, e.touches[0].clientY, null, e.timeStamp);
     }, {signal, passive:true, capture:true});
     stage.addEventListener('touchmove', e => {
       if (!press || press.pointerId !== null) return;
       const t = e.touches[0];
-      if (lens.hidden) {
-        if (moved(t.clientX, t.clientY)) finish();
+      // A queued move may have been sampled before the hold even if its
+      // timer has already drawn the lens. Let the browser take that swipe.
+      if (lens.hidden || e.timeStamp < press.holdAt) {
+        if (moved(t.clientX, t.clientY)) {
+          finish();
+          consumeClick = false;
+        }
       } else if (e.cancelable) {
         e.preventDefault();
         draw(t.clientX, t.clientY);

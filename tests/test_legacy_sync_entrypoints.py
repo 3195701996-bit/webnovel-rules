@@ -25,18 +25,18 @@ def repo(tmp_path):
 
 
 def run(repo, name="sync_android.sh", *args):
+    # Bound a hung child while allowing for process startup on a busy runner.
     return subprocess.run(["bash", str(repo / "scripts" / name), *args],
                           cwd=repo, env=dict(os.environ, PYTHON=sys.executable),
-                          capture_output=True, text=True, timeout=5)
+                          capture_output=True, text=True, timeout=30)
 
 
 @pytest.mark.parametrize("name", ["sync_android.sh", "sync_templates.sh"])
 def test_default_uses_gradle_snapshot_without_obsolete_directory(repo, name):
     result = run(repo, name)
     assert result.returncode == 0, result.stderr
-    assert ":app:syncPythonSnapshot" in result.stdout
-    assert "--no-daemon" in result.stdout
-    assert str(repo / "android") in result.stdout
+    assert result.stdout.splitlines()[-4:] == [
+        "-p", str(repo / "android"), ":app:syncPythonSnapshot", "--no-daemon"]
     assert not (repo / "android_app").exists()
 
 
