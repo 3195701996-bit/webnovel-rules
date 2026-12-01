@@ -77,7 +77,7 @@ class MobileRuntime:
         # 桌面端不设置此项，严格语义不变。
         os.environ.setdefault("WR_SSRF_SKIP_DNS", "1")
 
-    def initialize(self, data_dir=None, cache_dir=None, token=None, port=None):
+    def initialize(self, data_dir=None, cache_dir=None, token=None, port=None, manga_cache=None):
         data_dir = data_dir or os.environ.get("WR_DATA_DIR") or ""
         if not data_dir:
             raise RuntimeError("缺少 WR_DATA_DIR：Android 侧必须注入应用私有目录")
@@ -87,6 +87,10 @@ class MobileRuntime:
         self.port = int(port or os.environ.get("WR_MOBILE_PORT") or 0)
         self.instance_id = uuid.uuid4().hex[:12]
         self._inject_env(self.data_dir, self.cache_dir, self.token, self.port)
+        if manga_cache:
+            os.environ["WR_MOBILE_MANGA_CACHE"] = manga_cache
+        else:
+            os.environ.pop("WR_MOBILE_MANGA_CACHE", None)
         # 私有目录（设计 §7）：业务数据 / 可编辑书源 / 运行配置 / 可重建缓存分开
         self.paths = {
             "data": os.path.join(self.data_dir, "data"),

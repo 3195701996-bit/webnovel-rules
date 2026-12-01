@@ -26,7 +26,7 @@ from engine.manga.download_manager import (
 from engine.manga.manager import PRIVATE_SOURCE_KEYS, RETIRED_SOURCE_KEYS, adapter_class, local_only_work
 from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, chapter_spreads, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
 from engine.manga.position import history_label, history_page
-from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
+from engine.config import (manga_cache_dir, MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_FAV_FILE, MANGA_CACHE_DIR,
                            MANGA_DOWNLOADS_DIR, MANGA_STATE_DIR,
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
@@ -1802,7 +1802,7 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
     # 在线搜索、阅读历史和收藏入口不带 catalog=local，不受此分支影响。
     if _local_catalog and not _dl_ok and not archived:
         _local_meta = {}
-        _full_cache = os.path.join(MANGA_DIR, "_cache", source, comic_id,
+        _full_cache = os.path.join(manga_cache_dir(MANGA_DIR), source, comic_id,
                                    "_info_full.json")
         try:
             with open(_full_cache, encoding="utf-8") as _f:
@@ -1868,7 +1868,7 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
                 }
                 # 本地快路径也必须提交单飞刷新；此前构造函数在后文，导致
                 # 该路径引用不到刷新闭包（NameError 被外围吞掉），详情永不预热。
-                _quick_info_p = os.path.join(MANGA_DIR, "_cache", source,
+                _quick_info_p = os.path.join(manga_cache_dir(MANGA_DIR), source,
                                              comic_id, "_info_full.json")
                 # R25: 少章节告警（quick 路径同样提示）
                 if ad is not None and 0 < len(_episodes) + len(_volumes) <= 2:
@@ -1923,7 +1923,7 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
     # - TTL 内：直接返回缓存（详情请求频率压到最低 = 最友好防爬）
     # - TTL 后：仍先返回旧缓存 + 后台异步刷新（风控期也不阻塞用户，刷新失败不影响）
     # - chapters 为空的缓存视为 IP 风控脏数据，不命中、强制重新拉取
-    _info_p = os.path.join(MANGA_DIR, "_cache", source, comic_id, "_info_full.json")
+    _info_p = os.path.join(manga_cache_dir(MANGA_DIR), source, comic_id, "_info_full.json")
     _stale = None
     if os.path.exists(_info_p):
         try:
@@ -2598,7 +2598,7 @@ def _library_cover_url(source, comic_id):
                     return u
     # 详情缓存兜底（browse/search 进详情时刚写过）
     try:
-        _p = os.path.join(MANGA_DIR, "_cache", source, str(comic_id), "_info_full.json")
+        _p = os.path.join(manga_cache_dir(MANGA_DIR), source, str(comic_id), "_info_full.json")
         _c = _read_json(_p, {}) or {}
         u = ((_c.get("data") or {}).get("cover") or "").strip()
         if manga_metadata.source_cover_url(u):

@@ -104,11 +104,22 @@ CHECK_KEYWORDS = ["剑来", "斗破苍穹", "赘婿", "诡秘之主", "凡人修
 
 # ── 漫画 ──
 MANGA_DIR = os.path.join(DATA_DIR, "manga")
+
+
+def manga_cache_dir(manga_dir):
+    """Android validates the selected volume before starting its embedded engine."""
+    if IS_MOBILE and os.path.abspath(manga_dir) == MANGA_DIR:
+        selected = os.environ.get("WR_MOBILE_MANGA_CACHE")
+        if selected:
+            return selected
+    return os.path.join(manga_dir, "_cache")
+
+
 MANGA_LIBRARY_FILE = os.path.join(MANGA_DIR, "_library.json")
 MANGA_HISTORY_FILE = os.path.join(MANGA_DIR, "_history.json")
 MANGA_FAV_FILE = os.path.join(MANGA_DIR, "_favorites.json")
 MANGA_TASKS_FILE = os.path.join(MANGA_DIR, "_tasks.json")
-MANGA_CACHE_DIR = os.path.join(MANGA_DIR, "_cache")
+MANGA_CACHE_DIR = manga_cache_dir(MANGA_DIR)
 MANGA_DOWNLOADS_DIR = os.path.join(MANGA_DIR, "downloads")
 MANGA_STATE_DIR = os.path.join(MANGA_DIR, "_state")
 MANGA_DETAIL_CACHE_TTL = 7 * 86400   # 详情缓存 7 天（避免重复触发风控）

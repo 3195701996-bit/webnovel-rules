@@ -167,7 +167,8 @@ class LocalServerService : Service() {
         val seeded = BundledSources.applySeed(this, srcDir)
         Log.i(TAG, "步骤4 初始化数据目录 $dataDir（本次解出书源 $srcNew 个，" +
             "现有 ${BundledSources.count(srcDir)} 个，种子改动 $seeded 个）")
-        rt.initialize(dataDir, cacheDir, token, preferred)
+        val mangaCache = MangaCacheLocation.beforeEngineStart(this)
+        rt.initialize(dataDir, cacheDir, token, preferred, mangaCache.absolutePath)
         Log.i(TAG, "步骤5 初始化完成，启动 WSGI 服务")
         py.getModule("android_favorite_wake").callAttr("install", FavoriteScheduleObserver(applicationContext))
         val st = rt.start()

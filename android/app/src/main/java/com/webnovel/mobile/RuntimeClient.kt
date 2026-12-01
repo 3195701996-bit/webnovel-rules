@@ -13,8 +13,8 @@ import com.chaquo.python.PyObject
 class PythonRuntime(private val runtime: PyObject) {
 
     /** 只做初始化与目录校验：不联网、不起服务。 */
-    fun initialize(dataDir: String, cacheDir: String, token: String, port: Int): Map<String, Any?> =
-        runtime.callAttr("initialize", dataDir, cacheDir, token, port).asMap().toStringMap()
+    fun initialize(dataDir: String, cacheDir: String, token: String, port: Int, mangaCache: String): Map<String, Any?> =
+        runtime.callAttr("initialize", dataDir, cacheDir, token, port, mangaCache).asMap().toStringMap()
 
     /** 创建唯一的 WSGI 服务与工作线程。 */
     fun start(): Map<String, Any?> = runtime.callAttr("start").asMap().toStringMap()

@@ -159,6 +159,8 @@ internal fun StorageScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
 
+        item { MangaCacheLocationCard() }
+
         item {
             WnHairlineCard(modifier = Modifier.testTag("library_duplicates_entry"), onClick = onCompareLibrary) {
                 Column(Modifier.padding(WnSpace.md)) {

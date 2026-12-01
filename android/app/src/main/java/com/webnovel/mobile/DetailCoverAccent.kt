@@ -39,10 +39,10 @@ internal fun mangaCover(root: File, cover: DetailCover.Manga): ByteArray? {
         }.getOrNull()
         if (!encoded.isNullOrEmpty()) return Base64.decode(encoded, Base64.DEFAULT)
     }
-    for (storage in listOf("downloads", "_cache")) {
+    for (storage in mangaMediaRoots(root)) {
         for (alias in (listOf(source) + OfflineStore.mangaSourceAliases(source)).distinct()) {
             for (ext in listOf("webp", "jpg", "jpeg", "png", "gif", "avif")) {
-                localFile(root, "manga/$storage/$alias/$comic/cover.$ext", MAX_IMAGE)?.let { return it.readBytes() }
+                localFile(storage, "$alias/$comic/cover.$ext", MAX_IMAGE)?.let { return it.readBytes() }
             }
         }
     }

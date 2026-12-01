@@ -23,7 +23,7 @@ from engine.crawler import SourceCrawler, CrawlTask
 from engine.app_utils import (now_iso, _norm, _group_key, _parse_time,
                               _parse_words, book_key_of, atomic_write,
                               load_json, cache_key_of, chapter_cache_keys)
-from engine.config import (SEARCH_CACHE_TTL, TOC_CACHE_TTL, BOOK_PROGRESS_FILE,
+from engine.config import (manga_cache_dir, SEARCH_CACHE_TTL, TOC_CACHE_TTL, BOOK_PROGRESS_FILE,
                            TOC_PAGE_CAP,
                            MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_FAV_FILE, MANGA_TASKS_FILE, MANGA_CACHE_DIR,
                            MANGA_DOWNLOADS_DIR, MANGA_STATE_DIR,
@@ -3270,7 +3270,7 @@ _integrity_lock = threading.Lock()
 
 
 def _integrity_path(source, comic_id):
-    return os.path.join(MANGA_DIR, "_cache", source, comic_id,
+    return os.path.join(manga_cache_dir(MANGA_DIR), source, comic_id,
                         "_integrity.json")
 
 
@@ -3355,7 +3355,7 @@ def _manga_integrity_scan(source, comic_id):
                 try:
                     # 基准须为源站全量: 删除可能的过时提取缓存(网页降级可能
                     # 漏页, 如第03话缓存50 < 实际65), 强制 APP chapter2 重拉
-                    _cp0 = os.path.join(MANGA_DIR, "_cache", "copymanga",
+                    _cp0 = os.path.join(manga_cache_dir(MANGA_DIR), "copymanga",
                                         comic_id, f"{chid}_imgs.json")
                     try:
                         if os.path.exists(_cp0):

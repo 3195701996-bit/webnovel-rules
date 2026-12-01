@@ -138,8 +138,8 @@ private fun offlineNovel(root: File, cursor: DiskCursor): ShortcutResult {
 internal fun offlineManga(root: File, source: String, comic: String, cursor: MangaShortcutPosition): ShortcutResult {
     // Old JM progress keys could contain a prefix while the media directory used the bare number.
     val diskId = if (source == "jm") {
-        listOf("downloads", "_cache").flatMap { dir ->
-            File(root, "manga/$dir/$source").list().orEmpty().filter { id ->
+        mangaMediaRoots(root).flatMap { dir ->
+            File(dir, source).list().orEmpty().filter { id ->
                 OfflineStore.matchesMangaHistoryKey("$source:$comic", source, id)
             }
         }.distinct().singleOrNull() ?: return unavailableOffline

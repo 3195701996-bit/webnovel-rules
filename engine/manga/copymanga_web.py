@@ -780,7 +780,9 @@ class CopyMangaWeb(MangaAdapter):
         # 图片 URL 缓存（data/manga/_cache/.../<chapter>_imgs.json，1 天 TTL）
         _imgs_p = None
         if self.state_dir:
-            _imgs_p = os.path.join(self.state_dir, "..", "_cache", "copymanga", comic_id,
+            from engine.config import manga_cache_dir
+            cache = manga_cache_dir(os.path.dirname(os.path.abspath(self.state_dir)))
+            _imgs_p = os.path.join(cache, "copymanga", comic_id,
                                    f"{chapter_id}_imgs.json")
             try:
                 if os.path.exists(_imgs_p) and time.time() - os.path.getmtime(_imgs_p) < 86400:

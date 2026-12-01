@@ -52,8 +52,8 @@ object OfflineStore {
 
     private fun mangaFingerprint(rootDir: File, source: String, comicId: String): List<String> =
         mangaSourceAliases(source).flatMap { alias ->
-            listOf("downloads/$alias", "_cache/$alias").map { relative ->
-                val comic = File(File(rootDir, "manga/$relative"), comicId)
+            mangaMediaRoots(rootDir).map { media ->
+                val comic = File(media, "$alias/$comicId")
                 buildString {
                     append(comic.absolutePath).append(':')
                     append(comic.lastModified()).append(':').append(comic.exists())
@@ -497,7 +497,7 @@ object OfflineStore {
     internal fun mangaFrom(rootDir: File): List<OfflineManga> {
         val mangaDir = File(rootDir, "manga")
         val root = File(mangaDir, "downloads")
-        val legacyCacheRoot = File(mangaDir, "_cache")
+        val legacyCacheRoot = MangaCacheLocation.rootFor(rootDir)
         if (!root.isDirectory && !legacyCacheRoot.isDirectory) return emptyList()
         val titles = mangaTitles(mangaDir)
         val identities = LinkedHashSet<Pair<String, String>>()
@@ -686,7 +686,7 @@ object OfflineStore {
         val roots = mangaSourceAliases(source).flatMap { alias ->
             listOf(
                 File(mangaDir, "downloads/$alias/$comicId") to false,
-                File(mangaDir, "_cache/$alias/$comicId") to true,
+                File(MangaCacheLocation.rootFor(rootDir), "$alias/$comicId") to true,
             ).mapNotNull { (dir, legacyCache) ->
                 if (!dir.isDirectory) return@mapNotNull null
                 MangaRoot(alias, dir, chapterMetadata(dir), legacyCache)

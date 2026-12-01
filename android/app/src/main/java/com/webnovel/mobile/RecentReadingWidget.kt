@@ -52,7 +52,7 @@ private fun widgetReading(context: Context): WidgetReading {
         if (!validReadingSegment(source) || !validReadingSegment(id)) return unavailable
         val localTitle = if (cursor === offline || record.optString("title").isBlank()) {
             OfflineStore.mangaSourceAliases(source).asSequence().flatMap { alias ->
-                sequenceOf("downloads", "_cache").map { File(root, "manga/$it/$alias/$id/_info.json") }
+                mangaMediaRoots(root).asSequence().map { File(it, "$alias/$id/_info.json") }
             }.firstNotNullOfOrNull { WidgetBookTitle.read(it, manga = true) }
         } else null
         if (cursor === offline && localTitle == null && !OfflineStore.mangaSourceAliases(source).any {
