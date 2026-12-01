@@ -72,7 +72,7 @@ window.ContentAdvisories = (() => {
             m.origins.every(o => Object.hasOwn(labels, o)))) throw Error('题材提示响应无效');
       topicsList(r.personal);
     }
-    return results;
+    return {enabled, results};
   }
   function show(node, binding, result) {
     if (binding.shown === result) return;
@@ -98,8 +98,13 @@ window.ContentAdvisories = (() => {
   }
   async function loadBatch(entries) {
     try {
-      const results = await evaluate(entries.map(entry => entry.work));
-      entries.forEach((entry, i) => { entry.result = results[i]; });
+      const identified = entries.filter(entry => entry.work);
+      const {enabled, results} = await evaluate(identified.map(entry => entry.work));
+      identified.forEach((entry, i) => { entry.result = results[i]; });
+      // A legacy row without an edition identity can report missing data, but cannot look up a personal note.
+      for (const entry of entries) {
+        if (!entry.work) entry.result = {status:enabled ? 'unknown' : 'off'};
+      }
     } catch {
       entries.forEach(entry => { entry.result = {status:'error'}; });
     }
@@ -137,8 +142,7 @@ window.ContentAdvisories = (() => {
   window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
-  function mark(parent, item, label = '') {
-    if (!item) return;
+  function mark(parent, item = null, label = '') {
     const node = document.createElement('div');
     node.className = 'topic-advisory'; node.hidden = true;
     bindings.set(node, {work:item, key:JSON.stringify(item), label});
@@ -151,7 +155,7 @@ window.ContentAdvisories = (() => {
     section.hidden = !detail;
     const slot = section.querySelector('.topic-detail-result');
     slot.replaceChildren();
-    mark(slot, item);
+    if (item) mark(slot, item);
     if (dialog.open) showChoices();
   }
 
@@ -196,7 +200,7 @@ window.ContentAdvisories = (() => {
     showChoices();
     message.textContent = '正在读取…';
     try {
-      const topics = session.item ? (await evaluate([session.item]))[0].personal :
+      const topics = session.item ? (await evaluate([session.item])).results[0].personal :
         topicsList((await requestJSON(api + 'preferences')).topics);
       if (editor !== session) return;
       session.previous = topics;

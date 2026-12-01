@@ -29,19 +29,22 @@
   }
   function detail(item) {
     if (item.kind === 'manga') {
+      if (!item.source || item.key == null || item.key === '') return null;
       const q = editionQuery({source:item.source, id:item.key}, item);
       if (item.local) q.set('catalog', 'local');
       return '/manga_detail?' + q;
     }
-    if (item.cached) return '/novel_detail?' + new URLSearchParams({key:item.key, name:item.title});
-    if (item.url) return '/novel_detail?' + editionQuery({source_uid:item.source,book_url:item.url,name:item.title}, item);
+    if (item.cached && item.key) return '/novel_detail?' + new URLSearchParams({key:item.key, name:item.title});
+    if (item.source && item.url) return '/novel_detail?' + editionQuery({source_uid:item.source,book_url:item.url,name:item.title}, item);
     return null;
   }
   function workLabel(item) {
     const url = detail(item);
     if (url) return link(item.title, url);
     const label = document.createElement('span');
-    label.className = 'label'; label.textContent = item.title + '（本地文件已移除）';
+    label.className = 'label';
+    const missingFile = item.kind === 'novel' && item.key && !item.cached;
+    label.textContent = item.title + (missingFile ? '（本地文件已移除）' : '（缺少版本标识）');
     return label;
   }
   function moveWork(item, position, revision) {
@@ -112,12 +115,38 @@
     el('pages').hidden = pages <= 1; el('page').textContent = page + ' / ' + pages;
     el('prev').disabled = page <= 1; el('next').disabled = page >= pages;
   }
+  const importedNovelKey = /^local_[0-9a-f]{64}$/;
+  function catalogEdition(item) {
+    // Shelf tags are reader-editable search fields. Only the catalog's attributed evidence can be evaluated.
+    const evidence = {content_topics:item.content_topics};
+    if (item.kind === 'manga') return ContentAdvisories.work('manga', item.source, item.key, evidence);
+    if (item.kind !== 'novel') return null;
+    const keyOnly = (item.source === undefined || item.source === '') && (item.url === undefined || item.url === '');
+    if (item.source === 'local' || keyOnly) {
+      return ContentAdvisories.work('novel', 'local', item.key, evidence);
+    }
+    return ContentAdvisories.work('novel', item.source, item.url, evidence);
+  }
+  function catalogLabel(item, edition, entries) {
+    if (!edition || !entries.some(other => other !== item && other.kind === item.kind &&
+        other.title === item.title && other.author === item.author)) return '';
+    if (edition.source === 'local' && importedNovelKey.test(edition.id)) {
+      const short = edition.id.slice(6, 14);
+      const tied = entries.some(other => other !== item && typeof other.key === 'string' && other.key.startsWith('local_' + short));
+      return '本地版本 ' + (tied ? edition.id.slice(6) : short);
+    }
+    return edition.source + ' · ' + edition.id;
+  }
   function displayWorks(data, manual) {
     for (const [index, item] of data.entries.entries()) {
       const format = document.createElement('small');
       const kind = item.kind === 'manga' ? (item.local ? '漫画 · 本地目录' : '漫画') : '小说';
       format.textContent = [kind, item.author].filter(Boolean).join(' · ');
       const entry = row(workLabel(item), format);
+      if (catalog) {
+        const edition = catalogEdition(item);
+        ContentAdvisories.mark(entry, edition, catalogLabel(item, edition, data.entries));
+      }
       if (manual) {
         const position = data.offset + index + 1;
         entry.dataset.position = position;

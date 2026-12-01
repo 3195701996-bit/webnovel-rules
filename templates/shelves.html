@@ -16,11 +16,14 @@
 <!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>书架分组</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+{% set catalog_search = request.args.get('view') == 'search' and not request.args.get('group') %}
+{% if catalog_search %}<link rel="stylesheet" href="/static/css/content_advisories.css">{% endif %}
 <style>
 .shelves{max-width:46rem;margin:auto;padding:1.2rem clamp(1rem,4vw,2.4rem) 3rem}
 .shelves h1{font-size:1.55rem;margin:.8rem 0}.shelves nav,.shelves form,.shelves footer,.shelf-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .shelves nav{justify-content:space-between}.shelves input{min-width:6rem;max-width:100%;padding:.6rem;border:1px solid var(--border);border-radius:8px;background:var(--bg-card);color:inherit}
 .shelves form{margin:.8rem 0}.shelves input[type=search]{width:100%}.shelf-row{padding:.6rem 0;border-bottom:1px solid var(--border)}
+.shelf-row > .topic-advisory{flex-basis:100%;min-width:0;margin:0 0 .25rem}
 .shelf-row .label{flex:1;min-width:9rem;overflow-wrap:anywhere;color:inherit}.shelf-row small{color:var(--text-secondary)}
 .shelves button,.shelves .label{min-height:44px}.shelves a.label{display:flex;align-items:center}
 .shelves button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}.shelves [hidden]{display:none!important}
@@ -49,7 +52,9 @@
 <form class="rule-form" id="catalog-form" method="get" action="/shelves" hidden>
   <input type="hidden" name="view" value="search">
   {{ rule_fields('catalog') }}
-  <div class="rule-actions"><button class="btn primary">搜索</button><button class="btn" id="save-search" type="button">保存为智能分组</button></div>
+  <div class="rule-actions"><button class="btn primary">搜索</button><button class="btn" id="save-search" type="button">保存为智能分组</button>
+    {% if catalog_search %}<button type="button" class="btn topic-settings" aria-haspopup="dialog">题材提示</button>{% endif %}
+  </div>
 </form>
 <p class="rule-summary" id="group-rule" hidden></p>
 <dialog id="rule-dialog" aria-labelledby="rule-title">
@@ -80,4 +85,6 @@
 <button class="btn" type="submit">移动</button><button class="btn" id="cancel-move" type="button">取消</button></form></dialog>
 <p id="notice" role="status"></p><button class="btn" id="retry" hidden>刷新</button><button class="btn" id="undo" hidden>撤销移出</button>
 <div id="rows"></div><footer id="pages" hidden><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></footer>
-</main><script src="/static/js/common.js"></script><script src="/static/js/shelves.js"></script></body></html>
+</main><script src="/static/js/common.js"></script>
+{% if catalog_search %}{% include 'content_advisories.html' %}{% endif %}
+<script src="/static/js/shelves.js"></script></body></html>

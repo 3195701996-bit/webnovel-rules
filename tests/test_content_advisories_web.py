@@ -314,3 +314,109 @@ def test_manga_cached_group_refresh_and_evaluator_retry(library):
     expect(rows.last).to_contain_text(CHART)
     expect(rows.last).to_contain_text("来源分类")
     assert [(m, path) for m, path, _ in traffic[cutoff:]] == [("POST", API+"evaluate")]
+
+
+def test_personal_shelf_search_uses_catalog_provenance_and_edition_notes(library, monkeypatch, tmp_path):
+    from engine.app_utils import book_key_of
+    from server import state
+    from test_content_evidence_imports import edition
+
+    base, page, client, traffic = library
+    books = tmp_path / "books"
+    monkeypatch.setattr(state, "BOOKS_DIR", str(books))
+    title = "港口注册工程师交班记录"
+    keys = []
+    # The second edition has the same searchable display tag in a non-Dublin-Core field.
+    for subject in (f"<d:subject>{TOPIC}</d:subject>", f"<f:subject>{TOPIC}</f:subject>"):
+        imported = client.post("/api/books/import?filename=shift.epub", data=edition(subject))
+        assert imported.status_code == 201
+        keys.append(imported.json["key"])
+    online = books / book_key_of(SOURCE, URL)
+    online.mkdir()
+    (online / "_state.json").write_text(json.dumps(dict(
+        book=dict(name=title, author="航测工程组", source_uid=SOURCE, book_url=URL,
+                  tags=[CHART], content_topics=[dict(origin="source", topic=TOPIC)]),
+        chapters=[dict(name="设备交接", url=URL+"/log")])))
+    # A known favorite can be enriched by the existing local manga metadata cache.
+    assert client.post("/api/shelves", json=dict(op="add", id="later", item=dict(
+        title=title, kind="manga", source="mangadex", key="chart-plate", tags=[CHART]))).json["ok"]
+    folder = tmp_path / "cache" / "mangadex" / "chart-plate"
+    folder.mkdir(parents=True)
+    (folder / "_info_full.json").write_text(json.dumps(dict(data=dict(
+        id="chart-plate", title=title, content_topics=[dict(origin="community", topic=TOPIC)]))))
+
+    page.route("**/api/manga/favorites/check-updates", lambda r: r.fulfill(json=dict(ok=True, started=0)))
+    page.goto(base + "/library")
+    page.get_by_role("link", name="跨书目搜索").click()
+    form = page.locator("#catalog-form")
+    form.get_by_role("searchbox").fill(title)
+    with page.expect_response("**/api/shelves/search?*") as response:
+        form.get_by_role("button", name="搜索", exact=True).click()
+    expect(page).to_have_title("跨书目搜索 · 我的书架")
+    rows = page.locator("#rows .shelf-row")
+    expect(rows).to_have_count(4)
+    catalog = {item["key"]: item for item in response.value.json()["entries"]}
+    assert catalog[keys[0]]["content_topics"] == [CREDIT]
+    assert catalog[keys[1]]["tags"] == [TOPIC] and catalog[keys[1]]["content_topics"] == []
+    page.wait_for_load_state("networkidle")
+    expect(rows.locator(".topic-advisory:visible")).to_have_count(0)
+
+    dialog = edit(page, PREFS)
+    dialog.get_by_role("textbox").fill(TOPIC + "\n" + CHART)
+    cutoff = len(traffic)
+    save(page, dialog)
+    first = rows.filter(has=page.locator(f'a[href*="{keys[0]}"]'))
+    other = rows.filter(has=page.locator(f'a[href*="{keys[1]}"]'))
+    expect(first).to_contain_text("出版资料")
+    expect(other).to_contain_text("题材资料未知，无法判断")
+    expect(rows.filter(has=page.locator(f'a[href*="{online.name}"]'))).to_contain_text("来源分类")
+    expect(rows.filter(has=page.locator('a[href*="chart-plate"]'))).to_contain_text("读者标注")
+    batch, = evaluated(traffic[cutoff:])
+    assert {(w["source"], w["id"]) for w in batch} == {
+        ("local", keys[0]), ("local", keys[1]), (SOURCE, URL), ("mangadex", "chart-plate")}
+    assert all(path.startswith(API) for _, path, _ in traffic[cutoff:])
+
+    first.get_by_role("link").click()
+    dialog = edit(page, PERSONAL)
+    dialog.get_by_role("textbox").fill(CHART)
+    save(page, dialog)
+    expect(page.locator(".topic-detail-result")).to_contain_text("个人备注")
+    page.go_back()
+    expect(form.get_by_role("searchbox")).to_have_value(title)
+    expect(first.locator(".topic-advisory")).to_contain_text(CHART)
+    expect(first.locator(".topic-advisory")).to_contain_text("个人备注")
+    expect(other.locator(".topic-advisory")).to_contain_text("题材资料未知，无法判断")
+    expect(rows.filter(has_text="个人备注")).to_have_count(1)
+    page.screenshot(path=tmp_path / "personal-shelf-advisories.png", full_page=True)
+
+
+def test_legacy_shelf_rows_never_promote_display_tags_or_guess_identity(library):
+    base, page, client, traffic = library
+    # Older catalogs can lack an evidence array, or carry a partial identity.
+    fixture = [dict(kind="novel", title=TITLE, source=SOURCE, url=URL, tags=[TOPIC]),
+               dict(kind="novel", title=TITLE, key="local-ledger", cached=True, tags=[TOPIC]),
+               dict(kind="manga", title=TITLE, key="missing-source", tags=[TOPIC], content_topics=[CREDIT]),
+               dict(kind="novel", title=TITLE, source=SOURCE, tags=[TOPIC]),
+               dict(kind="novel", title=TITLE, key="unresolved", source=None, tags=[TOPIC])]
+    page.route("**/api/shelves/search?*", lambda r: r.fulfill(json=dict(
+        entries=fixture, total=len(fixture), page=1, pages=1, offset=0)))
+    page.set_viewport_size(dict(width=320, height=740))
+    page.goto(base + "/shelves?view=search")
+    rows = page.locator("#rows .shelf-row")
+    expect(rows).to_have_count(5)
+    page.wait_for_load_state("networkidle")
+    expect(rows.locator(".topic-advisory:visible")).to_have_count(0)
+    dialog = edit(page, PREFS)
+    dialog.get_by_role("textbox").fill(TOPIC)
+    save(page, dialog)
+    expect(rows.locator('.topic-advisory[data-state="unknown"]:visible')).to_have_count(5)
+    expect(rows.get_by_role("link")).to_have_count(2)
+    expected = [dict(kind="novel", source=SOURCE, id=URL, evidence=[]),
+                dict(kind="novel", source="local", id="local-ledger", evidence=[])]
+    assert evaluated(traffic) == [expected, expected]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    del fixture[:2]
+    cutoff = len(traffic)
+    page.reload()
+    expect(rows.locator('.topic-advisory[data-state="unknown"]:visible')).to_have_count(3)
+    assert evaluated(traffic[cutoff:]) == [[]]
