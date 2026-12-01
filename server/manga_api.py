@@ -3964,14 +3964,6 @@ def api_manga_history_save():
     # 下标就指向别的一话，表现为"书库显示读到第47话，点进去却是第1话"。
     chapter_id = str(data.get("chapter_id") or "")[:200]
     chapter_label = str(data.get("chapter_label") or "")[:200]
-    if not source or not comic_id:
-        return _err_json("参数不完整")
-    # 不归一化会让 jm123 与 123 各存一条进度，表现为"续读位置丢失"
-    comic_id = _norm_comic_id(source, comic_id)
-    title, _ = manga_metadata.source_inputs(source, comic_id, title)
-
-    def _merge(hist):
-        _prev = _merge_identity_values(_manga_identity_rows(hist, source, comic_id),
     if not isinstance(source, str) or not isinstance(comic_id, str) or not isinstance(pos, str):
         return _err_json("阅读记录格式无效")
     if source == "komga":
@@ -3982,6 +3974,14 @@ def api_manga_history_save():
                 item_id(data["chapter_id"])
         except KomgaError as error:
             return _err_json(str(error), error.status)
+    if not source or not comic_id:
+        return _err_json("参数不完整")
+    # 不归一化会让 jm123 与 123 各存一条进度，表现为"续读位置丢失"
+    comic_id = _norm_comic_id(source, comic_id)
+    title, _ = manga_metadata.source_inputs(source, comic_id, title)
+
+    def _merge(hist):
+        _prev = _merge_identity_values(_manga_identity_rows(hist, source, comic_id),
                                       retain_current_read=True)
         _read_ids = [str(x) for x in (_prev.get("read_chapter_ids") or []) if x]
         _read_chapters = [dict(x) for x in (_prev.get("read_chapters") or [])
