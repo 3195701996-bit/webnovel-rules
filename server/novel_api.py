@@ -43,6 +43,7 @@ NOVEL_OFFLINE_MIN_FAILS = 2
 # （见 state._cache_ok 的 partial 处理），避免把"部分结果"当成一小时的完整结果。
 NOVEL_PATIENCE = 6.0
 
+from server import parallel_reading
 from server.state import (
     STOP_KIND_USER_PAUSE, STOP_KIND_USER_STOP, _set_stop,
     DATA_DIR, BOOKS_DIR, TASKS_DIR,
@@ -60,6 +61,7 @@ from server.state import (
 )
 
 bp = Blueprint("novel", __name__)
+bp.register_blueprint(parallel_reading.bp)
 
 
 # ══════════════════════════════════════════════
