@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载任务邮件提醒 · 设置</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.mail { max-width:48rem; margin:auto; padding:1rem; overflow-wrap:anywhere }
+.mail h1 {font-size:1.5rem} .mail h2 {font-size:1.15rem}
+.mail section,.mail details {margin:1.25rem 0}
+.mail label {display:block; margin:.65rem 0}
+.mail label input:not([type=checkbox]),.mail select {display:block; font:inherit; width:100%; max-width:32rem; padding:.5rem; box-sizing:border-box}
+.mail [type=checkbox] {margin-right:.4rem} .mail summary {cursor:pointer; font-weight:600}
+.mail .btn,.mail summary {min-height:44px}
+.mail ul {padding:0;list-style:none} .mail li {padding:.75rem 0;border-top:1px solid var(--border)}
+.mail button {white-space:normal} .mail li p {margin:.4rem 0}
+</style></head><body class="reader-shell shell-child">
+{% set destination='settings' %}{% include 'reader_shell_nav.html' %}
+<main class="mail" id="shell-main" tabindex="-1" data-task="{{ task }}">
+<a class="btn" href="{{ '/tasks_page' if task else '/library?view=settings' }}">{{ '返回下载进度' if task else '返回设置' }}</a>
+<h1>下载任务邮件提醒</h1>
+<p>在下载进度中为需要的任务单独开启。关闭网页后，自托管服务仍会在任务完成、失败或停止时发一封邮件。暂停期间继续等待。</p>
+<p id="feedback" role="status" aria-live="polite" tabindex="-1"></p>
+<p id="worker-warning" hidden>服务的后台投递已关闭。启用 WR_BG_TASK_MAIL 并重启自托管服务后，等待发送的邮件会继续投递。</p>
+{% if task %}<section aria-labelledby="work-title"><h2 id="work-title">所选任务</h2>
+<p id="work-info"></p><button id="watch" class="btn primary" disabled>为此任务开启邮件提醒</button></section>{% endif %}
+<details id="settings"><summary>SMTP 与收件邮箱</summary>
+<form id="config-form">
+<label><input type="checkbox" name="enabled" disabled>启用任务邮件</label>
+<fieldset id="connection" disabled><legend>邮件服务器</legend>
+<label>SMTP 主机<input name="host" required autocomplete="off"></label>
+<label>端口<input name="port" type="number" min="1" max="65535" required></label>
+<label>连接方式<select name="security"><option value="starttls">STARTTLS</option><option value="tls">TLS 直连</option><option value="loopback">本机明文中继（回环 IP）</option></select></label>
+<label>发件邮箱<input name="sender" type="email" required></label>
+<label>收件邮箱<input name="recipient" type="email" required></label>
+<label>认证账号（可选）<input name="username" autocomplete="off"></label>
+<label>SMTP 密码<input name="password" type="password" autocomplete="new-password" aria-describedby="password-help"></label>
+<p id="password-help"></p></fieldset>
+<p>关闭邮件或更换收件人会撤销尚未发送的提醒。已交给 SMTP 的邮件可能仍会送达。</p>
+<button class="btn" type="submit" id="save" disabled>保存邮件设置</button>
+</form></details>
+<section aria-labelledby="receipts"><h2 id="receipts">提醒记录</h2><button id="refresh" class="btn">刷新记录</button>
+<p id="empty"></p><ul id="notices"></ul></section>
+</main><script src="/static/js/task_mail.js"></script></body></html>

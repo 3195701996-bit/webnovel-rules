@@ -22,6 +22,7 @@
   <a href="/" style="font-size:.88rem;">← 返回书库</a>
   <h1 class="page-title" id="task-title">任务加载中…</h1>
   <p class="page-sub" id="task-meta"></p>
+  {% if desktop_mail %}<a class="btn" href="{{ url_for('task_mail.page', task=task_id) }}">任务邮件提醒</a>{% endif %}
 
   <div class="form-card">
     <div class="task-action-row">

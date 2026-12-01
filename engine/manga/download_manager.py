@@ -435,7 +435,8 @@ def _ensure_adapters():
 
 
 class DownloadManager:
-    def __init__(self, state_file=None):
+    def __init__(self, state_file=None, *, on_persist=None):
+        self._on_persist = on_persist
         self._tasks = {}          # key -> task dict
         # Immutable ID tuples, retained independently of download-page task deletion.
         self._auto_receipts = {}
@@ -558,6 +559,8 @@ class DownloadManager:
             print("[manga-dl] 磁盘空间不足：已释放应急预留空间并保存任务状态",
                   flush=True)
         self._save_written = seq
+        if self._on_persist:
+            self._on_persist(data)
         self._ensure_emergency_reserve()
 
     def save(self):
@@ -1017,6 +1020,8 @@ class DownloadManager:
             # 分配器会跳过，等它退出再拉起）——这也是"可继续"的一种，
             # 此前 resume 对它直接返回 True 却什么都不做（界面点「继续」无反应）
             if t.get("status") in ("paused", "stopped", "error", "cancel"):
+                if t.get("status") in ("stopped", "error"):
+                    t["mail_attempt"] = str(time.time_ns())
                 if t.get("chapters") and t.get("pending_chapters"):
                     t["chapters"] = _merge_selected_chapters(
                         t["chapters"], t.pop("pending_chapters"))

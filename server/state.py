@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 from flask import jsonify, g, request, abort, has_request_context
 
+from engine import task_mail
 from engine.novel_locations import resume_position
 from engine.source_mgr import (get_by_uid, find_source)
 from engine.crawler import SourceCrawler, CrawlTask
@@ -258,6 +259,8 @@ def _toc_cache_save():
 
 def _save_task(t):
     atomic_write(os.path.join(TASKS_DIR, t["id"] + ".json"), t)
+    if t.get("status") in task_mail.TERMINAL:
+        task_mail.persisted(DATA_DIR, t)
 
 
 def _log(t, msg):
@@ -474,7 +477,7 @@ def _run_task(task_id):
                     _do_merge = True
                     # 完成但存在失败章节 → 显著告警（避免读者读到那章才发现坑）
                     _pf = (tt.get("progress") or {})
-                    _fail_n = int(_pf.get("failed_chapters") or 0)
+                    _fail_n = int(_pf.get("failed_chapters") or _pf.get("failed") or 0)
                     _set_stop(tt, STOP_KIND_DONE, "", resumable=False)
                     if _fail_n:
                         _log(tt, f"⚠ 爬取完成，但有 {_fail_n} 个失败章节（书库可补下/单章重爬）")
@@ -565,10 +568,13 @@ def _launch_task(task_id):
             return None, "任务已在运行中"
         if task_id in _crawlers:
             return None, "任务仍在收尾中，请稍候"
+        if t["status"] in task_mail.TERMINAL:
+            t["mail_attempt"] = str(time.time_ns())
         t["status"] = ST_RUNNING
         t["pause_requested"] = False
         t["finished_at"] = None
         t["error"] = None
+        t.pop("has_failed_warning", None)
         # 开始跑就不该再显示上一轮的停止原因（resumable 也复位）
         t["stop_kind"] = ""
         t["stop_reason"] = ""
@@ -2901,7 +2907,8 @@ def _local_chapter_images(source, comic_id, chapter_id):
 
 
 _manga_dl = DownloadManager(
-    state_file=MANGA_TASKS_FILE)
+    state_file=MANGA_TASKS_FILE,
+    on_persist=lambda jobs: task_mail.persisted(DATA_DIR, jobs, manga=True))
 
 
 _manga_dl.configure(

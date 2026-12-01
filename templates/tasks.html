@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/css/reader_shell.css">
 <link rel="stylesheet" href="/static/css/download_links.css">
 </head>
-<body class="reader-shell">
+<body class="reader-shell" {% if desktop_mail %}data-desktop-mail{% endif %}>
 {% set destination = 'downloads' %}{% include 'reader_shell_nav.html' %}
 
 <main id="shell-main" class="container" tabindex="-1">
@@ -54,7 +54,7 @@ function fmtEta(sec) {
 // C02: 行内容部件计算（纯函数，不触 DOM，可单测）——同样的任务数据产生
 // 同样的 rowSig；轮询拿到无变化数据时整行零 DOM 写入。opsSig（类型+状态）
 // 是操作按钮集合的签名：按钮集合只随状态切换变化，与进度刷新无关。
-function _taskRowParts(t) {
+function _taskRowParts(t, desktopMail = false) {
   const p = t.progress || {};
   const isManga = t.type === 'manga';
   const stMap = {running:['爬取中','running'], paused:['已暂停','paused'], done:['已完成','done'], error:['出错','error'], stopped:['已停止','stopped']};
@@ -99,6 +99,9 @@ function _taskRowParts(t) {
       ops += `<button class="btn primary resume-btn" data-id="${t.id}">▶ 启动</button>`;
     }
     ops += `<button class="btn danger del-task-btn" data-id="${t.id}">🗑 删除</button>`;
+  }
+  if (desktopMail) {
+    ops += `<a class="btn" href="/settings/task-mail?task=${encodeURIComponent(t.id)}">邮件提醒</a>`;
   }
   const nameHtml = isManga
     // 任务列表的漫画标题是“继续阅读”，不能强制 ch=0；否则阅读器会把它
@@ -180,7 +183,7 @@ function restoreFocus(tbody, saved) {
 // 单元格逐个比较后才写；ops 容器仅当 opsSig 变化才重建并需重新绑定事件。
 function upsertTaskRow(tbody, rows, t) {
   const id = String(t.id);
-  const parts = _taskRowParts(t);
+  const parts = _taskRowParts(t, document.body.hasAttribute('data-desktop-mail'));
   let tr = rows.get(id);
   if (tr && tr.dataset.rowSig === parts.rowSig) return false;   // 无变化不改 DOM
   if (!tr) {

@@ -28,7 +28,7 @@ sys.path.insert(0, ROOT)
 from server import runtime as rt                       # noqa: E402
 from server.runtime import RuntimeController           # noqa: E402
 
-WORKER_NAMES = ("auto-backups", "favorite-schedule", "prewarm", "manga-stats-verify", "auto-follow", "search-warm",
+WORKER_NAMES = ("task-mail", "auto-backups", "favorite-schedule", "prewarm", "manga-stats-verify", "auto-follow", "search-warm",
                 "task-watchdog", "source-health")
 
 
@@ -54,6 +54,7 @@ def test_worker_plan_desktop_defaults_all_on():
 def test_worker_plan_mobile_turns_off_source_heavy_workers():
     plan = rt.workers_plan(profile="mobile", env={})
     assert plan["auto-backups"] is False
+    assert plan["task-mail"] is False
     # 设计 §5：mobile 默认关闭"启动即全源健康检查"与"热门搜索预热"，保留本地能力
     assert plan["prewarm"] is False
     assert plan["source-health"] is False

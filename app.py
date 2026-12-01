@@ -78,6 +78,7 @@ from server import manga_metadata
 from server import manga_comicinfo
 from server import manga_volume_export
 from server import download_links
+from server import task_mail_api
 from server import mihon_import
 from server import book_activity, manga_merged_catalog, manga_source_migration, reading_position
 from server import manga_read_lists
@@ -112,6 +113,7 @@ app.register_blueprint(manga_metadata.bp)
 app.register_blueprint(manga_comicinfo.bp)
 app.register_blueprint(manga_volume_export.bp)
 app.register_blueprint(download_links.bp)
+app.register_blueprint(task_mail_api.bp)
 app.register_blueprint(mihon_import.bp)
 app.register_blueprint(book_activity.bp)
 app.register_blueprint(reading_position.bp)
@@ -829,12 +831,12 @@ def diagnostics_page():
 
 @app.route("/library")
 def library_page():
-    return render_template("library.html", desktop_backups=not _IS_MOBILE)
+    return render_template("library.html", desktop_settings=not _IS_MOBILE)
 
 
 @app.route("/tasks_page")
 def tasks_page():
-    return render_template("tasks.html")
+    return render_template("tasks.html", desktop_mail=not _IS_MOBILE)
 
 
 @app.route("/reader/<book_key>")
@@ -846,7 +848,7 @@ def reader(book_key):
 
 @app.route("/task/<task_id>")
 def task_page(task_id):
-    return render_template("task.html", task_id=task_id)
+    return render_template("task.html", task_id=task_id, desktop_mail=not _IS_MOBILE)
 
 
 @app.route("/manga")
@@ -1088,6 +1090,7 @@ _RUNTIME = _runtime_mod.RuntimeController(
              "auto-follow": _worker_auto_follow,
              "favorite-schedule": favorite_schedule.worker,
              "auto-backups": auto_backups.worker,
+             "task-mail": task_mail_api.worker,
              "task-watchdog": _worker_task_watchdog,
              "source-health": _worker_source_health},
 )
