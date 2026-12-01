@@ -2,6 +2,7 @@ package com.webnovel.mobile
 
 import android.content.Context
 import kotlin.math.roundToInt
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -93,7 +94,7 @@ internal fun MangaToolbarDialog(prefs: MangaHandPreferences, dismiss: () -> Unit
 internal fun MangaHandToolbar(prefs: MangaHandPreferences, page: Int, count: Int,
                               requestTocFocus: Boolean, openToc: () -> Unit,
                               seek: (Int) -> Unit, openTools: () -> Unit,
-                              requestToolsFocus: Boolean = false, slider: @Composable () -> Unit) {
+                              openTimeline: () -> Unit, requestToolsFocus: Boolean = false, slider: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().windowInsetsPadding(
         WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
         contentAlignment = if (prefs.hand == MangaToolbarHand.Left) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight) {
@@ -101,8 +102,13 @@ internal fun MangaHandToolbar(prefs: MangaHandPreferences, page: Int, count: Int
             shape = MaterialTheme.shapes.medium, tonalElevation = 4.dp) {
             Column(Modifier.padding(horizontal = if (prefs.compact) 4.dp else 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (count > 0) Text("$page/${count}页", Modifier.padding(horizontal = 4.dp)
-                        .testTag("reader_progress_label"), style = MaterialTheme.typography.labelMedium)
+                    if (count > 0) Box(Modifier.clickable(onClickLabel = "阅读时间线", onClick = openTimeline)
+                        .heightIn(min = 48.dp).padding(horizontal = 4.dp).testTag("reader_progress_label"),
+                        contentAlignment = Alignment.Center) {
+                        Text("$page/${count}页", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                    }
                     Box(Modifier.weight(1f)) { slider() }
                 }
                 Row(Modifier.fillMaxWidth()) {

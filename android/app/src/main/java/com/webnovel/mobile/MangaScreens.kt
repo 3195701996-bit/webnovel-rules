@@ -1593,6 +1593,7 @@ fun MangaReaderScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
+    var showTimeline by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showPageMarks by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(false) }
     val handPrefs = rememberMangaHandPreferences()
@@ -1670,11 +1671,11 @@ fun MangaReaderScreen(
     // 阅读控件只在阅读画面内出现：触摸中心小热区后短暂显示，阅读继续/空闲后收起。
     // 打开目录、拖动进度条、章节/页码/缩放发生变化时重置计时；加载错误状态不抢用户操作。
     LaunchedEffect(
-        controllerControls, controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
+        controllerControls, controlsVisible, showToc, showTimeline, progressSliderDragging, pageNo, chapterIndex,
         zoom, readerSeekPage, paged, loading, error, pages, choosingPrefetch, choosingDirection, choosingBackground, handsFree.menu,
         imageControls.open, toolsOpen, turnDialog, stripSettingsOpen, accessibility,
     ) {
-        if (toolsOpen || turnDialog || stripSettingsOpen || !controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
+        if (showTimeline || toolsOpen || turnDialog || stripSettingsOpen || !controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
             return@LaunchedEffect
         }
         delay(accessibility?.calculateRecommendedTimeoutMillis(READER_CONTROLS_IDLE_HIDE_MS,
@@ -1740,7 +1741,7 @@ fun MangaReaderScreen(
     }
 
     suspend fun loadChapter(idx: Int, explicitPage: Int? = null, firstAvailable: Boolean = false,
-                            saveCurrent: Boolean = false) {
+                            saveCurrent: Boolean = false, verifiedPages: MangaChapterPages? = null) {
         if (leaving) return
         val d = detail ?: return
         val ch = d.readingChapters.getOrNull(idx) ?: return
@@ -1780,6 +1781,10 @@ fun MangaReaderScreen(
             ?: MangaReadCache.getUrls(d.source, d.comicId, ch.id, localCatalog)
         fun matchesChapter(list: MangaChapterPages) =
             list.count > 0 && (list.chapterId.isEmpty() || list.chapterId == ch.id)
+        if (verifiedPages != null && matchesChapter(verifiedPages)) {
+            commitChapter(verifiedPages)
+            return
+        }
         if (hit != null && hit.pageNumbers.isEmpty() && matchesChapter(hit)) {
             cache[ch.id] = hit
             commitChapter(hit)
@@ -1914,6 +1919,11 @@ fun MangaReaderScreen(
         focusTools = true
         toolsOpen = true
     }
+    fun openTimeline() {
+        handsFree.stop()
+        toolsOpen = false
+        showTimeline = true
+    }
     val chapterControls: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(
@@ -1941,6 +1951,7 @@ fun MangaReaderScreen(
                 modifier = Modifier.weight(1f).then(if (handPrefs.hand == MangaToolbarHand.Default)
                         Modifier.testTag("reader_progress_label") else Modifier),
             )
+            if (handPrefs.hand == MangaToolbarHand.Default && !loading && pages != null) TimelineButton(::openTimeline)
             TextButton(
                 onClick = { toolsOpen = false; stepChapter(1) },
                 enabled = chapterIndex + 1 < (detail?.readingChapters?.size ?: 0),
@@ -2089,7 +2100,7 @@ fun MangaReaderScreen(
                 } else {
                     MangaHandToolbar(handPrefs, pageNo, pageCount, controllerControls && !toolsOpen && !focusTools,
                         ::openToolbarToc, ::seekPage, ::openToolbarSettings,
-                        requestToolsFocus = controllerControls && !toolsOpen && focusTools, slider = positionSlider)
+                        openTimeline = ::openTimeline, requestToolsFocus = controllerControls && !toolsOpen && focusTools, slider = positionSlider)
                 }
             }
         },
@@ -2224,7 +2235,7 @@ fun MangaReaderScreen(
                     }
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
                     VisibleReading("manga", !leaving && !loading && loadedChapterId == ch.id &&
-                        !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
+                        !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
                         !imageControls.open && visible.any { settled[it] == true })
                     val window by remember(listState, pagerState, reversedOnScreen) {
@@ -2288,7 +2299,7 @@ fun MangaReaderScreen(
                                     })
                                 }
                             }
-                            .readerController(!showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
+                            .readerController(!showTimeline && !showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
                                 !choosingDirection && !handsFree.menu && !imageControls.open && !toolsOpen && !turnDialog && !stripSettingsOpen,
                                 paged = paged, rtl = rtl, requestFocus = !controlsVisible, shortcuts = turnSettings,
                                 onPage = { turnPage(it) },
@@ -2612,6 +2623,27 @@ fun MangaReaderScreen(
                 LaunchedEffect(handsFree) { delay(2000); handsFree.stop() }
             }
 
+            if (showTimeline && d != null && p != null && !loading) {
+                val id = loadedChapterId
+                ReadingTimelineDialog(id, p.originalPage(pageNo), load = {
+                    engineMangaTimeline(gateway, ep.port, source, comicId, d.readingChapters, id, p)
+                }, close = { showTimeline = false }) { stop ->
+                    val idx = d.readingChapters.indices.singleOrNull { d.readingChapters[it].id == stop.chapter.id }
+                    checkNotNull(idx) { "章节已变化，请重新打开时间线。" }
+                    val list = if (stop.chapter.id == id) p else {
+                        val response = gateway.httpText(ep.port, readerChapterUrls(d.source, d.comicId, stop.chapter.id, localCatalog))
+                        check(response.ok) { "无法读取目标章节，已保留当前位置。" }
+                        checkNotNull(EngineData.mangaChapterUrls(response.body)) { "目标章节页目不可用。" }
+                    }
+                    check(list.count > 0 && (list.chapterId.isBlank() || list.chapterId == stop.chapter.id)) { "目标章节已变化。" }
+                    val original = stop.mark?.unit ?: 1
+                    val slot = checkNotNull(list.slotForPage(original)) { "原第 ${original} 页当前不可读，已保留当前位置。" }
+                    showTimeline = false
+                    userNavigated = true
+                    if (stop.chapter.id == id) seekPage(slot)
+                    else scope.launch { loadChapter(idx, explicitPage = original, verifiedPages = list) }
+                }
+            }
             if (showPageMarks && d != null) {
                 val current = d.readingChapters.getOrNull(chapterIndex)?.takeIf {
                     it.id == loadedChapterId && !loading && error == null && missingOriginal == null && p != null

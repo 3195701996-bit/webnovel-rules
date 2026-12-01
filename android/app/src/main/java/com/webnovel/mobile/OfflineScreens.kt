@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -295,6 +296,7 @@ private class OfflineNovelJump(
     val historyIndex: Int = -1,
     val expected: NovelJumpPoint? = null,
     val speechPosition: PublicationPosition? = null,
+    val timeline: TimelineStop? = null,
 )
 
 /** 离线小说阅读器：正文来自本地缓存文件（不经过引擎） */
@@ -351,6 +353,7 @@ internal fun OfflineNovelContent(
     var candidate by remember { mutableStateOf<OfflineNovelPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showToc by rememberSaveable { mutableStateOf(current == null) }
+    var showTimeline by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
     var speechOpen by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -380,9 +383,11 @@ internal fun OfflineNovelContent(
     }
     LaunchedEffect(request) {
         val jump = request ?: return@LaunchedEffect
-        val (fresh, target) = withContext(Dispatchers.IO) {
+        val bookmark = jump.timeline?.mark?.excerpt
+        val (fresh, target, marked) = withContext(Dispatchers.IO) {
             val latest = readCatalog()
-            latest to latest.read(jump.row)
+            val snapshot = latest.read(jump.row)
+            Triple(latest, snapshot, snapshot?.chapter?.let { bookmark?.position(it) })
         }
         if (request !== jump) return@LaunchedEffect
         catalog = fresh
@@ -390,13 +395,17 @@ internal fun OfflineNovelContent(
             fail("该章节缓存已失效或目录无法唯一定位，请重新选择。")
             return@LaunchedEffect
         }
-        val saved = jump.speechPosition ?: jump.expected?.position
         val dest = target.chapter
+        val saved = jump.speechPosition ?: jump.expected?.position ?: marked
+        if (bookmark != null && saved == null) {
+            fail("书签原文或版本已变化，请核对。")
+            return@LaunchedEffect
+        }
         if (saved != null && (saved.anchor.url != dest.url || saved.anchor.revision != dest.revision)) {
             fail("章节内容已变更，无法返回这处位置。")
             return@LaunchedEffect
         }
-        if (jump.fromToc && chapter != null && chapter.revision == dest.revision &&
+        if (jump.timeline == null && jump.fromToc && chapter != null && chapter.revision == dest.revision &&
             fresh.resolve(chapter.diskRow) == dest.diskRow) {
             clearRequest()
             showToc = false
@@ -486,7 +495,7 @@ internal fun OfflineNovelContent(
                                 else Modifier.zIndex(1f)
                     Box(layer.fillMaxSize()) {
                         OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value, han, aliases.value.active,
-                            visible = !staging && request == null && !showToc && !showGuide && !showHistory && !speechOpen,
+                            visible = !showTimeline && !staging && request == null && !showToc && !showGuide && !showHistory && !speechOpen,
                             speech = if (staging || !speechOpen) null else SpeechNavigation(::diskSpeechSource,
                                 jump = { fresh, paragraph ->
                                     val anchor = PublicationAnchor(fresh.index, fresh.url, fresh.revision, paragraph)
@@ -515,11 +524,21 @@ internal fun OfflineNovelContent(
                     horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                     OutlinedButton(onClick = { prev?.let { navigate(OfflineNovelJump(it)) } }, enabled = prev != null,
                         modifier = Modifier.weight(1f)) { Text("上一章") }
+                    TimelineButton { showTimeline = true }
                     SpeechButton { speechOpen = true }
                     OutlinedButton(onClick = { next?.let { navigate(OfflineNovelJump(it)) } }, enabled = next != null,
                         modifier = Modifier.weight(1f)) { Text("下一章") }
                 }
             }
+        }
+    }
+    if (showTimeline && chapter != null) {
+        ReadingTimelineDialog(chapter.url, (current?.viewport?.capture?.invoke()?.anchor?.paragraph ?: 0) + 1,
+            load = { diskNovelTimeline(OfflineStore.runtimeDir(ctx), novelKey, rows, chapter) },
+            close = { showTimeline = false }) { stop ->
+            val row = rows.single { it.url == stop.chapter.id }
+            showTimeline = false
+            navigate(OfflineNovelJump(row, fromToc = true, timeline = stop))
         }
     }
     if (showGuide) OfflineNovelSettingsDialog(guide, han, aliases) { showGuide = false }
@@ -770,6 +789,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     var turnDialog by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     var tocOpen by remember { mutableStateOf(false) }
+    var timelineOpen by rememberSaveable { mutableStateOf(false) }
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
         history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
     }
@@ -824,7 +844,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val imageInView by remember(listState, images) {
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
-        VisibleReading("manga", imageInView && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
+        VisibleReading("manga", imageInView && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -876,22 +896,31 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 }
                 MangaHandToolbar(handPrefs, toolbarPage, images.size, false,
-                    { handsFree.stop(); tocOpen = true }, ::seekPage, { handsFree.stop(); toolsOpen = true }) {
+                    { handsFree.stop(); tocOpen = true }, ::seekPage, { handsFree.stop(); toolsOpen = true },
+                    openTimeline = { handsFree.stop(); timelineOpen = true }) {
                     MangaToolbarSlider(toolbarPage, images.size, ::seekPage)
                 }
             }
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("离线阅读 · ${images.size} 张图片来自本机。本次新增的已读标记在退出时清除，桌面小组件保留续读位置。",
-                        style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
-                        modifier = Modifier.weight(1f).padding(vertical = WnSpace.xs))
+                val splitTools = LocalConfiguration.current.screenWidthDp <
+                    360 * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val imageTools: @Composable () -> Unit = {
                     if (handPrefs.hand == MangaToolbarHand.Default) {
                         TextButton(onClick = { handsFree.stop(); toolsOpen = true }) { Text("操作栏布局") }
                     }
                     MangaImageSettingsButton(imageControls) { handsFree.stop() }
                 }
+                Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md), verticalAlignment = Alignment.CenterVertically) {
+                    if (handPrefs.hand == MangaToolbarHand.Default && current != null) TimelineButton {
+                        handsFree.stop(); timelineOpen = true
+                    }
+                    Text("离线阅读 · ${images.size} 张图片来自本机。本次新增的已读标记在退出时清除，桌面小组件保留续读位置。",
+                        style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
+                        modifier = Modifier.weight(1f).padding(vertical = WnSpace.xs))
+                    if (!splitTools) imageTools()
+                }
+                if (splitTools) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { imageTools() }
                 if (history?.isFailure == true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
@@ -907,7 +936,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     imageFilter = imageControls.filter,
                     contentModifier = Modifier.fillMaxSize()
                         .scrollingReaderController(listState, !handsFree.menu && !imageControls.open && !turnDialog &&
-                            !toolsOpen && !tocOpen && images.isNotEmpty(), shortcuts = turnSettings,
+                            !timelineOpen && !toolsOpen && !tocOpen && images.isNotEmpty(), shortcuts = turnSettings,
                             onChapter = { openChapter(chapterIdx + it) },
                             onMenu = {
                                 handsFree.stop()
@@ -973,6 +1002,24 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 }
                 if (handPrefs.hand == MangaToolbarHand.Default) chapterButtons()
+            }
+        }
+        if (timelineOpen && current != null) {
+            ReadingTimelineDialog(current.id, listState.firstVisibleItemIndex + 1,
+                load = { diskMangaTimeline(OfflineStore.runtimeDir(ctx), source, comicId, catalog) },
+                close = { timelineOpen = false }) { stop ->
+                val target = checkNotNull(chapters.indexOfFirst { it.id == stop.chapter.id }.takeIf { it >= 0 }) { "目标章节已移除。" }
+                val files = catalog.chapters[target].second
+                val page = stop.mark?.unit ?: 1
+                val file = files.getOrNull(page - 1)
+                check(file != null && OfflineStore.pageIndex(file.name) == page - 1 &&
+                    withContext(Dispatchers.IO) { OfflineStore.isReadableImage(file) }) { "目标原页已不可读，已保留当前位置。" }
+                if (target == chapterIdx) listState.scrollToItem(page - 1)
+                else {
+                    openChapter(target)
+                    entryPage = page
+                }
+                timelineOpen = false
             }
         }
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },

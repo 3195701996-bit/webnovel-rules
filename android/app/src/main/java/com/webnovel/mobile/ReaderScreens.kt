@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -643,6 +645,7 @@ private data class ReaderJumpRequest(
     val position: PublicationPosition? = null,
     val selection: HistorySelection? = null,
     val allowMissing: Boolean = false,
+    val bookmark: TimelineExcerpt? = null,
 )
 
 // A verified chapter is laid out behind the dialog. The current page stays mounted
@@ -704,6 +707,7 @@ fun NovelReaderScreen(
     var showPrefs by remember { mutableStateOf(false) }
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
+    var showTimeline by rememberSaveable(bookKey) { mutableStateOf(false) }
     var noteVersion by remember { mutableIntStateOf(0) }
     var showSpeech by remember { mutableStateOf(false) }
     var showNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -744,6 +748,7 @@ fun NovelReaderScreen(
         cancelJump()
         showToc = false
         showLocations = false
+        showTimeline = false
         showNotes = false
         showSpeech = false
         draftUrl = null
@@ -939,11 +944,12 @@ fun NovelReaderScreen(
         val result = if (r.ok) readerChapter(r.body) else null
         if (pendingJump !== request || loadGeneration != generation) return@LaunchedEffect
         val fresh = result?.content
-        val position = request.position
+        val position = request.position ?: fresh?.let { request.bookmark?.position(it) }
         when {
             r.code == 409 || r.code == 404 -> jumpError = "原章节已移除或无法唯一定位，请重新选择。"
             result == null || fresh == null -> jumpError = "章节加载失败（HTTP ${r.code}）"
             fresh.url != request.url || fresh.index < 1 -> jumpError = "章节内容或位置已变化，请重新选择。"
+            request.bookmark != null && position == null -> jumpError = "书签原文或版本已变化，请在书签列表核对。"
             !localCatalog && request.allowMissing && !fresh.downloaded -> {
                 currentPoint()?.let { lastReadable = it }
                 loadGeneration++
@@ -1144,13 +1150,14 @@ fun NovelReaderScreen(
             if (!cachedOnly || !loading && error == null && chapter?.downloaded == true) Surface(color = WnColors.surface) {
                 Column {
                     HorizontalDivider(color = WnColors.line)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm, vertical = WnSpace.xs),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (!cachedOnly) TextButton(onClick = { stepChapter(-1) }, enabled = !loading && hasPreviousChapter) {
-                            Text("上一章")
-                        }
-                        SpeechButton(enabled = !loading && chapter?.downloaded == true) { closeNavigation(); showSpeech = true }
+                    val separateProgress = !cachedOnly && LocalConfiguration.current.screenWidthDp <
+                        340 * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val progressControls: @Composable RowScope.() -> Unit = {
                         val progress = if (openingReminder) "" else "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
+                        if (!cachedOnly && !loading && chapter?.downloaded == true) TimelineButton {
+                            closeNavigation()
+                            showTimeline = true
+                        }
                         if (cachedOnly || history.cursor <= 0) {
                             Text(progress, style = MaterialTheme.typography.labelMedium, color = WnColors.inkDim,
                                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
@@ -1166,6 +1173,16 @@ fun NovelReaderScreen(
                                 }
                             }
                         }
+                    }
+                    if (separateProgress) Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm),
+                        verticalAlignment = Alignment.CenterVertically, content = progressControls)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm, vertical = WnSpace.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        if (!cachedOnly) TextButton(onClick = { stepChapter(-1) }, enabled = !loading && hasPreviousChapter) {
+                            Text("上一章")
+                        }
+                        SpeechButton(enabled = !loading && chapter?.downloaded == true) { closeNavigation(); showSpeech = true }
+                        if (!separateProgress) progressControls()
                         if (!cachedOnly) TextButton(
                             onClick = { stepChapter(1) }, enabled = !loading && hasNextChapter,
                         ) { Text("下一章") }
@@ -1255,7 +1272,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1291,6 +1308,14 @@ fun NovelReaderScreen(
                         else requestJump(ReaderJumpRequest(target.index, target.url, PublicationPosition(target)))
                     },
                 )
+            }
+            if (showTimeline && c != null && !loading) {
+                ReadingTimelineDialog(c.url, visibleParagraph + 1, load = {
+                    engineNovelTimeline(gateway, ep.port, bookKey, c, localCatalog)
+                }, close = ::closeNavigation) { stop ->
+                    showTimeline = false
+                    requestJump(ReaderJumpRequest(stop.chapter.ordinal, stop.chapter.id, bookmark = stop.mark?.excerpt))
+                }
             }
             if (showLocations && !loading) key(navigationSession) {
                 val session = navigationSession

@@ -15,7 +15,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private data class MangaPageMark(val id: String, val chapter: String, val label: String, val page: Int, val note: String, val embeddedName: String = "")
+internal data class MangaPageMark(val id: String, val chapter: String, val label: String, val page: Int, val note: String, val embeddedName: String = "")
+
+internal fun JSONObject.mangaPageMarks(): List<MangaPageMark> = buildList {
+    fun append(rows: org.json.JSONArray, embedded: Boolean) {
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            add(MangaPageMark(row.getString("id"), row.getString("chapter_id"), row.getString("label"),
+                row.getInt("page"), if (embedded) "" else row.getString("note"), if (embedded) row.getString("name") else ""))
+        }
+    }
+    append(getJSONArray("items"), false)
+    optJSONArray("embedded")?.let { append(it, true) }
+}
 
 @Composable
 internal fun MangaPageMarks(
@@ -41,16 +53,7 @@ internal fun MangaPageMarks(
         val response = checked(gateway.httpText(ep.port, path))
         val array = response.getJSONArray("items")
         val embedded = response.optJSONArray("embedded")
-        marks = (0 until array.length()).map { i ->
-            val row = array.getJSONObject(i)
-            MangaPageMark(row.getString("id"), row.getString("chapter_id"), row.getString("label"),
-                row.getInt("page"), row.getString("note"))
-        }
-        if (embedded != null) marks = marks + (0 until embedded.length()).map { i ->
-            val row = embedded.getJSONObject(i)
-            MangaPageMark(row.getString("id"), row.getString("chapter_id"), row.getString("label"),
-                row.getInt("page"), "", row.getString("name"))
-        }
+        marks = response.mangaPageMarks()
         message = result.ifBlank {
             if (marks.isEmpty()) "这部漫画还没有页书签"
             else "${array.length()} 枚个人书签" + if (embedded != null && embedded.length() > 0) " · ${embedded.length()} 个文件页标" else ""

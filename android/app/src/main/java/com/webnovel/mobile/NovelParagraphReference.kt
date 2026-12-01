@@ -45,8 +45,9 @@ internal fun ChapterContent.referenceSource(paragraph: Int, character: Int): Nov
     return NovelReferenceSource(url, revision, paragraph, line.codePointCount(0, first), name, line.substring(first, end))
 }
 
-internal fun ChapterContent.verifiedExcerpt(paragraph: Int, start: Int, quote: String): NovelTextTarget? {
-    val line = paragraphs.getOrNull(paragraph) ?: return null
+internal fun ChapterContent.verifiedExcerpt(paragraph: Int, start: Int, quote: String,
+                                           lines: List<String> = paragraphs): NovelTextTarget? {
+    val line = lines.getOrNull(paragraph) ?: return null
     if (line in images || quote.isEmpty() || start !in 0 until line.codePointCount(0, line.length)) return null
     val character = line.offsetByCodePoints(0, start)
     return if (line.startsWith(quote, character)) NovelTextTarget(paragraph, character, quote) else null
