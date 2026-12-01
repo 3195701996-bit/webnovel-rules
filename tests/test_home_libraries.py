@@ -41,6 +41,18 @@ def upstream():
         return jsonify(content=[dict(id=f"series-{page}", libraryId="read", name=f"海岸图集 {page+1}",
                                      metadata={}, booksCount=4)], totalPages=2)
 
+    @app.get("/api/v1/series/<series_id>/books")
+    def books(series_id):
+        assert request.args.getlist("read_status") == ["IN_PROGRESS", "READ"]
+        book = dict(id="vol", name="藏品 P90 上册", media={"pagesCount":7},
+                    seriesId=series_id, readProgress={"page":2,"completed":False})
+        if series_id == "moved":
+            book["seriesId"] = "other"
+        if series_id == "outdated":
+            book["readProgress"]["page"] = 8
+        return jsonify(content=[book, {**book, "id":"last", "readProgress":{"completed":True}}],
+                       totalPages=1)
+
     server = make_server("127.0.0.1", 0, app)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -78,10 +90,16 @@ def test_identity_rotation_forget_permissions_and_private_dto(upstream, private_
     assert komga.split_work(work) == (a["id"], "series-1")
     assert len(c.get(endpoint).json["items"]) == 2
     libs = c.get("/api/home-libraries/" + a["id"] + "/libraries")
-    assert libs.json == {"items":[{"id":"read", "title":"测站资料"}]}
+    assert libs.json == {"items":[{"id":"read", "title":"测站资料"}], "pending_progress":0}
     assert libs.cache_control.no_store
     page = c.get("/api/home-libraries/" + a["id"] + "/libraries/read/series?page=2")
     assert page.json["items"][0]["comic_id"] == work
+    progress_url = "/api/home-libraries/" + a["id"] + "/series/"
+    progress = c.get(progress_url + "series-1/progress").json
+    assert [(x["book"], x["page"], x["completed"]) for x in progress["items"]] == [
+        ("vol",2,False), ("last",7,True)]
+    assert c.get(progress_url + "moved/progress").status_code == 409
+    assert c.get(progress_url + "outdated/progress").status_code == 409
     assert c.delete(endpoint + "/" + a["id"]).status_code == 200
     assert c.get("/api/home-libraries/" + a["id"] + "/libraries").status_code == 404
     assert c.get(endpoint).json["items"] == [b]
@@ -125,6 +143,13 @@ def test_normal_browse_search_paging_and_return(reader_browser, private_state, u
     expect(link).to_be_visible()
     dest = parse_qs(urlsplit(link.get_attribute("href")).query)
     assert dest["source"] == ["komga"] and dest["id"][0].endswith("~series-1")
+    page.get_by_role("link", name="服务器阅读进度").click()
+    entry = page.get_by_role("link", name="藏品 P90 上册").first
+    expect(entry).to_be_visible()
+    jump = parse_qs(urlsplit(entry.get_attribute("href")).query)
+    assert jump["pg"] == ["2"] and jump["chapter_id"] == ["vol"] and jump["cid"] == dest["id"]
+    page.get_by_role("link", name="← 测站资料").click()
+    expect(link).to_be_visible()
     page.get_by_label("在本库搜索系列").fill("无匹配")
     page.get_by_role("button", name="搜索", exact=True).click()
     expect(page.get_by_role("status").first).to_have_text("此书库中没有匹配的系列。")

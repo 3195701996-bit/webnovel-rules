@@ -4,7 +4,9 @@
   const connection = params.get('connection'), library = params.get('library');
   const connectionName = params.get('account_name') || '家庭书库';
   const libraryName = params.get('library_name') || '系列';
-  const page = Number(params.get('page') || 1);
+  const series = params.get('series');
+  const pageKey = series ? 'progress_page' : 'page';
+  const page = Number(params.get(pageKey) || 1);
   const api = '/api/home-libraries';
   function view(values) {
     const query = new URLSearchParams(values).toString();
@@ -68,13 +70,28 @@
     if (nav.hidden) return;
     const pageLink = (label, n) => {
       const query = new URLSearchParams(params);
-      query.set('page', String(n));
+      query.set(pageKey, String(n));
       nav.append(link(label, view(query)));
     };
     if (page > 1) pageLink('上一页', Math.min(page - 1, Math.max(1, pages)));
     nav.append(document.createTextNode('第 ' + page + ' 页'));
     if (page < pages) pageLink('下一页', page + 1);
   }
+  function showPending(count) {
+    el('sync').hidden = !count;
+    el('pending').textContent = count ? count + ' 册有本机阅读进度待同步。' : '';
+  }
+  el('sync-now').onclick = async () => {
+    el('sync-now').disabled = true;
+    try {
+      const result = await request(api + '/' + encodeURIComponent(connection) + '/sync-progress', {method:'POST'});
+      el('sync-status').textContent = '';
+      if (series) await load();
+      showPending(result.pending_progress);
+      el('status').textContent = result.pending_progress ? '正在同步，可稍后刷新。' : '本机阅读进度已同步。';
+    } catch (err) { el('sync-status').textContent = err.message; }
+    finally { el('sync-now').disabled = false; }
+  };
   async function load() {
     el('items').replaceChildren();
     el('retry').hidden = true; el('pages').hidden = true;
@@ -89,9 +106,24 @@
       } else if (!library) {
         el('heading').textContent = connectionName;
         el('parent').href = view({}); el('parent').textContent = '← 家庭书库';
-        const {items} = await request(api + '/' + encodeURIComponent(connection) + '/libraries');
+        const {items, pending_progress} = await request(api + '/' + encodeURIComponent(connection) + '/libraries');
+        showPending(pending_progress);
         rows = items.map(item => row(item.title, view({...atAccount(connection), library:item.id, library_name:item.title})));
         empty = '这个账号当前没有可访问的书库。';
+      } else if (series) {
+        const title = params.get('series_name') || '系列';
+        el('heading').textContent = title + ' · 服务器阅读进度';
+        const parent = new URLSearchParams(params);
+        ['series', 'series_name', 'progress_page'].forEach(key => parent.delete(key));
+        el('parent').href = view(parent); el('parent').textContent = '← ' + libraryName;
+        const data = await request(api + '/' + encodeURIComponent(connection) + '/series/' +
+          encodeURIComponent(series) + '/progress?page=' + encodeURIComponent(page));
+        showPending(data.pending_progress);
+        rows = data.items.map(item => row(item.title, '/manga_reader?' + new URLSearchParams({
+          source:'komga', cid:connection + '~' + series, chapter_id:item.book, pg:item.page, title
+        }), (item.completed ? '已读完 · ' : '') + '第 ' + item.page + ' / ' + item.total + ' 页'));
+        paging(data.pages);
+        empty = '这个账号在此系列还没有服务器阅读记录。';
       } else {
         el('heading').textContent = libraryName;
         el('parent').href = view(atAccount(connection)); el('parent').textContent = '← ' + connectionName;
@@ -100,9 +132,15 @@
         const query = new URLSearchParams({page:String(page), q:el('term').value});
         const {items, pages} = await request(api + '/' + encodeURIComponent(connection) +
           '/libraries/' + encodeURIComponent(library) + '/series?' + query);
-        rows = items.map(item => row(item.title, '/manga_detail?' +
-          new URLSearchParams({source:'komga', id:item.comic_id, title:item.title}),
-          Number.isInteger(item.books) ? item.books + ' 册' : ''));
+        rows = items.map(item => {
+          const li = row(item.title, '/manga_detail?' +
+            new URLSearchParams({source:'komga', id:item.comic_id, title:item.title}),
+            Number.isInteger(item.books) ? item.books + ' 册' : '');
+          const query = new URLSearchParams(params);
+          query.set('series', item.id); query.set('series_name', item.title);
+          li.append(link('服务器阅读进度', view(query)));
+          return li;
+        });
         paging(pages);
         empty = el('term').value ? '此书库中没有匹配的系列。' : '此页没有系列。';
       }

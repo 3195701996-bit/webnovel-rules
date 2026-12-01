@@ -414,6 +414,11 @@ const IDENTITY_SOURCE = s => ['copymanga', 'copymanga_web'].includes(String(s ||
 const LOCAL_CATALOG = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
 // URLSearchParams.get() 已解码一次；二次 decode 会破坏标题里的字面 % 和 ID 中的 %2F。
 const CID = params.get('cid') || '';
+if (SOURCE === 'komga' && /^[a-f0-9]{32}~/.test(CID)) {
+  window.addEventListener('online', () => {
+    fetch('/api/home-libraries/' + CID.split('~')[0] + '/sync-progress', {method:'POST'}).catch(() => {});
+  });
+}
 let TITLE = params.get('title') || '';
 let readerCover = '';
 // URL 显式指定章节（详情页点任意一话/从目录带 ch 参数, ch=0 即第 1 话）
@@ -479,7 +484,7 @@ async function restoreProgress(attempt = 0) {
       return;
     }
     if (rec && typeof rec.idx === 'number' && rec.idx >= 0) {
-      const m = /P(\d+)/.exec(rec.pos || '');
+      const m = /P([0-9]{1,9})\s*$/i.exec(rec.pos || '');
       const _pg = m ? (parseInt(m[1], 10) || 1) : 1;
       if (!_urlChExplicit) {
         if (attempt > 0) {

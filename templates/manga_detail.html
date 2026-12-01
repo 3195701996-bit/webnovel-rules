@@ -644,7 +644,7 @@ async function loadReadingHistory() {
     const savedIndex = row?.chapter_id ? chapters.findIndex(c => String(c.id) === String(row.chapter_id)) : -1;
     const resume = detail.resume;
     const index = savedIndex >= 0 ? savedIndex : (resume?.exact ? resume.index : null);
-    const savedPage = Number(String(row?.pos || '').match(/P(\d+)$/i)?.[1]);
+    const savedPage = Number(String(row?.pos || '').match(/P([0-9]{1,9})\s*$/i)?.[1]);
     readingPosition = row ? {index, page:savedPage || resume?.page || 1} : null;
     document.getElementById('read-first').hidden = !readingPosition || !chapters.length;
     if (row) {

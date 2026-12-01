@@ -11,6 +11,7 @@
 <form id="filter" hidden><label for="term">在本库搜索系列</label><div class="actions">
 <input type="search" id="term" maxlength="256"><button class="btn" type="submit">搜索</button></div></form>
 <p id="status" role="status"></p><button type="button" class="btn" id="retry" hidden>重试</button>
+<div id="sync" hidden><span id="pending"></span> <button class="btn" type="button" id="sync-now">同步阅读进度</button><small role="status" id="sync-status"></small></div>
 <ul id="items" aria-labelledby="heading"></ul>
 <nav id="pages" class="actions" aria-label="系列翻页" hidden></nav>
 <details id="connect" hidden><summary>连接 Komga 服务器</summary>

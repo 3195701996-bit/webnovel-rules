@@ -173,15 +173,23 @@ class KomgaClient:
             raise KomgaError("家庭书库返回的文件不是可读图片。", 502)
         return body, "image/" + detected
 
-    def connect(self, state_dir, name):
-        if not isinstance(name, str) or not name.strip() or len(name) > 100:
-            raise KomgaError("请给这个连接起一个 1 至 100 字的名称。")
+    def account(self):
         user = self._json("users/me", version=2)
         if not isinstance(user, dict) or not isinstance(user.get("email"), str) or not user["email"]:
             raise KomgaError("服务器未返回可确认的账号。", 502)
         user_id = item_id(user.get("id"))
         connection = hashlib.sha256((self.url + "\x00" + user_id).encode()).hexdigest()[:32]
-        public = dict(id=connection, name=name.strip(), url=self.url, account=user["email"])
+        return connection, user_id, user["email"]
+
+    def set_page(self, book, page, completed):
+        self._request(f"books/{item_id(book)}/read-progress", method="PATCH",
+                      payload={"completed": True} if completed else {"page": page})
+
+    def connect(self, state_dir, name):
+        if not isinstance(name, str) or not name.strip() or len(name) > 100:
+            raise KomgaError("请给这个连接起一个 1 至 100 字的名称。")
+        connection, user_id, email = self.account()
+        public = dict(id=connection, name=name.strip(), url=self.url, account=email)
         with _database(state_dir) as db:
             db.execute("""INSERT INTO connections(id,name,url,user_id,account,api_key) VALUES(?,?,?,?,?,?)
                        ON CONFLICT(id) DO UPDATE SET name=excluded.name, account=excluded.account,

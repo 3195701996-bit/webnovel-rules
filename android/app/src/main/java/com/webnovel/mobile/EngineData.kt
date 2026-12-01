@@ -1312,8 +1312,10 @@ object EngineData {
     }
 
     /** 从 "<章名> P<页码>" 里取页码；取不到按第 1 页（与网页端正则一致） */
+    internal val mangaPageSuffix = Regex("""[Pp]([0-9]{1,9})\s*$""")
+
     fun pageFromPos(pos: String): Int =
-        Regex("P(\\d+)").find(pos)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        mangaPageSuffix.find(pos)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
 
     /**
      * 漫画下载任务状态（GET /api/manga/download/status?source&cid）：

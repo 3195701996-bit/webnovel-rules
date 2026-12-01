@@ -62,12 +62,10 @@ private val unavailableOffline = ShortcutResult.Unavailable("本机无法确认�
 
 internal data class MangaShortcutPosition(val id: String, val label: String, val page: Int) {
     companion object {
-        private val lastPage = Regex("""(?:^|\s)P(\d+)\s*$""")
-
         fun from(record: JSONObject): MangaShortcutPosition {
             val pos = record.optString("pos")
-            val suffix = lastPage.find(pos)
-            val page = suffix?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: EngineData.pageFromPos(pos)
+            val suffix = EngineData.mangaPageSuffix.find(pos)
+            val page = suffix?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
             val label = record.optString("chapter_label").ifBlank {
                 if (suffix == null) pos.trim() else pos.take(suffix.range.first).trim()
             }

@@ -24,6 +24,7 @@ from engine.manga.download_manager import (
 )
 from engine.manga.manager import PRIVATE_SOURCE_KEYS, RETIRED_SOURCE_KEYS, adapter_class, local_only_work
 from engine.manga.local_cbz import SOURCE as CBZ_SOURCE, chapter_spreads, embedded_bookmarks, prepare_archive, publish_archive, split_chapters
+from engine.manga.position import history_label, history_page
 from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_FAV_FILE, MANGA_CACHE_DIR,
                            MANGA_DOWNLOADS_DIR, MANGA_STATE_DIR,
@@ -1121,8 +1122,7 @@ def _pos_chapter_label(pos):
     → 整个漫画详情 500「服务器内部错误」，书库里的漫画全部打不开（用户当场反馈
     "书库的漫画阅读全都不可用了，因为目录消失了"）。已按此结构修正。
     """
-    _p = str(pos or "")
-    return re.sub(r"\s*P\d+\s*$", "", _p).strip()
+    return history_label(pos)
 
 
 # Match complete ordinal labels only. A title such as "24话的店长" is not 第24话.
@@ -1448,8 +1448,7 @@ def _resume_payload(source, comic_id, chapters, downloaded=None):
     _r["pos"] = _rec.get("pos") or ""
     # 页码：记录形如 "第23话 P30"。必须一起给出——网页端直接读 resume.page，
     # 缺了它就会"定位到正确的话、却从第 1 页开始"，随后实时保存把 P30 写成 P1。
-    _m = re.search(r"P(\d+)", _r["pos"])
-    _r["page"] = int(_m.group(1)) if _m else 0
+    _r["page"] = history_page(_r["pos"])
     _r["ts"] = _rec.get("ts") or 0
     return _r
 
@@ -3043,9 +3042,8 @@ def api_manga_library():
         # 2026-09-13: 书库标注**阅读进度**（读到第几话/第几页 + 话级百分比），
         # 与"下载状态"分开显示；总话数取详情缓存（零源站请求）
         _rpos = str(_h.get("pos") or "")
-        _m = re.search(r"P(\d+)", _rpos)
         _c["read_pos"] = _rpos
-        _c["read_page"] = int(_m.group(1)) if _m else 0
+        _c["read_page"] = history_page(_rpos)
         _c["read_title"] = _h.get("title") or ""
         # 0.64.0：书库这一行显示的"读到第N话"必须与**点进去会打开的那一话**
         # 是同一话。记录里的 idx 只是当时目录的下标，目录一变就指向别的话，
@@ -3954,7 +3952,9 @@ def api_manga_history():
 
 @bp.route("/api/manga/history", methods=["POST"])
 def api_manga_history_save():
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err_json("阅读记录格式无效")
     source = data.get("source", "")
     comic_id = data.get("comic_id", "")
     idx = data.get("idx", 0)
@@ -3972,6 +3972,16 @@ def api_manga_history_save():
 
     def _merge(hist):
         _prev = _merge_identity_values(_manga_identity_rows(hist, source, comic_id),
+    if not isinstance(source, str) or not isinstance(comic_id, str) or not isinstance(pos, str):
+        return _err_json("阅读记录格式无效")
+    if source == "komga":
+        from engine.komga_client import KomgaError, item_id, split_work
+        try:
+            split_work(comic_id)
+            if chapter_id:
+                item_id(data["chapter_id"])
+        except KomgaError as error:
+            return _err_json(str(error), error.status)
                                       retain_current_read=True)
         _read_ids = [str(x) for x in (_prev.get("read_chapter_ids") or []) if x]
         _read_chapters = [dict(x) for x in (_prev.get("read_chapters") or [])
@@ -4010,7 +4020,11 @@ def api_manga_history_save():
     # 读-改-写在同一临界区（A05）：并发保存不同漫画时后写覆盖先写；
     # 写盘失败必须显式失败，不得返回 ok:true 让前端以为已同步
     try:
-        update_json(MANGA_HISTORY_FILE, _merge, {}, require_mapping=True)
+        hist = update_json(MANGA_HISTORY_FILE, _merge, {}, require_mapping=True)
+        if source == "komga" and chapter_id:
+            from engine import komga_progress
+            current = hist[f"komga:{comic_id}"]
+            komga_progress.record(MANGA_STATE_DIR, comic_id, chapter_id, pos, current["ts"])
     except InvalidProgressStore:
         return jsonify({"ok": False, "recoverable": True,
                         "error": "阅读历史异常，原数据已保留；进度未保存，请先备份并修复历史文件"}), 503
