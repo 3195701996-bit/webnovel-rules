@@ -65,7 +65,7 @@ def test_backlog_pages_exact_anchors_reflow_and_rewind(book, tmp_path, width, he
     p = book.create(plan, 700)
     day = later(23)
     with page.expect_response(book.api + "/daily-plan?day=" + day):
-        page.clock.fast_forward(23 * 86400_000)
+        book.advance_days(23)
     dialog, data = open_schedule(book, plan, day)
     assert data["page"] == 1 and data["due_count"] == 24 and data["total"] > 24
     expect(dialog.locator("[data-due]")).to_have_text("24 段")
@@ -147,7 +147,7 @@ def test_single_pending_paused_and_finished_reread(book):
     assert p["total"] == 2
     day = later(1)
     with page.expect_response(book.api + "/daily-plan?day=" + day):
-        page.clock.fast_forward(86400_000)
+        book.advance_days(1)
     dialog, listing = open_schedule(book, plan, day)
     one = save(book, button(row(dialog, 2), "标为已读"),
                {"action": "mark_read", "number": 2, "revision": listing["revision"], "day": day, "page": 1})
@@ -190,7 +190,7 @@ def test_default_page_with_first_unread_and_midnight_ignores_old_anchor(book):
     p = book.create(plan, 700)
     day = later(20)
     with page.expect_response(book.api + "/daily-plan?day=" + day):
-        page.clock.fast_forward(20 * 86400_000)
+        book.advance_days(20)
     revision = p["revision"]
     for number in range(1, 21):
         response = page.request.post(book.api + PATH, data={
@@ -205,7 +205,7 @@ def test_default_page_with_first_unread_and_midnight_ignores_old_anchor(book):
     with page.expect_request(lambda r: PATH in r.url and "number=21" in r.url):
         button(row(dialog, 21), "阅读起点").click()
     with page.expect_response(book.api + PATH + "?day=" + later(21) + "&page=2"):
-        page.clock.fast_forward(86400_000)
+        book.advance_days(1)
     expect(row(dialog, 22)).to_contain_text("到期可读")
     with page.expect_request_finished(lambda r: PATH in r.url and "number=21" in r.url):
         delayed[0].continue_()
@@ -287,7 +287,7 @@ def test_later_edition_change_opens_verified_rebuild_in_original_plan(book):
     p = book.create(plan, 20000)
     day = later(1)
     with page.expect_response(book.api + "/daily-plan?day=" + day):
-        page.clock.fast_forward(86400_000)
+        book.advance_days(1)
     dialog, _ = open_schedule(book, plan, day)
     # Only the second chapter changed. The primary plan still verifies its first installment.
     chapter = book.get("/chapter/2").json()
@@ -312,7 +312,7 @@ def test_legacy_read_dates_and_regular_plan_cas_after_schedule_write(book):
     p = book.action(plan, "完成本段", {"action": "complete", "day": DAY, "revision": p["revision"]})["plan"]
     day = later(1)
     with page.expect_response(book.api + "/daily-plan?day=" + day):
-        page.clock.fast_forward(86400_000)
+        book.advance_days(1)
     dialog, listing = open_schedule(book, plan, day)
     assert listing["items"][0]["due_on"] is None and listing["items"][0]["read"]
     expect(row(dialog, 1)).to_contain_text("日期未记录")

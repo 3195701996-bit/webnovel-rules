@@ -1,7 +1,7 @@
 """Daily portions in real Chrome, using an original surveying manual on a loopback shelf."""
 from novel_reader_controls import reveal_reader_tools
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -19,6 +19,7 @@ LINE = "🧭架平仪器，回测基准点，记录往返高差。" * 1200
 LAST = "复核员核对原始观测记录，签署交接表。"
 NAME = "每日分段阅读计划"
 DAY = "2026-12-01"
+START = datetime.fromisoformat(DAY + "T00:10:00+08:00")
 
 
 def manual():
@@ -51,6 +52,14 @@ class Book:
     reader: str
     directory: Path
     original: bytes
+    server_time: datetime = START
+
+    def advance_days(self, days, *, wall_only=False):
+        self.server_time += timedelta(days=days)
+        if wall_only:
+            self.page.clock.set_system_time(self.server_time)
+        else:
+            self.page.clock.fast_forward(days * 86_400_000)
 
     def open(self, day=DAY, code=200):
         reveal_reader_tools(self.page)
@@ -85,7 +94,7 @@ class Book:
 
 @pytest.fixture
 def book(reader_browser, monkeypatch, tmp_path):
-    from server import novel_api, state
+    from server import novel_api, reading_stats, state
 
     base, browser_page = reader_browser
     page = browser_page.context.browser.new_page(timezone_id="Asia/Shanghai", viewport={"width": 1180, "height": 770})
@@ -113,7 +122,9 @@ def book(reader_browser, monkeypatch, tmp_path):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.set_default_timeout(5000)
     # At this instant UTC still has the preceding date.
-    page.clock.install(time="2026-12-01T00:10:00+08:00")
+    monkeypatch.setattr(state, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(reading_stats, "now_ms", lambda: int(result.server_time.timestamp() * 1000))
+    page.clock.install(time=START)
     with page.expect_response(lambda r: r.url == result.api + "/progress" and r.request.method == "POST"):
         page.goto(result.reader + "?ch=2")
     expect(page.locator("#paper h1")).to_have_text(SECOND)
@@ -163,11 +174,11 @@ def test_daily_lifecycle_rollover_gap_and_preservation(book, tmp_path):
     expect(button(dialog, "查看本段终点")).to_be_disabled()
 
     with page.expect_response(book.api + "/daily-plan?day=2026-12-02"):
-        page.clock.fast_forward(24 * 3600 * 1000)
+        book.advance_days(1)
     expect(button(dialog, "完成本段")).to_be_enabled()
     # Keep the same tab, as on a device returning from sleep several days later.
     with page.expect_response(book.api + "/daily-plan?day=2026-12-06"):
-        page.clock.fast_forward(4 * 24 * 3600 * 1000)
+        book.advance_days(4)
     p = book.get("/daily-plan?day=2026-12-06").json()["plan"]
     assert p["available"] and p["completed"] == 1 and p["portion"] == second
     day = "2026-12-06"
@@ -176,7 +187,7 @@ def test_daily_lifecycle_rollover_gap_and_preservation(book, tmp_path):
         if p["status"] != "done":
             day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
             with page.expect_response(book.api + "/daily-plan?day=" + day):
-                page.clock.fast_forward(24 * 3600 * 1000)
+                book.advance_days(1)
     expect(dialog.get_by_role("status")).to_contain_text("全部完成")
     button(dialog, "关闭").click()
     expect(book.open(day).get_by_role("status")).to_contain_text("全部完成")
@@ -378,7 +389,7 @@ def test_focus_rollover_supersedes_pending_jump(book):
     expect(dialog.get_by_role("status")).to_contain_text("正在核对")
     peer = page.request.post(book.api + "/daily-plan", data={"action": "pause", "day": DAY, "revision": p["revision"]})
     assert peer.ok
-    page.clock.set_system_time("2026-12-02T00:10:00+08:00")
+    book.advance_days(1, wall_only=True)
     tomorrow = book.api + "/daily-plan?day=2026-12-02"
     with page.expect_response(tomorrow) as refreshed:
         page.evaluate(focus)
