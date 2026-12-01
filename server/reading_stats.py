@@ -63,3 +63,11 @@ def record():
 def summary():
     return jsonify(stats.summary(state.DATA_DIR, request.args.get("period", "week"),
                                  request.args.get("tz"), request.args.get("date"), now_ms()))
+
+
+@bp.put("/api/reading-stats/goal")
+def goal():
+    value = body()
+    minutes = value.get("minutes")
+    stats.set_goal(state.DATA_DIR, value.get("tz"), minutes, now_ms())
+    return jsonify(ok=True, minutes=minutes)

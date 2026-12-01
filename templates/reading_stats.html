@@ -11,6 +11,13 @@
 <label>选择日期 <input type="date" name="date" required></label><button class="btn" type="submit">查看</button></form>
 <p id="notice" role="status"></p>
 <section id="report" aria-labelledby="period-title" hidden>
+<section id="goal" aria-labelledby="goal-title" tabindex="-1">
+<h2 id="goal-title">每日阅读目标</h2>
+<p id="goal-progress"></p><p id="streak"></p>
+<form id="goal-form"><label>每天的目标（分钟）<input name="minutes" type="number" min="0" max="1440" step="1" required aria-describedby="goal-help"></label>
+<button type="submit" class="btn">保存目标</button></form>
+<p id="goal-help">从今天起生效。填 0 可关闭目标，此前日期的达标记录会保留。</p><p id="goal-notice" role="status"></p>
+</section>
 <h2 id="period-title"></h2><p id="total"></p>
 <p id="timezone"></p>
 <div id="calendar" aria-label="每日阅读时长热力图"></div>
