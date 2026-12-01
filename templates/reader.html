@@ -642,6 +642,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 {% include 'novel_speech.html' %}
 <script src="/static/js/novel_speech.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
+<script src="/static/js/novel_catalog_scope.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
 <script src="/static/js/novel_reading_time.js"></script>
@@ -659,6 +660,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script>
 const KEY = {{ book_key | tojson }};
 let BOOK = null;        // 书籍详情（含目录）
+const localCatalog = new URLSearchParams(location.search).get('catalog') === 'local';
+let readerCatalog = novelCatalogScope([], localCatalog);
 let displayedChapter = null;
 let displayedRawLines = [];
 let annotations;
@@ -701,7 +704,10 @@ function _fetchChapterRemote(idx) {
   // 会直接命中 HTTP 缓存（max-age 内不校验），仅清 JS 内存 LRU 仍会读到浏览器旧正文。
   // 用 cache:'no-cache' 强制条件重验证（仍保留 ETag/304 与 JS 内存 LRU，非 no-store）。
   // 非 2xx 抛错：错误 JSON 不得当作“未下载章节”交给阅读器（缓存层按失败重试处理）。
-  return fetch('/api/books/' + KEY + '/chapter/' + idx, {cache: 'no-cache'}).then(r => {
+  const entry = localCatalog && readerCatalog.localTarget(idx);
+  if (localCatalog && !entry) return Promise.reject(Error('该章不在本地目录'));
+  const query = entry?.url ? '?chapter_url=' + encodeURIComponent(entry.url) : '';
+  return fetch('/api/books/' + encodeURIComponent(KEY) + '/chapter/' + idx + query, {cache: 'no-cache'}).then(r => {
     if (!r.ok) throw new Error('章节请求失败: HTTP ' + r.status);
     return r.json();
   });
@@ -713,6 +719,7 @@ async function init() {
     const r = await fetch('/api/books/' + KEY);
     if (!r.ok) throw new Error('书籍不存在');
     BOOK = await r.json();
+    readerCatalog = novelCatalogScope(BOOK.chapters, localCatalog);
   } catch (e) {
     $('#paper').innerHTML = '<div class="loading">⚠ ' + e.message + '</div>';
     return;
@@ -741,7 +748,7 @@ async function init() {
     a.append(document.createTextNode(''));
     paintTocName(a, c);
     const cls = (c.index === currentIdx) ? ' current' : '';
-    if (c.failed) {
+    if (c.failed && !(localCatalog && c.downloaded)) {
       a.className = 'ch failed' + cls;
       const badge = document.createElement('span');
       badge.className = 'badge';
@@ -753,7 +760,7 @@ async function init() {
       };
     } else if (c.downloaded) {
       a.className = 'ch' + cls;
-      a.href = '?ch=' + c.index + '&chapter_url=' + encodeURIComponent(c.url || '');
+      a.href = '?ch=' + c.index + '&chapter_url=' + encodeURIComponent(c.url || '') + (localCatalog ? '&catalog=local' : '');
       a.onclick = event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -781,7 +788,7 @@ async function init() {
     makeItem: makeTocAnchor,
     emptyHTML: '<div style="padding:12px;color:var(--text-dim);font-size:.8rem;">暂无章节</div>',
   });
-  tocView.setData(BOOK.chapters);
+  tocView.setData(readerCatalog.rows);
   window._renderTocList = () => tocView.render();
   if (tocSearch) tocSearch.oninput = () => {
     window._tocFilter = tocSearch.value;
@@ -794,6 +801,10 @@ async function init() {
   };
   _renderTocList();
   publication.refresh();
+  if (localCatalog && !readerCatalog.rows.length) {
+    requireChapterChoice('本机没有可读章节，请返回书架查看下载。');
+    return;
+  }
 
   // 恢复上次阅读位置（章节 + 章内滚动百分比）
   // 优先级：服务器同步进度 > 本机 localStorage（跨设备/换浏览器仍能续读）
@@ -823,6 +834,11 @@ async function init() {
   const entry = new URLSearchParams(location.search);
   if (entry.has('time_budget') && (CH_PARAM < 1 || !entry.get('chapter_url'))) {
     requireChapterChoice('短章定位信息不完整，请返回短章筛选。');
+    return;
+  }
+  if (localCatalog && _chParamPending > BOOK.total && !entry.get('chapter_url')) {
+    _chParamPending = 0;
+    requireChapterChoice('该章节已不在本地目录，请重新选择。');
     return;
   }
   if (_chParamPending >= 1 && (_chParamPending <= BOOK.total || new URLSearchParams(location.search).get('chapter_url'))) {
@@ -882,10 +898,22 @@ function firstDownloaded() {
 }
 
 function updateBookHeading() {
+  if (localCatalog) {
+    $('#side-title').textContent = displayText(BOOK.name) + ' · 本地目录（' + readerCatalog.rows.length + ' 章）';
+    return;
+  }
   const failCnt = BOOK.chapters.filter(c => c.failed).length;
   const downCnt = BOOK.chapters.filter(c => c.downloaded).length;
   $('#side-title').textContent = displayText(BOOK.name) + '（' + downCnt + '/' + BOOK.total + ' 章'
     + (failCnt ? '，' + failCnt + ' 失败' : '') + '）';
+}
+
+function syncChapterNavigation() {
+  const ordinal = readerCatalog.ordinals.get(currentIdx) || 0;
+  const label = localCatalog ? '本地 ' + ordinal + ' / ' + readerCatalog.rows.length : currentIdx + ' / ' + BOOK.total;
+  for (const id of ['#nav-info', '#m-info']) $(id).textContent = label;
+  for (const id of ['#btn-prev', '#m-prev']) $(id).disabled = !readerCatalog.adjacent(currentIdx, -1);
+  for (const id of ['#btn-next', '#m-next']) $(id).disabled = !readerCatalog.adjacent(currentIdx, 1);
 }
 
 function chapterLabel(chapter) {
@@ -916,6 +944,7 @@ function requireChapterChoice(message = '上次阅读的章节无法唯一定位
   $('#paper').textContent = message;
   currentIdx = 0;
   displayedChapter = null;
+  syncChapterNavigation();
 }
 function chooseChapter(idx, url, revision) {
   if (!url || (!displayedChapter && !revision)) return turnChapter(idx, url);
@@ -1002,15 +1031,20 @@ setInterval(() => {
 }, 20000);
 
 async function refreshCatalogForChapter(ch, active) {
-  if (BOOK.chapters[ch.index - 1]?.url === ch.url && BOOK.total === ch.total) return;
+  if (BOOK.chapters[ch.index - 1]?.url === ch.url && BOOK.total === ch.total &&
+      (!localCatalog || readerCatalog.localTarget(ch.index, ch.url))) return;
   const response = await fetch('/api/books/' + encodeURIComponent(KEY), {cache:'no-store'});
   if (!response.ok) throw Error('目录更新失败，请重试');
   const book = await response.json();
   if (!active()) return;
-  if (book.chapters[ch.index - 1]?.url !== ch.url) throw Error('目录刚刚发生变化，请重试');
+  const scope = novelCatalogScope(book.chapters, localCatalog);
+  if (book.chapters[ch.index - 1]?.url !== ch.url || (localCatalog && !scope.localTarget(ch.index, ch.url)))
+    throw Error('目录刚刚发生变化，请重新选择章节。');
   BOOK = book;
   window._chCache.invalidateAll();
-  tocView.setData(book.chapters);
+  readerCatalog = scope;
+  tocView.setData(readerCatalog.rows);
+  updateBookHeading();
   window._renderTocList();
   return true;
 }
@@ -1024,15 +1058,25 @@ async function goto(idx, expectedUrl) {
   const guard = expectedUrl instanceof URLSearchParams ? expectedUrl : null;
   if (guard) expectedUrl = guard.get('chapter_url');
   if (!BOOK || idx < 1 || (idx > BOOK.total && !expectedUrl)) return;
+  if (localCatalog) {
+    const chapter = readerCatalog.localTarget(idx, expectedUrl);
+    if (!chapter) {
+      const message = '本机没有可确认的这一章，请从本地目录重新选择。';
+      if (displayedChapter) toast(message, 'error');
+      else requireChapterChoice(message);
+      return;
+    }
+    idx = chapter.index;
+    expectedUrl = chapter.url;
+  }
   const seq = ++_gotoSeq;
   const paper = $('#paper');
   // 预取缓存命中：上一章切换时已缓存下一章
-  if (!guard && window._chCache && window._chCache[idx] && (!expectedUrl || window._chCache[idx].url === expectedUrl)) {
+  if (!guard && window._chCache && window._chCache[idx] && (!localCatalog || window._chCache[idx].index === idx) && (!expectedUrl || window._chCache[idx].url === expectedUrl)) {
     currentIdx = idx;          // C03: 缓存正文就绪，提交 displayedIdx
     renderChapter(window._chCache[idx]);
     savePos();                 // C03: 渲染成功后才保存进度
-    preloadChapter(idx + 1);
-    preloadChapter(idx - 1);   // P2-1: 往回翻同样秒开（边界章 preloadChapter 内部跳过）
+    preloadAdjacent(idx);
     return;
   }
   const hasOld = currentIdx >= 1;   // 已有成功显示的章节：加载期间保留旧正文与旧进度
@@ -1044,7 +1088,7 @@ async function goto(idx, expectedUrl) {
     let ch;
     if (!guard && (!expectedUrl || BOOK.chapters[idx - 1]?.url === expectedUrl)) {
       try { ch = await window._chCache.get(idx); }
-      catch (error) { if (!expectedUrl) throw error; }
+      catch (error) { if (localCatalog || !expectedUrl) throw error; }
     }
     if (guard || (expectedUrl && ch?.url !== expectedUrl)) {
       const query = new URLSearchParams({chapter_url:expectedUrl});
@@ -1060,10 +1104,11 @@ async function goto(idx, expectedUrl) {
           typeof ch.content !== 'string' || !ch.content.trim())) throw Error('本地章节无法确认');
       idx = ch.index;
     }
+    if (localCatalog && ch?.downloaded && ch.url === expectedUrl) idx = ch.index;
     if (seq !== _gotoSeq) return;  // 已有更新的切章请求，丢弃过期响应
     if (!ch.downloaded || typeof ch.content !== 'string') {
       if (hasOld) {   // C03: 保留旧正文与旧进度位置
-        $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
+        syncChapterNavigation();
         toast('第 ' + idx + ' 章尚未下载或内容缺失', 'error');
       } else {
         paper.innerHTML = '<div class="loading">⚠ 本章尚未下载<br><a href="/">返回书库</a> 或等待爬取完成</div>';
@@ -1078,8 +1123,7 @@ async function goto(idx, expectedUrl) {
     currentIdx = idx;          // C03: 新章正文就绪，提交 displayedIdx
     renderChapter(ch);
     savePos();                 // C03: 渲染成功后才保存进度
-    preloadChapter(idx + 1);
-    preloadChapter(idx - 1);   // P2-1: 往回翻同样秒开
+    preloadAdjacent(idx);
   } catch (e) {
     if (seq !== _gotoSeq) return;  // 过期请求的失败提示也不覆盖当前章节
     if (guard) {
@@ -1087,7 +1131,7 @@ async function goto(idx, expectedUrl) {
       return;
     }
     if (hasOld) {   // C03: 加载失败保留旧正文与旧进度位置
-      $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
+      syncChapterNavigation();
       toast('章节加载失败（已保留当前章节）: ' + e, 'error');
     } else {
       paper.innerHTML = '<div class="loading">⚠ 加载失败: ' + e + '</div>';
@@ -1128,7 +1172,7 @@ function renderChapter(ch) {
     + displayedRawLines.map((p, i) => chapterParagraph(ch, p, i)).join('')
     + '</div></div>';
   document.title = displayText(ch.name) + ' · ' + displayText(BOOK.name);
-  $('#nav-info').textContent = currentIdx + ' / ' + BOOK.total;
+  syncChapterNavigation();
   // 高亮目录（统一使用 current 类；区间渲染下先确保当前章所在段已挂载，
   // 再按 data-ch-idx 精确定位——过滤态/分段态下位置序号不可靠）
   ensureTocVisible(currentIdx);
@@ -1153,7 +1197,8 @@ function ensureTocVisible(idx) {
   if (!BOOK || !tocView || !window._renderTocList) return;
   if ((window._tocFilter || '').trim()) return;
   if (idx < 1 || idx > BOOK.chapters.length) return;
-  if (tocView.locate(idx)) window._renderTocList();
+  const ordinal = readerCatalog.ordinals.get(idx);
+  if (ordinal && tocView.locate(ordinal)) window._renderTocList();
 }
 
 // Move only the chapter list. scrollIntoView on a TOC item can also move
@@ -1170,6 +1215,12 @@ function scrollTocToCurrent() {
 
 // 预取相邻章到内存缓存（不阻塞当前渲染）；第 1 章前/末章后边界直接跳过。
 // C05: 在途去重 + LRU 容量约束 + 失败重试语义由缓存层负责
+function preloadAdjacent(index) {
+  for (const delta of [-1, 1]) {
+    const chapter = readerCatalog.adjacent(index, delta);
+    if (chapter) preloadChapter(chapter.index);
+  }
+}
 function preloadChapter(idx) {
   if (!window._chCache || idx < 1 || idx > BOOK.total) return;
   window._chCache.prefetch(idx);
@@ -1226,8 +1277,12 @@ previewDialog.onclose = () => {
   if (!previewDialog.open) { previewEntry = null; previewContent = null; }
 };
 
-$('#btn-prev').onclick = () => { if (currentIdx > 1) turnChapter(currentIdx - 1, BOOK.chapters[currentIdx - 2]?.url); };
-$('#btn-next').onclick = () => { if (currentIdx >= 1 && currentIdx < BOOK.total) turnChapter(currentIdx + 1, BOOK.chapters[currentIdx]?.url); };
+$('#btn-prev').onclick = () => turnAdjacent(-1);
+$('#btn-next').onclick = () => turnAdjacent(1);
+function turnAdjacent(delta) {
+  const next = readerCatalog.adjacent(currentIdx, delta);
+  if (next) turnChapter(next.index, next.url);
+}
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
       document.querySelector('dialog[open]') || $('#m-sheet').classList.contains('open') ||
@@ -1243,6 +1298,7 @@ document.addEventListener('keydown', e => {
 const retryDialog = $('#chapter-retry');
 retryDialog.querySelector('[data-close]').onclick = () => retryDialog.close();
 function offerChapterRetry(ch) {
+  if (localCatalog) return;
   const status = retryDialog.querySelector('[role=status]');
   status.textContent = ch.failed ? '本章下载失败' + (ch.failed_reason ? '：' + ch.failed_reason : '') : '本章尚未爬取';
   const button = $('#btn-retry');
@@ -1252,6 +1308,7 @@ function offerChapterRetry(ch) {
   retryDialog.showModal();
 }
 async function retryChapter(idx) {
+  if (localCatalog) return;
   const pending = beginJump();
   const current = () => pending() && retryDialog.open;
   const status = retryDialog.querySelector('[role=status]');
@@ -1318,7 +1375,9 @@ async function readJump(target, active, close, {selection, chapterStart = false,
   const pending = beginJump();
   const current = () => pending() && active();
   const stale = '目标位置已变更，请刷新阅读器后重新选择';
-  const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + target.index +
+  const local = localCatalog ? readerCatalog.localTarget(target.index, target.url) : null;
+  if (localCatalog && !local) throw Error('目标章节不在本地目录，请重新选择。');
+  const path = '/api/books/' + encodeURIComponent(KEY) + '/chapter/' + (local?.index ?? target.index) +
     '?chapter_url=' + encodeURIComponent(target.url);
   let ch, reordered;
   try {
@@ -1358,8 +1417,7 @@ async function readJump(target, active, close, {selection, chapterStart = false,
   jumps.commit(origin, destination, selection);
   savePos();
   if (chapterStart) {
-    preloadChapter(currentIdx + 1);
-    preloadChapter(currentIdx - 1);
+    preloadAdjacent(currentIdx);
   }
   if (reordered) publication.refresh();
 }
@@ -1566,7 +1624,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     back() {
       const previous = $('#publication-back');
       if (!previous.hidden) previous.click();
-      else leaveGamepadReader('/novel_detail?key=' + encodeURIComponent(KEY));
+      else leaveGamepadReader('/novel_detail?key=' + encodeURIComponent(KEY) + (localCatalog ? '&catalog=local' : ''));
     }
   });
   applySettings();
@@ -1576,15 +1634,6 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   if (mp) mp.onclick = () => { const b = $('#btn-prev'); if (b) b.click(); };
   if (mn) mn.onclick = () => { const b = $('#btn-next'); if (b) b.click(); };
 
-  // 同步状态到移动栏
-  const _sync = setInterval(() => {
-    if (!isMobile()) return;
-    const info = $m('#m-info');
-    if (info) info.textContent = currentIdx + ' / ' + (BOOK ? BOOK.total : 0);
-    if (mp) mp.disabled = currentIdx <= 1;
-    if (mn) mn.disabled = currentIdx >= (BOOK ? BOOK.total : 0);
-  }, 400);
-
   // 章节切换淡入
   const _origRender = renderChapter;
   window.renderChapter = function(ch) {
@@ -1592,10 +1641,6 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     paper.classList.remove('chapter-fade');
     _origRender(ch);
     paper.classList.add('chapter-fade');
-    const mp2 = $m('#m-prev'), mn2 = $m('#m-next');
-    if (mp2) mp2.disabled = currentIdx <= 1;
-    if (mn2) mn2.disabled = currentIdx >= (BOOK ? BOOK.total : 0);
-    const info2 = $m('#m-info'); if (info2) info2.textContent = currentIdx + ' / ' + (BOOK ? BOOK.total : 0);
   };
 })();
 
@@ -1793,7 +1838,7 @@ async function openSpeechChapter(url, active, accept) {
   return true;
 }
 window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
-  lines:() => displayedRawLines, catalog:() => BOOK?.chapters || [],
+  lines:() => displayedRawLines, catalog:() => readerCatalog.rows,
   visible:() => readerLayout.capture(), place:paragraph => readerLayout.place({paragraph, offset:0}),
   openChapter:openSpeechChapter});
 

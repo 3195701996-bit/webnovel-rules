@@ -897,7 +897,7 @@ async function loadBooks() {
 
   }
   box.appendChild(grid);
-  box.querySelectorAll('.read-btn').forEach(b => b.onclick = () => location.href = '/reader/' + encodeURIComponent(b.dataset.key));
+  box.querySelectorAll('.read-btn').forEach(b => b.onclick = () => location.href = '/reader/' + encodeURIComponent(b.dataset.key) + '?catalog=local');
   box.querySelectorAll('.detail-btn').forEach(b => b.onclick = () =>
     location.href = '/novel_detail?key=' + encodeURIComponent(b.dataset.key) + '&name=' + encodeURIComponent(b.dataset.name) + '&catalog=local');
   box.querySelectorAll('.txt-btn').forEach(b => b.onclick = () => window.open('/api/books/' + b.dataset.key + '/txt', '_blank'));

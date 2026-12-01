@@ -341,7 +341,7 @@ $('#chap-filter-reset').addEventListener('click', () => {
 
 // ═══════ 书库模式（已下载小说：章节+阅读）═══════
 function chapterReaderUrl(chapter) {
-  return '/reader/' + encodeURIComponent(KEY) + '?ch=' + chapter.index + '&chapter_url=' + encodeURIComponent(chapter.url || '');
+  return '/reader/' + encodeURIComponent(KEY) + '?ch=' + chapter.index + '&chapter_url=' + encodeURIComponent(chapter.url || '') + (localCatalog ? '&catalog=local' : '');
 }
 detailTocContainer.addEventListener('click', event => {
   const link = event.target.closest('a.chap-item');
@@ -418,7 +418,7 @@ async function loadLibraryMode() {
     $('#read-btn').style.display = '';
     $('#read-btn').disabled = d.done === 0;
     $('#read-btn').textContent = '▶ 开始阅读';
-    $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
+    $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY) + (localCatalog ? '?catalog=local' : '');
     // 操作区
     $('#ops-row').style.display = '';
     for (const id of ['check-btn', 'missing-btn', 'metadata-btn']) {
@@ -505,7 +505,7 @@ async function loadLibraryMode() {
           if (idx > 0 && !pd.needs_selection) $('#book-progress').textContent = '读到第 ' + idx + ' 章';
           const ordinal = chs.findIndex(c => c.index === idx) + 1;
           if (localCatalog && ordinal && !pd.needs_selection) {
-            $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
+            $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY) + (localCatalog ? '?catalog=local' : '');
           } else if (localCatalog && pd?.ok && (pd.needs_selection || idx > 0)) {
             $('#read-btn').textContent = '选择本地章节';
             $('#read-btn').onclick = () => chapSearch.focus();

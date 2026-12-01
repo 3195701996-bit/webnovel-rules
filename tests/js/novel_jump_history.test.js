@@ -122,7 +122,7 @@ function harness() {
     readingGuide:{follow() {}},
     renderChapter(ch) { context.displayedChapter = ch; rendered.push(ch.index); },
     savePos() { saves++; },
-    refreshCatalogForChapter: async () => false,
+    localCatalog:false, refreshCatalogForChapter: async () => false,
     readableLines: ch => ch.content.split('\n'), $:() => ({}),
     jumps:{
       departure:() => history.departure(edge),

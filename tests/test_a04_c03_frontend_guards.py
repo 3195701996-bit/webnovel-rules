@@ -83,6 +83,7 @@ class TestC03ChapterParam:
         script = """
             const assert = require('node:assert/strict');
             const KEY = '书/100%';
+            const localCatalog = false;
             const chapter = {index: 42, url: 'https://example.test/read?a=1&b=2#上'};
             const url = new URL(chapterReaderUrl(chapter), 'http://localhost');
             assert.equal(url.pathname, '/reader/' + encodeURIComponent(KEY));

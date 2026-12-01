@@ -29,7 +29,7 @@ assert.ok(/if \(!r\.ok\) throw/.test(BLOCK), '_fetchChapterRemote 未对非 2xx 
 const calls = [];
 const sandbox = {
   console, Promise, Error, JSON,
-  KEY: 'bk1',
+  KEY: 'bk1', localCatalog: false,
   fetch: (url, opts) => {
     calls.push({url, opts});
     const next = sandbox.__next;

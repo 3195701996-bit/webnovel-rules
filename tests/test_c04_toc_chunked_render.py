@@ -63,12 +63,12 @@ class TestReaderTemplate:
 
     def test_locate_and_expand_via_component(self):
         # 翻章跨段定位走组件 locate；过滤态不干预的守卫保留
-        assert re.search(r"function ensureTocVisible\(idx\) \{[\s\S]*?tocView\.locate\(idx\)", READER)
+        assert re.search(r"function ensureTocVisible\(idx\) \{[\s\S]*?readerCatalog\.ordinals\.get\(idx\)[\s\S]*?tocView\.locate\(ordinal\)", READER)
         assert "(window._tocFilter || '').trim()" in READER
 
     def test_toc_search_input_wired_to_full_array(self):
         assert 'id="toc-search"' in READER
-        assert "tocView.setData(BOOK.chapters)" in READER
+        assert "tocView.setData(readerCatalog.rows)" in READER
         # The real reader also searches offscreen chapters in the selected script.
         # See test_unmounted_chapter_is_found_by_displayed_and_original_title.
 
@@ -117,10 +117,11 @@ class TestNovelDetailTemplate:
         current = page.locator('#chap-list [data-ch-idx="420"]')
         expect(current).to_have_count(0)
         pending.pop().continue_()
+        page.get_by_role("button", name="定位在读").click()
         expect(current).to_be_in_viewport()
         target = urlsplit(current.get_attribute("href"))
         assert target.path == "/reader/survey"
-        assert parse_qs(target.query) == {"ch": ["420"], "chapter_url": [url]}
+        assert parse_qs(target.query) == {"ch": ["420"], "chapter_url": [url], "catalog": ["local"]}
 
     def test_a04_guards_preserved(self):
         assert "let _srcGen = 0;" in NOVEL_DETAIL
