@@ -148,22 +148,29 @@ class MangaScanComparisonTest {
             val center = apply.localToScreen(Offset(apply.size.width / 2f, apply.size.height / 2f))
             Shell.run("input tap ${center.x.toInt()} ${center.y.toInt()}")
             val description = if (engineRunning) "第 2 页" else "0001.webp"
-            val reader = ui.onNodeWithContentDescription(description, useUnmergedTree = true)
-            ui.waitUntil(10_000) {
-                ui.onAllNodesWithContentDescription(description, useUnmergedTree = true)
-                    .fetchSemanticsNodes().size == 1 && hasMidtone(reader) && range(reader) < 16
+            fun matchesReader(enhanced: Boolean): Boolean {
+                // Coil replaces its semantics node as the original or processed image is decoded.
+                val matches = ui.onAllNodesWithContentDescription(description, useUnmergedTree = true)
+                if (matches.fetchSemanticsNodes().size != 1) return false
+                val page = matches[0]
+                return try {
+                    if (enhanced) hasMidtone(page) && range(page) < 16 else range(page) > 30
+                } catch (_: AssertionError) {
+                    false // Reacquire the page on the next frame during a painter replacement.
+                }
             }
+            ui.waitUntil(10_000) { matchesReader(enhanced = true) }
             openScan()
             // A short last image may be visible below the first visible slot of a scrolling reader.
             if (ui.onAllNodesWithText("扫描页增强 · 原第 1 页").fetchSemanticsNodes().isNotEmpty())
                 ui.onNodeWithText("下一页").performClick()
             ui.onNodeWithText("恢复本页原画").performClick()
-            ui.waitUntil(10_000) { range(reader) > 30 }
+            ui.waitUntil(10_000) { matchesReader(enhanced = false) }
             openScan()
             if (ui.onAllNodesWithText("扫描页增强 · 原第 1 页").fetchSemanticsNodes().isEmpty())
                 ui.onNodeWithText("上一页").performClick()
             ui.onNodeWithText("关闭").performClick()
-            ui.waitUntil(10_000) { range(reader) > 30 }
+            ui.waitUntil(10_000) { matchesReader(enhanced = false) }
             if (!engineRunning) assertTrue(serverStopped())
             assertEquals(hashes, digests())
             assertTrue(ctx.cacheDir.listFiles().orEmpty().none { it.name.startsWith("scan-preview-") })
