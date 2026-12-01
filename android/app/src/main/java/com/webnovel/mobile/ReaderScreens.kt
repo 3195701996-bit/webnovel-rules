@@ -148,6 +148,7 @@ fun BookDetailScreen(
     var cleanPreview by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var showReplacementRules by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
     var exportNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showReaderEdition by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showMetadata by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -410,6 +411,7 @@ fun BookDetailScreen(
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 OutlinedButton(onClick = openCatalog, modifier = Modifier.heightIn(min = 48.dp)) { Text("查看目录") }
+                                NovelRecapButton { showRecap = true }
                                 TextButton(onClick = { toolsExpanded = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("novel_tools_toggle")) { Text("更多工具") }
                             }
                             AdvisoryDetail(gateway, ep, d.advisoryWork())
@@ -499,6 +501,7 @@ fun BookDetailScreen(
                 })
         }
     }
+    if (showRecap) NovelRecapDialog(bookKey, gateway, ep.port) { showRecap = false }
     if (exportNotes) {
         val api = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
         NoteExportDialog(api) { exportNotes = false }
@@ -1228,6 +1231,7 @@ fun NovelReaderScreen(
                         rules = aliases.value.active, restorePct = item.restorePct, targetText = item.text, viewport = item.viewport,
                         position = item.position, allowNext = !cachedOnly && (!localCatalog || hasNextChapter),
                         reported = item.chapter.units, markers = item.chapter.markers,
+                        recap = RecapPage(bookKey, item.chapter.content, gateway, ep.port),
                         annotationApi = annotationApi, noteVersion = noteVersion,
                         speech = if (!showSpeech || preparing) null else SpeechNavigation(
                             read = { _, row ->
@@ -1449,7 +1453,7 @@ private fun ChapterBody(
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
     reported: NovelReadingUnits?, markers: Set<String>,
     onControllerChapter: (Int) -> Unit, onControllerMenu: () -> Unit, onControllerBack: () -> Unit,
-    annotationApi: AnnotationApi, noteVersion: Int, speech: SpeechNavigation?,
+    recap: RecapPage, annotationApi: AnnotationApi, noteVersion: Int, speech: SpeechNavigation?,
     onDisplayMode: (NovelHanMode) -> Unit, onReference: ((Int, Int) -> Unit)?,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
@@ -1601,7 +1605,7 @@ private fun ChapterBody(
         val shownImages = remember(c) { mutableStateMapOf<Int, Boolean>() }
         NovelTimedGuidedViewport(guide, c.name, paras, c.images.keys, listState, layouts, firstParagraphItem = 1, display = display,
             visible = readingVisible, ink = colors.fg, shownImages = shownImages, positioned = position != null || targetText != null,
-            restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
+            recap = recap.takeIf { positioned }, restoredEnd = restorePct == 100, reported = reported, countMarkers = markers) { selection ->
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("novel_chapter_body")

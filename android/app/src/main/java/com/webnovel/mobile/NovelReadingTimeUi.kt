@@ -57,7 +57,7 @@ internal fun NovelTimedGuidedViewport(
     paragraphs: List<String>, images: Set<String>, state: LazyListState, layouts: Map<Int, TextLayoutResult>,
     firstParagraphItem: Int, display: NovelHanParagraphs, visible: Boolean, ink: Color, reported: NovelReadingUnits? = null,
     shownImages: Map<Int, Boolean>, countMarkers: Set<String> = images, positioned: Boolean = false, restoredEnd: Boolean = false,
-    content: @Composable (NovelGuideMark?) -> Unit,
+    recap: RecapPage? = null, content: @Composable (NovelGuideMark?) -> Unit,
 ) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -143,6 +143,7 @@ internal fun NovelTimedGuidedViewport(
     }
 
     Column(Modifier.fillMaxSize()) {
+        if (recap != null) RecordRecapViewport(recap, state, layouts, display, firstParagraphItem, countMarkers, visible && !dialog)
         Box(Modifier.weight(1f)) {
             NovelGuidedViewport(guide, state, layouts, paragraphs, images, firstParagraphItem, ink, content)
         }

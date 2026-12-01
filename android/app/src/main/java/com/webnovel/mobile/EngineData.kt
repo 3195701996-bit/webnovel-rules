@@ -715,7 +715,13 @@ data class ChapterContent(
     val revision: String = "",
     val skipTitle: Boolean? = null,
     val imageMarkers: Set<String> = images.keys,
+    internal val diskSource: String? = null,
 ) {
+    internal val recapAddress: RecapAddress? by lazy {
+        if (diskSource == null) RecapAddress(revision, 0)
+        else diskRecapAddress(diskSource, name, index, NovelReadingTime.bodyParagraphs(content, name))
+    }
+
     /**
      * 正文段落：后端按 "\n" 存纯文本。
      *

@@ -469,7 +469,7 @@ object OfflineStore {
         val body = raw.removePrefix(name + "\n\n")
         val chapter = ChapterContent(index, name, true, body, index.takeIf { it > 1 }?.minus(1),
             index.takeIf { it < chapters.length() }?.plus(1), chapters.length(),
-            images = images, url = url, revision = revision, imageMarkers = novelImageMarkers(entry))
+            images = images, url = url, revision = revision, imageMarkers = novelImageMarkers(entry), diskSource = raw)
         return OfflineNovelSnapshot(chapter, chapter.imageMarkers)
     }
 

@@ -136,6 +136,8 @@ private fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Compo
 internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBack: () -> Unit,
                                    onFull: () -> Unit, onRead: (OfflineNovelRow, Int) -> Unit) {
     val root = OfflineStore.runtimeDir(LocalContext.current)
+    var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
+    if (showRecap) NovelRecapDialog(bookKey) { showRecap = false }
     OfflineFileContent(bookKey to localCatalog, {
         val catalog = OfflineStore.novelCatalogFrom(root, bookKey)
         catalog to catalog.savedStart()
@@ -154,6 +156,7 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
                         onClick = { onRead(resume.first, resume.second) }) {
                         Text("读本地 · 第 ${resume.first.index} 章")
                     } else Text("请从本地目录选章")
+                    NovelRecapButton { showRecap = true }
                     if (rows.isEmpty()) Text("没有可用的章节记录")
                 }
                 items(rows, key = { it.index }) { row ->
@@ -688,7 +691,7 @@ private fun OfflineNovelChapterBody(
     // The offline chapter title lives in the app bar. Body item zero is the first paragraph.
     val shownImages = remember(chapter) { mutableStateMapOf<Int, Boolean>() }
     NovelTimedGuidedViewport(guide, chapter.name, paragraphs, chapter.images.keys, listState, layouts,
-        firstParagraphItem = 0, display = display, visible = visible, ink = ink, shownImages = shownImages, countMarkers = markers, positioned = position != null) { selection ->
+        firstParagraphItem = 0, recap = RecapPage(novelKey, chapter), display = display, visible = visible, ink = ink, shownImages = shownImages, countMarkers = markers, positioned = position != null) { selection ->
         LazyColumn(Modifier.fillMaxSize().testTag("offline_novel_body")
             .scrollingReaderController(listState, visible, onChapter, onMenu, onBack), state = listState,
             contentPadding = PaddingValues(start = prefs.marginDp.dp, end = prefs.marginDp.dp,
