@@ -305,6 +305,7 @@
 </dialog>
 <dialog id="detail-more" class="detail-more-dialog" aria-labelledby="detail-more-title">
   <h2 id="detail-more-title">更多操作</h2>
+  <a class="op-btn" id="private-reader-link" hidden>无痕阅读</a>
   <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">阅读活动</a>
   <a class="op-btn" href="{{ url_for('import_tag_rules.work_page',kind='manga',source=request.args.get('source',''),key=request.args.get('id',''),catalog=request.args.get('catalog','')) }}">作品标签</a>
   <button id="read-first" type="button" hidden onclick="openReader(0, 1, true)">从头阅读</button>
@@ -462,6 +463,7 @@
 {% include 'reading_position.html' %}
 {% include 'manga_source_migration.html' %}
 <script src="/static/js/common.js"></script>
+<script src="/static/js/private_reading.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/manga_personal_metadata.js"></script>
@@ -852,6 +854,7 @@ async function load() {
       ...chs.map((item, sourceIndex) => ({item, sourceIndex, kind:'chapter'})),
     ];
     chapters.push(...units.map(entry => entry.item));
+    bindPrivateReaderLink($('#private-reader-link'), readerUrl(), chapters.length > 0);
     mangaChapterTools.mount(document.getElementById('chapter-finder'), chapters, openReader);
     if (readingUnits.length === 0 && !LOCAL_CATALOG) {
       const empty = document.getElementById('catalog-empty');

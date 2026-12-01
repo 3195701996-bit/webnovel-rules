@@ -207,6 +207,7 @@ function bindNovelReadingTime(layout) {
 
   function setComplete(value) {
     completed = value;
+    if (globalThis.readerPrivate) return;
     try {
       if (value) sessionStorage.setItem(completionKey, chapterId);
       else if (sessionStorage.getItem(completionKey) === chapterId) sessionStorage.removeItem(completionKey);

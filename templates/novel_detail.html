@@ -170,6 +170,7 @@
       {% if request.args.get('key') %}
       <a class="op-btn" href="{{ url_for('book_activity.activity_page',kind='novel',key=request.args.get('key'),catalog=request.args.get('catalog','')) }}">阅读活动</a>
       <a class="op-btn" href="{{ url_for('import_tag_rules.work_page',kind='novel',key=request.args.get('key'),catalog=request.args.get('catalog','')) }}">作品标签</a>
+      <a class="op-btn" id="private-reader-link" hidden>无痕阅读</a>
       <button class="op-btn" id="activity-reread" type="button" hidden>从头重读</button>
       {% endif %}
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
@@ -258,6 +259,7 @@
 {% include 'work_retention.html' %}
 {% include 'reading_position.html' %}
 <script src="/static/js/common.js"></script>
+<script src="/static/js/private_reading.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/toc_render.js"></script>
@@ -469,7 +471,9 @@ async function loadLibraryMode() {
     $('#read-btn').style.display = '';
     $('#read-btn').disabled = d.done === 0;
     $('#read-btn').textContent = '▶ 开始阅读';
-    $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY) + (localCatalog ? '?catalog=local' : '');
+    const readerPath = '/reader/' + encodeURIComponent(KEY) + (localCatalog ? '?catalog=local' : '');
+    $('#read-btn').onclick = () => location.href = readerPath;
+    bindPrivateReaderLink($('#private-reader-link'), readerPath, d.done !== 0);
     // 操作区
     $('#ops-row').style.display = '';
     for (const id of ['check-btn', 'missing-btn', 'metadata-btn']) {

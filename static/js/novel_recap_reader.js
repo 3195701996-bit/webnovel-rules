@@ -1,6 +1,7 @@
 // A paragraph can span many screens (and horizontal columns). Start from a
 // caret on screen and measure each character before including it in a passage.
 function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
+  if (globalThis.readerPrivate) return {duringJump: (_current, action) => action()};
   const endpoint = '/api/books/' + encodeURIComponent(key) + '/recap/passages';
   const dwell = 1200;
   let timer, generation = 0, pendingJump, sending = false, lastSent = '';

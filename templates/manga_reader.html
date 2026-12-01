@@ -209,8 +209,12 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 </style>
 <link rel="stylesheet" href="/static/css/manga_reader_hand_layout.css">
 <link rel="stylesheet" href="/static/css/reader_timeline.css">
+{% if private %}<link rel="stylesheet" href="/static/css/private_reading.css">
+<meta name="referrer" content="same-origin">
+<script>globalThis.readerPrivate = true;</script>{% endif %}
 </head>
 <body>
+{% if private %}<span class="private-indicator">无痕阅读</span>{% endif %}
 {% set src = request.args.get('source') %}
 {% set cid = request.args.get('cid') %}
 {% set local = request.args.get('catalog') == 'local' or src == 'local_cbz' %}
@@ -218,7 +222,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 {% set from_list = request.args.get('read_list') and request.args.get('list_entry') %}
 {% if from_list %}{% set parent = url_for('manga_read_lists.page', id=request.args.get('read_list')) %}{% endif %}
 <div class="reader-top hidden" id="reader-top">
-  <a class="back" id="work-parent" data-reader-back href="{{ parent }}" aria-label="{{ '返回阅读清单' if from_list else '返回作品目录' if src and cid else '返回漫画浏览' }}">←</a>
+  <a class="back{% if private %} private-exit{% endif %}" id="work-parent" data-reader-back href="{{ parent }}" aria-label="{{ '退出无痕阅读' if private else '返回阅读清单' if from_list else '返回作品目录' if src and cid else '返回漫画浏览' }}">{{ '退出无痕' if private else '←' }}</a>
   <button type="button" class="ttl" id="ttl" aria-controls="settings-panel" onclick="toggleSettings(true)"></button>
   <button type="button" class="toc-btn" aria-controls="toc-panel" aria-expanded="false" onclick="toggleToc(true)">☰ 目录</button>
   <div id="reader-zoom" class="reader-zoom" role="group" aria-label="页面缩放">
@@ -383,7 +387,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;"
       oninput="renderToc(this.value)">
   </div>
-  {% if from_list %}
+  {% if from_list and not private %}
   <nav aria-label="阅读清单"><a class="btn" href="{{ parent }}">返回阅读清单</a>
     <button class="btn" id="list-next" type="button">清单下一册</button>
     <button class="btn" id="list-retry" type="button" hidden>重试记录卷册</button><p role="status" id="list-status"></p></nav>
@@ -430,7 +434,8 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
-{% if not from_list %}<script src="/static/js/work_parent.js"></script>{% endif %}
+{% if private %}<script src="/static/js/private_reading.js"></script><script>bindPrivateReaderExit();</script>
+{% elif not from_list %}<script src="/static/js/work_parent.js"></script>{% endif %}
 <script src="/static/js/manga_reader_hand_layout.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -440,7 +445,7 @@ const IDENTITY_SOURCE = s => ['copymanga', 'copymanga_web'].includes(String(s ||
 const LOCAL_CATALOG = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
 // URLSearchParams.get() 已解码一次；二次 decode 会破坏标题里的字面 % 和 ID 中的 %2F。
 const CID = params.get('cid') || '';
-if (SOURCE === 'komga' && /^[a-f0-9]{32}~/.test(CID)) {
+if (!globalThis.readerPrivate && SOURCE === 'komga' && /^[a-f0-9]{32}~/.test(CID)) {
   window.addEventListener('online', () => {
     fetch('/api/home-libraries/' + CID.split('~')[0] + '/sync-progress', {method:'POST'}).catch(() => {});
   });
@@ -721,6 +726,7 @@ function _postHistory(payload, tag, retried) {
 // 卸载/切后台专用保存：sendBeacon 由浏览器保证送出（普通 fetch 在页面卸载时
 // 会被取消——实测"读到一半退出后阅读记录不更新"），失败回落 keepalive fetch。
 function saveProgressBeacon() {
+  if (globalThis.readerPrivate) return;
   try {
     if (document.getElementById('reading-timeline')?.open) return;
     if (!chapters.length || chIdx < 0 || chIdx >= chapters.length) return;
@@ -755,6 +761,7 @@ function saveProgressBeacon() {
 }
 
 function saveProgress() {
+  if (globalThis.readerPrivate) return;
   if (document.getElementById('reading-timeline')?.open) return;
   if (!chapters.length || chIdx < 0 || chIdx >= chapters.length) return;
   // 0.64.0（**关键**）：只允许写"**正在显示**的那一话"。
@@ -791,6 +798,7 @@ let _saveTimer = null;
 const _SAVE_MIN_GAP = 2000;
 
 function scheduleProgressSave() {
+  if (globalThis.readerPrivate) return;
   if (!_histReady || document.hidden || document.getElementById('reading-timeline')?.open) return;
   if (!_curChId || !chapters[chIdx]) return;          // 还没渲染出话 → 不写
   const pg = (settings.mode === 'scroll') ? currentPage() : (_pageIdx + 1);
@@ -904,7 +912,7 @@ let loading = false;
 let chapterRequest = null;
 let chapterChosen = false;
 const reloadedReader = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-const readingPriority = window.createMangaReadingPriority?.(
+const readingPriority = globalThis.readerPrivate ? null : window.createMangaReadingPriority?.(
   '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/download/reading-priority');
 // 渲染代际 + 冻结的所属章节：切章后旧图的懒加载回调/代理降级定时器
 // 不得再写 DOM，也不得用"当前 chIdx"拼出错误章节的代理地址
@@ -1115,7 +1123,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     }
     // 打开章节时**只给显式打开**写记录：书库/详情点进某一话 = 用户选了这一话；
     // 自动续读打开则保持原记录不动（否则会把"第47话 P30"冲成"第1话 P1"）。
-    if (explicit && !_resumeInexact && _histReady) {
+    if (explicit && !globalThis.readerPrivate && !_resumeInexact && _histReady) {
       const position = {source: SOURCE, comic_id: CID, idx: i, chapter_id: chapters[i].id || '',
         chapter_label: chapters[i].name || '', pos: (chapters[i].name || '') + ' P' + original, title: TITLE};
       _histUnsynced = position;
@@ -1129,7 +1137,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     imgs.originalRtl = d.page_direction === 'rtl';
     imgs.rtl = window._bookPageDirection ? window._bookPageDirection === 'rtl' : imgs.originalRtl;
     window._curImgs = imgs;  // 供进度状态、scrollToPage 和翻页模式使用
-    if (!_resumeInexact) readChapterIds.add(String(chapters[i].id));
+    if (!globalThis.readerPrivate && !_resumeInexact) readChapterIds.add(String(chapters[i].id));
     renderChapter(imgs, chapters[i].name);
     // 定位：继续阅读恢复→指定页码（滚动模式 scrollToPage；翻页模式在 renderPaged 内按 pg0 定位）
     if (slot > 1 && settings.mode === 'scroll') {
@@ -1845,7 +1853,10 @@ function readerChapterUrl(i, initialPage = 1) {
     + '&cid=' + encodeURIComponent(CID) + '&ch=' + i
     + '&chapter_id=' + encodeURIComponent(chapter.id) + '&pg=' + (initialPage ?? 0)
     + '&title=' + encodeURIComponent(TITLE || chapter.name || '')
-    + (LOCAL_CATALOG ? '&catalog=local' : '');
+    + (LOCAL_CATALOG ? '&catalog=local' : '')
+    + (globalThis.readerPrivate && params.get('read_list') && params.get('list_entry')
+      ? '&' + new URLSearchParams({read_list:params.get('read_list'), list_entry:params.get('list_entry')}) : '')
+    + (globalThis.readerPrivate ? '&private=1' + location.hash : '');
 }
 function jumpChapter(i, initialPage = 1, manifest = null) {
   if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
@@ -2062,12 +2073,12 @@ bindMangaPageMarks({
   onClose() { window.scheduleReaderControlsHide(); }
 });
 </script>
-{% if from_list %}<script src="/static/js/manga_read_list_position.js"></script>{% endif %}
+{% if from_list and not private %}<script src="/static/js/manga_read_list_position.js"></script>{% endif %}
 <script src="/static/js/manga_scan_preview.js"></script>
 <script src="/static/js/manga_auto_read.js"></script>
 <script src="/static/js/manga_reader_magnifier.js"></script>
-<script src="/static/js/book_activity_sessions.js"></script>
-<script src="/static/js/reading_intervals.js"></script>
+{% if not private %}<script src="/static/js/book_activity_sessions.js"></script>
+<script src="/static/js/reading_intervals.js"></script>{% endif %}
 <script src="/static/js/manga_reading_timeline.js"></script>
 </body>
 </html>

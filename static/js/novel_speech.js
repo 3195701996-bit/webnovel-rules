@@ -60,6 +60,7 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
       .filter(Boolean).join(' · ');
   }
   function remember() {
+    if (globalThis.readerPrivate) return;
     const ch = chapter();
     if (!ch?.url || !ch.revision) {
       el('storage').textContent = '这章缺少稳定标识，无法保存停读段。';

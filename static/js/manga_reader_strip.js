@@ -106,7 +106,9 @@ const mangaStripHint = (() => {
       if (reason || corroborated) {
         if (choose(imgs, true) && geometry && !tagged && confirmedChapter !== chapter) {
           confirmedChapter = chapter;
-          try { localStorage.setItem(geometryKey, chapter); } catch (e) {}
+          if (!globalThis.readerPrivate) {
+            try { localStorage.setItem(geometryKey, chapter); } catch (e) {}
+          }
         }
       }
       return;

@@ -258,16 +258,20 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <link rel="stylesheet" href="/static/css/novel_speech.css">
 <link rel="stylesheet" href="/static/css/novel_reader_tools.css">
 <link rel="stylesheet" href="/static/css/reader_timeline.css">
+{% if private %}<link rel="stylesheet" href="/static/css/private_reading.css">
+<meta name="referrer" content="same-origin">
+<script>globalThis.readerPrivate = true;</script>{% endif %}
 </head>
 <body>
+{% if private %}<span class="private-indicator">无痕阅读</span>{% endif %}
 <button type="button" id="reveal-reader-tools" hidden>显示阅读工具</button>
 <button type="button" class="btn" data-keyboard-read id="keyboard-reading-entry">从当前位置键盘阅读正文</button>
 <p id="keyboard-reading-help" hidden>↑↓ 移段，←→ 移字，Home / End 到段首或段末。按住 Shift 选文，Alt + Shift + N 划线或查看笔记，Alt + Shift + D 查词，Esc 退出键盘阅读。</p>
 <span id="keyboard-reading-caret" aria-hidden="true" hidden></span>
 <header class="topbar novel-reader-header">
-  <a class="btn" id="work-parent" data-reader-back
+  <a class="btn{% if private %} private-exit{% endif %}" id="work-parent" data-reader-back
      href="{{ url_for('novel_detail_page', key=book_key, catalog='local' if request.args.get('catalog') == 'local' else none) }}"
-     aria-label="返回作品目录" title="返回作品目录">←</a>
+     aria-label="{{ '退出无痕阅读' if private else '返回作品目录' }}" title="{{ '退出无痕阅读' if private else '返回作品目录' }}">{{ '退出无痕' if private else '←' }}</a>
   <div class="reader-heading"><span id="reader-book-name"></span><span id="toolbar-chapter"></span></div>
   <button class="btn small" type="button" id="toc-toggle" aria-controls="chapter-list" aria-expanded="false">目录</button>
   <button type="button" class="reader-settings-btn" id="m-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">更多</button>
@@ -637,7 +641,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 {% include 'novel_speech.html' %}
 <script src="/static/js/novel_speech.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
-<script src="/static/js/work_parent.js"></script>
+{% if private %}<script src="/static/js/private_reading.js"></script><script>bindPrivateReaderExit();</script>
+{% else %}<script src="/static/js/work_parent.js"></script>{% endif %}
 <script src="/static/js/novel_catalog_scope.js"></script>
 <script src="/static/js/novel_chapter_seek.js"></script>
 <script src="/static/js/novel_reader_tools.js"></script>
@@ -868,7 +873,9 @@ async function init() {
             localNeedsSelection = false; savedUrl = d.chapter_url || '';
             savedIdx = d.idx;
             savedPct = d.pct || 0;
-            try { localStorage.setItem(STORE_KEY, JSON.stringify({idx:savedIdx, pct:savedPct, chapter_url:savedUrl, name:d.name})); } catch (e) {}
+            if (!globalThis.readerPrivate) {
+              try { localStorage.setItem(STORE_KEY, JSON.stringify({idx:savedIdx, pct:savedPct, chapter_url:savedUrl, name:d.name})); } catch (e) {}
+            }
           }
           if (attempt === 0) {
             _progressFallbackIdx = pickEntryChapter(0, savedIdx, BOOK.total, firstDownloaded());
@@ -1002,6 +1009,7 @@ function _currentPos() {
   return {idx:currentIdx, pct, name:displayedChapter.name, chapter_url:displayedChapter.url || ''};
 }
 function savePos() {
+  if (globalThis.readerPrivate) return;
   if (chapterSeek.previewing()) return;
   // 保存 章节+章内滚动百分比（节流调用）
   const pos = _currentPos();
@@ -1017,6 +1025,7 @@ function savePos() {
 // 卸载/切后台专用：sendBeacon 由浏览器保证送出（普通 fetch 在页面卸载时会被
 // 取消——"读到一半退出后记录不更新"就是这么来的），失败回落 keepalive fetch
 function savePosBeacon() {
+  if (globalThis.readerPrivate) return;
   try {
     const pos = _currentPos();
     if (!pos || !_progressReady || pos.idx < 1) return;
@@ -1871,8 +1880,8 @@ window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
 let topicAnnotation = new URLSearchParams(location.search).get('annotation');
 init();
 </script>
-<script src="/static/js/book_activity_sessions.js"></script>
-<script src="/static/js/reading_intervals.js"></script>
+{% if not private %}<script src="/static/js/book_activity_sessions.js"></script>
+<script src="/static/js/reading_intervals.js"></script>{% endif %}
 <script src="/static/js/novel_reading_timeline.js"></script>
 </body>
 </html>
