@@ -731,6 +731,7 @@ fun NovelReaderScreen(
     var crawling by remember { mutableStateOf(false) }
     var crawlMsg by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
+    var publisherChapter by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var showPrefs by remember { mutableStateOf(false) }
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
@@ -1026,7 +1027,7 @@ fun NovelReaderScreen(
 
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
-        if (privateReading) return false
+        if (privateReading || publisherChapter != null) return false
         val current = page?.chapter?.content
         if (reminder != null && !reminderOpened || parallelEntry != null || showReferences || showNotes || draftUrl != null || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
@@ -1130,7 +1131,7 @@ fun NovelReaderScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    Scaffold(
+    PublisherReaderScaffold(gateway, ep, bookKey, publisherChapter, { publisherChapter = null },
         topBar = {
             Column {
                 TopAppBar(
@@ -1309,7 +1310,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = parallelEntry == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1340,6 +1341,9 @@ fun NovelReaderScreen(
                     },
                     onPreview = { item -> showToc = false; preview = item.index to item.url },
                     onDailyPlan = { closeNavigation(); showDailyPlan = true },
+                    onPublisherLayout = c?.url?.takeIf { it.isNotBlank() }?.let { url ->
+                        { closeNavigation(); publisherChapter = url }
+                    },
                     onPublicationPick = { target ->
                         if (currentPoint() == null) jumpError = "请先打开可读章节，再使用原书导航。"
                         else requestJump(ReaderJumpRequest(target.index, target.url, PublicationPosition(target)))
@@ -1792,6 +1796,7 @@ private fun TocOverlay(
     onPreview: (ChapterItem) -> Unit,
     onPublicationPick: (PublicationAnchor) -> Unit,
     onDailyPlan: () -> Unit,
+    onPublisherLayout: (() -> Unit)?,
 ) {
     var preview by rememberSaveable { mutableStateOf(false) }
     var chapters by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
@@ -1838,6 +1843,8 @@ private fun TocOverlay(
                     }
                 }
             }
+            if (importedEpub && onPublisherLayout != null) TextButton(onClick = onPublisherLayout,
+                modifier = Modifier.padding(horizontal = WnSpace.sm).testTag("publisher_layout_entry")) { Text("出版排版与脚注") }
             if (pages.isNotEmpty() || landmarks.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = WnSpace.sm)) {
                     FilterChip(selected = !showPages && !showLandmarks, onClick = { mode = "chapters" },
