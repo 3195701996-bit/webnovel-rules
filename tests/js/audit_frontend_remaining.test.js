@@ -618,10 +618,12 @@ async function testReaderChapterLoading() {
 // ── 3c. library.html 漫画卡片封面：必须用服务器封面接口（本地优先/离线可看）──
 const LIB_ALL = read('templates/library.html');
 const coverCode = slice(LIB_ALL, 'const coverPath =', 'const openButton =');
-function shelfCover(view) {
-  return vm.runInNewContext(coverCode + '\ncover;', {c:{source:'local_cbz', comic_id:'atlas', cover_view:view}});
+function shelfCover(view, local) {
+  return vm.runInNewContext(coverCode + '\ncover;', {c:{source:'local_cbz', comic_id:'atlas', cover_view:view, local_cover_view:local}});
 }
 const baseCover = '/api/manga/local_cbz/atlas/cover';
+assert.equal(shelfCover(baseCover, ''), '');
+assert.equal(shelfCover(baseCover, baseCover + '?catalog=local'), baseCover + '?catalog=local');
 assert.equal(shelfCover('/api/custom/cover?v=3'), '/api/custom/cover?v=3');
 for (const view of ['', baseCover, 'https://example.invalid/cover.jpg']) {
   assert.equal(shelfCover(view), baseCover + '?catalog=local');

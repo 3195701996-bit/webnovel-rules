@@ -245,6 +245,7 @@ def test_library_exposes_cover_view_keeps_remote_cover(env):
     assert by[CID]["cover"] == "https://cdn.invalid.example/cover.jpg", \
         "源站 cover 必须保留（下载/补下载接口要用）"
     assert by["999"]["cover_view"] == "", "没有封面地址时不应给出无效地址"
+    assert by["999"]["local_cover_view"] == by[CID]["local_cover_view"] == ""
 
 
 def test_library_cover_view_present_when_local_cover_exists(env):
@@ -255,6 +256,7 @@ def test_library_cover_view_present_when_local_cover_exists(env):
                      "cover": "", "images": 3}])
     d = env["c"].get("/api/manga/library").get_json()
     assert d["comics"][0]["cover_view"] == f"/api/manga/{SRC}/{CID}/cover"
+    assert d["comics"][0]["local_cover_view"] == f"/api/manga/{SRC}/{CID}/cover?catalog=local"
 
 
 # ── 5. 打开书库 → 后台补齐封面 ───────────────────────────────
@@ -298,3 +300,41 @@ def test_cover_url_lookup_across_copymanga_sources(env):
     assert ma._library_cover_url("copymanga", "abc") == \
         "https://cdn.invalid.example/a.jpg"
     assert ma._library_cover_url("jm", "abc") == ""
+
+
+def test_local_shelf_opens_coverless_comic_and_recovers_saved_artwork(isolated_comic_library, reader_browser, monkeypatch):
+    from pathlib import Path
+    from playwright.sync_api import expect
+    from test_cbz_import import archive, png
+    from server import state
+
+    client, _ = isolated_comic_library
+    data = archive([("第一话/01.png", png("navy"))])
+    result = client.post("/api/manga/import?filename=灯塔值班表.cbz", data=data)
+    assert result.status_code == 201, result.json
+    key = result.json["key"]
+    monkeypatch.setitem(state._manga_lib_stats, state._manga_stats_skey("local_cbz", key),
+                        state._manga_stats_compute_entry("local_cbz", key))
+    path = Path(state._local_cover_path("local_cbz", key))
+    image = path.read_bytes()
+    path.unlink()
+
+    base, page = reader_browser
+    cover_reads = []
+    endpoint = base + "/api/manga/local_cbz/" + key + "/cover"
+    page.on("request", lambda r: cover_reads.append(r.url) if r.url.startswith(endpoint) else None)
+    page.goto(base + "/library?tab=downloaded")
+    card = page.get_by_role("link", name="打开《灯塔值班表》本地目录")
+    placeholder = card.locator(".manga-library-cover-placeholder")
+    expect(placeholder).to_be_visible()
+    expect(card.locator("img")).to_have_count(0)
+    assert not cover_reads
+    placeholder.click()
+    expect(page.locator("#catalog-heading")).to_have_text("本地目录")
+
+    path.write_bytes(image)
+    page.go_back()
+    expect(card.locator("img")).to_be_visible()
+    page.wait_for_function("() => document.querySelector('.manga-library-cover')?.naturalWidth > 0")
+    expect(placeholder).to_be_hidden()
+    assert cover_reads[-1] == endpoint + "?catalog=local"

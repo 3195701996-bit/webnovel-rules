@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 import pytest
 from PIL import Image
+from test_book_transfer import libraries as libraries  # noqa: PLC0414
 
 from engine.komga_client import KomgaClient, KomgaError
 from engine.manga import downloader, verify
@@ -53,9 +54,15 @@ class Catalog:
 
 
 @pytest.fixture
-def readers(monkeypatch):
-    from app import app
-    from server import manga_api
+def readers(monkeypatch, libraries):
+    from server import manga_api, state
+    http, use = libraries
+    root = use("komga")
+    state_dir = str(root / "manga" / "_state")
+    monkeypatch.setattr(state, "MANGA_STATE_DIR", state_dir)
+    manager = manga_api._manga_dl.configure(cache_root=state.MANGA_CACHE_DIR,
+        state_dir=state_dir, library_file=state.MANGA_LIBRARY_FILE, downloads_root=state.MANGA_DOWNLOADS_DIR)
+    monkeypatch.setattr(state, "_manga_dl", manager)
     series = uuid.uuid4().hex
     clients = {ACCOUNT_A: Catalog(series, 22), ACCOUNT_B: Catalog(series, 44)}
     monkeypatch.setattr(KomgaClient, "from_store", staticmethod(lambda _, connection: clients[connection]))
@@ -65,7 +72,7 @@ def readers(monkeypatch):
         pytest.fail("private media reached the public image transport")
 
     monkeypatch.setattr(downloader, "fetch_image_checked", public_fetch)
-    return app.test_client(), series, clients
+    return http, series, clients
 
 
 def test_private_discovery_and_book_identity(readers, tmp_path):

@@ -3112,10 +3112,11 @@ def api_manga_library():
         _remote = (_c.get("cover") or "").strip()
         _has_local = bool(_local_cover_path(_cs, _cc)) if (_cs and _cc) else False
         if not values["cover"]:
+            _c["local_cover_view"] = f"/api/manga/{_cs}/{_cc}/cover?catalog=local" if _has_local else ""
             _c["cover_view"] = (f"/api/manga/{_cs}/{_cc}/cover"
                                 if (_cs and _cc and (_has_local or _remote)) else "")
         if _cs in PRIVATE_SOURCE_KEYS and not values["cover"]:
-            _c["cover_view"] = f"/api/manga/{_cs}/{_cc}/cover?catalog=local" if _has_local else ""
+            _c["cover_view"] = _c["local_cover_view"]
         if _cs not in PRIVATE_SOURCE_KEYS and not _has_local and not values["cover"] and manga_metadata.source_cover_url(_remote):
             # 本地还没有封面 → 后台补齐（打开一次书库，之后离线也有封面）
             _warm_items.append({"source": _cs, "comic_id": _cc,

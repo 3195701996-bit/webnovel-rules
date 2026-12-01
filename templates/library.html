@@ -38,8 +38,9 @@
 .manga-library-open .status-badge { top:10px; right:10px; box-shadow:0 1px 4px rgba(66,48,31,.12); }
 .manga-library-cover { display:block; width:100%; aspect-ratio:3/4; object-fit:cover;
   background:var(--bg-base); }
-.manga-library-card.cover-missing::before { content:'📖'; display:grid; place-items:center;
+.manga-library-cover-placeholder { display:grid; place-items:center;
   width:100%; aspect-ratio:3/4; font-size:2rem; background:var(--bg-base); color:var(--text-secondary); }
+.manga-library-cover-placeholder[hidden] { display:none; }
 .manga-library-content { padding:10px 12px 12px; }
 .manga-library-title { min-height:2.7em; display:-webkit-box; -webkit-line-clamp:2;
   -webkit-box-orient:vertical; overflow:hidden; color:var(--text-primary); font-size:.9rem;
@@ -69,12 +70,6 @@
 .manga-library-action--remove { color:var(--red); }
 .manga-library-action--download { color:var(--accent); font-weight:650; }
 .manga-library-action:disabled { opacity:.65; cursor:wait; }
-/* 封面缺失（断网且本地无封面）时不留空白：占位图标保持卡片高度与观感 */
-.cover-missing { position: relative; }
-.cover-missing::before {
-  content: '📖'; display: flex; align-items: center; justify-content: center;
-  width: 100%; aspect-ratio: 3/4; font-size: 2rem; background: var(--bg-hover); color:var(--text-secondary);
-}
 .favorite-manga-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:14px; }
 .favorite-manga-card { min-width:0; overflow:hidden; border:1px solid var(--border); border-radius:14px;
   background:var(--bg-elevated); transition:transform .16s,border-color .16s,background .16s; }
@@ -605,7 +600,7 @@ async function loadMangaLibrary() {
     const msig = JSON.stringify(list.map(c => [c.source, c.comic_id, c.status,
       c.dl_done, c.dl_total, c.dl_images, c.local_images, c.local_scan_pending,
       c.missing_images, c.local_downloaded_chapters, c.local_catalog_pending,
-      c.title, c.cover, c.cover_view, c.downloaded_at, c.read_pos, c.read_page,
+      c.title, c.cover, c.cover_view, c.local_cover_view, c.downloaded_at, c.read_pos, c.read_page,
       c.read_idx, c.read_ratio, c.last_read_ts]));
     if (msig === _mangaSig) return list;
     _mangaSig = msig;
@@ -635,15 +630,16 @@ async function loadMangaLibrary() {
       const params = new URLSearchParams({source:c.source, id:c.comic_id, catalog:'local'});
       // The standard cover route can fetch upstream unless explicitly limited to disk.
       const coverPath = '/api/manga/' + encodeURIComponent(c.source) + '/' + encodeURIComponent(c.comic_id) + '/cover';
-      const cover = c.cover_view && c.cover_view.startsWith('/api/') && c.cover_view !== coverPath
-        ? c.cover_view : coverPath + '?catalog=local';
+      const cover = c.local_cover_view ?? (c.cover_view && c.cover_view.startsWith('/api/') && c.cover_view !== coverPath
+        ? c.cover_view : coverPath + '?catalog=local');
       const openButton = document.createElement('a');
       openButton.href = '/manga_detail?' + params;
       openButton.className = 'manga-library-open';
       openButton.setAttribute('aria-label', '打开《' + (c.title || '未命名漫画') + '》本地目录');
       openButton.innerHTML = `
         ${statusBadge}
-        <img class="manga-library-cover" src="${esc(cover)}" loading="lazy" decoding="async" alt="${esc(c.title || '漫画')}封面" onerror="this.onerror=null;this.style.display='none';if(this.closest('.manga-library-card'))this.closest('.manga-library-card').classList.add('cover-missing');">
+        ${cover ? `<img class="manga-library-cover" src="${esc(cover)}" loading="lazy" decoding="async" alt="${esc(c.title || '漫画')}封面" onerror="this.style.display='none';this.nextElementSibling.hidden=false;">` : ''}
+        <span class="manga-library-cover-placeholder" aria-hidden="true"${cover ? ' hidden' : ''}>▧</span>
         <div class="manga-library-content">
           <div class="manga-library-title">${esc(c.title)}</div>
           <div class="manga-library-source">${esc(c.source_name)}</div>
