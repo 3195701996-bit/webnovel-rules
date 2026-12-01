@@ -78,3 +78,33 @@ def recap(book_key):
         if not isinstance(progress, dict):
             raise InvalidProgressStore("续读位置格式无效")
         return jsonify(novel_recap.build(directory, _catalog(directory), progress))
+
+
+@bp.get("/api/shelves/read-text")
+def search_read_text():
+    from engine import read_text_search
+    from server.shelf_catalog import _folders
+
+    result = read_text_search.search(
+        _folders(novel_api.BOOKS_DIR), _catalog, request.args.get("q", ""), request.args.get("cursor", "")
+    )
+    return jsonify(result)
+
+
+def resolve_read_text(key, anchor, open_chapter):
+    from engine import read_text_search
+
+    directory = _open(key)
+    try:
+        with catalog_change(directory):
+            chapter, confirmed = read_text_search.resolve(directory, _catalog(directory), anchor)
+    except CatalogConflict:
+        return changed(None)
+    except (OSError, sqlite3.Error):
+        return unavailable(None)
+    result = {"items": [confirmed], "count": 1, "next": None}
+    if open_chapter:
+        result["chapter"] = chapter
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
