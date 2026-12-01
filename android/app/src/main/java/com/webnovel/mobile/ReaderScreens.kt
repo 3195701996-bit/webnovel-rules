@@ -122,6 +122,7 @@ fun BookDetailScreen(
     onShelves: ((String) -> Unit)? = null,
     onReadingStatus: ((String) -> Unit)? = null,
     onRelated: ((RelatedWork) -> Unit)? = null,
+    onEditions: ((String) -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember(bookKey) { mutableStateOf<BookDetail?>(null) }
@@ -219,6 +220,10 @@ fun BookDetailScreen(
                     contentPadding = PaddingValues(bottom = WnSpace.xl)) {
                     item { DetailHeader(d, progress, introExpanded) { introExpanded = !introExpanded } }
                     item { AdvisoryDetail(gateway, ep, d.advisoryWork()) }
+                    if (onEditions != null) item {
+                        TextButton(onClick = { onEditions(d.editionRef(bookKey).json().toString()) },
+                            modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("edition_entry")) { Text("作品版本") }
+                    }
                     item {
                         val resume = d.resumeIndex(progress)
                         WnHairlineCard(Modifier.padding(horizontal = WnSpace.lg)) {

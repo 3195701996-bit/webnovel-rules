@@ -162,7 +162,7 @@ internal fun SourceGroupsScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         }
     }
     val readings = rememberAdvisories(gateway, ep, advisoryWorks.values.filterNotNull())
-    remote?.let { DownloadRemoteNovelDialog(gateway, ep, it, close = { remote = null },
+    remote?.let { DownloadRemoteNovelDialog(gateway, ep, it, open = open, close = { remote = null },
         queued = { remote = null; notice = "已提交下载" }) }
     val title = if (editing) { if (id.isEmpty()) "新建分组" else "编辑分组" }
                 else group?.getString("name") ?: "来源分组"
@@ -242,7 +242,7 @@ internal fun SourceGroupsScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                             items(works, key = { member.memberId + ":" + it.getString("href") }) { work ->
                                 TextButton({
                                     if (member.getString("kind") == "manga") open(Dest.MangaDetail(work.getString("source"), work.getString("key")))
-                                    else remote = JSONObject(work.toString()).put("kind", "novel").put("url", work.getString("key"))
+                                    else remote = JSONObject(work.toString()).put("kind", "novel").put("url", work.getString("key")).apply { remove("key") }
                                         .put("content_topics", advisoryWorks[work]?.evidence.orEmpty().topicJson())
                                 }) { Text(work.getString("title")) }
                                 AdvisoryStatus(readings, advisoryWorks[work])

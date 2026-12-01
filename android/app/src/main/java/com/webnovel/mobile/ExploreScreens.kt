@@ -141,7 +141,7 @@ internal fun ExploreScreen(
     DiscoveryQuickActionsDialog(novelActions, gateway, ep)
     var preview by rememberSaveable(ep, currentUid, categoryUrl, stateSaver = remoteNovelSaver) { mutableStateOf<JSONObject?>(null) }
     preview?.let { item ->
-        DownloadRemoteNovelDialog(gateway, ep, item, close = { preview = null }, queued = {
+        DownloadRemoteNovelDialog(gateway, ep, item, open = onOpen, close = { preview = null }, queued = {
             preview = null
             msg = "已提交下载，进度见「下载」页"
         })

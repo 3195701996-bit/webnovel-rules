@@ -151,7 +151,7 @@ internal fun ShelfSearchScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, 
         dismissButton = { TextButton(enabled = !saving, onClick = { naming = false; saveError = "" }) { Text("取消") } },
     )
     remote?.let { item ->
-        DownloadRemoteNovelDialog(gateway, ep, item, close = { remote = null }, queued = {
+        DownloadRemoteNovelDialog(gateway, ep, item, open = open, close = { remote = null }, queued = {
             remote = null
             notice = "已提交下载，可在下载页查看进度。"
             refresh++

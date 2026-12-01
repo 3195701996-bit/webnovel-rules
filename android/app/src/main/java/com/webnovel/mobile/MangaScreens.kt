@@ -303,6 +303,7 @@ fun MangaDetailScreen(
     onShelves: ((String) -> Unit)? = null,
     onReadingStatus: ((String) -> Unit)? = null,
     onRelated: ((RelatedWork) -> Unit)? = null,
+    onEditions: ((String) -> Unit)? = null,
 ): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -655,6 +656,11 @@ fun MangaDetailScreen(
                             }
                         }
                         AdvisoryDetail(gateway, ep, d.advisoryWork())
+                        onEditions?.let { show ->
+                            TextButton(onClick = {
+                                show(shelfManga(d.title, source, comicId, localCatalog || d.localOnly || source == "local_cbz"))
+                            }, modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("edition_entry")) { Text("作品版本") }
+                        }
                         if (d.intro.isNotBlank()) {
                             Text(d.intro, style = MaterialTheme.typography.bodySmall,
                                  color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -90,7 +90,7 @@ internal val remoteNovelSaver = Saver<JSONObject?, String>(
 
 @Composable
 internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEndpoint, item: JSONObject,
-                                      close: () -> Unit, queued: () -> Unit) {
+                                      open: (Dest) -> Unit, close: () -> Unit, queued: () -> Unit) {
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -108,6 +108,9 @@ internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEn
         text = { Column {
             Text("书源：${item.getString("source")}。这本小说还没有本地目录。")
             AdvisoryDetail(gateway, ep, work)
+            TextButton(modifier = Modifier.testTag("edition_entry"), enabled = !sending, onClick = {
+                open(Dest.EditionLinks(EditionRef.from(item).json().toString()))
+            }) { Text("作品版本") }
             if (preview.isNotEmpty()) Text(preview, maxLines = 8, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (preview.isEmpty()) TextButton(enabled = !lookingUp, onClick = {
                 lookingUp = true
@@ -297,7 +300,7 @@ internal fun PersonalShelves(gateway: MangaSearchGateway, ep: EngineEndpoint, it
                 } }, dismissButton = { TextButton(onClick = { editor = "" }, enabled = !saving) { Text("取消") } })
         }
         remote?.let { item ->
-            DownloadRemoteNovelDialog(gateway, ep, item, close = { remote = null }, queued = {
+            DownloadRemoteNovelDialog(gateway, ep, item, open = open, close = { remote = null }, queued = {
                 remote = null; message = "已提交下载，可在下载页查看进度。"; refresh++
             })
         }

@@ -337,6 +337,7 @@ internal sealed interface Dest {
     data object MangaInbox : Dest
     data class ReadingStatus(val itemJson: String = "") : Dest
     data class Shelves(val itemJson: String = "", val groupId: String = "") : Dest
+    data class EditionLinks(val itemJson: String) : Dest
     data class ShelfSearch(val groupJson: String = "") : Dest
     data object ShortChapters : Dest
     data class ShortChapter(val key: String, val index: Int, val url: String, val minutes: Int) : Dest
@@ -383,6 +384,7 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.MangaInbox -> "MangaInbox"
     is Dest.ReadingStatus -> "ReadingStatus:" + d.itemJson
     is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
+    is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
     Dest.ShortChapters -> "ShortChapters"
     is Dest.ShortChapter -> encodeDest(d)
@@ -427,6 +429,7 @@ internal fun encodeDest(dest: Dest): String {
         Dest.MangaInbox -> value.put("type", "manga_inbox")
         is Dest.ReadingStatus -> value.put("type", "reading_status").put("item", dest.itemJson)
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson).put("group", dest.groupId)
+        is Dest.EditionLinks -> value.put("type", "edition_links").put("item", dest.itemJson)
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
         Dest.ShortChapters -> value.put("type", "short_chapters")
         is Dest.ShortChapter -> value.put("type", "short_chapter").put("key", dest.key)
@@ -475,6 +478,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "manga_inbox" -> Dest.MangaInbox
         "reading_status" -> Dest.ReadingStatus(value.optString("item"))
         "shelves" -> Dest.Shelves(value.optString("item"), value.optString("group"))
+        "edition_links" -> Dest.EditionLinks(value.getString("item"))
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
         "short_chapters" -> Dest.ShortChapters
         "short_chapter" -> Dest.ShortChapter(value.getString("key"), value.getInt("index"),
@@ -548,7 +552,7 @@ private fun HomeScaffold(
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss ||
-                closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
+                closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(destKey(closed))
             }
         }
@@ -617,6 +621,7 @@ private fun HomeScaffold(
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
                         onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url)) },
                         onRelated = { push(Dest.Detail(it.key)) },
+                        onEditions = { push(Dest.EditionLinks(it)) },
                         onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
@@ -632,6 +637,7 @@ private fun HomeScaffold(
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))
                         }, onRelated = { push(Dest.MangaDetail(it.source, it.key, it.local)) },
+                        onEditions = { push(Dest.EditionLinks(it)) },
                         localCatalog = top.localCatalog, onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Manga -> MangaReaderScreen(gateway, ready, top.source, top.comicId,
@@ -648,6 +654,7 @@ private fun HomeScaffold(
                     Dest.MangaInbox -> MangaInboxScreen(gateway, ready, push, pop)
                     is Dest.ReadingStatus -> ReadingStatusScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.Shelves -> PersonalShelves(gateway, ready, top.itemJson, push, pop, top.groupId)
+                    is Dest.EditionLinks -> EditionLinksScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
                     Dest.Rss -> RssScreen(gateway, ready, pop)

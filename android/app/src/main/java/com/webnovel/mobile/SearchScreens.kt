@@ -286,7 +286,7 @@ internal fun NovelSearchScreen(
             })
     }
     preview?.let { work ->
-        DownloadRemoteNovelDialog(searchGateway, ep, work, close = { preview = null }, queued = {
+        DownloadRemoteNovelDialog(searchGateway, ep, work, open = onOpen, close = { preview = null }, queued = {
             preview = null
             scope.launch { snackbar.showSnackbar("已提交下载，进度见「下载」页") }
         })

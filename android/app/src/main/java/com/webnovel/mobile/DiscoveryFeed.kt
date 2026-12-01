@@ -110,7 +110,7 @@ internal fun DiscoveryFeedScreen(gateway: EngineGateway, ep: EngineEndpoint, ope
     }
     val readings = rememberAdvisories(gateway, ep, advisoryWorks.values.filterNotNull())
     remote?.let { item ->
-        DownloadRemoteNovelDialog(gateway, ep, item, close = { remote = null }, queued = {
+        DownloadRemoteNovelDialog(gateway, ep, item, open = open, close = { remote = null }, queued = {
             remote = null; notice = "已提交下载，可在下载页查看进度"
         })
     }

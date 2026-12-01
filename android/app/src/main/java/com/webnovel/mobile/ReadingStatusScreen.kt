@@ -70,7 +70,7 @@ internal fun ReadingStatusScreen(gateway: MangaSearchGateway, ep: EngineEndpoint
         payload?.optJSONArray("entries")?.let { rows -> List(rows.length()) { rows.getJSONObject(it) } }.orEmpty()
     }
     remote?.let { item ->
-        DownloadRemoteNovelDialog(gateway, ep, item, close = { remote = null }, queued = {
+        DownloadRemoteNovelDialog(gateway, ep, item, open = open, close = { remote = null }, queued = {
             remote = null; message = "已提交下载，可在下载页查看进度。"; refresh++
         })
     }
