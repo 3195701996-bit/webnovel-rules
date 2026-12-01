@@ -97,7 +97,7 @@ internal fun Modifier.readerPanelFocus(): Modifier =
 @Composable
 internal fun Modifier.readerController(
     enabled: Boolean, paged: Boolean = false, rtl: Boolean = false, requestFocus: Boolean = true,
-    onPage: (Int) -> Unit, onChapter: ((Int) -> Unit)? = null,
+    shortcuts: MangaTurnSettings? = null, onPage: (Int) -> Unit, onChapter: ((Int) -> Unit)? = null,
     onMenu: (() -> Unit)? = null, onBack: (() -> Unit)? = null,
 ): Modifier {
     if (!enabled) return this
@@ -142,7 +142,12 @@ internal fun Modifier.readerController(
         val code = key.keyCode
         val controller = key.isFromSource(InputDevice.SOURCE_GAMEPAD) || key.isFromSource(InputDevice.SOURCE_DPAD) ||
             key.isFromSource(InputDevice.SOURCE_JOYSTICK)
-        val action = readerKeyAction(code, paged, rtl, controller) ?: return@onPreviewKeyEvent false
+        if (shortcuts != null && (!view.hasWindowFocus() || !key.hasNoModifiers())) return@onPreviewKeyEvent false
+        val action = if (shortcuts != null) shortcuts.keyAction(code, paged, rtl, controller)
+            else readerKeyAction(code, paged, rtl, controller)
+        // An unbound navigation key must end here. Android may otherwise synthesize
+        // another action (e.g. gamepad X activating the focused canvas after reset).
+        if (action == null) return@onPreviewKeyEvent shortcuts != null && mangaTurnNavigationKey(code)
         if (action == ReaderKeyAction.MENU && onMenu == null) return@onPreviewKeyEvent false
         val onRelease = action == ReaderKeyAction.MENU || action == ReaderKeyAction.BACK
         val initialDown = key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0
@@ -171,10 +176,10 @@ internal fun Modifier.readerController(
 internal fun Modifier.scrollingReaderController(
     state: LazyListState, enabled: Boolean, onChapter: ((Int) -> Unit)? = null,
     onMenu: (() -> Unit)? = null, onBack: (() -> Unit)? = null,
-    onTurn: () -> Unit = {},
+    onTurn: () -> Unit = {}, shortcuts: MangaTurnSettings? = null,
 ): Modifier {
     val scope = rememberCoroutineScope()
-    return readerController(enabled, onPage = { direction ->
+    return readerController(enabled, shortcuts = shortcuts, onPage = { direction ->
         onTurn()
         scope.launch { state.scrollReaderPage(direction) }
     }, onChapter = onChapter, onMenu = onMenu, onBack = onBack)

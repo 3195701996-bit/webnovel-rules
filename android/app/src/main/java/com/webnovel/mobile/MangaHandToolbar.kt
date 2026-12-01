@@ -62,12 +62,13 @@ private fun LayoutOption(label: String, selected: Boolean, choose: () -> Unit) {
 }
 
 @Composable
-internal fun MangaToolbarDialog(prefs: MangaHandPreferences, dismiss: () -> Unit,
+internal fun MangaToolbarDialog(prefs: MangaHandPreferences, dismiss: () -> Unit, onTurnSettings: () -> Unit,
                                tools: @Composable () -> Unit = {}) {
     AlertDialog(onDismissRequest = dismiss,
         title = { Text("阅读工具") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                TextButton(onClick = onTurnSettings) { Text("翻页与快捷键") }
                 Text("操作栏布局", style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {
                     MangaToolbarHand.entries.forEach {

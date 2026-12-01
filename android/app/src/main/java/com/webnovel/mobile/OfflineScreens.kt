@@ -753,6 +753,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     val imageControls = rememberMangaImageControls()
     val handsFree = rememberMangaHandsFree(catalog, current?.id)
     val handPrefs = rememberMangaHandPreferences()
+    val turnPrefs = rememberMangaTurnPreferences()
+    val turnSettings = turnPrefs.settings
+    var turnDialog by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     var tocOpen by remember { mutableStateOf(false) }
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
@@ -779,6 +782,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     BackHandler(onBack = ::leaveReader)
     // Title, visible pages and navigation controls must switch chapters together.
     key(current?.id) {
+        val turnScope = rememberCoroutineScope()
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
         if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size)
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
@@ -885,7 +889,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
                     imageFilter = imageControls.filter,
                     contentModifier = Modifier.fillMaxSize()
-                        .scrollingReaderController(listState, !handsFree.menu && !imageControls.open && images.isNotEmpty(),
+                        .scrollingReaderController(listState, !handsFree.menu && !imageControls.open && !turnDialog &&
+                            !toolsOpen && !tocOpen && images.isNotEmpty(), shortcuts = turnSettings,
                             onChapter = { openChapter(chapterIdx + it) },
                             onMenu = {
                                 handsFree.stop()
@@ -896,14 +901,25 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                             translationX = panOffset.x; translationY = panOffset.y
                         }
                         // 只有放大状态才接管手势，否则让 LazyColumn 正常滚动
-                        .transformable(state = transformState, enabled = zoom > 1f)
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = {
-                                if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else { zoom = 2f }
+                        .transformable(state = transformState, enabled = zoom > 1f),
+                ) { lensPages ->
+                    LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages")
+                        .pointerInput(current?.id, turnSettings) {
+                            detectContinuousReaderTaps(onTap = { point ->
+                                val action = turnSettings.tap(point.x, point.y, size.width.toFloat(),
+                                    size.height.toFloat(), density, paged = false, rtl = false)
+                                when (action) {
+                                    ReaderKeyAction.MENU -> { handsFree.stop(); toolsOpen = true }
+                                    ReaderKeyAction.NEXT_PAGE, ReaderKeyAction.PREVIOUS_PAGE -> if (zoom == 1f) {
+                                        handsFree.stop()
+                                        turnScope.launch { listState.scrollReaderPage(if (action == ReaderKeyAction.NEXT_PAGE) 1 else -1) }
+                                    }
+                                    else -> Unit
+                                }
+                            }, onDoubleTap = {
+                                if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else zoom = 2f
                             })
                         },
-                ) { lensPages ->
-                    LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages"),
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
                         items(images) { f ->
@@ -941,7 +957,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 if (handPrefs.hand == MangaToolbarHand.Default) chapterButtons()
             }
         }
-        if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }) { chapterButtons() }
+        if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
+            onTurnSettings = { turnDialog = true }) { chapterButtons() }
+        if (turnDialog) MangaTurnDialog(turnPrefs) { turnDialog = false }
         if (tocOpen) {
             AlertDialog(onDismissRequest = { tocOpen = false }, title = { Text("本地目录") },
                 text = {

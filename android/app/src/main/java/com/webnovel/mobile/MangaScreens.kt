@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -1589,6 +1590,9 @@ fun MangaReaderScreen(
     var showPageMarks by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(false) }
     val handPrefs = rememberMangaHandPreferences()
+    val turnPrefs = rememberMangaTurnPreferences()
+    val turnSettings = turnPrefs.settings
+    var turnDialog by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     var focusTools by remember { mutableStateOf(false) }
     val inputMode = LocalInputModeManager.current
@@ -1662,9 +1666,9 @@ fun MangaReaderScreen(
     LaunchedEffect(
         controllerControls, controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
         zoom, readerSeekPage, paged, loading, error, pages, choosingPrefetch, choosingDirection, choosingBackground, handsFree.menu,
-        imageControls.open, toolsOpen, stripSettingsOpen, accessibility,
+        imageControls.open, toolsOpen, turnDialog, stripSettingsOpen, accessibility,
     ) {
-        if (toolsOpen || stripSettingsOpen || !controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
+        if (toolsOpen || turnDialog || stripSettingsOpen || !controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
             return@LaunchedEffect
         }
         delay(accessibility?.calculateRecommendedTimeoutMillis(READER_CONTROLS_IDLE_HIDE_MS,
@@ -1948,6 +1952,7 @@ fun MangaReaderScreen(
             if (handPrefs.hand == MangaToolbarHand.Default) {
                 TextButton(onClick = ::openToolbarSettings,
                     modifier = Modifier.readerInitialFocus(controllerControls && focusTools && !toolsOpen)) { Text("操作栏布局") }
+                TextButton(onClick = { handsFree.stop(); turnDialog = true }) { Text("翻页与快捷键") }
             }
             TextButton(onClick = { toolsOpen = false; openNextUnread() }, enabled = unreadEnabled,
                 modifier = Modifier.testTag("manga_next_unread")) { Text(unreadLabel) }
@@ -2252,6 +2257,22 @@ fun MangaReaderScreen(
                         zoom = next
                         panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
                     }
+                    fun turnPage(step: Int, animate: Boolean = false) {
+                        handsFree.stop()
+                        pageScope.launch {
+                            if (paged) {
+                                val target = pagerState.currentPage + step
+                                if (target in spreads.indices) {
+                                    userNavigated = true
+                                    if (animate) pagerState.animateScrollToPage(target) else pagerState.scrollToPage(target)
+                                }
+                            } else if (if (step > 0) listState.canScrollForward else listState.canScrollBackward) {
+                                userNavigated = true
+                                listState.scrollReaderPage(step)
+                            }
+                        }
+                    }
+                    val tapPage by rememberUpdatedState<(Int) -> Unit> { if (zoom == 1f) turnPage(it, animate = true) }
                     MangaMagnifierViewport(magnifierEnabled, loader, imageFilter = imageControls.filter,
                         contentModifier = Modifier.fillMaxSize()
                             .interruptMangaHandsFree(handsFree)
@@ -2264,23 +2285,9 @@ fun MangaReaderScreen(
                                 }
                             }
                             .readerController(!showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
-                                !choosingDirection && !handsFree.menu && !imageControls.open && !toolsOpen,
-                                paged = paged, rtl = rtl, requestFocus = !controlsVisible,
-                                onPage = { step ->
-                                    handsFree.stop()
-                                    pageScope.launch {
-                                        if (paged) {
-                                            val target = pagerState.currentPage + step
-                                            if (target in spreads.indices) {
-                                                userNavigated = true
-                                                pagerState.scrollToPage(target)
-                                            }
-                                        } else if (if (step > 0) listState.canScrollForward else listState.canScrollBackward) {
-                                            userNavigated = true
-                                            listState.scrollReaderPage(step)
-                                        }
-                                    }
-                                },
+                                !choosingDirection && !handsFree.menu && !imageControls.open && !toolsOpen && !turnDialog && !stripSettingsOpen,
+                                paged = paged, rtl = rtl, requestFocus = !controlsVisible, shortcuts = turnSettings,
+                                onPage = { turnPage(it) },
                                 onChapter = ::stepChapter,
                                 onMenu = {
                                     inputMode.requestInputMode(InputMode.Keyboard)
@@ -2310,17 +2317,14 @@ fun MangaReaderScreen(
                             modifier = Modifier.fillMaxSize().testTag("manga_pager"),
                         ) { screen ->
                             Box(
-                                Modifier.fillMaxSize().pointerInput(ch.id, screen, rtl) {
+                                Modifier.fillMaxSize().pointerInput(ch.id, screen, rtl, turnSettings) {
                                     detectTapGestures { offset ->
-                                        val w = size.width
-                                        when {
-                                            offset.x < w / 3f || offset.x > w * 2f / 3f -> scope.launch {
-                                                val forward = (offset.x > w / 2f) != rtl
-                                                val target = screen + if (forward) 1 else -1
-                                                pagerState.animateScrollToPage(target.coerceIn(spreads.indices))
-                                            }
-                                            isReaderControlHotZone(offset.x, offset.y,
-                                                w.toFloat(), size.height.toFloat(), density) -> toggleTouchControls()
+                                        when (turnSettings.tap(offset.x, offset.y, size.width.toFloat(),
+                                            size.height.toFloat(), density, paged = true, rtl = rtl)) {
+                                            ReaderKeyAction.MENU -> toggleTouchControls()
+                                            ReaderKeyAction.PREVIOUS_PAGE -> tapPage(-1)
+                                            ReaderKeyAction.NEXT_PAGE -> tapPage(1)
+                                            else -> Unit
                                         }
                                     }
                                 },
@@ -2393,11 +2397,14 @@ fun MangaReaderScreen(
                             drawRect(if (background == MangaPageBackground.Adaptive)
                                 scrollColors[listState.firstVisibleItemIndex] ?: WnColors.bg else fixedMatte)
                         }.testTag("manga_pages")
-                            .pointerInput(ch.id) {
+                            .pointerInput(ch.id, turnSettings) {
                                 detectContinuousReaderTaps(onTap = { offset ->
-                                    if (isReaderControlHotZone(offset.x, offset.y,
-                                            size.width.toFloat(), size.height.toFloat(), density)) {
-                                        toggleTouchControls()
+                                    when (turnSettings.tap(offset.x, offset.y, size.width.toFloat(),
+                                        size.height.toFloat(), density, paged = false, rtl = false)) {
+                                        ReaderKeyAction.MENU -> toggleTouchControls()
+                                        ReaderKeyAction.PREVIOUS_PAGE -> tapPage(-1)
+                                        ReaderKeyAction.NEXT_PAGE -> tapPage(1)
+                                        else -> Unit
                                     }
                                 }, onDoubleTap = {
                                     if (zoom > 1f) {
@@ -2704,9 +2711,10 @@ fun MangaReaderScreen(
         }
     }
     if (controlsVisible && toolsOpen) {
-        MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }) {
+        MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }, onTurnSettings = { turnDialog = true }) {
             chapterControls()
             readingTools()
         }
     }
+    if (turnDialog) MangaTurnDialog(turnPrefs) { turnDialog = false }
 }
