@@ -395,6 +395,12 @@ def _original_subjects(original, digest, stamp):
         return tuple(item['topic'] for item in _publication_subjects(root))
 
 
+def original_subjects(original, digest):
+    stamp = original.stat()
+    labels = _original_subjects(original, digest, (stamp.st_ino, stamp.st_ctime_ns))
+    return content_topics(labels, 'publisher')
+
+
 def imported_content_topics(directory, book, imported):
     """Read subjects of this local EPUB edition, including unmodified pre-upgrade imports."""
     if not isinstance(imported, dict) or imported.get('format') != 'epub':
@@ -413,11 +419,9 @@ def imported_content_topics(directory, book, imported):
     try:
         if original.is_symlink() or not original.is_file():
             return []
-        stamp = original.stat()
-        labels = _original_subjects(original, digest, (stamp.st_ino, stamp.st_ctime_ns))
+        return original_subjects(original, digest)
     except (OSError, ValueError):
         return []
-    return content_topics(labels, 'publisher')
 
 
 def _publisher_accessibility(root):

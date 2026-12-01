@@ -276,6 +276,43 @@ def _delegated_keys(text, body_vars, depth=2):
     return keys
 
 
+def _bounded_json_routes(source):
+    """Follow JSON decoded from request.stream and forwarded to a module-local validator."""
+    if "request.stream.read(" not in source or "json.loads(" not in source:
+        return {}
+    functions = {node.name: node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef)}
+    assignments = {fn.name: [(stmt.targets[0].id, stmt.value) for stmt in ast.walk(fn)
+                             if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                             and isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Call)]
+                   for fn in functions.values()}
+    readers = set()
+    for fn in functions.values():
+        calls = assignments[fn.name]
+        raw = {var for var, call in calls if ast.unparse(call.func) == "request.stream.read"}
+        decoded = {var for var, call in calls if ast.unparse(call.func) == "json.loads" and call.args
+                   and isinstance(call.args[0], ast.Name) and call.args[0].id in raw}
+        if any(isinstance(stmt, ast.Return) and isinstance(stmt.value, ast.Name) and stmt.value.id in decoded
+               for stmt in ast.walk(fn)):
+            readers.add(fn.name)
+    result = {}
+    for fn in functions.values():
+        keys = set()
+        for name, reader in assignments[fn.name]:
+            if not isinstance(reader.func, ast.Name) or reader.func.id not in readers:
+                continue
+            keys.update(_parameter_keys(fn, name))
+            for call in ast.walk(fn):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in functions:
+                    continue
+                called = functions[call.func.id]
+                for arg, param in zip(call.args, called.args.args):
+                    if isinstance(arg, ast.Name) and arg.id == name:
+                        keys.update(_parameter_keys(called, param.arg))
+        if keys:
+            result[fn.name] = keys
+    return result
+
+
 def server_routes():
     """{规范化路径: (键集合, 原文路径)}"""
     out = {}
@@ -283,6 +320,7 @@ def server_routes():
         if not fn.endswith(".py"):
             continue
         text_all = _server_file(fn)
+        bounded_routes = _bounded_json_routes(text_all)
         lines = text_all.split("\n")
         for i, line in enumerate(lines):
             m = ROUTE_RE.search(line)
@@ -312,6 +350,9 @@ def server_routes():
             keys, body_vars = _keys_in_text(text)
             keys |= _delegated_keys(text, body_vars)
             keys |= _imported_engine_keys(text, body_vars)
+            handler = re.match(r"\s*def\s+(\w+)", lines[j])
+            if handler:
+                keys |= bounded_routes.get(handler[1], set())
             out[_norm(path)] = (keys, path)
     return out
 

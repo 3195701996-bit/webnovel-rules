@@ -4,6 +4,12 @@
   max-width: 1360px;
 }
 
+#manga-tab-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+@media (max-width: 768px) {
+  #manga-tab-row { flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding-block: 2px; }
+  #manga-tab-row .btn { flex: 0 0 auto; min-height: 44px; padding-inline: 10px; }
+}
+
 .discovery-tools {
   padding: 0 0 18px;
   margin: 0 0 18px;

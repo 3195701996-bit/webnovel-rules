@@ -11,7 +11,7 @@ from flask import Blueprint, jsonify, request
 from engine.han_display import converter
 from server import state
 
-bp = Blueprint("content_advisories", __name__, url_prefix="/api/content-advisories")
+bp = Blueprint("content_advisories", __name__)
 ORIGINS = ("publisher", "community", "source", "personal")
 PREFERENCES = "preferences"
 MAX_BODY = 8 << 20
@@ -152,23 +152,25 @@ def unavailable(_exc):
     return jsonify(error="暂时无法读取或保存本地题材，请重试"), 503
 
 
-@bp.route("/preferences", methods=["GET", "PUT"])
+@bp.route("/api/content-advisories/preferences", methods=["GET", "PUT"])
 def preferences():
     if request.method == "PUT":
-        return _save(PREFERENCES, _body())
+        data = _body()
+        return _save(PREFERENCES, data)
     with _store() as db:
         return jsonify(topics=_read(db, [PREFERENCES]).get(PREFERENCES, []))
 
 
-@bp.put("/personal")
+@bp.put("/api/content-advisories/personal")
 def personal():
     data = _body()
     return _save(_edition(data), data)
 
 
-@bp.post("/evaluate")
+@bp.post("/api/content-advisories/evaluate")
 def evaluate():
-    works = _body().get("works")
+    data = _body()
+    works = data.get("works")
     if not isinstance(works, list) or len(works) > 200:
         raise ValueError("一次最多可核对 200 个作品版本")
     prepared = [(_edition(work), _evidence(work)) for work in works]

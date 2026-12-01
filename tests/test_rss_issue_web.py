@@ -417,10 +417,11 @@ def test_edit_while_archive_is_preparing_cancels_old_download(newsroom, tmp_path
             release.wait(8)
 
     download = page.get_by_role("button", name="下载 EPUB")
+    page.expose_function("issueExportStarted", started.is_set)
     with request_started.connected_to(hold_export, app):
         try:
             download.click()
-            assert started.wait(3)
+            page.wait_for_function("() => window.issueExportStarted()")
             expect(download).to_be_disabled()
             with page.expect_event("requestfailed", predicate=lambda req: urlsplit(req.url).path == EXPORT):
                 page.get_by_label("期刊名称").fill(TITLE)

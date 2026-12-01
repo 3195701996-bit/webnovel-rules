@@ -253,3 +253,11 @@ def test_shared_suffix_resolves_only_unique_literal_constant():
     assert T._client_path(expr, files=[const, "fun send(PRIORITY_SUFFIX: String) {}"]) == expr
     assert T._client_path(expr, files=[const, const]) == expr
     assert T._client_path(expr, files=[const.replace('"/download/reading-priority"', 'chooseRoute()')]) == expr
+
+
+def test_bounded_request_body_keeps_nested_edition_keys_out_of_batch_contract():
+    routes = T.server_routes()
+    prefix = "/api/content-advisories/"
+    assert routes[prefix + "preferences"][0] == {"topics", "previous"}
+    assert routes[prefix + "personal"][0] == {"kind", "source", "id", "topics", "previous"}
+    assert routes[prefix + "evaluate"][0] == {"works"}

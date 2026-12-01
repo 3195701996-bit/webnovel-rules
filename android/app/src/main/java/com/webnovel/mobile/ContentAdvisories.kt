@@ -10,7 +10,6 @@ import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 
-private const val ADVISORY_PATH = "/api/content-advisories"
 internal val advisoryOrigins = mapOf("source" to "来源分类", "publisher" to "出版资料",
     "community" to "读者标注", "personal" to "个人备注")
 
@@ -146,13 +145,18 @@ internal class AdvisoryApi(private val gateway: MangaSearchGateway, private val 
     val revisions: StateFlow<Long> get() = advisoryRevision
 
     suspend fun preferences(): List<String> =
-        gateway.httpText(port, "$ADVISORY_PATH/preferences").shelfResponse("读取提示偏好").strings("topics")
+        gateway.httpText(port, "/api/content-advisories/preferences").shelfResponse("读取提示偏好").strings("topics")
 
     suspend fun save(edition: AdvisoryEdition?, topics: List<String>, previous: List<String>): List<String> {
-        val body = (edition?.json() ?: JSONObject()).put("topics", JSONArray(topics)).put("previous", JSONArray(previous))
-        val path = if (edition == null) "preferences" else "personal"
         try {
-            val response = gateway.httpPut(port, "$ADVISORY_PATH/$path", body.toString())
+            val response = if (edition == null) {
+                val prefs = JSONObject().put("topics", JSONArray(topics)).put("previous", JSONArray(previous))
+                gateway.httpPut(port, "/api/content-advisories/preferences", prefs.toString())
+            } else {
+                val note = JSONObject().put("kind", edition.kind).put("source", edition.source).put("id", edition.id)
+                    .put("topics", JSONArray(topics)).put("previous", JSONArray(previous))
+                gateway.httpPut(port, "/api/content-advisories/personal", note.toString())
+            }
             if (response.code == 409) throw AdvisoryConflict(JSONObject(response.body).strings("topics"))
             return response.shelfResponse("保存题材").strings("topics")
         } finally {
@@ -176,7 +180,7 @@ internal class AdvisoryApi(private val gateway: MangaSearchGateway, private val 
             val half = batch.size / 2
             return evaluateBatch(batch.take(half)) + evaluateBatch(batch.drop(half))
         }
-        val response = gateway.httpPost(port, "$ADVISORY_PATH/evaluate", body).shelfResponse("核对题材")
+        val response = gateway.httpPost(port, "/api/content-advisories/evaluate", body).shelfResponse("核对题材")
         return buildMap {
             val enabled = response.get("enabled") as Boolean
             val results = response.getJSONArray("results")

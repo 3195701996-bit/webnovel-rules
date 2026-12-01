@@ -489,3 +489,27 @@ def test_personal_comic_cover_and_text_transfer_without_overwriting_local_edits(
     use("third")
     assert client.post("/api/transfer/import", data=altered.getvalue()).status_code == 400
     assert not manga_metadata.record_path("local_cbz", key).exists()
+
+
+@pytest.mark.parametrize("tamper", [False, True])
+def test_transfer_publisher_topics_are_bound_to_the_epub_original(libraries, tamper):
+    from test_content_evidence_imports import edition
+
+    client, use = libraries
+    root = use("from")
+    package = edition("<d:subject>海岸测绘</d:subject>")
+    key = client.post("/api/books/import?filename=archive.epub", data=package).json["key"]
+    metadata = root / "books" / key / "_state.json"
+    if tamper:
+        state = json.loads(metadata.read_bytes())
+        state["book"]["content_topics"][0]["topic"] = "失实的题材"
+        metadata.write_text(json.dumps(state), encoding="utf-8")
+    transfer = export(client, kind="novel", key=key)
+    destination = use("to")
+    if tamper:
+        assert client.post("/api/transfer/import", data=transfer).status_code == 400
+        assert not (destination / "books" / key).exists()
+    else:
+        assert confirm(client, stage(client, transfer)).status_code == 200
+        assert client.get("/api/books/" + key).json["content_topics"] == [
+            {"origin": "publisher", "topic": "海岸测绘"}]

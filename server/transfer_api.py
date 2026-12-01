@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import unicodedata
 import threading
 import time
 from types import SimpleNamespace
@@ -123,6 +124,15 @@ def _stage(token):
     return directory
 
 
+def _valid_topics(values):
+    return isinstance(values, list) and len(values) <= 128 and all(
+        isinstance(item, dict) and set(item) == {"origin", "topic"}
+        and item["origin"] in ("source", "community", "publisher")
+        and isinstance(item["topic"], str) and 0 < len(item["topic"]) <= 80 and item["topic"].strip()
+        and not any(unicodedata.category(c) in ("Cc", "Cs") for c in item["topic"])
+        for item in values)
+
+
 def _valid_novel_metadata(book):
     from engine.publication_navigation import valid_target
 
@@ -140,6 +150,9 @@ def _valid_novel_metadata(book):
                 return False
         elif key == "tags":
             if not isinstance(value, list) or not all(isinstance(tag, str) for tag in value):
+                return False
+        elif key == "content_topics":
+            if not _valid_topics(value):
                 return False
         elif key == "publisher_accessibility":
             if not (isinstance(value, dict) and set(value) == {"summary", "features"}
@@ -217,6 +230,16 @@ def _validate(meta, directory):
                 != digest
             ):
                 raise pack.TransferError("本地小说原件与作品身份不一致")
+            if "content_topics" in catalog["book"]:
+                from engine.epub_import import original_subjects
+                expected = []
+                if local["format"] == "epub":
+                    try:
+                        expected = original_subjects(directory / "original.epub", digest)
+                    except (ValueError, OSError) as exc:
+                        raise pack.TransferError("无法核对原 EPUB 的出版主题") from exc
+                if catalog["book"]["content_topics"] != expected:
+                    raise pack.TransferError("题材标注与所附原件不符")
     else:
         if (
             catalog.get("source") != meta["source"]
