@@ -157,7 +157,7 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
     paged = value === 'paged';
     if (paged) releaseScrollMark();
     paper.classList.toggle('paged', paged);
-    controls.hidden = !paged || !flow?.isConnected;
+    controls.hidden = !flow?.isConnected;
     if (paged && flow?.isConnected) window.scrollTo({top:0, behavior:'instant'});
   }
 
@@ -190,17 +190,28 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
   // without changing the flow container's dimensions.
   paper.addEventListener('load', event => { if (event.target.tagName === 'IMG') reflowPage(); }, true);
 
+  function scrollDistance() {
+    const last = flow?.querySelector('.body')?.lastElementChild || flow?.querySelector('h1');
+    if (!last) return 0;
+    const dock = document.getElementById('chapter-dock');
+    // Keep the last line above the dock on release and on a saved 100% resume.
+    const tail = last.getBoundingClientRect().bottom + scrollY + dock.offsetHeight + 4 - innerHeight;
+    return Math.max(0, Math.min(document.scrollingElement.scrollHeight - innerHeight,
+      Math.max(paper.scrollHeight - innerHeight, tail)));
+  }
+
   function rendered(pct) {
     observer.disconnect();
     releaseScrollMark();
     flow = paper.querySelector('.reader-flow');
-    controls.hidden = !paged;
+    document.getElementById('chapter-dock').hidden = false;
+    controls.hidden = false;
     if (paged) {
       window.scrollTo({top:0, behavior:'instant'});
       goToPage(Math.round(metrics().last * pct / 100));
       pageAnchor = capture();
     } else {
-      const distance = Math.max(0, paper.scrollHeight - window.innerHeight);
+      const distance = scrollDistance();
       window.scrollTo({top: distance * pct / 100, behavior:'instant'});
     }
     observer.observe(flow);
@@ -211,7 +222,7 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
       const {page, last} = metrics();
       return last ? Math.round(page / last * 100) : 100;
     }
-    const distance = paper.scrollHeight - window.innerHeight;
+    const distance = scrollDistance();
     return distance > 0 ? Math.min(100, Math.round(window.scrollY / distance * 100)) : 100;
   }
 
@@ -224,8 +235,51 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
     onTurn();
     return true;
   }
-  previous.onclick = () => turn(-1);
-  next.onclick = () => turn(1);
+  // Use the same percentage scale as chapter resume. A paged slider operates on
+  // actual CSS columns, including multiple columns occupied by one paragraph.
+  function seekState() {
+    if (!flow?.isConnected) return null;
+    if (paged) {
+      const {page, last} = metrics();
+      return {flow, paged, min:1, max:last + 1, value:page + 1, atStart:page === 0, atEnd:page === last};
+    }
+    const distance = scrollDistance();
+    return {flow, paged, min:distance > 0 ? 0 : 100, max:100, value:progress(),
+      atStart:scrollY <= 0 || !distance, atEnd:scrollY >= distance - 1};
+  }
+
+  function paragraphAtSeek(value) {
+    const paras = flow.querySelector('.body').children;
+    const {left} = flow.getBoundingClientRect();
+    const limit = paged ? left - flow.scrollLeft + (value - 1) * metrics().stride :
+      edge() - scrollY + scrollDistance() * value / 100;
+    function before(element) {
+      const rects = element.getClientRects();
+      const rect = rects[rects.length - 1];
+      return paged ? rect.right <= limit + .5 : rect.bottom <= limit;
+    }
+    if (!before(paragraphAt(-1))) return -1;
+    return Math.min(paras.length - 1, firstAfter(paras.length, i => before(paras[i])));
+  }
+  function seek(value) {
+    if (!flow?.isConnected) return;
+    if (paged) {
+      goToPage(value - 1);
+      pageAnchor = capture();
+      return true;
+    } else {
+      releaseScrollMark();
+      window.scrollTo({top:scrollDistance() * value / 100, behavior:'instant'});
+      // The regular scroll listener saves the settled position.
+    }
+  }
+  function stepScreen(delta) {
+    if (paged) { turn(delta); return; }
+    const distance = scrollDistance();
+    window.scrollTo({top:Math.max(0, Math.min(distance, scrollY + delta * innerHeight * .8)), behavior:'instant'});
+  }
+  previous.onclick = () => stepScreen(-1);
+  next.onclick = () => stepScreen(1);
 
   // Preserve an exact text-search match when opening it in paged mode.
   function revealMark(mark, keepOnResize = false) {
@@ -250,5 +304,5 @@ function bindNovelReaderLayout(onTurn, projectionAt) {
 
   const reflowPosition = () => paged && flow?.isConnected ? pageAnchor : capture();
   return {capture, characterNumber, anchorAt, visualOffset, measuredAnchor, reflowPosition, place, turn,
-    setMode, rendered, progress, revealMark};
+    setMode, rendered, progress, revealMark, seekState, paragraphAtSeek, seek};
 }

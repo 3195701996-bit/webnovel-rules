@@ -1,5 +1,5 @@
 """The downloaded shelf preserves edition indices while reading a sparse local catalog."""
-from novel_reader_controls import reveal_reader_tools
+from novel_reader_controls import open_chapter_steps, reveal_reader_tools
 import json
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -51,14 +51,15 @@ def test_sparse_local_navigation_then_full_catalog(partial_book, mobile):
     assert page.locator("#chapter-list .ch").evaluate_all("els => els.map(e => e.dataset.chIdx)") == ["2", "5", "7"]
     expect(page.locator("#nav-info")).to_have_text("本地 1 / 3")
     expect(page.locator("#btn-prev")).to_be_disabled()
-    reveal_reader_tools(page)
+    open_chapter_steps(page)
     next_page = page.locator("#m-next" if mobile else "#btn-next")
     next_page.click()
     expect(page.locator("#paper h1")).to_have_text("第5章 交班记录")
+    open_chapter_steps(page)
     next_page.click()
     expect(page.locator("#paper h1")).to_have_text("第7章 交班记录")
     expect(next_page).to_be_disabled()
-    reveal_reader_tools(page)
+    open_chapter_steps(page)
     page.locator("#m-prev" if mobile else "#btn-prev").click()
     expect(page.locator("#paper h1")).to_have_text("第5章 交班记录")
     expect(page.locator("#m-info")).to_have_text("本地 2 / 3")

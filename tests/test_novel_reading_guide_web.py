@@ -1,5 +1,5 @@
 """Measure the real reader against a locally authored technical manual."""
-from novel_reader_controls import reveal_reader_tools
+from novel_reader_controls import open_chapter_steps, reveal_reader_tools
 import pytest
 
 expect = pytest.importorskip("playwright.sync_api").expect
@@ -158,10 +158,14 @@ def test_paragraph_picker_chapters_and_layout(manual, width, tmp_path):
         b = element.bounding_box()
         assert b['x'] >= 0 and b['x'] + b['width'] <= width + 1
         if width == 320:
-            assert b['y'] + b['height'] <= page.locator(".mobile-bar").bounding_box()['y']
+            dock = page.locator("#chapter-dock").bounding_box()
+            if element is nav:
+                assert b['y'] + b['height'] <= dock['y']
+            else:
+                assert dock['y'] <= b['y'] and b['y'] + b['height'] <= dock['y'] + dock['height'] + 1
     picker.select_option("20")
     page.screenshot(path=tmp_path / f"paragraph-{width}.png")
-    reveal_reader_tools(page)
+    open_chapter_steps(page)
     page.locator("#m-next" if width == 320 else "#btn-next").click()
     expect(page.locator("#paper h1")).to_have_text("第二章 航图归档")
     expect(picker.locator("option")).to_have_count(2)
@@ -210,10 +214,12 @@ def test_resume_inside_wrapped_text_and_keyboard_scope(manual):
     progress = url.replace("/reader/", "/api/books/") + "/progress"
     # Establish the position in the reader so every exit beacon saves the same
     # 40% that the reopened guide should restore, even if it arrives late.
+    slider = page.get_by_role("slider", name="章内进度")
+    slider.press("Home")
     with page.expect_response(lambda r: r.url == progress and r.request.method == "POST"
                               and r.request.post_data_json["pct"] == 40) as saved:
-        page.evaluate("""() => window.scrollTo({behavior:'instant',
-          top:0.4 * (document.querySelector('#paper').scrollHeight - innerHeight)})""")
+        for _ in range(4):
+            slider.press("PageUp")
     assert saved.value.ok
     assert page.request.get(progress).json()["pct"] == 40
     page.goto(url)

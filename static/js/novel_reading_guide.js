@@ -87,10 +87,10 @@ function bindNovelReadingGuide(layout, onNavigate) {
 
   function bounds() {
     const flow = flowBox();
-    const settings = document.querySelector('#m-settings').getBoundingClientRect();
+    const dock = document.querySelector('#chapter-dock').getBoundingClientRect();
     return {left:flow.left, right:flow.right,
       top:Math.max(0, toolbar.getBoundingClientRect().bottom, flow.top),
-      bottom:Math.min(flow.bottom, settings.height ? settings.top : innerHeight)};
+      bottom:Math.min(flow.bottom, dock.height ? dock.top : innerHeight)};
   }
   function visible(r, view) {
     return r.right > view.left + .5 && r.left < view.right - .5 &&

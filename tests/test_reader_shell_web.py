@@ -143,7 +143,9 @@ def test_shelf_catalog_return_and_breakpoints(reader_browser, isolated_comic_lib
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (page.url, width)
         if is_novel:
             expect(page.locator("#chap-list a")).to_have_count(1)
-            expect(page.locator("#chap-list a")).to_have_text(re.compile("2.*已缓存章"))
+            row = page.locator("#chap-list a")
+            expect(row).to_have_attribute("data-ch-idx", "2")
+            expect(row).to_contain_text("已缓存章")
             expect(page.locator("#full-catalog")).to_have_attribute("href", re.compile("key=survey&catalog=full"))
             assert "ch=2&chapter_url=" in page.locator("#chap-list a").get_attribute("href")
             page.locator("#full-catalog").click()

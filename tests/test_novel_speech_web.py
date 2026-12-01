@@ -88,9 +88,15 @@ def test_visible_paragraph_controls_timer_and_races(reader, tmp_path):
     assert page.evaluate("window.voiceReads") == 0
     page.locator("#paper .body p").nth(18).evaluate("p=>p.scrollIntoView({block:'start',behavior:'instant'})")
     page.wait_for_function('readerLayout.capture().paragraph > 10')
-    expected = page.locator("#paper .body p").evaluate_all("""ps => ps.findIndex(p => {
-        const r = p.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight;
-    })""")
+    reveal_reader_tools(page)
+    expected = page.locator("#paper .body p").evaluate_all("""ps => {
+        const top = Math.max(0, document.querySelector('.topbar').getBoundingClientRect().bottom);
+        const bottom = document.querySelector('#chapter-dock').getBoundingClientRect().top;
+        return ps.findIndex(p => {
+            const r = p.getBoundingClientRect();
+            return r.bottom > top && r.top < bottom;
+        });
+    }""")
     assert expected > 10
     panel = controls(page)
     assert count(page) == 0

@@ -297,6 +297,7 @@ function bindNovelReadingTime(layout) {
   // CSS columns scroll on the flow, the continuous reader scrolls on window.
   window.addEventListener('scroll', schedule, {capture:true, passive:true});
   window.addEventListener('resize', schedule);
+  new MutationObserver(schedule).observe(document.body, {attributes:true, attributeFilter:['data-novel-tools-hidden']});
   new ResizeObserver(schedule).observe(paper);
   new MutationObserver(schedule).observe(paper, {childList:true, attributes:true, attributeFilter:['class','style']});
   paper.addEventListener('load', schedule, true);

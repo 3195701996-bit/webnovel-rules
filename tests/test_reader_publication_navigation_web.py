@@ -163,7 +163,7 @@ def test_paged_mobile_reflow_heading_and_nested_return(reader):
     reveal_reader_tools(page)
     assert page.locator('#toc-toggle').get_attribute('aria-expanded') == 'false'
     back = page.get_by_role('button', name='返回跳转前位置')
-    assert back.bounding_box()['y'] >= controls.bounding_box()['y'] + controls.bounding_box()['height']
+    assert back.bounding_box()['y'] + back.bounding_box()['height'] <= controls.bounding_box()['y']
     back.click()
     expect(controls.locator('output')).to_have_text(first)
 

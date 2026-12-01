@@ -1,6 +1,6 @@
 """#126. Personal display names in the browser, using two locally authored survey logs."""
 
-from novel_reader_controls import reveal_reader_tools
+from novel_reader_controls import open_chapter_steps, reveal_reader_tools
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -131,7 +131,7 @@ def test_literal_display_with_han_and_original_files(library, viewport, tmp_path
     last_line(page, TRAD)
     page.screenshot(path=tmp_path / "alias-editor.png", animations="disabled")
     close_settings(page)
-    reveal_reader_tools(page)
+    open_chapter_steps(page)
     button(page, "下一章 →").click()
     last_line(page, TRAD_TARGET)
     assert download(page, export) == original_export

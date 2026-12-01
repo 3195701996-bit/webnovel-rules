@@ -1,5 +1,5 @@
 """#056. Real Chrome reading an original, locally imported survey notebook."""
-from novel_reader_controls import reveal_reader_tools
+from novel_reader_controls import open_chapter_steps, reveal_reader_tools
 from contextlib import contextmanager
 from dataclasses import dataclass
 from io import BytesIO
@@ -348,7 +348,7 @@ def test_cold_start_allows_original_while_saved_traditional_table_is_pending(sur
     _, reader, _ = survey
     with delayed_cold_start() as (page, route):
         # Normal navigation works before the dictionary response has even started.
-        reveal_reader_tools(page)
+        open_chapter_steps(page)
         button(page, "下一章 →").click()
         first_line = page.locator("#paper .body > p").first
         expect(first_line).to_have_text(ORIGINAL.station + " OCR「头发发展」。")
@@ -473,7 +473,7 @@ def test_late_dictionary_respects_new_chapter_and_new_selection(survey):
     with page.expect_request("**/api/reader/han/s2t.tsv"):
         choose(page, "繁體")
     # Move to another chapter and choose simplified while traditional is still in flight.
-    reveal_reader_tools(page)
+    open_chapter_steps(page)
     button(page, "下一章 →").click()
     chapter(page, ORIGINAL.chart)
     choose(page, "简体")

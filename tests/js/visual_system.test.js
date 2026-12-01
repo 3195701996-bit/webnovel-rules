@@ -93,7 +93,7 @@ for (const name of ['light', 'sepia', 'dark']) {
   assert.ok(contrast(token('--on-accent'), token('--accent')) >= 4.5,
     `${name} reader next-chapter action must have readable text`);
 }
-assert.match(reader, /\.mobile-bar \.bar-btn\.primary\s*\{[^}]*color:\s*var\(--on-accent\)/);
+assert.match(reader, /id="chapter-dock"[\s\S]*?<input id="chapter-seek" type="range"/);
 assert.match(reader, /@media \(max-width: 768px\)\s*\{\s*\.reader-desktop-settings\s*\{\s*display:none/,
   'mobile reader must not show a duplicate desktop settings trigger');
 assert.doesNotMatch(css, /\.reader-side\s*\{[^}]*position:\s*static\s*!important/,

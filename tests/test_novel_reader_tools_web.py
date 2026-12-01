@@ -86,8 +86,35 @@ def test_touch_hold_selection_and_pan(novel):
     page.mouse.down()
     page.mouse.move(230, 410, steps=8)
     page.mouse.up()
+    assert page.evaluate("getSelection().toString().trim().length > 0")
     page.wait_for_timeout(300)
     expect(page.locator(".novel-reader-header")).to_be_hidden()
     touch("Start", (170, 375), (220, 405))
     touch("End")
     expect(page.locator(".novel-reader-header")).to_be_hidden()
+
+
+def test_reading_error_keeps_navigation_available(novel):
+    page = novel(320)
+    page.route("**/api/books/tidal/chapter/1*", lambda route: route.fulfill(
+        status=503, json={"error":"测试章节暂时无法读取"}))
+    page.reload()
+    expect(page.locator("#paper .loading")).to_contain_text("加载失败")
+    page.wait_for_timeout(4100)
+    expect(page.get_by_role("link", name="返回作品目录")).to_be_visible()
+    expect(page.locator("#chapter-dock")).to_be_hidden()
+    expect(page.locator("#reveal-reader-tools")).to_be_hidden()
+
+
+def test_narrow_header_keyboard_download_and_return(novel):
+    page = novel(320)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(page.locator("#reader-book-name")).to_have_text("潮汐观测")
+    expect(page.locator("#toolbar-chapter")).to_have_text("上弦")
+    link = page.get_by_role("link", name="下载全文")
+    with page.expect_download() as result:
+        link.press("Enter")
+    assert "灯塔以北" in result.value.path().read_text(encoding="utf-8-sig")
+    page.get_by_role("link", name="返回作品目录").press("Enter")
+    expect(page.locator("#chap-list a.chap-item").first).to_be_focused()

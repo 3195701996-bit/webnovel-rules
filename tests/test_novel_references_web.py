@@ -239,6 +239,7 @@ def test_real_clipboard_reflow_and_reordered_exact_jump(shelf, tmp_path):
     page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=book.base)
     book.enter(1)
     paragraph = page.locator("#paper .body > p").nth(2)
+    reveal_reader_tools(page)
     # Put the middle of a long paragraph under the top bar. Measure the first
     # visible glyph independently, counting astral compass symbols once.
     scroll_and_save(book, paragraph, """p => {

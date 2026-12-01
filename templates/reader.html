@@ -65,36 +65,6 @@ html, body { transition: background .2s, color .2s; }
   .reader-nav { display: none !important; }  /* 桌面导航在手机隐藏，用底部固定栏 */
   .reader-main { padding-bottom: 84px; }
 
-  /* 底部固定翻章栏 */
-  .mobile-bar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
-    display: flex; align-items: stretch; gap: 6px;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--bg) 94%, transparent);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    border-top: 1px solid var(--border);
-  }
-  .mobile-bar .bar-btn {
-    flex: 1; min-height: 48px; border-radius: 12px;
-    border: 1px solid var(--border); background: var(--bg-2);
-    color: var(--text); font-size: .92rem; font-weight: 600; cursor: pointer;
-  }
-  .mobile-bar .bar-btn:disabled { opacity: .35; }
-  .mobile-bar .bar-btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-  .mobile-bar .bar-info {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    min-width: 70px; color: var(--text-dim); font-size: .72rem; line-height: 1.4;
-  }
-  .mobile-bar .bar-info b { color: var(--text); font-size: .8rem; }
-
-  /* 设置按钮（底部右侧，避开阅读正文的中心轻触区） */
-  .reader-settings-btn {
-    position: fixed; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom));
-    width: 42px; height: 42px; border-radius: 50%; z-index: 75;
-    border: 1px solid var(--border); background: var(--bg-2); color: var(--text);
-    font-size: 1.05rem; cursor: pointer;
-    box-shadow: 0 3px 12px rgba(0,0,0,.25);
-  }
   .settings-sheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 95;
     background: var(--bg-2); border-radius: 18px 18px 0 0;
@@ -292,7 +262,9 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   <a class="btn" id="work-parent" data-reader-back
      href="{{ url_for('novel_detail_page', key=book_key, catalog='local' if request.args.get('catalog') == 'local' else none) }}"
      aria-label="返回作品目录" title="返回作品目录">←</a>
-  <span id="reader-book-name"></span>
+  <div class="reader-heading"><span id="reader-book-name"></span><span id="toolbar-chapter"></span></div>
+  <button class="btn small" type="button" id="toc-toggle" aria-controls="chapter-list" aria-expanded="false">目录</button>
+  <button type="button" class="reader-settings-btn" id="m-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">更多</button>
   <span class="novel-eta desktop-eta" hidden></span>
   <span style="font-size:.8rem;color:var(--text-dim);" id="book-progress"></span>
   <button type="button" class="btn small" id="speech-open" aria-haspopup="dialog" aria-controls="novel-speech">朗读</button>
@@ -319,6 +291,16 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     </div>
     <label style="display:block;padding:0 10px 8px"><input type="checkbox" id="peek-mode"> 临时翻阅已下载章节</label>
     <div id="chapter-list" tabindex="-1" role="group" aria-label="章节目录"><div class="loading" style="padding:20px;">加载目录…</div></div>
+    <div class="reader-nav">
+      <button class="btn" id="btn-prev">← 上一章</button>
+      <span class="center" id="nav-info"></span>
+      <button class="btn" id="btn-next">下一章 →</button>
+    </div>
+    <nav class="mobile-chapters" aria-label="相邻章节">
+      <button type="button" class="btn small" id="m-prev">← 上一章</button>
+      <span id="m-info"></span>
+      <button type="button" class="btn small" id="m-next">下一章 →</button>
+    </nav>
   </aside>
 
   <main class="reader-main">
@@ -332,34 +314,27 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
       <div class="loading">📖 选择左侧章节开始阅读</div>
     </div>
     <div class="reader-tools">
-      <nav id="reader-pages" aria-label="屏幕翻页" hidden>
-        <button type="button" class="btn small" data-turn="-1">上一屏</button>
-        <output aria-label="当前屏"></output>
-        <button type="button" class="btn small" data-turn="1">下一屏</button>
-      </nav>
       <button type="button" class="btn small" id="eta-finish" hidden>读完本章</button>
       <div id="publication-return">
         <button class="btn" id="publication-back" type="button" hidden>↩ 返回跳转前位置</button>
         <span id="publication-back-status" role="status"></span>
       </div>
     </div>
-    <div class="reader-nav">
-      <button class="btn" id="btn-prev">← 上一章</button>
-      <span class="center" id="nav-info"></span>
-      <div class="progress-bar" id="nav-progress"><div class="progress-fill" id="nav-fill" style="width:0%"></div></div>
-      <button class="btn" id="btn-next">下一章 →</button>
-    </div>
     <div class="reader-side-overlay" id="toc-overlay"></div>
   </main>
 </div>
 
 <div id="novel-guide-band" aria-hidden="true" hidden></div>
-<button class="reader-settings-btn" id="m-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">⚙</button>
-<div class="mobile-bar">
-  <button class="bar-btn" type="button" id="toc-toggle" aria-controls="chapter-list" aria-expanded="false">目录</button>
-  <button class="bar-btn" id="m-prev">← 上一章</button>
-  <div class="bar-info"><b id="m-info">1 / 0</b><span id="m-pct">0%</span><span class="novel-eta" hidden></span></div>
-  <button class="bar-btn primary" id="m-next">下一章 →</button>
+<div class="mobile-bar" id="chapter-dock" hidden>
+  <nav id="reader-pages" aria-label="屏幕翻页">
+    <button type="button" class="btn small" data-turn="-1">上一屏</button>
+    <div class="seek-track">
+      <div><label for="chapter-seek">章内进度</label> <output aria-label="当前位置" aria-live="off"></output></div>
+      <input id="chapter-seek" type="range" min="0" max="100" step="1" value="0">
+      <span id="chapter-seek-place"></span> <span class="novel-eta" hidden></span>
+    </div>
+    <button type="button" class="btn small" data-turn="1">下一屏</button>
+  </nav>
 </div>
 <div class="sheet-mask" id="m-mask" aria-hidden="true"></div>
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
@@ -651,6 +626,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/chapter_cache.js"></script>
 <script src="/static/js/work_parent.js"></script>
 <script src="/static/js/novel_catalog_scope.js"></script>
+<script src="/static/js/novel_chapter_seek.js"></script>
 <script src="/static/js/novel_reader_tools.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
@@ -915,6 +891,7 @@ function firstDownloaded() {
 
 function updateBookHeading() {
   $('#reader-book-name').textContent = displayText(BOOK.name);
+  $('#toolbar-chapter').textContent = displayedChapter ? displayText(displayedChapter.name) : '';
   if (localCatalog) {
     $('#side-title').textContent = displayText(BOOK.name) + ' · 本地目录（' + readerCatalog.rows.length + ' 章）';
     return;
@@ -1007,6 +984,7 @@ function _currentPos() {
   return {idx:currentIdx, pct, name:displayedChapter.name, chapter_url:displayedChapter.url || ''};
 }
 function savePos() {
+  if (chapterSeek.previewing()) return;
   // 保存 章节+章内滚动百分比（节流调用）
   const pos = _currentPos();
   if (!pos) return;
@@ -1188,6 +1166,7 @@ function renderChapter(ch) {
   $('#paper').innerHTML = '<div class="reader-flow"><h1>' + escapeHtml(displayText(ch.name)) + '</h1><div class="body">'
     + displayedRawLines.map((p, i) => chapterParagraph(ch, p, i)).join('')
     + '</div></div>';
+  $('#toolbar-chapter').textContent = displayText(ch.name);
   document.title = displayText(ch.name) + ' · ' + displayText(BOOK.name);
   syncChapterNavigation();
   // 高亮目录（统一使用 current 类；区间渲染下先确保当前章所在段已挂载，
@@ -1363,6 +1342,7 @@ document.addEventListener('visibilitychange', () => {
 
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); },
   projectionAt);
+const chapterSeek = bindNovelChapterSeek(readerLayout, () => _gotoSeq, savePos);
 const readingTime = bindNovelReadingTime(readerLayout);
 const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
 function closeReaderToc() {
@@ -1477,13 +1457,8 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 
   // 本章阅读进度（滚动百分比）
   function updateProgress() {
-    const paper = $('#paper');
-    const fill = $('#nav-fill');
-    if (!paper || !fill) return;
+    if (!displayedChapter || !$('#paper .reader-flow')) return;
     const pct = readerLayout.progress();
-    fill.style.width = pct + '%';
-    const mobilePct = $('#m-pct');
-    if (isMobile() && mobilePct.textContent !== pct + '%') mobilePct.textContent = pct + '%';
     // 到底部 → 当前章标记已读
     if (pct >= 95) {
       const cur = document.querySelector('.reader-side .ch.current');
@@ -1593,7 +1568,9 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
       lastSettingsTrigger = trigger;
       $m('#novel-han-mode').focus({preventScroll: true});
     } else if (lastSettingsTrigger && lastSettingsTrigger.isConnected) {
-      lastSettingsTrigger.focus({preventScroll: true});
+      const target = lastSettingsTrigger.getClientRects().length ? lastSettingsTrigger :
+        $m(isMobile() ? '#m-settings' : '#desktop-settings');
+      target.focus({preventScroll:true});
     }
   }
   const ms = $m('#m-settings'), mm = $m('#m-mask');
@@ -1648,8 +1625,8 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 
   // 移动端翻章（复用桌面按钮逻辑）
   const mp = $m('#m-prev'), mn = $m('#m-next');
-  if (mp) mp.onclick = () => { const b = $('#btn-prev'); if (b) b.click(); };
-  if (mn) mn.onclick = () => { const b = $('#btn-next'); if (b) b.click(); };
+  if (mp) mp.onclick = () => { closeReaderToc(); const b = $('#btn-prev'); if (b) b.click(); };
+  if (mn) mn.onclick = () => { closeReaderToc(); const b = $('#btn-next'); if (b) b.click(); };
 
   // 章节切换淡入
   const _origRender = renderChapter;

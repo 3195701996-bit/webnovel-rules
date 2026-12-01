@@ -1,6 +1,6 @@
 """Chrome against an isolated, locally imported survey manual."""
 
-from novel_reader_controls import reveal_reader_tools
+from novel_reader_controls import open_chapter_steps, reveal_reader_tools
 from time import monotonic
 
 import pytest
@@ -242,6 +242,7 @@ def test_scroll_long_mixed_paragraph_resume_backtrack_and_end(survey):
     page.goto("about:blank")
     page.goto(url)
     expect(page.locator("#paper h1")).to_have_text("第一章 沿岸测线")
+    reveal_reader_tools(page)
     restored, counts = unread_from_visible_line(page)
     assert abs(restored - offset) < 220
     assert_units(page, counts)
@@ -318,7 +319,7 @@ def test_paged_offsets_mobile_last_screen_and_short_chapter(survey, tmp_path):
         assert_units(page, unread_from_visible_line(page)[1])
     page.get_by_role("button", name="读完本章").click()
     assert_units(page, (0, 0))
-    reveal_reader_tools(page)
+    open_chapter_steps(page)
     page.locator("#m-next").click()
     assert_units(page, (2, 3))
     page.get_by_role("button", name="读完本章").click()

@@ -15,7 +15,7 @@
   }
   function protectedFocus() {
     const el = document.activeElement;
-    return el?.closest(readingControls) && el.matches(':focus-visible,input,textarea,select');
+    return el?.closest(readingControls) && el.matches(':focus-visible,input:not([type=range]),textarea,select');
   }
   function schedule() {
     clearTimeout(idle);

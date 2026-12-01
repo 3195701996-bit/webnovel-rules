@@ -18,3 +18,72 @@ body[data-novel-tools-hidden] #novel-guide { top:0; }
   .novel-reader-header { position:sticky; top:0; }
   body:not([data-novel-tools-hidden]) #novel-guide { top:52px; }
 }
+
+#chapter-dock[hidden] { display:none !important; }
+#chapter-dock:not([hidden]) {
+  display:block !important; position:fixed; z-index:74; left:50%; right:auto; bottom:0;
+  transform:translateX(-50%); box-sizing:border-box; width:min(34rem,100%);
+  padding:5px 12px max(5px,env(safe-area-inset-bottom)); border:1px solid var(--border);
+  border-radius:12px 12px 0 0; color:var(--text); background:var(--bg-elevated);
+}
+body[data-novel-tools-hidden] #chapter-dock { transform:translate(-50%,100%); }
+#chapter-dock #reader-pages { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; align-items:center; }
+#chapter-dock .seek-track { min-width:0; text-align:center; line-height:1.2; font-size:.84rem; }
+#chapter-dock input { width:100%; margin:0; height:24px; vertical-align:middle; accent-color:var(--accent); }
+#chapter-dock button { min-height:48px; min-width:48px; }
+#chapter-dock output { min-width:0; color:var(--text); }
+#chapter-seek-place { color:var(--text-secondary); }
+#chapter-dock .novel-eta:empty { display:none; }
+.reader-side .reader-nav { display:flex; flex-wrap:wrap; padding:4px; margin:4px 0 0; gap:4px; }
+.reader-side .reader-nav .btn { min-width:0; font-size:.8rem; }
+.reader-side .reader-nav .center { font-size:.75rem; }
+.mobile-chapters, .novel-reader-header #toc-toggle { display:none; }
+#paper.paged .reader-flow { height:max(6rem,calc(100dvh - 206px - var(--guide-space,0px))); }
+#paper.paged img { max-height:max(6rem,calc(100dvh - 206px - var(--guide-space,0px))); }
+@media (min-width:769px) {
+  #chapter-dock .novel-eta { display:none; }
+  #publication-return { bottom:5.5rem; }
+}
+@media (max-width:768px) {
+  .novel-reader-header { gap:4px; padding-inline:5px; }
+  .novel-reader-header #reader-book-name { flex:1; min-width:0; }
+  .novel-reader-header :is(#toc-toggle,#m-settings,#speech-open) {
+    display:inline-flex; position:static; align-items:center; justify-content:center;
+    width:auto; height:auto; min-width:48px; min-height:48px; flex:none; padding:3px 5px;
+    border:1px solid var(--border); border-radius:8px; color:var(--text); background:var(--bg-elevated);
+    font-size:.8rem; box-shadow:none;
+  }
+  .mobile-chapters { display:flex; align-items:center; justify-content:space-between; padding:5px; }
+  .mobile-chapters button { min-height:48px; }
+  #chapter-dock { border-radius:0; }
+  #chapter-dock input { height:48px; }
+  #chapter-dock .novel-eta:not([hidden]) { font-size:.7rem; }
+}
+
+.reader-heading { display:flex; align-items:baseline; gap:.5rem; flex:1; min-width:0; }
+.reader-heading #reader-book-name { flex:0 1 auto; }
+#toolbar-chapter { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-size:.83rem; }
+@media (max-width:480px) {
+  .novel-reader-header {
+    display:grid; grid-template-columns:48px repeat(3,minmax(48px,1fr)) minmax(64px,auto);
+    grid-template-rows:24px 48px; height:76px; gap:0 4px;
+  }
+  .novel-reader-header .reader-heading { grid-column:1 / -1; padding-inline:4px; }
+  .novel-reader-header #reader-book-name { flex:0 1 auto; }
+  .novel-reader-header #work-parent { grid-area:2/1; }
+  .novel-reader-header #toc-toggle { grid-area:2/2; }
+  .novel-reader-header #speech-open { grid-area:2/3; }
+  .novel-reader-header #m-settings { grid-area:2/4; }
+  .novel-reader-header #txt-download { grid-area:2/5; padding-inline:4px; }
+  body:not([data-novel-tools-hidden]) #novel-guide { top:76px; }
+}
+
+.reader-main:has(#paper:not(.paged)) { padding-bottom:max(100px,env(safe-area-inset-bottom)); }
+
+
+#publication-return { bottom:calc(var(--chapter-dock-height,90px) + 4px); }
+#paper.paged + .reader-tools {
+  position:fixed; z-index:75; left:8px; right:8px; margin:0;
+  bottom:calc(var(--chapter-dock-height,90px) + 4px); flex-direction:row; pointer-events:none;
+}
+#paper.paged + .reader-tools :is(button,[role=status]:not(:empty)) { pointer-events:auto; }
