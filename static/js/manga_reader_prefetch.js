@@ -84,7 +84,9 @@ const readerPageWindow = (() => {
   }
 
   function display(img, url) {
-    if (!img.src) img.src = url;
+    const preview = window.mangaScanPreview?.appliedURL(img);
+    if (preview && img.src !== preview) img.src = preview;
+    else if (!img.src) img.src = url;
     else if (img.complete && img.naturalWidth) img.onload();
   }
 

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/manga_auto_read.css">
+<link rel="stylesheet" href="/static/css/manga_scan_preview.css">
 <style>
 .reader-top { display:flex; align-items:center; gap:10px; padding:10px 14px; position:fixed; top:0; left:0; right:0; background:var(--bg); z-index:70; border-bottom:1px solid var(--border); transform:translateY(0); transition:transform 200ms ease; }
 .reader-top.hidden { transform:translateY(-100%); }
@@ -323,6 +324,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
           <label class="st-label invert-label" for="image-invert"><input type="checkbox" id="image-invert">负片反相</label>
           <button type="button" class="st-btn" id="image-reset">恢复原图显示</button>
         </div>
+        <button type="button" class="st-btn" id="scan-open" aria-haspopup="dialog">扫描页增强</button>
         <div class="image-navigation">
           <button type="button" class="st-btn" onclick="setImageSettingsView(false)">返回阅读设置</button>
           <button type="button" class="st-btn active" onclick="toggleSettings(); document.getElementById('settings-btn').focus()">完成</button>
@@ -389,6 +391,20 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   <div class="toc-list" id="toc-list" tabindex="-1" role="group" aria-label="章节目录"></div>
 </div>
 
+<dialog id="scan-preview" aria-labelledby="scan-title">
+  <header><h2 id="scan-title">扫描页增强</h2><button class="btn" type="button" id="scan-close" autofocus>关闭</button></header>
+  <div class="scan-actions"><span id="scan-page"></span>
+    <select id="scan-leaf" aria-label="选择本屏原页" hidden></select>
+    <button class="btn" id="scan-size" type="button" aria-pressed="false">实际大小</button>
+  </div>
+  <div id="scan-viewport" role="region" tabindex="0" aria-label="扫描页预览"></div>
+  <p id="scan-status" role="status"></p>
+  <footer class="scan-actions">
+    <button class="btn" id="scan-before" type="button" aria-pressed="false">原图</button>
+    <button class="btn" id="scan-after" type="button" aria-pressed="false">去网纹</button>
+    <button class="btn" id="scan-apply" type="button">用此图阅读</button>
+  </footer>
+</dialog>
 <dialog id="manga-page-marks" aria-labelledby="page-marks-title">
   <header><h2 id="page-marks-title">页书签</h2><button class="btn small mark-close" type="button">关闭</button></header>
   <fieldset>
@@ -1580,7 +1596,7 @@ function applyBright() {
 // 点击设置面板外部关闭
 document.addEventListener('click', e => {
   const wrap = document.querySelector('.settings-wrap');
-  if (wrap && !wrap.contains(e.target) && !e.target.closest('#ttl')) {
+  if (wrap && !wrap.contains(e.target) && !e.target.closest('#ttl, #scan-preview')) {
     const p = document.getElementById('settings-panel');
     if (p?.classList.contains('show') && e.target.closest('#stage')) e.preventDefault();
     if (p) p.classList.remove('show');
@@ -2047,6 +2063,7 @@ bindMangaPageMarks({
 });
 </script>
 {% if from_list %}<script src="/static/js/manga_read_list_position.js"></script>{% endif %}
+<script src="/static/js/manga_scan_preview.js"></script>
 <script src="/static/js/manga_auto_read.js"></script>
 <script src="/static/js/manga_reader_magnifier.js"></script>
 <script src="/static/js/book_activity_sessions.js"></script>
