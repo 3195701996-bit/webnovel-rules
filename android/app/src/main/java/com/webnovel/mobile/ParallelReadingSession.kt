@@ -74,7 +74,13 @@ internal class ParallelSession(val id: String, val api: ParallelReadingApi, priv
         conflict = false
     }
     fun position(key: String) = pending[key] ?: pair?.positions?.get(key)
-    fun mark(key: String, at: ParallelCursor) {
+    fun observe(viewGeneration: Int, key: String, side: String, at: ParallelCursor, scrolling: Boolean) {
+        // A refreshed pair can be published before Compose disposes the previous viewport.
+        if (viewGeneration != generation || closed || conflict) return
+        if (scrolling) activate(side)
+        mark(key, at)
+    }
+    private fun mark(key: String, at: ParallelCursor) {
         if (closed || conflict || key in invalid || key != pair?.left && key != pair?.right || at == position(key)) return
         pending[key] = at
         later()

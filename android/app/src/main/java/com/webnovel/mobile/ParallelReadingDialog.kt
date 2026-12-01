@@ -146,6 +146,7 @@ private fun ParallelPane(model: ParallelSession, side: String, book: String, ent
     var attempt by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var toc by rememberSaveable { mutableStateOf(false) }
+    val checkpoint = remember(attempt) { model.position(book) ?: entry }
     LaunchedEffect(attempt) {
         withContext(Dispatchers.Main.immediate) {
             content = null
@@ -155,7 +156,7 @@ private fun ParallelPane(model: ParallelSession, side: String, book: String, ent
                 name = catalog.first
                 rows = catalog.second
                 check(rows.isNotEmpty()) { "本书没有可唯一定位的本地章节。" }
-                val body = model.api.body(book, rows, model.position(book) ?: entry, chosen)
+                val body = model.api.body(book, rows, checkpoint, chosen)
                 if (chosen != null) model.selectedChapter(book)
                 content = body
             } catch (e: CancellationException) { throw e }
@@ -199,8 +200,10 @@ private fun ParallelBody(model: ParallelSession, side: String, book: String, tex
     val rules = rememberNovelAliases(book).value.active
     val list = remember(ch, text.at) { androidx.compose.foundation.lazy.LazyListState(text.at.paragraph + 1) }
     val shown = rememberHanParagraphs(lines, ch.images.keys, han, rules)
+    val generation = remember(model) { model.generation }
     var initial by remember { mutableStateOf<ParallelCursor?>(null) }
     fun sample(): ParallelCursor? {
+        if (model.generation != generation) return null
         val baseline = initial ?: return null
         val actual = list.parallelCursor(ch) ?: return null
         // A restored fraction can fall between physical pixels. Preserve it until the reader moves.
@@ -214,13 +217,13 @@ private fun ParallelBody(model: ParallelSession, side: String, book: String, tex
         list.alignPublicationItem(target, offset) { extraEnd += it }
         initial = list.parallelCursor(ch)
         snapshotFlow { sample() to list.isScrollInProgress }.collect { (at, scrolling) ->
-            if (scrolling) model.activate(side)
-            if (at != null) model.mark(book, at)
+            if (at != null) model.observe(generation, book, side, at, scrolling)
         }
     }
     DisposableEffect(list) {
-        model.captures[book] = ::sample
-        onDispose { model.captures.remove(book) }
+        val capture = ::sample
+        model.captures[book] = capture
+        onDispose { model.captures.remove(book, capture) }
     }
     LazyColumn(Modifier.fillMaxSize().background(ink.bg).testTag("parallel_body_$side"), state = list,
         userScrollEnabled = !model.busy && !model.conflict,

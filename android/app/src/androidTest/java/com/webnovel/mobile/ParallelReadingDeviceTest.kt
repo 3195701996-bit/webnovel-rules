@@ -240,6 +240,35 @@ class ParallelReadingDeviceTest {
         tag("parallel_entry")
     }
 
+    @Test fun lateWideViewportSampleAfterReloadCannotReplaceServerParagraph() {
+        val api = ParallelReadingApi(gateway, ep.port, anchor)
+        val b = importBook(twinTitle, "乙本")
+        val text = runBlocking { api.body(b, api.catalog(b).second, null, null) }
+        val at14 = text.at.copy(paragraph = 13, fraction = 125)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.SupervisorJob())
+        val model = ParallelSession("conflict-test", api, scope)
+        try {
+            runBlocking {
+                val selected = api.change(api.session().revision, rightKey = b, active = "right")
+                api.change(selected.revision, position = b to at14)
+            }
+            ui.runOnIdle { model.reload() }
+            waitFor("初次读取真实书对") { ui.runOnIdle { !model.busy && model.pair != null } }
+            val first = ui.runOnIdle { model.generation }
+            runBlocking { api.change(api.session().revision, active = "left") }
+            val unsaved = at14.copy(paragraph = 17)
+            ui.runOnIdle { model.observe(first, b, "right", unsaved, true); model.retry() }
+            waitFor("收到 409") { ui.runOnIdle { model.conflict && !model.busy } }
+            ui.runOnIdle { model.reload() }
+            waitFor("刷新取得新修订") { ui.runOnIdle { !model.busy && model.generation != first } }
+            // A frame from the old column may arrive before its DisposableEffect is removed.
+            ui.runOnIdle { model.observe(first, b, "right", unsaved, true); model.leave() }
+            waitFor("已保存退出") { ui.runOnIdle { model.closed } }
+            assertEquals(at14, saved(b))
+            assertEquals("left", pair().getString("active"))
+        } finally { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    }
+
     @Test fun staleSessionAndEditedTextRequireExplicitRecovery() {
         val b = importBook(twinTitle, "乙本")
         enter()
@@ -249,9 +278,12 @@ class ParallelReadingDeviceTest {
         waitFor("右书已选") { pair().getString("active") == "right" }
         post(path, JSONObject().put("revision", pair().getLong("revision")).put("active", "left"))
         tag("parallel_body_right").performScrollToIndex(18)
-        find(hasText("重新读取")).performClick()
+        val reload = find(hasText("重新读取") and isEnabled())
+        assertEquals("冲突操作必须保留已确认的第14段", old, saved(b))
+        reload.performClick()
         side("right")
         visible("right", "乙本 · 第一章 出航 · 观测记录 14。")
+        assertEquals(old, saved(b))
         waitFor("重读后活动侧稳定") { pair().getString("active") == (if (wide) "left" else "right") }
         val file = File(root, "books/$b/" + OfflineStore.cacheKeyOf(old.url) + ".cache")
         assertTrue(file.isFile)
