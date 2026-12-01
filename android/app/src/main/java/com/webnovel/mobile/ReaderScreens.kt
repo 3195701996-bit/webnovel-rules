@@ -752,6 +752,7 @@ fun NovelReaderScreen(
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
     var noteVersion by remember { mutableIntStateOf(0) }
+    var showSpeech by remember { mutableStateOf(false) }
     var showNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
     var draftUrl by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var draftRevision by rememberSaveable { mutableStateOf("") }
@@ -791,6 +792,7 @@ fun NovelReaderScreen(
         showToc = false
         showLocations = false
         showNotes = false
+        showSpeech = false
         draftUrl = null
         showReferences = false
         showDailyPlan = false
@@ -1187,6 +1189,7 @@ fun NovelReaderScreen(
                         if (!cachedOnly) TextButton(onClick = { stepChapter(-1) }, enabled = !loading && hasPreviousChapter) {
                             Text("上一章")
                         }
+                        SpeechButton(enabled = !loading && chapter?.downloaded == true) { closeNavigation(); showSpeech = true }
                         val progress = if (openingReminder) "" else "$index / ${chapter?.total ?: 0}" + if (posPct > 0) " · $posPct%" else ""
                         if (cachedOnly || history.cursor <= 0) {
                             Text(progress, style = MaterialTheme.typography.labelMedium, color = WnColors.inkDim,
@@ -1269,6 +1272,16 @@ fun NovelReaderScreen(
                         position = item.position, allowNext = !cachedOnly && (!localCatalog || hasNextChapter),
                         reported = item.chapter.units, markers = item.chapter.markers,
                         annotationApi = annotationApi, noteVersion = noteVersion,
+                        speech = if (!showSpeech || preparing) null else SpeechNavigation(
+                            read = { _, row ->
+                                val reply = gateway.httpText(ep.port, chapterPath(bookKey, row.index, row.url))
+                                if (!reply.ok) null else EngineData.chapter(reply.body)?.takeIf { it.downloaded }?.let {
+                                    SpeechSource(it, it.paragraphs, it.imageMarkers)
+                                }
+                            }, jump = if (cachedOnly) null else { fresh, paragraph ->
+                                val anchor = PublicationAnchor(fresh.index, fresh.url, fresh.revision, paragraph)
+                                requestJump(ReaderJumpRequest(fresh.index, fresh.url, PublicationPosition(anchor)))
+                            }, close = { showSpeech = false }),
                         onDisplayMode = { item.displayedHanMode = it },
                         onReference = if (cachedOnly || preparing || item.chapter.content.url.isBlank() ||
                             item.chapter.content.revision.isBlank()) null else { paragraph, character ->
@@ -1281,7 +1294,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = landing == null && !preparing && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1479,7 +1492,7 @@ private fun ChapterBody(
     viewport: PublicationViewport, position: PublicationPosition?, allowNext: Boolean, readingVisible: Boolean,
     reported: NovelReadingUnits?, markers: Set<String>,
     onControllerChapter: (Int) -> Unit, onControllerMenu: () -> Unit, onControllerBack: () -> Unit,
-    annotationApi: AnnotationApi, noteVersion: Int,
+    annotationApi: AnnotationApi, noteVersion: Int, speech: SpeechNavigation?,
     onDisplayMode: (NovelHanMode) -> Unit, onReference: ((Int, Int) -> Unit)?,
     onPos: (Int) -> Unit,
     onDebouncedSave: suspend (Int) -> Boolean,
@@ -1503,6 +1516,7 @@ private fun ChapterBody(
         var positioned by remember { mutableStateOf(position == null) }
         val display by rememberUpdatedState(rememberHanParagraphs(paras, c.images.keys, han, rules,
             list = listState.takeIf { positioned }, layouts = layouts, firstParagraph = 1))
+        if (speech != null) NovelSpeechPanel(bookKey, c, paras, display, markers, listState, layouts, 1, speech)
         val title by rememberUpdatedState(rememberHanParagraphs(remember(c.name) { listOf(c.name) },
             emptySet(), han, rules, list = listState.takeIf { positioned }, layouts = layouts))
         SideEffect { onDisplayMode(display.mode) }

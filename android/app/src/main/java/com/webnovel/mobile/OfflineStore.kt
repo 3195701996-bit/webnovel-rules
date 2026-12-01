@@ -348,6 +348,11 @@ object OfflineStore {
         private val chapters = state?.optJSONArray("chapters") ?: JSONArray()
         private val localImport = state?.optJSONObject("local_import")
         val total = chapters.length()
+        val speechEdition by lazy {
+            val book = state?.optJSONObject("book")
+            JSONArray().put(dir.name).put(book?.optString("source_uid").orEmpty())
+                .put(book?.optString("book_url").orEmpty()).put(localImport?.optString("sha256").orEmpty()).toString()
+        }
         val title by lazy { state?.let { novelDisplayInfo(dir, it).optString("name") }.orEmpty().ifBlank { dir.name } }
         val recordedRows by lazy {
             (0 until total).mapNotNull { i -> chapters.optJSONObject(i)?.let {
@@ -464,8 +469,8 @@ object OfflineStore {
         val body = raw.removePrefix(name + "\n\n")
         val chapter = ChapterContent(index, name, true, body, index.takeIf { it > 1 }?.minus(1),
             index.takeIf { it < chapters.length() }?.plus(1), chapters.length(),
-            images = images, url = url, revision = revision)
-        return OfflineNovelSnapshot(chapter, novelImageMarkers(entry))
+            images = images, url = url, revision = revision, imageMarkers = novelImageMarkers(entry))
+        return OfflineNovelSnapshot(chapter, chapter.imageMarkers)
     }
 
     fun novelChapterCount(ctx: Context, key: String): Int =

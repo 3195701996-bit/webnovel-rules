@@ -284,6 +284,7 @@ private class OfflineNovelJump(
     val fromToc: Boolean = false,
     val historyIndex: Int = -1,
     val expected: NovelJumpPoint? = null,
+    val speechPosition: PublicationPosition? = null,
 )
 
 /** 离线小说阅读器：正文来自本地缓存文件（不经过引擎） */
@@ -341,6 +342,7 @@ internal fun OfflineNovelContent(
     var error by remember { mutableStateOf<String?>(null) }
     var showToc by rememberSaveable { mutableStateOf(current == null) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
+    var speechOpen by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     val chapter = current?.snapshot?.chapter
     val rows = remember(catalog) { catalog.downloaded.values.toList() }
@@ -353,6 +355,7 @@ internal fun OfflineNovelContent(
     }
     fun navigate(jump: OfflineNovelJump) {
         clearRequest()
+        speechOpen = false
         request = jump
     }
     fun fail(message: String) {
@@ -377,7 +380,7 @@ internal fun OfflineNovelContent(
             fail("该章节缓存已失效或目录无法唯一定位，请重新选择。")
             return@LaunchedEffect
         }
-        val saved = jump.expected?.position
+        val saved = jump.speechPosition ?: jump.expected?.position
         val dest = target.chapter
         if (saved != null && (saved.anchor.url != dest.url || saved.anchor.revision != dest.revision)) {
             fail("章节内容已变更，无法返回这处位置。")
@@ -473,7 +476,12 @@ internal fun OfflineNovelContent(
                                 else Modifier.zIndex(1f)
                     Box(layer.fillMaxSize()) {
                         OfflineNovelChapterBody(novelKey, page.snapshot.chapter, prefs, guide.value, han, aliases.value.active,
-                            visible = !staging && request == null && !showToc && !showGuide && !showHistory,
+                            visible = !staging && request == null && !showToc && !showGuide && !showHistory && !speechOpen,
+                            speech = if (staging || !speechOpen) null else SpeechNavigation(::diskSpeechSource,
+                                jump = { fresh, paragraph ->
+                                    val anchor = PublicationAnchor(fresh.index, fresh.url, fresh.revision, paragraph)
+                                    navigate(OfflineNovelJump(fresh.diskRow, fromToc = true, speechPosition = PublicationPosition(anchor)))
+                                }, close = { speechOpen = false }),
                             onMenu = { clearRequest(); showToc = true },
                             onChapter = { step ->
                                 if (visibleRow >= 0) rows.getOrNull(visibleRow + step)?.let { navigate(OfflineNovelJump(it)) }
@@ -497,6 +505,7 @@ internal fun OfflineNovelContent(
                     horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                     OutlinedButton(onClick = { prev?.let { navigate(OfflineNovelJump(it)) } }, enabled = prev != null,
                         modifier = Modifier.weight(1f)) { Text("上一章") }
+                    SpeechButton { speechOpen = true }
                     OutlinedButton(onClick = { next?.let { navigate(OfflineNovelJump(it)) } }, enabled = next != null,
                         modifier = Modifier.weight(1f)) { Text("下一章") }
                 }
@@ -561,6 +570,7 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
     val han = rememberNovelHanSettings()
     val aliases = rememberNovelAliases(novelKey)
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var speechOpen by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         TopAppBar(title = { Text(han.label(chapter.name, aliases.value.active),
             modifier = Modifier.testTag("novel_reader_title"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -568,12 +578,13 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
-            }, actions = { OfflineNovelSettingsButton { settingsOpen = true } })
+            }, actions = { SpeechButton { speechOpen = true }; OfflineNovelSettingsButton { settingsOpen = true } })
     }) { pad ->
         Column(Modifier.padding(pad)) {
             if (!settingsOpen) NovelHanFailure(han)
             key(novelKey, chapter.url, chapter.revision, chapter.index) {
-                OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, han, aliases.value.active, visible = !settingsOpen)
+                OfflineNovelChapterBody(novelKey, chapter, prefs, guide.value, han, aliases.value.active, visible = !settingsOpen && !speechOpen,
+                    speech = if (speechOpen) SpeechNavigation(::diskSpeechSource, null) { speechOpen = false } else null)
             }
         }
     }
@@ -583,9 +594,9 @@ internal fun OfflineShortChapterReader(novelKey: String, chapter: ChapterContent
 @Composable
 private fun OfflineNovelChapterBody(
     novelKey: String, chapter: ChapterContent, prefs: ReaderPrefs, guide: NovelGuidePrefs, han: NovelHanSettings,
-    rules: List<NovelAlias>, visible: Boolean,
+    rules: List<NovelAlias>, visible: Boolean, speech: SpeechNavigation? = null,
     onChapter: ((Int) -> Unit)? = null, onMenu: (() -> Unit)? = null, onBack: (() -> Unit)? = null,
-    markers: Set<String> = chapter.images.keys,
+    markers: Set<String> = chapter.imageMarkers,
     viewport: PublicationViewport? = null, position: PublicationPosition? = null,
     onPositioned: ((PublicationPosition?) -> Unit)? = null, startPct: Int = 0,
 ) {
@@ -597,6 +608,7 @@ private fun OfflineNovelChapterBody(
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
     val display by rememberUpdatedState(rememberHanParagraphs(paragraphs, chapter.images.keys, han, rules,
         list = listState.takeIf { onPositioned == null }, layouts = layouts))
+    if (speech != null) NovelSpeechPanel(novelKey, chapter, paragraphs, display, markers, listState, layouts, 0, speech)
     val ink = LocalContentColor.current
     val paper = MaterialTheme.colorScheme.background
     var extraEndPx by remember { mutableIntStateOf(0) }
