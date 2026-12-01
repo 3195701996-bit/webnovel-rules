@@ -1,5 +1,7 @@
 """Real Chrome persistent notifications from the normal favorite catalog checks."""
 import re
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -11,6 +13,31 @@ library = survey_fixture
 expect = pytest.importorskip("playwright.sync_api").expect
 SCOPE = "/static/js/favorite-notifications/"
 FEED = "/api/manga/favorites/notifications"
+
+
+@pytest.fixture
+def notification_browser(reader_browser):
+    # The macOS notification center outlives the browser. A fresh incognito
+    # context still uses the Default profile identity for native notification cleanup.
+    base, original = reader_browser
+    chromium = original.context.browser.browser_type
+    with TemporaryDirectory(prefix="reader-notification-") as profile:
+        with chromium.launch_persistent_context(profile, channel="chrome",
+                args=["--profile-directory=ReaderTest" + uuid4().hex]) as context:
+            context.route("**/*", lambda route: route.continue_()
+                          if route.request.url.startswith(base + "/") else route.abort())
+            yield base, context
+
+
+def close_unrelated_context(browser, base):
+    with browser.new_context() as other:
+        other.grant_permissions(["notifications"], origin=base)
+        tab = other.new_page()
+        tab.goto(base + "/manga_inbox")
+        tab.evaluate("""async scope => {
+          const reg = await navigator.serviceWorker.register('/static/js/favorite_notification_worker.js', {scope});
+          await reg.getNotifications();
+        }""", SCOPE)
 
 
 def inspect_notes(page):
@@ -45,20 +72,19 @@ def check_inbox(page, failed=False):
 
 
 @pytest.mark.parametrize("width", [390, 1280])
-def test_from_favorite_to_real_notification_and_stable_reader(library, reader_browser, width, tmp_path, monkeypatch):
+def test_from_favorite_to_real_notification_and_stable_reader(library, notification_browser, width, tmp_path, monkeypatch):
     from server import manga_api, state
     for module in (manga_api, state):
         monkeypatch.setattr(module, "_manga_read_adapter", manga_api._manga_adapter)
-    base, original = reader_browser
-    context = original.context.browser.new_context(viewport={"width": width, "height": 850})
+    base, context = notification_browser
     context.grant_permissions(["notifications"], origin=base)
-    page = context.new_page()
-    errors, feeds = [], []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
-    page.on("request", lambda req: feeds.append(req.url) if FEED in req.url else None)
-    context.route(COVER, lambda route: route.fulfill(content_type="image/jpeg", body=library.photo))
-    try:
+    with context.new_page() as page:
+        page.set_viewport_size({"width": width, "height": 850})
+        errors, feeds = [], []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+        page.on("request", lambda req: feeds.append(req.url) if FEED in req.url else None)
+        context.route(COVER, lambda route: route.fulfill(content_type="image/jpeg", body=library.photo))
         detail((base, page))
         favorite(page, False).click()
         expect(favorite(page, True)).to_be_enabled()
@@ -103,6 +129,7 @@ def test_from_favorite_to_real_notification_and_stable_reader(library, reader_br
         if width == 1280:
             # The new document must display an existing system notification even
             # while delivery of its next cursor response is still outstanding.
+            close_unrelated_context(context.browser, base)
             hold_next_inbox_response(page)
             page.get_by_role("link", name="追更收件箱").click()
             page.wait_for_function("window.heldCursorResponse === 200")
@@ -144,12 +171,11 @@ def test_from_favorite_to_real_notification_and_stable_reader(library, reader_br
         expect(page.get_by_role("button", name="关闭本机新章通知")).to_be_visible()
         check_inbox(page)
         assert inspect_notes(page) == [] and not errors
-    finally:
-        context.close()
 
 
-def test_completed_check_during_previous_empty_feed(library, reader_browser):
-    base, page = reader_browser
+def test_completed_check_during_previous_empty_feed(library, notification_browser):
+    base, context = notification_browser
+    page = context.new_page()
     page.context.grant_permissions(["notifications"], origin=base)
     detail((base, page))
     favorite(page, False).click()
@@ -173,19 +199,15 @@ def test_completed_check_during_previous_empty_feed(library, reader_browser):
     assert len(notes) == 1 and notes[0]["label"] == new.name
 
 
-def test_denied_permission_creates_no_subscription(reader_browser):
-    base, original = reader_browser
-    ctx = original.context.browser.new_context()
-    try:
-        ctx.grant_permissions([], origin=base)
-        page = ctx.new_page()
-        requests = []
-        page.on("request", lambda req: requests.append(req.url) if FEED in req.url else None)
-        page.goto(base + "/manga_inbox")
-        button = page.get_by_role("button", name="开启本机新章通知")
-        button.click()
-        expect(page.locator("[data-notification-status]")).to_contain_text("浏览器未授予通知权限")
-        expect(button).to_be_enabled()
-        assert not requests and not ctx.service_workers
-    finally:
-        ctx.close()
+def test_denied_permission_creates_no_subscription(notification_browser):
+    base, ctx = notification_browser
+    ctx.grant_permissions([], origin=base)
+    page = ctx.new_page()
+    requests = []
+    page.on("request", lambda req: requests.append(req.url) if FEED in req.url else None)
+    page.goto(base + "/manga_inbox")
+    button = page.get_by_role("button", name="开启本机新章通知")
+    button.click()
+    expect(page.locator("[data-notification-status]")).to_contain_text("浏览器未授予通知权限")
+    expect(button).to_be_enabled()
+    assert not requests and not ctx.service_workers
