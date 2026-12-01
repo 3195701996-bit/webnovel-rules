@@ -133,14 +133,14 @@
 | 045 | 缺少入口 | 多个位置书签 | 当前能续读一个位置；可保存多个漫画页或小说段落并主动跳回。 | [Readest](https://github.com/Readest/readest#readme)、[Yomikiru](https://github.com/mienaiyami/yomikiru#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [已测小说段落和漫画页书签](4.0.0-development.md#收藏漫画中的一页) |
 | 046 | 缺少入口 | 带批注的划线 | 保存具体文本选区、颜色和个人想法，按书或章节查回。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme) | [Android 与 Web 实测跨段划线、改版回定位及并发编辑](4.0.0-development.md#划线批注与回原文) |
 | 047 | 缺少入口 | 导出笔记与摘录卡片 | 可集中导出 Markdown 等格式，或生成适合分享的图卡。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | [双端已验证 Markdown、分页图卡与个人想法选择](4.0.0-development.md#导出笔记与摘录图卡) |
-| 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 单书命中与定位已测；跨书已读范围待补 |
+| 048 | 可深化 | 搜正文并定位命中段落 | 已有目录标题查找；还可检索一本书或当前书架的正文，直接打开上下文。 | [Readest](https://github.com/Readest/readest#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 单书定位已验，[跨书已显示原文、跳读和改版保护已测](api/read-text-search.md)，两端入口联调中 |
 | 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | Web 和 Android 已支持四项设置。[验收](4.0.0-development.md#小说正文排版) |
 | 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | [双端已验收，含 Android 磁盘阅读入口](4.0.0-development.md#小说行标尺与段落聚焦) |
 | 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [双端已验证本机朗读、恢复与定时停止](4.0.0-development.md#听读小说和定时停止) |
 | 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) | [Chrome 长按选词、离线查词与中断恢复](../tests/test_offline_dictionary_web.py) · [Android 导入 StarDict 后从本地正文查词](../android/app/src/androidTest/java/com/webnovel/mobile/ReaderDictionaryDeviceTest.kt)，已在手机与平板宽度模拟器验证 |
 | 054 | 缺少入口 | 原文与译文对照 | 支持书籍级翻译并并列显示原文。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
-| 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | [Web 与 Android 已验同名版本对读、独立段落、宽窄屏与冲突恢复](api/parallel-reading.md) |
 | 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端字形切换、正文查找与原文定位已验](4.0.0-development.md#小说阅读字形与原文定位) |
 | 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | [Web 与 Android 已测出版版式、隐藏脚注与精确返回](api/publication-reading.md) |
 | 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | Web、Android 导出已测。Foliate 实际翻章并验证日文竖排和短数字纵中横。[验收](4.0.0-development.md#东亚竖排-epub) |
@@ -193,7 +193,7 @@
 | 091 | 缺少入口 | 外部书目服务补齐元数据 | 按标识或标题从目录服务拉取封面、简介等并允许校订。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
 | 092 | 缺少入口 | 真实阅读时长与习惯统计 | 按日、周或年查看时长和热力图；当前收藏未读数可保留独立含义。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端前台、离线与日历已验证](4.0.0-development.md#实际阅读时长与每日目标) |
 | 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) | [双端每日分钟目标与历史连续记录已验证](4.0.0-development.md#实际阅读时长与每日目标) |
-| 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) | 待核验 |
+| 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) | [Web 与 Android 已验授权 Markdown 目录、增量同步、手工修改保护与原文回链](api/excerpt-vault.md) |
 | 095 | 缺少入口 | 与好友分享读书想法 | 按用户选择分享读物、阅读想法与评论，社区范围和隐私开关可单独设计。 | [微信读书](https://cdn.weread.qq.com/app/weread_user_agreement_android.html) | 待核验 |
 | 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
 | 097 | 缺少入口 | 自托管用户用量配额 | 为不同用户设置资源配额，避免家庭成员的大任务挤占共享服务。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 待核验 |
@@ -210,7 +210,7 @@
 | 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端搜索、分类和订阅列表的就地操作已验收](4.0.0-development.md#在作品列表中收藏与加入稍后读) |
 | 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
-| 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 已验系统 PIN 和指纹、最近任务保护及深链接恢复](../android/tools/verify_app_lock.py) |
 | 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [系统桌面已添加，离线点击、同名版本及卡片尺寸已验](4.0.0-development.md#android-桌面续读小组件) |
 | 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 桌面的最近阅读与搜小说已验收](4.0.0-development.md#从-android-桌面继续阅读) |
 | 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端漫画单手布局已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
