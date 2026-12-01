@@ -135,9 +135,9 @@ def test_mobile_entry_serves_real_app_with_session_auth(mobile_run):
     assert d["health_code"] == 200 and d["health_ok"] is True
     assert d["page_code"] == 200 and d["page_has_title"], "应返回真实首页"
     assert d["sources_code"] == 200
-    # mobile profile 生效：只有本地工作线程
+    # mobile profile 保留本地任务与默认不联网的计划计时器
     assert d["profile"] == "mobile"
-    assert d["workers"] == ["manga-stats-verify", "task-watchdog"], d["workers"]
+    assert d["workers"] == ["favorite-schedule", "manga-stats-verify", "task-watchdog"], d["workers"]
     assert d["runtime_state"] == "ready"
 
 

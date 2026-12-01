@@ -28,7 +28,7 @@ sys.path.insert(0, ROOT)
 from server import runtime as rt                       # noqa: E402
 from server.runtime import RuntimeController           # noqa: E402
 
-WORKER_NAMES = ("prewarm", "manga-stats-verify", "auto-follow", "search-warm",
+WORKER_NAMES = ("favorite-schedule", "prewarm", "manga-stats-verify", "auto-follow", "search-warm",
                 "task-watchdog", "source-health")
 
 

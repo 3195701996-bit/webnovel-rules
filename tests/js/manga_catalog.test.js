@@ -528,7 +528,7 @@ async function verifyFavoriteCheckIsOncePerEngineSession() {
       if (path === '/api/health') {
         return {ok: true, json: async () => ({runtime: {instance_id: instanceId}})};
       }
-      if (path === '/api/manga/favorites/check-updates') {
+      if (['/api/manga/favorites/check-updates?trigger=startup', '/api/manga/favorites/check-updates'].includes(path)) {
         starts += 1;
         if (failNextStart) {
           failNextStart = false;
@@ -576,7 +576,7 @@ async function verifyEmptyFavoriteCheckIsOncePerEngineSession() {
       if (path === '/api/health') {
         return {ok: true, json: async () => ({runtime: {instance_id: 'empty-engine'}})};
       }
-      if (path === '/api/manga/favorites/check-updates') {
+      if (['/api/manga/favorites/check-updates?trigger=startup', '/api/manga/favorites/check-updates'].includes(path)) {
         starts += 1;
         return {ok: true, json: async () => ({started: 0, already_running: false})};
       }
