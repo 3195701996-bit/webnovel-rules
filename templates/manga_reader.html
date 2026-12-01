@@ -1259,7 +1259,7 @@ function readerNavigationCovered() {
 }
 function handleReaderNavigationKey(e) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing ||
-      readerControlOwnsKey(e.target) || readerNavigationCovered() || loading || !_curChId) return;
+      readerControlOwnsKey(e.target) || readerNavigationCovered()) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const action = mangaTurnActions.find(({id}) => settings.turn.keys[id] === key);
   if (!action) {
@@ -1274,9 +1274,11 @@ function handleReaderNavigationKey(e) {
     const next = action.id === 'nextChapter';
     const index = chIdx + (next ? 1 : -1);
     if (index >= 0 && index < chapters.length) jumpChapter(index);
-    else if (settings.mode === 'scroll') window.scrollTo(0, next ? document.body.scrollHeight : 0);
+    else if (!loading && _curChId && settings.mode === 'scroll') window.scrollTo(0, next ? document.body.scrollHeight : 0);
     return;
   }
+  // A newer chapter choice can supersede a pending manifest. Page turns need its actual images.
+  if (loading || !_curChId) return;
   let step = action.id === 'right' || action.id === 'next' ? 1 : -1;
   if (settings.mode === 'scroll') {
     window.scrollBy({top:step * window.innerHeight * 0.8, behavior:'smooth'});
