@@ -135,15 +135,15 @@ def load(uid):
     return describe(_source(uid)[1])
 
 
-def save(uid, payload):
+def save(uid, revision, stage, changes):
     with source_mgr._WRITE_LOCK:
         path, source = _source(uid)
         current = describe(source)
-        if payload.get("revision") != current["revision"]:
+        if revision != current["revision"]:
             raise EditorError("书源已在其他窗口修改，请核对最新规则后再保存。", 409)
         if current["adapter"]:
             raise EditorError("此书源使用内置适配器，采集规则随应用更新。", 422)
-        group, _, rules = _stage(source, payload.get("stage"), payload.get("rules"))
+        group, _, rules = _stage(source, stage, changes)
         if rules == (source.get(group) or {}):
             return current
         source_versions.write(path, uid, source, {**source, group: rules})
@@ -232,14 +232,13 @@ def _snippet(node):
     return value[:480].strip()
 
 
-def preview(uid, payload):
+def preview(uid, stage, changes, url, sample=None):
     _, source = _source(uid)
-    stage = payload.get("stage")
-    group, fields, rules = _stage(source, stage, payload.get("rules"))
+    group, fields, rules = _stage(source, stage, changes)
     for key, label in fields.items():
         if rules.get(key) is not None and not isinstance(rules[key], str):
             raise EditorError(f"「{label}」需要一条文本规则，请先修改该字段。", 422)
-    url, text = _sample(payload.get("url"), payload.get("sample"))
+    url, text = _sample(url, sample)
     engine = RuleEngine({**source, group: rules})
     document = text if stage == "search" else parse_rule_document(text)
     list_field = LIST_FIELD.get(stage)

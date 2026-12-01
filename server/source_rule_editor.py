@@ -17,12 +17,14 @@ def storage_unavailable(_error):
     return jsonify(error="无法读写书源文件，请检查应用存储后重试。"), 503
 
 
-def _body():
+@bp.before_request
+def limit_request_size():
     request.max_content_length = 8 << 20
-    data = request.get_json(silent=True)
+
+
+def require_object(data):
     if not isinstance(data, dict):
         raise editor.EditorError("请提交有效的规则对象。")
-    return data
 
 
 @bp.get("/sources/<uid>/rule-editor")
@@ -37,9 +39,23 @@ def load(uid):
 
 @bp.post("/api/sources/<uid>/rule-preview")
 def preview(uid):
-    return jsonify(editor.preview(uid, _body()))
+    data = request.get_json(silent=True)
+    require_object(data)
+    return jsonify(
+        editor.preview(
+            uid,
+            data.get("stage"),
+            data.get("rules"),
+            data.get("url"),
+            data.get("sample"),
+        )
+    )
 
 
 @bp.post("/api/sources/<uid>/rule-editor")
 def save(uid):
-    return jsonify(editor.save(uid, _body()))
+    data = request.get_json(silent=True)
+    require_object(data)
+    return jsonify(
+        editor.save(uid, data.get("revision"), data.get("stage"), data.get("rules"))
+    )
