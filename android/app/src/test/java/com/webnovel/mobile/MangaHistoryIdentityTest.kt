@@ -32,14 +32,14 @@ class MangaHistoryIdentityTest {
     @Test fun readerControlHotZoneIsSmallAndCentered() {
         val width = 1000f
         val height = 2000f
-        assertEquals(true, isReaderControlHotZone(500f, 1000f, width, height))
-        assertEquals(true, isReaderControlHotZone(390f, 860f, width, height))
-        assertEquals(true, isReaderControlHotZone(610f, 1140f, width, height))
-        assertEquals(false, isReaderControlHotZone(389f, 1000f, width, height))
-        assertEquals(false, isReaderControlHotZone(611f, 1000f, width, height))
-        assertEquals(false, isReaderControlHotZone(500f, 859f, width, height))
-        assertEquals(false, isReaderControlHotZone(500f, 1141f, width, height))
-        assertEquals(false, isReaderControlHotZone(250f, 1000f, width, height))
+        assertEquals(true, isReaderControlHotZone(500f, 1000f, width, height, 3f))
+        assertEquals(true, isReaderControlHotZone(390f, 860f, width, height, 3f))
+        assertEquals(true, isReaderControlHotZone(610f, 1140f, width, height, 3f))
+        assertEquals(false, isReaderControlHotZone(389f, 1000f, width, height, 3f))
+        assertEquals(false, isReaderControlHotZone(611f, 1000f, width, height, 3f))
+        assertEquals(false, isReaderControlHotZone(500f, 859f, width, height, 3f))
+        assertEquals(false, isReaderControlHotZone(500f, 1141f, width, height, 3f))
+        assertEquals(false, isReaderControlHotZone(250f, 1000f, width, height, 3f))
     }
 
     @Test fun readerUrlCacheNeverCrossesLocalAndOnlineCatalogModes() {

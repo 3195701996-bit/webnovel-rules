@@ -80,6 +80,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 .scroll-stage img[src] { background:transparent; }
 /* 章节横幅 */
 .chap-banner { width:100%; text-align:center; padding:14px; color:var(--text-dim); font-size:.9rem; font-weight:600; }
+.paged-stage:has(.page-ph) .strip-hint { visibility:hidden; }
 /* 章节目录面板 */
 .toc-btn { padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-overlay); color:var(--text); cursor:pointer; font-size:.85rem; margin-right:8px; }
 .toc-btn:hover { border-color:var(--accent); }
@@ -196,12 +197,13 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   #reader-download-row .nav-btn { width:100%; }
 }
 </style>
+<link rel="stylesheet" href="/static/css/manga_reader_hand_layout.css">
 </head>
 <body>
 <div class="reader-top hidden" id="reader-top">
   <button class="back" type="button" aria-label="返回" onclick="history.back()">←</button>
   <button type="button" class="ttl" id="ttl" aria-controls="settings-panel" onclick="toggleSettings(true)"></button>
-  <button class="toc-btn" onclick="toggleToc(true)">☰ 目录</button>
+  <button type="button" class="toc-btn" aria-controls="toc-panel" aria-expanded="false" onclick="toggleToc(true)">☰ 目录</button>
   <div id="reader-zoom" class="reader-zoom" role="group" aria-label="页面缩放">
     <button class="nav-btn" onclick="zoomManga(-0.15)" aria-label="缩小" title="缩小">A−</button>
     <span id="zoom-val">100%</span>
@@ -211,6 +213,15 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <button class="nav-btn" id="settings-btn" aria-controls="settings-panel" aria-expanded="false" onclick="toggleSettings()" title="阅读设置" aria-label="阅读设置">⚙</button>
     <div class="settings-panel" id="settings-panel">
       <div id="reader-full-title"></div>
+      <div class="st-row"><label for="toolbar-hand">操作栏位置</label>
+        <select id="toolbar-hand" aria-describedby="toolbar-scope">
+          <option value="system">系统默认</option><option value="left">左手</option><option value="right">右手</option>
+        </select>
+      </div>
+      <div class="st-row" id="toolbar-density-row" hidden><label for="toolbar-density">操作栏间距</label>
+        <select id="toolbar-density"><option value="normal">标准</option><option value="compact">紧凑</option></select>
+      </div>
+      <small id="toolbar-scope">适用于本浏览器的所有漫画。</small>
       <div class="compact-action" id="reader-zoom-row"><span class="st-label">页面缩放</span></div>
       <div class="st-row"><span class="st-label">漫画画面</span>
         <button type="button" id="image-settings-open" class="st-btn" aria-expanded="false"
@@ -227,6 +238,12 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
           <button class="st-btn" data-mode="paged" onclick="setMode('paged')">单页</button>
           <button class="st-btn" data-mode="double" onclick="setMode('double')">双页</button>
         </div>
+      </div>
+      <div class="st-row"><label for="strip-auto" class="st-label">识别条漫后自动连续阅读</label>
+        <input type="checkbox" id="strip-auto" onchange="mangaStripHint.setAuto(this.checked)">
+      </div>
+      <div class="st-row"><span class="st-label">本书排版</span>
+        <button type="button" class="st-btn" id="strip-book-mode" onclick="mangaStripHint.toggleBookMode()">固定当前排版</button>
       </div>
       <div class="st-row" id="book-direction-row"><span class="st-label">本书页序</span>
         <div class="st-opt">
@@ -357,9 +374,11 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_reading_priority.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
+<script src="/static/js/manga_reader_strip.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
+<script src="/static/js/manga_reader_hand_layout.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const SOURCE = params.get('source');
@@ -552,15 +571,26 @@ function syncReaderProgress() {
   const state = readerProgressState();
   if (settings.background === 'adaptive') applyPageBackground(state.current);
   slider.min = '1'; slider.max = String(state.total); slider.step = '1';
-  slider.value = String(state.current);
-  const spread = settings.mode === 'double' && window.innerWidth >= 760;
-  const slot = settings.mode === 'scroll' ? state.current : _pageIdx + 1;
-  const original = window._curImgs?.pageNumbers?.[slot - 1] ?? slot;
-  pageLabel.textContent = state.current + ' / ' + state.total + (spread ? ' 屏' : ' 页') +
-    (spread || original !== slot ? ' · 原第 ' + original + ' 页' : '');
+  if (slider.dataset.previewChapter !== String(_curGen)) {
+    delete slider.dataset.previewChapter;
+    slider.value = String(state.current);
+    const slot = settings.mode === 'scroll' ? state.current : _pageIdx + 1;
+    const label = pageProgressLabel(state.current, state.total, slot);
+    pageLabel.textContent = label;
+    slider.setAttribute('aria-valuetext', label);
+  }
   if (chapterLabel) chapterLabel.textContent = chapters[chIdx]?.name || '';
   if (prev) prev.disabled = state.current <= 1;
   if (next) next.disabled = state.current >= state.total;
+}
+// Map the previewed screen to its original page even in filtered and two-page views.
+function pageProgressLabel(position, total, visibleSlot) {
+  const imgs = window._curImgs || [];
+  const spread = settings.mode === 'double' && window.innerWidth >= 760;
+  const slot = visibleSlot ?? (spread && imgs.length ? readerSpreadLayout(imgs, 2).starts[position - 1] + 1 : position);
+  const original = imgs.pageNumbers?.[slot - 1] ?? slot;
+  return position + ' / ' + total + (spread ? ' 屏' : ' 页') +
+    (spread || original !== position ? ' · 原第 ' + original + ' 页' : '');
 }
 function seekReaderProgress(value) {
   const imgs = window._curImgs || [];
@@ -842,6 +872,7 @@ async function loadDetail() {
       TITLE = d.title || CID;
       showBookTitle(TITLE);
     }
+    mangaStripHint.setTags(d.tags);
     readerCover = d.cover || '';
     _resume = d.resume || null;
     if (!_urlChExplicit) {
@@ -1224,8 +1255,12 @@ document.addEventListener('keydown', handleReaderNavigationKey);
 function toggleToc(show) {
   const panel = document.getElementById('toc-panel');
   panel.classList.toggle('show', show);
+  document.querySelector('.toc-btn').setAttribute('aria-expanded', String(show));
   document.getElementById('toc-mask').classList.toggle('show', show);
-  if (show) renderToc($('#toc-search').value);
+  if (show) {
+    renderToc($('#toc-search').value);
+    $('#toc-list').focus({preventScroll:true});
+  }
   else {
     if (panel.contains(document.activeElement)) $('#stage').focus({preventScroll:true});
     scheduleReaderControlsHide();
@@ -1279,7 +1314,11 @@ function setPrefetchPages(value) {
   saveSettings();
   readerPageWindow.refresh();
 }
-function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e) {} }
+let defaultReaderMode = settings.mode;
+function saveSettings() {
+  const stored = {...settings, mode:defaultReaderMode};
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(stored)); } catch(e) {}
+}
 bindMangaImageSettings(settings, saveSettings);
 const fixedBackgrounds = new Map([['default', ''], ['black', '#000'], ['gray', '#555']]);
 if (!fixedBackgrounds.has(settings.background) && settings.background !== 'adaptive') settings.background = 'default';
@@ -1337,6 +1376,7 @@ for (const event of ['load', 'error']) {
 applyPageBackground();
 const directionKey = 'manga_direction:' + JSON.stringify([SOURCE === 'copymanga_web' ? 'copymanga' : SOURCE, CID]);
 try { window._bookPageDirection = localStorage.getItem(directionKey) || ''; } catch (e) {}
+mangaStripHint.bindBook(IDENTITY_SOURCE(SOURCE), CID);
 function setBookDirection(value) {
   if (!['auto','rtl','ltr'].includes(value)) return;
   window._bookPageDirection = value === 'auto' ? '' : value;
@@ -1362,13 +1402,14 @@ function arrangeToolbar() {
     $('#reader-zoom-row').append(zoom);
     $('#reader-download-row').append(download);
   } else {
-    const wrap = $('#settings-btn').parentElement;
-    wrap.before(zoom);
-    wrap.after(download);
+    const top = $('#reader-top');
+    top.insertBefore(zoom, top.querySelector('.settings-wrap'));
+    top.append(download);
   }
 }
 compactToolbar.addEventListener('change', arrangeToolbar);
 arrangeToolbar();
+bindMangaHandLayout(settings, saveSettings, arrangeToolbar);
 
 function setImageSettingsView(open, restoreFocus = true) {
   const panel = document.getElementById('settings-panel');
@@ -1423,10 +1464,13 @@ function syncSettingsUI() {
   document.getElementById('bright-val').textContent = settings.brightVal + '%';
 }
 function setMode(m) {
-  // B7: 切换模式前记录当前页码到 pg0——renderPaged/gotoChapter 重渲染按 pg0 定位，
-  // 否则会用页面加载时的初始 pg0，切模式后跳回初始页
-  if (_curChId && settings.mode !== 'scroll') pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
-  else if (_curChId && m !== 'scroll') { const slot = currentPage(); pg0 = window._curImgs?.pageNumbers?.[slot - 1] ?? slot; }
+  if (mangaStripHint.manual(m)) return;
+  defaultReaderMode = m;
+  if (m === settings.mode) { saveSettings(); return; }
+  if (_curChId) {
+    const slot = settings.mode === 'scroll' ? currentPage() - 1 : _pageIdx;
+    pg0 = window._curImgs?.pageNumbers?.[slot] ?? slot + 1;
+  }
   settings.mode = m; saveSettings(); syncSettingsUI();
   if (_curChId) gotoChapter(chIdx, false);
 }
@@ -1467,7 +1511,7 @@ document.addEventListener('click', e => {
 let _pageIdx = 0;         // 当前屏首张图片下标（0-based）
 let _touchX = null, _touchY = null;
 
-function renderChapter(imgs, chName) {
+function renderChapter(imgs, chName, retainPageWindow = false) {
   if (Number.isSafeInteger(imgs.expectedCount) && imgs.expectedCount > imgs.length) {
     chName += " · 全章 " + imgs.expectedCount + " 页，本地 " + imgs.length + " 页";
   }
@@ -1475,7 +1519,7 @@ function renderChapter(imgs, chName) {
   const gen = _renderGen;
   const chId = (chapters[chIdx] || {}).id || '';  // 冻结本代所属章节 ID
   _curGen = gen; _curChId = chId;
-  _disconnectScrollIO();
+  _disconnectScrollIO(retainPageWindow);
   if (settings.mode === 'scroll') renderScroll(imgs, chName, gen, chId);
   else renderPaged(imgs, chName, gen, chId);
   renderChapterNavigation(chName);
@@ -1520,10 +1564,10 @@ function updateUnreadNavigation() {
   };
 }
 
-function _disconnectScrollIO() {
+function _disconnectScrollIO(retainPageWindow = false) {
   _seekGeneration++;
   _pendingScrollSeek = null;
-  readerPageWindow.reset();
+  if (!retainPageWindow) readerPageWindow.reset();
   if (_scrollIO) { try { _scrollIO.disconnect(); } catch (e) {} _scrollIO = null; }
 }
 
@@ -1582,6 +1626,7 @@ function showPage(view, imgs, per, gen, chId) {
     img.onload = () => {
       if (_gen !== _curGen || !img.isConnected) return;
       ph.remove();
+      mangaStripHint.seen(imgs, idx + i, img);
       readerPageWindow.schedule();
       readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
     };
@@ -1709,8 +1754,10 @@ applyBright();  // R19: 恢复亮度设置
 
 // 阅读画布中心的小热区：宽 22%、高 14%，避免普通翻页/浏览误触工具栏。
 function isReaderCenterTap(x, y, width, height) {
-  return Math.abs(x - width / 2) <= width * 0.11
-    && Math.abs(y - height / 2) <= height * 0.07;
+  const cap = width >= 600 ? 48 : Infinity;
+  return [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0
+    && Math.abs(x - width / 2) <= Math.min(width * 0.11, cap)
+    && Math.abs(y - height / 2) <= Math.min(height * 0.07, cap);
 }
 
 // ── 阅读器专属控件显隐：小中心热区呼出，阅读闲置后自动收起 ──
@@ -1748,6 +1795,18 @@ function isReaderCenterTap(x, y, width, height) {
     if (!isHidden) window.scheduleReaderControlsHide();
     else cancelHide();
   }
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Tab' && isHidden && !overlayOpen() && !document.querySelector('dialog[open]')) {
+      setHidden(false);
+      window.scheduleReaderControlsHide();
+    }
+    if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]') &&
+        document.getElementById('toc-panel').classList.contains('show')) {
+      event.preventDefault();
+      toggleToc(false);
+      if (!isHidden) document.querySelector('.toc-btn').focus({preventScroll:true});
+    }
+  });
   [topBar, bottomBar].forEach(bar => {
     bar.addEventListener('focusin', e => {
       if (e.target.matches(':focus-visible')) { cancelHide(); setHidden(false); }
@@ -1769,10 +1828,29 @@ function isReaderCenterTap(x, y, width, height) {
     });
   });
   slider.addEventListener('input', () => {
-    if (pageLabel) pageLabel.textContent = slider.value + ' / ' + slider.max + ' 页';
+    slider.dataset.previewChapter = String(_curGen);
+    const label = pageProgressLabel(Number(slider.value), Number(slider.max));
+    if (pageLabel) pageLabel.textContent = label;
+    slider.setAttribute('aria-valuetext', label);
+  });
+  function cancelPreview() {
+    delete slider.dataset.previewChapter;
+    draggingProgress = false;
+    syncReaderProgress();
+    window.scheduleReaderControlsHide();
+  }
+  slider.addEventListener('pointercancel', cancelPreview);
+  slider.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && slider.dataset.previewChapter !== undefined) {
+      event.preventDefault();
+      cancelPreview();
+    }
   });
   slider.addEventListener('change', () => {
-    seekReaderProgress(slider.value);
+    const generation = slider.dataset.previewChapter;
+    delete slider.dataset.previewChapter;
+    if (generation === String(_curGen)) seekReaderProgress(slider.value);
+    else syncReaderProgress();
     draggingProgress = false;
     window.scheduleReaderControlsHide();
   });
@@ -1788,7 +1866,11 @@ function isReaderCenterTap(x, y, width, height) {
       return;
     }
     if (!e.target.closest('#stage')) return;
-    if (isReaderCenterTap(e.clientX, e.clientY, window.innerWidth, window.innerHeight)) {
+    const view = window.visualViewport;
+    const center = view && view.scale !== 1 && document.body.dataset.readerHand
+      ? isReaderCenterTap(e.clientX - view.offsetLeft, e.clientY - view.offsetTop, view.width, view.height)
+      : isReaderCenterTap(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+    if (center) {
       toggleControls();
     } else window.scheduleReaderControlsHide();
   });

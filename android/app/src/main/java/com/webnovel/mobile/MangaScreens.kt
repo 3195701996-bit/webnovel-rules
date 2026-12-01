@@ -12,6 +12,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +61,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
@@ -97,7 +105,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /** 漫画相关路径：source / comic_id / chapter_id 都可能是非 ASCII，必须转义 */
@@ -1420,11 +1427,15 @@ private const val PROGRESS_MIN_GAP_MS = 2000L
 private const val READER_CONTROLS_IDLE_HIDE_MS = 4000L
 
 /** Small reader-only hot zone: a deliberate center tap reveals controls without stealing page taps. */
-internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Float): Boolean =
-    width.isFinite() && height.isFinite() && x.isFinite() && y.isFinite() &&
+internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Float, density: Float): Boolean {
+    val wide = width >= 600f * density
+    val cap = if (wide) 48f * density else Float.POSITIVE_INFINITY
+    return density.isFinite() && density > 0f &&
+        width.isFinite() && height.isFinite() && x.isFinite() && y.isFinite() &&
         width > 0f && height > 0f &&
-        x in (width * 0.39f)..(width * 0.61f) &&
-        y in (height * 0.43f)..(height * 0.57f)
+        x in maxOf(width * 0.39f, width / 2 - cap)..minOf(width * 0.61f, width / 2 + cap) &&
+        y in maxOf(height * 0.43f, height / 2 - cap)..minOf(height * 0.57f, height / 2 + cap)
+}
 
 internal fun nextUnreadMangaChapter(
     catalog: List<MangaChapter>, current: Int, readIds: Set<String>,
@@ -1476,6 +1487,7 @@ private fun rememberMangaMatte(background: MangaPageBackground, drawable: Drawab
     }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun MangaReaderScreen(
     gateway: EngineGateway,
     ep: EngineEndpoint,
@@ -1559,6 +1571,11 @@ fun MangaReaderScreen(
     var showToc by remember { mutableStateOf(false) }
     var showPageMarks by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(false) }
+    val handPrefs = rememberMangaHandPreferences()
+    var toolsOpen by remember { mutableStateOf(false) }
+    var focusTools by remember { mutableStateOf(false) }
+    val inputMode = LocalInputModeManager.current
+    val accessibility = LocalAccessibilityManager.current
     var controllerControls by remember { mutableStateOf(false) }
     fun toggleTouchControls() {
         controllerControls = false
@@ -1587,7 +1604,11 @@ fun MangaReaderScreen(
     val imageControls = rememberMangaImageControls()
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
     val fixedMatte = background.fixedArgb?.let { Color(it) } ?: WnColors.bg
-    val paged = prefs.horizontalPaging
+    // null = undecided, false = keep the user's paging, true = scroll for this visit.
+    var stripChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val stripPrefs = remember(source, comicId) { MangaStripPreferences(ctx, source, comicId) }
+    var stripSettingsOpen by remember { mutableStateOf(false) }
+    val paged = stripPrefs.fixedPaged ?: (prefs.horizontalPaging && stripChoice != true)
     val showSpreads = paged && prefs.wideSpreads && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
 
     var direction by remember(source, comicId) { mutableStateOf(ReaderPrefs.bookDirection(ctx, source, comicId)) }
@@ -1624,12 +1645,13 @@ fun MangaReaderScreen(
     LaunchedEffect(
         controllerControls, controlsVisible, showToc, progressSliderDragging, pageNo, chapterIndex,
         zoom, readerSeekPage, paged, loading, error, pages, choosingPrefetch, choosingDirection, choosingBackground, handsFree.menu,
-        imageControls.open,
+        imageControls.open, toolsOpen, stripSettingsOpen, accessibility,
     ) {
-        if (!controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
+        if (toolsOpen || stripSettingsOpen || !controlsVisible || controllerControls || handsFree.menu || showToc || choosingPrefetch || choosingDirection || choosingBackground || imageControls.open || progressSliderDragging || loading || error != null || pages == null) {
             return@LaunchedEffect
         }
-        delay(READER_CONTROLS_IDLE_HIDE_MS)
+        delay(accessibility?.calculateRecommendedTimeoutMillis(READER_CONTROLS_IDLE_HIDE_MS,
+            containsIcons = true, containsText = true, containsControls = true) ?: READER_CONTROLS_IDLE_HIDE_MS)
         controlsVisible = false
     }
     // 已读过的章节页数缓存：来回翻章不重复请求
@@ -1867,6 +1889,120 @@ fun MangaReaderScreen(
         }
     }
 
+    fun openToolbarSettings() {
+        focusTools = true
+        toolsOpen = true
+    }
+    val chapterControls: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { toolsOpen = false; stepChapter(-1) },
+                enabled = chapterIndex > 0,
+            ) { Text("上一话") }
+            Text(
+                buildString {
+                    append(chapterIndex + 1).append(" / ")
+                        .append(detail?.readingChapters?.size ?: 0)
+                    pages?.let {
+                        append(" · $pageNo/").append(it.count).append("页")
+                        if (it.expectedCount > it.count) append(" · 全章${it.expectedCount}页，本地${it.count}页")
+                        if (it.originalPage(pageNo) != pageNo) append(" · 原第${it.originalPage(pageNo)}页")
+                    }
+                    if (zoom > 1f) {
+                        append(" · 缩放 ")
+                        append(String.format(java.util.Locale.US, "%.1f", zoom))
+                        append("×")
+                    }
+                },
+                color = WnColors.ink,
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).then(if (handPrefs.hand == MangaToolbarHand.Default)
+                        Modifier.testTag("reader_progress_label") else Modifier),
+            )
+            TextButton(
+                onClick = { toolsOpen = false; stepChapter(1) },
+                enabled = chapterIndex + 1 < (detail?.readingChapters?.size ?: 0),
+            ) { Text("下一话") }
+        }
+    }
+    val readingTools: @Composable () -> Unit = {
+        FlowRow {
+            if (handPrefs.hand == MangaToolbarHand.Default) {
+                TextButton(onClick = ::openToolbarSettings,
+                    modifier = Modifier.readerInitialFocus(controllerControls && focusTools && !toolsOpen)) { Text("操作栏布局") }
+            }
+            TextButton(onClick = { toolsOpen = false; openNextUnread() }, enabled = unreadEnabled,
+                modifier = Modifier.testTag("manga_next_unread")) { Text(unreadLabel) }
+            MangaHandsFreeMenu(handsFree, paged, handsFreeAvailable) {
+                toolsOpen = false
+                controlsVisible = false
+                handsFree.start()
+            }
+            Box {
+                TextButton(onClick = { choosingBackground = true }) { Text("背景 · " + background.label) }
+                DropdownMenu(expanded = choosingBackground, onDismissRequest = { choosingBackground = false }) {
+                    for (value in MangaPageBackground.entries) {
+                        DropdownMenuItem(text = { Text(if (background == value) "✓ ${value.label}" else value.label) }, onClick = {
+                            background = value
+                            ReaderPrefs.setMangaBackground(ctx, value)
+                            choosingBackground = false
+                        })
+                    }
+                }
+            }
+            MangaMagnifierToggle(magnifierEnabled) {
+                magnifierEnabled = !magnifierEnabled
+                toolsOpen = false
+                controlsVisible = false
+            }
+            MangaImageSettingsButton(imageControls)
+            TextButton(onClick = { toolsOpen = false; stripSettingsOpen = true }) { Text("条漫识别") }
+            MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
+                prefs = prefs.copy(mangaPrefetchPages = it)
+                ReaderPrefs.save(ctx, prefs)
+            }
+            if (paged) {
+                Box {
+                    TextButton(onClick = { choosingDirection = true }) {
+                        Text("本书页序 · " + if (rtl) "右开" else "左开")
+                    }
+                    DropdownMenu(expanded = choosingDirection, onDismissRequest = { choosingDirection = false }) {
+                        for ((value, label) in listOf("auto" to "按原书", "rtl" to "从右向左", "ltr" to "从左向右")) {
+                            DropdownMenuItem(text = { Text(if (direction == value) "✓ $label" else label) }, onClick = {
+                                direction = value
+                                ReaderPrefs.setBookDirection(ctx, source, comicId, value)
+                                choosingDirection = false
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val pageCount = if (loading || error != null || entryUnavailable || missingOriginal != null) 0 else pages?.count ?: 0
+    fun seekPage(target: Int) {
+        if (target !in 1..pageCount) return
+        pageNo = target
+        readerSeekPage = target
+    }
+    val positionSlider: @Composable () -> Unit = {
+        MangaToolbarSlider(pageNo, pageCount, seek = {
+            progressSliderDragging = true
+            seekPage(it)
+        }, finished = { progressSliderDragging = false })
+    }
+    fun openToolbarToc() {
+        controlsVisible = false
+        showToc = true
+    }
+    fun openAccessibleControls() {
+        focusTools = false
+        handsFree.stop()
+        controllerControls = true
+        controlsVisible = true
+    }
+
     BackHandler(onBack = ::leaveReader)
     BackHandler(enabled = showToc || controlsVisible) {
         showToc = false
@@ -1892,14 +2028,18 @@ fun MangaReaderScreen(
                     }
                 },
                 actions = {
+                    if (handPrefs.hand == MangaToolbarHand.Default) {
+                        TextButton(onClick = ::openToolbarToc,
+                            modifier = Modifier.readerInitialFocus(controllerControls && !toolsOpen && !focusTools)) { Text("目录") }
+                    }
                     TextButton(onClick = {
-                        controlsVisible = false
-                        showToc = true
-                    }, modifier = Modifier.readerInitialFocus(controllerControls)) { Text("目录") }
-                    TextButton(onClick = {
-                        val next = prefs.copy(horizontalPaging = !prefs.horizontalPaging)
-                        prefs = next
-                        ReaderPrefs.save(ctx, next)
+                        val nextPaged = !paged
+                        stripChoice = false
+                        if (stripPrefs.automatic || stripPrefs.fixedPaged != null) stripPrefs.fixLayout(nextPaged)
+                        else {
+                            prefs = prefs.copy(horizontalPaging = nextPaged)
+                            ReaderPrefs.save(ctx, prefs)
+                        }
                     }) { Text(if (paged) "连续" else "翻页") }
                     // 点按=双击的等价入口（更好发现，也便于自动验收）
                     TextButton(onClick = {
@@ -1911,105 +2051,24 @@ fun MangaReaderScreen(
         },
         bottomBar = {
             if (controlsVisible) {
-            Column {
-                HorizontalDivider(color = WnColors.line)
-                Surface(color = WnColors.surface) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm,
-                        vertical = WnSpace.xs)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                onClick = { stepChapter(-1) },
-                                enabled = chapterIndex > 0,
-                            ) { Text("上一话") }
-                            Text(
-                                buildString {
-                                    append(chapterIndex + 1).append(" / ")
-                                        .append(detail?.readingChapters?.size ?: 0)
-                                    pages?.let {
-                                        append(" · $pageNo/").append(it.count).append("页")
-                                        if (it.expectedCount > it.count) append(" · 全章${it.expectedCount}页，本地${it.count}页")
-                                        if (it.originalPage(pageNo) != pageNo) append(" · 原第${it.originalPage(pageNo)}页")
-                                    }
-                                    if (zoom > 1f) {
-                                        append(" · 缩放 ")
-                                        append(String.format(java.util.Locale.US, "%.1f", zoom))
-                                        append("×")
-                                    }
-                                },
-                                color = WnColors.ink,
-                                style = MaterialTheme.typography.labelMedium,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(1f).testTag("reader_progress_label"),
-                            )
-                            TextButton(
-                                onClick = { stepChapter(1) },
-                                enabled = chapterIndex + 1 < (detail?.readingChapters?.size ?: 0),
-                            ) { Text("下一话") }
-                        }
-                        FlowRow {
-                            TextButton(onClick = ::openNextUnread, enabled = unreadEnabled,
-                                modifier = Modifier.testTag("manga_next_unread")) { Text(unreadLabel) }
-                            MangaHandsFreeMenu(handsFree, paged, handsFreeAvailable) {
-                                controlsVisible = false
-                                handsFree.start()
+                if (handPrefs.hand == MangaToolbarHand.Default) {
+                    Surface(color = WnColors.surface) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm, vertical = WnSpace.xs)) {
+                            HorizontalDivider(color = WnColors.line)
+                            chapterControls()
+                            // Keep chapter and position controls reachable even with large fonts or a short window.
+                            val toolsHeight = (LocalConfiguration.current.screenHeightDp / 4).dp.coerceAtLeast(48.dp)
+                            Column(Modifier.heightIn(max = toolsHeight).verticalScroll(rememberScrollState())) {
+                                readingTools()
                             }
-                            Box {
-                                TextButton(onClick = { choosingBackground = true }) { Text("背景 · " + background.label) }
-                                DropdownMenu(expanded = choosingBackground, onDismissRequest = { choosingBackground = false }) {
-                                    for (value in MangaPageBackground.entries) {
-                                        DropdownMenuItem(text = { Text(if (background == value) "✓ ${value.label}" else value.label) }, onClick = {
-                                            background = value
-                                            ReaderPrefs.setMangaBackground(ctx, value)
-                                            choosingBackground = false
-                                        })
-                                    }
-                                }
-                            }
-                            MangaMagnifierToggle(magnifierEnabled) {
-                                magnifierEnabled = !magnifierEnabled
-                                controlsVisible = false
-                            }
-                            MangaImageSettingsButton(imageControls)
-                            MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
-                                prefs = prefs.copy(mangaPrefetchPages = it)
-                                ReaderPrefs.save(ctx, prefs)
-                            }
-                            if (paged) {
-                                Box {
-                                    TextButton(onClick = { choosingDirection = true }) {
-                                        Text("本书页序 · " + if (rtl) "右开" else "左开")
-                                    }
-                                    DropdownMenu(expanded = choosingDirection, onDismissRequest = { choosingDirection = false }) {
-                                        for ((value, label) in listOf("auto" to "按原书", "rtl" to "从右向左", "ltr" to "从左向右")) {
-                                            DropdownMenuItem(text = { Text(if (direction == value) "✓ $label" else label) }, onClick = {
-                                                direction = value
-                                                ReaderPrefs.setBookDirection(ctx, source, comicId, value)
-                                                choosingDirection = false
-                                            })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        val pageCount = pages?.count ?: 0
-                        if (pageCount > 1) {
-                            Slider(
-                                value = (pageNo - 1).coerceIn(0, pageCount - 1).toFloat(),
-                                onValueChange = { value ->
-                                    val target = value.roundToInt().coerceIn(0, pageCount - 1) + 1
-                                    progressSliderDragging = true
-                                    pageNo = target
-                                    readerSeekPage = target
-                                },
-                                onValueChangeFinished = { progressSliderDragging = false },
-                                valueRange = 0f..(pageCount - 1).coerceAtLeast(1).toFloat(),
-                                steps = (pageCount - 2).coerceAtLeast(0),
-                                modifier = Modifier.fillMaxWidth().testTag("reader_progress_slider"),
-                            )
+                            positionSlider()
                         }
                     }
+                } else {
+                    MangaHandToolbar(handPrefs, pageNo, pageCount, controllerControls && !toolsOpen && !focusTools,
+                        ::openToolbarToc, ::seekPage, ::openToolbarSettings,
+                        requestToolsFocus = controllerControls && !toolsOpen && focusTools, slider = positionSlider)
                 }
-            }
             }
         },
     ) { pad ->
@@ -2051,6 +2110,9 @@ fun MangaReaderScreen(
                 else -> key(source, comicId, localCatalog, d.readingChapters[chapterIndex].id, paged, showSpreads, chapterLoadGeneration) {
                     val ch = d.readingChapters[chapterIndex]
                     val renderedRequest = chapterLoadGeneration
+                    val strip = remember { MangaStripEvidence(d.tags) }
+                    val canSuggestStrip = paged && direction == "auto" && stripChoice == null &&
+                        stripPrefs.fixedPaged == null && p.doublePages.isEmpty()
                     val priority = remember { d.readingPriority(chapterIndex, localCatalog, p) }
                     // A decoded page in the live viewport confirms entry, including a Coil cache hit.
                     fun pageShown() {
@@ -2176,8 +2238,16 @@ fun MangaReaderScreen(
                     MangaMagnifierViewport(magnifierEnabled, loader, imageFilter = imageControls.filter,
                         contentModifier = Modifier.fillMaxSize()
                             .interruptMangaHandsFree(handsFree)
+                            .semantics {
+                                if (!controlsVisible && !showToc && !showPageMarks) {
+                                    customActions = listOf(CustomAccessibilityAction("显示阅读工具") {
+                                        openAccessibleControls()
+                                        true
+                                    })
+                                }
+                            }
                             .readerController(!showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
-                                !choosingDirection && !handsFree.menu && !imageControls.open,
+                                !choosingDirection && !handsFree.menu && !imageControls.open && !toolsOpen,
                                 paged = paged, rtl = rtl, requestFocus = !controlsVisible,
                                 onPage = { step ->
                                     handsFree.stop()
@@ -2196,9 +2266,8 @@ fun MangaReaderScreen(
                                 },
                                 onChapter = ::stepChapter,
                                 onMenu = {
-                                    handsFree.stop()
-                                    controllerControls = true
-                                    controlsVisible = true
+                                    inputMode.requestInputMode(InputMode.Keyboard)
+                                    openAccessibleControls()
                                 },
                             )
                             .graphicsLayer {
@@ -2234,7 +2303,7 @@ fun MangaReaderScreen(
                                                 pagerState.animateScrollToPage(target.coerceIn(spreads.indices))
                                             }
                                             isReaderControlHotZone(offset.x, offset.y,
-                                                w.toFloat(), size.height.toFloat()) -> toggleTouchControls()
+                                                w.toFloat(), size.height.toFloat(), density) -> toggleTouchControls()
                                         }
                                     }
                                 },
@@ -2253,6 +2322,7 @@ fun MangaReaderScreen(
                                             modifier = Modifier.weight(1f).fillMaxHeight().background(WnColors.bg),
                                             success = { state ->
                                                 MarkMangaPageSettled(i, settled, ::pageShown)
+                                                if (canSuggestStrip) strip.TrackPage(p.originalPage(i + 1), state.result.drawable)
                                                 val matte = rememberMangaMatte(background, state.result.drawable)
                                                 SubcomposeAsyncImageContent(Modifier.fillMaxSize().background(matte)
                                                     .mangaLensPage(lensPages, state.result, fit = true),
@@ -2309,7 +2379,7 @@ fun MangaReaderScreen(
                             .pointerInput(ch.id) {
                                 detectContinuousReaderTaps(onTap = { offset ->
                                     if (isReaderControlHotZone(offset.x, offset.y,
-                                            size.width.toFloat(), size.height.toFloat())) {
+                                            size.width.toFloat(), size.height.toFloat(), density)) {
                                         toggleTouchControls()
                                     }
                                 }, onDoubleTap = {
@@ -2404,7 +2474,36 @@ fun MangaReaderScreen(
                     }
                     }   // 横向翻页分支 else 结束：LazyColumn（纵向连续）
                     }   // 缩放层与放大镜视口
+                    val shapeChapter = remember(p, ch.id, localCatalog) {
+                        "$localCatalog:${p.count}:${p.originalPage(1)}:${p.originalPage(p.count)}:${ch.id}"
+                    }
+                    val confirmedAtAnchor = stripPrefs.automatic && stripPrefs.confirmedChapter == shapeChapter &&
+                        strip.isTallBody(p.originalPage(pageNo))
+                    if (canSuggestStrip && (strip.reason.isNotEmpty() || confirmedAtAnchor) && !pagerState.isScrollInProgress &&
+                        pageNo - 1 in spreads[pagerState.currentPage] &&
+                        spreads[pagerState.currentPage].all { strip.isDisplayed(p.originalPage(it + 1)) } &&
+                        !showToc && !showPageMarks &&
+                        !handsFree.running && !progressSliderDragging && readerSeekPage == 0 && zoom == 1f) {
+                        fun chooseStrip(scroll: Boolean) {
+                            if (loading || leaving || renderedRequest != openRequest) return
+                            if (scroll && stripPrefs.automatic && strip.geometryConfirmed && !strip.tagged) {
+                                stripPrefs.rememberGeometry(shapeChapter)
+                            }
+                            stripChoice = scroll
+                        }
+                        if (stripPrefs.automatic) {
+                            if (!stripSettingsOpen) LaunchedEffect(renderedRequest, pageNo) { chooseStrip(true) }
+                        } else MangaStripHint(strip.reason, Modifier.align(Alignment.BottomCenter), ::chooseStrip)
+                    }
                 }
+            }
+
+            if (stripSettingsOpen) {
+                MangaStripSettings(stripPrefs, onBookChoice = {
+                    val release = stripPrefs.fixedPaged != null
+                    stripPrefs.fixLayout(if (release) null else paged)
+                    stripChoice = if (release) null else false
+                }, close = { stripSettingsOpen = false })
             }
 
             // 续读定位说明（0.64.0）：服务端按章节身份定位失败/近似时会给出说明，
@@ -2585,6 +2684,12 @@ fun MangaReaderScreen(
                     }
                 }
             }
+        }
+    }
+    if (controlsVisible && toolsOpen) {
+        MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }) {
+            chapterControls()
+            readingTools()
         }
     }
 }

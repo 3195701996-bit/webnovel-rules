@@ -311,3 +311,45 @@ def test_pinch_zoom_preserves_page(atlas, enabled):
     page.wait_for_function("visualViewport.scale > 1.25")
     expect(page.locator("#reader-lens")).to_be_hidden()
     expect(page.locator("#reader-page-label")).to_have_text("2 / 4 页")
+
+
+def test_wide_hotspot_and_cancelled_seek_preserve_the_visible_page(atlas):
+    page, _ = atlas("paged", width=1180)
+    top = page.locator("#reader-top")
+    page.mouse.click(590 + 52, 410)
+    expect(top).to_have_class("reader-top hidden")
+    page.mouse.click(590, 410)
+    expect(top).to_have_class("reader-top")
+    slider = page.get_by_role("slider", name="阅读进度")
+    # A layout refresh while dragging must preserve the preview. Cancelling restores the
+    # actual page and discards a trailing change event from the cancelled interaction.
+    slider.evaluate("""el => {
+        el.value = '3';
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+        syncReaderProgress();
+    }""")
+    expect(slider).to_have_value("3")
+    expect(slider).to_have_attribute("aria-valuetext", "3 / 4 页")
+    slider.dispatch_event("pointercancel")
+    slider.dispatch_event("change")
+    expect(slider).to_have_value("1")
+    expect(slider).to_have_attribute("aria-valuetext", "1 / 4 页")
+    slider.focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#reader-page-label")).to_have_text("2 / 4 页")
+
+
+def test_double_page_resume_labels_the_exact_leaf(atlas):
+    page, _ = atlas("double", width=1180, pg=4)
+    page.mouse.click(590, 410)
+    label = page.locator("#reader-page-label")
+    expect(label).to_have_text("2 / 2 屏 · 原第 4 页")
+    slider = page.get_by_role("slider", name="阅读进度")
+    expect(slider).to_have_attribute("aria-valuetext", "2 / 2 屏 · 原第 4 页")
+    slider.evaluate("""el => {
+        el.value = '1';
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+    }""")
+    expect(label).to_have_text("1 / 2 屏 · 原第 1 页")
+    slider.dispatch_event("pointercancel")
+    expect(label).to_have_text("2 / 2 屏 · 原第 4 页")

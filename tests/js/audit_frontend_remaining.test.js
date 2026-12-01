@@ -349,7 +349,7 @@ const RC_MOUNT = slice(READER,
   'function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {',
   "\ndocument.addEventListener('keydown'");
 const RC_CHAPTER = slice(READER,
-  'function renderChapter(imgs, chName) {', '\nfunction renderPaged');
+  '\nfunction renderChapter(', '\nfunction renderPaged');
 const RC_SHOWPAGE = slice(READER,
   'function showPage(view, imgs, per, gen, chId) {', '\nfunction flipPage');
 const RC_PAGEBOUNDARY = slice(READER,
@@ -368,6 +368,8 @@ assert.ok(/chapter\/' \+ encodeURIComponent\(_chid\) \+ '\/proxy/.test(RC_SHOWPA
 const rcTimers = [];              // 假定时器：仅入队，由测试手动 flush
 let rcTimerId = 0;
 const rcIOs = [];                 // 记录创建的 IntersectionObserver 替身
+let rcPageWindowResets = 0;
+const rcStripObservations = [];
 class FakeIO {
   constructor(cb, opts) { this.cb = cb; this.opts = opts || {}; this.ob = []; this.disconnected = false; rcIOs.push(this); }
   observe(el) { this.ob.push(el); }
@@ -389,8 +391,9 @@ const rcSandbox = {
   $: rcGet, esc: (s) => String(s),
   IntersectionObserver: FakeIO,
   Image: function () { return {}; },
+  mangaStripHint: {seen: (imgs, index, img) => rcStripObservations.push({imgs, index, img})},
   readerPageWindow: {claim: () => makeEl('img'), display: (img, url) => {img.src = url;},
-    schedule() {}, configure() {}, refresh() {}, reset() {}},
+    schedule() {}, configure() {}, refresh() {}, reset() { rcPageWindowResets++; }},
   saveProgress: () => {},
   setTimeout: (fn, ms) => {
     const id = ++rcTimerId;
@@ -465,9 +468,17 @@ async function testReader() {
   const ioOld = rcIOs[rcIOs.length - 1];
   assert.strictEqual(R.scrollIO, ioOld, 'renderScroll 应记录 _scrollIO');
   const genBefore = R.curGen;
+  const resetsBefore = rcPageWindowResets;
   R.renderChapter(imgsA, 'ch2b');
   assert.strictEqual(ioOld.disconnected, true, 'renderChapter 应 disconnect 旧 _scrollIO');
   assert.ok(R.curGen > genBefore, 'renderChapter 应递增渲染代际');
+  assert.strictEqual(rcPageWindowResets, resetsBefore + 1, '默认重绘应清空旧图片窗口');
+
+  const ioBeforeStrip = R.scrollIO, genBeforeStrip = R.curGen;
+  R.renderChapter(imgsA, 'ch2b', true);
+  assert.strictEqual(rcPageWindowResets, resetsBefore + 1, '同章切条漫应复用在途图片窗口');
+  assert.strictEqual(ioBeforeStrip.disconnected, true, '复用图片时仍应断开旧布局观察器');
+  assert.ok(R.curGen > genBeforeStrip, '复用图片时仍应作废旧布局回调');
 
   // (c) _mountImg：旧代 onload/onerror 不得改动 DOM、不得安排定时器
   const w1 = makeEl('div');
@@ -513,18 +524,23 @@ async function testReader() {
   assert.ok(pImg && pPh, 'showPage 应渲染 img + 占位');
   R.curGen = 401;                                   // 切章
   pImg.onload();
+  assert.strictEqual(rcStripObservations.length, 0, '旧代图片不得成为条漫识别证据');
   assert.notStrictEqual(pPh._removed, true, '旧代 showPage onload 不得移除占位');
   pImg.onerror();
   assert.strictEqual(rcTimers.filter((t) => t.ms < 10000).length, 0,
     '旧代 showPage onerror 不得安排降级');
 
   const view2 = makeEl('div'); view2.className = 'page-view';
-  R.curGen = 402; R.curChId = 'SP_CUR';
-  R.showPage(view2, imgsB, 1, 402, 'SP_OWN');
-  const pImg2 = view2.children.find((c) => c.tagName === 'img');
+  R.curGen = 402; R.curChId = 'SP_OWN';
+  R.showPage(view2, imgsB, 2, 402, 'SP_OWN');
+  const [pImg2, secondLeaf] = view2.children.filter((c) => c.tagName === 'img');
+  secondLeaf.onload();
+  assert.deepStrictEqual(rcStripObservations, [{imgs: imgsB, index: 1, img: secondLeaf}],
+    '双页第二张解码后应按自己的页序交给条漫识别');
   R.curChId = 'SP_CUR';
+  const timersBeforeError = rcTimers.length;
   pImg2.onerror();
-  assert.ok(rcTimers.length >= 1, 'showPage 同代 onerror 应安排降级');
+  assert.ok(rcTimers.length > timersBeforeError, 'showPage 同代 onerror 应安排降级');
   flushTimers();
   assert.ok(pImg2.src.includes('/chapter/SP_OWN/proxy'), 'showPage 代理地址应含所属章 SP_OWN：' + pImg2.src);
   assert.ok(!pImg2.src.includes('SP_CUR'), 'showPage 代理地址不得引用当前章');
@@ -594,8 +610,15 @@ async function testReaderChapterLoading() {
 
 // ── 3c. library.html 漫画卡片封面：必须用服务器封面接口（本地优先/离线可看）──
 const LIB_ALL = read('templates/library.html');
-assert.ok(/c\.cover_view \|\| c\.cover/.test(LIB_ALL),
-  '漫画卡片封面应优先用 cover_view（服务器本地优先接口），否则断网时封面空白');
+const coverCode = slice(LIB_ALL, 'const coverPath =', 'const openButton =');
+function shelfCover(view) {
+  return vm.runInNewContext(coverCode + '\ncover;', {c:{source:'local_cbz', comic_id:'atlas', cover_view:view}});
+}
+const baseCover = '/api/manga/local_cbz/atlas/cover';
+assert.equal(shelfCover('/api/custom/cover?v=3'), '/api/custom/cover?v=3');
+for (const view of ['', baseCover, 'https://example.invalid/cover.jpg']) {
+  assert.equal(shelfCover(view), baseCover + '?catalog=local');
+}
 
 // ── 3d. 漫画阅读器：进度同步门控（"重连后进度被重置"的根因）──
 // 实测缺陷：网络重连瞬间 /api/manga/history 读取失败 → 前端回退到第 1 话

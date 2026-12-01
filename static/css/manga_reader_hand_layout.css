@@ -1,0 +1,98 @@
+/* Off-screen transforms alone still leave links and inputs in the tab order. */
+#reader-top.hidden, #reader-bottom.hidden, #toc-panel:not(.show),
+#reader-bottom.hidden ~ .auto-read-control:not(:focus-within):has([aria-pressed="false"]):has(#auto-read-status:empty) {
+  visibility: hidden;
+}
+#settings-panel #toolbar-density-row[hidden] { display: none; }
+#toolbar-hand, #toolbar-density {
+  min-height: 48px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding-inline: 8px;
+}
+#toolbar-scope { color: var(--text-dim); }
+
+body[data-reader-hand] {
+  --hand-edge-left: max(8px, env(safe-area-inset-left));
+  --hand-edge-right: max(8px, env(safe-area-inset-right));
+  --hand-edge-bottom: max(8px, env(safe-area-inset-bottom));
+}
+body[data-reader-hand] #reader-bottom {
+  --hand-gap: 6px;
+  --hand-width: 18rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(48px, (100% - 3 * var(--hand-gap)) / 4)), 1fr));
+  gap: var(--hand-gap);
+  box-sizing: border-box;
+  width: min(var(--hand-width), calc(var(--hand-view-width) - var(--hand-edge-left) - var(--hand-edge-right)));
+  bottom: calc(var(--hand-bottom) + var(--hand-edge-bottom));
+  padding: 8px;
+}
+body[data-reader-hand] #reader-bottom[data-density="compact"] {
+  --hand-width: 15rem;
+  --hand-gap: 2px;
+  padding: 4px;
+}
+body[data-reader-hand="left"] :is(#reader-bottom, #toc-panel) {
+  left: calc(var(--hand-left) + var(--hand-edge-left));
+  right: auto;
+}
+body[data-reader-hand="right"] :is(#reader-bottom, #toc-panel) {
+  left: auto;
+  right: calc(var(--hand-right) + var(--hand-edge-right));
+}
+body[data-reader-hand] #reader-bottom > button,
+body[data-reader-hand] #settings-btn {
+  min-height: 48px;
+  width: 100%;
+  padding-inline: 2px;
+  margin: 0;
+  font-size: .84rem;
+}
+body[data-reader-hand] .reader-progress {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 6px;
+}
+body[data-reader-hand] #reader-chapter-label { grid-area: 1 / 2; }
+body[data-reader-hand] #reader-progress { grid-area: 2 / 1 / auto / -1; min-height: 48px; margin: 0; }
+body[data-reader-hand] .settings-wrap { position: static; }
+body[data-reader-hand="right"] .settings-wrap { grid-column-end: -1; }
+body[data-reader-hand] #settings-panel {
+  top: auto;
+  bottom: calc(48px + 12px);
+  left: 0;
+  right: 0;
+  width: 100%;
+  box-sizing: border-box;
+  max-height: calc(var(--hand-view-height) - var(--hand-edge-bottom) - 72px);
+  overscroll-behavior: contain;
+}
+body[data-reader-hand] #settings-panel .st-row { flex-wrap: wrap; }
+body[data-reader-hand] #settings-panel .st-label { white-space: normal; }
+body[data-reader-hand] #reader-bottom:has(.settings-panel.show) { z-index: 80; }
+body[data-reader-hand] #reader-bottom:not(.hidden) ~ .auto-read-control {
+  bottom: calc(var(--hand-bottom) + var(--hand-edge-bottom) + var(--hand-dock-height) + 6px);
+}
+body[data-reader-hand] #toc-panel {
+  top: auto;
+  bottom: calc(var(--hand-bottom) + var(--hand-edge-bottom));
+  /* The shared mobile drawer sets 86vw !important against the layout viewport. */
+  width: min(22rem, calc(var(--hand-view-width) - var(--hand-edge-left) - var(--hand-edge-right))) !important;
+  max-height: calc(var(--hand-view-height) - var(--hand-edge-bottom) - 8px);
+  height: min(29rem, 70dvh);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+body[data-reader-hand] #toc-panel .toc-head { flex-wrap: wrap; }
+
+/* Panning a magnified page must not put a side turn button over the visible center. */
+body[data-hand-pinched] .page-zone { width: calc(.33 * var(--hand-view-width)); }
+body[data-hand-pinched] .page-zone.left { left: var(--hand-left); }
+body[data-hand-pinched] .page-zone.right {
+  left: calc(var(--hand-left) + .67 * var(--hand-view-width));
+  right: auto;
+}

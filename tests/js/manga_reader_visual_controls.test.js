@@ -34,6 +34,10 @@ assert.equal(check(195, 422, 390, 844), true, 'tap in center must recall reader 
 assert.equal(check(195 + 390 * .109, 422, 390, 844), true, 'tap just inside 22% width must trigger');
 assert.equal(check(195 + 390 * .111, 422, 390, 844), false, 'near-center tap outside 22% width must not trigger');
 assert.equal(check(195, 422 + 844 * .071, 390, 844), false, 'tap outside 14% height must not trigger');
+assert.equal(check(648, 498, 1200, 900), true, 'wide-window boundary is inclusive');
+assert.equal(check(649, 450, 1200, 900), false, 'wide pages must not enlarge the touch target');
+assert.equal(check(600, 499, 1200, 900), false, 'tall desktop pages also cap the vertical hit area');
+assert.equal(check(0, 0, 0, 0), false, 'no canvas means no control gesture');
 const seekOffset = reader.match(/function readerScrollOffsetForPage\([^)]*\)\s*\{[^}]*\}/)?.[0];
 assert.ok(seekOffset, 'reader seek must expose its viewport anchor calculation');
 const seekContext = vm.createContext({Math});
@@ -79,7 +83,7 @@ function mockNode(hidden = false) {
   const listeners = {};
   const classes = new Set(hidden ? ['hidden'] : []);
   return {
-    listeners, classes,
+    listeners, classes, dataset: {}, setAttribute(name, value) { this[name] = value; },
     value: '1', max: '1', textContent: '', disabled: false,
     classList: {
       toggle(name, value) { value ? classes.add(name) : classes.delete(name); },
@@ -106,14 +110,15 @@ const fakeDocument = {
   addEventListener(name, handler) { (docListeners[name] ||= []).push(handler); },
 };
 const controlContext = vm.createContext({
-  window: fakeWindow, document: fakeDocument, Math,
+  window: fakeWindow, document: fakeDocument, Math, _curGen: 2, settings: {mode: 'scroll'},
   setTimeout(fn, ms) { const id = ++nextTimer; timers.set(id, {fn, ms, active: true}); return id; },
   clearTimeout(id) { const timer = timers.get(id); if (timer) timer.active = false; },
   seekReaderProgress(value) { seeks.push(Number(value)); }, readerProgressState() { return {current: 1, total: 3}; },
   syncReaderProgress() {},
 });
 const seeks = [];
-vm.runInContext(`${helper}; ${controlBlock}`, controlContext);
+const progressLabel = reader.slice(reader.indexOf('function pageProgressLabel('), reader.indexOf('function seekReaderProgress('));
+vm.runInContext(`${helper}; ${progressLabel}; ${controlBlock}`, controlContext);
 const click = (x, y, inStage = true, inControls = false) => {
   const target = {closest(selector) {
     if (selector.includes('#reader-top') && inControls) return {};

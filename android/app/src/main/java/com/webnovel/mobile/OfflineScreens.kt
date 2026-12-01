@@ -47,10 +47,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -696,11 +699,16 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
     val imageControls = rememberMangaImageControls()
     val handsFree = rememberMangaHandsFree(catalog, current?.id)
+    val handPrefs = rememberMangaHandPreferences()
+    var toolsOpen by remember { mutableStateOf(false) }
+    var tocOpen by remember { mutableStateOf(false) }
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
         history?.getOrNull()?.let { nextUnreadMangaChapter(chapters, chapterIdx, it + visited) }
     }
     fun openChapter(index: Int) {
         val target = chapters.getOrNull(index) ?: return
+        tocOpen = false
+        toolsOpen = false
         handsFree.stop()
         // The current chapter counts as visited even when it was opened via ordinary navigation.
         current?.let { visited = visited + it.id }
@@ -729,6 +737,20 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             panOffset = if (next > 1f) panOffset + panChange else Offset.Zero
         }
 
+        val chapterButtons: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().padding(WnSpace.md),
+                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                OutlinedButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0,
+                    modifier = Modifier.weight(1f)) { Text("上一话") }
+                OutlinedButton(onClick = { openChapter(chapterIdx + 1) },
+                    enabled = chapterIdx < chapters.size - 1,
+                    modifier = Modifier.weight(1f)) { Text("下一话") }
+                TextButton(onClick = { nextUnread?.let(::openChapter) }, enabled = nextUnread != null,
+                    modifier = Modifier.weight(1f).testTag("offline_manga_next_unread")) {
+                    Text(if (history?.isSuccess == true && nextUnread == null) "后续无未读" else "下一条未读")
+                }
+            }
+        }
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -755,13 +777,45 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 },
             )
+        }, bottomBar = {
+            if (handPrefs.hand != MangaToolbarHand.Default) {
+                val scope = rememberCoroutineScope()
+                // A short final image can be fully visible without becoming the first visible item.
+                var selected by remember { mutableIntStateOf(0) }
+                var seekViewport by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+                val toolbarPage by remember(listState) {
+                    derivedStateOf {
+                        val first = listState.firstVisibleItemIndex
+                        val atTarget = seekViewport?.let { (index, offset) ->
+                            index == first && offset == listState.firstVisibleItemScrollOffset
+                        } == true
+                        if (atTarget) selected else first + 1
+                    }
+                }
+                fun seekPage(target: Int) {
+                    if (target !in 1..images.size) return
+                    handsFree.stop()
+                    scope.launch {
+                        listState.scrollToItem(target - 1)
+                        selected = target
+                        seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                    }
+                }
+                MangaHandToolbar(handPrefs, toolbarPage, images.size, false,
+                    { handsFree.stop(); tocOpen = true }, ::seekPage, { handsFree.stop(); toolsOpen = true }) {
+                    MangaToolbarSlider(toolbarPage, images.size, ::seekPage)
+                }
+            }
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("离线阅读 · ${images.size} 张图片来自本机。本次浏览仅作临时记录，退出阅读后清除。",
+                    Text("离线阅读 · ${images.size} 张图片来自本机。本次新增的已读标记在退出时清除，桌面小组件保留续读位置。",
                         style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
                         modifier = Modifier.weight(1f).padding(vertical = WnSpace.xs))
+                    if (handPrefs.hand == MangaToolbarHand.Default) {
+                        TextButton(onClick = { handsFree.stop(); toolsOpen = true }) { Text("操作栏布局") }
+                    }
                     MangaImageSettingsButton(imageControls) { handsFree.stop() }
                 }
                 if (history?.isFailure == true) {
@@ -780,7 +834,10 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     contentModifier = Modifier.fillMaxSize()
                         .scrollingReaderController(listState, !handsFree.menu && !imageControls.open && images.isNotEmpty(),
                             onChapter = { openChapter(chapterIdx + it) },
-                            onMenu = { handsFree.stop(); handsFree.menu = true }, onTurn = handsFree::stop)
+                            onMenu = {
+                                handsFree.stop()
+                                if (handPrefs.hand == MangaToolbarHand.Default) handsFree.menu = true else toolsOpen = true
+                            }, onTurn = handsFree::stop)
                         .graphicsLayer {
                             scaleX = zoom; scaleY = zoom
                             translationX = panOffset.x; translationY = panOffset.y
@@ -828,19 +885,22 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(WnSpace.md),
-                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                    OutlinedButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0,
-                        modifier = Modifier.weight(1f)) { Text("上一话") }
-                    OutlinedButton(onClick = { openChapter(chapterIdx + 1) },
-                        enabled = chapterIdx < chapters.size - 1,
-                        modifier = Modifier.weight(1f)) { Text("下一话") }
-                    TextButton(onClick = { nextUnread?.let(::openChapter) }, enabled = nextUnread != null,
-                        modifier = Modifier.weight(1f).testTag("offline_manga_next_unread")) {
-                        Text(if (history?.isSuccess == true && nextUnread == null) "后续无未读" else "下一条未读")
-                    }
-                }
+                if (handPrefs.hand == MangaToolbarHand.Default) chapterButtons()
             }
+        }
+        if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }) { chapterButtons() }
+        if (tocOpen) {
+            AlertDialog(onDismissRequest = { tocOpen = false }, title = { Text("本地目录") },
+                text = {
+                    LazyColumn(state = rememberLazyListState(chapterIdx.coerceAtLeast(0))) {
+                        itemsIndexed(chapters) { index, chapter ->
+                            TextButton(onClick = { openChapter(index) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(chapter.label)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { tocOpen = false }) { Text("关闭") } })
         }
     }
 }
