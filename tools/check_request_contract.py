@@ -491,50 +491,85 @@ def _handler_keys(handler, flags, method):
     return keys
 
 
-def _tuple_request_keys(handler, functions):
-    """Track the raw JSON object returned alongside derived metadata by a local helper."""
+def _tuple_request_keys(handler, functions, scopes=None):
+    """Follow a tuple's raw request through factories and positional calls in their defining module."""
+    scopes = scopes or {}
     keys = set()
+
+    def resolve(call, scope):
+        return scope.get(ast.unparse(call.func))
+
+    def reads(tree, var, scope, seen):
+        keys.update(_parameter_keys(tree, var))
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call):
+                continue
+            fn = resolve(call, scope)
+            if fn is None or fn in seen:
+                continue
+            for arg, param in zip(call.args, fn.args.args):
+                if isinstance(arg, ast.Name) and arg.id == var:
+                    child = deepcopy(fn)
+                    _version_reassigned_inputs(child, (param.arg,))
+                    reads(child, param.arg, scopes.get(fn, scope), seen | {fn})
+
+    def factory(fn, scope, seen):
+        tree = deepcopy(fn)
+        _version_reassigned_inputs(tree)
+        raw = set()
+        for stmt in tree.body:
+            if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1:
+                continue
+            target = stmt.targets[0]
+            if isinstance(target, ast.Name) and _json_request(stmt.value):
+                raw.add(target.id)
+            elif isinstance(target, ast.Tuple) and isinstance(stmt.value, ast.Call):
+                child = resolve(stmt.value, scope)
+                if child is not None and child not in seen:
+                    indexes = factory(child, scopes.get(child, scope), seen | {child})
+                    raw.update(v.id for i, v in enumerate(target.elts) if i in indexes and isinstance(v, ast.Name))
+        returns = [s.value for s in ast.walk(tree) if isinstance(s, ast.Return)]
+        if not raw or len(returns) != 1 or not isinstance(returns[0], ast.Tuple):
+            return set()
+        for var in raw:
+            reads(tree, var, scope, seen)
+        return {i for i, value in enumerate(returns[0].elts) if isinstance(value, ast.Name) and value.id in raw}
+
     for index, stmt in enumerate(handler.body):
         if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Tuple)
-                and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Name)):
+                and isinstance(stmt.value, ast.Call)):
             continue
-        helper = functions.get(stmt.value.func.id)
+        helper = resolve(stmt.value, functions)
         if helper is None:
             continue
-        helper = deepcopy(helper)
-        _version_reassigned_inputs(helper)
-        raw = {s.targets[0].id for s in helper.body if isinstance(s, ast.Assign) and len(s.targets) == 1
-               and isinstance(s.targets[0], ast.Name) and _json_request(s.value)}
-        returns = [s.value for s in ast.walk(helper) if isinstance(s, ast.Return)]
-        if not raw or len(returns) != 1 or not isinstance(returns[0], ast.Tuple):
-            continue
-        keys.update(_parameter_keys(helper, *raw))
-        for target, value in zip(stmt.targets[0].elts, returns[0].elts):
-            if not (isinstance(target, ast.Name) and isinstance(value, ast.Name) and value.id in raw):
+        for i in factory(helper, scopes.get(helper, functions), {helper}):
+            if i >= len(stmt.targets[0].elts):
                 continue
-            suffix = ast.Module(body=deepcopy(handler.body[index + 1:]), type_ignores=[])
-            _version_reassigned_inputs(suffix, (target.id,))
-            keys.update(_parameter_keys(suffix, target.id))
-            for call in ast.walk(suffix):
-                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in functions:
-                    continue
-                callee = functions[call.func.id]
-                for arg, param in zip(call.args, callee.args.args):
-                    if isinstance(arg, ast.Name) and arg.id == target.id:
-                        keys.update(_parameter_keys(callee, param.arg))
+            target = stmt.targets[0].elts[i]
+            if isinstance(target, ast.Name):
+                suffix = ast.Module(body=deepcopy(handler.body[index + 1:]), type_ignores=[])
+                _version_reassigned_inputs(suffix, (target.id,))
+                reads(suffix, target.id, functions, set())
     return keys
 
 
 def server_routes():
     """{规范化路径: (键集合, 原文路径)}"""
     out = {}
-    for fn in sorted(os.listdir(SERVER_DIR)):
-        if not fn.endswith(".py"):
-            continue
-        source = _server_file(fn)
-        bounded_routes = _bounded_json_routes(source)
-        module = ast.parse(source).body
-        functions = {node.name: node for node in module if isinstance(node, ast.FunctionDef)}
+    modules = {fn: ast.parse(_server_file(fn)).body for fn in sorted(os.listdir(SERVER_DIR)) if fn.endswith(".py")}
+    local = {fn: {n.name: n for n in nodes if isinstance(n, ast.FunctionDef)} for fn, nodes in modules.items()}
+    scopes = {}
+    for fn, nodes in modules.items():
+        scope = dict(local[fn])
+        for stmt in nodes:
+            if isinstance(stmt, ast.ImportFrom) and stmt.module == "server":
+                for alias in stmt.names:
+                    prefix = alias.asname or alias.name
+                    scope.update({f"{prefix}.{name}": child for name, child in local.get(alias.name + ".py", {}).items()})
+        scopes.update({child: scope for child in local[fn].values()})
+    for fn, module in modules.items():
+        bounded_routes = _bounded_json_routes(_server_file(fn))
+        functions = local[fn]
         prefix = next((kw.value.value for stmt in module if isinstance(stmt, ast.Assign)
                        and any(isinstance(t, ast.Name) and t.id == "bp" for t in stmt.targets)
                        and isinstance(stmt.value, ast.Call) and ast.unparse(stmt.value.func) == "Blueprint"
@@ -558,7 +593,7 @@ def server_routes():
                     keys = _handler_keys(handler, flags, method)
                     keys.update(bounded_routes.get(handler.name, ()))
                     keys.update(_dispatch_keys(handler, method))
-                    keys.update(_tuple_request_keys(handler, functions))
+                    keys.update(_tuple_request_keys(handler, scopes[handler], scopes))
                     out.setdefault(_norm(path), (set(), path))[0].update(keys)
     return out
 

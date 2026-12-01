@@ -17,7 +17,7 @@ internal data class PositionResults<T>(val rows: List<T>, val total: Int, val ne
 internal data class PositionPreview(val old: PositionRecord, val current: PositionRecord?, val revision: String,
                                     val suggestion: PositionChapter?, val chapters: PositionResults<PositionChapter>)
 
-private fun JSONObject.record(): PositionRecord {
+internal fun JSONObject.record(): PositionRecord {
     val ref = getJSONObject("work")
     return PositionRecord(PositionWork(ref.getString("kind"), ref.getString("key"), ref.optString("source")),
         getString("title"), optString("chapter"), optString("position"), (opt("updated_at") as? Number)?.toLong())
@@ -25,7 +25,7 @@ private fun JSONObject.record(): PositionRecord {
 
 private fun JSONObject.chapter() = PositionChapter(getString("id"), getString("name"), getInt("index"), getBoolean("can_keep_position"))
 
-private fun <T> JSONObject.results(field: String, offset: Int, parse: (JSONObject) -> T): PositionResults<T> {
+internal fun <T> JSONObject.results(field: String, offset: Int, parse: (JSONObject) -> T): PositionResults<T> {
     val rows = getJSONArray(field)
     val next = (opt("next_offset") as? Number)?.toInt()
     check(next == null || next > offset) { "无法核对下一页的位置" }

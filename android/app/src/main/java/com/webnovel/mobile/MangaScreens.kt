@@ -350,6 +350,7 @@ fun MangaDetailScreen(
     MangaAutoDownloadSubscription(gateway, ep, source, comicId, membership, currentAutoDownload)
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var showSourceMigration by rememberSaveable(source, comicId, localCatalog) { mutableStateOf(false) }
     var showReadingPosition by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showRetention by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -495,6 +496,13 @@ fun MangaDetailScreen(
     // 目录模式属于详情请求身份的一部分：同作品从完整目录切到本地书架目录时，
     // 必须取消旧请求并重载，不能只靠按模式分开的缓存而继续显示旧目录。
     LaunchedEffect(gateway, ep, source, comicId, localCatalog) { reload() }
+    if (showSourceMigration) MangaSourceMigrationDialog(gateway, ep, PositionWork("manga", comicId, source), detail?.title.orEmpty()) { changed ->
+        showSourceMigration = false
+        if (changed) {
+            MangaReadCache.invalidate(source, comicId)
+            reload()
+        }
+    }
     if (showReadingPosition) ReadingPositionDialog(gateway, ep, PositionWork("manga", comicId, source), detail?.title.orEmpty()) { changed ->
         showReadingPosition = false
         if (changed) reload()
@@ -848,6 +856,9 @@ fun MangaDetailScreen(
                                     TextButton(onClick = { showMetadata = true }) { Text("编辑漫画资料") }
                                 }
                                 if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty()) ReadingPositionEntry { showReadingPosition = true }
+                                if (!localCatalog && !d.localOnly && source != "local_cbz" && readingChapters.isNotEmpty()) {
+                                    TextButton(onClick = { showSourceMigration = true }) { Text("从其他来源迁入阅读记录") }
+                                }
                                 DetailSection("下载与更新")
                                 if (d.downloadedCount > 0) RetentionEntry { showRetention = true }
                                 if (autoDownload != null) {

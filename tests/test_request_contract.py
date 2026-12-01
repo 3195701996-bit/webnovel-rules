@@ -322,6 +322,10 @@ _SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
 
 
 @pytest.mark.parametrize(("file", "original", "replacement", "diagnostics"), [
+    (_CLIENT / "MangaSourceMigration.kt", '.put("selected", selected)', '.put("checked", selected)',
+     ("source-migration/apply 发了服务端不读的键 ['checked']", "source-migration/apply 读 selected，")),
+    ("server/manga_source_migration.py", 'body.get("cursor")', 'body.get("bookmark")',
+     ("source-migration/apply 发了服务端不读的键 ['cursor']", "source-migration/apply 读 bookmark，")),
     (_CLIENT / "ReadingPosition.kt", '"/api/reading-position/preview"', '"/api/reading-position/history"',
      ("reading-position/history 发了服务端不读的键 ['previous']",)),
     ("server/reading_position.py", 'old = work_of(body.get("previous"))', 'old = work_of(body.get("old_copy"))',
@@ -349,7 +353,7 @@ _SCHEDULE_KT = _CLIENT / "NovelDailySchedule.kt"
     ("server/novel_api.py", 'defaults={"calendar": True}', 'defaults={"calendar": False}',
      ("daily-plan/schedule 发了服务端不读的键 ['number', 'page', 'start_on']",
       "daily-plan/schedule 读 target_chars，")),
-], ids=["position-preview-sent-to-history", "position-delegated-read", "retention-apply-sent-to-preview", "typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
+], ids=["migration-client-rename", "migration-delegated-read", "position-preview-sent-to-history", "position-delegated-read", "retention-apply-sent-to-preview", "typo-in-chain", "missing-revision", "dynamic-key", "wrong-location",
         "wrong-existing-route", "one-unproven-constructor-argument", "engine-read", "empty-object", "get-only-day", "wrong-flask-default"])
 def test_cli_rejects_one_real_source_mutation(tmp_path, file, original, replacement, diagnostics):
     # Mutate a private copy. The CLI scans the same production inputs as CI.
