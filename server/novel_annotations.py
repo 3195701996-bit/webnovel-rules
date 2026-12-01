@@ -99,3 +99,11 @@ def resolve_mark(book_key, ident):
         raise LocationError("定位请求应为空 JSON 对象")
     with _book(book_key) as (directory, data):
         return jsonify(ok=True, location=marks.resolve(directory, data, ident))
+
+
+@bp.post("/api/books/<book_key>/annotations/export")
+def export_marks(book_key):
+    body = _body()
+    with _book(book_key) as (directory, data):
+        result = marks.export(directory, data, body.get("items"), body.get("include_notes", False))
+    return jsonify(ok=True, **result)

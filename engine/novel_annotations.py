@@ -243,3 +243,86 @@ def resolve(directory, state, ident):
         start, end = text.relocate(quote, row["before_text"], row["after_text"])
     return dict(url=chapter["url"], index=chapter["index"], title=chapter["name"], revision=chapter["revision"],
                 start=start, end=end, quote=quote)
+
+
+def _export_title(value, locator, fallback):
+    # Some legacy catalogues put the source address in the title field.
+    if not isinstance(value, str):
+        return fallback
+    value = value.strip()
+    locator_prefix = r"^(?:[a-z][\w+.-]*://|file:|[a-z]:[\\/]|[/\\]|~[/\\]|\.\.?[/\\])"
+    if not value or value == locator or re.match(locator_prefix, value, re.IGNORECASE):
+        return fallback
+    return value
+
+
+def _markdown_filename(title):
+    # Prefix avoids reserved device names. 60 Unicode scalars leave room for
+    # both the prefix and extension even on filesystems with a 255-byte limit.
+    stem = "".join(" " if c in '<>:"/\\|?*.' or unicodedata.category(c).startswith("C") else c for c in title)
+    stem = " ".join(stem.split())[:60].rstrip()
+    return f"摘录-{stem}.md" if stem else "摘录.md"
+
+
+def _markdown_literal(line):
+    # Preserve prose when a selection starts with a list marker or contains
+    # Markdown links, formatting or inline HTML.
+    line = re.sub(r"([\\\x60*_#<>\[\]|~])", r"\\\1", line.replace("&", "&amp;"))
+    return re.sub(r"^(\s*)(\d{1,9})?([.)+=-])", r"\1\2\\\3", line)
+
+
+def _markdown_block(text):
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    return "\n>\n".join("> " + _markdown_literal(line) for line in lines)
+
+
+def export(directory, state, items, include_notes):
+    if type(include_notes) is not bool:
+        raise loc.LocationError("include_notes 须为布尔值")
+    if not isinstance(items, list) or not items:
+        raise loc.LocationError("请至少选择一条要导出的摘录")
+    conflict = "所选批注已修改、已删除或不属于本版本，请刷新列表后重新选择"
+    selected = {}
+    for ref in items:
+        if not isinstance(ref, dict):
+            raise loc.LocationError("每条摘录都需要 id 和 revision")
+        ident = _string(ref.get("id"), 128, "批注 ID")
+        revision = _string(ref.get("revision"), 128, "批注版本")
+        if selected.setdefault(ident, revision) != revision:
+            raise loc.LocationError(conflict, 409)
+
+    edition = _edition(directory, state)
+    chapters = state["chapters"]
+    indices = {}
+    for index, url in enumerate(loc.chapter_urls(chapters), 1):
+        indices[url] = None if url in indices else index
+    rows = []
+    with _store(directory) as db:
+        for ident, revision in selected.items():
+            row = None if db is None else db.execute(
+                """SELECT url, p0, a0, p1, a1, quote, color, CASE WHEN ? THEN note ELSE '' END AS note
+                   FROM annotations WHERE edition=? AND id=? AND revision=?""",
+                (include_notes, edition, ident, revision)).fetchone()
+            if row is None:
+                raise loc.LocationError(conflict, 409)
+            index = indices.get(row["url"])
+            if index is None:
+                raise loc.LocationError("所选批注的原章节已移除或标识重复，请核对目录后重新选择", 409)
+            title = _export_title(loc.chapter_name(chapters[index - 1], index), row["url"], f"第{index}章")
+            item = {"id": ident, "title": title, "quote": row["quote"], "color": row["color"], "note": row["note"]}
+            rows.append(((index, row["p0"], row["a0"], row["p1"], row["a1"], ident), item))
+
+    book = state.get("book") or {}
+    title = _export_title(book.get("name"), book.get("book_url"), "未命名作品")
+    rows.sort(key=lambda row: row[0])
+    blocks = ["# " + _markdown_literal(" ".join(title.splitlines()))]
+    previous = None
+    for position, item in rows:
+        if previous != position[0]:
+            blocks.append("## " + _markdown_literal(" ".join(item["title"].splitlines())))
+            previous = position[0]
+        blocks.append(_markdown_block(item["quote"]))
+        if item["note"]:
+            blocks.extend(("**个人想法**", _markdown_block(item["note"])))
+    return {"title": title, "filename": _markdown_filename(title), "markdown": "\n\n".join(blocks) + "\n",
+            "items": [item for _, item in rows]}
