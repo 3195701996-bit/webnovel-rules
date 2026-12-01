@@ -1,3 +1,4 @@
+from novel_reader_controls import reveal_reader_tools
 import json
 from concurrent.futures import ThreadPoolExecutor
 
@@ -187,15 +188,18 @@ def test_browser_opens_exact_match_after_modal_close_and_reorder(book, monkeypat
                 page.reload()
                 expect(page.locator('#paper h1')).to_have_text('第1章')
                 page.set_viewport_size({'width':390, 'height':844})
+                reveal_reader_tools(page)
                 page.locator('#toc-toggle').click()
                 page.locator('#locations-open').click()
                 expect(dialog.locator('li')).to_have_count(1)
                 state([chapters[1], chapters[0], *chapters[2:]])
                 write(2, '第2章\n新段落\n' + '\n'.join(lines))
                 open_and_verify()
+                reveal_reader_tools(page)
                 assert page.locator('#toc-toggle').get_attribute('aria-expanded') == 'false'
 
                 write(2, '\n'.join(['相同开头，再遇，然后离开。'] * 35))
+                reveal_reader_tools(page)
                 page.locator('#toc-toggle').click()
                 page.locator('#locations-open').click()
                 dialog.get_by_text('从这里阅读').click()

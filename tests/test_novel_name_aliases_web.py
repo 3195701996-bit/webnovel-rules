@@ -1,5 +1,6 @@
 """#126. Personal display names in the browser, using two locally authored survey logs."""
 
+from novel_reader_controls import reveal_reader_tools
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -64,6 +65,7 @@ def open_editor(page):
     overlay = page.locator("#toc-overlay")
     if overlay.is_visible():
         overlay.click(position={"x": 10, "y": 10})
+    reveal_reader_tools(page)
     button(page, "阅读设置").click()
     editor = page.locator("#novel-alias-editor")
     if not editor.locator("#novel-alias-source").is_visible():
@@ -114,6 +116,7 @@ def test_literal_display_with_han_and_original_files(library, viewport, tmp_path
     expect(page).to_have_url(f"{base}/reader/{key}")
     expect(page).to_have_title(FIRST + " · " + BOOK)
     last_line(page, LINE)
+    reveal_reader_tools(page)
     export = page.get_by_text("下载全文", exact=True)
     original_export = download(page, export)
     assert all(line in original_export.decode("utf-8-sig") for line in (LINE, TARGET))
@@ -122,11 +125,13 @@ def test_literal_display_with_han_and_original_files(library, viewport, tmp_path
     add(editor, RULES)
     close_settings(page)
     last_line(page, ALIASED)
+    reveal_reader_tools(page)
     button(page, "阅读设置").click()
     page.get_by_role("combobox", name="阅读字形").select_option("s2t")
     last_line(page, TRAD)
     page.screenshot(path=tmp_path / "alias-editor.png", animations="disabled")
     close_settings(page)
+    reveal_reader_tools(page)
     button(page, "下一章 →").click()
     last_line(page, TRAD_TARGET)
     assert download(page, export) == original_export
@@ -196,6 +201,7 @@ def test_reopening_retains_per_book_and_per_rule_choices(library, tmp_path):
 
 
 def locations(page):
+    reveal_reader_tools(page)
     toc = button(page, "目录")
     if toc.is_visible() and toc.get_attribute("aria-expanded") == "false":
         toc.click()

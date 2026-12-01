@@ -1,5 +1,6 @@
 """Per-open jump history in Chrome, against a Flask shelf containing a local survey EPUB."""
 
+from novel_reader_controls import reveal_reader_tools
 import json
 import re
 from contextlib import contextmanager
@@ -110,6 +111,7 @@ def chapter(page, title):
 
 
 def open_dialog(page, name):
+    reveal_reader_tools(page)
     toggle = page.get_by_role("button", name="目录", exact=True)
     if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
         toggle.click()
@@ -298,6 +300,7 @@ def test_reflow_restores_character_after_reading_further(survey, layout):
     page.goto(shelf.reader)
     chapter(page, A)
     if layout == "paged":
+        reveal_reader_tools(page)
         page.get_by_role("button", name="阅读设置").click()
         page.get_by_label("阅读方式").select_option("paged")
         page.keyboard.press("Escape")

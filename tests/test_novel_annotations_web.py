@@ -1,4 +1,5 @@
 """Native browser selections against an isolated shelf and the real annotation API."""
+from novel_reader_controls import reveal_reader_tools
 import json
 import os
 from pathlib import Path
@@ -209,6 +210,7 @@ def test_touch_native_selection_at_320(shelf):
         assert (item["url"], item["start"]["offset"], item["end"]["offset"]) == (urls[1], 10, 19)
         button(panel, "关闭").tap()
         page.wait_for_function("CSS.highlights.get('novel-note-yellow')?.size === 1")
+        reveal_reader_tools(page)
         button(page, "目录").tap()
         button(page, "划线笔记").tap()
         expect(panel.locator("li")).to_contain_text("核对月光的译名。")
@@ -239,6 +241,7 @@ def test_bookmark_and_paged_landing_share_rendered_text(shelf):
     expect(panel.get_by_role("status")).to_have_text("划线笔记已保存。")
     button(panel, "关闭").click()
     expect(mark).to_have_text("月影沉进海湾")
+    reveal_reader_tools(page)
     button(page, "阅读设置").click()
     page.locator("#reader-layout").select_option("paged")
     page.locator("#novel-han-mode").select_option("s2t")
@@ -247,6 +250,7 @@ def test_bookmark_and_paged_landing_share_rendered_text(shelf):
     expect(mark).to_have_text("月影沉進海灣")
     page.wait_for_function("""() => [...(CSS.highlights.get('novel-note-yellow') || [])]
         .some(r => r.toString() === '影沉進')""")
+    reveal_reader_tools(page)
     page.locator("#btn-next").click()
     expect(page.locator("#paper h1")).to_have_text("第二章 潮汐表")
     page.keyboard.press("Alt+Shift+n")

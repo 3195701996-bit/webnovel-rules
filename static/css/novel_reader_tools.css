@@ -1,0 +1,20 @@
+/* Keep the reading position stable while the controls appear over the page. */
+body[data-novel-tools-hidden] :is(.novel-reader-header,.mobile-bar,.reader-nav,#reader-pages,#speech-open,#m-settings,#chapter-seek) {
+  visibility:hidden;
+  pointer-events:none;
+}
+#reveal-reader-tools {
+  position:fixed; top:0; left:0; z-index:85;
+  width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0;
+}
+#reveal-reader-tools:focus {
+  width:auto; height:auto; min-height:48px; padding:6px 14px; clip-path:none;
+  color:var(--text); background:var(--bg-elevated);
+}
+body[data-novel-tools-hidden] .novel-reader-header { transform:translateY(-100%); }
+body[data-novel-tools-hidden] .mobile-bar { transform:translateY(100%); }
+body[data-novel-tools-hidden] #novel-guide { top:0; }
+@media (max-width:768px) {
+  .novel-reader-header { position:sticky; top:0; }
+  body:not([data-novel-tools-hidden]) #novel-guide { top:52px; }
+}

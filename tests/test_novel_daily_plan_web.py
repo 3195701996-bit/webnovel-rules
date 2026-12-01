@@ -1,4 +1,5 @@
 """Daily portions in real Chrome, using an original surveying manual on a loopback shelf."""
+from novel_reader_controls import reveal_reader_tools
 from dataclasses import dataclass
 from datetime import date, timedelta
 from io import BytesIO
@@ -52,6 +53,7 @@ class Book:
     original: bytes
 
     def open(self, day=DAY, code=200):
+        reveal_reader_tools(self.page)
         toggle = button(self.page, "目录")
         if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
             toggle.click()
@@ -189,6 +191,7 @@ def test_exact_start_and_last_included_glyph_after_reflow(book, paged, tmp_path)
     page = book.page
     if paged:
         page.set_viewport_size({"width": 390, "height": 780})
+        reveal_reader_tools(page)
         button(page, "阅读设置").click()
         page.get_by_label("阅读方式").select_option("paged")
         page.keyboard.press("Escape")
@@ -215,6 +218,7 @@ def test_exact_start_and_last_included_glyph_after_reflow(book, paged, tmp_path)
         if side == "end":
             page.set_viewport_size({"width": 680 if paged else 320, "height": 610})
             expect(mark).to_be_in_viewport()
+            reveal_reader_tools(page)
             button(page, "阅读设置").click()
             page.locator("#m-fs-inc").click()
             page.keyboard.press("Escape")

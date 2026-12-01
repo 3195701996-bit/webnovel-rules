@@ -1,4 +1,5 @@
 """Drive the real reader and its two layouts with deterministic publication addresses."""
+from novel_reader_controls import reveal_reader_tools
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -63,6 +64,7 @@ def reader(reader_browser):
 
 
 def open_list(page, name):
+    reveal_reader_tools(page)
     toggle = page.locator('#toc-toggle')
     if toggle.is_visible() and toggle.get_attribute('aria-expanded') != 'true':
         toggle.click()
@@ -139,6 +141,7 @@ def test_paged_mobile_reflow_heading_and_nested_return(reader):
     page, start, _, _, requests, _ = reader
     start(width=390)
     assert ('/publication-navigation', '') not in requests
+    reveal_reader_tools(page)
     page.get_by_role('button', name='阅读设置').click()
     page.get_by_label('阅读方式').select_option('paged')
     page.keyboard.press('Escape')
@@ -157,6 +160,7 @@ def test_paged_mobile_reflow_heading_and_nested_return(reader):
     dialog.get_by_role('searchbox').press('Enter')
     visible_target(page, 29)
     assert not controls.locator('output').inner_text().startswith('1 /')
+    reveal_reader_tools(page)
     assert page.locator('#toc-toggle').get_attribute('aria-expanded') == 'false'
     back = page.get_by_role('button', name='返回跳转前位置')
     assert back.bounding_box()['y'] >= controls.bounding_box()['y'] + controls.bounding_box()['height']
@@ -167,6 +171,7 @@ def test_paged_mobile_reflow_heading_and_nested_return(reader):
     dialog.get_by_role('button', name='iv ').click()
     visible_target(page, 50)
     page.set_viewport_size(dict(width=420, height=700))
+    reveal_reader_tools(page)
     page.get_by_role('button', name='阅读设置').click()
     page.get_by_role('button', name='A+').click()
     page.keyboard.press('Escape')
@@ -245,6 +250,7 @@ def test_paged_return_recovers_text_inside_a_multicolumn_paragraph(reader):
     page, start, nav, _, _, _ = reader
     nav['pages'].append(dict(nav['pages'][0], label='长段', paragraph=14))
     start(width=390)
+    reveal_reader_tools(page)
     page.get_by_role('button', name='阅读设置').click()
     page.get_by_label('阅读方式').select_option('paged')
     page.keyboard.press('Escape')

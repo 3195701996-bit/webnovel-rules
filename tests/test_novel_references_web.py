@@ -1,4 +1,5 @@
 """Paragraph references exercised through the normal Chrome reader and a local Flask shelf."""
+from novel_reader_controls import reveal_reader_tools
 import json
 import re
 from contextlib import contextmanager
@@ -109,6 +110,7 @@ def button(root, label):
 
 
 def references(page):
+    reveal_reader_tools(page)
     toc = button(page, "目录")
     if toc.is_visible() and toc.get_attribute("aria-expanded") != "true":
         toc.click()
@@ -269,6 +271,7 @@ def test_real_clipboard_reflow_and_reordered_exact_jump(shelf, tmp_path):
     book.enter(2)
     font = page.locator("#paper .body")
     original_size = font.evaluate("p => getComputedStyle(p).fontSize")
+    reveal_reader_tools(page)
     button(page, "阅读设置").click()
     button(page, "A+").click()
     page.keyboard.press("Escape")

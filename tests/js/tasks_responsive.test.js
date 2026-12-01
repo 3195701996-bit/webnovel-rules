@@ -52,6 +52,9 @@ for (const name of primaryPages) {
     const nav = fs.readFileSync(path.join(root, 'templates/reader_shell_nav.html'), 'utf8');
     assert.match(nav, /aria-label="主导航"/);
     assert.match(nav, /'书架'.*'浏览'.*'下载'.*'设置'/);
+  } else if (name === 'reader') {
+    assert.match(page, /<header[^>]*novel-reader-header[^>]*>[\s\S]*?id="reader-book-name"[\s\S]*?<\/header>/);
+    assert.match(page, /id="reveal-reader-tools"[^>]*>显示阅读工具</);
   } else assert.match(page, /发现 · 收藏 · 阅读/,
     `${name} should use the user-facing product tagline consistently`);
   assert.doesNotMatch(page, /书源驱动 · 小说爬虫|小说爬虫与阅读中心/,

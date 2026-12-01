@@ -1,4 +1,5 @@
 """Measure the real reader against a locally authored technical manual."""
+from novel_reader_controls import reveal_reader_tools
 import pytest
 
 expect = pytest.importorskip("playwright.sync_api").expect
@@ -27,6 +28,7 @@ def manual(reader_browser):
 
 
 def settings(page):
+    reveal_reader_tools(page)
     page.get_by_role("button", name="阅读设置", exact=True).click()
 
 
@@ -159,6 +161,7 @@ def test_paragraph_picker_chapters_and_layout(manual, width, tmp_path):
             assert b['y'] + b['height'] <= page.locator(".mobile-bar").bounding_box()['y']
     picker.select_option("20")
     page.screenshot(path=tmp_path / f"paragraph-{width}.png")
+    reveal_reader_tools(page)
     page.locator("#m-next" if width == 320 else "#btn-next").click()
     expect(page.locator("#paper h1")).to_have_text("第二章 航图归档")
     expect(picker.locator("option")).to_have_count(2)

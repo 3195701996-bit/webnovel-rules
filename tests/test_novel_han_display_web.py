@@ -1,4 +1,5 @@
 """#056. Real Chrome reading an original, locally imported survey notebook."""
+from novel_reader_controls import reveal_reader_tools
 from contextlib import contextmanager
 from dataclasses import dataclass
 from io import BytesIO
@@ -92,6 +93,7 @@ def button(root, name):
 
 
 def settings(page):
+    reveal_reader_tools(page)
     button(page, "阅读设置").click()
     dialog = page.get_by_role("dialog", name="阅读设置")
     expect(dialog.get_by_role("combobox", name="阅读字形")).to_be_focused()
@@ -122,6 +124,7 @@ def assert_picture(root):
 
 
 def download_text(page):
+    reveal_reader_tools(page)
     with page.expect_download() as download:
         page.get_by_text("下载全文", exact=True).click()
     assert download.value.suggested_filename.endswith(".txt")
@@ -243,6 +246,7 @@ def test_bookmark_uses_original_code_points_and_contextual_mark(survey, label, v
     dialog = search(page, query, mode)
     button(dialog, "从这里阅读").click()
     check_mark(page, view)
+    reveal_reader_tools(page)
     button(page, "← 上一章").click()
     chapter(page, view.chapter)
     button(page, "书签与正文查找").click()
@@ -344,6 +348,7 @@ def test_cold_start_allows_original_while_saved_traditional_table_is_pending(sur
     _, reader, _ = survey
     with delayed_cold_start() as (page, route):
         # Normal navigation works before the dictionary response has even started.
+        reveal_reader_tools(page)
         button(page, "下一章 →").click()
         first_line = page.locator("#paper .body > p").first
         expect(first_line).to_have_text(ORIGINAL.station + " OCR「头发发展」。")
@@ -468,6 +473,7 @@ def test_late_dictionary_respects_new_chapter_and_new_selection(survey):
     with page.expect_request("**/api/reader/han/s2t.tsv"):
         choose(page, "繁體")
     # Move to another chapter and choose simplified while traditional is still in flight.
+    reveal_reader_tools(page)
     button(page, "下一章 →").click()
     chapter(page, ORIGINAL.chart)
     choose(page, "简体")

@@ -1,4 +1,5 @@
 """Reading positions belong to a chapter, even after the TOC is replaced."""
+from novel_reader_controls import reveal_reader_tools
 import json
 
 import pytest
@@ -97,6 +98,7 @@ def test_reader_typography_survives_reload_and_keeps_paragraph(library, reader_b
     paper = page.locator("#paper")
     paragraph = paper.locator(".body > p").nth(65)
     paragraph.wait_for()
+    reveal_reader_tools(page)
     page.locator("#m-settings" if width == 390 else "#desktop-settings").click()
     # Put the same paragraph through a reflow as a reader far into a chapter.
     paragraph.evaluate("""p => {
@@ -119,5 +121,6 @@ def test_reader_typography_survives_reload_and_keeps_paragraph(library, reader_b
     page.reload()
     paragraph.wait_for()
     check_styles()
+    reveal_reader_tools(page)
     page.locator("#m-settings" if width == 390 else "#desktop-settings").click()
     assert page.locator("#novel-margin").input_value() == "40px"

@@ -1,5 +1,6 @@
 """Short chapters from the shelf through the real local reader in Chrome."""
 
+from novel_reader_controls import reveal_reader_tools
 import json
 from io import BytesIO
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -387,6 +388,7 @@ def test_changed_reader_pace_is_used_on_return(survey):
     results_url = page.url
     page.locator(".chapter").click()
     page.locator("#paper h1", has_text=TARGET).wait_for()
+    reveal_reader_tools(page)
     page.get_by_role("button", name="阅读设置", exact=True).click()
     page.get_by_role("button", name="阅读速度与校准").click()
     dialog = page.get_by_role("dialog", name="阅读速度与校准")
@@ -498,6 +500,7 @@ def test_first_read_preserves_ordinary_prefetch_and_page_turn(survey, guarded):
     ]
     assert len(first) == (2 if guarded else 1)
     assert all(("time_budget=" in url.query) == guarded for url in first)
+    reveal_reader_tools(page)
     page.locator("#btn-next").click()
     page.locator("#paper h1", has_text=TARGET).wait_for()
     next_reads = [

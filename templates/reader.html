@@ -283,8 +283,10 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <link rel="stylesheet" href="/static/css/novel_references.css">
 <link rel="stylesheet" href="/static/css/novel_daily_schedule.css">
 <link rel="stylesheet" href="/static/css/novel_speech.css">
+<link rel="stylesheet" href="/static/css/novel_reader_tools.css">
 </head>
 <body>
+<button type="button" id="reveal-reader-tools" hidden>显示阅读工具</button>
 <header class="topbar novel-reader-header">
   <a class="btn" id="work-parent" data-reader-back
      href="{{ url_for('novel_detail_page', key=book_key, catalog='local' if request.args.get('catalog') == 'local' else none) }}"
@@ -647,6 +649,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/chapter_cache.js"></script>
 <script src="/static/js/work_parent.js"></script>
 <script src="/static/js/novel_catalog_scope.js"></script>
+<script src="/static/js/novel_reader_tools.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
 <script src="/static/js/novel_reading_time.js"></script>

@@ -1,4 +1,5 @@
 """Exercise #051 from the reader. Only the opt-in desktop case produces sound."""
+from novel_reader_controls import reveal_reader_tools
 import json
 import os
 import time
@@ -46,6 +47,7 @@ def enter(page, base, key=KEY, index=1):
 
 
 def controls(page):
+    reveal_reader_tools(page)
     page.get_by_role("button", name="朗读", exact=True).click()
     panel = page.get_by_role("dialog", name="朗读")
     expect(panel).to_be_visible()
@@ -176,6 +178,7 @@ def test_full_screen_illustration_does_not_speak_offscreen_text(reader):
 
 def test_paged_visible_text_and_original_anchor(reader):
     _, page, _ = reader
+    reveal_reader_tools(page)
     page.get_by_role("button", name="阅读设置", exact=True).click()
     page.locator("#novel-alias-summary").click()
     page.get_by_label("原文名称").fill("航标")
@@ -325,6 +328,7 @@ def test_cancel_pending_restore_and_manual_chapter_choice(reader):
     with page.expect_request("**/chapter/1?chapter_url=*"):
         panel.get_by_role("button", name="回到上次停读段").click()
     panel.get_by_role("button", name="关闭并停止").press("Enter")
+    reveal_reader_tools(page)
     page.get_by_role("button", name="目录", exact=True).click()
     page.locator('#chapter-list [data-ch-idx="4"]').click()
     expect(page.locator("#paper h1")).to_have_text("隔岸")

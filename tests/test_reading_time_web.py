@@ -1,5 +1,6 @@
 """Chrome against an isolated, locally imported survey manual."""
 
+from novel_reader_controls import reveal_reader_tools
 from time import monotonic
 
 import pytest
@@ -38,6 +39,8 @@ def open_chapter(page, url, idx):
 
 
 def eta(page):
+    page.locator("body[data-novel-reading]").wait_for()
+    reveal_reader_tools(page)
     return page.locator(".novel-eta:visible")
 
 
@@ -48,6 +51,7 @@ def assert_units(page, counts, speeds=(300, 200)):
 
 
 def open_pace(page):
+    reveal_reader_tools(page)
     page.get_by_role("button", name="阅读设置", exact=True).click()
     page.get_by_role("button", name="阅读速度与校准").click()
     expect(page.locator("#pace-dialog")).to_be_visible()
@@ -257,6 +261,7 @@ def test_paged_offsets_mobile_last_screen_and_short_chapter(survey, tmp_path):
     page, url = survey
     page.set_viewport_size({"width": 360, "height": 720})
     open_chapter(page, url, 1)
+    reveal_reader_tools(page)
     page.get_by_role("button", name="阅读设置", exact=True).click()
     page.get_by_label("阅读方式").select_option("paged")
     page.keyboard.press("Escape")
@@ -300,6 +305,8 @@ def test_paged_offsets_mobile_last_screen_and_short_chapter(survey, tmp_path):
     assert before > 0
     page.goto("about:blank")
     page.goto(url)
+    page.locator("body[data-novel-reading]").wait_for()
+    reveal_reader_tools(page)
     expect(turns.locator("output")).to_have_text(screen)
     assert unread_from_visible_line(page)[0] == before
     assert_units(page, counts)
@@ -311,6 +318,7 @@ def test_paged_offsets_mobile_last_screen_and_short_chapter(survey, tmp_path):
         assert_units(page, unread_from_visible_line(page)[1])
     page.get_by_role("button", name="读完本章").click()
     assert_units(page, (0, 0))
+    reveal_reader_tools(page)
     page.locator("#m-next").click()
     assert_units(page, (2, 3))
     page.get_by_role("button", name="读完本章").click()

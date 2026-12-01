@@ -1,4 +1,5 @@
 """Rendered schedule interactions on the local surveying EPUB used by the plan tests."""
+from novel_reader_controls import reveal_reader_tools
 import json
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlsplit
@@ -55,6 +56,7 @@ def test_backlog_pages_exact_anchors_reflow_and_rewind(book, tmp_path, width, he
     page = book.page
     page.set_viewport_size({"width": width, "height": height})
     if width == 320:
+        reveal_reader_tools(page)
         button(page, "阅读设置").click()
         page.get_by_label("阅读方式").select_option("paged")
         page.keyboard.press("Escape")

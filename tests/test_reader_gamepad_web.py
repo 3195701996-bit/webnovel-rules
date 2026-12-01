@@ -1,4 +1,5 @@
 """Exercise controller samples through the real browser polling loop and local readers."""
+from novel_reader_controls import reveal_reader_tools
 import re
 from io import BytesIO
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -110,6 +111,7 @@ def test_novel_paged_nested_back_jump_origin_and_direct_entry(survey):
     page.add_init_script(PAD)
     page.goto(shelf.reader + "?ch=1")
     expect(page.locator("#paper h1")).to_have_text(A)
+    reveal_reader_tools(page)
     page.locator("#m-settings").click()
     page.locator("#reader-layout").select_option("paged")
     page.locator("#pace-open").click()
@@ -135,6 +137,7 @@ def test_novel_paged_nested_back_jump_origin_and_direct_entry(survey):
     expect(counter).to_have_text(first)
     hold(page)
 
+    reveal_reader_tools(page)
     page.locator("#toc-toggle").click()
     press(page, 5)
     expect(page.locator("#paper h1")).to_have_text(A)
@@ -154,6 +157,7 @@ def test_novel_reading_guide_keys_after_controller_back(survey):
     page.add_init_script(PAD)
     page.goto(shelf.reader + "?ch=1")
     expect(page.locator("#paper h1")).to_have_text(A)
+    reveal_reader_tools(page)
     page.locator("#desktop-settings").click()
     page.locator("#novel-guide-mode").select_option("paragraph")
     hold(page)
