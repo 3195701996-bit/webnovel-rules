@@ -1079,6 +1079,11 @@ fun BackupScreen(
     appVersion: String,
     onBack: () -> Unit,
 ) {
+    var automatic by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (automatic) {
+        AutoBackupScreen(gateway) { automatic = false }
+        return
+    }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -1153,6 +1158,9 @@ fun BackupScreen(
         )
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(WnSpace.lg)) {
+            OutlinedButton({ automatic = true }, enabled = !busy, modifier = Modifier.testTag("backup_automatic")) {
+                Text("自动备份")
+            }
             WnSectionHeader("备份内容")
             Text(
                 "书源配置与启用状态、小说阅读进度、漫画书库、阅读历史与收藏。\n" +

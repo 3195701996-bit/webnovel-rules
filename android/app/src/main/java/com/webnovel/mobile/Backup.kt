@@ -42,6 +42,9 @@ data class RestoreReport(
     val createdAt: String,
 )
 
+data class BackupPreview(val createdAt: String, val entries: List<String>, val bytes: Long, val skipped: Int,
+                       val samples: List<String> = emptyList())
+
 /**
  * 备份与恢复：只处理**用户数据与配置**，不打包书籍正文与漫画章节图片。
  *
@@ -64,6 +67,9 @@ data class RestoreReport(
  * 界面对此必须明说，不能让用户以为"备份=整库离线可读"。
  */
 object Backup {
+    private val archiveLock = Any()
+    private data class Checked(val files: List<Pair<File, ByteArray>>, val preview: BackupPreview)
+
 
     private data class StagedFile(
         val relativePath: String,
@@ -386,7 +392,14 @@ object Backup {
         now: () -> String = { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
             .format(java.util.Date()) },
     ): BackupReport = withContext(Dispatchers.IO) {
+        synchronized(archiveLock) { createSnapshot(ctx, uri, appVersion, now) }
+    }
+
+    private fun createSnapshot(ctx: Context, uri: Uri, appVersion: String, now: () -> String): BackupReport {
         val dir = dataDir(ctx)
+        check(dir.listFiles().orEmpty().none { it.isDirectory && it.name.startsWith(".restore-") }) {
+            "检测到未收尾的恢复事务，请先打开应用处理恢复"
+        }
         // 先确保内置书源已解压：全新安装、还没启动过引擎时书源目录可能还不存在，
         // 这种情况下备份会"悄悄少一半内容"（实测踩到）
         BundledSources.ensure(ctx, File(dir, "sources"))
@@ -397,7 +410,7 @@ object Backup {
         val createdAt = now()
         val snapshotDir = File(ctx.cacheDir, "backup-snapshot-${java.util.UUID.randomUUID()}")
         if (!snapshotDir.mkdirs()) throw IOException("无法创建备份临时快照")
-        try {
+        return try {
         val files = collectFiles(dir).map { rel(dir, it) to it }.toMutableList()
         if (File(dir, "novel_annotations").isDirectory ||
             File(dir, "books").listFiles()?.any { File(it, "_annotations.sqlite3").isFile } == true) {
@@ -533,6 +546,43 @@ object Backup {
      * 写入过程异常会回滚已改动的文件。
      */
     suspend fun restore(ctx: Context, uri: Uri): RestoreReport = withContext(Dispatchers.IO) {
+        synchronized(archiveLock) {
+            val checked = readArchive(ctx, uri)
+            val transaction = File(dataDir(ctx), ".restore-${java.util.UUID.randomUUID()}")
+            commitRestorePlan(checked.files, transaction)
+            RestoreReport(checked.files.size, checked.preview.skipped, checked.preview.createdAt)
+        }
+    }
+
+    suspend fun preview(ctx: Context, uri: Uri): BackupPreview = withContext(Dispatchers.IO) {
+        synchronized(archiveLock) {
+            val checked = readArchive(ctx, uri)
+            val samples = mutableListOf<String>()
+            for ((file, bytes) in checked.files) {
+                if (file.name !in setOf("personal_shelves.json", "book_progress.json", "source_groups.json")) continue
+                val data = runCatching { JSONObject(bytes.toString(Charsets.UTF_8)) }.getOrNull() ?: continue
+                if (file.name == "book_progress.json") {
+                    samples += "小说进度 · ${data.length()} 部"
+                    data.keys().asSequence().take(3).forEach { key ->
+                        data.optJSONObject(key)?.let { row ->
+                            samples += listOf(row.optString("book_title", key), row.optString("name"),
+                                row.opt("pct")?.let { "$it%" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+                        }
+                    }
+                } else {
+                    val groups = if (file.name == "personal_shelves.json") data.optJSONObject("groups") else data
+                    if (groups != null) {
+                        val label = if (file.name == "personal_shelves.json") "书架分组" else "来源分组"
+                        val names = groups.keys().asSequence().take(4).mapNotNull { groups.optJSONObject(it)?.optString("name") }
+                        samples += "$label · ${groups.length()} 组 · " + names.joinToString("、")
+                    }
+                }
+            }
+            checked.preview.copy(samples = samples)
+        }
+    }
+
+    private fun readArchive(ctx: Context, uri: Uri): Checked {
         val dir = dataDir(ctx)
         val payload = LinkedHashMap<String, ByteArray>()
         var manifestBytes: ByteArray? = null
@@ -637,14 +687,8 @@ object Backup {
         if (hasPersonalRecords && declaredPaths != payload.keys) throw IOException("备份文件与清单不一致")
         if (plan.isEmpty()) throw IOException("备份里没有可恢复的文件")
 
-        // 2) Stage both new payloads and rollback copies on disk before changing any live
-        // file. This avoids retaining up to 128 MiB (old + new) in heap during restore.
-        val transactionDir = File(dir, ".restore-${java.util.UUID.randomUUID()}")
-        // 3) Commit only after the entire archive has passed validation.
-        commitRestorePlan(plan, transactionDir)
-        val report = RestoreReport(plan.size, skipped, m.optString("created_at"))
-        Log.i(TAG, "恢复完成 写入=${report.restored} 跳过=${report.skipped}")
-        report
+        return Checked(plan, BackupPreview(m.optString("created_at"),
+            plan.map { rel(dir, it.first) }, planBytes, skipped))
     }
 
     internal class EntryCounts {

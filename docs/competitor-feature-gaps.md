@@ -182,7 +182,7 @@
 |---|---|---|---|---|---|
 | 081 | 可深化 | 跨设备同步进度、书签与笔记 | 同一运行实例共用格式，独立 APK 和电脑目前各存各的。跨设备接读还需解决离线写入与跳读回读冲突。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | 待核验 |
 | 082 | 可深化 | 离线书文件随设备迁移 | 当前配置备份明确排除正文和漫画图片；可同步书文件，在另一设备上按需下载。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 单书转移已测；跨设备按需下载待补 |
-| 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
+| 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [Android 已验](api/android-automatic-backups.md) · [桌面已验](api/automatic-backups.md) |
 | 084 | 缺少入口 | 接入外部 OPDS 书目 | 用户可在阅读器内浏览公共或家庭 OPDS 书库，按需下载。 | [KOReader](https://github.com/koreader/koreader#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Thorium Reader](https://github.com/edrlab/thorium-reader#readme) | 公共书目已在两端接入，Android 模拟器实取 EPUB 和 CBZ。局域网私有书目及认证待接入。[验收](4.0.0-development.md#公共书目取书) |
 | 085 | 缺少入口 | 将个人书库发布为 OPDS | 库主选定版本，兼容阅读器可获取其中的本地内容。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | [Web 与 Android 已验证独立读者取书及撤销访问](4.0.0-development.md#从其他阅读器访问个人书目) |
 | 086 | 缺少入口 | 把家庭书库当作漫画来源 | 原生客户端直连 Komga、Kavita 或 Suwayomi，保留服务端的书库组织。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme) | [Web 与 Android 已验收 Komga 连接、离线副本及原账号回传](4.0.0-development.md#连接-komga-家庭漫画书库) |

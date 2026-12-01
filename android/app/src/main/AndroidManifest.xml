@@ -66,6 +66,8 @@
 
         <activity android:name=".DailyReminderActivity" android:exported="false"
             android:taskAffinity=".dailyReading" android:excludeFromRecents="true" />
+        <service android:name=".AutoBackupJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".FavoriteScheduleJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".FavoriteScheduleReceiver" android:exported="false">

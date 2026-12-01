@@ -170,6 +170,11 @@ internal fun ReaderApp(gateway: EngineGateway, shortcut: ReaderShortcutRequest? 
     // "已下载内容仍可离线阅读"根本进不去。现在始终渲染外壳，未就绪时给横幅，
     // 书架退化为本地只读索引（离线可读已下载内容）。
     val context = LocalContext.current.applicationContext
+    LaunchedEffect(context) {
+        try { AutoBackups.rearm(context) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { Log.w("AutoBackup", "无法恢复系统备份计划", e) }
+    }
     val endpoint = (engine as? EngineState.Ready)?.endpoint
     LaunchedEffect(endpoint) {
         if (endpoint != null) {
