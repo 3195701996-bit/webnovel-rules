@@ -96,7 +96,7 @@ internal fun ReadingTimelineDialog(currentId: String, currentUnit: Int, load: su
                 val active = stops.getOrNull(at)
                 val list = rememberLazyListState()
                 LaunchedEffect(error) {
-                    if (error.isNotBlank() && stops.isNotEmpty()) list.scrollToItem(1)
+                    if (error.isNotBlank() && stops.isNotEmpty()) list.requestScrollToItem(1)
                 }
                 LazyColumn(Modifier.fillMaxWidth().testTag("timeline_panel"), state = list) {
                     item {
