@@ -340,8 +340,10 @@ class SearchBatchShelfEngineUiTest {
         val list = hasTestTag("manga_detail_list")
         val detail = hasAnyAncestor(list)
         find(detail and hasText(title)).assertIsDisplayed()
-        find(detail and hasText("✎ $author")).assertIsDisplayed()
-        find(detail and hasText("· $source")).assertIsDisplayed()
+        find(detail and hasText(source)).assertIsDisplayed()
+        ui.openMangaDetailTools()
+        find(detail and hasText(author)).assertIsDisplayed()
+        pressDetailBack()
         scrollTo(list, hasText(chapter)).assertIsDisplayed()
     }
 }

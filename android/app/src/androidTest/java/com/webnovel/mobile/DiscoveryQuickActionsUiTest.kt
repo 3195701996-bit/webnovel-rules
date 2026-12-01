@@ -224,7 +224,7 @@ class DiscoveryQuickActionsUiTest {
         find(hasTestTag("manga_detail_list"))
         val detail = hasAnyAncestor(hasTestTag("manga_detail_list"))
         find(hasText(title) and detail).assertIsDisplayed()
-        find(hasText("· ${sourceName(source)}") and detail).assertIsDisplayed()
+        find(hasText(sourceName(source)) and detail).assertIsDisplayed()
         back()
         find(hasTestTag("favorite_filter_query")).assertTextContains(title)
         find(hasText(title) and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()

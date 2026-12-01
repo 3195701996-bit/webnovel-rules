@@ -111,9 +111,8 @@ class MangaPersonalMetadataUiTest {
     }
 
     private fun edit() {
-        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
-        rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithText("编辑漫画资料").performClick()
+        rule.openMangaDetailTools()
+        rule.onNodeWithText("编辑漫画资料").performScrollTo().performClick()
         rule.waitUntil(15_000) {
             rule.onAllNodesWithTag("manga_metadata_title").fetchSemanticsNodes().isNotEmpty()
         }
@@ -160,7 +159,9 @@ class MangaPersonalMetadataUiTest {
         }
         rule.onNodeWithTag("manga_detail_list").performScrollToIndex(0)
         waitText(title)
+        rule.openMangaDetailTools()
         waitText(description)
+        pressDetailBack()
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("open_full_cover").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("open_full_cover").performClick()
         val cover = rule.onNodeWithTag("full_cover")

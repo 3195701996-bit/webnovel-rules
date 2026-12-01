@@ -314,7 +314,8 @@ class LocalCbzInferredSpreadUiTest {
     }
 
     private fun saveToDownloads(button: String, filename: String, success: String, chooseFolder: Boolean): ByteArray {
-        ui.onNodeWithTag("manga_detail_list").performScrollToNode(hasText(button))
+        ui.openMangaDetailTools()
+        ui.onNodeWithText(button).assertExists()
         ui.onNodeWithText(button).performScrollTo().performClick()
         // DocumentsUI remembers the selected destination for the next save from this activity.
         if (chooseFolder) {

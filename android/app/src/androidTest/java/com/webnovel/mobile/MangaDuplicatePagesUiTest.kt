@@ -105,7 +105,7 @@ class MangaDuplicatePagesUiTest {
             rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
             rule.onNodeWithTag("manga_detail_more").performClick()
-            rule.onNodeWithText("核对本地重复页").performClick()
+            rule.onNodeWithText("核对本地重复页").performScrollTo().performClick()
             rule.waitUntil(30_000) {
                 rule.onAllNodesWithText("发现 1 组内容相同的图片", substring = true).fetchSemanticsNodes().isNotEmpty()
             }

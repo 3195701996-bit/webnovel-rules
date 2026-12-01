@@ -144,7 +144,10 @@ class EditionLinksDeviceTest {
         click(target)
     }
 
-    private fun editions(list: String = "manga_detail_list") = detailAction(list, tag("edition_entry"))
+    private fun editions(list: String = "manga_detail_list") {
+        if (list == "manga_detail_list") ui.openMangaDetailTools()
+        detailAction(list, tag("edition_entry"))
+    }
     private fun identity(key: String) = tag(if (key.startsWith("local_")) "edition_identity:novel::$key"
         else "edition_identity:manga:local_cbz:$key")
 

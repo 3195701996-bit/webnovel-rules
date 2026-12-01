@@ -41,8 +41,11 @@ class ReadingStatusUiTest {
             val tag = "manga_cached:${comic.sourceKey}:${comic.comicIdValue}"
             rule.waitUntil(30_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag(tag).performClick()
+            rule.openMangaDetailTools()
             click("阅读状态"); click("暂停"); visible("当前状态 · 暂停")
             click("← 返回")
+            rule.onNodeWithTag("detail_pane_title").assertTextContains("更多操作")
+            pressDetailBack()
             rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasText(SelfTestComic.CH1_NAME))
             click(SelfTestComic.CH1_NAME)
             rule.waitUntil(30_000) {

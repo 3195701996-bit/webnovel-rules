@@ -30,6 +30,8 @@ class MangaDetailScaleTest {
     fun setUp() {
         comic = SelfTestComic(chapterCount = 5_000)
         comic.create()
+        // The shelf may already have loaded before the new disk fixture was written.
+        rule.activityRule.scenario.recreate()
     }
 
     @After

@@ -109,6 +109,7 @@ class FavoriteAutoDownloadEngineTest {
         val before = get("$favorite/auto-download")
         assertTrue("已收藏作品的开关不可用：$before", before.getBoolean("available"))
         assertFalse("新收藏的开关应默认关闭：$before", before.getBoolean("enabled"))
+        ui.openMangaDetailTools()
         val toggle = labeledAction("自动下载新章") and isToggleable()
         detailNode("自动下载新章", toggle).assertIsOff().performClick()
         detailNode("等待建立基线", hasText("等待建立基线", substring = true))

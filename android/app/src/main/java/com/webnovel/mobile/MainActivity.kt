@@ -545,6 +545,9 @@ private fun HomeScaffold(
         if (returningToSubscriptions) stack.removeAt(stack.lastIndex) else stack.add(d)
     }
     val stateHolder = rememberSaveableStateHolder()
+    // An edition switch can push the same manga twice. Each visit owns its catalog and tools pane.
+    fun entryKey(dest: Dest, index: Int): String =
+        if (dest is Dest.MangaDetail) "${destKey(dest)}:entry:$index" else destKey(dest)
     // Keep completed matches while inspecting a book, without putting a library-sized list in a Bundle.
     var duplicateReport by remember(ep, Dest.LibraryDuplicates in stack) {
         mutableStateOf<LibraryDuplicateReport?>(null)
@@ -552,12 +555,12 @@ private fun HomeScaffold(
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
-            if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.ReplaySearch ||
+            if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
-                stateHolder.removeState(destKey(closed))
+                stateHolder.removeState(entryKey(closed, stack.size))
             }
         }
     }
@@ -565,11 +568,11 @@ private fun HomeScaffold(
     if (shortcut != null) {
         key(shortcut) {
             ReaderShortcutEntry(gateway, ep, shortcut) { dest ->
-                stack.forEach { stateHolder.removeState(destKey(it)) }
+                stack.forEachIndexed { i, entry -> stateHolder.removeState(entryKey(entry, i)) }
                 stack.clear()
                 tab = 0
                 if (dest != null) {
-                    stateHolder.removeState(destKey(dest))
+                    stateHolder.removeState(entryKey(dest, 0))
                     stack.add(dest)
                 }
                 onShortcutHandled(shortcut)
@@ -587,7 +590,7 @@ private fun HomeScaffold(
     // 同 key 再进入时原样恢复。
     if (stack.isNotEmpty()) {
         BackHandler { pop() }
-        stateHolder.SaveableStateProvider(destKey(stack.last())) {
+        stateHolder.SaveableStateProvider(entryKey(stack.last(), stack.lastIndex)) {
             val top = stack.last()
             val ready = ep
             when {
@@ -645,6 +648,7 @@ private fun HomeScaffold(
                                             startChapterId = chId, startLabel = chLabel,
                                             requireChapterId = chId.isNotBlank(), localCatalog = top.localCatalog))
                         },
+                        onFullCatalog = { push(Dest.MangaDetail(top.source, top.comicId)) },
                         onSearchTag = { kw ->
                             push(Dest.MangaSearch(top.source, presetKeyword = kw))
                         }, onRelated = { push(Dest.MangaDetail(it.source, it.key, it.local)) },

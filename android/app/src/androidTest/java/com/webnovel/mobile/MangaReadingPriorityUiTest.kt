@@ -237,7 +237,8 @@ class MangaReadingPriorityUiTest {
         assertEquals("Observed priority calls: $observed", chapters.size, observed.size)
         chapters.forEachIndexed { index, n -> checkHint(observed[index], n) }
         assertTrue("Unexpected download/write request: $calls", calls.none {
-            it.method == "POST" && it.path != priority && it.path != "/api/manga/history"
+            // Opening More reads advisory matches using a POST with the work's identity.
+            it.method == "POST" && it.path !in setOf(priority, "/api/manga/history", "/api/content-advisories/evaluate")
         })
     }
 
@@ -246,10 +247,13 @@ class MangaReadingPriorityUiTest {
         val detail = ui.onNodeWithTag("manga_detail_list")
         detail.performScrollToNode(hasTestTag("manga_detail_more"))
         ui.onNodeWithTag("manga_detail_more").performClick()
-        ui.onNodeWithText("编辑漫画资料").performClick()
+        ui.onNodeWithText("编辑漫画资料").performScrollTo().performClick()
         ui.waitUntil(8_000) { images.requests.any { it.getQueryParameter("original") == "1" } }
         ui.onNodeWithTag("manga_metadata_title").assertExists()
         ui.onNodeWithText("取消").performClick()
+        ui.waitUntil(5_000) { ui.onAllNodesWithTag("manga_metadata_title").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithContentDescription("返回").performClick()
+        ui.onNodeWithTag("detail_pane_title").assertTextContains("漫画详情")
         expectHints()
 
         detail.performScrollToNode(hasTestTag("manga_read_primary"))

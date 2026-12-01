@@ -113,7 +113,7 @@ class MangaMetadataCbzExportUiTest {
         ui.waitUntil("打开样书本地详情", 30_000) { ui.onAllNodes(detail).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(detail).performScrollToNode(hasTestTag("manga_detail_more"))
         ui.onNodeWithTag("manga_detail_more").performClick()
-        ui.onNodeWithText("导出带书目信息的 CBZ").performClick()
+        ui.onNodeWithText("导出带书目信息的 CBZ").performScrollTo().performClick()
     }
 
     private fun export(label: String?, direction: String?, checkArchive: (ZipFile) -> Unit) {

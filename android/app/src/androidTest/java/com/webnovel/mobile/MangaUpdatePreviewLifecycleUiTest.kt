@@ -73,11 +73,13 @@ class MangaUpdatePreviewLifecycleUiTest {
                     onBack = {}, onRead = { _, _, _, _, _, _ -> }, onSearchTag = {})
             }
         } }
-        rule.waitUntil(10_000) { texts("检查更新") > 0 }
+        rule.openMangaDetailTools()
         rule.onAllNodesWithText("检查更新")[0].performScrollTo().performClick()
         rule.waitUntil(10_000) { texts("下载缺失章节（1）") > 0 }
         rule.onAllNodesWithText("下载缺失章节（1）")[0].performScrollTo().performClick()
-        rule.waitUntil(10_000) { submissions.get() == 1 && texts("已下载 1") > 0 }
+        rule.waitUntil(10_000) { submissions.get() == 1 && texts("下载缺失章节（1）") == 0 }
+        pressDetailBack()
+        rule.waitUntil(10_000) { texts("已下载 1") > 0 }
         assertEquals(0, texts("下载缺失章节（1）"))
         assertEquals(0, texts("有 1 个章节未下载"))
         assertEquals(1, submissions.get())

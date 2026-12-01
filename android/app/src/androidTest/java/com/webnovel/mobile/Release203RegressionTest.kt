@@ -3,6 +3,7 @@ package com.webnovel.mobile
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -116,22 +117,17 @@ class Release203RegressionTest {
         rule.waitUntil(30_000) {
             rule.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manage_downloaded"))
-        val readBounds = rule.onNodeWithTag("manga_read_primary").getUnclippedBoundsInRoot()
-        val manageBounds = rule.onNodeWithTag("manage_downloaded").getUnclippedBoundsInRoot()
-        assertTrue("阅读和下载管理应并排", kotlin.math.abs(readBounds.top.value - manageBounds.top.value) < 1f)
-        assertTrue("主要操作必须保留触控高度",
-            (readBounds.bottom - readBounds.top).value >= 48f &&
-                (manageBounds.bottom - manageBounds.top).value >= 48f)
-        val checkBounds = rule.onNodeWithTag("check_update").getUnclippedBoundsInRoot()
-        val moreBounds = rule.onNodeWithTag("manga_detail_more").getUnclippedBoundsInRoot()
-        assertTrue("标准手机宽度次要操作应在同一行", kotlin.math.abs(checkBounds.top.value - moreBounds.top.value) < 1f)
+        rule.onNodeWithTag("manage_downloaded").assertDoesNotExist()
+        rule.onNodeWithTag("check_update").assertDoesNotExist()
+        val readBounds = rule.onNodeWithTag("manga_read_primary").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("主阅读按钮应保留触控高度", (readBounds.bottom - readBounds.top).value >= 48f)
         if (InstrumentationRegistry.getArguments().getString("captureDetailUi") == "true") {
             val output = InstrumentationRegistry.getInstrumentation().uiAutomation
                 .executeShellCommand("screencap -p /sdcard/Download/webnovel-detail-actions-qa.png")
             android.os.ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
         }
-        rule.onNodeWithTag("manage_downloaded").performClick()
+        rule.openMangaDetailTools()
+        rule.onNodeWithTag("manage_downloaded").performScrollTo().performClick()
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("select_all_downloaded"))
         rule.onNodeWithTag("select_all_downloaded").performClick()
         rule.onNodeWithText("取消全选").assertIsDisplayed()
@@ -147,9 +143,8 @@ class Release203RegressionTest {
         rule.onNodeWithText("全选本地内容").assertIsDisplayed()
         rule.onNodeWithText("删除选中（0）").assertIsDisplayed()
         assertTrue("选择与取消选择不能删除本地文件", c.exists())
-        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
-        rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithTag("copy_catalog_report").performClick()
+        pressDetailBack()
+        rule.onNodeWithTag("copy_catalog_report").performScrollTo().performClick()
         rule.waitUntil(10_000) {
             rule.onAllNodesWithText("章节核对信息已复制", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
@@ -181,8 +176,8 @@ class Release203RegressionTest {
         rule.onAllNodesWithText("最近阅读")[0].performClick()
         rule.waitUntil(60_000) { rule.onAllNodesWithText(SelfTestComic.TITLE).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText(SelfTestComic.TITLE)[0].performClick()
-        rule.waitUntil(30_000) { rule.onAllNodesWithTag("manage_downloaded").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("manage_downloaded").performClick()
+        rule.openMangaDetailTools()
+        rule.onNodeWithTag("manage_downloaded").performScrollTo().performClick()
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("pick_${SelfTestComic.CH1_ID}"))
         rule.onNodeWithTag("volume_status_${SelfTestComic.CH1_ID}", useUnmergedTree = true)
             .assertTextEquals("部分下载 · 可补齐")
@@ -209,7 +204,9 @@ class Release203RegressionTest {
         val keptDigest = c.imageDigest(SelfTestComic.CH2_ID, 0)
         val before = c.mediaDigest()
         val local = runBlocking { gateway.httpText(endpoint.port, c.detailUrl) }
-        assertTrue(EngineData.mangaDetail(local.body)!!.readingChapters.none { it.id == SelfTestComic.CH1_ID })
+        val detail = requireNotNull(EngineData.mangaDetail(local.body))
+        assertTrue(SelfTestComic.CH1_ID in detail.partialDownloaded)
+        assertTrue(SelfTestComic.CH1_ID !in detail.downloaded)
         rule.openCachedShelf()
         val tag = "manga_cached:${c.sourceKey}:${c.comicIdValue}"
         rule.waitUntil(60_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
@@ -217,7 +214,7 @@ class Release203RegressionTest {
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_more").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
         rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithTag("manage_local_media").performClick()
+        rule.onNodeWithTag("manage_local_media").performScrollTo().performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("local_media_pick_${SelfTestComic.CH1_ID}").fetchSemanticsNodes().isNotEmpty() }
         if (InstrumentationRegistry.getArguments().getString("captureLocalMediaUi") == "true") {
             rule.mainClock.advanceTimeBy(600)
@@ -288,7 +285,7 @@ class Release203RegressionTest {
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_more").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
         rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithTag("manage_local_media").performClick()
+        rule.onNodeWithTag("manage_local_media").performScrollTo().performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("local_media_pick_qa-long-0").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("local_media_search").performTextInput("999")
         rule.onNodeWithTag("local_media_search").performImeAction()
@@ -363,7 +360,7 @@ class Release203RegressionTest {
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_more").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_detail_more"))
         rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithTag("manage_local_media").performClick()
+        rule.onNodeWithTag("manage_local_media").performScrollTo().performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("local_media_retry").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("local_media_delete").assertIsNotEnabled()
         assertTrue(rule.onAllNodesWithTag("local_media_pick_${SelfTestComic.CH1_ID}").fetchSemanticsNodes().isEmpty())
@@ -415,19 +412,19 @@ class Release203RegressionTest {
         rule.waitUntil(60_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag(tag).performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manage_downloaded"))
-        rule.onNodeWithTag("manage_downloaded").performClick()
+        rule.openMangaDetailTools()
+        rule.onNodeWithTag("manage_downloaded").performScrollTo().performClick()
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("select_all_downloaded"))
         rule.onNodeWithTag("select_all_downloaded").performClick()
         rule.onNodeWithTag("delete_selected").performClick()
         rule.onNodeWithTag("delete_confirm").performClick()
         try {
-            rule.onNodeWithTag("manage_downloaded").assertIsNotEnabled()
+            rule.onNodeWithTag("manage_downloaded").assertDoesNotExist()
             rule.onNodeWithTag("select_all_downloaded").assertIsNotEnabled()
             rule.onNodeWithTag("delete_selected").assertIsNotEnabled()
-            rule.onNodeWithTag("manga_read_primary").assertIsNotEnabled()
-            rule.onNodeWithTag("check_update").assertIsNotEnabled()
-            rule.onNodeWithTag("manga_detail_more").assertIsNotEnabled()
+            rule.onNodeWithTag("manga_read_primary").assertDoesNotExist()
+            rule.onNodeWithTag("check_update").assertDoesNotExist()
+            rule.onNodeWithTag("manga_detail_more").assertDoesNotExist()
         } finally {
             execUpdateFixture("_qa_delete_release.set()")
         }
@@ -436,9 +433,8 @@ class Release203RegressionTest {
         }
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("delete_selected"))
         rule.onNodeWithText("删除选中（2）").assertIsDisplayed()
-        rule.onNodeWithTag("manage_downloaded").assertIsEnabled()
+        rule.onNodeWithContentDescription("返回").assertIsEnabled()
         rule.onNodeWithTag("delete_selected").assertIsEnabled()
-        rule.onNodeWithTag("manga_detail_more").assertIsEnabled()
         assertTrue("失败不能删除夹具文件", c.exists())
         rule.onNodeWithTag("delete_selected").performClick()
         rule.onNodeWithTag("delete_confirm").assertIsDisplayed()
@@ -464,8 +460,8 @@ class Release203RegressionTest {
         rule.waitUntil(60_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag(tag).performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("check_update"))
-        rule.onNodeWithTag("check_update").performClick()
+        rule.openMangaDetailTools()
+        rule.onNodeWithTag("check_update").performScrollTo().performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("update_preview").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("update_preview"))
         rule.onNodeWithTag("update_preview").performClick()

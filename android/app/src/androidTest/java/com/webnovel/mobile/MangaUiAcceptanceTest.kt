@@ -188,10 +188,10 @@ class MangaUiAcceptanceTest {
         waitReaderEntry()
 
         // Low-frequency management is discoverable through More, not a large primary CTA.
-        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasText("更多"))
+        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasText("更多操作"))
         rule.onNodeWithTag("manga_detail_more").performClick()
-        rule.onNodeWithText("从书库移除").assertIsDisplayed()
-        rule.onNodeWithTag("copy_catalog_report").performClick()
+        rule.onNodeWithText("从书库移除").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("copy_catalog_report").performScrollTo().performClick()
         ev("详情页含『从书库移除』入口")
 
         // 从真实阅读器生成历史后，再从阅读历史入口进入同一作品：
@@ -272,7 +272,8 @@ class MangaUiAcceptanceTest {
         rule.onNodeWithText("未下载").assertIsDisplayed()
         // 2c) 按话勾选下载：只允许勾选未下载的话，选中后出现"下载选中（N 话）"
         //     （历史详情保留完整目录；第 3 话未下载、可从此处加入下载选择）
-        rule.onNodeWithTag("pick_${SelfTestComic.CH3_ID}").performClick()
+        rule.onNodeWithText("下载").performScrollTo().performClick()
+        rule.onNodeWithTag("pick_${SelfTestComic.CH3_ID}").performScrollTo().performClick()
         rule.waitUntil(20_000) {
             rule.onAllNodesWithText("下载选中（1 话）", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
@@ -281,6 +282,7 @@ class MangaUiAcceptanceTest {
         rule.waitUntil(20_000) {
             rule.onAllNodesWithText("下载选中", substring = true).fetchSemanticsNodes().isEmpty()
         }
+        rule.onNodeWithContentDescription("返回").performClick()
         ev("按话勾选下载：未下载话可勾选，出现下载入口，可清空")
 
         // 3) 原生阅读器：纵向连续看图，页码来自真实页数

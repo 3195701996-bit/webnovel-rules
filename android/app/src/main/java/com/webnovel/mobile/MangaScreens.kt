@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -41,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -311,6 +314,7 @@ fun MangaDetailScreen(
     onReadingStatus: ((String) -> Unit)? = null,
     onRelated: ((RelatedWork) -> Unit)? = null,
     onEditions: ((String) -> Unit)? = null,
+    onFullCatalog: (() -> Unit)? = null,
 ): Unit = key(source, comicId, localCatalog) {
     var detail by remember { mutableStateOf<MangaDetail?>(null) }
     var readIdx by remember { mutableIntStateOf(-1) }
@@ -318,10 +322,13 @@ fun MangaDetailScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var actionMsg by remember { mutableStateOf<String?>(null) }
     // 选择下载：只允许勾选**未下载**的话（已下载的不需要再下）
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selected by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     // 删除管理：开启后已下载的话/整卷可勾选删除（与下载勾选互斥）
-    var manageMode by remember { mutableStateOf(false) }
-    var deleteSel by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pane by rememberSaveable { mutableStateOf(MangaDetailPane.Catalog) }
+    val moreOpen = pane == MangaDetailPane.Tools
+    val manageMode = pane == MangaDetailPane.Manage
+    val downloadMode = pane == MangaDetailPane.Download
+    var deleteSel by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
@@ -537,35 +544,42 @@ fun MangaDetailScreen(
             else -> ""
         }
     }.orEmpty()
-    if (openCover.isNotEmpty()) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { coverMode = "" },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
-                TextButton(onClick = { coverMode = "" }) { Text("关闭完整封面") }
-                SubcomposeAsyncImage(model = openCover, imageLoader = loader, contentDescription = "完整封面",
-                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("full_cover"),
-                    loading = { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() } },
-                    error = { Box(Modifier.fillMaxSize(), Alignment.Center) { Text("封面加载失败") } })
-            }
+    MangaDetailCoverDialog(openCover, loader, onClose = { coverMode = "" })
+
+    val inputMode = LocalInputModeManager.current
+    var returnFocus by remember { mutableStateOf<MangaDetailPane?>(null) }
+    fun back() {
+        if (!deleting && inputMode.inputMode == InputMode.Keyboard) returnFocus = pane
+        when {
+            deleting -> Unit
+            manageMode -> { deleteSel = emptySet(); pane = MangaDetailPane.Tools }
+            downloadMode -> { selected = emptySet(); pane = MangaDetailPane.Catalog }
+            moreOpen -> pane = MangaDetailPane.Catalog
+            else -> onBack()
         }
     }
-
-    Scaffold(bottomBar = { FavoriteUndoBar(undoFavorite, favoriteWriter, ep.port, edition, enabled = !favoriteBusy) }, topBar = {
+    BackHandler(enabled = moreOpen || manageMode || downloadMode) { back() }
+    val catalogScroll = rememberLazyListState()
+    val toolsScroll = rememberLazyListState()
+    val selectionScroll = rememberLazyListState()
+    Scaffold(topBar = {
         TopAppBar(
-            title = { Text(detail?.title ?: "漫画详情", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = { Text(pane.title, Modifier.testTag("detail_pane_title")) },
             colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
                 containerColor = WnColors.bg,
                 titleContentColor = WnColors.ink,
                 navigationIconContentColor = WnColors.ink,
             ),
             navigationIcon = {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { back() }, enabled = !deleting) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
             },
         )
     }) { pad ->
         val d = detail
+        val resume = remember(d, readIdx) { d?.resumeIndex(readIdx) ?: -1 }
+        val currentIndex = if (d?.resume?.hasRecord == true || readIdx >= 0) resume else -1
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -574,12 +588,31 @@ fun MangaDetailScreen(
                     Spacer(Modifier.height(WnSpace.md))
                     Button(onClick = { reload() }) { Text("重试") }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize().testTag("manga_detail_list"),
-                    contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item {
+                else -> {
+                    val toolsFocus = remember { FocusRequester() }
+                    val manageFocus = remember { FocusRequester() }
+                    val downloadFocus = remember { FocusRequester() }
+                    LaunchedEffect(pane, returnFocus) {
+                        when {
+                            moreOpen && (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty()) &&
+                                returnFocus == MangaDetailPane.Manage -> manageFocus.requestFocus()
+                            pane == MangaDetailPane.Catalog && returnFocus == MangaDetailPane.Download ->
+                                if (d.readingChapters.any { it.id !in d.downloaded } || dl?.present == true)
+                                    downloadFocus.requestFocus() else toolsFocus.requestFocus()
+                            pane == MangaDetailPane.Catalog && returnFocus == MangaDetailPane.Tools -> toolsFocus.requestFocus()
+                        }
+                        returnFocus = null
+                    }
+                    val readingChapters = d.readingChapters
+                    val res = d.resume
+                    val autoDownload = currentAutoDownload.value
+                    val hasRecord = res?.hasRecord == true || readIdx >= 0
+                    val exact = res?.exact ?: (readIdx >= 0)
+                    val note = res?.note.orEmpty()
+                    val summary: @Composable () -> Unit = {
                         Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md,
-                            vertical = WnSpace.lg).clip(WnCardShape)
-                            .background(WnColors.surface).padding(WnSpace.md)) {
+                            vertical = WnSpace.xs).clip(WnCardShape)
+                            .padding(vertical = WnSpace.xs)) {
                             val localCover = d.primaryCover(ep, localCatalog)
                             SubcomposeAsyncImage(
                                 model = ImageRequest.Builder(ctx)
@@ -589,7 +622,7 @@ fun MangaDetailScreen(
                                 imageLoader = loader,
                                 contentDescription = d.title,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.width(110.dp).aspectRatio(0.72f)
+                                modifier = Modifier.width(58.dp).aspectRatio(0.72f)
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                                 success = {
                                     SubcomposeAsyncImageContent(modifier = Modifier.fillMaxSize().testTag("open_full_cover")
@@ -630,24 +663,12 @@ fun MangaDetailScreen(
                             )
                             Spacer(Modifier.width(WnSpace.md))
                             Column(Modifier.weight(1f)) {
-                                Text(d.title, style = MaterialTheme.typography.titleLarge,
-                                     fontWeight = FontWeight.Bold, maxLines = 3,
+                                Text(d.title, style = MaterialTheme.typography.titleMedium,
+                                     fontWeight = FontWeight.Bold, maxLines = 2,
                                      overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(WnSpace.sm))
-                                // 作者：点击 → 该源内搜索此作者（对齐 web/venera 标签交互）
-                                Row(verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                    WnTagChip("✎ " + d.author.ifBlank { "作者未知" },
-                                        accent = true) {
-                                        if (d.author.isNotBlank()) onSearchTag(d.author)
-                                    }
-                                    if (d.sourceName.isNotBlank()) {
-                                        Text("· " + d.sourceName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                Spacer(Modifier.height(WnSpace.xs))
+                                if (d.sourceName.isNotBlank()) Text(d.sourceName,
+                                    style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
                                 Text(
                                     buildString {
                                         append("共 ${d.readingChapters.size} 单元")
@@ -658,50 +679,41 @@ fun MangaDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.testTag("manga_detail_counts"),
                                 )
-                                if (d.tags.isNotEmpty()) {
-                                    Spacer(Modifier.height(WnSpace.xs))
-                                    // 标签：点击 → 该源内搜索此标签（可横向滑动）
-                                    Row(
-                                        Modifier.fillMaxWidth()
-                                            .horizontalScroll(
-                                                androidx.compose.foundation.rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(WnSpace.xs),
-                                    ) {
-                                        d.tags.forEach { t ->
-                                            WnTagChip(t) { onSearchTag(t) }
-                                        }
+                            }
+                        }
+                        Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = WnSpace.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                            Button(
+                                onClick = {
+                                    // 页码也要续（记录形如 "第47话 P30"，书库那行就写着
+                                    // P30）；同时把该话的**身份**传给阅读器，让它在自己
+                                    // 的列表里再定位一次（两份列表可能不一致）。
+                                    if (resume >= 0) {
+                                        val ch = readingChapters[resume]
+                                        // trusted：只有"有记录、但没能精确定位"时才是 false
+                                        // （那时阅读器不写回，避免覆盖用户进度）。
+                                        // 完全没有记录时必须 trusted=true —— 否则第一次阅读
+                                        // 也不会保存，永远建不出记录（实测：详情页永远停在
+                                        // "开始阅读"，四条用例连锁超时）。
+                                        onRead(resume, res?.page ?: 1, !hasRecord || exact,
+                                               note, ch.id, ch.label)
                                     }
-                                }
-                            }
-                        }
-                        AdvisoryDetail(gateway, ep, d.advisoryWork())
-                        onEditions?.let { show ->
-                            TextButton(onClick = {
-                                show(shelfManga(d.title, source, comicId, localCatalog || d.localOnly || source == "local_cbz"))
-                            }, modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("edition_entry")) { Text("作品版本") }
-                        }
-                        if (d.intro.isNotBlank()) {
-                            Text(d.intro, style = MaterialTheme.typography.bodySmall,
-                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                 maxLines = 4, overflow = TextOverflow.Ellipsis,
-                                 modifier = Modifier.padding(horizontal = WnSpace.lg))
-                            Spacer(Modifier.height(WnSpace.sm))
-                        }
-                        onRelated?.let { open ->
-                            RelatedWorksButton(gateway, ep, "manga", comicId, source, d.author, d.tags,
-                                recommendations = d.recommendations, open = open)
-                        }
-                        val resume = d.resumeIndex(readIdx)
-                        val readingChapters = d.readingChapters
-                        val res = d.resume
-                        val autoDownload = currentAutoDownload.value
-                        Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                            horizontalArrangement = Arrangement.End) {
-                            onReadingStatus?.let { edit ->
-                                TextButton(onClick = { edit(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("阅读状态") }
-                            }
-                            onShelves?.let { open ->
-                                TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("书架分组") }
+                                },
+                                enabled = resume >= 0 && !deleting,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .testTag("manga_read_primary"),
+                            ) {
+                                Text(
+                                    when {
+                                        resume < 0 -> "暂无可读章节"
+                                        !hasRecord -> "开始阅读"
+                                        exact -> "继续阅读 ${readingChapters[resume].label}"
+                                        else -> "继续阅读（${readingChapters[resume].label}）"
+                                    },
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             TextButton(onClick = {
                                 if (favoritedState == true) {
@@ -741,67 +753,10 @@ fun MangaDetailScreen(
                                 })
                             }
                         }
-                        // 三种状态必须分清楚（0.64.0）：
-                        //   · 完全没有阅读记录 → "开始阅读"（新漫画就该这么说）
-                        //   · 记录能精确定位   → "继续阅读 <话名>"
-                        //   · 记录只能近似定位 → "继续阅读（<话名>）" + 一行说明
-                        // 上一版把"无记录"也当成近似，新漫画显示成"继续阅读（第1话…）"，
-                        // 而且让四条既有用例（都点"开始阅读"）全部超时——实测抓出。
-                        val hasRecord = res != null || readIdx >= 0
-                        val exact = when {
-                            res != null -> res.exact
-                            readIdx >= 0 -> true
-                            else -> false
-                        }
-                        val note = res?.note.orEmpty()
-                        Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                            horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                            Button(
-                                onClick = {
-                                    // 页码也要续（记录形如 "第47话 P30"，书库那行就写着
-                                    // P30）；同时把该话的**身份**传给阅读器，让它在自己
-                                    // 的列表里再定位一次（两份列表可能不一致）。
-                                    if (resume >= 0) {
-                                        val ch = readingChapters[resume]
-                                        // trusted：只有"有记录、但没能精确定位"时才是 false
-                                        // （那时阅读器不写回，避免覆盖用户进度）。
-                                        // 完全没有记录时必须 trusted=true —— 否则第一次阅读
-                                        // 也不会保存，永远建不出记录（实测：详情页永远停在
-                                        // "开始阅读"，四条用例连锁超时）。
-                                        onRead(resume, res?.page ?: 1, !hasRecord || exact,
-                                               note, ch.id, ch.label)
-                                    }
-                                },
-                                enabled = resume >= 0 && !deleting,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1.5f).heightIn(min = 48.dp)
-                                    .testTag("manga_read_primary"),
-                            ) {
-                                Text(
-                                    when {
-                                        resume < 0 -> "暂无可读章节"
-                                        !hasRecord -> "开始阅读"
-                                        exact -> "继续阅读 ${readingChapters[resume].label}"
-                                        else -> "继续阅读（${readingChapters[resume].label}）"
-                                    },
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        manageMode = !manageMode
-                                        if (!manageMode) deleteSel = emptySet()
-                                    },
-                                    enabled = !deleting,
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                        .testTag("manage_downloaded"),
-                                ) {
-                                    Text(if (manageMode) "完成管理" else if (source == "local_cbz") "管理本地章节" else "下载管理",
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                        val palette = MaterialTheme.colorScheme
+                        val undoPalette = remember(palette) { palette.copy(inversePrimary = palette.inverseOnSurface) }
+                        MaterialTheme(colorScheme = undoPalette) {
+                            FavoriteUndoBar(undoFavorite, favoriteWriter, ep.port, edition, enabled = !favoriteBusy)
                         }
                         if (note.isNotBlank() && hasRecord) {
                             Text(
@@ -812,503 +767,549 @@ fun MangaDetailScreen(
                                     .testTag("manga_resume_note"),
                             )
                         }
-                        if (autoDownload != null) {
-                            MangaAutoDownloadRow(autoDownload, canEdit = !favoriteBusy && !undoFavorite.busy(edition),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg))
+                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                            if (localCatalog && source != "local_cbz" && onFullCatalog != null) {
+                                TextButton(onClick = onFullCatalog) { Text("查看完整目录") }
+                            }
+                            if (source != "local_cbz" && (readingChapters.any { it.id !in d.downloaded } || dl?.present == true)) {
+                                TextButton(onClick = { pane = MangaDetailPane.Download },
+                                    modifier = Modifier.focusRequester(downloadFocus)) { Text("下载") }
+                            }
+                            TextButton(onClick = { pane = MangaDetailPane.Tools },
+                                modifier = Modifier.focusRequester(toolsFocus).testTag("manga_detail_more")) { Text("更多操作") }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                            horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                            if (source != "local_cbz") {
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            checking = true
-                                            update = null
-                                            val revision = ++updateRevision
-                                            try {
-                                                val r = gateway.httpPost(ep.port,
-                                                    mangaPath(d.source, d.comicId, "/check-update"))
-                                                if (revision == updateRevision) {
-                                                    update = if (r.ok) EngineData.mangaUpdateCheck(r.body)
-                                                        else MangaUpdateCheck(false, false, 0, "", "HTTP ${r.code}", emptyList())
-                                                }
-                                            } finally { checking = false }
-                                        }
-                                    },
-                                    enabled = !checking && !deleting,
-                                    modifier = Modifier.testTag("check_update"),
-                                ) { Text(if (checking) "检查中…" else "检查更新") }
-                            }
-                            TextButton(
-                                onClick = {
-                                    zipLauncher.launch(Export.safeFileName(d.title, comicId) + if (source == "local_cbz") ".cbz" else ".zip")
-                                },
-                                enabled = !exporting && !deleting && (source == "local_cbz" || d.downloadedCount > 0),
-                            ) { Text(if (source == "local_cbz") "保存原 CBZ" else if (exporting) "导出中…" else "导出 ZIP") }
-                            if (spreadLauncher != null) {
-                                TextButton(
-                                    onClick = { spreadLauncher.launch(Export.safeFileName(d.title, comicId) + "-跨页标记版.cbz") },
-                                    enabled = !exporting && !deleting,
-                                ) { Text("导出跨页标记版 CBZ") }
-                            }
-                            MangaDetailMoreMenu(enabled = !deleting, onMetadata = { showMetadata = true },
-                                onEinkExport = if (!exporting) ({ showEinkExport = true }) else null,
-                                onMetadataCbz = if (!exporting) ({ showMetadataCbz = true }) else null,
-                                onLocalMedia = { showLocalMedia = true },
-                                onDuplicates = { showDuplicatePages = true },
-                                onTransfer = if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())
-                                    ({ showTransfer = true }) else null,
-                                onRemove = { confirmRemove = true }, onCopyCatalog = {
-                                runCatching {
-                                    val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                        as android.content.ClipboardManager
-                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
-                                        "漫画章节核对", mangaCatalogReport(d, update)))
-                                }.onSuccess {
-                                    actionMsg = "章节核对信息已复制（含作品名与章节 ID，无图片）；请确认后分享。"
-                                }.onFailure {
-                                    actionMsg = "复制章节核对信息失败，请重试。"
+                    }
+                    MangaDetailPanes(
+                        pane, summary, when {
+                            moreOpen -> toolsScroll
+                            manageMode || downloadMode -> selectionScroll
+                            else -> catalogScroll
+                        },
+                    ) {
+                        item {
+                            if (moreOpen) {
+                                DetailSection("作品资料")
+                                Text(d.title, Modifier.padding(horizontal = WnSpace.md),
+                                    style = MaterialTheme.typography.titleMedium)
+                                FlowRow(Modifier.padding(horizontal = WnSpace.md)) {
+                                    if (d.author.isNotBlank()) WnTagChip(d.author, accent = true) { onSearchTag(d.author) }
+                                    d.tags.forEach { tag -> WnTagChip(tag) { onSearchTag(tag) } }
                                 }
-                            })
-                            if (d.readingChapters.any { !d.downloaded.contains(it.id) }) {
-                            TextButton(
-                                onClick = {
-                                    // 补齐当前阅读目录的缺失单元（含整卷），按原 ID 提交。
-                                    val missing = d.readingChapters
-                                        .filterNot { d.downloaded.contains(it.id) }
-                                    if (missing.isEmpty()) {
-                                        actionMsg = "所有内容都已下载"
-                                    } else {
-                                        scope.launch {
-                                            // 只提交"未下载的话"这一份清单，服务端据此增量下载
-                                            val body = org.json.JSONObject()
-                                                .put("title", d.originalTitle ?: d.title)
-                                                .put("cover", d.cover)
-                                                .put("chapters", org.json.JSONArray(
-                                                    missing.map { it.id }))
-                                                .toString()
-                                            val r = gateway.httpPost(ep.port,
-                                                mangaPath(d.source, d.comicId, "/download"), body)
-                                            if (r.ok) downloadStarted()
-                                            actionMsg = downloadStartMessage(
-                                                r, "已创建下载任务：${missing.size} 个单元（见下载页）")
-                                        }
+                                if (d.intro.isNotBlank()) {
+                                    Text(d.intro, style = MaterialTheme.typography.bodySmall,
+                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                         modifier = Modifier.padding(horizontal = WnSpace.lg))
+                                    Spacer(Modifier.height(WnSpace.sm))
+                                }
+                                FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm)) {
+                                    AdvisoryDetail(gateway, ep, d.advisoryWork())
+                                    onEditions?.let { show ->
+                                        TextButton(onClick = {
+                                            show(shelfManga(d.title, source, comicId, localCatalog || d.localOnly || source == "local_cbz"))
+                                        }, modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("edition_entry")) { Text("作品版本") }
                                     }
-                                },
-                                enabled = !deleting && d.readingChapters.any { !d.downloaded.contains(it.id) },
-                            ) { Text("补齐下载") }
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                            horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                            update?.let { u ->
-                                if (u.ok && (u.hasUpdate || u.missingCount > 0)) {
-                                    Button(
+                                    onRelated?.let { open ->
+                                        RelatedWorksButton(gateway, ep, "manga", comicId, source, d.author, d.tags,
+                                            recommendations = d.recommendations, open = open)
+                                    }
+                                    onReadingStatus?.let { edit ->
+                                        TextButton(onClick = { edit(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("阅读状态") }
+                                    }
+                                    onShelves?.let { open ->
+                                        TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("书架分组") }
+                                    }
+                                    TextButton(onClick = { showMetadata = true }) { Text("编辑漫画资料") }
+                                }
+                                DetailSection("下载与更新")
+                                if (autoDownload != null) {
+                                    MangaAutoDownloadRow(autoDownload, canEdit = !favoriteBusy && !undoFavorite.busy(edition),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg))
+                                }
+                                if (source != "local_cbz") {
+                                    TextButton(
                                         onClick = {
-                                            // Only the checked source catalog is authoritative.
-                                            // An empty chapter selection means whole-book download
-                                            // to the API, so never synthesize it from old details.
-                                            val missing = u.missingIds.distinct()
                                             scope.launch {
-                                                val body = org.json.JSONObject()
-                                                    .put("title", d.originalTitle ?: d.title).put("cover", d.cover)
-                                                    .put("chapters", org.json.JSONArray(missing))
-                                                    .toString()
-                                                val rr = gateway.httpPost(ep.port,
-                                                    mangaPath(d.source, d.comicId, "/download"), body)
-                                                if (rr.ok) downloadStarted()
-                                                actionMsg = downloadStartMessage(
-                                                    rr, "已创建下载任务：缺失章节 ${missing.size} 个（见下载页）")
+                                                checking = true
+                                                update = null
+                                                val revision = ++updateRevision
+                                                try {
+                                                    val r = gateway.httpPost(ep.port,
+                                                        mangaPath(d.source, d.comicId, "/check-update"))
+                                                    if (revision == updateRevision) {
+                                                        update = if (r.ok) EngineData.mangaUpdateCheck(r.body)
+                                                            else MangaUpdateCheck(false, false, 0, "", "HTTP ${r.code}", emptyList())
+                                                    }
+                                                } finally { checking = false }
                                             }
                                         },
-                                        enabled = u.missingIds.isNotEmpty(),
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text("下载缺失章节（${u.missingIds.distinct().size}）") }
+                                        enabled = !checking && !deleting,
+                                        modifier = Modifier.testTag("check_update"),
+                                    ) { Text(if (checking) "检查中…" else "检查更新") }
                                 }
-                            }
-                        }
-                        update?.let { u ->
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                u.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (u.ok) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = WnSpace.lg),
-                            )
-                            if (u.ok && u.missingCount > 0 && u.missingIds.isEmpty()) {
-                                Text(
-                                    "没有取得可下载的章节清单，请重新检查更新；不会自动下载整本。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = WnSpace.lg),
-                                )
-                            }
-                            if (u.ok && u.catalogSummary.isNotBlank()) {
-                                Text(u.catalogSummary, style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = WnSpace.lg))
-                            }
-                            if (u.ok && u.catalogWarning.isNotBlank()) {
-                                Text(u.catalogWarning, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(horizontal = WnSpace.lg))
-                            }
-                            if (u.ok && u.missingNames.isNotEmpty()) {
-                                var previewExpanded by remember(u) { mutableStateOf(false) }
-                                TextButton(
-                                    onClick = { previewExpanded = !previewExpanded },
-                                    modifier = Modifier.padding(horizontal = WnSpace.lg)
-                                        .testTag("update_preview"),
-                                ) {
-                                    Text(if (previewExpanded) "收起待下载清单" else "查看待下载清单")
-                                }
-                                if (previewExpanded) {
-                                    Text(
-                                        u.missingNames.take(20).joinToString(" · ") +
-                                            if (u.missingCount > 20) "\n仅预览前 20 项，共 ${u.missingCount} 项待下载" else "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = WnSpace.lg),
-                                    )
-                                }
-                            }
-                        }
-                        if (selected.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
-                            Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            val ids = d.readingChapters.filter { selected.contains(it.id) }
-                                                .map { it.id }
-                                            val body = org.json.JSONObject()
-                                                .put("title", d.originalTitle ?: d.title)
-                                                .put("cover", d.cover)
-                                                .put("chapters", org.json.JSONArray(ids))
-                                                .toString()
-                                            val r = gateway.httpPost(ep.port,
-                                                mangaPath(d.source, d.comicId, "/download"), body)
-                                            if (r.ok) downloadStarted()
-                                            actionMsg = downloadStartMessage(
-                                                r, "已创建下载任务：选中的 ${ids.size} 个单元（见下载页）")
-                                            if (r.ok) selected = emptySet()
+                                Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
+                                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                                    update?.let { u ->
+                                        if (u.ok && (u.hasUpdate || u.missingCount > 0)) {
+                                            Button(
+                                                onClick = {
+                                                    // Only the checked source catalog is authoritative.
+                                                    // An empty chapter selection means whole-book download
+                                                    // to the API, so never synthesize it from old details.
+                                                    val missing = u.missingIds.distinct()
+                                                    scope.launch {
+                                                        val body = org.json.JSONObject()
+                                                            .put("title", d.originalTitle ?: d.title).put("cover", d.cover)
+                                                            .put("chapters", org.json.JSONArray(missing))
+                                                            .toString()
+                                                        val rr = gateway.httpPost(ep.port,
+                                                            mangaPath(d.source, d.comicId, "/download"), body)
+                                                        if (rr.ok) downloadStarted()
+                                                        actionMsg = downloadStartMessage(
+                                                            rr, "已创建下载任务：缺失章节 ${missing.size} 个（见下载页）")
+                                                    }
+                                                },
+                                                enabled = u.missingIds.isNotEmpty(),
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text("下载缺失章节（${u.missingIds.distinct().size}）") }
                                         }
-                                    },
-                                    modifier = Modifier.weight(1f).testTag("download_selected"),
-                                ) { Text("下载选中（${selected.size} 话）") }
-                                OutlinedButton(
-                                    onClick = { selected = emptySet() },
-                                ) { Text("清空选择") }
-                            }
-                        }
-                        // 删除管理入口：已下载的话/整卷可勾选后删除（用户明确点名才删）
-                        if (manageMode && (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())) {
-                            Spacer(Modifier.height(6.dp))
-                            Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
-                                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                if (manageMode) {
-                                    OutlinedButton(
-                                        onClick = { if (deleteSel.isNotEmpty())
-                                            confirmDelete = true },
-                                        enabled = deleteSel.isNotEmpty() && !deleting,
-                                        modifier = Modifier.weight(1f)
-                                            .testTag("delete_selected"),
-                                    ) {
-                                        Text(if (deleting) "删除中…"
-                                            else "删除选中（${deleteSel.size}）",
-                                            color = WnColors.danger)
                                     }
                                 }
-                            }
-                            if (manageMode) {
-                                val deletableIds = d.downloaded + d.partialDownloaded
-                                val allSelected = deletableIds.isNotEmpty() &&
-                                    deleteSel.containsAll(deletableIds)
+                                update?.let { u ->
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        u.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (u.ok) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(horizontal = WnSpace.lg),
+                                    )
+                                    if (u.ok && u.missingCount > 0 && u.missingIds.isEmpty()) {
+                                        Text(
+                                            "没有取得可下载的章节清单，请重新检查更新；不会自动下载整本。",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(horizontal = WnSpace.lg),
+                                        )
+                                    }
+                                    if (u.ok && u.catalogSummary.isNotBlank()) {
+                                        Text(u.catalogSummary, style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(horizontal = WnSpace.lg))
+                                    }
+                                    if (u.ok && u.catalogWarning.isNotBlank()) {
+                                        Text(u.catalogWarning, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(horizontal = WnSpace.lg))
+                                    }
+                                    if (u.ok && u.missingNames.isNotEmpty()) {
+                                        var previewExpanded by remember(u) { mutableStateOf(false) }
+                                        TextButton(
+                                            onClick = { previewExpanded = !previewExpanded },
+                                            modifier = Modifier.padding(horizontal = WnSpace.lg)
+                                                .testTag("update_preview"),
+                                        ) {
+                                            Text(if (previewExpanded) "收起待下载清单" else "查看待下载清单")
+                                        }
+                                        if (previewExpanded) {
+                                            Text(
+                                                u.missingNames.take(20).joinToString(" · ") +
+                                                    if (u.missingCount > 20) "\n仅预览前 20 项，共 ${u.missingCount} 项待下载" else "",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.padding(horizontal = WnSpace.lg),
+                                            )
+                                        }
+                                    }
+                                }
+                                if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            deleteSel = emptySet()
+                                            pane = MangaDetailPane.Manage
+                                        },
+                                        enabled = !deleting,
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                            .focusRequester(manageFocus).testTag("manage_downloaded"),
+                                    ) {
+                                        Text(if (source == "local_cbz") "管理本地章节" else "下载管理",
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                DetailSection("导出与管理")
                                 TextButton(
                                     onClick = {
-                                        deleteSel = if (allSelected) emptySet()
-                                            else deletableIds.toSet()
+                                        zipLauncher.launch(Export.safeFileName(d.title, comicId) + if (source == "local_cbz") ".cbz" else ".zip")
                                     },
-                                    enabled = !deleting && deletableIds.isNotEmpty(),
-                                    modifier = Modifier.padding(horizontal = WnSpace.lg)
-                                        .testTag("select_all_downloaded"),
+                                    enabled = !exporting && !deleting && (source == "local_cbz" || d.downloadedCount > 0),
+                                ) { Text(if (source == "local_cbz") "保存原 CBZ" else if (exporting) "导出中…" else "导出 ZIP") }
+                                if (spreadLauncher != null) {
+                                    TextButton(
+                                        onClick = { spreadLauncher.launch(Export.safeFileName(d.title, comicId) + "-跨页标记版.cbz") },
+                                        enabled = !exporting && !deleting,
+                                    ) { Text("导出跨页标记版 CBZ") }
+                                }
+                                MangaDetailFileActions(enabled = !deleting,
+                                    onEinkExport = if (!exporting) ({ showEinkExport = true }) else null,
+                                    onMetadataCbz = if (!exporting) ({ showMetadataCbz = true }) else null,
+                                    onLocalMedia = { showLocalMedia = true },
+                                    onDuplicates = { showDuplicatePages = true },
+                                    onTransfer = if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())
+                                        ({ showTransfer = true }) else null,
+                                    onRemove = { confirmRemove = true }, onCopyCatalog = {
+                                    runCatching {
+                                        val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                            as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                                            "漫画章节核对", mangaCatalogReport(d, update)))
+                                    }.onSuccess {
+                                        pane = MangaDetailPane.Catalog
+                                        actionMsg = "章节核对信息已复制（含作品名与章节 ID，无图片）；请确认后分享。"
+                                    }.onFailure {
+                                        actionMsg = "复制章节核对信息失败，请重试。"
+                                    }
+                                })
+                            }
+                            if (downloadMode && d.readingChapters.any { it.id !in d.downloaded }) {
+                                TextButton(
+                                    onClick = {
+                                        // 补齐当前阅读目录的缺失单元（含整卷），按原 ID 提交。
+                                        val missing = d.readingChapters
+                                            .filterNot { d.downloaded.contains(it.id) }
+                                        if (missing.isEmpty()) {
+                                            actionMsg = "所有内容都已下载"
+                                        } else {
+                                            scope.launch {
+                                                // 只提交"未下载的话"这一份清单，服务端据此增量下载
+                                                val body = org.json.JSONObject()
+                                                    .put("title", d.originalTitle ?: d.title)
+                                                    .put("cover", d.cover)
+                                                    .put("chapters", org.json.JSONArray(
+                                                        missing.map { it.id }))
+                                                    .toString()
+                                                val r = gateway.httpPost(ep.port,
+                                                    mangaPath(d.source, d.comicId, "/download"), body)
+                                                if (r.ok) downloadStarted()
+                                                actionMsg = downloadStartMessage(
+                                                    r, "已创建下载任务：${missing.size} 个单元（见下载页）")
+                                            }
+                                        }
+                                    },
+                                    enabled = !deleting && d.readingChapters.any { !d.downloaded.contains(it.id) },
+                                ) { Text("补齐下载") }
+                            }
+                            if (selected.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
+                                    horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                val ids = d.readingChapters.filter { selected.contains(it.id) }
+                                                    .map { it.id }
+                                                val body = org.json.JSONObject()
+                                                    .put("title", d.originalTitle ?: d.title)
+                                                    .put("cover", d.cover)
+                                                    .put("chapters", org.json.JSONArray(ids))
+                                                    .toString()
+                                                val r = gateway.httpPost(ep.port,
+                                                    mangaPath(d.source, d.comicId, "/download"), body)
+                                                if (r.ok) downloadStarted()
+                                                actionMsg = downloadStartMessage(
+                                                    r, "已创建下载任务：选中的 ${ids.size} 个单元（见下载页）")
+                                                if (r.ok) selected = emptySet()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("download_selected"),
+                                    ) { Text("下载选中（${selected.size} 话）") }
+                                    OutlinedButton(
+                                        onClick = { selected = emptySet() },
+                                    ) { Text("清空选择") }
+                                }
+                            }
+                            if (manageMode && (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty())) {
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = { confirmDelete = true },
+                                    enabled = deleteSel.isNotEmpty() && !deleting,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg)
+                                        .testTag("delete_selected"),
+                                ) {
+                                    Text(if (deleting) "删除中…" else "删除选中（${deleteSel.size}）",
+                                        color = WnColors.danger)
+                                }
+                                val deletableIds = d.downloaded + d.partialDownloaded
+                                val allSelected = deleteSel.containsAll(deletableIds)
+                                TextButton(
+                                    onClick = { deleteSel = if (allSelected) emptySet() else deletableIds },
+                                    enabled = !deleting,
+                                    modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("select_all_downloaded"),
                                 ) {
                                     Text(if (allSelected) "取消全选" else "全选本地内容")
                                 }
                             }
-                        }
-                        if (d.readingChapters.isNotEmpty()) {
-                            TextButton(onClick = { showChapterFinder = true },
-                                modifier = Modifier.padding(horizontal = WnSpace.lg)
-                                    .testTag("open_chapter_finder")) { Text("查找章节") }
-                        }
-                        actionMsg?.let {
-                            Spacer(Modifier.height(6.dp))
-                            Text(it, style = MaterialTheme.typography.labelMedium,
-                                 color = MaterialTheme.colorScheme.primary,
-                                 modifier = Modifier.padding(horizontal = WnSpace.lg))
-                            if (it.startsWith("阅读历史暂不可读")) {
-                                TextButton(onClick = { reload() }) { Text("重试读取历史") }
-                            } else if (it.startsWith("收藏状态读取失败")) {
-                                TextButton(onClick = { reload() }) { Text("重试读取收藏") }
+                            if (pane == MangaDetailPane.Catalog) {
+                                FlowRow(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md),
+                                    verticalArrangement = Arrangement.Center) {
+                                    Text(if (localCatalog || d.localOnly) "本地目录" else "完整目录",
+                                        Modifier.padding(end = WnSpace.sm, top = 12.dp),
+                                        style = MaterialTheme.typography.titleMedium)
+                                    if (d.readingChapters.isNotEmpty()) {
+                                        TextButton(onClick = { showChapterFinder = true },
+                                            modifier = Modifier.testTag("open_chapter_finder")) { Text("查找章节") }
+                                    }
+                                }
                             }
-                        }
-                        // 下载任务实时状态：章级/图级进度 + 暂停/继续（数据全部来自
-                        // 服务端轮询，不自己估算；停止原因照实显示）
-                        dl?.takeIf { it.present }?.let { st ->
-                            Spacer(Modifier.height(6.dp))
-                            WnHairlineCard(Modifier.padding(horizontal = WnSpace.lg)) {
-                                Column(Modifier.padding(WnSpace.md)) {
-                                    Text(
-                                        when (st.status) {
-                                            "running" -> "下载中：" + st.progressLabel
-                                            "queued" -> "下载排队中…"
-                                            "paused" -> "已暂停：" + st.progressLabel
-                                            "stopped" -> "已停止：" + st.progressLabel
-                                            "error" -> "下载失败：" + st.progressLabel
-                                            else -> st.progressLabel
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                    if (st.imagesTotal > 0) {
-                                        Spacer(Modifier.height(WnSpace.xs))
-                                        LinearProgressIndicator(
-                                            progress = {
-                                                (st.imagesDone.toFloat() /
-                                                    st.imagesTotal.coerceAtLeast(1))
-                                                    .coerceIn(0f, 1f)
+                            actionMsg?.let {
+                                Spacer(Modifier.height(6.dp))
+                                Text(it, style = MaterialTheme.typography.labelMedium,
+                                     color = MaterialTheme.colorScheme.primary,
+                                     modifier = Modifier.padding(horizontal = WnSpace.lg))
+                                if (it.startsWith("阅读历史暂不可读")) {
+                                    TextButton(onClick = { reload() }) { Text("重试读取历史") }
+                                } else if (it.startsWith("收藏状态读取失败")) {
+                                    TextButton(onClick = { reload() }) { Text("重试读取收藏") }
+                                }
+                            }
+                            // 下载任务实时状态：章级/图级进度 + 暂停/继续（数据全部来自
+                            // 服务端轮询，不自己估算；停止原因照实显示）
+                            dl?.takeIf { it.present && (moreOpen || downloadMode) }?.let { st ->
+                                Spacer(Modifier.height(6.dp))
+                                WnHairlineCard(Modifier.padding(horizontal = WnSpace.lg)) {
+                                    Column(Modifier.padding(WnSpace.md)) {
+                                        Text(
+                                            when (st.status) {
+                                                "running" -> "下载中：" + st.progressLabel
+                                                "queued" -> "下载排队中…"
+                                                "paused" -> "已暂停：" + st.progressLabel
+                                                "stopped" -> "已停止：" + st.progressLabel
+                                                "error" -> "下载失败：" + st.progressLabel
+                                                else -> st.progressLabel
                                             },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                        if (st.imagesTotal > 0) {
+                                            Spacer(Modifier.height(WnSpace.xs))
+                                            LinearProgressIndicator(
+                                                progress = {
+                                                    (st.imagesDone.toFloat() /
+                                                        st.imagesTotal.coerceAtLeast(1))
+                                                        .coerceIn(0f, 1f)
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                        if (st.stopReason.isNotBlank()) {
+                                            Spacer(Modifier.height(WnSpace.xs))
+                                            Text(st.stopReason,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (st.active || st.resumable) {
+                                            Spacer(Modifier.height(WnSpace.sm))
+                                            Row(horizontalArrangement =
+                                                    Arrangement.spacedBy(WnSpace.sm)) {
+                                                if (st.active) {
+                                                    OutlinedButton(
+                                                        enabled = !dlBusy,
+                                                        onClick = {
+                                                            dlBusy = true
+                                                            scope.launch {
+                                                                gateway.httpPost(ep.port,
+                                                                    "/api/manga/download/pause" +
+                                                                        "?source=${Uri.encode(source)}" +
+                                                                        "&cid=${Uri.encode(comicId)}")
+                                                                dl = fetchDl()
+                                                                dlBusy = false
+                                                            }
+                                                        },
+                                                        modifier = Modifier.testTag("dl_pause"),
+                                                    ) { Text("暂停下载") }
+                                                }
+                                                if (st.resumable) {
+                                                    OutlinedButton(
+                                                        enabled = !dlBusy,
+                                                        onClick = {
+                                                            dlBusy = true
+                                                            scope.launch {
+                                                                val r = gateway.httpPost(ep.port,
+                                                                    "/api/manga/download/resume" +
+                                                                        "?source=${Uri.encode(source)}" +
+                                                                        "&cid=${Uri.encode(comicId)}")
+                                                                actionMsg = if (r.ok) {
+                                                                    pollTick++
+                                                                    "已请求继续下载"
+                                                                } else {
+                                                                    "继续下载未启动：${r.body.take(100)}"
+                                                                }
+                                                                dlBusy = false
+                                                            }
+                                                        },
+                                                        modifier = Modifier.testTag("dl_resume"),
+                                                    ) { Text("继续下载") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            HorizontalDivider()
+                        }
+                        if (moreOpen) return@MangaDetailPanes
+                        // 整卷与分话均按稳定 ID 阅读；只有选择模式会改动勾选。
+                        if (d.volumes.isNotEmpty()) {
+                            item {
+                                Text("整卷（${d.volumes.size}）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = WnSpace.lg,
+                                        top = WnSpace.md))
+                            }
+                            itemsIndexed(d.volumes, key = { _, v -> "vol_" + v.id }) { vi, v ->
+                                val vDownloaded = d.downloaded.contains(v.id)
+                                val vHasLocal = vDownloaded || d.partialDownloaded.contains(v.id)
+                                val vInDl = dl?.chapterIds?.contains(v.id) == true
+                                val vActive = dl?.active == true
+                                val vCheckable = if (manageMode) vHasLocal
+                                    else downloadMode && !vDownloaded && !(vActive && vInDl)
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("detail_chapter:${v.id}")
+                                        .clickable(enabled = !deleting && (!manageMode || vHasLocal) && (!downloadMode || vCheckable)) {
+                                            if (manageMode) {
+                                                if (vHasLocal) deleteSel =
+                                                    if (deleteSel.contains(v.id))
+                                                        deleteSel - v.id else deleteSel + v.id
+                                            } else if (!downloadMode) {
+                                                onRead(vi, 1, true, "", v.id, v.label)
+                                            } else if (vCheckable) {
+                                                selected = if (selected.contains(v.id))
+                                                    selected - v.id else selected + v.id
+                                            }
+                                        }
+                                        .padding(horizontal = WnSpace.lg,
+                                            vertical = WnSpace.md),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (vCheckable) {
+                                        Checkbox(
+                                            enabled = !deleting,
+                                            checked = if (manageMode) deleteSel.contains(v.id)
+                                                      else selected.contains(v.id),
+                                            onCheckedChange = { on ->
+                                                if (manageMode) deleteSel =
+                                                    if (on) deleteSel + v.id else deleteSel - v.id
+                                                else selected =
+                                                    if (on) selected + v.id else selected - v.id
+                                            },
+                                            modifier = Modifier.testTag("pick_${v.id}"),
                                         )
                                     }
-                                    if (st.stopReason.isNotBlank()) {
-                                        Spacer(Modifier.height(WnSpace.xs))
-                                        Text(st.stopReason,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (st.active || st.resumable) {
-                                        Spacer(Modifier.height(WnSpace.sm))
-                                        Row(horizontalArrangement =
-                                                Arrangement.spacedBy(WnSpace.sm)) {
-                                            if (st.active) {
-                                                OutlinedButton(
-                                                    enabled = !dlBusy,
-                                                    onClick = {
-                                                        dlBusy = true
-                                                        scope.launch {
-                                                            gateway.httpPost(ep.port,
-                                                                "/api/manga/download/pause" +
-                                                                    "?source=${Uri.encode(source)}" +
-                                                                    "&cid=${Uri.encode(comicId)}")
-                                                            dl = fetchDl()
-                                                            dlBusy = false
-                                                        }
-                                                    },
-                                                    modifier = Modifier.testTag("dl_pause"),
-                                                ) { Text("暂停下载") }
-                                            }
-                                            if (st.resumable) {
-                                                OutlinedButton(
-                                                    enabled = !dlBusy,
-                                                    onClick = {
-                                                        dlBusy = true
-                                                        scope.launch {
-                                                            val r = gateway.httpPost(ep.port,
-                                                                "/api/manga/download/resume" +
-                                                                    "?source=${Uri.encode(source)}" +
-                                                                    "&cid=${Uri.encode(comicId)}")
-                                                            actionMsg = if (r.ok) {
-                                                                pollTick++
-                                                                "已请求继续下载"
-                                                            } else {
-                                                                "继续下载未启动：${r.body.take(100)}"
-                                                            }
-                                                            dlBusy = false
-                                                        }
-                                                    },
-                                                    modifier = Modifier.testTag("dl_resume"),
-                                                ) { Text("继续下载") }
-                                            }
-                                        }
-                                    }
+                                    Text("卷${vi + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(32.dp))
+                                    MangaDetailChapterLabel(v.label,
+                                        mangaChapterStatusLabel(
+                                            isReading = vi == currentIndex,
+                                            inDownloadTask = vActive && vInDl,
+                                            taskRunning = dl?.status == "running",
+                                            isCurrentDownloadChapter = dl?.currentChapterId == v.id,
+                                            downloaded = vDownloaded,
+                                            partiallyDownloaded = d.partialDownloaded.contains(v.id),
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                        statusModifier = Modifier.testTag("volume_status_${v.id}"),
+                                        statusColor = when {
+                                            vActive && vInDl && vDownloaded -> WnColors.accent
+                                            vActive && vInDl ->
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            vDownloaded ->
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            else -> WnColors.accent
+                                        },
+                                    )
                                 }
+                                HorizontalDivider(color = WnColors.line)
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        HorizontalDivider()
-                    }
-                    // 整卷排在最前面：是可下载单元（勾选后随下载任务走）；
-                    // 阅读器按话打开，整卷行点击 = 勾选，不进阅读器
-                    if (d.volumes.isNotEmpty()) {
-                        item {
-                            Text("整卷（${d.volumes.size}）",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = WnSpace.lg,
-                                    top = WnSpace.md))
-                        }
-                        itemsIndexed(d.volumes, key = { _, v -> "vol_" + v.id }) { vi, v ->
-                            val vDownloaded = d.downloaded.contains(v.id)
-                            val vHasLocal = vDownloaded || d.partialDownloaded.contains(v.id)
-                            val vInDl = dl?.chapterIds?.contains(v.id) == true
-                            val vActive = dl?.active == true
-                            val vCheckable = if (manageMode) vHasLocal
-                                else !vDownloaded && !(vActive && vInDl)
+                        itemsIndexed(d.chapters, key = { _, chapter -> "chapter_" + chapter.id }) { i, c ->
+                            // 卷/话组标题：只在分组变化处显示一次（服务端返回 group 字段）
+                            if (c.group.isNotBlank() &&
+                                (i == 0 || d.chapters[i - 1].group != c.group)) {
+                                Text(
+                                    c.group,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = WnSpace.lg, top = WnSpace.md),
+                                )
+                            }
+                            val downloaded = d.downloaded.contains(c.id)
+                            val partialDownloaded = d.partialDownloaded.contains(c.id)
+                            // 在下载任务里的话：有部分图片（被计为已下载）=「下载中」，
+                            // 还没轮到 =「排队中」——不能再笼统显示「已下载」
+                            val inDlTask = dl?.chapterIds?.contains(c.id) == true
+                            val dlActive = dl?.active == true
+                            val chapterStatus = mangaChapterStatusLabel(
+                                isReading = d.volumes.size + i == currentIndex,
+                                inDownloadTask = dlActive && inDlTask,
+                                taskRunning = dl?.status == "running",
+                                isCurrentDownloadChapter = dl?.currentChapterId == c.id,
+                                downloaded = downloaded,
+                                partiallyDownloaded = partialDownloaded,
+                            )
+                            // 管理模式可删除完整/部分本地内容；普通模式可下载或补齐未完成章节。
+                            val rowCheckable = if (manageMode) downloaded || partialDownloaded
+                                else downloadMode && !downloaded && !(dlActive && inDlTask)
                             Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable(enabled = !deleting) {
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("detail_chapter:${c.id}")
+                                    .clickable(enabled = !deleting && (pane == MangaDetailPane.Catalog || rowCheckable)) {
                                         if (manageMode) {
-                                            if (vHasLocal) deleteSel =
-                                                if (deleteSel.contains(v.id))
-                                                    deleteSel - v.id else deleteSel + v.id
-                                        } else if (vCheckable) {
-                                            selected = if (selected.contains(v.id))
-                                                selected - v.id else selected + v.id
+                                            // 管理模式：点行=勾选删除（不误进阅读器）
+                                            if (downloaded || partialDownloaded) deleteSel =
+                                                if (deleteSel.contains(c.id))
+                                                    deleteSel - c.id else deleteSel + c.id
+                                        } else if (downloadMode) {
+                                            if (rowCheckable) selected = if (c.id in selected) selected - c.id else selected + c.id
+                                        } else {
+                                            // 这是"用户明确选了这一话"：不算近似落点，页码从 1 开始
+                                            onRead(d.volumes.size + i, 1, true, "", c.id, c.label)
                                         }
                                     }
-                                    .padding(horizontal = WnSpace.lg,
-                                        vertical = WnSpace.md),
+                                    .padding(horizontal = WnSpace.lg, vertical = WnSpace.md),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (vCheckable) {
+                                if (rowCheckable) {
                                     Checkbox(
                                         enabled = !deleting,
-                                        checked = if (manageMode) deleteSel.contains(v.id)
-                                                  else selected.contains(v.id),
+                                        checked = if (manageMode) deleteSel.contains(c.id)
+                                                  else selected.contains(c.id),
                                         onCheckedChange = { on ->
                                             if (manageMode) deleteSel =
-                                                if (on) deleteSel + v.id else deleteSel - v.id
+                                                if (on) deleteSel + c.id else deleteSel - c.id
                                             else selected =
-                                                if (on) selected + v.id else selected - v.id
+                                                if (on) selected + c.id else selected - c.id
                                         },
-                                        modifier = Modifier.testTag("pick_${v.id}"),
+                                        modifier = Modifier.testTag("pick_${c.id}"),
                                     )
-                                } else {
-                                    Spacer(Modifier.width(48.dp))
                                 }
-                                Text("卷${vi + 1}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(40.dp))
-                                Text(v.label, style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f))
-                                Text(
-                                    mangaChapterStatusLabel(
-                                        isReading = vi == readIdx,
-                                        inDownloadTask = vActive && vInDl,
-                                        taskRunning = dl?.status == "running",
-                                        isCurrentDownloadChapter = dl?.currentChapterId == v.id,
-                                        downloaded = vDownloaded,
-                                        partiallyDownloaded = d.partialDownloaded.contains(v.id),
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.testTag("volume_status_${v.id}"),
-                                    color = when {
-                                        vActive && vInDl && vDownloaded -> WnColors.accent
-                                        vActive && vInDl ->
+                                Text("${i + 1}", style = MaterialTheme.typography.labelMedium,
+                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                     modifier = Modifier.width(40.dp))
+                                MangaDetailChapterLabel(c.label, chapterStatus, Modifier.weight(1f),
+                                    statusColor = when {
+                                        chapterStatus == "在读" -> MaterialTheme.colorScheme.primary
+                                        chapterStatus == "补齐中" || chapterStatus == "下载中" ->
+                                            WnColors.accent
+                                        chapterStatus == "排队中" ->
                                             MaterialTheme.colorScheme.onSurfaceVariant
-                                        vDownloaded ->
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        else -> WnColors.accent
+                                        chapterStatus == "部分下载 · 可补齐" -> WnColors.accent
+                                        chapterStatus == "已下载" -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                     },
                                 )
-                                if (!manageMode) {
-                                    TextButton(onClick = {
-                                        val idx = d.readingChapters.indexOfFirst { it.id == v.id }
-                                        if (idx >= 0) onRead(idx, 1, true, "", v.id, v.label)
-                                    }) { Text("阅读") }
-                                }
                             }
                             HorizontalDivider(color = WnColors.line)
                         }
-                    }
-                    itemsIndexed(d.chapters) { i, c ->
-                        // 卷/话组标题：只在分组变化处显示一次（服务端返回 group 字段）
-                        if (c.group.isNotBlank() &&
-                            (i == 0 || d.chapters[i - 1].group != c.group)) {
-                            Text(
-                                c.group,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = WnSpace.lg, top = WnSpace.md),
-                            )
-                        }
-                        val downloaded = d.downloaded.contains(c.id)
-                        val partialDownloaded = d.partialDownloaded.contains(c.id)
-                        // 在下载任务里的话：有部分图片（被计为已下载）=「下载中」，
-                        // 还没轮到 =「排队中」——不能再笼统显示「已下载」
-                        val inDlTask = dl?.chapterIds?.contains(c.id) == true
-                        val dlActive = dl?.active == true
-                        val chapterStatus = mangaChapterStatusLabel(
-                            isReading = d.volumes.size + i == readIdx,
-                            inDownloadTask = dlActive && inDlTask,
-                            taskRunning = dl?.status == "running",
-                            isCurrentDownloadChapter = dl?.currentChapterId == c.id,
-                            downloaded = downloaded,
-                            partiallyDownloaded = partialDownloaded,
-                        )
-                        // 管理模式可删除完整/部分本地内容；普通模式可下载或补齐未完成章节。
-                        val rowCheckable = if (manageMode) downloaded || partialDownloaded
-                            else !downloaded && !(dlActive && inDlTask)
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable(enabled = !deleting) {
-                                    if (manageMode) {
-                                        // 管理模式：点行=勾选删除（不误进阅读器）
-                                        if (downloaded || partialDownloaded) deleteSel =
-                                            if (deleteSel.contains(c.id))
-                                                deleteSel - c.id else deleteSel + c.id
-                                    } else {
-                                        // 点行=打开阅读；未下载的话同时用于勾选下载。
-                                        // 这是"用户明确选了这一话"：不算近似落点，页码从 1 开始
-                                        onRead(d.volumes.size + i, 1, true, "", c.id, c.label)
-                                    }
-                                }
-                                .padding(horizontal = WnSpace.lg, vertical = WnSpace.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // 未下载且不在进行中的任务里：可勾选（点方框只切换勾选，不打开阅读）
-                            if (rowCheckable) {
-                                Checkbox(
-                                    enabled = !deleting,
-                                    checked = if (manageMode) deleteSel.contains(c.id)
-                                              else selected.contains(c.id),
-                                    onCheckedChange = { on ->
-                                        if (manageMode) deleteSel =
-                                            if (on) deleteSel + c.id else deleteSel - c.id
-                                        else selected =
-                                            if (on) selected + c.id else selected - c.id
-                                    },
-                                    modifier = Modifier.testTag("pick_${c.id}"),
-                                )
-                            } else {
-                                Spacer(Modifier.width(48.dp))
-                            }
-                            Text("${i + 1}", style = MaterialTheme.typography.labelMedium,
-                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                 modifier = Modifier.width(40.dp))
-                            Text(c.label, style = MaterialTheme.typography.bodyMedium,
-                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                 modifier = Modifier.weight(1f))
-                            Text(
-                                chapterStatus,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when {
-                                    chapterStatus == "在读" -> MaterialTheme.colorScheme.primary
-                                    chapterStatus == "补齐中" || chapterStatus == "下载中" ->
-                                        WnColors.accent
-                                    chapterStatus == "排队中" ->
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    chapterStatus == "部分下载 · 可补齐" -> WnColors.accent
-                                    chapterStatus == "已下载" -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                },
-                            )
-                        }
-                        HorizontalDivider(color = WnColors.line)
                     }
                 }
             }
@@ -1388,7 +1389,7 @@ fun MangaDetailScreen(
                             }
                             if (deleteSucceeded) {
                                 deleteSel = emptySet()
-                                manageMode = false
+                                pane = MangaDetailPane.Catalog
                             }
                             deleting = false
                             reload()

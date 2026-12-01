@@ -157,9 +157,18 @@ class MangaAutoDownloadUiTest {
         }
         return ui.onNode(matcher)
     }
-    private fun click(label: String) = find(hasText(label) and hasClickAction() and isEnabled())
-        .performScrollTo().performClick()
-    private fun toggle() = find(autoDownloadSwitch and isEnabled()).performScrollTo().assertIsDisplayed()
+    private fun click(label: String) {
+        if (label == "取消收藏" || label == "收藏") {
+            if (ui.onAllNodes(hasTestTag("detail_pane_title") and hasText("更多操作")).fetchSemanticsNodes().isNotEmpty()) {
+                pressDetailBack()
+            }
+        }
+        find(hasText(label) and hasClickAction() and isEnabled()).performScrollTo().performClick()
+    }
+    private fun toggle(): SemanticsNodeInteraction {
+        ui.openMangaDetailTools()
+        return find(autoDownloadSwitch and isEnabled()).performScrollTo().assertIsDisplayed()
+    }
     private fun select(book: Edition) = ui.runOnIdle { current.value = book }
 
     private fun assertOffSummary() {
@@ -204,9 +213,9 @@ class MangaAutoDownloadUiTest {
         for (edition in listOf(east, west)) {
             select(edition)
             toggle().assertIsOff()
-            click("更多")
+            ui.openMangaDetailTools()
             find(hasText("从书库移除") and hasClickAction() and isEnabled())
-                .assertIsDisplayed().performClick()
+                .performScrollTo().assertIsDisplayed().performClick()
             find(hasText("从书库移除？") and hasAnyAncestor(isDialog())).assertIsDisplayed()
             ui.onNodeWithTag("remove_keep_files").assertHasClickAction()
             find(hasText("取消") and hasClickAction() and hasAnyAncestor(isDialog()))
@@ -222,6 +231,7 @@ class MangaAutoDownloadUiTest {
             nextRead = { HttpText(200, """{"enabled":"false","available":true}""") }
             nextWrite = { _, _ -> HttpText(503, """{"error":"测区目录暂时锁定"}""") }
         }
+        ui.openMangaDetailTools()
         find(hasText("响应格式异常", substring = true))
         ui.onNode(autoDownloadSwitch).assertDoesNotExist()
         click("重试读取自动下载状态")
@@ -331,10 +341,12 @@ class MangaAutoDownloadUiTest {
         toggle().assertIsOff()
         select(retired)
         find(hasText("取消收藏") and isEnabled())
+        ui.openMangaDetailTools()
         ui.runOnIdle { assertTrue(retired in gateway.reads) }
         ui.onNode(autoDownloadSwitch).assertDoesNotExist()
         select(imported)
         find(hasText("取消收藏") and isEnabled())
+        ui.openMangaDetailTools()
         ui.onNode(autoDownloadSwitch).assertDoesNotExist()
         ui.runOnIdle {
             assertTrue(imported !in gateway.reads)

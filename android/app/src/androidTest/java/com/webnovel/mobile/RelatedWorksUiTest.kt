@@ -25,6 +25,16 @@ class RelatedWorksUiTest {
                 comic.create()
                 val file = File(downloads, "${comic.sourceKey}/${comic.comicIdValue}/_info.json")
                 file.writeText(JSONObject(file.readText()).put("author", "验收作者").put("title", title).toString())
+                val cache = File(downloads.parentFile, "_cache/${comic.sourceKey}/${comic.comicIdValue}/_info_full.json")
+                val cached = JSONObject(cache.readText())
+                cached.getJSONObject("data").put("title", title).put("author", "验收作者")
+                cache.writeText(cached.toString())
+                val library = File(downloads.parentFile, "_library.json")
+                val rows = org.json.JSONArray(library.readText())
+                (0 until rows.length()).map(rows::getJSONObject).single {
+                    it.getString("source") == comic.sourceKey && it.getString("comic_id") == comic.comicIdValue
+                }.put("title", title)
+                library.writeText(rows.toString())
             }
             val image = File(downloads, "${first.sourceKey}/${first.comicIdValue}/ch-1/0000.jpg")
             val before = image.readBytes()
@@ -33,7 +43,7 @@ class RelatedWorksUiTest {
             val tag = "manga_cached:${first.sourceKey}:${first.comicIdValue}"
             rule.waitUntil(30_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag(tag).performClick()
-            rule.waitUntil(30_000) { rule.onAllNodesWithText("相似作品").fetchSemanticsNodes().isNotEmpty() }
+            rule.openMangaDetailTools()
             rule.onNodeWithText("相似作品").performClick()
             rule.waitUntil(30_000) { rule.onAllNodesWithText("同作者乙").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("同作者乙").performClick()
