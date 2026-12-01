@@ -68,6 +68,8 @@ internal fun DownloadsScreen(
     var checking by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var taskFilter by rememberSaveable { mutableStateOf("all") }
+    var showLinks by rememberSaveable(ep.instanceId) { mutableStateOf(false) }
+    val linkBatch: DownloadLinksBatch = androidx.lifecycle.viewmodel.compose.viewModel(key = "download-links:" + ep.instanceId)
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -79,6 +81,12 @@ internal fun DownloadsScreen(
             error = null
         }
         loading = false
+    }
+
+    if (showLinks) DownloadLinksDialog(linkBatch, gateway, ep.port) {
+        showLinks = false
+        if (linkBatch.accepted.isNotEmpty() || linkBatch.finished) scope.launch { refresh() }
+        linkBatch.close()
     }
 
     LaunchedEffect(ep) {
@@ -116,6 +124,7 @@ internal fun DownloadsScreen(
             Text("管理进行中的任务、暂停项和已完成记录。后台任务不会因离开页面而停止。",
                 style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim,
                 modifier = Modifier.padding(top = WnSpace.xs, bottom = WnSpace.md))
+            TextButton(onClick = { showLinks = true }) { Text("粘贴作品链接") }
             OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                 label = { Text("查找任务（作品名或漫画源）") },
                 modifier = Modifier.fillMaxWidth().testTag("download_task_query"),
