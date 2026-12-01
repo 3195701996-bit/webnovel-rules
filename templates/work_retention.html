@@ -1,0 +1,31 @@
+<dialog id="work-retention" aria-labelledby="retention-heading">
+  <header><h2 id="retention-heading">管理空间</h2><button type="button" data-close autofocus>关闭</button></header>
+  <p data-title></p>
+  <p>只回收这部作品已读章节的本机缓存。当前续读章和导入原件始终保留。</p>
+  <p data-reason hidden></p>
+  <form hidden>
+    <label><input type="checkbox" name="enabled"> 允许回收本作已读缓存</label>
+    <small>关闭并保存即可将整部作品排除在回收范围外。</small>
+    <label>保留最近章节数（0–1000） <input name="keep_latest" type="number" min="0" max="1000" step="1" inputmode="numeric" required></label>
+    <button type="submit">保存规则</button>
+  </form>
+  <section data-preview aria-label="回收预览" hidden>
+    <h3>回收预览</h3>
+    <p data-summary></p>
+    <fieldset data-picker aria-label="选择要回收的章节">
+      <div class="retention-actions"><button type="button" data-all>全选</button><button type="button" data-none>取消全选</button></div>
+      <ul data-chapters aria-label="可回收章节"></ul>
+      <output data-total></output>
+      <button type="button" data-review>核对所选章节</button>
+    </fieldset>
+  </section>
+  <section data-confirm aria-label="确认回收" hidden>
+    <h3 tabindex="-1">确认回收</h3>
+    <p data-confirm-total></p>
+    <ul data-confirm-list></ul>
+    <div class="retention-actions"><button type="button" data-back>返回选择</button><button type="button" data-apply>确认回收所选缓存</button></div>
+  </section>
+  <p role="status" aria-live="polite"></p>
+  <button type="button" data-refresh>刷新预览</button>
+</dialog>
+<script src="/static/js/work_retention.js"></script>

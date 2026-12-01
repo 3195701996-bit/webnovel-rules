@@ -120,6 +120,7 @@
 <link rel="stylesheet" href="/static/css/edition_links.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
 <link rel="stylesheet" href="/static/css/detail_accent.css">
+<link rel="stylesheet" href="/static/css/work_retention.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -170,6 +171,7 @@
       <button class="op-btn" id="activity-reread" type="button" hidden>从头重读</button>
       {% endif %}
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
+      <button type="button" class="op-btn" id="work-retention-open" aria-haspopup="dialog" hidden>管理空间</button>
       <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
       <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
       <a class="op-btn" id="reading-status" hidden>阅读状态</a>
@@ -248,6 +250,7 @@
 {% include 'related_dialog.html' %}
 {% include 'novel_cleaning_rules.html' %}
 {% include 'edition_links.html' %}
+{% include 'work_retention.html' %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
@@ -398,6 +401,7 @@ function restoreNovelChapterFocus() {
 window.addEventListener('pageshow', event => {
   if (event.persisted) restoreNovelChapterFocus();
 });
+const showWorkRetention = bindWorkRetention(KEY ? {kind:'novel', key:KEY} : null, loadLibraryMode);
 async function loadLibraryMode() {
   detailToc = null; detailChapters = [];
   $('#locate-current').hidden = true;
@@ -424,6 +428,7 @@ async function loadLibraryMode() {
     ContentAdvisories.setDetail(edition, [d.name || KEY,
       d.local_import ? '本地书库' : d.source_name || d.source_uid].filter(Boolean).join(' · '));
     configureTxtChapters(d);
+    showWorkRetention(d.name || KEY, d.done > 0 || d.local_import, d.local_import);
     showPublisherAccessibility(d.publisher_accessibility);
     document.title = d.name || NAME || KEY;
     $('#title').textContent = document.title;

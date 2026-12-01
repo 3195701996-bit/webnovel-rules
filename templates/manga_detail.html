@@ -166,6 +166,7 @@
 <link rel="stylesheet" href="/static/css/edition_links.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
 <link rel="stylesheet" href="/static/css/detail_accent.css">
+<link rel="stylesheet" href="/static/css/work_retention.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -302,6 +303,7 @@
   <button id="read-first" type="button" hidden onclick="openReader(0, 1, true)">从头阅读</button>
   <h3>作品与书架</h3>
   <div class="detail-options">
+    <button type="button" class="op-btn" id="work-retention-open" aria-haspopup="dialog" hidden>管理空间</button>
     <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
     <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
     <button class="op-btn" type="button" id="edit-manga-metadata" aria-haspopup="dialog" disabled>编辑漫画资料</button>
@@ -443,6 +445,7 @@
 <script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/manga_metadata_cbz.js"></script>
 <script src="/static/js/manga_eink_export.js"></script>
+{% include 'work_retention.html' %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
@@ -673,6 +676,7 @@ async function loadReadingHistory() {
     continueBtn.disabled = true;
   }
 }
+const showWorkRetention = bindWorkRetention({kind:'manga', source:SOURCE, key:CID}, load);
 async function load() {
   $('#detail-load-error').hidden = true;
   $('.manga-work-layout').hidden = false;
@@ -767,6 +771,7 @@ async function load() {
     const readingUnits = vols.concat(chs);
     const downloaded = new Set(detail.downloaded || []);
     const partialDownloaded = new Set(detail.partial_downloaded || []);
+    showWorkRetention(detail.title || CID, downloaded.size || partialDownloaded.size || detail.local_import, detail.local_import);
     missingDownloadIds = readingUnits.filter(c => !downloaded.has(c.id) &&
       (!LOCAL_CATALOG || partialDownloaded.has(c.id)) && SOURCE !== 'local_cbz' && !detail.gone).map(c => String(c.id));
     updateCatalogActions(readingUnits.length, detail.title);
