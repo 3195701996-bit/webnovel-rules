@@ -1,10 +1,20 @@
 # 同类阅读产品功能差距与迭代机会
 
-本轮调研于 2026 年 11 月 29–30 日核对。对照范围包括 Android 独立 APK、桌面 Web 和共享 Python 引擎。参考基线为 3.0.0 及本地工作树（基础提交 `659764e5`）。已落在候选代码里的能力也算已有。首轮对照 42 个项目，记录 110 项差异，其中 71 项缺少入口、38 项可深化、1 项存在双端差异。第二轮增加 Kindle、Kobo、Libby、wallabag 和 Sigil，沿具体操作补录 12 项。第三轮查阅 ReadEra、Librera、FBReader、Moon+ Reader 和 PocketBook Reader 的官方说明，新增 7 项。第四轮复核已收录的 Thorium Desktop，并新增 Dolphin EasyReader。四轮累计 53 个产品或开源项目、133 个比较项。第五轮增加 Serial Reader、The StoryGraph 和 Hardcover，补录 6 个读者任务。第六轮增加 BookWyrm 与 Open Library，核对已有书架与版本管理需求的验收条件。累计 58 个参考产品、139 项差异。按各项首次核查时的状态统计，92 项缺少入口、46 项可深化、1 项属于双端差异。开发进展单独列在[4.0.0 验收记录](4.0.0-development.md)。
+前六轮于 2026 年 11 月 29–30 日核对。对照范围包括 Android 独立 APK、桌面 Web 和共享 Python 引擎。参考基线为 3.0.0 及本地工作树（基础提交 `659764e5`）。已落在候选代码里的能力也算已有。首轮对照 42 个项目，记录 110 项差异，其中 71 项缺少入口、38 项可深化、1 项存在双端差异。第二轮增加 Kindle、Kobo、Libby、wallabag 和 Sigil，沿具体操作补录 12 项。第三轮查阅 ReadEra、Librera、FBReader、Moon+ Reader 和 PocketBook Reader 的官方说明，新增 7 项。第四轮复核已收录的 Thorium Desktop，并新增 Dolphin EasyReader。四轮累计 53 个产品或开源项目、133 个比较项。第五轮增加 Serial Reader、The StoryGraph 和 Hardcover，补录 6 个读者任务。第六轮增加 BookWyrm 与 Open Library，核对已有书架与版本管理需求的验收条件。累计 58 个参考产品、139 项差异。按各项首次核查时的状态统计，92 项缺少入口、46 项可深化、1 项属于双端差异。开发进展单独列在[4.0.0 验收记录](4.0.0-development.md)。
 
 **4.0.0 完成条件。** 全部 139 项都需要满足各自的用户操作和适用平台验收。下表的“起点”保留首次调研结论。“4.0.0 验收”跟踪当前交付证据；“待核验”表示仍需检查实现、补齐差距或实际操作。部分场景通过的条目保留未结事项。下方三个组合样机另行核验，不重复计入编号。[阶段构建验收](4.0.0-development.md)
 
 扩展调查新增了逐仓索引、来源对照和七个验收场景。有关联的场景沿用原编号；基础来源在独立清单记录运行结果。[书源与项目扩展调查](source-and-project-audit.md)
+
+## 第七轮扩展清单 · 2026 年 12 月 1 日
+
+新增 14 个可独立验收的研究候选，沿用编号 140–153。另为 007、008、025、035、044、081、083、086、120 补充操作情境。原 139 项的 4.0.0 验收进度仍按原表记录。新增候选各有本地代码依据、上游资料及双端验收设计，尚待排期和产品验证。[第七轮研究全文](research/reader-workflows-round-7.md) · [171 个 GitHub 命中仓库](research/github-reader-round-7.md)
+
+| 工作范围 | 新增候选 |
+|---|---|
+| 追更、离线、内容质量 | [140 提前备好整话](research/reader-workflows-round-7.md#r140) · [141 原址旧章修订](research/reader-workflows-round-7.md#r141) · [142 跨章推广页脚](research/reader-workflows-round-7.md#r142) · [143 翻章前提示跳号](research/reader-workflows-round-7.md#r143) · [144 单书译组偏好](research/reader-workflows-round-7.md#r144) · [145 书架坏档定位和替换](research/reader-workflows-round-7.md#r145) |
+| 书目与导出 | [146 合订本收录范围](research/reader-workflows-round-7.md#r146) · [147 沿下一章生成目录](research/reader-workflows-round-7.md#r147) · [148 多作品合订 EPUB](research/reader-workflows-round-7.md#r148) · [149 图书馆扫描册](research/reader-workflows-round-7.md#r149) |
+| 阅读辅助与家庭书库 | [150 读屏时报告当前位置](research/reader-workflows-round-7.md#r150) · [151 PDF 按栏阅读](research/reader-workflows-round-7.md#r151) · [152 原句生词复习](research/reader-workflows-round-7.md#r152) · [153 家庭到书申请](research/reader-workflows-round-7.md#r153) |
 
 ## 从实际使用出发
 

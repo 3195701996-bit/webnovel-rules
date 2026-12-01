@@ -2,6 +2,8 @@
 
 2026-11-30。原有 139 个读者任务继续按各自的验收条件推进。本次增加书源盘点、扩源候选、按仓库检索的功能索引，以及来源维护和家庭书库的验收场景。[原有功能对照](competitor-feature-gaps.md) · [GitHub 逐仓索引](research/github-reader-index.md) · [书源实测明细](research/source-stage-results.md)
 
+12 月 1 日的扩展检索与 140–153 号研究候选已另行归档，按仓库 ID 与本页旧样本核重。[第七轮功能与验收设计](research/reader-workflows-round-7.md) · [新增检索快照](research/github-reader-round-7.md)
+
 ## 基础能力核查
 
 | 检查对象 | 结果 | 读者会感受到什么 |
