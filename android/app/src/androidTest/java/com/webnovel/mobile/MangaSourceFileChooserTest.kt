@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** Real production WebView, system Downloads picker and embedded registry in a disposable app. */
@@ -48,18 +49,31 @@ class MangaSourceFileChooserTest {
     private fun until(condition: String) = ui.waitUntil(20_000) { js(condition) == "true" }
 
     private fun pickFile(filename: String?) {
-        js("document.querySelector('#file').scrollIntoView({block:'center'})")
+        val system = inst.uiAutomation
+        ui.waitUntil(10_000) {
+            var focused = false
+            inst.runOnMainSync { focused = web.hasWindowFocus() && web.isShown }
+            focused && js("document.visibilityState === 'visible'") == "true"
+        }
+        system.waitForIdle(300, 5000)
+        js("document.querySelector('#file').scrollIntoView({block:'center',behavior:'instant'})")
+        val drawn = CountDownLatch(1)
+        inst.runOnMainSync {
+            web.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) { drawn.countDown() }
+            })
+        }
+        assertTrue("File input was not drawn", drawn.await(5, TimeUnit.SECONDS))
         val point = JSONArray(js("""(() => {const r=document.querySelector('#file').getBoundingClientRect();
-            return [(r.x+r.width/2)*devicePixelRatio,(r.y+r.height/2)*devicePixelRatio];})()"""))
+            return [(r.x+Math.min(24,r.width/2))*devicePixelRatio,(r.y+r.height/2)*devicePixelRatio];})()"""))
         val origin = IntArray(2)
         inst.runOnMainSync { web.getLocationOnScreen(origin) }
         Shell.run("input tap ${origin[0]+point.getInt(0)} ${origin[1]+point.getInt(1)}")
-        val system = inst.uiAutomation
         ui.waitUntil(15_000) { system.rootInActiveWindow?.packageName?.toString()?.endsWith("documentsui") == true }
+        system.waitForIdle(300, 5000)
         if (filename == null) {
             Shell.run("input keyevent KEYCODE_BACK")
         } else {
-            system.waitForIdle(300, 5000)
             if (system.rootInActiveWindow?.findAccessibilityNodeInfosByText(filename).orEmpty().none {
                     it.text?.toString() == filename }) {
                 ui.pickDocumentNode { it.contentDescription?.toString() in
