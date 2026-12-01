@@ -1,6 +1,9 @@
 package com.webnovel.mobile
 
 import android.content.ComponentName
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -14,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -26,6 +30,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
 
 class ReaderDictionaryDeviceTest {
@@ -38,10 +44,11 @@ class ReaderDictionaryDeviceTest {
     private val book by lazy { SelfTestBook("word053-$id", "港口手记-$id") }
     private val name = "航港词汇-$id"
     private val line = "Between ＨＡＲＢＯＲ and quay 港口。"
-    private val gateway by lazy { EngineGateway(ctx) }
+    private lateinit var gateway: EngineGateway
     private val store by lazy { ReaderDictionaries(ctx) }
     private lateinit var ep: EngineEndpoint
     private var oldAirplane = false
+    private var offlineActivity: ActivityScenario<MainActivity>? = null
     private var oldComponent = 0
     private val component by lazy { ComponentName(ctx,LocalServerService::class.java) }
 
@@ -49,6 +56,7 @@ class ReaderDictionaryDeviceTest {
         Assume.assumeTrue(Shell.run("getprop ro.kernel.qemu").trim() == "1" && ctx.packageName.endsWith(".inboxqa"))
         oldAirplane = Shell.run("settings get global airplane_mode_on").trim() == "1"
         oldComponent = ctx.packageManager.getComponentEnabledSetting(component)
+        gateway = EngineGateway(ctx)
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
         book.create()
         val dir = File(OfflineStore.runtimeDir(ctx),"books/${book.bookKey}")
@@ -61,6 +69,7 @@ class ReaderDictionaryDeviceTest {
 
     @After fun cleanup() {
         if (!::ep.isInitialized) return
+        offlineActivity?.close()
         ui.activityRule.scenario.close()
         ctx.packageManager.setComponentEnabledSetting(component,oldComponent,PackageManager.DONT_KILL_APP)
         if (!oldAirplane) Shell.run("cmd connectivity airplane-mode disable")
@@ -215,18 +224,29 @@ class ReaderDictionaryDeviceTest {
         unchanged(online,top)
         Log.i("Dictionary053","SAF four files; airplane mode; loopback install; normalized fullwidth query; page 2; returned y=$top")
 
-        // Leave the reader through normal navigation so Activity recreation starts on the shelf.
-        repeat(5) {
-            if (ui.onAllNodesWithTag("nav_shelf").fetchSemanticsNodes().isEmpty()) {
-                ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-                ui.waitForIdle()
+        ui.activityRule.scenario.close()
+        runBlocking { assertTrue(gateway.stopEngine()) }
+        val changed = CountDownLatch(1)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context,intent: Intent) {
+                if (intent.data?.schemeSpecificPart == ctx.packageName &&
+                    component.className in intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST).orEmpty()) changed.countDown()
             }
         }
-        tag("nav_shelf")
-        runBlocking { assertTrue(gateway.stopEngine()) }
-        ctx.packageManager.setComponentEnabledSetting(component,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP)
+        val filter = IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply { addDataScheme("package") }
+        ctx.registerReceiver(receiver,filter)
+        try {
+            ctx.packageManager.setComponentEnabledSetting(component,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP)
+            assertTrue("系统应广播服务组件已停用",changed.await(15,TimeUnit.SECONDS))
+        } finally { ctx.unregisterReceiver(receiver) }
+        gateway.close()
+        gateway = EngineGateway(ctx)
+        val serviceName = "${ctx.packageName}/${LocalServerService::class.java.name}"
+        ui.waitUntil("停机后释放所有服务绑定",12_000) {
+            "ServiceRecord{" !in Shell.run("dumpsys activity services $serviceName")
+        }
         assertFalse(runBlocking { gateway.httpText(ep.port,"/api/books").ok })
-        ui.activityRule.scenario.recreate()
+        offlineActivity = ActivityScenario.launch(MainActivity::class.java)
         tag("offline_shelf").performScrollToNode(hasText(book.title))
         tap(book.title)
         tag("disk_resume").performClick()
