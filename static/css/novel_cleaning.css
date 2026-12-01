@@ -1,5 +1,19 @@
 .novel-cleaning { box-sizing:border-box; inset:0; margin:auto; width:min(640px,calc(100% - 32px)); max-height:85dvh; padding:24px; border:1px solid var(--border); border-radius:12px; background:var(--bg); color:var(--text); }
 .novel-cleaning::backdrop { background:rgb(0 0 0 / .4); }
+#clean-batches[open] { display:flex; flex-direction:column; gap:.6rem; max-height:94dvh; }
+#clean-batches h2 { margin:0; }
+#clean-batches [data-content] { min-height:0; max-height:none; overscroll-behavior:contain; }
+#clean-batches section { border-top:1px solid var(--border); padding:.6rem 0; }
+#clean-batches section label { display:flex; align-items:center; gap:.6rem; min-height:44px; }
+#clean-batches section input { width:1.2rem; height:1.2rem; flex:none; }
+#clean-batches dd { margin:0 0 .6rem; font-family:monospace; overflow-wrap:anywhere; }
+#clean-batches .batch-item { width:100%; text-align:start; margin-bottom:.4rem; }
+#clean-batches [role=status] { overflow-wrap:anywhere; }
+@media(max-width:480px) {
+  #clean-batches { width:calc(100% - 12px); padding:12px; }
+  #clean-batches [data-actions] { gap:5px; }
+  #clean-batches [data-actions] button { padding:5px 8px; }
+}
 .novel-cleaning h2 { margin:0 0 16px; font-size:1.2rem; }
 .novel-cleaning-content { max-height:50dvh; overflow:auto; overflow-wrap:anywhere; font-size:.9rem; }
 .novel-cleaning-content p { margin:0 0 8px; line-height:1.6; }

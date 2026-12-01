@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  root.mountNovelCleaning = function ({button, key, request, reload, mountRules}) {
+  root.mountNovelCleaning = function ({button, key, request, reload, mountRules, openBatches}) {
     const make = tag => document.createElement(tag);
     const dialog = make('dialog');
     dialog.className = 'novel-cleaning';
@@ -25,6 +25,7 @@
     let preview = null, keep = new Set(), offset = 0, seq = 0, writing = false;
     let stale = false;
     const refresh = action(tools, '重新预览本书', scan);
+    if (openBatches) action(tools, '清洗批次', () => openBatches(null, scan));
     if (mountRules) {
       let rulesChanged = false;
       const openRules = mountRules({path:path + '/rules', request, invalidate() {
@@ -169,6 +170,7 @@
         status.textContent = '已清洗 ' + data.changed + ' 章，保留 ' + data.kept_count + ' 章；' +
           (data.txt_rebuilt ? 'TXT已重建。' : 'TXT未重建。');
         for (const failure of (data.failed || []).slice(0, 3)) line('失败：' + failure.reason);
+        if (data.batch_id && openBatches) action(content, '查看本次检查点', () => openBatches(data.batch_id));
         try { await reload(); } catch (_) { line('请关闭后刷新详情。'); }
       } catch (error) { stale = true; status.textContent = '清洗未确认，请重新预览：' + error.message; }
       finally { tools.inert = false; content.inert = false; writing = false; cancel.textContent = '关闭'; cancel.disabled = false; cancel.focus(); }

@@ -187,6 +187,7 @@
         <button class="op-btn" id="txt-chapters-btn" type="button" aria-haspopup="dialog" hidden>调整分章</button>
         {% if request.args.get('key') %}<a class="op-btn" href="{{ url_for('novel_annotation_export_page', book_key=request.args.get('key')) }}">导出划线笔记</a>{% endif %}
         <button class="op-btn" id="recovery-btn" type="button">恢复清洗前原文</button>
+        <button class="op-btn" id="clean-batches-open" type="button" aria-haspopup="dialog">清洗批次</button>
         <a class="op-btn" id="original-file" hidden download>保存导入原文件</a>
         <button class="op-btn" id="reader-export-btn" type="button">导出电子书</button>
         <button class="op-btn" id="metadata-btn" type="button">刷新书名与作者</button>
@@ -255,6 +256,7 @@
 </dialog>
 {% include 'related_dialog.html' %}
 {% include 'novel_cleaning_rules.html' %}
+{% include 'novel_cleaning_batches.html' %}
 {% include 'edition_links.html' %}
 {% include 'work_retention.html' %}
 {% include 'reading_position.html' %}
@@ -266,6 +268,7 @@
 <script src="/static/js/novel_chapter_filters.js"></script>
 <script src="/static/js/novel_cleaning.js"></script>
 <script src="/static/js/novel_cleaning_rules.js"></script>
+<script src="/static/js/novel_cleaning_batches.js"></script>
 <script src="/static/js/novel_recovery.js"></script>
 {% include 'epub_update.html' %}
 {% include 'novel_volume_export.html' %}
@@ -866,7 +869,9 @@ async function loadSearchDetail(src, gen, signal, work, fromLink) {
 const configureTxtChapters = KEY ? mountNovelTxtChapters(KEY) : null;
 if (KEY) {
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
-  mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules});
+  const openBatches = mountCleaningBatches(KEY, requestJSON, loadLibraryMode);
+  $('#clean-batches-open').onclick = () => openBatches();
+  mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules, openBatches});
   mountNovelRecovery({button: $('#recovery-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   mountReaderExport({openVolumes:bindNovelVolumeExport(KEY, requestJSON), openUpdate:bindEpubUpdate(KEY), button: $('#reader-export-btn'), key: KEY, request: requestJSON, name: () => $('#title').textContent});
   loadLibraryMode();
