@@ -203,7 +203,7 @@ html, body { transition: background .2s, color .2s; }
 #reader-pages { justify-content:center; }
 #reader-pages output { min-width:6rem; text-align:center; font-variant-numeric:tabular-nums; }
 @media (max-width:768px) {
-  body:has(.reader-jump-dialog[open]) :is(.reader-side, #toc-overlay) { display:none; }
+  body:has(.reader-jump-dialog[open], #novel-daily-schedule[open]) :is(.reader-side, #toc-overlay) { display:none; }
   #publication-return { bottom:calc(76px + env(safe-area-inset-bottom)); }
   #paper.paged + .reader-tools { flex-direction:column; }
   #paper.paged .reader-flow { height:max(6rem, calc(100dvh - 280px - var(--guide-space, 0px) - env(safe-area-inset-bottom))); }
@@ -275,6 +275,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <link rel="stylesheet" href="/static/css/novel_reading_guide.css">
 <link rel="stylesheet" href="/static/css/novel_reading_time.css">
 <link rel="stylesheet" href="/static/css/novel_references.css">
+<link rel="stylesheet" href="/static/css/novel_daily_schedule.css">
 </head>
 <body>
 <header class="topbar">
@@ -484,8 +485,67 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button class="btn small" type="button" data-action="complete" hidden>完成本段</button>
     <button class="btn small" type="button" data-action="pause" hidden>暂停计划</button>
     <button class="btn small" type="button" data-action="resume" hidden>恢复计划</button>
+    <button class="btn small" type="button" data-schedule aria-haspopup="dialog" aria-controls="novel-daily-schedule" hidden>阅读日程</button>
     <button class="btn small" type="button" data-retry hidden>重新加载计划</button>
   </footer>
+</dialog>
+<dialog id="novel-daily-schedule" aria-labelledby="daily-schedule-title">
+  <header>
+    <h2 id="daily-schedule-title">阅读日程</h2><span data-plan-status hidden></span>
+    <button class="btn small" type="button" data-back autofocus>返回计划</button>
+  </header>
+  <p role="status" aria-live="polite"></p>
+  <button class="btn small" type="button" data-retry hidden>重新加载日程</button>
+  <div class="schedule-body" hidden>
+    <section class="schedule-overview" aria-label="日程概览">
+      <div><span>到期未读</span><strong data-due></strong></div>
+      <div><span>已读段数</span><strong data-read></strong></div>
+      <p data-first></p>
+    </section>
+    <div class="schedule-settings">
+      <details data-adjust>
+        <summary>调整未读日程</summary>
+        <form>
+          <p>从所选日期起，按段号每天安排一个未读段。已读段保留原日期。</p>
+          <label>开始日期<input type="date" required></label>
+          <button class="btn small" type="submit">重新排期</button>
+        </form>
+      </details>
+      <details data-calendar>
+        <summary>日历订阅</summary>
+        <p>日历显示最早逾期的一个未读段，以及从今天起最多 30 个未读段。每段安排在日历当地时间上午 9 点，并附带提醒。暂停或完成计划后，订阅中没有事件。</p>
+        <p data-calendar-zone hidden></p>
+        <label hidden>订阅地址<input type="url" readonly autocomplete="off" spellcheck="false"></label>
+        <div class="calendar-actions">
+          <button class="btn small" type="button" data-copy hidden>复制地址</button>
+          <button class="btn small" type="button" data-toggle hidden></button>
+          <button class="btn small" type="button" data-reload hidden>重新加载订阅</button>
+        </div>
+        <p role="status" aria-live="polite"></p>
+        <p>在日历中选择“通过网址订阅”。书库须保持运行，且日历客户端能访问此地址。本机回环地址仅限同一设备使用。</p>
+        <p>受保护的书库需要现有登录会话，部分日历无法使用该会话。刷新频率和提醒权限由日历控制。停用后，可在日历中移除订阅和缓存的事件。</p>
+      </details>
+    </div>
+    <ol aria-label="分段日程"></ol>
+  </div>
+  <footer hidden>
+    <button class="btn small" type="button" data-prev>上一页</button>
+    <span data-page aria-live="polite"></span>
+    <button class="btn small" type="button" data-next>下一页</button>
+  </footer>
+  <template>
+    <li>
+      <div class="schedule-entry">
+        <div><strong data-number></strong><span data-state></span></div>
+        <small><span data-date></span> · <span data-chars></span></small>
+      </div>
+      <div class="schedule-actions">
+        <button class="btn small" type="button" data-side="start">阅读起点</button>
+        <button class="btn small" type="button" data-side="end">查看终点</button>
+        <button class="btn small" type="button" data-mark>标为已读</button>
+      </div>
+    </li>
+  </template>
 </dialog>
 <dialog class="reader-jump-dialog" id="jump-history" aria-labelledby="jump-history-title">
   <header><h2 id="jump-history-title">最近跳转</h2><button type="button" class="btn small" data-close autofocus>关闭</button></header>
@@ -561,6 +621,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
+<script src="/static/js/novel_calendar_subscription.js"></script>
+<script src="/static/js/novel_daily_schedule.js"></script>
 <script src="/static/js/novel_daily_plan.js"></script>
 <script src="/static/js/novel_references.js"></script>
 <script src="/static/js/novel_reader_han.js"></script>
@@ -861,7 +923,7 @@ function _postProgress(pos, retried) {
   _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
-  if ($('#novel-references').open || $('#novel-daily-plan').open) return null;
+  if (document.querySelector('#novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open]')) return null;
   const paper = $('#paper');
   if (!paper) return null;
   const pct = readerLayout.progress();
@@ -1319,7 +1381,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     }
   }
   window.addEventListener('scroll', () => {
-    if ($('#novel-references').open || $('#novel-daily-plan').open) return;
+    if (document.querySelector('#novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open]')) return;
     updateProgress();
     if (_posTimer) clearTimeout(_posTimer);
     _posTimer = setTimeout(() => { _posTimer = null; savePos(); }, 600);  // 节流保存章内滚动位置
@@ -1536,7 +1598,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   renderChapter(ch);
   const p = $('#paper .body').children[anchor.paragraph];
   const mark = markExcerpt(p, projectionAt(anchor.paragraph), start, start + anchor.quote.length);
-  readerLayout.revealMark(mark, dialog.id === 'novel-daily-plan');
+  readerLayout.revealMark(mark, dialog.matches('#novel-daily-plan, #novel-daily-schedule'));
   p.tabIndex = -1;
   p.focus({preventScroll:true});
   const target = {paragraph:anchor.paragraph, offset:start};

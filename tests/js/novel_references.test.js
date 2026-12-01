@@ -89,13 +89,13 @@ test('long paragraphs preserve the full text, exact mark and UTF-16 history posi
     BOOK:{}, projectionAt:() => projector([], text => text)(ch.content),
     readableLines: () => [ch.content], refreshCatalogForChapter: async () => false,
     jumps:{departure:() => chosen, commit(origin, point) { destination = point; }},
-    readerLayout:{revealMark(mark) { assert.equal(mark, children[1]); }, measuredAnchor:point => point},
+    readerLayout:{revealMark(mark, fromSchedule) { assert.equal(mark, children[1]); assert.equal(fromSchedule, false); }, measuredAnchor:point => point},
     readingGuide:{follow() {}}, window:{_chCache:{invalidateAll() {}}},
     $:() => ({children:[paragraph]}), document:{createElement:tag => ({tag, dataset:{}})},
     closeReaderToc() {}, renderChapter() {}, chapterPosition:point => point, savePos() { saves++; }
   });
   vm.runInContext(readLocation, context);
-  await context.readLocatedChapter(ch, anchor, active, {close() {}});
+  await context.readLocatedChapter(ch, anchor, active, {close() {}, matches() { return false; }});
   assert.equal(children[0], prefix);
   assert.equal(children[1].tag, 'mark');
   assert.equal(children[1].textContent, anchor.quote);

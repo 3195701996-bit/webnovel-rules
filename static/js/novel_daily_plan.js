@@ -6,10 +6,11 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
   const form = find('form'), target = form.querySelector('input');
   const summary = find('[data-summary]'), portion = find('[data-portion]');
   const status = find('[role=status]'), retry = find('[data-retry]');
+  const scheduleEntry = find('[data-schedule]');
   const controls = dialog.querySelectorAll('[data-action], [data-position]');
   const base = '/api/books/' + encodeURIComponent(key);
   const endpoint = '/daily-plan';
-  let snapshot = null, replacement = '', day = '', ticket = 0, midnight, pendingWrite;
+  let snapshot = null, replacement = '', day = '', ticket = 0, pendingWrite;
   const localDay = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()]
     .map((n, i) => String(n).padStart(i ? 2 : 4, '0')).join('-');
   const token = value => typeof value === 'string' && value.trim().length > 0;
@@ -55,8 +56,16 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
     return data;
   }
 
+  async function write(path, body) {
+    if (pendingWrite) throw Error('正在保存计划，请稍候。');
+    pendingWrite = request(path, body);
+    try { return await pendingWrite; } finally { pendingWrite = null; }
+  }
+
   function paint(message = '') {
     const plan = snapshot?.plan;
+    scheduleEntry.hidden = !plan;
+    scheduleEntry.disabled = !plan;
     form.hidden = !(replacement || (snapshot?.eligible && plan === null));
     form.querySelector('button').textContent = replacement ? '重新制定计划' : '创建计划';
     summary.hidden = !plan;
@@ -96,17 +105,7 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
     opener.hidden = !data.eligible;
     paint(message);
   }
-  function scheduleMidnight() {
-    clearTimeout(midnight);
-    const now = new Date(), next = new Date(now);
-    next.setHours(24, 0, 0, 0);
-    midnight = setTimeout(() => refresh(), next - now);
-  }
-  function changedDay() {
-    if (!dialog.open || day === localDay()) return false;
-    refresh();
-    return true;
-  }
+  const {resetDay, changedDay} = watchDailyPlanDay(dialog, localDay, refresh);
 
   async function run(operation, {loading = false, message = ''} = {}) {
     const id = ++ticket;
@@ -119,14 +118,15 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
     }
     form.querySelector('button').disabled = true;
     for (const button of controls) button.disabled = true;
+    scheduleEntry.disabled = true;
     retry.hidden = true;
     status.textContent = message;
     try {
       await operation(() => current() && !changedDay());
     } catch (error) {
       if (!current() || changedDay()) return;
-      if (!loading && error.status === 409 && error.code === 'conflict') {
-        refresh('计划已在其他窗口更新。');
+      if (!loading && error.status === 409 && ['conflict', 'locked', 'anchor_changed'].includes(error.code)) {
+        refresh(error.message || '计划已在其他窗口更新。');
         return;
       }
       snapshot = null;
@@ -144,16 +144,20 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
     }
   }
 
-  function refresh(notice = '') {
+  function refresh(notice = '', changedEdition) {
     if (!dialog.open) return;
-    day = localDay();
-    scheduleMidnight();
+    day = resetDay();
     return run(async active => {
       // A reopened dialog must observe an earlier, possibly still in-flight POST.
       if (pendingWrite) await pendingWrite.catch(() => {});
       if (!active()) return;
       const data = await request(endpoint + '?day=' + day);
-      if (active()) accept(data, notice);
+      if (!active()) return;
+      // A non-current installment can detect an edit outside the primary plan's
+      // checked range. Offer the existing rebuild flow only for that revision.
+      if (token(changedEdition) && data?.plan?.revision === changedEdition)
+        throw Object.assign(Error('原书正文已变化。'), {status:409, code:'edition_changed', revision:changedEdition});
+      accept(data, notice);
     }, {loading:true, message:'正在读取计划…'});
   }
 
@@ -169,11 +173,29 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
         (action === 'pause' && p.status !== 'active') || (action === 'resume' && p.status !== 'paused')) return;
     if (pendingWrite) return;
     run(async active => {
-      pendingWrite = request(endpoint, body);
-      let data;
-      try { data = await pendingWrite; } finally { pendingWrite = null; }
+      const data = await write(endpoint, body);
       if (active()) accept(data);
     }, {message:'正在保存计划…'});
+  }
+
+  async function readBoundary(anchor, active, owner) {
+    const stale = '原文位置已变化，请核对后再打开。';
+    let result;
+    try {
+      result = await request('/locations/resolve', {anchor, read:true});
+    } catch (error) {
+      if (error.status === 409) throw Object.assign(Error(stale), {status:409, code:'anchor_changed'});
+      throw error;
+    }
+    if (!active()) return;
+    const match = result?.items?.[0];
+    // Unlike a general excerpt, an installment cannot relocate to another
+    // occurrence of the quote, even in the same chapter revision.
+    if (result?.count !== 1 || result.items?.length !== 1 || !match ||
+        !['url', 'revision', 'index', 'paragraph', 'start', 'quote'].every(k => match[k] === anchor[k]) ||
+        result.chapter?.url !== anchor.url || result.chapter.index !== anchor.index || result.chapter.revision !== anchor.revision)
+      throw Object.assign(Error(stale), {status:409, code:'anchor_changed'});
+    await read(result.chapter, anchor, active, owner, stale);
   }
 
   function openBoundary(side) {
@@ -181,40 +203,57 @@ function bindNovelDailyPlan({key, beginJump, read, flushProgress}) {
     const anchor = snapshot.plan.portion[side];
     const pending = beginJump();
     run(async active => {
-      let result;
-      try {
-        result = await request('/locations/resolve', {anchor, read:true});
-      } catch (error) {
-        if (active() && error.status === 409) { refresh('原文位置已变化。'); return; }
-        throw error;
-      }
-      if (!active()) return;
-      if (!pending()) { paint(); return; }
-      const match = result?.items?.[0];
-      const stale = '原文位置已变化，请重新加载计划。';
-      // The general resolver may relocate repeated text after an edit. A daily
-      // boundary must be the same character of the same source revision.
-      if (result?.count !== 1 || result.items?.length !== 1 || !match ||
-          !['url', 'revision', 'paragraph', 'start', 'quote'].every(k => match[k] === anchor[k]) ||
-          result.chapter?.url !== anchor.url || result.chapter.revision !== anchor.revision) {
-        refresh('原文位置已变化，请核对后再打开。');
-        return;
-      }
-      await read(result.chapter, anchor, () => active() && pending(), dialog, stale);
+      await readBoundary(anchor, () => active() && pending(), dialog);
       if (active()) paint();
     }, {message:'正在核对原文位置…'});
   }
 
+  const openSchedule = bindNovelDailySchedule({
+    base, localDay, validDate, validAnchor, request, write, waitForWrite:() => pendingWrite?.catch(() => {}),
+    beginJump, readBoundary,
+    back(changedEdition) {
+      dialog.showModal();
+      refresh('', changedEdition).then(() => {
+        if (dialog.open && !scheduleEntry.hidden && document.activeElement === find('[data-close]'))
+          scheduleEntry.focus();
+      });
+    }
+  });
+  scheduleEntry.onclick = () => {
+    if (changedDay() || !snapshot?.plan || pendingWrite) return;
+    dialog.close();
+    openSchedule();
+  };
   opener.onclick = () => { flushProgress(); dialog.showModal(); refresh(); };
   find('[data-close]').onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
-    if (!dialog.open) { ++ticket; clearTimeout(midnight); }
+    if (!dialog.open) ++ticket;
   });
   form.onsubmit = event => { event.preventDefault(); mutate('create'); };
   for (const button of controls) button.onclick = () => button.dataset.position
     ? openBoundary(button.dataset.position) : mutate(button.dataset.action);
   retry.onclick = () => refresh();
+}
+
+// Both dialogs use the device calendar, including on wake from a suspended tab.
+function watchDailyPlanDay(dialog, localDay, refresh) {
+  let day, timer;
+  function resetDay() {
+    clearTimeout(timer);
+    const now = new Date(), next = new Date(now);
+    next.setHours(24, 0, 0, 0);
+    timer = setTimeout(() => refresh(), next - now);
+    day = localDay(now);
+    return day;
+  }
+  function changedDay() {
+    if (!dialog.open || day === localDay()) return false;
+    refresh();
+    return true;
+  }
   window.addEventListener('focus', changedDay);
   window.addEventListener('pageshow', changedDay);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) changedDay(); });
+  dialog.addEventListener('close', () => { if (!dialog.open) clearTimeout(timer); });
+  return {resetDay, changedDay};
 }

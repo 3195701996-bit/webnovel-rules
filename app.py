@@ -73,6 +73,7 @@ from server.state import (DATA_DIR, BOOKS_DIR, TASKS_DIR,          # noqa: F401
                           _cache_footprint, _manga_dl_key, _norm_comic_id,
                           _check_jobs, _dir_size)  # 部分为测试兼容 re-export
 from server import novel_api as _novel_api
+from server import novel_calendar
 from server import manga_metadata
 from server import manga_comicinfo
 from server import manga_api as _manga_api
@@ -90,6 +91,7 @@ from server import reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
 app.register_blueprint(_novel_api.bp)
+app.register_blueprint(novel_calendar.bp)
 app.register_blueprint(reader_han.bp)
 app.register_blueprint(_manga_api.bp)
 app.register_blueprint(manga_metadata.bp)

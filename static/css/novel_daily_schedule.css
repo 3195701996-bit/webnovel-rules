@@ -1,0 +1,60 @@
+#novel-daily-schedule {
+  box-sizing:border-box; width:min(38rem, 95vw); max-height:90dvh; margin:auto;
+  padding:0; border:1px solid var(--border); border-radius:14px;
+  color:var(--text); background:var(--bg-card); overscroll-behavior:contain;
+}
+#novel-daily-schedule[open] { display:flex; flex-direction:column; }
+#novel-daily-schedule::backdrop { background:#0007; }
+#novel-daily-schedule [hidden] { display:none; }
+#novel-daily-schedule :is(header, footer) {
+  flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:.5rem;
+  padding:.5rem 1rem;
+}
+#novel-daily-schedule header { border-bottom:1px solid var(--border); }
+#novel-daily-schedule h2 { margin:0; font-size:1.18rem; }
+#novel-daily-schedule [data-back] { margin-inline-start:auto; }
+#novel-daily-schedule :is(.btn, input, summary) { min-height:44px; }
+#novel-daily-schedule [role=status] { margin:.6rem 1rem; font-size:.9rem; }
+#novel-daily-schedule [role=status]:empty { margin:0; }
+#novel-daily-schedule [data-retry] { align-self:start; margin:0 1rem 1rem; }
+.schedule-body {
+  min-height:0; overflow:auto; overscroll-behavior:contain; padding:.9rem 1rem 0;
+  font-variant-numeric:tabular-nums;
+}
+.schedule-overview {
+  display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.5rem 1rem;
+  padding:.8rem 1rem; border-radius:10px; background:var(--accent-2-soft);
+}
+.schedule-overview div { display:grid; gap:.1rem; }
+.schedule-overview span, #novel-daily-schedule small, #novel-daily-schedule [data-plan-status] {
+  color:var(--text-dim); font-size:.85rem;
+}
+.schedule-overview strong { font-size:1.25rem; }
+.schedule-overview p { grid-column:1/-1; margin:0; font-size:.9rem; }
+#novel-daily-schedule summary { align-content:center; cursor:pointer; color:var(--accent); font-weight:600; }
+#novel-daily-schedule form {
+  display:flex; align-items:end; flex-wrap:wrap; gap:.6rem; padding:0 0 .8rem;
+}
+#novel-daily-schedule form p { flex-basis:100%; margin:0; font-size:.9rem; }
+#novel-daily-schedule label { display:grid; gap:.25rem; font-size:.85rem; }
+#novel-daily-schedule input {
+  box-sizing:border-box; max-width:100%; padding:.4rem; border:1px solid var(--border);
+  border-radius:8px; color:var(--text); background:var(--bg-card); font:inherit;
+}
+#novel-daily-schedule ol { list-style:none; padding:0; margin:0; }
+#novel-daily-schedule li {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:.35rem .75rem; padding:.65rem 0; border-top:1px solid var(--border);
+}
+.schedule-entry > div, .schedule-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; }
+.schedule-entry [data-state] { color:var(--text-dim); font-size:.8rem; }
+.schedule-entry [data-state="due"] { color:var(--accent); font-weight:650; }
+#novel-daily-schedule footer { border-top:1px solid var(--border); justify-content:space-between; font-size:.9rem; }
+.schedule-settings { display:flex; align-items:start; flex-wrap:wrap; gap:0 1rem; }
+.schedule-settings details { min-width:0; }
+.schedule-settings details[open] { flex:1 0 100%; }
+#novel-daily-schedule [data-calendar] p { margin:.4rem 0 .7rem; font-size:.9rem; overflow-wrap:anywhere; }
+#novel-daily-schedule [data-calendar] [role=status]:empty { margin:0; }
+#novel-daily-schedule [data-calendar] label { margin:.6rem 0; }
+#novel-daily-schedule [data-calendar] input { width:100%; min-width:0; }
+.calendar-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
