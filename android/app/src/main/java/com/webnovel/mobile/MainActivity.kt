@@ -339,6 +339,8 @@ internal sealed interface Dest {
     data class Shelves(val itemJson: String = "", val groupId: String = "") : Dest
     data class EditionLinks(val itemJson: String) : Dest
     data class ShelfSearch(val groupJson: String = "") : Dest
+    data object ExcerptTopics : Dest
+    data class TopicOriginal(val key: String, val id: String, val revision: String) : Dest
     data object ShortChapters : Dest
     data class ShortChapter(val key: String, val index: Int, val url: String, val minutes: Int) : Dest
     data object DiscoveryFeed : Dest
@@ -387,6 +389,8 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.Shelves -> if (d.groupId.isEmpty()) "Shelves:" + d.itemJson else "ShelfGroup:" + d.groupId
     is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
+    Dest.ExcerptTopics -> "ExcerptTopics"
+    is Dest.TopicOriginal -> encodeDest(d)
     Dest.ShortChapters -> "ShortChapters"
     is Dest.ShortChapter -> encodeDest(d)
     Dest.DiscoveryFeed -> "DiscoveryFeed"
@@ -433,6 +437,8 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.Shelves -> value.put("type", "shelves").put("item", dest.itemJson).put("group", dest.groupId)
         is Dest.EditionLinks -> value.put("type", "edition_links").put("item", dest.itemJson)
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
+        Dest.ExcerptTopics -> value.put("type", "excerpt_topics")
+        is Dest.TopicOriginal -> value.put("type", "topic_original").put("key", dest.key).put("id", dest.id).put("revision", dest.revision)
         Dest.ShortChapters -> value.put("type", "short_chapters")
         is Dest.ShortChapter -> value.put("type", "short_chapter").put("key", dest.key)
             .put("index", dest.index).put("url", dest.url).put("minutes", dest.minutes)
@@ -483,6 +489,8 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "shelves" -> Dest.Shelves(value.optString("item"), value.optString("group"))
         "edition_links" -> Dest.EditionLinks(value.getString("item"))
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
+        "excerpt_topics" -> Dest.ExcerptTopics
+        "topic_original" -> Dest.TopicOriginal(value.getString("key"), value.getString("id"), value.getString("revision"))
         "short_chapters" -> Dest.ShortChapters
         "short_chapter" -> Dest.ShortChapter(value.getString("key"), value.getInt("index"),
             value.getString("url"), value.getInt("minutes")).takeIf {
@@ -558,6 +566,7 @@ private fun HomeScaffold(
             if (closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && closed.chapterId != null) ||
+                closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
@@ -594,6 +603,8 @@ private fun HomeScaffold(
             val top = stack.last()
             val ready = ep
             when {
+                top == Dest.ExcerptTopics -> ExcerptTopicsScreen(gateway, ready, pop) { push(it) }
+                top is Dest.TopicOriginal -> TopicOriginalScreen(top, gateway, ready, pop) { push(Dest.ExcerptTopics) }
                 top == Dest.ShortChapters -> ShortChapterScreen(gateway, ready, onBack = pop,
                     onRead = { item, minutes ->
                         push(Dest.ShortChapter(item.bookKey, item.chapterIndex, item.chapterId, minutes))
@@ -639,7 +650,7 @@ private fun HomeScaffold(
                         onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
-                        top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog)
+                        top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog, onTopics = { push(Dest.ExcerptTopics) })
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
                         top.comicId, loader, onBack = pop,
                         onRead = { idx, page, exact, note, chId, chLabel ->
@@ -701,7 +712,7 @@ private fun HomeScaffold(
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
                     is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
-                    Dest.ShortChapters, is Dest.ShortChapter -> Unit
+                    Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
             }
         }
@@ -709,6 +720,7 @@ private fun HomeScaffold(
     }
 
     ReaderRootScaffold(tab, onSelectTab = { tab = it }, actions = {
+        if (tab == 0 && ep == null) TextButton(onClick = { push(Dest.ExcerptTopics) }) { Text("摘录主题") }
         if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
         if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
             modifier = Modifier.testTag("open_shelf_search")) { Text("高级检索") }
@@ -1288,6 +1300,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                 verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Column(verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                                        OutlinedButton(onClick = { onOpen(Dest.ExcerptTopics) }) { Text("摘录主题") }
                                         OutlinedButton(onClick = { onOpen(Dest.MangaInbox) },
                                             modifier = Modifier.testTag("open_manga_inbox")) { Text("追更收件箱") }
                                         OutlinedTextField(value = favoriteQuery,

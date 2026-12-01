@@ -142,8 +142,9 @@ internal fun AnnotationEditor(
 @Composable
 internal fun BookNotesDialog(
     api: AnnotationApi, url: String?, positioning: Boolean, onChanged: () -> Unit,
-    onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
+    onRead: (ChapterContent, NovelTextTarget) -> Unit, onTopics: (() -> Unit)? = null, onClose: () -> Unit,
 ) {
+    var tagEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var exporting by rememberSaveable { mutableStateOf(false) }
     var currentOnly by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -179,6 +180,11 @@ internal fun BookNotesDialog(
         }
     }
 
+    tagEditor?.let { json ->
+        val mark = remember(json) { BookAnnotation(JSONObject(json)) }
+        ExcerptTagEditor(api, mark, onSaved = { tagEditor = null; changed() }, onBack = { tagEditor = null; refresh++ })
+        return
+    }
     if (exporting) {
         NoteExportDialog(api, if (currentOnly) url else null) { exporting = false; refresh++ }
         return
@@ -207,6 +213,7 @@ internal fun BookNotesDialog(
                 FilterChip(selected = currentOnly, enabled = !busy && !positioning && !url.isNullOrBlank(),
                     onClick = { currentOnly = true }, label = { Text("本章") })
             }
+            onTopics?.let { TextButton(onClick = it, enabled = !locked) { Text("跨书摘录主题") } }
             if (message.isNotBlank()) {
                 Text(message, color = MaterialTheme.colorScheme.error)
                 TextButton(enabled = !locked, onClick = { refresh++ }) { Text("刷新笔记") }
@@ -219,6 +226,9 @@ internal fun BookNotesDialog(
                     Text("${item.title} · ${item.color.label}", style = MaterialTheme.typography.labelMedium)
                     Text(item.range.quote, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     if (item.note.isNotBlank()) Text(item.note)
+                    if (item.topicLabels.isNotEmpty()) Text(item.topicLabels.joinToString("、"))
+                    TextButton(enabled = !locked, onClick = { tagEditor = item.json.toString() },
+                        modifier = Modifier.testTag("edit_tags_${item.id}")) { Text("编辑标签") }
                     Row {
                         TextButton(enabled = !locked, onClick = { perform {
                             val (chapter, target) = api.resolve(item)

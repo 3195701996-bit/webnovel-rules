@@ -673,6 +673,7 @@ fun NovelReaderScreen(
     cachedOnly: Boolean = false,
     timeBudgetMinutes: Int? = null,
     localCatalog: Boolean = false,
+    onTopics: (() -> Unit)? = null,
 ) = key(bookKey, startIndex, cachedOnly) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -997,7 +998,14 @@ fun NovelReaderScreen(
     }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val excerpt = LocalTopicPassage.current
+    var excerptOpened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(bookKey, startIndex, reminder, reminderAttempt) {
+        if (excerpt != null && !excerptOpened) {
+            excerptOpened = true
+            openExcerpt(excerpt.chapter, excerpt.target)
+            return@LaunchedEffect
+        }
         if (reminder == null || reminderOpened) {
             load(index, posPct, liveUrl, reopening = true)
             return@LaunchedEffect
@@ -1303,7 +1311,7 @@ fun NovelReaderScreen(
             }
             if (showNotes && !loading) {
                 BookNotesDialog(annotationApi, c?.url, landing != null, onChanged = { noteVersion++ },
-                    onRead = ::openExcerpt, onClose = { noteVersion++; closeNavigation() })
+                    onRead = ::openExcerpt, onTopics = onTopics, onClose = { noteVersion++; closeNavigation() })
             }
             if (draftUrl != null && !loading) {
                 if (c != null && c.url == draftUrl && c.revision == draftRevision) {

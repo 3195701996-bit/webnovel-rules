@@ -96,6 +96,16 @@ internal class AnnotationApi(private val gateway: EngineGateway, private val por
         return List(items.length()) { BookAnnotation(items.getJSONObject(it)) }
     }
 
+    suspend fun topicMark(id: String): BookAnnotation = BookAnnotation(
+        gateway.httpText(port, bookPath(key, "/annotations/${Uri.encode(id)}")).result().getJSONObject("item"))
+
+    suspend fun setTopics(id: String, revision: String, tags: List<String>) {
+        val body = JSONObject().put("revision", revision).put("tags", org.json.JSONArray(tags))
+        val reply = gateway.httpPost(port, bookPath(key, "/annotations/${Uri.encode(id)}/tags"), body.toString())
+        if (reply.code == 409) throw TopicConflict()
+        reply.result().getJSONObject("item")
+    }
+
     suspend fun export(selected: Map<String, String>, includeNotes: Boolean): NoteExportPayload {
         val items = org.json.JSONArray()
         selected.forEach { (id, revision) -> items.put(JSONObject().put("id", id).put("revision", revision)) }
