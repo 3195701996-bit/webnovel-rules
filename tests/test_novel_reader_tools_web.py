@@ -81,16 +81,27 @@ def test_touch_hold_selection_and_pan(novel):
     touch("End")
     page.wait_for_timeout(350)
     expect(page.locator(".novel-reader-header")).to_be_hidden()
-    # A mouse drag creates a real DOM selection.
-    page.mouse.move(160, 390)
-    page.mouse.down()
-    page.mouse.move(230, 410, steps=8)
-    page.mouse.up()
-    assert page.evaluate("getSelection().toString().trim().length > 0")
-    page.wait_for_timeout(300)
-    expect(page.locator(".novel-reader-header")).to_be_hidden()
     touch("Start", (170, 375), (220, 405))
     touch("End")
+    expect(page.locator(".novel-reader-header")).to_be_hidden()
+    # The preceding fling has variable travel. Drag across actual glyphs instead of
+    # assuming that two screen coordinates still contain a line of text.
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": False})
+    paragraph = page.locator("#paper .body > p").nth(5)
+    paragraph.evaluate("p => p.scrollIntoView({block:'center',behavior:'instant'})")
+    start, end, expected = paragraph.evaluate("""p => {
+      const node = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
+      const range = document.createRange();
+      range.setStart(node, 0); range.setEnd(node, 4);
+      const r = range.getClientRects()[0];
+      return [[r.left + 1, r.top + r.height/2], [r.right - 1, r.top + r.height/2], range.toString()];
+    }""")
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=8)
+    page.mouse.up()
+    assert page.evaluate("getSelection().toString()") == expected
+    page.wait_for_timeout(300)
     expect(page.locator(".novel-reader-header")).to_be_hidden()
 
 
