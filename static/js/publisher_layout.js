@@ -14,6 +14,9 @@
   let repeat;
   let currentDocument;
   let removingHistoryEntry = false;
+  let narrated = false;
+  const narration = bindPublicationNarration(KEY,
+    (query, intent) => navigate(query, {narration:intent}), tell, revealTarget, () => readerCatalog.rows);
 
   function tell(message, tryAgain) {
     status.textContent = message;
@@ -80,6 +83,7 @@
   }
 
   function follow(event) {
+    if (narrated && narration.clicked(event)) return;
     const link = event.target.closest('a');
     if (!link) return;
     event.preventDefault();
@@ -100,8 +104,19 @@
     else close();
   }
 
+  function revealTarget(target, doc) {
+    // EPUBs may conceal footnote asides for readers that open them in popups.
+    // Expose only the selected target's ancestors in this view of the document.
+    for (let el = target; el && el !== doc.documentElement; el = el.parentElement) {
+      if (el.hidden) el.hidden = false;
+      if (doc.defaultView.getComputedStyle(el).display === 'none')
+        el.style.setProperty('display', 'revert', 'important');
+    }
+  }
+
   async function navigate(query, action = {}) {
     activeRequest?.abort();
+    if (narrated) narration.leave(!!action.narration?.autoplay);
     const controller = new AbortController();
     activeRequest = controller;
     const frame = document.createElement('iframe');
@@ -129,13 +144,7 @@
         if (!target || signature(target) !== origin.signature) throw Error('原引用已变化，请核对原件后重试。');
       }
       if (!target) throw Error('找不到出版正文中的目标位置。');
-      // EPUBs may conceal footnote asides for readers that open them in popups.
-      // Expose only the selected target's ancestors in this view of the document.
-      for (let el = target; el && el !== doc.documentElement; el = el.parentElement) {
-        if (el.hidden) el.hidden = false;
-        if (doc.defaultView.getComputedStyle(el).display === 'none')
-          el.style.setProperty('display', 'revert', 'important');
-      }
+      revealTarget(target, doc);
       doc.addEventListener('click', follow);
       doc.addEventListener('keydown', escape);
       if (origin) trail.length = action.pop;
@@ -159,18 +168,23 @@
       } else {
         frame.contentWindow.scrollTo({top:0, left:0, behavior:'instant'});
       }
+      if (narrated) await narration.attach(data, doc, controller.signal, action.narration);
     } catch (error) {
       frame.remove();
       if (controller.signal.aborted || !dialog.open) return;
+      if (narrated) narration.leave();
       tell(error.message || '无法打开出版正文。', () => navigate(query, action));
     }
   }
 
-  function open() {
+  function open(withNarration = false) {
     if (dialog.open || BOOK?.original_format !== 'epub') return;
+    narrated = withNarration;
+    narration.panel.hidden = !narrated;
+    document.getElementById('publisher-heading').textContent = narrated ? '同步旁白' : '出版版式';
     dialog.showModal();
     if (!history.state?.publisherLayout)
-      history.pushState({...history.state, publisherLayout:true}, '');
+      history.pushState({...history.state, publisherLayout:true, publisherNarration:narrated}, '');
     openChapter();
   }
 
@@ -184,20 +198,26 @@
 
   function close() {
     activeRequest?.abort();
+    narration.leave();
     trail.length = 0;
     currentDocument = null;
     back.hidden = true;
     tell('');
     pane.replaceChildren();
     dialog.close();
-    opener.focus({preventScroll:true});
+    (narrated ? document.getElementById('speech-open') : opener).focus({preventScroll:true});
+    narrated = false;
     if (history.state?.publisherLayout && !removingHistoryEntry) {
       removingHistoryEntry = true;
       history.back();
     }
   }
 
-  opener.addEventListener('click', open);
+  opener.addEventListener('click', () => open());
+  document.getElementById('narration-open').addEventListener('click', () => {
+    document.getElementById('novel-speech').close();
+    open(true);
+  });
   dialog.querySelector('[data-close]').addEventListener('click', close);
   retry.addEventListener('click', () => repeat?.());
   back.addEventListener('click', () => returnTo());
@@ -211,12 +231,12 @@
     if (removingHistoryEntry) {
       removingHistoryEntry = false;
       if (dialog.open && !history.state?.publisherLayout)
-        history.pushState({...history.state, publisherLayout:true}, '');
+        history.pushState({...history.state, publisherLayout:true, publisherNarration:narrated}, '');
     } else if (!dialog.open) {
-      if (history.state?.publisherLayout) open();
+      if (history.state?.publisherLayout) open(!!history.state.publisherNarration);
     } else if (!history.state?.publisherLayout) {
       if (!trail.length) return close();
-      history.pushState({...history.state, publisherLayout:true}, '');
+      history.pushState({...history.state, publisherLayout:true, publisherNarration:narrated}, '');
       returnTo();
     }
   });

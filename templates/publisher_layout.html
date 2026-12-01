@@ -8,4 +8,18 @@
     <button type="button" class="btn small" data-retry hidden>重试</button>
   </div>
   <div class="publisher-page"></div>
+  <section id="publication-narration" aria-label="原书旁白播放" hidden>
+    <div class="narration-actions" data-other hidden>
+      <label>其他章节 <select data-chapters></select></label>
+      <button type="button" class="btn" data-check>查看旁白</button>
+    </div>
+    <label data-cue-label>旁白句段 <select data-cues disabled></select></label>
+    <div class="narration-actions">
+      <button type="button" class="btn" data-prev disabled>上一句段</button>
+      <button type="button" class="btn primary" data-play disabled>播放旁白</button>
+      <button type="button" class="btn" data-next disabled>下一句段</button>
+      <button type="button" class="btn" data-resume hidden>回到停听处</button>
+    </div>
+    <small data-report role="status"></small>
+  </section>
 </dialog>

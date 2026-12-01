@@ -744,7 +744,7 @@ async function init() {
   if (window._chCache) window._chCache.invalidateAll();
   document.title = displayText(BOOK.name) + ' · 阅读';
   $('#daily-plan-open').hidden = !(BOOK.local_import && BOOK.original_format === 'epub');
-  $('#publisher-open').hidden = BOOK.original_format !== 'epub';
+  $('#narration-open').hidden = $('#publisher-open').hidden = BOOK.original_format !== 'epub';
   $('#book-progress').textContent = '已下载 ' + BOOK.percent + '%';
   $('#txt-download').hidden = !(BOOK.total > 0 && BOOK.done >= BOOK.total);
 
@@ -1907,6 +1907,7 @@ init();
 {% if not private %}<script src="/static/js/book_activity_sessions.js"></script>
 <script src="/static/js/reading_intervals.js"></script>{% endif %}
 {% if not private %}<script src="/static/js/parallel_reading.js"></script>{% endif %}
+<script src="/static/js/publication_narration.js"></script>
 <script src="/static/js/publisher_layout.js"></script>
 <script src="/static/js/novel_reading_timeline.js"></script>
 {% if not private %}{% include "excerpt_vault_scripts.html" %}{% endif %}

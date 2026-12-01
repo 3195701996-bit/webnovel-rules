@@ -16,3 +16,12 @@
 @media(max-width:600px) {
   #publisher-layout { width:100vw; height:100dvh; border:0; border-radius:0; padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom); }
 }
+
+#publication-narration {padding:.45rem .8rem; max-height:42%; overflow:auto; border-top:1px solid var(--border)}
+#publication-narration label,.narration-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+#publication-narration .narration-actions label {flex:1 1 13rem;min-width:0;max-width:100%}
+#publication-narration select {flex:1;min-width:0;width:0;max-width:100%;font:inherit}
+#publication-narration :is(select,button) {min-height:48px}
+#publication-narration small {display:block;overflow-wrap:anywhere}
+#publication-narration .narration-actions {margin:.25rem 0}
+#publisher-layout:has(#publication-narration:not([hidden])) .publisher-feedback {position:static}
