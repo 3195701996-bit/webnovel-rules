@@ -157,7 +157,6 @@ class PublicCatalogTest {
         try {
             val port = (gateway.connect() as EngineState.Ready).endpoint.port
             val py = com.chaquo.python.Python.getInstance().getModule("builtins")
-            val fixture = py.callAttr("dict")
             val listing = "https://opds-test.pglaf.org/opds/search?page=2"
             val titles = mapOf(23594 to "A Picture Book, for Little Children",
                 51180 to "Santa Claus Gets His Wish: A Christmas Play in One Act For Young Children",
@@ -170,8 +169,9 @@ class PublicCatalogTest {
                     .put("type", "application/epub+zip").put("href", epub(id))
                 publications.put(JSONObject().put("metadata", metadata).put("links", JSONArray().put(offer)))
             }
-            fixture.put("listing", listing)
-            fixture.put("page", JSONObject().put("metadata", JSONObject()).put("publications", publications).toString())
+            val page = JSONObject().put("metadata", JSONObject()).put("publications", publications)
+            val fixture = py.callAttr("dict", com.chaquo.python.Kwarg("listing", listing),
+                com.chaquo.python.Kwarg("page", page.toString()))
             // Only the metadata page can reach the transport. An attempted acquisition fails before yielding bytes.
             py.callAttr("exec", """
                 from contextlib import ExitStack, nullcontext
@@ -197,7 +197,7 @@ class PublicCatalogTest {
                 val rows = feed.getJSONArray("sections").shelfObjects().flatMap { it.getJSONArray("books").shelfObjects() }
                 assertEquals(listOf(titles.getValue(1342)), rows.map { it.getString("title") })
                 assertEquals(epub(1342), rows.single().getJSONArray("files").getJSONObject(0).getString("url"))
-                fixture["transport"]!!.callAttr("reset_mock")
+                py.callAttr("exec", "transport.reset_mock()", fixture)
                 for (id in listOf(23594, 51180, 54050)) {
                     val selection = JSONObject().put("url", epub(id)).put("format", "epub").put("title", titles.getValue(id))
                     val denied = gateway.httpPost(port, "/api/opds/import", selection.toString())
@@ -207,7 +207,7 @@ class PublicCatalogTest {
                 py.callAttr("exec", "transport.assert_not_called()\nwriter.assert_not_called()", fixture)
                 assertEquals(before, shelfKeys())
                 android.util.Log.i("CatalogAcceptance", "PG 1342 visible; 23594, 51180, 54050 hidden and HTTP 400; acquisition calls=0, library writes=0")
-            } finally { fixture["stack"]!!.callAttr("close") }
+            } finally { py.callAttr("exec", "stack.close()", fixture) }
         } finally { gateway.close() }
     }
 
