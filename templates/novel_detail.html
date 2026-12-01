@@ -790,13 +790,13 @@ async function loadSearchToc(src, gen, signal) {
         page += 1;
         status.textContent = '已读取 ' + detailChapters.length + ' 章，正在读取后续章节…';
       }
-    } catch (error) {
-      if (signal.aborted || gen !== _srcGen) return;
+    } catch (e) {
+      if (e.name === 'AbortError' || gen !== _srcGen) return;
       if (!detailToc) {
         list.replaceChildren();
         $('#chap-filter-summary').textContent = '目录读取失败，筛选暂不可用';
       }
-      status.textContent = (detailChapters.length ? '已保留前 ' + detailChapters.length + ' 章。' : '') + error.message;
+      status.textContent = (detailChapters.length ? '已保留前 ' + detailChapters.length + ' 章。' : '') + e.message;
       retry.hidden = false;
     }
   }
