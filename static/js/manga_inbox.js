@@ -82,6 +82,7 @@
         pollTimer = setTimeout(watch,700);
       } else {
         byId('notice').textContent = data.total ? '检查完成 · ' + data.succeeded + ' 部成功，' + data.failed + ' 部失败' : '';
+        globalThis.favoriteChapterNotifications?.refresh();
         await load();
       }
     } catch (error) {

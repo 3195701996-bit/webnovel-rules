@@ -91,7 +91,7 @@
 | 017 | 可深化 | 搜索结果批量收藏 | 现有逐书收藏、下载自动收藏；可直接多选搜索结果加入指定书架。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验，选版本及重复提交](4.0.0-development.md#从搜索结果批量收藏) |
 | 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [已有收件箱与失败重试验收](4.0.0-development.md#从书架直接处理追更) |
 | 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | [双端逐本开启、连续新增与离线读回已验](4.0.0-development.md#自动下载收藏漫画的新章) |
-| 020 | 缺少入口 | 追更时发出作品通知 | 下载进程状态与作品更新是不同事件；新章到达时可从带封面的通知直达作品。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 020 | 缺少入口 | 追更时发出作品通知 | 下载进程状态与作品更新是不同事件；新章到达时可从带封面的通知直达作品。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [共享事件契约](api/favorite-notifications.md)；[Web 收藏检查与 Chrome 通知读回](../tests/test_favorite_notifications_web.py)，API 35 上实点 Chrome 系统通知直达原章 |
 | 021 | 可深化 | 作品换源时带走阅读记录 | 已能归并部分旧来源别名、切换小说搜索结果来源；可补用户发起的跨站作品匹配与记录迁移。匹配应可复核。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
 | 022 | 可深化 | 合并不同来源的漫画目录 | 现有卷话排序、同源身份归并已有实现；同作品多源的独占章节仍缺统一目录和冲突选择。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 023 | 缺少入口 | 与第三方追番服务同步 | 把阅读进度与 AniList、MAL 等外部账户关联，按服务能力回写或接收进度。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[专项文档](https://mihon.app/docs/guides/tracking) | 待核验 |

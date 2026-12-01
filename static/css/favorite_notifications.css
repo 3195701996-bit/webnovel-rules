@@ -1,0 +1,6 @@
+.favorite-notifications { margin-block: .6rem; }
+.favorite-notifications [aria-live] { overflow-wrap: anywhere; }
+.favorite-notification-item { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding-block: .45rem; }
+.favorite-notification-item img { object-fit: cover; border-radius: .2rem; }
+.favorite-notification-item a { flex: 1 1 9rem; overflow-wrap: anywhere; }
+.favorite-notification-item button { min-height: 44px; }

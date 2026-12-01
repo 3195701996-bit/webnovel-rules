@@ -16,7 +16,7 @@ from functools import lru_cache
 from types import SimpleNamespace
 
 from engine.manga import source_packages as packages
-from flask import g, Blueprint, current_app, jsonify, request, abort, Response
+from flask import g, Blueprint, current_app, jsonify, request, abort, Response, url_for
 
 from engine.komga_client import KomgaError
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
@@ -32,7 +32,7 @@ from engine.config import (MANGA_DIR, MANGA_LIBRARY_FILE, MANGA_HISTORY_FILE,
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
-from server import manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata
+from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata
 from server.manga_favorite_undo import validate_favorites as _validate_favorites
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
@@ -4239,6 +4239,51 @@ def _inbox_book_notices(source, cid, snapshot, record, local):
         yield category, chapter, idx, detected_at, status
 
 
+@bp.get("/api/manga/favorites/notifications")
+def api_favorite_notifications():
+    after = request.args.get("after")
+    if after is not None:
+        match = re.fullmatch(r"([0-9a-f]{32})\.(0|[1-9][0-9]{0,17})", after)
+        if not match:
+            return _err_json("通知游标无效", 400)
+        after = match[1], int(match[2])
+    limit = _safe_int_arg("limit", default=30, lo=1, hi=100)
+
+    def favorites():
+        store = _inbox_favorite_store(MANGA_FAV_FILE, manga_inbox.file_revision(MANGA_FAV_FILE))
+        books = {}
+        for (source, cid), rows in store.items():
+            if source == CBZ_SOURCE or local_only_work(source, cid):
+                continue
+            favorite = _merge_identity_values(rows)
+            sub = favorite.get("inbox_subscription")
+            committed = favorite.get("notification_revision")
+            if not sub or not committed:
+                continue
+            transport = favorite.get("transport_source")
+            identity = manga_inbox.snapshot_path(MANGA_FAV_FILE, source, cid, sub).stem
+            books[identity] = dict(subscription=sub, identity_source=source, comic_id=cid,
+                                   source=transport if transport in manga_source_aliases(source) else source,
+                                   title=favorite.get("title") or cid, revision=committed)
+        return books
+
+    try:
+        data = favorite_notifications.feed(MANGA_FAV_FILE, favorites, after, limit)
+        for item in data["items"]:
+            source, cid = item["source"], item["comic_id"]
+            display = manga_metadata.display_row(source, cid, {"title": item["title"]})
+            item["title"] = display["title"]
+            item["cover"] = (url_for("manga.api_manga_cover", source=source, comic_id=cid, catalog="local")
+                             if display.get("local_cover_view") or _local_cover_path(source, cid) else "")
+    except favorite_notifications.ExpiredCursor as exc:
+        return _err_json(str(exc), 409)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        return _err_response(exc, 503, "本地通知记录暂时无法读取，请重试")
+    response = jsonify(data)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.get("/api/manga/inbox")
 def api_manga_inbox():
     kind = request.args.get("kind", "main")
@@ -4466,8 +4511,13 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
             if chapters is not None:
                 subscription = saved.get("inbox_subscription") or uuid.uuid4().hex
                 path = manga_inbox.snapshot_path(MANGA_FAV_FILE, src, cid, subscription)
-                snapshot = manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _label_key)
+                snapshot = manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _label_key,
+                    notification_epoch=favorite_notifications.local_epoch(MANGA_FAV_FILE))
                 saved["inbox_subscription"] = subscription
+                if snapshot.get("notification_revision"):
+                    saved["notification_revision"] = snapshot["notification_revision"]
+                else:
+                    saved.pop("notification_revision", None)
             saved.update(fields)
             if fields.get("last_check_error"):
                 saved["last_check_failed_at"] = time.time()

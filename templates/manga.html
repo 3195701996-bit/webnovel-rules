@@ -68,6 +68,7 @@
     <div id="results" role="region" aria-label="漫画搜索结果"></div>
   </div>
   <div id="favorite-check-status" class="favorite-check-status" role="status" aria-live="polite" hidden></div>
+  <div id="favorite-notification-settings" style="display:none;">{% include 'favorite_notifications.html' %}</div>
   <div id="fav-list" class="grid-c" style="display:none;"></div>
   <div id="hist-list" style="display:none;"></div>
   <section id="manga-browse-panel" style="display:none;" aria-label="漫画分类">
@@ -79,6 +80,7 @@
   </section>
 </main>
 <script src="/static/js/common.js"></script>
+<script defer src="/static/js/favorite_notifications.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/discovery_quick_actions.js"></script>
 <script src="/static/js/saved_searches.js"></script>
@@ -787,6 +789,7 @@ function switchTab(tab) {
   show('hist-list', tab === 'hist');
   show('manga-browse-panel', tab === 'browse');
   show('refresh-favs', tab === 'fav');
+  show('favorite-notification-settings', tab === 'fav');
   ['tab-search','tab-fav','tab-hist','tab-browse'].forEach(id => {
     const button = document.getElementById(id);
     const selected = id === 'tab-' + tab;
@@ -912,6 +915,7 @@ async function checkFavoriteUpdates(force = false) {
         return;
       }
       if (!state.running) {
+        globalThis.favoriteChapterNotifications?.refresh();
         const failed = state.failed;
         const succeeded = state.succeeded;
         showStatus(failed

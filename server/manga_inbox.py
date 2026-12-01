@@ -82,7 +82,14 @@ def validate_snapshot(data, subscription):
     return data if data.get("subscription") == subscription else {}
 
 
-def save_snapshot(path, subscription, chapters, checked_at, name_key):
+def notification_ids(snapshot, epoch):
+    if not epoch or snapshot.get("notification_epoch") != epoch:
+        return set()
+    ids = snapshot.get("notification_ids")
+    return {v for v in ids if isinstance(v, str)} if isinstance(ids, list) else set()
+
+
+def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notification_epoch=None):
     """Called under the favorites write lock, after rechecking subscription membership."""
     try:
         previous = load_snapshot(path, subscription)
@@ -115,6 +122,8 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key):
     for row in current.values():
         key = name_key(row["name"])
         title_count[key] = title_count.get(key, 0) + 1
+    epoch = notification_epoch or previous.get("notification_epoch")
+    eligible = notification_ids(previous, epoch)
     if old_ids:
         for key, row in current.items():
             if key in conflicting_ids and key in added:
@@ -126,9 +135,14 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key):
             ambiguous = key in conflicting_ids or (name and (name in old_names or title_count[name] > 1))
             kind = "review" if ambiguous else "new"
             added[key] = [kind, checked_at]
+            if notification_epoch and kind == "new":
+                eligible.add(key)
     retired = {key: name for key, name in retired.items() if key not in current}
     path.parent.mkdir(parents=True, exist_ok=True)
     snapshot = {"subscription": subscription, "chapters": list(current.values()), "added": added, "retired": retired}
+    if epoch and eligible:
+        snapshot.update(notification_epoch=epoch, notification_ids=sorted(eligible),
+                        notification_revision=uuid.uuid4().hex)
     atomic_write(str(path), snapshot)
     return snapshot
 

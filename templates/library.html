@@ -155,6 +155,7 @@
     <button class="btn small" id="btn-favorite-manga-check" type="button" title="检查收藏漫画更新">检查更新</button>
     <span id="favorite-manga-check-status" role="status" aria-live="polite" hidden></span>
   </div>
+  {% include 'favorite_notifications.html' %}
   <p class="page-sub">点封面查看完整目录。已缓存的作品也可单独打开本地目录。</p>
   <div class="shelf-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0;">
     <input id="favorite-filter-query" type="search" aria-label="查找收藏（作品名或源）"
@@ -213,6 +214,7 @@
 
 
 <script src="/static/js/common.js"></script>
+<script defer src="/static/js/favorite_notifications.js"></script>
 <script src="/static/js/library_recent.js"></script>
 <script src="/static/js/library_favorite_undo.js"></script>
 <script>
@@ -459,6 +461,7 @@ async function pollFavoriteMangaUpdateCheck() {
       ? `更新检查完成：${succeeded} 部成功，${failed} 部失败；失败作品可重试。`
       : `更新检查完成：已检查 ${succeeded} 部收藏。`;
     status.dataset.kind = failed ? 'error' : 'success';
+    globalThis.favoriteChapterNotifications?.refresh();
     await loadFavoriteManga();
     return;
   }
