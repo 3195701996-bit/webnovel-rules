@@ -2067,7 +2067,7 @@ def _manga_newer_checked_catalog(source, comic_id, timestamp):
     return max(candidates, key=lambda row: row[0])[1] if candidates else None
 
 
-def _manga_cached_chapters(source, comic_id):
+def _manga_cached_chapters(source, comic_id, *, fresh=False):
     """详情缓存里的章节列表 `[{id, name, group}, …]`；没有缓存返回 []。
 
     为什么要列表而不只是总数（0.64.0）：阅读进度的**续读落点**不能再用下标
@@ -2080,7 +2080,7 @@ def _manga_cached_chapters(source, comic_id):
     now = time.time()
     with _manga_catalog_lock:
         c = _manga_chapters_cache.get(key)
-        if c and now - c[0] < _MANGA_TOTAL_TTL:
+        if not fresh and c and now - c[0] < _MANGA_TOTAL_TTL:
             return c[1]
         chs = []
         try:

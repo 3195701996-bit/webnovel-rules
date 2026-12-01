@@ -169,6 +169,7 @@
 <link rel="stylesheet" href="/static/css/detail_accent.css">
 <link rel="stylesheet" href="/static/css/work_retention.css">
 <link rel="stylesheet" href="/static/css/reading_position.css">
+<link rel="stylesheet" href="/static/css/manga_source_migration.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -311,6 +312,7 @@
   <h3>作品与书架</h3>
   <div class="detail-options">
     <button type="button" class="op-btn" id="work-retention-open" aria-haspopup="dialog" hidden>管理空间</button>
+    <button type="button" class="op-btn" id="source-migration-open" aria-haspopup="dialog" hidden>从其他来源迁入阅读记录</button>
     <button type="button" class="op-btn" id="recover-position-open" aria-haspopup="dialog" hidden>找回其他版本的阅读位置</button>
     <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
     <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
@@ -454,6 +456,7 @@
 <script src="/static/js/manga_eink_export.js"></script>
 {% include 'work_retention.html' %}
 {% include 'reading_position.html' %}
+{% include 'manga_source_migration.html' %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
@@ -661,9 +664,9 @@ async function loadReadingHistory() {
     const resume = detail.resume;
     const index = savedIndex >= 0 ? savedIndex : (resume?.exact ? resume.index : null);
     const savedPage = Number(String(row?.pos || '').match(/P([0-9]{1,9})\s*$/i)?.[1]);
-    readingPosition = row ? {index, page:savedPage || resume?.page || 1} : null;
+    readingPosition = row && (row.chapter_id || row.pos || Number.isInteger(row.idx)) ? {index, page:savedPage || resume?.page || 1} : null;
     document.getElementById('read-first').hidden = !readingPosition || !chapters.length;
-    if (row) {
+    if (readingPosition) {
       tip.style.display = 'flex';
       document.getElementById('history-pos').textContent = (row.pos || '')
         + (resume?.matched_label ? ` → 打开「${resume.matched_label}」` : '')
@@ -685,6 +688,7 @@ async function loadReadingHistory() {
   }
 }
 const showWorkRetention = bindWorkRetention({kind:'manga', source:SOURCE, key:CID}, load);
+const showSourceMigration = bindSourceMigration({kind:'manga', source:SOURCE, key:CID}, loadReadingHistory);
 const showPositionRecovery = bindReadingPosition({kind:'manga', source:SOURCE, key:CID}, load);
 async function load() {
   $('#detail-load-error').hidden = true;
@@ -781,6 +785,7 @@ async function load() {
     const downloaded = new Set(detail.downloaded || []);
     const partialDownloaded = new Set(detail.partial_downloaded || []);
     showWorkRetention(detail.title || CID, downloaded.size || partialDownloaded.size || detail.local_import, detail.local_import);
+    showSourceMigration(detail.title || CID, !LOCAL_CATALOG && !detail.gone && readingUnits.length > 0);
     showPositionRecovery(detail.title || CID, downloaded.size || partialDownloaded.size || detail.local_import);
     missingDownloadIds = readingUnits.filter(c => !downloaded.has(c.id) &&
       (!LOCAL_CATALOG || partialDownloaded.has(c.id)) && SOURCE !== 'local_cbz' && !detail.gone).map(c => String(c.id));

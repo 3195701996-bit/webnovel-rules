@@ -1442,7 +1442,7 @@ def _resume_payload(source, comic_id, chapters, downloaded=None):
     except Exception:
         _hist = {}
     _rec = _manga_identity_record(_hist, source, comic_id)
-    if not isinstance(_rec, dict) or not _rec:
+    if not _rec or not any(k in _rec for k in ("idx", "chapter_id", "chapter_label", "pos")):
         return None
     _r = _resolve_reading_position(chapters, _rec, downloaded)
     _r["pos"] = _rec.get("pos") or ""

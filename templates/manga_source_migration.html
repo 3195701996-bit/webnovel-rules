@@ -1,0 +1,22 @@
+<dialog id="source-migration" aria-labelledby="source-migration-heading">
+  <header><h2 id="source-migration-heading">从其他来源迁入阅读记录</h2><button type="button" data-close autofocus>关闭</button></header>
+  <p data-target></p>
+  <div data-editions hidden><p data-from></p><p data-current></p></div>
+  <div data-search-area hidden>
+    <form data-search><label><span data-query-label></span><input type="search" name="query" maxlength="256"></label><button>搜索</button></form>
+    <p data-range></p>
+    <div data-rows></div>
+    <nav aria-label="结果翻页"><button type="button" data-prev>上一页</button><button type="button" data-next>下一页</button></nav>
+  </div>
+  <section data-confirm hidden>
+    <h3 tabindex="-1">核对本次迁移</h3><ul></ul>
+    <p>已选话会加入目标的已读记录。原作的进度和收藏会保留。</p>
+    <div class="migration-actions"><button type="button" data-edit>返回选择</button><button type="button" data-apply>确认迁入</button></div>
+  </section>
+  <p data-count hidden></p>
+  <button type="button" data-review hidden>核对所选记录</button>
+  <button type="button" data-old hidden>重选原作</button>
+  <p role="status" aria-live="polite"></p>
+  <button type="button" data-retry hidden>重新读取</button>
+</dialog>
+<script src="/static/js/manga_source_migration.js"></script>
