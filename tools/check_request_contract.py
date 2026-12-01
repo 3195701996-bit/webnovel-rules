@@ -40,6 +40,8 @@ SERVER_DIR = os.path.join(ROOT, "server")
 # ── 服务端"读了但客户端按设计不发"的键：每条必须写明**为什么**────────────────
 # 键格式： "<规范化路径> <键>"；"*" 表示该段是变量
 REQUEST_OPTIONAL = {
+    "/api/audiobooks/*/progress writer": "Web 播放器可标识离页并发保存会话，Android 仅使用 revision",
+    "/api/audiobooks/*/progress sequence": "Web 与 writer 成对使用以核对同会话写入顺序",
     "/api/manga/*/*/chapters/delete identity_mode": "可选删除身份模式：旧目录入口省略以保留名称兼容映射；"
         "独立本地缓存管理入口显式传disk，不应更改旧入口默认值",
     "/api/tasks source": "服务端兼容别名：老网页端发 source，客户端统一发 source_uid（服务端先读 source_uid）",

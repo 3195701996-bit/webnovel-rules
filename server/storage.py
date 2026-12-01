@@ -33,6 +33,9 @@ from server.state import load_book_state
 
 # 分类：哪些是"可再生"、哪些是"用户的数据"。界面据此决定红色警示与二次确认。
 CATEGORIES = [
+    {"key": "audiobooks", "label": "本地有声书",
+     "kind": "user_data", "regenerable": False,
+     "note": "包含导入的本地音轨、续听位置及等待确认的暂存文件"},
     {"key": "novel_books", "label": "小说正文缓存",
      "kind": "user_data", "regenerable": False,
      "note": "包含小说章节、TXT与清洗前原文存档；整本移入回收站时存档随书移动，清空回收站后无法恢复；重新下载不能等价恢复原文"},
@@ -198,7 +201,9 @@ def usage():
     mc = _manga_cache_items()
     regen = _regen_items()
     trash = _trash_items()
+    audio = Path(DATA_DIR) / "audiobooks"
     cat_bytes = {
+        "audiobooks": _dir_bytes(audio),
         "novel_books": sum(i["bytes"] for i in novel),
         "manga_downloads": sum(i["bytes"] for i in md),
         "manga_cache": sum(i["bytes"] for i in mc),
@@ -208,6 +213,7 @@ def usage():
     cats = [dict(c, bytes=cat_bytes[c["key"]],
                  count={"novel_books": len(novel), "manga_downloads": len(md),
                         "manga_cache": len(mc), "regen": len(regen),
+                        "audiobooks": sum(1 for p in (audio / "media").glob("*") if p.is_file()),
                         "trash": len(trash)}[c["key"]])
             for c in CATEGORIES]
     return {
@@ -239,6 +245,8 @@ BACKUP_INCLUDE = [
     {"what": "漫画书库、阅读历史与收藏", "why": "保留本地作品清单、阅读位置及追更/未读基准"},
 ]
 BACKUP_EXCLUDE = [
+    {"what": "本地有声书及续听位置", "why": "音轨与进度存放在独立的本地有声书库",
+     "category": "audiobooks"},
     {"what": "小说目录、书名作者修复记录、正文缓存、原始TXT与清洗前原文存档", "why": "不在配置备份范围；书名作者修复记录和清洗前原文存档不可由重新下载等价恢复，请另行保留所需信息与原文",
      "category": "novel_books"},
     {"what": "漫画已下载图片", "why": "可以从源站重新下载；体积最大",

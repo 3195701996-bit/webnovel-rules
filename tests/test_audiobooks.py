@@ -1,0 +1,169 @@
+import concurrent.futures
+import hashlib
+import io
+from pathlib import Path
+
+import pytest
+
+SAMPLES = Path(__file__).parent / "fixtures" / "audiobooks"
+API = "/api/audiobooks"
+
+
+@pytest.fixture
+def shelf(tmp_path, monkeypatch):
+    from app import app
+    from server import state
+
+    monkeypatch.setattr(state, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(state, "BOOKS_DIR", str(tmp_path / "books"))
+    return app.test_client(), tmp_path
+
+
+def stage(client, name, raw):
+    return client.post(API + "/preview", data={"file": (io.BytesIO(raw), name)})
+
+
+def commit(client, token):
+    return client.post(API + "/import", json={"token": token})
+
+
+def test_versions_ranges_and_atomic_positions(shelf):
+    client, root = shelf
+    raw = (SAMPLES / "harbour.mp3").read_bytes()
+    added = stage(client, "港口.MP3", raw).json
+    assert added["book"]["id"] == hashlib.sha256(raw).hexdigest()
+    assert (
+        added["book"]["chapters"] == [] and 8000 <= added["book"]["duration_ms"] <= 8100
+    )
+    assert client.get(API).json == {"books": []}
+    token = added["token"]
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+
+        def publish(_):
+            from app import app
+
+            return commit(app.test_client(), token).json["created"]
+
+        assert sorted(pool.map(publish, range(2))) == [False, True]
+    key = API + "/" + added["book"]["id"]
+    audio = key + "/audio"
+    assert client.head(audio).content_length == len(raw)
+    for span, expected in [("0-17", raw[:18]), ("-31", raw[-31:]), ("500-", raw[500:])]:
+        res = client.get(audio, headers={"Range": "bytes=" + span})
+        assert res.status_code == 206 and res.data == expected
+        assert res.mimetype == "audio/mpeg" and res.get_etag()[0] == added["book"]["id"]
+    assert client.get(audio, headers={"Range": "bytes=999999999-"}).status_code == 416
+
+    def save(pos, rev, **extra):
+        return client.post(
+            key + "/progress",
+            json={"position_ms": pos, "speed": 1.75, "revision": rev, **extra},
+        )
+
+    session = "1" * 32
+    # The pagehide save may reach the server before its preceding timeupdate.
+    assert save(3200, 0, writer=session, sequence=2).json["book"]["position_ms"] == 3200
+    assert save(1000, 0, writer=session, sequence=1).json["book"]["position_ms"] == 3200
+    assert save(3500, 0, writer=session, sequence=3).json["book"]["revision"] == 2
+    assert save(2100, 2).json["book"]["revision"] == 3
+    stale = save(4000, 2, writer=session, sequence=4)
+    assert stale.status_code == 409 and stale.json["book"]["position_ms"] == 2100
+    assert save(100000, 3).status_code == 400
+    again = stage(client, "重命名.mp3", raw).json
+    assert again["existing"] and not commit(client, again["token"]).json["created"]
+    assert client.get(key).json["book"]["position_ms"] == 2100
+    assert (
+        len(list((root / "audiobooks/media").iterdir())) == 1
+        and not (root / "books").exists()
+    )
+
+
+@pytest.mark.parametrize("replace", [None, (b"chpl", b"free"), (b"tref", b"free")])
+def test_real_quicktime_and_nero_chapter_forms(shelf, replace):
+    client, _ = shelf
+    raw = (SAMPLES / "harbour.m4b").read_bytes()
+    if replace:
+        raw = raw.replace(*replace, 1)
+    r = stage(client, "录音.m4b", raw)
+    assert r.status_code == 200, r.data
+    b = commit(client, r.json["token"]).json["book"]
+    assert b["title"] == "海港手记" and b["duration_ms"] == 9000
+    assert b["chapters"] == [
+        {"title": "入港", "start_ms": 0, "end_ms": 3250},
+        {"title": "灯塔", "start_ms": 3250, "end_ms": 9000},
+    ]
+
+
+def test_cancel_expiry_bad_file_and_duplicate_title(shelf, monkeypatch):
+    from server import audiobooks
+
+    client, root = shelf
+    raw = (SAMPLES / "harbour.m4b").read_bytes()
+    name = "同名.m4b"
+    stage1 = stage(client, name, raw).json
+    assert client.delete(API + "/preview/" + stage1["token"]).json["ok"]
+    assert commit(client, stage1["token"]).status_code == 409
+    for invalid in (b"", b"not audio", raw[:-60], raw.replace(b"soun", b"vide", 1)):
+        assert stage(client, name, invalid).status_code == 400
+    assert client.get(API).json["books"] == [] and not list(
+        (root / "audiobooks/media").iterdir()
+    )
+    monkeypatch.setattr(audiobooks, "TTL", -1)
+    expired = stage(client, name, raw).json
+    assert commit(client, expired["token"]).status_code == 409
+    audiobooks.cleanup()
+    assert not list((root / "audiobooks/media").iterdir())
+    monkeypatch.setattr(audiobooks, "TTL", 100)
+    editions = [
+        commit(client, stage(client, name, data).json["token"]).json["book"]
+        for data in (raw, raw.replace(b"chpl", b"free", 1))
+    ]
+    assert editions[0]["id"] != editions[1]["id"]
+    assert all(
+        row["title"] == "海港手记" and row["filename"] == name for row in editions
+    )
+    assert len(client.get(API).json["books"]) == 2
+
+
+def test_size_limit_preserves_confirmed_library(shelf, monkeypatch):
+    from server import audiobooks
+
+    client, root = shelf
+    raw = (SAMPLES / "harbour.m4b").read_bytes()
+    token = stage(client, "作品.m4b", raw).json["token"]
+    assert commit(client, token).json["created"]
+    original = client.get(API).json
+    monkeypatch.setattr(audiobooks, "LIMIT", 100)
+    assert stage(client, "超出.mp3", raw).status_code == 413
+    assert client.get(API).json == original
+    assert len(list((root / "audiobooks/media").iterdir())) == 1
+
+
+def test_shared_storage_and_repair_missing_media(shelf, monkeypatch):
+    from server import storage
+
+    client, root = shelf
+    monkeypatch.setattr(storage, "DATA_DIR", str(root))
+    monkeypatch.setattr(storage, "BOOKS_DIR", str(root / "books"))
+    raw = (SAMPLES / "harbour.mp3").read_bytes()
+    staged = stage(client, "本地.mp3", raw).json
+    b = commit(client, staged["token"]).json["book"]
+    loc = API + "/" + b["id"]
+    assert (
+        client.post(
+            loc + "/progress", json={"position_ms": 2400, "speed": 2, "revision": 0}
+        ).status_code
+        == 200
+    )
+    categories = {r["key"]: r for r in storage.usage()["categories"]}
+    assert categories["audiobooks"]["bytes"] >= len(raw)
+    assert (
+        categories["audiobooks"]["kind"] == "user_data"
+        and categories["novel_books"]["bytes"] == 0
+    )
+    (root / "audiobooks/media" / staged["token"]).unlink()
+    assert client.get(loc + "/audio").status_code == 409
+    assert commit(client, staged["token"]).status_code == 409
+    repaired = commit(client, stage(client, "本地.mp3", raw).json["token"]).json
+    assert not repaired["created"] and repaired["book"]["position_ms"] == 2400
+    assert client.get(loc + "/audio").data == raw

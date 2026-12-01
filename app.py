@@ -79,6 +79,7 @@ from server import manga_comicinfo
 from server import manga_volume_export
 from server import download_links
 from server import task_mail_api
+from server import audiobooks
 from server import mihon_import
 from server import book_activity, manga_merged_catalog, manga_source_migration, reading_position
 from server import manga_read_lists
@@ -114,6 +115,7 @@ app.register_blueprint(manga_comicinfo.bp)
 app.register_blueprint(manga_volume_export.bp)
 app.register_blueprint(download_links.bp)
 app.register_blueprint(task_mail_api.bp)
+app.register_blueprint(audiobooks.bp)
 app.register_blueprint(mihon_import.bp)
 app.register_blueprint(book_activity.bp)
 app.register_blueprint(reading_position.bp)
@@ -1086,6 +1088,7 @@ _RUNTIME = _runtime_mod.RuntimeController(
     name="webnovel",
     initialize_hooks=(("purge_pycache", _purge_pycache),
                       ("restore_configuration_backup", auto_backups.startup),
+                      ("expire_audiobook_previews", audiobooks.cleanup),
                       ("load_persisted_state", _load_persisted_state),
                       ("repair_transactions", _boot_recover_repair_transactions),
                       ("recover_tasks", _recover_tasks)),
