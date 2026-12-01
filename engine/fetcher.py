@@ -1028,32 +1028,35 @@ class Fetcher:
 
     # ── 解码（与 v1 一致）──
     def _decode(self, resp):
-        # 1) 显式 charset
-        ctype = resp.headers.get('Content-Type', '')
-        m = re.search(r'charset=([\w-]+)', ctype, re.I)
-        if m:
-            try:
-                return resp.content.decode(m.group(1), 'replace')
-            except Exception:
-                pass
-        # 2) 尝试 utf-8
+        return decode_response_bytes(resp.content, resp.headers.get('Content-Type', ''))
+
+
+def decode_response_bytes(data, ctype):
+    # 1) 显式 charset
+    m = re.search(r'''charset\s*=\s*["']?([\w.-]+)''', ctype, re.I)
+    if m:
         try:
-            return resp.content.decode('utf-8')
+            return data.decode(m.group(1), 'replace')
         except Exception:
             pass
-        # 3) 嗅探 HTML meta charset
-        head = resp.content[:2048].decode('latin1', 'ignore')
-        m = re.search(r'charset=["\']?([\w-]+)', head, re.I)
-        if m:
-            try:
-                return resp.content.decode(m.group(1), 'replace')
-            except Exception:
-                pass
-        # 4) gbk 兜底（多数中文小说站）
+    # 2) 尝试 utf-8
+    try:
+        return data.decode('utf-8')
+    except Exception:
+        pass
+    # 3) 嗅探 HTML meta charset
+    head = data[:2048].decode('latin1', 'ignore')
+    m = re.search(r'charset=["\']?([\w-]+)', head, re.I)
+    if m:
         try:
-            return resp.content.decode('gbk', 'replace')
+            return data.decode(m.group(1), 'replace')
         except Exception:
-            return resp.content.decode('utf-8', 'replace')
+            pass
+    # 4) gbk 兜底（多数中文小说站）
+    try:
+        return data.decode('gbk', 'replace')
+    except Exception:
+        return data.decode('utf-8', 'replace')
 
 
 class _Blocked(Exception):

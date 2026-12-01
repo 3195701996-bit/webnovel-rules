@@ -11,7 +11,7 @@ import hashlib
 import threading
 
 from .adapters.content_evidence import rule_content_topics
-from .rules import (RuleEngine, fill_template, normalize_url,
+from .rules import (parse_rule_document, RuleEngine, fill_template, normalize_url,
                     parse_search_config, parse_html)
 from urllib.parse import urljoin
 from .fetcher import Fetcher, DeadlineExceeded
@@ -399,7 +399,7 @@ class SourceCrawler:
         # P0-3：详情页只解析一次，后续 9 次取值复用同一文档（此前每次
         # get_string 都对整页重新 lxml.fromstring）。parse_html 幂等，
         # 规则引擎 API 签名不变。html 原始字符串仍保留给下方正则兜底。
-        doc = parse_html(html)
+        doc = parse_rule_document(html)
         b.name = self.engine.get_string(rbi.get('name', ''), doc, base_url=self.base)
         b.author = self.engine.get_string(rbi.get('author', ''), doc, base_url=self.base)
         b.intro = self.engine.get_string(rbi.get('intro', ''), doc, base_url=self.base)
@@ -423,7 +423,7 @@ class SourceCrawler:
         b.toc_url = normalize_url(toc, book_url) if toc else book_url
         # Missing legacy source rules need not turn a named book into a URL.
         # Read only explicit page metadata, never infer names from story text.
-        if doc is not None and (not b.name or not b.author):
+        if hasattr(doc, "xpath") and (not b.name or not b.author):
             metadata = {}
             for tag in doc.xpath('//meta'):
                 key = (tag.get('property') or tag.get('name') or '').strip().lower()
@@ -460,13 +460,13 @@ class SourceCrawler:
         rt = self.source.get('ruleToc') or {}
         # P0-3：html 可为原始字符串或已解析文档（parse_html 幂等直通），
         # 无论走规则还是兜底，本页只解析一次。
-        doc = parse_html(html)
+        doc = parse_rule_document(html)
         if rt.get('chapterList'):
             elems = self.engine.get_elements(rt.get('chapterList', ''), doc)
         else:
             # 兜底：自动找章节链接（href 含数字.html 或书 URL 前缀，文本非导航）
             elems = []
-            if doc is not None:
+            if hasattr(doc, "cssselect"):
                 for a in doc.cssselect('a[href]'):
                     h = a.get('href', '')
                     t = (a.text_content() or '').strip()
@@ -492,8 +492,8 @@ class SourceCrawler:
         candidates = []
         try:
             from .rules import parse_html
-            doc = parse_html(html)
-            if doc is not None:
+            doc = parse_rule_document(html)
+            if hasattr(doc, "cssselect"):
                 for a in doc.cssselect('a[href]'):
                     h = a.get('href', '')
                     m = re.search(r'index_(\d+)\.html', h)
@@ -599,7 +599,7 @@ class SourceCrawler:
                 continue
             # P0-3：目录页只解析一次，chapterList/nextTocUrl/分页链接探测
             # 三处取值复用同一文档（此前每页 3 次全量解析）。
-            doc = parse_html(html)
+            doc = parse_rule_document(html)
             self._parse_toc_chapters(doc, url, chapters, seen, page_map, _page_no)
             nxt = self.engine.get_string(rt.get('nextTocUrl', ''), doc, base_url=url)
             if not nxt or nxt == url:
@@ -625,7 +625,7 @@ class SourceCrawler:
                             if not ph:
                                 continue
                             # P0-3：并发抓回的分页同样只解析一次
-                            pdoc = parse_html(ph)
+                            pdoc = parse_rule_document(ph)
                             self._parse_toc_chapters(pdoc, pu, chapters, seen,
                                                      page_map, pno)
                             more = self._find_toc_page_links(pdoc, pu,
@@ -760,7 +760,7 @@ class SourceCrawler:
                 break
             # P0-3：正文页只解析一次，content 与 nextContentUrl 复用同一文档
             # （此前每页 2 次全量解析）。html 原始字符串仍保留给下方 API 兜底正则。
-            doc = parse_html(html)
+            doc = parse_rule_document(html)
             if rc.get('content'):
                 content = self.engine.get_string(rc.get('content', ''), doc, base_url=url, join_matches=True)
             else:

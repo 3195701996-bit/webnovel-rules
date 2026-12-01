@@ -57,6 +57,18 @@ def parse_html(text):
             return None
 
 
+def parse_rule_document(text):
+    """Keep JSON intact for JSONPath and regex rules. Parse HTML selectors once."""
+    if isinstance(text, str) and text.lstrip().startswith(("{", "[")):
+        try:
+            json.loads(text)
+        except (ValueError, RecursionError):
+            pass
+        else:
+            return text
+    return parse_html(text)
+
+
 # 块级标签（与旧实现 cssselect 标签列表一致）
 _BLOCK_TAGS = frozenset(('p', 'div', 'section', 'article',
                          'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'))
@@ -391,7 +403,7 @@ def _named_elements(match, result):
     return out
 
 
-def _select_css(sel, result, named=True):
+def _select_css(sel, result, named=True, diagnose=None):
     """在 result（元素/元素列表/HTML 字符串）上执行 CSS 选择器。
     支持 legado 索引语法 tag.N（如 a.1 = 第2个 a 标签）。"""
     native = _NAMED_SELECTOR.fullmatch(sel) if named else None
@@ -422,31 +434,34 @@ def _select_css(sel, result, named=True):
         if -len(found) <= idx < len(found):
             return [found[idx]]
         return []
+    try:
+        selector = _css_compile(sel)
+    except Exception:
+        if diagnose:
+            diagnose("CSS 选择器无效。")
+        return []
     if isinstance(result, str):
-        doc = parse_html(result)
-        if doc is None:
-            return []
-        try:
-            return _css_compile(sel)(doc)
-        except Exception:
-            return []
+        result = parse_html(result)
     items = result if isinstance(result, list) else [result]
     out = []
     for it in items:
         if hasattr(it, 'cssselect'):
             try:
-                out.extend(_css_compile(sel)(it))
+                out.extend(selector(it))
             except Exception:
-                pass
+                if diagnose:
+                    diagnose("无法在此节点执行 CSS 选择器。")
     return out
 
 
-def _select_json(path, result):
+def _select_json(path, result, diagnose=None):
     """JSONPath 提取（兼容 legado 的 .0 索引语法 → [0]）"""
     if isinstance(result, str):
         try:
             result = json.loads(result)
         except Exception:
+            if diagnose:
+                diagnose("样本不是有效的 JSON。")
             return []
     # legado 索引语法：$.a.0.b → $.a[0].b（jsonpath-ng 用 [N]）
     path = re.sub(r'\.(\d+)(?=\.|$)', r'[\1]', path)
@@ -454,10 +469,12 @@ def _select_json(path, result):
         expr = _jp_compile(path)
         return [m.value for m in expr.find(result)]
     except Exception:
+        if diagnose:
+            diagnose("无法解析或执行此 JSONPath。")
         return []
 
 
-def _select_regex(pattern, result):
+def _select_regex(pattern, result, diagnose=None):
     """正则提取：返回匹配（优先 group(1)，否则 group(0)）。
 
     **纯文本匹配不到时，再拿元素自身的 HTML 试一次**（2026-09-18 修）：
@@ -483,18 +500,22 @@ def _select_regex(pattern, result):
         try:
             m = re.search(pattern, text, re.S)
         except Exception:                                        # noqa: BLE001
+            if diagnose:
+                diagnose("正则表达式无效。")
             return []
         if m:
             return [m.group(1) if m.groups() else m.group(0)]
     return []
 
 
-def _select_xpath(path, result):
+def _select_xpath(path, result, diagnose=None):
     """XPath 提取（lxml.xpath）。返回元素/字符串列表"""
     def _run(elm):
         try:
             return elm.xpath(path)
         except Exception:
+            if diagnose:
+                diagnose("无法解析或执行此 XPath。")
             return []
     if isinstance(result, str):
         doc = parse_html(result)
@@ -508,6 +529,8 @@ def _select_xpath(path, result):
             r = _run(it)
             if isinstance(r, list):
                 out.extend(r)
+            elif r is not None and r != "":
+                out.append(r)
     return out
 
 
@@ -551,12 +574,12 @@ def execute_part(part, result, ctx=None):
 
     # 正则类型：整个 body 是 pattern（可能含操作符？罕见，跳过）
     if rtype in ('regex', '正则', 'reg'):
-        return _select_regex(body, result)
+        return _select_regex(body, result, ctx.get("diagnose"))
 
     # XPath 类型：@XPath: 前缀，或规则以 / 开头
     if rtype in ('xpath',) or (rtype == 'default' and body.strip().startswith('/')):
         # XPath 无需 _extract_op（取值在 XPath 内表达）
-        return _select_xpath(body.strip(), result)
+        return _select_xpath(body.strip(), result, ctx.get("diagnose"))
 
     # 提取操作符与 !N
     body, op = _extract_op(body)
@@ -566,7 +589,7 @@ def execute_part(part, result, ctx=None):
     drop_n = 1 if drop_first else drop_n
 
     if rtype == 'json' or (body.startswith('$.') and rtype == 'default'):
-        r = _select_json(body if not body.startswith('@json') else body[5:], result)
+        r = _select_json(body if not body.startswith('@json') else body[5:], result, ctx.get('diagnose'))
     elif rtype == 'get':
         # @get:{key} / @get:key —— 从 ctx 变量读取
         var = body.strip().strip('{}').strip()
@@ -580,12 +603,12 @@ def execute_part(part, result, ctx=None):
         if len(steps) > 1:
             cur = result
             for st in steps:
-                cur = _select_css(st.strip(), cur, named=rtype == "default")
+                cur = _select_css(st.strip(), cur, named=rtype == "default", diagnose=ctx.get("diagnose"))
                 if not cur:
                     break
             r = cur
         else:
-            r = _select_css(body, result, named=rtype == "default")
+            r = _select_css(body, result, named=rtype == "default", diagnose=ctx.get("diagnose"))
 
     if drop_n:
         r = r[drop_n:] if isinstance(r, list) else r
@@ -653,7 +676,7 @@ class RuleEngine:
         return c
 
     # ---- 取值（字符串） ----
-    def get_string(self, rule, result, base_url=None, *, join_matches=False, **extra):
+    def get_string(self, rule, result, base_url=None, *, join_matches=False, on_match=None, **extra):
         """
         在 result 上执行规则，返回清洗后的字符串（第一个结果）。
         rule 支持 || 与 ## 后缀。
@@ -671,6 +694,8 @@ class RuleEngine:
             else:
                 out = self._to_string(r)
             if out:
+                if on_match is not None:
+                    on_match(len(r) if isinstance(r, list) else 1)
                 break
         # ## 清洗
         for pat, repl, replace_first in cleans:

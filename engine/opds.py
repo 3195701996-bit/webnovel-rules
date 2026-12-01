@@ -415,7 +415,7 @@ def address(base, href):
 
 
 @contextmanager
-def resource(url, limit, seconds):
+def resource(url, limit, seconds, *, include_charset=False):
     deadline = time.monotonic() + seconds
     with requests.Session() as session, SpooledTemporaryFile(max_size=2 << 20) as output:
         session.trust_env = False
@@ -445,7 +445,8 @@ def resource(url, limit, seconds):
                         raise ValueError("书目或文件超出单次读取上限")
                     output.write(block)
                 output.seek(0)
-                yield url, response.headers.get("Content-Type", "").split(";")[0].strip().lower(), output
+                content_type = response.headers.get("Content-Type", "")
+                yield url, content_type if include_charset else content_type.split(";")[0].strip().lower(), output
                 return
         raise CatalogUnavailable("书目服务响应超时或跳转过多")
 

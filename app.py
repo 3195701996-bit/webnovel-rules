@@ -89,6 +89,7 @@ from server import shelves as _shelves
 from server import home_libraries, opds_publish
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
+from server import source_rule_editor
 from server import reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
@@ -113,6 +114,7 @@ app.register_blueprint(reading_stats.bp)
 app.register_blueprint(_reading_status.bp)
 app.register_blueprint(_transfer_api.bp)
 app.register_blueprint(_source_repository_bp)
+app.register_blueprint(source_rule_editor.bp)
 app.register_blueprint(_opds_api.bp)
 app.register_blueprint(opds_publish.bp)
 app.register_blueprint(home_libraries.bp)

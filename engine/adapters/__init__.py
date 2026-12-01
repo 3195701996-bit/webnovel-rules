@@ -178,6 +178,11 @@ def _adapter_classes(source):
         yield cls
 
 
+def has_dedicated_adapter(source):
+    """Whether normal novel acquisition dispatches to a packaged adapter."""
+    return next(_adapter_classes(source), None) is not None
+
+
 def catalog_adapter_class(source):
     """Resolve a packaged catalog without initializing network clients."""
     return next((cls for cls in _adapter_classes(source) if getattr(cls, "catalog_categories", None)), None)
