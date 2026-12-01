@@ -14,6 +14,14 @@
     <button class="btn" type="button" data-prev>上一段</button>
     <button class="btn" type="button" data-next>下一段</button>
   </div>
+  <details data-material>
+    <summary>朗读内容</summary>
+    <label><input type="checkbox" data-role="page">页码</label>
+    <label><input type="checkbox" data-role="note">脚注与尾注</label>
+    <label><input type="checkbox" data-role="image">插图说明</label>
+  </details>
+  <p data-material-error role="alert" hidden></p>
+  <button type="button" class="btn" data-material-retry hidden>重新读取本章标记</button>
   <fieldset><legend>睡眠定时</legend>
     <label><span id="speech-minutes-label">停止时间</span><select data-minutes aria-labelledby="speech-minutes-label">
       <option value="1">1 分钟后</option><option value="5">5 分钟后</option><option value="15" selected>15 分钟后</option>

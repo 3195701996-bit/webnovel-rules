@@ -1,6 +1,6 @@
 // Speech owns a single utterance. Cancel its generation before calling the platform:
 // cancel() can deliver late start, end or error events from an older paragraph.
-function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openChapter}) {
+function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openChapter, publication, display}) {
   const dialog = document.querySelector('#novel-speech');
   const trigger = document.querySelector('#speech-open');
   const compact = matchMedia('(max-width:768px)');
@@ -18,6 +18,10 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
   let voices = [], remoteChoice = null, mode = 'idle', generation = 0, utterance = null;
   let settings = {};
   try { settings = JSON.parse(localStorage.getItem('novel-speech-settings:1')) || {}; } catch {}
+  const options = Array.from(dialog.querySelectorAll('[data-role]'));
+  for (const input of options) input.checked = settings[input.dataset.role] === true;
+  let material = null;
+  let readingRequest = null;
   function saveSettings() {
     try { localStorage.setItem('novel-speech-settings:1', JSON.stringify(settings)); } catch {}
   }
@@ -36,7 +40,51 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
   }
   function status(message) { el('status').textContent = message; }
   function nodes() { return document.querySelector('#paper .body')?.children; }
-  function textAt(i) { return nodes()?.[i]?.textContent || ''; }
+  function textAt(i) {
+    if (publication()) {
+      const ch = chapter();
+      if (!material || material.chapter_url !== ch?.url || material.revision !== ch?.revision) return '';
+      const included = material.paragraphs[i]?.filter(part => part.role === 'text' || settings[part.role] === true);
+      return included ? display(included.map(part => part.text).join('')) : '';
+    }
+    const image = chapter()?.images?.[lines()[i]];
+    if (image) return settings.image && !image.decorative ? display(image.alt || '') : '';
+    return nodes()?.[i]?.textContent || '';
+  }
+  async function prepareMaterial() {
+    readingRequest?.abort();
+    el('material-error').hidden = true;
+    el('material-retry').hidden = true;
+    const ch = chapter();
+    if (!publication() || !ch?.downloaded || (material?.chapter_url === ch.url && material.revision === ch.revision))
+      return true;
+    material = null;
+    const request = new AbortController();
+    readingRequest = request;
+    const current = () => !request.signal.aborted && dialog.open && ch.url === chapter()?.url &&
+      ch.revision === chapter()?.revision;
+    try {
+      const params = new URLSearchParams({chapter_url:ch.url, revision:ch.revision});
+      const response = await fetch('/api/books/' + encodeURIComponent(book) + '/speech-segments?' + params,
+        {signal:request.signal, cache:'no-store'});
+      const data = await response.json();
+      if (!current()) return false;
+      if (!response.ok) throw Error(data.error || '无法读取本章朗读标记');
+      if (data.chapter_url !== ch.url || data.revision !== ch.revision || !Array.isArray(data.paragraphs) ||
+          data.paragraphs.length !== lines().length || !data.paragraphs.every(row => Array.isArray(row) &&
+            row.every(part => ['text','image','note','page'].includes(part?.role) && typeof part.text === 'string')))
+        throw Error('本章标记与正文位置不一致，请重新打开本章。');
+      material = data;
+      return true;
+    } catch (error) {
+      if (current()) {
+        el('material-error').textContent = error.message || '无法读取本章朗读标记';
+        el('material-error').hidden = false;
+        el('material-retry').hidden = false;
+      }
+      return false;
+    }
+  }
   function findText(i, step) {
     const length = lines().length;
     while (i >= 0 && i < length) {
@@ -272,10 +320,12 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     try {
       const opened = await openChapter(url, active, accept);
       if (!active()) return false;
+      const ready = opened && await prepareMaterial();
+      if (!active()) return false;
       mode = 'idle';
       expectedUrl = '';
       paint();
-      return opened;
+      return ready;
     } catch (error) {
       if (active()) stop(error.message || '本地章节读取失败。');
       return false;
@@ -286,15 +336,18 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     if (i >= 0) { stepTo(i, playing); return; }
     const rows = catalog(), current = rows.findIndex(r => r.url === selectedUrl);
     if (current < 0) { stop('章节身份已变化，请重新选择。'); return; }
-    const next = rows[current + step];
-    if (!next) { stop(step > 0 ? '已读到最后一章。' : '已到第一章。'); return; }
-    if (!next.downloaded) { stop((step > 0 ? '下一章' : '上一章') + '尚未下载，朗读到此结束。'); return; }
-    if (!await load(next.url)) return;
-    const first = findText(step > 0 ? 0 : lines().length - 1, step);
-    select(first, true);
-    if (first < 0) { stop('本章没有可朗读的本地段落。'); return; }
-    if (playing) speak();
-    else status('已定位，可开始朗读。');
+    for (let pos = current + step; pos >= 0 && pos < rows.length; pos += step) {
+      const next = rows[pos];
+      if (!next.downloaded) { stop((step > 0 ? '下一章' : '上一章') + '尚未下载，朗读到此结束。'); return; }
+      if (!await load(next.url)) return;
+      const first = findText(step > 0 ? 0 : lines().length - 1, step);
+      select(first, true);
+      if (first < 0) continue;
+      if (playing) speak();
+      else status('已定位，可开始朗读。');
+      return;
+    }
+    stop(step > 0 ? '已读到最后一章。' : '已到第一章。');
   }
 
   bindNovelAliasEditor(book, rules => {
@@ -324,7 +377,8 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     abandonReview();
     stop('');
     const opened = await load(r.url, (ch, raw) => {
-      const eligible = raw.map((s,i) => i).filter(i => !ch.images?.[raw[i]]);
+      const eligible = raw.map((s,i) => i).filter(i => !ch.images?.[raw[i]] ||
+        (settings.image && ch.images[raw[i]].alt && !ch.images[raw[i]].decorative));
       const matches = eligible.filter(i => raw[i] === r.raw);
       if (ch.revision === r.revision && matches.length === 1 && matches[0] === r.paragraph) return true;
       review = {url:r.url, revision:ch.revision, raw};
@@ -381,6 +435,22 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     refreshVoices(true);
     status('');
     dialog.showModal();
+    if (publication()) prepareMaterial().then(ready => { if (ready && dialog.open) currentVisible(); });
+  };
+  el('material-retry').onclick = async () => {
+    if (await prepareMaterial() && dialog.open) currentVisible();
+  };
+  for (const input of options) input.onchange = () => {
+    settings[input.dataset.role] = input.checked;
+    saveSettings();
+    stop('');
+    if (textAt(paragraph).trim()) {
+      status('已更新朗读内容，可从当前段继续。');
+      paint();
+    } else if (paragraph >= 0) {
+      const next = findText(paragraph + 1, 1);
+      select(next >= 0 ? next : findText(paragraph - 1, -1), true);
+    } else currentVisible();
   };
   el('play').onclick = () => {
     if (expired()) return;
@@ -449,7 +519,7 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     if (e.newState === 'closed') { abandonReview(); stop('朗读已停止。'); }
   });
   dialog.addEventListener('close', () => {
-    if (!dialog.open) { abandonReview(); stop('朗读已停止。'); }
+    if (!dialog.open) { readingRequest?.abort(); abandonReview(); stop('朗读已停止。'); }
   });
   const background = () => { if (dialog.open) stop('阅读器已离开前台，朗读已停止。'); };
   window.addEventListener('blur', background);
@@ -462,5 +532,6 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     if (!dialog.open || (mode === 'loading' && expectedUrl === chapter()?.url)) return;
     if (mode !== 'idle' || deadline || review) interrupt();
     currentVisible();
+    if (publication()) prepareMaterial().then(ready => { if (ready && dialog.open) currentVisible(); });
   }};
 }

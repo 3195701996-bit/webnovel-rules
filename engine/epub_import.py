@@ -268,7 +268,7 @@ def _target_nodes(root, wanted):
     return targets
 
 
-def _sections(root, labels, default, image_for, wanted, section_starts=None):
+def _sections(root, labels, default, image_for, wanted, section_starts=None, speech=None):
     """Split at navigation anchors in document order, retaining text before the first anchor."""
     body = next(iter(root.xpath('//*[local-name()="body"]')), root)
     heading = next(iter(body.xpath('.//*[local-name()="h1" or local-name()="h2"]')), None)
@@ -289,6 +289,8 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None):
         if pending:
             bind_pending(len(blocks))
         blocks.append(block)
+        if speech is not None:
+            speech.emit(block)
 
     def flush():
         text = ' '.join(''.join(inline).split())
@@ -296,7 +298,7 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None):
             emit(text)
         inline.clear()
 
-    def visit(node):
+    def visit(node, inherited="text"):
         nonlocal title, blocks, positions, pending, start_fragment
         tag = _name(node)
         if not tag or tag in {'script', 'style', 'head', 'nav', 'noscript'} or node.get('hidden') is not None:
@@ -309,6 +311,8 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None):
                 sections.append((title, blocks, positions))
                 if section_starts is not None:
                     section_starts.append(start_fragment)
+                if speech is not None:
+                    speech.finish_section()
                 blocks, positions = [], {}
             if pending:
                 # A wrapper can begin with the next TOC heading. An empty
@@ -321,6 +325,7 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None):
         paragraph_start = (len(sections), len(blocks)) if tag == 'p' and targets else None
         if node in targets:
             pending[node] = targets[node]
+        role = speech.enter(node, inherited) if speech is not None else inherited
         if tag in ('img', 'image'):
             ref = node.get('src') or node.get('href') or node.get('{http://www.w3.org/1999/xlink}href')
             if ref:
@@ -334,10 +339,14 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None):
         else:
             if node.text:
                 inline.append(node.text)
+                if speech is not None:
+                    speech.append(role, node.text)
             for child in node:
-                visit(child)
+                visit(child, role)
                 if child.tail:
                     inline.append(child.tail)
+                    if speech is not None:
+                        speech.append(role, child.tail)
         if tag in _BLOCKS:
             flush()
             if pending and paragraph_start is not None and blocks and paragraph_start < (len(sections), len(blocks)):
@@ -353,6 +362,8 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None):
         sections.append((title, blocks, positions))
         if section_starts is not None:
             section_starts.append(start_fragment)
+        if speech is not None:
+            speech.finish_section()
     if sections:
         # The XHTML document and its root/body IDs address the chapter heading.
         for node in (root, body):
@@ -559,7 +570,7 @@ def detail_accessibility(directory, book, imported):
 
 
 def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_files, encrypted,
-                    section_starts=None):
+                    section_starts=None, speech=None):
     path, kind, _ = entry
     if path in encrypted:
         raise ValueError('此 EPUB 正文已加密，无法导入')
@@ -583,11 +594,14 @@ def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_fi
             section_starts.append('')
         title = titles.get('') or f'第{next_index}页'
         image = _image(archive, path, assets, image_files) if assets is not None else {}
+        if speech is not None:
+            speech.emit({'alt': title})
+            speech.finish_section()
         return [(title, [{**image, 'alt': title}], {})]
     if kind not in ('application/xhtml+xml', 'text/html', 'image/svg+xml'):
         raise ValueError(f'此 EPUB 的正文格式暂未支持：{kind}')
     sections = _sections(_xml(archive, path, html=True), titles, posixpath.basename(path).rsplit('.', 1)[0],
-                         image_for, wanted, section_starts)
+                         image_for, wanted, section_starts, speech)
     if not sections and kind == 'image/svg+xml':
         raise ValueError('暂不支持此 EPUB 的矢量排版页')
     return sections

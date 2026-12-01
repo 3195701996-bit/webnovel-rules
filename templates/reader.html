@@ -1880,6 +1880,7 @@ async function openSpeechChapter(url, active, accept) {
   return true;
 }
 window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
+  publication:() => BOOK?.original_format === 'epub', display:text => displayText(text),
   lines:() => displayedRawLines, catalog:() => readerCatalog.rows,
   visible:() => readerLayout.capture(), place:paragraph => readerLayout.place({paragraph, offset:0}),
   openChapter:openSpeechChapter});

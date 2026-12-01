@@ -1836,6 +1836,32 @@ def api_publisher_layout(book_key):
         return _err_json("无法读取本地出版文件，请检查存储后重试", 503)
 
 
+@bp.get("/api/books/<book_key>/speech-segments")
+def api_book_speech_segments(book_key):
+    from zipfile import BadZipFile
+    from engine.novel_speech_segments import for_chapter
+
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    url = request.args.get("chapter_url", "")
+    revision = request.args.get("revision", "")
+    if not url or not re.fullmatch(r"[0-9a-f]{64}", revision) or any(
+            len(request.args.getlist(field)) != 1 for field in ("chapter_url", "revision")):
+        return _err_json("需要当前章节标识和正文版本", 400)
+    try:
+        saved = load_book_state(str(directory / "_state.json"))
+        if not saved:
+            return _err_json("找不到本地书籍", 404)
+        response = jsonify(for_chapter(directory, saved, url, revision))
+        response.cache_control.no_store = True
+        return response
+    except FileNotFoundError:
+        return _err_json("无法读取此 EPUB 的原件", 404)
+    except (ValueError, BadZipFile, RecursionError) as exc:
+        return _err_json(str(exc) or "无法核对本章朗读标记", 409)
+    except OSError:
+        return _err_json("读取本地书籍失败，请重试", 503)
+
+
 @bp.get("/api/books/<book_key>/local-cover")
 def api_book_local_cover(book_key):
     """Existing edition cover, including pre-upgrade EPUBs and saved source covers."""
