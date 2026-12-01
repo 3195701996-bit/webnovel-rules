@@ -580,6 +580,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button type="button" data-refresh>刷新</button>
     <a class="btn" href="{{ url_for('novel_annotation_export_page', book_key=book_key, origin='reader') }}">导出划线笔记</a>
     <a class="btn" href="/annotations/topics">跨书摘录主题</a>
+    {% if not private %}<a class="btn" href="{{ url_for('novel_mind_map_page', book_key=book_key, origin='reader') }}">读书思维导图</a>{% endif %}
     <ol aria-label="笔记列表"></ol>
   </section>
   <form hidden>
@@ -819,11 +820,12 @@ async function init() {
   if (readTextEntry !== null) {
     const token = readTextEntry;
     readTextEntry = null;
-    requireChapterChoice('正在核对已读原文…');
+    const target = isMapEntry ? mindMapLocation : readTextLocation;
+    requireChapterChoice(isMapEntry ? '正在核对导图原文…' : '正在核对已读原文…');
     const active = beginJump();
     try {
-      const anchor = readTextLocation.restore(KEY, token);
-      const chapter = await readTextLocation.resolve(KEY, anchor);
+      const anchor = target.restore(KEY, token);
+      const chapter = await target.resolve(KEY, anchor);
       if (active()) await readLocatedChapter(chapter, anchor, active, null);
     } catch (error) {
       if (active()) requireChapterChoice(error.message);
@@ -1900,7 +1902,8 @@ window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
   visible:() => readerLayout.capture(), place:paragraph => readerLayout.place({paragraph, offset:0}),
   openChapter:openSpeechChapter});
 
-let readTextEntry = new URLSearchParams(location.search).get('read_hit');
+const isMapEntry = new URLSearchParams(location.search).has('map_hit');
+let readTextEntry = new URLSearchParams(location.search).get(isMapEntry ? 'map_hit' : 'read_hit');
 let topicAnnotation = new URLSearchParams(location.search).get('annotation');
 init();
 </script>

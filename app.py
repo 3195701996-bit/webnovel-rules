@@ -864,6 +864,11 @@ def novel_detail_page():
     return render_template("novel_detail.html")
 
 
+@app.get("/books/<book_key>/notes/mind-map")
+def novel_mind_map_page(book_key):
+    return render_template("novel_mind_map.html", book_key=_safe_seg(book_key, "书籍"))
+
+
 @app.get("/books/<book_key>/notes/export")
 def novel_annotation_export_page(book_key):
     return render_template("annotation_export.html", book_key=book_key)

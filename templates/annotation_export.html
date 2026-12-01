@@ -9,6 +9,7 @@
 <main id="shell-main" tabindex="-1" data-book-key="{{ book_key }}">
   <a class="btn" data-reader-parent href="{{ url_for('reader', book_key=book_key) if request.args.get('origin') == 'reader' else url_for('novel_detail_page', key=book_key) }}">{{ '返回阅读器' if request.args.get('origin') == 'reader' else '返回作品' }}</a>
   <h1>导出划线笔记</h1>
+  <a href="{{ url_for('novel_mind_map_page', book_key=book_key, origin='notes') }}">读书思维导图</a>
   <p role="status" id="status" aria-live="polite">正在读取笔记…</p>
   <button type="button" class="btn" id="reload" hidden>重新读取笔记</button>
   <div class="export-layout">

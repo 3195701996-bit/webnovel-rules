@@ -9,7 +9,10 @@
   if (parent.pathname === '/manga_reader' || parent.pathname.startsWith('/reader/')) return;
   back.href = parent.href;
   const workDetail = location.pathname.startsWith('/reader/') && parent.pathname === '/novel_detail';
-  const label = parent.pathname === '/library' ? '返回书架' : workDetail ? '返回作品目录' : '返回上一页';
+  const fromMindMap = back.hasAttribute('data-reader-back') && location.pathname.startsWith('/reader/') &&
+    parent.pathname === '/books/' + location.pathname.slice('/reader/'.length) + '/notes/mind-map';
+  const label = fromMindMap ? '返回思维导图' :
+    parent.pathname === '/library' ? '返回书架' : workDetail ? '返回作品目录' : '返回上一页';
   if (back.hasAttribute('data-reader-back')) {
     back.setAttribute('aria-label', label);
     back.title = label;
