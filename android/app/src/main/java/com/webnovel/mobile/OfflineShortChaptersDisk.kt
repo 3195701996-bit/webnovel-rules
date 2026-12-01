@@ -39,7 +39,7 @@ internal data class OfflineChapterStamp(
     val wholeSecondChangeTime: Boolean = false,
 )
 
-private fun localStamp(file: File): OfflineChapterStamp? {
+internal fun localStamp(file: File): OfflineChapterStamp? {
     val stat = try { Os.lstat(file.path) } catch (_: ErrnoException) { return null }
     if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size == 0L) return null
     val modified = if (Build.VERSION.SDK_INT >= 27) stat.st_mtim.tv_sec * 1_000_000_000 + stat.st_mtim.tv_nsec

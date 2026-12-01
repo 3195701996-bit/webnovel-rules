@@ -156,12 +156,16 @@ class OfflineModeTest {
 
         // 3) 打开离线小说阅读器：正文来自本地缓存
         rule.onAllNodesWithText(SelfTestBook.BOOK_NAME, substring = true)[0].performClick()
+        waitTag("disk_resume")
+        rule.onNodeWithTag("disk_resume").performClick()
         waitTag("offline_novel_body")
         rule.onNodeWithTag("offline_novel_body").assertIsDisplayed()
         assertTrue("离线阅读器必须显示缓存正文",
             texts(SelfTestBook.CHAPTER1_BODY_1, substring = true) > 0)
         ev("离线小说阅读器：读到本地缓存正文（未经过引擎）")
         rule.onNodeWithContentDescription("返回").performClick()
+        waitTag("book_detail_list")
+        rule.onNodeWithText("← 返回").performClick()
         waitTag("offline_shelf")
 
         // 4) 打开离线漫画阅读器：图片来自本地文件

@@ -1,6 +1,7 @@
 package com.webnovel.mobile
 
 import android.content.Context
+import android.os.Build
 import android.util.JsonReader
 import android.util.JsonToken
 import org.json.JSONArray
@@ -312,11 +313,62 @@ object OfflineStore {
 
     internal data class OfflineNovelRow(val index: Int, val url: String, val title: String)
 
+    // Only cache validation results when the OS supplies nanosecond modification and change times.
+    private val verifiedBodies = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<File, Pair<OfflineChapterStamp, Boolean>>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<File, Pair<OfflineChapterStamp, Boolean>>) =
+                size > 4096
+        }
+    )
+
+    /** Reject blank, invalid UTF-8 and linked bodies using the same decoder as the file reader. */
+    private fun readableBody(file: File): Boolean {
+        val stamp = if (Build.VERSION.SDK_INT >= 27) localStamp(file) ?: return false else null
+        if (stamp != null) verifiedBodies[file]?.takeIf { it.first == stamp }?.let { return it.second }
+        if (!file.isFile || file.length() == 0L) return false
+        val readable = try {
+            if (file.canonicalFile != File(file.parentFile?.canonicalFile ?: return false, file.name)) return false
+            openNovelUtf8(file).use { input ->
+                val chars = CharArray(4096)
+                var hasText = false
+                var count = input.read(chars)
+                while (count >= 0) {
+                    if (!hasText) hasText = (0 until count).any { !chars[it].isWhitespace() }
+                    count = input.read(chars)
+                }
+                hasText
+            }
+        } catch (_: IOException) { false }
+        if (stamp != null && localStamp(file) == stamp) verifiedBodies[file] = stamp to readable
+        return readable
+    }
+
     /** Old imports can have one unnamed .cache. More than one possible owner makes it unreadable. */
     internal class OfflineNovelCatalog(private val dir: File, state: JSONObject?) {
         private val chapters = state?.optJSONArray("chapters") ?: JSONArray()
         private val localImport = state?.optJSONObject("local_import")
         val total = chapters.length()
+        val title by lazy { state?.let { novelDisplayInfo(dir, it).optString("name") }.orEmpty().ifBlank { dir.name } }
+        val recordedRows by lazy {
+            (0 until total).mapNotNull { i -> chapters.optJSONObject(i)?.let {
+                OfflineNovelRow(i + 1, it.opt("url") as? String ?: "", it.optString("name"))
+            } }
+        }
+
+        fun savedStart(fallback: OfflineNovelRow? = null, fallbackPct: Int = 0): Pair<OfflineNovelRow, Int>? {
+            val progressFile = File(dir.parentFile?.parentFile ?: return null, "book_progress.json")
+            val progress = readJson(progressFile)
+            if (progress == null && progressFile.exists()) return null
+            val record = progress?.optJSONObject(dir.name)
+            if (record == null) {
+                if (progress?.has(dir.name) == true) return null
+                if (fallback != null) return resolve(fallback)?.let { it to fallbackPct }
+                return downloaded.values.firstOrNull()?.let { it to 0 }
+            }
+            val row = downloaded[resume(record).index] ?: return null
+            return row to record.optInt("pct").coerceIn(0, 100)
+        }
+
         val downloaded: Map<Int, OfflineNovelRow>
         private val legacyIndices: Set<Int>
         val hasAmbiguousLegacyCache: Boolean
@@ -337,7 +389,7 @@ object OfflineStore {
                     continue
                 }
                 val cache = File(dir, "$filename.cache")
-                if (cache.isFile && cache.length() > 0) {
+                if (readableBody(cache)) {
                     available[index] = OfflineNovelRow(index, url, entry.optString("name"))
                 }
             }

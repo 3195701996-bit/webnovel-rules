@@ -42,6 +42,8 @@ class SearchBatchShelfUiTest {
         val streamEnded = CompletableDeferred<Unit>()
         val batches = mutableListOf<JSONObject>()
         val previews = mutableListOf<JSONObject>()
+        val catalogs = mutableListOf<JSONObject>()
+        var localEdition: String? = null
         val replies = ArrayDeque<HttpText>()
         var nextPage: JSONObject? = null
         var failGroupReads = 0
@@ -54,6 +56,8 @@ class SearchBatchShelfUiTest {
         }
 
         override suspend fun httpText(port: Int, path: String, auth: Boolean): HttpText = when {
+            path.startsWith("/api/books/") -> if (path == localEdition) HttpText(200, """{"chapters":[]}""")
+                else HttpText(404, "{}")
             path in setOf("/api/sources", "/api/manga/sources") -> HttpText(200, """{"sources":[]}""")
             path == "/api/shelves?manual_only=1" -> {
                 if (failGroupReads > 0) {
@@ -77,6 +81,11 @@ class SearchBatchShelfUiTest {
                     batches += body
                     replies.removeFirst()
                 }
+                "/api/search-toc?page=1" -> {
+                    catalogs += body
+                    HttpText(200, """{"has_more":true,"chapter_count":5001,"chapters":[{"name":"港区潮汐"},{"name":"航道测量"}]}""")
+                }
+                "/api/search-toc?page=2" -> HttpText(200, """{"chapter_count":5001,"chapters":[{"name":"潮位附录"}]}""")
                 "/api/search-detail" -> {
                     previews += body
                     HttpText(200, """{"ok":true,"intro":"版本校勘说明"}""")
@@ -177,6 +186,19 @@ class SearchBatchShelfUiTest {
             assertEquals("beta", api.previews.single().getString("source_uid"))
             assertEquals(address("beta"), api.previews.single().getString("book_url"))
         }
+        tap("查看完整目录")
+        ui.onNodeWithText("2 · 航道测量").assertIsDisplayed()
+        assertEquals(setOf("source_uid", "book_url"), api.catalogs.single().keys().asSequence().toSet())
+        assertEquals("beta", api.catalogs.single().getString("source_uid"))
+        assertEquals(address("beta"), api.catalogs.single().getString("book_url"))
+        tap("下一页")
+        ui.onNodeWithText("5001 · 潮位附录").assertIsDisplayed()
+        tap("返回作品")
+        val owned = searchNovelKey("beta", address("beta"))
+        api.localEdition = bookPath(owned)
+        tap("查看完整目录")
+        ui.waitUntil(5_000) { opened == Dest.Detail(owned) }
+        assertEquals(1, api.catalogs.size)
     }
 
     @Test fun mangaKeepsConcreteFavoriteThroughLateResultsAndOpensSameEditionAfterCancel() {

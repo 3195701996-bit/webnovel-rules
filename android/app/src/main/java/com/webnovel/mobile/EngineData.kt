@@ -412,6 +412,19 @@ data class ChapterItem(
     val label: String get() = name.ifBlank { "第 $index 章" }
 }
 
+/** A cache filename can belong to only one row, including legacy rows with no URL. */
+internal fun List<ChapterItem>.localNovelRows(): List<ChapterItem> {
+    val owners = groupingBy { OfflineStore.cacheKeyOf(it.url) }.eachCount()
+    return filter { it.downloaded && owners[OfflineStore.cacheKeyOf(it.url)] == 1 }
+}
+
+internal fun List<ChapterItem>.localResume(progress: ReadProgress?): ChapterItem? = when {
+    progress == null || progress.note.isNotBlank() -> null
+    progress.url.isNotEmpty() -> singleOrNull { it.url == progress.url }
+    progress.started -> singleOrNull { it.index == progress.idx }
+    else -> firstOrNull()
+}
+
 data class PublisherAccessibility(
     val summary: String = "",
     val features: List<String> = emptyList(),

@@ -211,7 +211,8 @@ class SearchBatchShelfEngineUiTest {
             checkAdded(destination, added, count - added)
         }
         val roundTrip = listOf("GET /api/shelves?manual_only=1", "POST /api/shelves/batch")
-        assertEquals(roundTrip + roundTrip, requests.toList())
+        // Search evaluates topic evidence with a read-only POST before any grouping action.
+        assertEquals(roundTrip + roundTrip, requests.filterNot { it == "POST /api/content-advisories/evaluate" })
     }
 
     private fun url(edition: String) = "https://charts.invalid/$runId/$edition"
@@ -293,7 +294,8 @@ class SearchBatchShelfEngineUiTest {
             scrollTo(list, work).performClick()
         }
         openEdition(selected.last())
-        find(hasText("书源：${selected.last()}。这本小说还没有本地目录。") and hasAnyAncestor(isDialog()))
+        find(hasText("书源：${selected.last()}") and hasAnyAncestor(isDialog()))
+        find(hasText("查看完整目录") and isEnabled())
         click("返回")
         openEdition(press)
         val detail = hasAnyAncestor(hasTestTag("book_detail_list"))

@@ -16,6 +16,7 @@
      都必须能抽出键 —— 抽不出来就会"看起来在核对，其实一个键都没核对"；
   3. **检测力**：用合成数据验证"客户端发 index、服务端读 idx"这类漂移**真的会被报出来**。
 """
+import ast
 import os
 import shutil
 import subprocess
@@ -345,3 +346,16 @@ def test_cli_rejects_one_real_source_mutation(tmp_path, file, original, replacem
     assert result.returncode == 1, (result.stdout, result.stderr)
     for diagnostic in diagnostics:
         assert diagnostic in result.stdout, result.stdout
+
+def test_response_rebinding_keeps_only_request_reads_and_retained_aliases():
+    tree = ast.parse("""
+def route():
+    data = request.get_json() or {}
+    ok, data = True, data
+    original = data
+    src = data.get("source_uid")
+    ok, data = fetch(src, data["book_url"])
+    return data.get("chapters"), data["name"], original.get("edition")
+""").body[0]
+    assert T._handler_keys(tree, {}, "POST") == {"source_uid", "book_url", "edition"}
+    assert T.server_routes()["/api/search-toc"][0] == {"source_uid", "book_url"}

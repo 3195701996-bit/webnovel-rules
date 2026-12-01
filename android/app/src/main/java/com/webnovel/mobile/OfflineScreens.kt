@@ -133,6 +133,42 @@ private fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Compo
 }
 
 @Composable
+internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBack: () -> Unit,
+                                   onFull: () -> Unit, onRead: (OfflineNovelRow, Int) -> Unit) {
+    val root = OfflineStore.runtimeDir(LocalContext.current)
+    OfflineFileContent(bookKey to localCatalog, {
+        val catalog = OfflineStore.novelCatalogFrom(root, bookKey)
+        catalog to catalog.savedStart()
+    }) { (catalog, resume) ->
+        val rows = if (localCatalog) catalog.downloaded.values.toList() else catalog.recordedRows
+        Scaffold(topBar = { TopAppBar(title = { Text(catalog.title, maxLines = 1) },
+            navigationIcon = { TextButton(onClick = onBack) { Text("← 返回") } }) }) { padding ->
+            LazyColumn(Modifier.padding(padding).fillMaxSize().testTag("book_detail_list"),
+                contentPadding = PaddingValues(WnSpace.md)) {
+                item {
+                    Text(if (localCatalog) "本地目录 · ${rows.size} 章" else "完整目录 · 本机记录 ${rows.size} 章")
+                    if (localCatalog) TextButton(onClick = onFull) { Text("查看完整目录") }
+                    else Text("引擎未连接，仅已下载章节可读。")
+                    if (catalog.hasAmbiguousLegacyCache) Text(ambiguousLegacyMessage)
+                    if (resume != null) Button(modifier = Modifier.testTag("disk_resume"),
+                        onClick = { onRead(resume.first, resume.second) }) {
+                        Text("读本地 · 第 ${resume.first.index} 章")
+                    } else Text("请从本地目录选章")
+                    if (rows.isEmpty()) Text("没有可用的章节记录")
+                }
+                items(rows, key = { it.index }) { row ->
+                    val readable = catalog.downloaded.containsKey(row.index)
+                    TextButton(enabled = readable, modifier = Modifier.fillMaxWidth().testTag("disk_chapter_${row.index}"),
+                        onClick = { onRead(row, 0) }) {
+                        Text("${row.index} · ${row.title}" + if (readable) "" else " · 未下载")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun OfflineShelf(onOpenNovel: (String, Int) -> Unit, onOpenManga: (String, String) -> Unit) {
     val ctx = LocalContext.current
     OfflineFileContent(ctx, { OfflineShelfData(OfflineStore.novels(ctx), OfflineStore.manga(ctx)) }) {
@@ -157,7 +193,7 @@ internal fun EngineBanner(stage: String, detail: String, onRetry: () -> Unit,
                     overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(WnSpace.xs))
-            Text("离线可用：书架与「已下载」的小说正文、漫画图片；搜索/详情/下载需要引擎。",
+            Text("离线可查看本机目录、阅读已下载小说和漫画。搜索书源、更新目录和下载需要引擎。",
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
             Spacer(Modifier.height(6.dp))
@@ -253,7 +289,8 @@ private class OfflineNovelJump(
 /** 离线小说阅读器：正文来自本地缓存文件（不经过引擎） */
 @Composable
 internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack: () -> Unit,
-                                     startRow: OfflineNovelRow? = null, startPct: Int = 0) {
+                                     startRow: OfflineNovelRow? = null, startPct: Int = 0,
+                                     restoreProgress: Boolean = false) {
     val ctx = LocalContext.current
     val root = OfflineStore.runtimeDir(ctx)
     val sessionState = rememberSaveableStateHolder()
@@ -269,14 +306,18 @@ internal fun OfflineNovelReaderScreen(novelKey: String, startIndex: Int, onBack:
         val readCatalog = remember(root, novelKey) { { OfflineStore.novelCatalogFrom(root, novelKey) } }
         OfflineFileContent(novelKey, {
             val catalog = readCatalog()
-            val row = opened ?: startRow ?: catalog.startRow(startIndex)
-            catalog to row?.let(catalog::read)
-        }) { (initialCatalog, initialSnapshot) ->
+            val resume = if (restoreProgress) catalog.savedStart(startRow, startPct) else null
+            val row = opened ?: if (restoreProgress) resume?.first else startRow ?: catalog.startRow(startIndex)
+            val origin = if (restoreProgress) resume?.first else startRow
+            val snapshot = row?.let(catalog::read)
+            val pct = if (snapshot != null && origin != null && snapshot.chapter.diskRow == catalog.resolve(origin))
+                resume?.second ?: startPct else 0
+            Triple(catalog, snapshot, pct)
+        }) { (initialCatalog, initialSnapshot, pct) ->
             LaunchedEffect(initialSnapshot) { if (opened == null) opened = initialSnapshot?.chapter?.diskRow }
             OfflineNovelContent(novelKey, initialCatalog, initialSnapshot, readCatalog,
                 onOpened = { opened = it }, onBack = ::closeBook,
-                startPct = if (startRow != null && initialSnapshot?.chapter?.diskRow == initialCatalog.resolve(startRow))
-                    startPct else 0)
+                startPct = pct)
         }
     }
 }

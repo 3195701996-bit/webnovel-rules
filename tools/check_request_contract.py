@@ -366,8 +366,54 @@ class _WriteBranch(ast.NodeTransformer):
         return node
 
 
+def _version_reassigned_inputs(tree):
+    """Distinguish successive straight-line bindings before collecting request reads.
+
+    Only an unconditional assignment ends the previous binding. At branch joins
+    retain both possibilities. Evaluate the RHS with the old names first.
+    """
+    bindings = {}
+    inputs = set()
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+
+    def rename(node):
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and n.id in bindings:
+                n.id = bindings[n.id]
+
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.Assign):
+            rename(stmt)
+            continue
+        input_value = _json_request(stmt.value) or (
+            isinstance(stmt.value, ast.Name) and stmt.value.id in inputs)
+        # A lookup passes a field, not the body object. Direct aliases (including
+        # a tuple containing the body) can survive unpacking and stay in scope.
+        expressions = list(ast.walk(stmt.value))
+        projections = {n.value for n in expressions if isinstance(n, ast.Subscript)}
+        projections.update(n.func.value for n in expressions if isinstance(n, ast.Call)
+                           and isinstance(n.func, ast.Attribute) and n.func.attr == "get")
+        forwarded = {n.id for n in expressions if isinstance(n, ast.Name) and n not in projections}
+        rename(stmt.value)
+        for target in stmt.targets:
+            for n in ast.walk(target):
+                if not isinstance(n, ast.Name) or not isinstance(n.ctx, ast.Store):
+                    continue
+                name = n.id
+                if name in inputs and name not in forwarded:
+                    new = f"_{name}_binding_{stmt.lineno}"
+                    while new in used:
+                        new += "_"
+                    used.add(new)
+                    bindings[name] = new
+                if input_value:
+                    inputs.add(name)
+            rename(target)
+
+
 def _handler_keys(handler, flags, method):
     tree = _WriteBranch(flags, method).visit(deepcopy(handler))
+    _version_reassigned_inputs(tree)
     assignments = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
     body_vars = {target.id for stmt in assignments if _json_request(stmt.value)
                  for target in stmt.targets if isinstance(target, ast.Name)}

@@ -105,6 +105,8 @@ class OfflineNovelJumpHistoryUiTest {
 
     private fun enterFromShelf() {
         clickShelfBook()
+        waitFor(hasTestTag("disk_resume"))
+        rule.onNodeWithTag("disk_resume").performClick()
         at("A")
     }
 
@@ -171,7 +173,7 @@ class OfflineNovelJumpHistoryUiTest {
         at("A")
         assertEquals(origin, top("A"), 2f)
         ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
-        waitFor(hasTestTag("offline_shelf"))
+        waitFor(hasTestTag("book_detail_list"))
     }
 
     @Test fun traversesExactClippedLinesBranchesAndClearsOnClosingTheBook() {
@@ -200,13 +202,17 @@ class OfflineNovelJumpHistoryUiTest {
         rule.onNodeWithTag("novel_jump_forward").assertIsNotEnabled()
         closeDialog()
         rule.onNodeWithContentDescription("返回").performClick()
-        enterFromShelf()
+        waitFor(hasTestTag("disk_resume"))
+        rule.onNodeWithTag("disk_resume").performClick()
+        at("A")
         history()
         row(0).assertDoesNotExist()
         closeDialog()
         toc(1, "B")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        enterFromShelf()
+        waitFor(hasTestTag("disk_resume"))
+        rule.onNodeWithTag("disk_resume").performClick()
+        at("A")
         history()
         row(0).assertDoesNotExist()
         assertArrayEquals(saved, progress.readBytes())
@@ -249,13 +255,13 @@ class OfflineNovelJumpHistoryUiTest {
         assertNull(OfflineStore.readNovelChapterFrom(root, key, 3))
         showOfflineApp()
         clickShelfBook()
-        waitFor(hasTestTag("offline_toc_list"))
-        rule.onNode(hasText("多个旧章节共用同一份正文缓存，无法唯一定位。") and hasAnyAncestor(isDialog()))
-            .assertIsDisplayed()
-        rule.onNodeWithText("第 2 章").assertDoesNotExist()
-        rule.onNodeWithText("第 3 章").assertDoesNotExist()
+        waitFor(hasTestTag("book_detail_list"))
+        rule.onNodeWithText("多个旧章节共用同一份正文缓存，无法唯一定位。").assertIsDisplayed()
+        rule.onNodeWithTag("disk_chapter_2").assertDoesNotExist()
+        rule.onNodeWithTag("disk_chapter_3").assertDoesNotExist()
+        rule.onNodeWithTag("disk_resume").assertDoesNotExist()
         body.assertDoesNotExist()
-        rule.onNodeWithText("第 1 章").performClick()
+        rule.onNodeWithTag("disk_chapter_1").performClick()
         at("B")
     }
 
@@ -283,7 +289,9 @@ class OfflineNovelJumpHistoryUiTest {
         move("forward", "B")
 
         rule.onNodeWithContentDescription("返回").performClick()
-        enterFromShelf()
+        waitFor(hasTestTag("disk_resume"))
+        rule.onNodeWithTag("disk_resume").performClick()
+        at("A")
         history()
         rule.onNodeWithText("最近跳转").assertIsDisplayed()
         row(0).assertDoesNotExist()

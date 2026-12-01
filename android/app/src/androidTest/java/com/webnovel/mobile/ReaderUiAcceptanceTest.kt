@@ -190,6 +190,7 @@ class ReaderUiAcceptanceTest {
     fun leavingMissingChapterKeepsLastReadableChapter() {
         rule.openCachedShelf()
         clickText(SelfTestBook.BOOK_NAME)
+        clickText("查看完整目录")
         clickText("开始阅读")
         waitText(SelfTestBook.CHAPTER1_BODY_1, substring = true)
         clickText("下一章")
@@ -209,6 +210,7 @@ class ReaderUiAcceptanceTest {
 
         // 2) 进入详情：目录统计与失败章节照实标注
         clickText(SelfTestBook.BOOK_NAME)
+        clickText("查看完整目录")
         waitText("开始阅读")
         rule.onNodeWithText("目录 3 章 · 已下载 1 章 · 失败 1 章").assertIsDisplayed()
         // 作者与章数是同一行合并语义节点，按整行断言
@@ -292,7 +294,9 @@ class ReaderUiAcceptanceTest {
         waitText("继续阅读 第 1 章", timeoutMs = 20_000)
         ev("返回详情：按钮已变为『继续阅读 第 1 章』（进度已落库）")
 
-        // 9) 返回书架：该书出现在"继续阅读"，副标题带进度
+        // 完整目录返回原本地目录，再返回书架核对实际落点。
+        clickText("← 返回")
+        waitText("本地目录 · 1 章")
         clickText("← 返回")
         waitText(SelfTestBook.BOOK_NAME)
         // 该书同时出现在"继续阅读"与"小说"分区，故取第一个匹配

@@ -2243,16 +2243,25 @@ def api_search_toc():
         book_url = _safe_target_url(book_url)
     except ValueError as _e:
         return _err_json(str(_e))
+    try:
+        page = _reading_option("page", 1, 1, 2147483647)
+    except ValueError as exc:
+        return _err_json(str(exc), 400)
+
+    def toc_page(info, cached):
+        chapters = info.get("chapters") or []
+        start = (page - 1) * 5000
+        return jsonify(ok=True, name=info.get("name", ""), cached=cached,
+                       chapter_count=info.get("chapter_count", len(chapters)),
+                       chapters=chapters[start:start + 5000], has_more=start + 5000 < len(chapters))
+
     with _toc_lock:
         cached = _toc_cache.get(book_url)
     # 只有带完整 chapters 列表（且非空）的条目才算目录缓存；
     # 仅含 chapter_count 的计数条目（toc-count/search-detail 写入）不算，需重新爬目录
     if cached and "chapters" in cached and cached.get("chapters") \
             and time.time() - (cached.get("ts") or 0) < TOC_CACHE_TTL:
-        chs = cached.get("chapters") or []
-        return jsonify({"ok": True, "name": cached.get("name", ""),
-                        "chapter_count": cached.get("chapter_count", len(chs)),
-                        "chapters": chs[:5000], "cached": True})
+        return toc_page(cached, True)
     # 单飞：同书目录正在抓取 → 等待复用（详情页 search-toc 与 toc-count 并发）
     _im_creator2 = False
     with _toc_lock:
@@ -2266,18 +2275,12 @@ def api_search_toc():
         with _toc_lock:
             _c2 = _toc_cache.get(book_url)
         if _c2 and "chapters" in _c2:
-            chs2 = _c2.get("chapters") or []
-            return jsonify({"ok": True, "name": _c2.get("name", ""),
-                            "chapter_count": _c2.get("chapter_count", len(chs2)),
-                            "chapters": chs2[:5000], "cached": True})
+            return toc_page(_c2, True)
         return jsonify({"error": "源站目录获取超时，请稍后重试",
                         "code": "TOC_TIMEOUT"}), 504
     ok, data = _toc_fetch_bounded(src, book_url)
     if ok:
-        chs3 = data.get("chapters") or []
-        return jsonify({"ok": True, "name": data.get("name", ""),
-                        "chapter_count": data.get("chapter_count", len(chs3)),
-                        "chapters": chs3[:5000], "cached": False})
+        return toc_page(data, False)
     if data is None:
         return jsonify({"error": "源站目录获取超时（35 秒），"
                                  "稍后自动完成可刷新重试",

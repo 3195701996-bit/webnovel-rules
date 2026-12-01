@@ -539,6 +539,8 @@ class Release203RegressionTest {
         rule.openCachedShelf()
         rule.waitUntil(60_000) { rule.onAllNodesWithText(SelfTestBook.BOOK_NAME).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText(SelfTestBook.BOOK_NAME)[0].performClick()
+        rule.waitUntil(30_000) { rule.onAllNodesWithText("查看完整目录").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("查看完整目录").performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithText("导出 TXT").fetchSemanticsNodes().isNotEmpty() }
         for (label in listOf("导出 TXT", "从书架删除", "检查更新", "净化正文")) {
             val node = rule.onNodeWithText(label)

@@ -527,6 +527,8 @@ api.SourceCrawler = fixture_crawler
         rule.openCachedShelf()
         rule.waitUntil(60_000) { texts(BOOK_NAME) > 0 }
         rule.onAllNodesWithText(BOOK_NAME)[0].performScrollTo().performClick()
+        rule.waitUntil(30_000) { texts("查看完整目录") > 0 }
+        rule.onAllNodesWithText("查看完整目录")[0].performClick()
         expandNovelTools()
         rule.waitUntil(60_000) { nodes("novel_metadata_button") > 0 }
         fun openAndPreview() {

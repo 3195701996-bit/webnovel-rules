@@ -299,9 +299,9 @@ private fun EngineError(st: EngineState.Failed, onRetry: () -> Unit,
  *  Web 只保留给"高级诊断"，不是任何核心流程的落点——空书架、搜索、
  *  详情、阅读、浏览一律走原生目的地（方向基线 §6.3）。 */
 internal sealed interface Dest {
-    data class Detail(val key: String) : Dest
+    data class Detail(val key: String, val localCatalog: Boolean = false) : Dest
     data class Novel(val key: String, val index: Int, val pct: Int, val url: String = "",
-                     val sessionId: String = UUID.randomUUID().toString()) : Dest
+                     val sessionId: String = UUID.randomUUID().toString(), val localCatalog: Boolean = false) : Dest
     data class MangaDetail(val source: String, val comicId: String,
                            val localCatalog: Boolean = false) : Dest
     data class Manga(val source: String, val comicId: String, val index: Int,
@@ -367,7 +367,7 @@ internal sealed interface Dest {
  * 那些本身就是要被恢复的状态。
  */
 internal fun destKey(d: Dest): String = when (d) {
-    is Dest.Detail -> "Detail:${d.key}"
+    is Dest.Detail -> if (d.localCatalog) "LocalDetail:${d.key}" else "Detail:${d.key}"
     is Dest.Novel -> "Novel:${d.key}:${d.sessionId}"
     is Dest.MangaDetail -> "MangaDetail:${d.source}:${d.comicId}:${d.localCatalog}"
     // 每次明确选章都是一个新的导航意图；若共享 reader key，SaveableStateHolder
@@ -406,8 +406,8 @@ internal fun destKey(d: Dest): String = when (d) {
 internal fun encodeDest(dest: Dest): String {
     val value = JSONObject()
     when (dest) {
-        is Dest.Detail -> value.put("type", "detail").put("key", dest.key)
-        is Dest.Novel -> value.put("type", "novel").put("key", dest.key)
+        is Dest.Detail -> value.put("type", "detail").put("key", dest.key).put("local", dest.localCatalog)
+        is Dest.Novel -> value.put("type", "novel").put("key", dest.key).put("local", dest.localCatalog)
             .put("index", dest.index).put("pct", dest.pct).put("url", dest.url).put("session_id", dest.sessionId)
         is Dest.MangaDetail -> value.put("type", "manga_detail").put("source", dest.source)
             .put("comic", dest.comicId).put("local", dest.localCatalog)
@@ -456,9 +456,9 @@ internal fun encodeDest(dest: Dest): String {
 internal fun decodeDest(encoded: String): Dest? = runCatching {
     val value = JSONObject(encoded)
     when (value.getString("type")) {
-        "detail" -> Dest.Detail(value.getString("key"))
+        "detail" -> Dest.Detail(value.getString("key"), value.optBoolean("local"))
         "novel" -> Dest.Novel(value.getString("key"), value.getInt("index"), value.getInt("pct"),
-            value.optString("url"), value.optString("session_id", UUID.randomUUID().toString()))
+            value.optString("url"), value.optString("session_id", UUID.randomUUID().toString()), value.optBoolean("local"))
         "manga_detail" -> Dest.MangaDetail(value.getString("source"), value.getString("comic"),
             value.optBoolean("local"))
         "manga" -> Dest.Manga(value.getString("source"), value.getString("comic"),
@@ -598,10 +598,16 @@ private fun HomeScaffold(
                 // 离线页面不需要引擎：先于其它目的地处理
                 top is Dest.OfflineNovel ->
                     OfflineNovelReaderScreen(top.key, top.index, onBack = pop, startRow = top.row, startPct = top.pct)
+                ready == null && top is Dest.Novel && top.localCatalog ->
+                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop, restoreProgress = true,
+                        startRow = OfflineStore.OfflineNovelRow(top.index, top.url, ""), startPct = top.pct)
                 top is Dest.OfflineManga ->
                     OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
+                ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog,
+                    onBack = pop, onFull = { push(Dest.Detail(top.key)) },
+                    onRead = { row, pct -> push(Dest.OfflineNovel(top.key, row.index, row, pct)) })
                 ready == null -> {
                     // 引擎不可用时不该到得了其它页面（入口都在引擎可用分支）。
                     // 真到了就如实说明，而不是崩溃或白屏。
@@ -617,13 +623,14 @@ private fun HomeScaffold(
                 }
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
-                        onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url)) },
+                        onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url, localCatalog = top.localCatalog)) },
+                        localCatalog = top.localCatalog, onFullCatalog = { push(Dest.Detail(top.key)) },
                         onRelated = { push(Dest.Detail(it.key)) },
                         onEditions = { push(Dest.EditionLinks(it)) },
                         onShelves = { push(Dest.Shelves(it)) },
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(gateway, ready, top.key, top.index,
-                        top.pct, onBack = pop, startUrl = top.url)
+                        top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog)
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
                         top.comicId, loader, onBack = pop,
                         onRead = { idx, page, exact, note, chId, chLabel ->
@@ -708,7 +715,7 @@ private fun HomeScaffold(
                         0 -> if (ep == null) {
                             // 引擎不可用 → 本地只读索引（已下载的小说/漫画）
                             OfflineShelf(
-                                onOpenNovel = { key, idx -> stack.add(Dest.OfflineNovel(key, idx)) },
+                                onOpenNovel = { key, _ -> push(Dest.Detail(key, localCatalog = true)) },
                                 onOpenManga = { src, cid ->
                                     stack.add(Dest.OfflineManga(src, cid))
                                 },
@@ -1108,8 +1115,9 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
     // 已缓存排序：最近下载 = updated_at/downloaded_at 字典序降序（空串垫底）；
     // 最近阅读 = lastReadTs 降序（0 垫底）
     val sortedNovels = remember(novels, bookSort) {
-        if (bookSort == SORT_READ) novels.sortedByDescending { it.lastReadTs }
-        else novels.sortedByDescending { it.updatedAt }
+        val downloaded = novels.filter { it.done > 0 }
+        if (bookSort == SORT_READ) downloaded.sortedByDescending { it.lastReadTs }
+        else downloaded.sortedByDescending { it.updatedAt }
     }
     val sortedManga = remember(manga, mangaSort) {
         if (mangaSort == SORT_READ) manga.sortedByDescending { it.lastReadTs }
@@ -1231,7 +1239,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                             })
                                     }
                                     items(sortedNovels, key = { it.key }) { n ->
-                                        ShelfNovelRow(n) { onOpen(Dest.Detail(n.key)) }
+                                        ShelfNovelRow(n) { onOpen(Dest.Detail(n.key, localCatalog = true)) }
                                     }
                                 }
                                 if (sortedManga.isNotEmpty()) {

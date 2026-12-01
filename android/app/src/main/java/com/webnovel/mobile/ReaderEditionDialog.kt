@@ -18,7 +18,7 @@ import org.json.JSONObject
 fun ReaderEditionDialog(
     bookKey: String,
     get: suspend (String) -> HttpText,
-    fetchEpubCover: suspend () -> HttpText,
+    fetchEpubCover: (suspend () -> HttpText)?,
     checkEpub: suspend (options: String, revision: String) -> HttpText,
     onClose: () -> Unit,
     onOpenChapter: (Int, String) -> Unit,
@@ -78,7 +78,7 @@ fun ReaderEditionDialog(
         status = if (fetchCover) "正在下载书源封面…" else "正在生成只读预览…"
         try {
             if (fetchCover) {
-                val response = fetchEpubCover()
+                val response = fetchEpubCover?.invoke() ?: return
                 require(response.ok) { JSONObject(response.body).optString("error", "封面下载失败") }
                 report = null
             }
@@ -177,7 +177,7 @@ fun ReaderEditionDialog(
                         Text("$cover · 正文插图 ${preview.optInt("illustration_count")} 处 · 图像文件 ${preview.optInt("image_file_count")} 个",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    if (format == "epub" && preview.optBoolean("can_fetch_cover")) {
+                    if (format == "epub" && fetchEpubCover != null && preview.optBoolean("can_fetch_cover")) {
                         TextButton(enabled = !busy && !checking, onClick = { scope.launch { refreshPreview(fetchCover = true) } }) {
                             Text("下载书源封面")
                         }

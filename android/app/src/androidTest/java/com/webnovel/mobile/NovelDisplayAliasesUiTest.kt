@@ -169,7 +169,13 @@ class NovelDisplayAliasesUiTest {
 
     private fun tag(value: String) = waitFor(hasTestTag(value))
     private fun click(value: String) = waitFor(hasText(value) and hasClickAction() and isEnabled()).performClick()
-    private fun back() = ui.onNodeWithContentDescription("返回").performClick()
+    private fun back() {
+        ui.onNodeWithContentDescription("返回").performClick()
+        if (offline) {
+            tag("book_detail_list")
+            ui.onNodeWithText("← 返回").performClick()
+        }
+    }
     private fun paragraph(value: String): SemanticsNodeInteraction {
         val body = hasTestTag(if (offline) "offline_novel_body" else "novel_chapter_body")
         return waitFor(hasText(value) and hasAnyAncestor(body)).assertIsDisplayed()
@@ -179,6 +185,7 @@ class NovelDisplayAliasesUiTest {
         val entry = hasText(title) and hasClickAction()
         tag("offline_shelf").performScrollToNode(entry)
         ui.onNode(entry and hasAnyAncestor(hasTestTag("offline_shelf"))).performScrollTo().performClick()
+        tag("disk_resume").performClick()
     }
 
     private fun openEditor(traditional: Boolean = false) {

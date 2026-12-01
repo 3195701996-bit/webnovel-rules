@@ -8,6 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DestStateTest {
+    @Test fun novelCatalogScopeRestoresAndOldDestinationsUseTheFullCatalog() {
+        val local = Dest.Detail("edition", localCatalog = true)
+        val reader = Dest.Novel("edition", 7, 63, "local://chapter", localCatalog = true)
+        assertEquals(local, decodeDest(encodeDest(local)))
+        assertEquals(reader, decodeDest(encodeDest(reader)))
+        val oldDetail = decodeDest("""{"type":"detail","key":"edition"}""")
+        assertEquals(Dest.Detail("edition"), oldDetail)
+        assertNotEquals(destKey(local), destKey(requireNotNull(oldDetail)))
+        val oldReader = decodeDest("""{"type":"novel","key":"edition","index":7,"pct":63,"session_id":"old"}""")
+        assertEquals(Dest.Novel("edition", 7, 63, sessionId = "old"), oldReader)
+    }
+
     @Test
     fun everyNavigationDestinationSurvivesSaveAndRestore() {
         val destinations = listOf(

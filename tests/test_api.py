@@ -695,6 +695,24 @@ def test_chapter_retry_404(client):
     assert r.status_code == 404
 
 
+def test_search_toc_pages_cover_the_complete_catalog_without_another_fetch(client, monkeypatch):
+    import time
+    from server import novel_api as api
+
+    url = "https://catalog.invalid/survey"
+    chapters = [{"index": n, "name": f"观测 {n}"} for n in range(1, 5003)]
+    monkeypatch.setattr(api, "get_by_uid", lambda uid: {"uid": uid})
+    monkeypatch.setattr(api, "_safe_target_url", lambda value: value)
+    monkeypatch.setitem(api._toc_cache, url, {"chapters": chapters, "ts": time.time()})
+    payload = {"source_uid": "survey", "book_url": url}
+    first = client.post("/api/search-toc", json=payload).get_json()
+    second = client.post("/api/search-toc?page=2", json=payload).get_json()
+    assert first["has_more"] and not second["has_more"]
+    assert first["chapter_count"] == second["chapter_count"] == len(chapters)
+    assert first["chapters"] + second["chapters"] == chapters
+    assert client.post("/api/search-toc?page=0", json=payload).status_code == 400
+
+
 def test_search_toc_count_does_not_pollute_full_toc(client):
     """回归：计数缓存（无 chapters）不得污染 search-toc/read 的完整目录缓存命中。
     此前 search-toc-count 覆盖完整目录缓存 → search-toc 返回空目录、search-read 404。

@@ -103,10 +103,18 @@ internal fun DownloadRemoteNovelDialog(gateway: MangaSearchGateway, ep: EngineEn
         latestTopics?.let { initialWork?.withDetail(JSONObject(it)) } ?: initialWork
     }
     var lookingUp by remember(item) { mutableStateOf(false) }
+    var showCatalog by rememberSaveable(editionSource, editionUrl) { mutableStateOf(false) }
+    if (showCatalog) {
+        SearchNovelCatalogDialog(gateway, ep, editionSource, editionUrl, item.getString("title"),
+            onShelf = { key -> showCatalog = false; open(Dest.Detail(key)) },
+            onClose = { showCatalog = false })
+        return
+    }
     AlertDialog(onDismissRequest = { if (!sending) close() },
         title = { Text(item.getString("title")) },
         text = { Column {
-            Text("书源：${item.getString("source")}。这本小说还没有本地目录。")
+            Text("书源：$editionSource")
+            TextButton(enabled = !sending, onClick = { showCatalog = true }) { Text("查看完整目录") }
             AdvisoryDetail(gateway, ep, work)
             TextButton(modifier = Modifier.testTag("edition_entry"), enabled = !sending, onClick = {
                 open(Dest.EditionLinks(EditionRef.from(item).json().toString()))

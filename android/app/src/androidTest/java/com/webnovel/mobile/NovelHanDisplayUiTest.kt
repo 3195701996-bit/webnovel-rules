@@ -167,6 +167,7 @@ class NovelHanDisplayUiTest {
         val book = hasText(bookTitle) and hasClickAction()
         waitFor(shelf).performScrollToNode(book)
         ui.onNode(book and hasAnyAncestor(shelf)).performScrollTo().assertIsDisplayed().performClick()
+        waitFor(hasTestTag("disk_resume")).performClick()
     }
 
     private fun body(offline: Boolean) = hasTestTag(if (offline) "offline_novel_body" else "novel_chapter_body")
@@ -230,6 +231,8 @@ class NovelHanDisplayUiTest {
         ui.onNodeWithText("上一章").performClick()
         paragraph(Form.Traditional.north, offline = true)
         back()
+        waitFor(hasTestTag("book_detail_list"))
+        ui.onNodeWithText("← 返回").performClick()
         waitFor(hasTestTag("offline_shelf"))
 
         ui.activityRule.scenario.recreate()
@@ -239,7 +242,7 @@ class NovelHanDisplayUiTest {
         settings(Form.Traditional, Form.Original, offline = true)
         paragraph(Form.Original.north, offline = true)
         back()
-        enterOffline()
+        waitFor(hasTestTag("disk_resume")).performClick()
         paragraph(Form.Original.north, offline = true)
         settings(Form.Original, offline = true)
         assertOriginalFiles(diskDir)
@@ -274,6 +277,8 @@ class NovelHanDisplayUiTest {
         settings(Form.Simplified, Form.Original, offline = true)
         paragraph(Form.Original.north, offline = true)
         back()
+        waitFor(hasTestTag("book_detail_list"))
+        ui.onNodeWithText("← 返回").performClick()
         waitFor(hasTestTag("offline_shelf"))
 
         ui.activityRule.scenario.recreate()

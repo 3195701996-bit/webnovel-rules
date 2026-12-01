@@ -102,7 +102,7 @@ class OfflineNovelReadingGuideUiTest {
         if (::files.isInitialized) files.deleteRecursively()
     }
 
-    private fun openFromDisk(mode: NovelGuideMode, position: Int = 35) {
+    private fun openFromDisk(mode: NovelGuideMode, position: Int = 35, resume: Boolean = true) {
         NovelGuideSettings(rule.activity).update(NovelGuidePrefs(mode, position))
         rule.activityRule.scenario.onActivity { activity ->
             val isolated = object : ContextWrapper(activity) { override fun getFilesDir() = files }
@@ -117,6 +117,14 @@ class OfflineNovelReadingGuideUiTest {
         waitFor(hasTestTag("offline_shelf"))
         rule.onNodeWithTag("offline_shelf").performScrollToNode(hasText(book))
         rule.onNodeWithText(book).performClick()
+        waitFor(hasTestTag("book_detail_list"))
+        if (resume) {
+            rule.onNodeWithTag("disk_resume").performClick()
+            // 46% of 54 paragraphs is index 24 (two leading paragraphs, then reading 23).
+            waitFor(hasText(record(3, 23)))
+            rule.onNodeWithText(record(3, 23)).assertIsDisplayed()
+            body.performScrollToIndex(0)
+        }
     }
 
     private fun waitFor(matcher: SemanticsMatcher) {
@@ -167,7 +175,9 @@ class OfflineNovelReadingGuideUiTest {
         assertArrayEquals(saved, progress.readBytes())
     }
 
-    private fun snapshot() = files.walkTopDown().filter { it.isFile }.associate {
+    private fun snapshot() = files.walkTopDown().filter {
+        it.isFile && it != File(files, "runtime/recent_widget_position.json")
+    }.associate {
         it.relativeTo(files).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
     }
 
@@ -201,7 +211,7 @@ class OfflineNovelReadingGuideUiTest {
         focused(record(4, 1))
         rule.onNodeWithText("下一章").assertIsNotEnabled()
         rule.onNodeWithContentDescription("返回").performClick()
-        waitFor(hasTestTag("offline_shelf"))
+        waitFor(hasTestTag("book_detail_list"))
         assertEquals(original, snapshot())
     }
 
@@ -210,10 +220,10 @@ class OfflineNovelReadingGuideUiTest {
         records.getJSONObject(key).put("chapter_url", url(9))
         progress.writeText(records.toString())
         val saved = progress.readBytes()
-        openFromDisk(NovelGuideMode.Paragraph)
-        waitFor(hasTestTag("offline_toc_list"))
+        openFromDisk(NovelGuideMode.Paragraph, resume = false)
+        rule.onNodeWithTag("disk_resume").assertDoesNotExist()
         body.assertDoesNotExist()
-        rule.onNodeWithText("第 3 章").performClick()
+        rule.onNodeWithTag("disk_chapter_3").performClick()
         focused(observation)
         assertArrayEquals(saved, progress.readBytes())
     }
