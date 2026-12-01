@@ -12,21 +12,38 @@
         !node.parentElement?.closest('article,nav,aside,footer,[hidden],[aria-hidden=true]') && node.getClientRects().length);
       const main = document.querySelector('main, [role="main"]');
       // Read rendered text only; keep navigation, form fields and hidden text out.
-      const parts = [];
-      function read(node) {
-        if (node.nodeType === Node.TEXT_NODE) { parts.push(node.nodeValue); return; }
+      const blocks = [], parts = [];
+      function flush(literal = false) {
+        const raw = parts.join('');
+        parts.length = 0;
+        const value = literal ? raw.replace(/^\n+|\n+$/g, '') :
+          raw.replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (value) blocks.push(value);
+      }
+      function read(node, literal = false) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          parts.push(literal ? node.nodeValue : node.nodeValue.replace(/\s+/g, ' '));
+          return;
+        }
         if (node.nodeType !== Node.ELEMENT_NODE ||
             node.matches('script,style,template,noscript,nav,aside,footer,form,input,textarea,button,iframe,svg,[contenteditable],[hidden],[aria-hidden=true]')) return;
+        if (node.matches('a.headerlink[href^="#"]') && ['¶','#','§','🔗'].includes(node.textContent.trim())) return;
         const style = getComputedStyle(node);
         if (style.display === 'none' || style.visibility === 'hidden') return;
-        const block = node.tagName === 'BR' || !['inline','inline-block','contents'].includes(style.display);
-        if (block) parts.push('\n');
-        for (const child of node.childNodes) read(child);
-        if (block) parts.push('\n');
+        const pre = node.tagName === 'PRE' && !literal;
+        if (pre) flush();
+        const keep = literal || pre;
+        const block = !keep && node.tagName !== 'BR' && !['inline','inline-block','contents'].includes(style.display);
+        if (node.tagName === 'BR') parts.push('\n');
+        if (block) parts.push('\n\n');
+        for (const child of node.childNodes) read(child, keep);
+        if (pre) flush(true);
+        if (block) parts.push('\n\n');
       }
-      if (articles.length) articles.forEach(read);
+      if (articles.length) articles.forEach(article => read(article));
       else if (main) read(main);
-      text = parts.join('').split(/\n+/).map(line => line.trim()).filter(Boolean).join('\n\n');
+      flush();
+      text = blocks.join('\n\n');
     }
     const popup = window.open(reader + '/web-capture#receive', '_blank');
     if (!popup) { alert('请允许打开阅读器窗口，或在阅读器的「收藏网页」粘贴网址。'); return; }

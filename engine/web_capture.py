@@ -62,6 +62,9 @@ def _article(url):
         for node in root.xpath("//title|//nav|//aside|//footer|//button|//header[not(ancestor::article)]|"
                                "//*[@hidden or @aria-hidden='true']"):
             node.drop_tree()
+        for anchor in root.xpath("//a[starts-with(@href, '#') and contains(concat(' ', normalize-space(@class), ' '), ' headerlink ')]"):
+            if anchor.text_content().strip() in {"¶", "#", "§", "🔗"}:
+                anchor.drop_tree()
         sections = root.xpath("//article[not(ancestor::article)]")
         if not sections:
             main = root.xpath("//main|//*[@role='main']")

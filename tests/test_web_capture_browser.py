@@ -180,3 +180,36 @@ def test_same_url_changed_article_preserves_both_in_ui(libraries, reader_browser
         page.goto(base + href)
         expect(page.locator("#paper .body")).to_contain_text(yes)
         expect(page.locator("#paper .body")).not_to_contain_text(no)
+
+
+def test_bookmark_and_url_preserve_verse_and_preformatted_text(libraries, reader_browser, monkeypatch):
+    client, use = libraries
+    use("formatted")
+    base, source = reader_browser
+    source.goto(base + "/web-capture")
+    code = source.locator("#bookmark").get_attribute("href")
+    body = """<article><h1>潮位表<a class="headerlink" href="#t">¶</a></h1>
+    <p>河道<strong>现场</strong>记录。</p><p>潮起<br>潮落</p>
+    <pre>早潮
+  <span>09:15</span>  +0.6 m
+
+晚潮<br>  19:20  −0.4 m</pre></article><article><p>次日复测。</p></article>"""
+    expected = "潮位表\n\n河道现场记录。\n\n潮起\n潮落\n\n早潮\n  09:15  +0.6 m\n\n晚潮\n  19:20  −0.4 m\n\n次日复测。"
+    document = (f'<meta charset="utf-8"><a id="tool" href="{escape(code, quote=True)}">存到阅读器</a>'
+                + body)
+    source.route(URL, lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=document))
+    source.goto(URL)
+    with source.expect_popup() as opened:
+        source.locator("#tool").click()
+    capture = opened.value
+    expect(capture.get_by_label("保存的文字")).to_have_value(expected)
+    capture.get_by_role("button", name="预览收藏").click()
+    expect(capture.locator("#excerpt")).to_have_text(expected, use_inner_text=False)
+
+    @contextmanager
+    def publisher(*args, **kwargs):
+        yield URL, "text/html; charset=utf-8", BytesIO(("<html>" + body + "</html>").encode())
+    monkeypatch.setattr(opds, "resource", publisher)
+    fetched = client.post("/api/web-captures/preview", json={"scope": "article", "url": URL})
+    assert fetched.status_code == 200 and fetched.json["text"] == expected
+    capture.close()

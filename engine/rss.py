@@ -65,29 +65,50 @@ def subscription_url(value):
 
 def markup_text(root):
     parts = []
+    blocks = []
 
-    def visit(node):
+    def flush(literal=False):
+        text = "".join(parts)
+        parts.clear()
+        if literal:
+            text = text.strip("\n")
+        else:
+            text = re.sub(r"[ \t]*\n[ \t]*", "\n", text)
+            text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        if text:
+            blocks.append(text)
+
+    def append(value, literal):
+        if value:
+            parts.append(value if literal else re.sub(r"\s+", " ", value))
+
+    def visit(node, literal=False):
         if not isinstance(node.tag, str):
             return
         tag = etree.QName(node).localname.lower() if node.tag.startswith("{") else node.tag.lower()
         if tag in _SKIP:
             return
-        if tag in _BLOCK:
+        pre = tag == "pre" and not literal
+        if pre:
+            flush()
+        keep = literal or pre
+        block = tag in _BLOCK and not keep
+        if block:
             parts.append("\n\n")
         elif tag == "br":
             parts.append("\n")
-        if node.text:
-            parts.append(re.sub(r"\s+", " ", node.text))
+        append(node.text, keep)
         for child in node:
-            visit(child)
-            if child.tail:
-                parts.append(re.sub(r"\s+", " ", child.tail))
-        if tag in _BLOCK:
+            visit(child, keep)
+            append(child.tail, keep)
+        if pre:
+            flush(literal=True)
+        elif block:
             parts.append("\n\n")
 
     visit(root)
-    text = re.sub(r"[ \t]*\n[ \t]*", "\n", "".join(parts))
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+    flush()
+    return "\n\n".join(blocks)
 
 
 def _content(node, kind):
