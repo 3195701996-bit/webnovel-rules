@@ -419,8 +419,13 @@ assert.doesNotMatch(nativeReadAhead[2], /readerChapterUrls\(|gateway\.httpText\(
 assert.match(androidManga,
   /val tocListState = rememberLazyListState\([\s\S]*?initialFirstVisibleItemIndex = chapterIndex\.coerceIn\([\s\S]*?state = tocListState/,
   'reopening the reader TOC must position the current chapter in view');
-assert.match(reader, /encodeURIComponent\(chapters\[i\]\.id\)\}\/urls`\s*\n\s*\+ \(LOCAL_CATALOG \? '\?catalog=local&prefetch=0' : '\?prefetch=0'/,
-  'web chapter URL requests must preserve local mode and disable server prewarming');
+const manifestUrl = reader.slice(reader.indexOf('function chapterManifestUrl('), reader.indexOf('function checkOriginalPageNumbers('));
+const chapterManifest = new Function('SOURCE', 'CID', 'LOCAL_CATALOG', 'id',
+  manifestUrl + '; return chapterManifestUrl(id);');
+for (const local of [false, true]) {
+  assert.equal(chapterManifest('sample', 'book#1', local, 'part/3'),
+    '/api/manga/sample/book%231/chapter/part%2F3/urls?' + (local ? 'catalog=local&' : '') + 'prefetch=0');
+}
 assert.match(androidManga, /getUrls\(source: String, comicId: String, chapterId: String,\s*\n\s*localCatalog: Boolean/,
   'Android URL cache must distinguish local and complete catalogs');
 assert.match(androidManga, /readerCacheMatchesCatalog\(pages: MangaChapterPages, localCatalog: Boolean\): Boolean =\s*\n\s*pages\.local == localCatalog/,

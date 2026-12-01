@@ -1,0 +1,15 @@
+<dialog id="reading-timeline" aria-labelledby="timeline-title">
+  <header><h2 id="timeline-title">阅读时间线</h2><button type="button" class="btn" data-close autofocus>关闭</button></header>
+  <p id="timeline-help">拖动预览，松手定位。方向键预览，Enter 确认，Esc 取消。</p>
+  <div data-controls hidden>
+    <label for="timeline-range">章界与书签</label>
+    <div class="timeline-track">
+      <input type="range" id="timeline-range" aria-describedby="timeline-help" min="0" value="0" step="1">
+      <div class="timeline-ticks" aria-hidden="true"></div>
+    </div>
+    <output for="timeline-range" data-preview aria-live="off"></output>
+    <label data-members hidden>相邻标记 <select></select></label>
+    <button class="btn primary" type="button" data-go>前往此处</button>
+  </div>
+  <p data-status role="status"></p><button class="btn" type="button" data-retry hidden>重新读取时间线</button>
+</dialog>

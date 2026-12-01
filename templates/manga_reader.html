@@ -207,6 +207,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 }
 </style>
 <link rel="stylesheet" href="/static/css/manga_reader_hand_layout.css">
+<link rel="stylesheet" href="/static/css/reader_timeline.css">
 </head>
 <body>
 {% set src = request.args.get('source') %}
@@ -356,7 +357,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <div class="reader-bottom hidden" id="reader-bottom" aria-label="阅读进度">
   <button id="reader-prev-page" type="button" title="上一页">上一页</button>
   <div class="reader-progress">
-    <span class="reader-progress-label" id="reader-page-label">1 / 1</span>
+    <button type="button" class="timeline-open" aria-label="阅读时间线" aria-haspopup="dialog"><span>时间线</span><span class="reader-progress-label" id="reader-page-label">1 / 1</span></button>
     <input id="reader-progress" type="range" min="1" max="1" value="1" step="1" aria-label="阅读进度">
     <span class="reader-progress-label" id="reader-chapter-label"></span>
   </div>
@@ -401,7 +402,9 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <div id="stage" class="scroll-stage" tabindex="-1"></div>
 <figure id="reader-lens" aria-hidden="true" hidden><canvas></canvas><figcaption>2.5×</figcaption></figure>
 
+{% include 'reader_timeline.html' %}
 <script src="/static/js/common.js"></script>
+<script src="/static/js/reader_timeline.js"></script>
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_reading_priority.js"></script>
@@ -703,6 +706,7 @@ function _postHistory(payload, tag, retried) {
 // 会被取消——实测"读到一半退出后阅读记录不更新"），失败回落 keepalive fetch。
 function saveProgressBeacon() {
   try {
+    if (document.getElementById('reading-timeline')?.open) return;
     if (!chapters.length || chIdx < 0 || chIdx >= chapters.length) return;
     if (!_histReady) return;
     if (_resumeInexact) return;
@@ -735,6 +739,7 @@ function saveProgressBeacon() {
 }
 
 function saveProgress() {
+  if (document.getElementById('reading-timeline')?.open) return;
   if (!chapters.length || chIdx < 0 || chIdx >= chapters.length) return;
   // 0.64.0（**关键**）：只允许写"**正在显示**的那一话"。
   // 之前只看 chIdx：进入阅读器时 chapters 已就绪、而目标话还在请求中（源站几秒），
@@ -770,7 +775,7 @@ let _saveTimer = null;
 const _SAVE_MIN_GAP = 2000;
 
 function scheduleProgressSave() {
-  if (!_histReady || document.hidden) return;
+  if (!_histReady || document.hidden || document.getElementById('reading-timeline')?.open) return;
   if (!_curChId || !chapters[chIdx]) return;          // 还没渲染出话 → 不写
   const pg = (settings.mode === 'scroll') ? currentPage() : (_pageIdx + 1);
   const key = _curChId + ':' + pg;
@@ -783,7 +788,13 @@ function scheduleProgressSave() {
   }
   if (_saveTimer) clearTimeout(_saveTimer);            // 节流窗口内 → 尾写一次
   _saveTimer = setTimeout(() => {
-    _saveTimer = null; _lastSaveTs = Date.now();
+    _saveTimer = null;
+    const timeline = document.getElementById('reading-timeline');
+    if (timeline?.open) {
+      timeline.addEventListener('close', scheduleProgressSave, {once:true});
+      return;
+    }
+    _lastSaveTs = Date.now();
     _lastSaveKey = key;
     saveProgress();
   }, _SAVE_MIN_GAP - (now - _lastSaveTs));
@@ -1002,7 +1013,17 @@ function clearHistoryLoadError() {
   if (el && el.dataset.historyLoadError === '1') el.remove();
 }
 
-async function gotoChapter(i, explicit) {
+function chapterManifestUrl(id, localOnly = LOCAL_CATALOG) {
+  return `/api/manga/${SOURCE}/${encodeURIComponent(CID)}/chapter/${encodeURIComponent(id)}/urls`
+    + (localOnly ? '?catalog=local&prefetch=0' : '?prefetch=0');
+}
+function checkOriginalPageNumbers(numbers, count) {
+  if (numbers && (!Array.isArray(numbers) || numbers.length !== count ||
+      numbers.some((n, j) => !Number.isSafeInteger(n) || n < 1 || (j > 0 && n <= numbers[j-1])))) {
+    throw Error('本地页码清单无效，请刷新章节');
+  }
+}
+async function gotoChapter(i, explicit, manifest = null) {
   if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   if (i !== chIdx && chIdx >= 0 && chapters.length) saveProgress();  // 切换前保存当前进度
   chapterRequest?.abort();
@@ -1018,17 +1039,16 @@ async function gotoChapter(i, explicit) {
   _disconnectScrollIO();        // 断开旧章懒加载观察者
   $('#stage').innerHTML = '<div class="chap-banner">加载中…</div>';
   try {
-    let d = null, lastErr = null;
+    let d = manifest, lastErr = null;
     // fetch 超时兜底（45s/次）+ 自动重试 2 次（copymanga 间歇风控时提升成功率）
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; !d && attempt <= 2; attempt++) {
       if (generation !== _curGen) return;
       const ctrl = new AbortController();
       chapterRequest = ctrl;
       const timer = setTimeout(() => ctrl.abort(), 45000);
       try {
         // 章节 ID 可能含 # ? & 等字符，直接拼接会截断路径。
-        const r = await fetch(`/api/manga/${SOURCE}/${encodeURIComponent(CID)}/chapter/${encodeURIComponent(chapters[i].id)}/urls`
-          + (LOCAL_CATALOG ? '?catalog=local&prefetch=0' : '?prefetch=0'), {signal: ctrl.signal});
+        const r = await fetch(chapterManifestUrl(chapters[i].id), {signal: ctrl.signal});
         const result = await r.json();
         if (generation !== _curGen) return;
         if (!r.ok || result.error) throw new Error(result.error || ('HTTP ' + r.status));
@@ -1054,10 +1074,7 @@ async function gotoChapter(i, explicit) {
     imgs.pageNumbers = d.page_numbers;
     imgs.partialLocal = Boolean(d.partial_local);
     imgs.expectedCount = d.partial_local ? d.expected_count : 0;
-    if (imgs.pageNumbers && (imgs.pageNumbers.length !== imgs.length ||
-        imgs.pageNumbers.some((n, j, arr) => !Number.isSafeInteger(n) || n < 1 || (j > 0 && n <= arr[j-1])))) {
-      throw Error('本地页码清单无效，请刷新章节');
-    }
+    checkOriginalPageNumbers(imgs.pageNumbers, imgs.length);
     const original = pg0 || imgs.pageNumbers?.[0] || 1;
     const slot = imgs.pageNumbers ? imgs.pageNumbers.indexOf(original) + 1 : original;
     if (slot < 1 || slot > imgs.length) {
@@ -1806,7 +1823,7 @@ function readerChapterUrl(i, initialPage = 1) {
     + '&title=' + encodeURIComponent(TITLE || chapter.name || '')
     + (LOCAL_CATALOG ? '&catalog=local' : '');
 }
-function jumpChapter(i, initialPage = 1) {
+function jumpChapter(i, initialPage = 1, manifest = null) {
   if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   const chapterUrl = readerChapterUrl(i, initialPage);
   if (!chapterUrl) { showResumeNote('章节缺少可用标识，请返回刷新目录；未打开其他章节。'); return; }
@@ -1819,7 +1836,7 @@ function jumpChapter(i, initialPage = 1) {
   try {
     history.replaceState(null, '', chapterUrl);
   } catch (e) {}
-  gotoChapter(i, true);      // 目录点选：用户明确选了这一话
+  gotoChapter(i, true, manifest);      // 目录点选：用户明确选了这一话
 }
 // 下载当前话（跳转下载页并定位到该话；chid 为稳定章节 id，下载页直接提交该 ID）
 function downloadCurrent() {
@@ -1882,7 +1899,7 @@ function readerCenterEvent(event) {
   window.hideReaderControls = () => { cancelHide(); setHidden(true); };
   function overlayOpen() {
     return document.getElementById('toc-panel').classList.contains('show')
-      || document.getElementById('settings-panel').classList.contains('show');
+      || document.getElementById('settings-panel').classList.contains('show') || document.getElementById('reading-timeline')?.open;
   }
   window.scheduleReaderControlsHide = function() {
     cancelHide();
@@ -2025,5 +2042,6 @@ bindMangaPageMarks({
 <script src="/static/js/manga_auto_read.js"></script>
 <script src="/static/js/manga_reader_magnifier.js"></script>
 <script src="/static/js/reading_intervals.js"></script>
+<script src="/static/js/manga_reading_timeline.js"></script>
 </body>
 </html>

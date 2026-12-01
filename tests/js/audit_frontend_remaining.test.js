@@ -361,7 +361,7 @@ const RC_SHOWPAGE = slice(READER,
 const RC_PAGEBOUNDARY = slice(READER,
   'function readerSpreadLayout(imgs, per) {', '\nfunction syncReaderProgress');
 const RC_GOTO = slice(READER,
-  'async function gotoChapter(i, explicit) {', "\ndocument.addEventListener('visibilitychange'");
+  'function chapterManifestUrl(', "\ndocument.addEventListener('visibilitychange'");
 
 // 关键守卫应真在抽取片段中（源码级前提，非行为断言）
 assert.ok(/if \(_gen !== _curGen\) \{ io\.disconnect\(\); return; \}/.test(RC_RENDERSCROLL),
@@ -689,7 +689,7 @@ const mpSandbox = {
   setTimeout: (fn) => { fn(); return 0; },     // 立即执行重试，便于断言
   clearTimeout: () => {},
   fetch: (u, opt) => mpFetch(u, opt),
-  document: { querySelector: () => null, querySelectorAll: () => mpStage.children, addEventListener() {} },
+  document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => mpStage.children, addEventListener() {} },
   URLSearchParams,
   location: { search: '' },
   window: { _curImgs: [], scrollY: 0, innerHeight: 800 },

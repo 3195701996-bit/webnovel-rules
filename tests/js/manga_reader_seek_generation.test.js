@@ -14,7 +14,7 @@ function environment() {
   const callbacks = [], timers = [], positions = [];
   const ctx = vm.createContext({window, Math, _curGen: 1, _curChId: 'chapter',
     _locateY: -1, _userMoved: false, _seekGeneration: 0, _pendingScrollSeek: null,
-    document: {documentElement:{scrollHeight:12000}, querySelectorAll: () => wraps},
+    document: {documentElement:{scrollHeight:12000}, getElementById: () => null, querySelectorAll: () => wraps},
     scrollReaderTo(y) { positions.push(y); window.scrollY = Math.round(y); },
     readerPageWindow: {refresh() {
       const first = tops.findIndex((_, i) => (tops[i + 1] ?? Infinity) > window.scrollY);

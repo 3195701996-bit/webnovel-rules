@@ -1,0 +1,31 @@
+html:has(#reading-timeline[open]) { overflow-y:hidden; }
+#reading-timeline {
+  box-sizing:border-box; width:min(34rem,calc(100% - 1.25rem)); max-width:calc(100vw - 16px); max-height:90dvh;
+  margin:auto; padding:clamp(12px,3vw,20px); overflow:auto; overscroll-behavior:contain;
+  font-size:max(1rem,var(--reader-fs,1rem)); color:var(--text); background:var(--bg-elevated,var(--bg)); border:1px solid var(--border); border-radius:12px;
+}
+#reading-timeline::backdrop { background:rgba(0,0,0,.5); }
+#reading-timeline header { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+#reading-timeline [data-close] { flex:none; white-space:nowrap; }
+#reading-timeline h2 { font-size:1.2em; text-wrap:balance; margin:0; }
+#reading-timeline p { margin:.5em 0; overflow-wrap:anywhere; }
+#reading-timeline p:empty { display:none; }
+#reading-timeline [hidden] { display:none !important; }
+#reading-timeline :is(button,select) { min-height:44px; font:inherit; }
+#reading-timeline select { width:100%; max-width:100%; background:var(--bg); color:var(--text); }
+#reading-timeline output { display:block; margin:.55em 0; font-weight:600; overflow-wrap:anywhere; }
+#reading-timeline [data-members] { display:block; margin:.45em 0; }
+.timeline-track { position:relative; }
+#timeline-range { display:block; box-sizing:border-box; width:100%; min-height:44px; margin:0; touch-action:none; accent-color:var(--accent); }
+.timeline-ticks { position:relative; height:1.35em; margin:0 8px; pointer-events:none; }
+.timeline-ticks span { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap; font-size:.78em; }
+.timeline-ticks [data-edge="start"] { transform:none; }
+.timeline-ticks [data-edge="end"] { transform:translateX(-100%); }
+.timeline-ticks [data-selected] { font-weight:700; color:var(--accent-2,var(--accent)); }
+#chapter-dock .timeline-open, #reader-bottom .timeline-open {
+  min-height:32px; min-width:44px; padding:1px 5px; font:inherit; color:var(--text);
+  background:var(--bg-elevated,var(--bg)); border:1px solid var(--border); border-radius:6px;
+}
+#reader-bottom .timeline-open { font-size:.77rem; line-height:1.2; }
+#reader-bottom .timeline-open span { display:block; }
+@media(pointer:coarse) { #chapter-dock .timeline-open, #reader-bottom .timeline-open { min-height:44px; } }
