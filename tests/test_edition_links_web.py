@@ -1,6 +1,8 @@
 """Rendered edition management against the real shelf search and edition store."""
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from manga_detail_web_actions import open_manga_tools
+
 import pytest
 from test_cbz_import import archive, png
 
@@ -86,6 +88,7 @@ def button(scope, name):
 
 
 def open_versions(page):
+    open_manga_tools(page)
     button(page, "作品版本").press("Enter")
     dialog = page.get_by_role("dialog", name="作品版本")
     expect(button(dialog, "关联版本")).to_be_focused()

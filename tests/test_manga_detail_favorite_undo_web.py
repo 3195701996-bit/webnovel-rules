@@ -1,10 +1,15 @@
 """Undo from online manga details, using real subscriptions in a temporary library."""
 import json
 
+from manga_detail_web_actions import open_manga_tools, close_manga_tools
+
 import pytest
 
 from engine.manga.base import Chapter
-from test_favorite_auto_download import BOOK, FAVORITES, SOURCE, shelf
+import test_favorite_auto_download as subscription_fixtures
+from test_favorite_auto_download import BOOK, FAVORITES, SOURCE
+
+shelf = subscription_fixtures.shelf
 
 expect = pytest.importorskip("playwright.sync_api").expect
 MEMBER = f"{FAVORITES}/{SOURCE}/{BOOK}"
@@ -23,6 +28,7 @@ def undo_button(page):
 
 
 def remove(base, page, favorite):
+    close_manga_tools(page)
     expect(favorite).to_have_attribute("data-fav", "1")
     favorite.focus()
     with page.expect_response(base + MEMBER + "?undo=1") as removed:
@@ -71,10 +77,11 @@ def test_detail_restores_subscription_and_focus(shelf, reader_browser, tmp_path,
     expect(page).to_have_title(TITLE + " · 漫画详情")
     favorite = page.locator(".op-fav")
     auto = page.get_by_role("switch", name="自动下载新章")
+    open_manga_tools(page)
     expect(auto).to_be_checked()
     receipt = remove(base, page, favorite)
     expect(favorite).to_have_attribute("data-fav", "0")
-    expect(auto).to_be_hidden()
+    expect(page.locator("#favorite-auto-download")).to_have_attribute("hidden", "")
     assert not page.request.get(base + MEMBER).json()["favorite"]
     assert all(not f.exists() for f in files[1:])
     assert page.request.get(inbox).json()["items"] == []
@@ -90,14 +97,17 @@ def test_detail_restores_subscription_and_focus(shelf, reader_browser, tmp_path,
     assert restored.value.json() == {"ok": True, "restored": True}
     expect(favorite).to_be_focused()
     expect(favorite).to_have_attribute("data-fav", "1")
+    open_manga_tools(page)
     expect(auto).to_be_checked()
     expect(page.locator("#auto-download-status")).to_contain_text("待入队 1 章")
     assert {f: json.loads(f.read_text()) for f in files} == original
     assert page.request.get(inbox).json()["items"] == notices
     shelf.state(enabled=True, baseline_pending=False, pending_count=1)
     page.reload()
+    open_manga_tools(page)
     expect(auto).to_be_checked()
     expect(undo).to_have_count(0)
+    close_manga_tools(page)
     page.get_by_role("link", name="← 返回书架").click()
     expect(entry).to_be_visible()
     expect(page.locator(".favorite-manga-card").filter(has=entry).get_by_role("button", name="取消收藏")).to_be_visible()
@@ -122,6 +132,7 @@ def test_detail_deadline_conflict_and_fresh_add(shelf, reader_browser, monkeypat
     # An explicit add starts a new subscription with auto-download off.
     favorite.press("Enter")
     expect(favorite).to_have_attribute("data-fav", "1")
+    open_manga_tools(page)
     expect(page.get_by_role("switch", name="自动下载新章")).not_to_be_checked()
     shelf.state(enabled=False, baseline_pending=False)
     remove(base, page, favorite)
@@ -156,6 +167,7 @@ def test_fast_undo_ignores_earlier_membership_read_and_visit_receipt(shelf, read
     shelf.baseline()
     favorite = open_detail(base, page)
     auto = page.get_by_role("switch", name="自动下载新章")
+    open_manga_tools(page)
     expect(auto).to_be_checked()
     late = []
     def hold_read(route):
@@ -166,11 +178,13 @@ def test_fast_undo_ignores_earlier_membership_read_and_visit_receipt(shelf, read
     remove(base, page, favorite)
     undo = undo_button(page)
     undo.press("Enter")
+    open_manga_tools(page)
     expect(auto).to_be_checked()
     assert len(late) == 1
     with page.expect_event("requestfinished", predicate=lambda r: r == late[0][0].request):
         late[0][0].fulfill(response=late[0][1])
     expect(favorite).to_have_attribute("data-fav", "1")
+    open_manga_tools(page)
     expect(auto).to_be_checked()
     remove(base, page, favorite)
     page.reload()
@@ -191,6 +205,7 @@ def test_restore_read_failure_offers_retry_and_manual_refollow_discards_receipt(
     expect(favorite).to_be_disabled()
     expect(page.get_by_role("region", name="收藏操作反馈")).to_contain_text("已恢复收藏。收藏状态暂时无法刷新")
     retry.press("Enter")
+    open_manga_tools(page)
     expect(page.get_by_role("switch", name="自动下载新章")).to_be_checked()
     remove(base, page, favorite)
     expect(favorite).to_have_attribute("data-fav", "0")

@@ -269,16 +269,17 @@ const MD = read('templates/manga_detail.html');
 const MD_BLOCK = slice(MD, 'async function toggleFav() {', '\nasync function loadFavState()');
 const mdBtn = makeEl('button');
 mdBtn.dataset.fav = '0';
-const mdAlerts = [];
+const mdFeedback = makeEl('div');
+mdFeedback.append = node => mdFeedback.appendChild(node);
+mdFeedback.replaceChildren = () => { mdFeedback.children.length = 0; };
 let mdReq = null;
 const mdRequest = (url, opts) => new Promise((resolve, reject) => { mdReq = { url, opts, resolve, reject }; });
 const mdSandbox = {
   console, JSON, Promise, encodeURIComponent,
   document: { body:makeEl('body'), activeElement:mdBtn, querySelector: (s) => (s === '.op-fav' ? mdBtn : null), getElementById: () => null,
-    createElement: () => ({append() {}, setAttribute() {}, isConnected:true, contains:() => false, querySelector:() => null}) },
-  favoriteFeedback: {append() {}, replaceChildren() {}}, window: {addEventListener() {}},
+    createElement: tag => Object.assign(makeEl(tag), {append(...nodes) { this.children.push(...nodes); }}) },
+  favoriteFeedback: mdFeedback, window: {addEventListener() {}},
   requestJSON: mdRequest, fetch: mdRequest, performance, setTimeout() {},
-  alert: (m) => { mdAlerts.push(m); },
   SOURCE: 'src1', CID: 'cid1',
   LOCAL_CATALOG: false, syncAutoDownload() {},
   detail: { title: 'T', cover: 'C' },
@@ -291,17 +292,16 @@ const toggleFav = mdSandbox.__toggleFav;
 
 async function testMangaDetail() {
   // 收藏（POST）失败：UI 不得翻转
-  mdBtn.dataset.fav = '0'; mdBtn.innerHTML = '🔖 收藏'; mdBtn.style.opacity = '.6';
-  mdAlerts.length = 0;
+  mdBtn.dataset.fav = '0'; mdBtn.textContent = '收藏'; mdBtn.style.opacity = '.6';
   const p1 = toggleFav();
   await tick();
   assert.ok(mdReq && mdReq.url === '/api/manga/favorites', '应发 POST 收藏请求');
   mdReq.reject(new Error('HTTP 500'));
   await p1;
   assert.strictEqual(mdBtn.dataset.fav, '0', '失败不得把未收藏翻成已收藏');
-  assert.strictEqual(mdBtn.innerHTML, '🔖 收藏', '失败不得改按钮文案');
+  assert.strictEqual(mdBtn.textContent, '收藏', '失败不得改按钮文案');
   assert.strictEqual(mdBtn.style.opacity, '.6', '失败不得改透明度');
-  assert.ok(mdAlerts.some((m) => m.includes('收藏操作失败')), '应如实提示失败');
+  assert.ok(mdFeedback.children.some(node => node.textContent.includes('收藏操作失败')), '应如实提示失败');
 
   // 收藏成功：翻转
   mdBtn.dataset.fav = '0';
@@ -310,10 +310,10 @@ async function testMangaDetail() {
   mdReq.resolve({ ok: true });
   await p2;
   assert.strictEqual(mdBtn.dataset.fav, '1', '成功后应翻转为已收藏');
-  assert.ok(mdAlerts.some((m) => m.includes('已加入收藏')));
+  assert.ok(mdFeedback.children.some(node => node.textContent.includes('已加入收藏')));
 
   // 取消收藏（DELETE）失败：UI 不得翻转
-  mdBtn.dataset.fav = '1'; mdBtn.innerHTML = '🔖 已收藏';
+  mdBtn.dataset.fav = '1'; mdBtn.textContent = '已收藏';
   const p3 = toggleFav();
   await tick();
   assert.strictEqual(mdReq.opts.method, 'DELETE');
@@ -321,7 +321,7 @@ async function testMangaDetail() {
   mdReq.reject(new Error('HTTP 404'));
   await p3;
   assert.strictEqual(mdBtn.dataset.fav, '1', '失败不得把已收藏翻成未收藏');
-  assert.strictEqual(mdBtn.innerHTML, '🔖 已收藏', '失败不得改文案');
+  assert.strictEqual(mdBtn.textContent, '已收藏', '失败不得改文案');
 }
 
 // ═══════════ 3. manga_reader.html 渲染代际 + 冻结所属章 ═══════════

@@ -91,35 +91,35 @@ class ActionNode {
   setAttribute(name, value) { this.attributes[name] = value; }
 }
 const actionNodes = Object.fromEntries([
-  'start-btn', 'continue-btn', 'dl-btn', 'local-catalog-note',
+  'download-catalog', 'continue-btn', 'dl-btn', 'local-catalog-note',
   'online-catalog-link', 'catalog-empty',
 ].map(id => [id, new ActionNode()]));
-const batchButton = new ActionNode();
+
 const domContext = vm.createContext({
-  LOCAL_CATALOG: true, SOURCE: 'copymanga/web', CID: 'comic id/1',
+  missingDownloadIds: [], LOCAL_CATALOG: true, SOURCE: 'copymanga/web', CID: 'comic id/1',
   catalogActionState: actionContext.actionState,
   onlineCatalogUrl: actionContext.href,
   document: {
     getElementById: id => actionNodes[id],
-    querySelector: selector => selector === '.batch-dl' ? batchButton : null,
+
   },
 });
 vm.runInContext(detail.match(/function updateCatalogActions\([^)]*\)\s*\{[\s\S]*?\n\}/)[0], domContext);
 domContext.updateCatalogActions(0, '作品');
-assert.equal(actionNodes['start-btn'].disabled, true);
+
 assert.equal(actionNodes['continue-btn'].disabled, true);
 assert.equal(actionNodes['dl-btn'].hidden, true);
-assert.equal(batchButton.hidden, true);
+assert.equal(actionNodes['download-catalog'].hidden, true);
 assert.equal(actionNodes['local-catalog-note'].hidden, false);
 assert.equal(actionNodes['catalog-empty'].hidden, false);
 assert.equal(actionNodes['online-catalog-link'].href,
   '/manga_detail?source=copymanga%2Fweb&id=comic%20id%2F1');
 assert.equal(actionNodes['online-catalog-link'].attributes['aria-label'], '查看作品的在线完整目录');
 domContext.updateCatalogActions(2, '作品');
-assert.equal(actionNodes['start-btn'].disabled, false,
-  'partially downloaded local catalogs must retain local reading');
-assert.equal(actionNodes['dl-btn'].hidden, true,
-  'local details must not expose online download operations');
+assert.equal(actionNodes['continue-btn'].disabled, true, 'wait for history before enabling the single reading action');
+domContext.missingDownloadIds = ['partial'];
+domContext.updateCatalogActions(2, '作品');
+assert.equal(actionNodes['dl-btn'].hidden, false, 'local gaps can be explicitly downloaded');
 assert.equal(actionNodes['catalog-empty'].hidden, true);
 domContext.LOCAL_CATALOG = false;
 domContext.updateCatalogActions(3, '作品');
@@ -329,10 +329,10 @@ assert.match(detail, /LOCAL_CATALOG\s*\?\s*'&catalog=local'/,
   'local detail must preserve catalog mode when entering the reader');
 const downloadAll = detail.match(/function downloadAll\(\) \{[\s\S]*?\n\}/);
 assert.ok(downloadAll, 'detail must keep an explicit download-all action');
-assert.match(downloadAll[0], /sessionStorage\.setItem\(selectionKey, JSON\.stringify\(chapters\.map\(ch => String\(ch\.id\)\)\)\)/,
-  'download action must persist exactly the currently visible catalog unit IDs');
-assert.match(downloadAll[0], /selection=visible/,
-  'download action must mark that the request is scoped to the visible catalog');
+const saveSelection = detail.match(/function startDownload\(ids, label\) \{[\s\S]*?\n\}/)[0];
+assert.match(downloadAll[0], /startDownload\(chapters\.map/);
+assert.match(saveSelection, /sessionStorage\.setItem\(selectionKey, JSON\.stringify\(ids\)\)/);
+assert.match(saveSelection, /selection=visible/);
 assert.match(download, /VISIBLE_SELECTION[\s\S]*VISIBLE_CHAPTER_IDS = \[\.\.\.new Set\(stored/,
   'download page must validate and deduplicate the explicit visible selection');
 assert.match(download, /else if \(VISIBLE_SELECTION\)[\s\S]*chapters = VISIBLE_CHAPTER_IDS\.slice\(\)[\s\S]*不会下载整本/,

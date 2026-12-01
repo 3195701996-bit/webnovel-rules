@@ -7,6 +7,7 @@ from PIL import Image
 import pytest
 
 from engine.manga.local_cbz import prepare_archive
+from manga_detail_web_actions import open_manga_tools
 
 
 def png(color):
@@ -140,6 +141,7 @@ def test_browser_shelves_reopen_imported_manga_offline(isolated_comic_library, r
     comic = client.post("/api/manga/import?filename=小街.cbz", data=raw).json["key"]
     base, page = reader_browser
     page.goto(base + "/manga_detail?catalog=local&source=local_cbz&id=" + comic)
+    open_manga_tools(page)
     page.get_by_role("link", name="书架分组").click()
     page.get_by_role("button", name="稍后读，加入").click()
     page.get_by_role("button", name="稍后读，已加入").wait_for()
@@ -149,6 +151,7 @@ def test_browser_shelves_reopen_imported_manga_offline(isolated_comic_library, r
     assert "catalog=local" in page.url and comic in page.url
     chapter, = client.get("/api/manga/local_cbz/" + comic).json["chapters"]
     page.locator("#chapters .chap-item").filter(has_text=chapter["name"]).wait_for()
+    open_manga_tools(page)
     page.get_by_role("link", name="书架分组").click()
     page.get_by_role("button", name="稍后读，已加入").click()
     page.get_by_role("button", name="稍后读，加入").wait_for()
@@ -241,6 +244,7 @@ def test_paused_comic_can_reread_local_chapter_without_rejoining_current(isolate
             title="海峡",chapter_id=chapters[index]["id"],idx=index,pos="1"))
     base, page = reader_browser
     page.goto(base + "/manga_detail?catalog=local&source=local_cbz&id=" + key)
+    open_manga_tools(page)
     page.get_by_role("link",name="阅读状态").click()
     page.get_by_role("button",name="暂停",exact=True).click()
     expect(page.get_by_role("status")).to_have_text("当前状态 · 暂停")

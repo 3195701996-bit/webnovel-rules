@@ -9,10 +9,11 @@ const reader = fs.readFileSync(path.join(root, 'templates/manga_reader.html'), '
 const detailCss = detail.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
 const readerCss = reader.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
 
+assert.match(detail, /<button[^>]+class="[^"]*fn-continue[^"]*"[^>]+id="continue-btn"/);
+assert.match(detail, /<button[^>]+class="[^"]*op-btn[^"]*"[^>]+id="dl-btn"/);
 for (const [selector, color] of [
-  ['.op-read', 'var(--accent)'],
   ['.fn-continue', 'var(--accent)'],
-  ['.fn-download', 'var(--bg-overlay)'],
+  ['.op-btn', 'var(--bg-elevated)'],
   ['.chap-item.dl', 'var(--green)'],
 ]) {
   const rule = detailCss.match(new RegExp(`${selector.replaceAll('.', '\\.')}\\s*\\{[^}]*\\}`, 's'))?.[0] || '';

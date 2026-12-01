@@ -29,7 +29,8 @@ assert.ok(mangaDetail.indexOf('id="continue-btn"') < mangaDetail.indexOf('id="dl
   'reading is first both visually and in keyboard order');
 assert.match(detailLayout, /\.chap-head\s*\{[^}]*position:static/);
 assert.match(detailLayout, /#chapters\s*\{[^}]*flex-direction:column/);
-assert.match(detailLayout, /:has\(#cover\[hidden\]\)/);
+assert.match(mangaDetail, /#cover\[hidden\][^{]*\{[^}]*display:none/,
+  'missing covers leave the flex row so the title can use the available space');
 assert.match(detailLayout, /min-height:48px/);
 const mangaReader = fs.readFileSync(path.join(root, 'templates/manga_reader.html'), 'utf8');
 const tasks = fs.readFileSync(path.join(root, 'templates/tasks.html'), 'utf8');
@@ -162,7 +163,7 @@ assert.match(sources, /<button class="btn small source-retry" type="button"/,
   'source load recovery must use a native button');
 assert.doesNotMatch(sources, /onclick="loadSources\(\)"|#(?:34a853|ff9d5c|f66)\b|#1c2230/i,
   'source management must not retain inline retry handlers or debug palette colors');
-assert.match(mangaDetail, /\.op-read\s*\{[^}]*color:var\(--on-accent\)/s,
+assert.match(mangaDetail, /\.fn-continue\s*\{[^}]*color:var\(--on-accent\)/s,
   'manga detail primary action must use the shared accessible accent foreground');
 assert.match(mangaDetail, /\.history-tip\s*\{[^}]*background:var\(--accent-soft\)/s,
   'reading-history feedback must use the shared accent surface');

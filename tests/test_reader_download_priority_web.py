@@ -108,7 +108,7 @@ def test_detail_idle_prefetch_reload_and_last_chapter(chart, tmp_path):
     assert chart.originals and chart.hints == []
 
     with page.expect_response(chart.endpoint) as idle:
-        page.locator("#start-btn").click()
+        page.get_by_role("button", name="从头开始", exact=True).click()
     assert idle.value.status == 200 and idle.value.json() == {"applied": False}
     expect(page).to_have_title(TITLE + " · 漫画阅读")
     displayed(page, 0)

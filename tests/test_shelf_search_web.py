@@ -2,6 +2,8 @@
 import json
 from urllib.parse import parse_qs, urlsplit
 
+from manga_detail_web_actions import open_manga_tools
+
 import pytest
 
 
@@ -273,6 +275,7 @@ def test_remote_manga_detail_and_search_metadata(reader_browser, collection, mul
         page.get_by_role('dialog').get_by_role('button', name='西港版').click()
     else:
         cards.filter(has_text='西港编者').press('Enter')
+    open_manga_tools(page)
     item = add_from_detail(page)
     author, tags = ('林岑、江临', ['档案', '地理']) if detail_has_metadata else ('西港编者', ['港务', '测绘'])
     assert (item['kind'], item['key'], item['source'], item['local']) == ('manga', 'west', 'copymanga', False)

@@ -2,6 +2,8 @@
 import json
 from urllib.parse import urlencode, urlsplit
 
+from manga_detail_web_actions import open_manga_tools
+
 import pytest
 
 expect = pytest.importorskip("playwright.sync_api").expect
@@ -60,6 +62,7 @@ def search(base, page, kind, groups):
 
 
 def edit(page, button):
+    open_manga_tools(page)
     page.get_by_role("button", name=button, exact=True).press("Enter")
     dialog = page.get_by_role("dialog", name="此版本的个人备注" if button == PERSONAL else "题材提示偏好")
     expect(dialog.get_by_role("textbox")).to_be_enabled()

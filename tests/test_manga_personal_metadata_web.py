@@ -6,6 +6,8 @@ from io import BytesIO
 from types import SimpleNamespace
 from zipfile import ZipFile
 
+from manga_detail_web_actions import open_manga_tools, close_manga_tools
+
 import pytest
 from flask import request, request_started
 from PIL import Image
@@ -100,6 +102,7 @@ def wire():
 
 
 def open_editor(page):
+    open_manga_tools(page)
     page.get_by_role("button", name="编辑漫画资料").click()
     editor = page.get_by_role("dialog", name="编辑漫画资料")
     expect(editor.get_by_role("button", name="保存", exact=True)).to_be_enabled()
@@ -388,11 +391,13 @@ def test_favorite_and_download_post_source_fields(
             }
         ),
     )
+    open_manga_tools(page)
     page.get_by_role("button", name="检查更新", exact=True).click()
     payload = {"title": TITLE, "cover": expected_cover, "chapters": ["chart"]}
     with page.expect_response("**" + api + "/download") as partial:
         page.get_by_role("button", name="下载缺失章节（1）").click()
     assert partial.value.ok and partial.value.request.post_data_json == payload
+    close_manga_tools(page)
     page.locator("#dl-btn").click()
     with page.expect_response("**" + api + "/download") as full:
         page.get_by_role("button", name="开始下载", exact=True).click()
@@ -409,6 +414,7 @@ def test_editor_read_failure_can_retry_without_a_write(reader_browser, comic, wi
         lambda r: r.fulfill(status=503, json={"error": "资料暂不可读"}),
         times=1,
     )
+    open_manga_tools(page)
     page.get_by_role("button", name="编辑漫画资料").click()
     editor = page.get_by_role("dialog", name="编辑漫画资料")
     expect(editor.get_by_role("status")).to_contain_text("资料暂不可读")

@@ -6,6 +6,8 @@ import time
 from io import BytesIO
 from types import SimpleNamespace
 
+from manga_detail_web_actions import open_manga_tools, close_manga_tools
+
 import pytest
 from PIL import Image, ImageDraw
 
@@ -144,11 +146,13 @@ def detail(web, cid=FIELD, source=SOURCE):
 
 
 def favorite(page, saved):
+    close_manga_tools(page)
     label = r"已收藏$" if saved else r"(?<!已)收藏$"
     return page.get_by_role("button", name=re.compile(label))
 
 
 def switch(page):
+    open_manga_tools(page)
     return page.get_by_role("switch", name="自动下载新章", exact=True)
 
 
@@ -167,6 +171,7 @@ def toggle(page, cid, enabled):
 def check(web, *, succeeded=1, failed=0):
     base, page = web
     if page.url.startswith(base + "/manga_detail?"):
+        open_manga_tools(page)
         page.get_by_role("region", name="自动下载新章").get_by_role(
             "link", name="检查收藏"
         ).click()
@@ -307,6 +312,7 @@ def test_checks_download_only_first_unambiguous_chapters_after_fresh_baseline(
     status(page.request.get(pref), enabled=True, pending_count=2)
     assert page.request.get(endpoint).json() == paused
     detail(web)
+    open_manga_tools(page)
     panel = page.get_by_role("region", name="自动下载新章")
     expect(panel.get_by_role("status")).to_contain_text("待入队 2 章")
     expect(panel.get_by_role("status")).to_contain_text("下一轮检查时重试")
@@ -341,6 +347,7 @@ def test_checks_download_only_first_unambiguous_chapters_after_fresh_baseline(
     assert page.request.get(endpoint).json()["started_at"] == task["started_at"]
 
     detail(web)
+    open_manga_tools(page)
     expect(
         page.get_by_role("region", name="自动下载新章").get_by_role("status")
     ).to_contain_text("基线已建立")

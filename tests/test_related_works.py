@@ -1,5 +1,7 @@
 import json
 
+from manga_detail_web_actions import open_manga_tools
+
 import pytest
 from app import app
 from server import manga_api, novel_api, state
@@ -94,6 +96,7 @@ def test_source_recommendation_opens_when_local_index_unavailable(reader_browser
     page.route("**/api/manga/mangadex/two*", detail)
     page.route("**/api/related?**", lambda route: route.fulfill(status=503, json=dict(error="书库暂不可用")))
     page.goto(base + "/manga_detail?source=mangadex&id=one")
+    open_manga_tools(page)
     page.locator("#related-button").click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_text("书库暂不可用").wait_for()

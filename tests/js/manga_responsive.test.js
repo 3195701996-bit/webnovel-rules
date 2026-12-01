@@ -30,10 +30,8 @@ assert.match(detail, /\.op-btn\s*\{[^}]*min-height:\s*44px/s,
   'manga detail secondary actions must have a 44px touch target');
 assert.match(detail, /\.chap-item\s*\{[^}]*min-height:\s*44px/s,
   'manga chapter rows must have a 44px touch target');
-assert.match(detail, /id="dl-btn"[^>]*>↓ 下载</,
-  'primary download action must use a widely supported arrow glyph');
-assert.match(detail, /class="batch-dl"[^>]*>↓ 批量下载</,
-  'batch download action must not use a font-dependent specialty symbol');
+assert.match(detail, /id="dl-btn"[^>]*onclick="downloadMissing\(\)"[^>]*>下载</);
+assert.doesNotMatch(detail, /id="start-btn"|class="batch-dl"/, 'use one reading action and one catalog download action');
 assert.doesNotMatch(detail, /[\u2b07\u2b73]/,
   'download labels must avoid down-arrow glyphs that render as tofu in common browser fonts');
 assert.doesNotMatch(reader, /[\u2b07\u2b73]/,

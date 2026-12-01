@@ -26,12 +26,9 @@
 .manga-head .title { font-size:1.15rem; font-weight:700; line-height:1.4; }
 .manga-head .sub { font-size:.8rem; color:var(--text-dim); }
 /* 3. 次要社交操作保持中性，避免多个高饱和按钮争抢阅读主操作 */
-.ops-row { display:flex; gap:10px; padding:4px 0 10px; flex-wrap:wrap; }
 .op-btn { display:flex; align-items:center; gap:6px; padding:10px 16px; border-radius:10px; border:1px solid var(--border); background:var(--bg-elevated); cursor:pointer; font-size:.9rem; font-weight:600; color:var(--text-secondary); transition:background .15s,border-color .15s,color .15s; }
 .op-btn:hover { filter:brightness(1.1); transform:translateY(-1px); }
 .op-btn[hidden] { display:none; }
-.op-read { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-.op-like:hover { border-color:var(--accent-2); color:var(--text-primary); }
 .op-fav { border-color:color-mix(in srgb,var(--accent) 45%,transparent); color:var(--accent); }
 #detail-favorite-feedback { flex-basis:100%; min-width:0; }
 #detail-favorite-feedback:empty { display:none; }
@@ -40,18 +37,14 @@
 #detail-favorite-feedback button { flex:none; min-height:44px; }
 .op-btn:disabled { opacity:.62; cursor:wait; }
 /* 4. 功能按钮区（下载/继续阅读） */
-.fn-row { display:flex; gap:10px; padding:0 0 12px; flex-wrap:wrap; }
 .fn-btn { flex:1; min-width:130px; display:flex; align-items:center; justify-content:center; gap:6px; padding:11px; border-radius:10px; border:none; cursor:pointer; font-size:.92rem; font-weight:600; color:#fff; transition:.15s; }
 .fn-btn:hover { filter:brightness(1.08); }
-.fn-download { background:var(--bg-overlay); border:1px solid var(--border); color:var(--text-primary); }
 .fn-continue { background:var(--accent); border:1px solid var(--accent); color:var(--on-accent); }
 /* 5. 阅读进度提示 */
 .history-tip { display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--accent-soft); border:1px solid color-mix(in srgb,var(--accent) 26%,transparent); border-left:3px solid var(--accent); border-radius:10px; color:var(--text-primary); font-size:.85rem; margin-bottom:14px; }
-.catalog-note { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg-elevated); color:var(--text-secondary); font-size:.82rem; }
-.catalog-note a { color:var(--accent); font-weight:600; white-space:nowrap; }
 .catalog-empty { margin:8px 0; padding:14px; border:1px dashed var(--border); border-radius:10px; color:var(--text-secondary); font-size:.88rem; }
 #local-catalog-note[hidden], #catalog-empty[hidden] { display:none !important; }
-#dl-btn[hidden], .batch-dl[hidden] { display:none !important; }
+#dl-btn[hidden] { display:none !important; }
 #update-preview [hidden] { display:none !important; }
 #cover[hidden], #metadata-section[hidden] { display:none !important; }
 #metadata-section .info-item[hidden] { display:none !important; }
@@ -78,8 +71,6 @@
 .chap-sec { background:var(--bg-elevated); border:1px solid var(--border); border-radius:14px; padding:14px; }
 .chap-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
 .chap-head .sec-title { font-size:.95rem; font-weight:700; }
-.batch-dl { background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:.8rem; display:flex; align-items:center; gap:4px; }
-.batch-dl:hover { color:var(--accent); }
 .chap-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
 .chap-item { padding:8px 12px; background:var(--bg-overlay); border:1px solid transparent; border-radius:9px; cursor:pointer; font-size:.84rem; transition:background .12s,border-color .12s,color .12s; text-align:left; color:var(--text-primary); }
 .chap-item:hover { background:var(--accent-soft); border-color:color-mix(in srgb,var(--accent) 40%,transparent); color:var(--accent-hover); }
@@ -142,14 +133,11 @@
 .detail-more-dialog p { margin:12px 0 0; font-size:.85rem; line-height:1.6; overflow-wrap:anywhere; }
 
 /* ═══ R3 信息架构优化（Kimi 协作）═══ */
-/* 主操作按钮：双列网格，拇指友好 */
-.fn-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:4px 0 10px; }
+/* 主阅读操作 */
 .fn-btn { min-height:46px; font-size:.95rem; border-radius:12px; }
 .fn-continue { background:var(--accent); color:var(--on-accent); box-shadow:0 2px 10px color-mix(in srgb,var(--accent) 18%,transparent); }
 .fn-continue:hover { filter:brightness(1.08); }
-.fn-download { background:var(--bg-overlay); border:1px solid var(--border); color:var(--text-primary); }
 /* 次要操作：紧凑小按钮行 */
-.ops-row { gap:8px; }
 .op-btn { min-height:36px; padding:8px 14px; font-size:.82rem; border-radius:10px; }
 /* 阅读进度提示：accent 边框卡片 */
 .history-tip {
@@ -168,8 +156,6 @@
 .chap-item { min-height:44px; display:flex; align-items:center; }
 .chap-item.read { color:var(--text-disabled); }
 @media (max-width:768px){
-  .fn-row { gap:8px; }
-  .ops-row { gap:6px; }
   .op-btn { min-height:44px; padding:7px 10px; font-size:.78rem; }
 }
 
@@ -201,9 +187,15 @@
   {{ work_parent(shelf_tab, '/manga') }}
     <span id="nav-title" style="font-weight:600;font-size:.95rem;"></span>
     <div class="sp"></div>
-    <button class="more" id="detail-more-button" title="更多操作" aria-label="更多操作" aria-haspopup="dialog" disabled onclick="showMore()">⋮</button>
+    <button class="more" id="detail-more-button" title="更多操作" aria-label="更多操作" aria-haspopup="dialog" disabled onclick="showMore()">更多操作</button>
   </div>
 </div>
+<div id="detail-load-error" class="container" role="alert" hidden>
+  <span></span>
+  <button class="op-btn" type="button" onclick="load()">重试</button>
+  <a class="op-btn" id="offline-catalog-link" hidden>打开本地目录</a>
+</div>
+<div class="manga-work-layout">
 <main class="container shell-work" id="shell-main" tabindex="-1">
 <div class="detail-wrap" id="detail-wrap">
   <!-- 加载骨架屏（数据加载中显示） -->
@@ -226,66 +218,25 @@
   <style>@keyframes skel { 0%{background-position:200% 0} 100%{background-position:-200% 0} }</style>
   <!-- 2. 封面与标题区 -->
   <div class="manga-head">
-    <img id="cover" class="cover" alt="查看完整封面" role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" onclick="viewCover()">
+    <img id="cover" hidden class="cover" alt="查看完整封面" role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" onclick="viewCover()">
     <div class="hi">
-      <div id="title" class="title"></div>
+      <h1 id="title" class="title"></h1>
       <div id="subtitle" class="sub"></div>
-      <div id="desc" style="font-size:.8rem;color:var(--text-dim);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;"></div>
+      <div id="desc"></div>
       <button id="desc-toggle" type="button" aria-controls="desc" aria-expanded="false" hidden>展开简介</button>
       <div id="few-chapters-warning" style="display:none;margin-top:8px;font-size:.78rem;color:#ff9d5c;background:rgba(255,157,92,.1);border:1px solid rgba(255,157,92,.3);border-radius:8px;padding:8px 10px;line-height:1.5;"></div>
     </div>
   </div>
 
-  <!-- 3. 操作按钮区（橙/红/紫/绿） -->
-  <div class="ops-row">
-    <button class="op-btn op-read" id="start-btn" onclick="startRead()">▶ 开始</button>
-    <button class="op-btn op-like" id="like-btn">♥ <span id="like-num"></span></button>
-    <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
-    <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
-    <button class="op-btn" type="button" id="edit-manga-metadata" aria-haspopup="dialog" disabled>编辑漫画资料</button>
-    <a class="op-btn" id="reading-status" hidden>阅读状态</a>
-    <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
-    <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
-    <div id="detail-favorite-feedback" role="region" aria-label="收藏操作反馈" tabindex="-1"></div>
-    <section id="favorite-auto-download" aria-labelledby="auto-download-title" hidden>
-      <div class="auto-download-row">
-        <label id="auto-download-title" for="auto-download-switch">自动下载新章</label>
-        <button id="auto-download-switch" type="button" class="op-btn" role="switch" aria-checked="false"
-          aria-labelledby="auto-download-title" aria-describedby="auto-download-help" disabled hidden></button>
-      </div>
-      <p id="auto-download-help" hidden>开启后，下次<a href="/manga_inbox">检查收藏</a>会记住当前目录，以后只下载新增章节。</p>
-      <p id="auto-download-status" role="status" aria-live="polite"></p>
-      <div class="auto-download-actions" hidden>
-        <a href="/manga_inbox">检查收藏</a>
-        <a href="/tasks_page">下载页</a>
-        <details>
-          <summary>下载范围</summary>
-          <p>只下载首次发现、能确认是新增的章节和番外。已下载的章节、需要核对的同名章节和旧章节都会跳过。关闭后，已有任务仍可在下载页管理。</p>
-        </details>
-      </div>
-      <button type="button" class="op-btn" data-retry hidden>重新读取设置</button>
-    </section>
+  <div class="reading-actions">
+    <button class="fn-btn fn-continue" id="continue-btn" onclick="continueRead()" disabled>读取阅读记录…</button>
+    <button class="op-btn op-fav" onclick="toggleFav()" disabled>读取收藏状态…</button>
+    <a class="op-btn" href="#catalog-heading">目录</a>
   </div>
-
-  <!-- 4. 功能按钮区（下载/继续阅读） -->
-  <section class="topic-detail" aria-label="此版本的题材提示" hidden>
-    <div class="topic-detail-result"></div>
-    <button type="button" class="btn topic-personal" aria-haspopup="dialog">个人备注</button>
-    <button type="button" class="btn topic-settings" aria-haspopup="dialog">题材提示</button>
-  </section>
-
-  <div class="fn-row">
-    <button class="fn-btn fn-continue" id="continue-btn" onclick="continueRead()" disabled>▶ 读取阅读记录…</button>
-    <button class="fn-btn fn-download" id="dl-btn" onclick="downloadAll()">↓ 下载</button>
-  </div>
-
+  <div id="detail-favorite-feedback" role="region" aria-label="收藏操作反馈" tabindex="-1"></div>
   <!-- 5. 阅读进度提示 -->
   <div class="history-tip" id="history-tip" style="display:none;">
     🕐 上次阅读: <span id="history-pos"></span>
-  </div>
-  <div class="catalog-note" id="local-catalog-note" hidden>
-    <span>书架详情仅显示本地已下载内容</span>
-    <a id="online-catalog-link" href="#">查看在线完整目录 →</a>
   </div>
   <div class="detail-data-error" id="history-error" role="alert">
     <span id="history-error-text"></span>
@@ -296,31 +247,20 @@
     <button type="button" onclick="loadFavState()">重试</button>
   </div>
 
-  <!-- 6. 漫画信息区（作者/标签/浏览量/更新时间） -->
-  <div class="info-sec" id="metadata-section">
-    <div class="sec-title">信息</div>
-    <div id="info-author" class="info-item"></div>
-    <div id="info-tags" class="info-item"></div>
-    <div id="info-views" class="info-item"></div>
-    <div id="info-time" class="info-item"></div>
-  </div>
-
-  <!-- 7. 章节列表区 -->
-  <div class="detail-tools">
-    <div id="local-manager"></div>
-    <div id="update-preview"></div>
-  </div>
 </div>
-  <div class="chap-sec">
+  <section class="chap-sec" aria-labelledby="catalog-heading">
     <div class="chap-head">
-      <div class="sec-title">章节 <span id="chap-count" style="font-weight:400;color:var(--text-dim);font-size:.8rem;"></span></div>
-      <button class="batch-dl" onclick="downloadAll()">↓ 批量下载</button>
+      <h2 id="catalog-heading" tabindex="-1">目录</h2>
+      <button class="op-btn" id="dl-btn" type="button" hidden onclick="downloadMissing()">下载</button>
+      <span id="local-catalog-note" hidden><a id="online-catalog-link" href="#">查看在线完整目录 →</a></span>
+      <span id="chap-count"></span>
     </div>
     <div id="chapter-finder"></div>
     <div class="chap-list" id="chapters"></div>
     <div class="catalog-empty" id="catalog-empty" hidden></div>
-  </div>
+  </section>
 </main>
+</div>
 <dialog id="manga-metadata" aria-labelledby="manga-metadata-heading">
   <form>
     <h2 id="manga-metadata-heading">编辑漫画资料</h2>
@@ -356,6 +296,53 @@
 </dialog>
 <dialog id="detail-more" class="detail-more-dialog" aria-labelledby="detail-more-title">
   <h2 id="detail-more-title">更多操作</h2>
+  <button id="read-first" type="button" hidden onclick="openReader(0)">从头阅读</button>
+  <h3>作品与书架</h3>
+  <div class="detail-options">
+    <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
+    <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
+    <button class="op-btn" type="button" id="edit-manga-metadata" aria-haspopup="dialog" disabled>编辑漫画资料</button>
+    <a class="op-btn" id="reading-status" hidden>阅读状态</a>
+    <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
+  </div>
+  <section class="topic-detail" aria-label="此版本的题材提示" hidden>
+    <div class="topic-detail-result"></div>
+    <button type="button" class="btn topic-personal" aria-haspopup="dialog">个人备注</button>
+    <button type="button" class="btn topic-settings" aria-haspopup="dialog">题材提示</button>
+  </section>
+  <div class="info-sec" id="metadata-section">
+    <div class="sec-title">信息</div>
+    <div id="info-author" class="info-item"></div>
+    <div id="info-tags" class="info-item"></div>
+    <div id="info-views" class="info-item"></div>
+    <div id="info-time" class="info-item"></div>
+  </div>
+  <p id="like-btn" hidden>喜欢 · <span id="like-num"></span></p>
+  <h3>订阅与本地内容</h3>
+    <section id="favorite-auto-download" aria-labelledby="auto-download-title" hidden>
+      <div class="auto-download-row">
+        <label id="auto-download-title" for="auto-download-switch">自动下载新章</label>
+        <button id="auto-download-switch" type="button" class="op-btn" role="switch" aria-checked="false"
+          aria-labelledby="auto-download-title" aria-describedby="auto-download-help" disabled hidden></button>
+      </div>
+      <p id="auto-download-help" hidden>开启后，下次<a href="/manga_inbox">检查收藏</a>会记住当前目录，以后只下载新增章节。</p>
+      <p id="auto-download-status" role="status" aria-live="polite"></p>
+      <div class="auto-download-actions" hidden>
+        <a href="/manga_inbox">检查收藏</a>
+        <a href="/tasks_page">下载页</a>
+        <details>
+          <summary>下载范围</summary>
+          <p>只下载首次发现、能确认是新增的章节和番外。已下载的章节、需要核对的同名章节和旧章节都会跳过。关闭后，已有任务仍可在下载页管理。</p>
+        </details>
+      </div>
+      <button type="button" class="op-btn" data-retry hidden>重新读取设置</button>
+    </section>
+  <div class="detail-tools">
+    <div id="local-manager"></div>
+    <div id="update-preview"></div>
+  </div>
+  <button type="button" id="download-catalog" hidden onclick="downloadAll()">下载整个目录</button>
+  <h3>分享与导出</h3>
   <button type="button" onclick="copyDetailValue('title')">复制标题</button>
   <button type="button" onclick="copyDetailValue('link')">复制链接</button>
   <a id="book-transfer" hidden>转移这本书</a>
@@ -467,10 +454,13 @@ let descriptionCleanup = null;
 const SOURCE = params.get('source');
 const IDENTITY_SOURCE = s => ['copymanga', 'copymanga_web'].includes(String(s || ''))
   ? 'copymanga' : String(s || '');
-const LOCAL_CATALOG = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
+const requestedLocalCatalog = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
+let LOCAL_CATALOG = requestedLocalCatalog;
 // URLSearchParams.get() 已解码一次；再次解码会把 ID 中的 %2F 等字面内容改写。
 const CID = params.get('id') || '';
 const chapters = [];
+let missingDownloadIds = [];
+let readingPosition = null;
 const CHAPTER_BATCH_SIZE = 120;
 let chapterRenderState = null;
 let chapterObserver = null;
@@ -512,17 +502,17 @@ function onlineCatalogUrl(source, comicId) {
 }
 function updateCatalogActions(unitCount, title) {
   const actions = catalogActionState(LOCAL_CATALOG, unitCount);
-  const start = document.getElementById('start-btn');
   const continueBtn = document.getElementById('continue-btn');
   const download = document.getElementById('dl-btn');
-  const batch = document.querySelector('.batch-dl');
+  const all = document.getElementById('download-catalog');
   const note = document.getElementById('local-catalog-note');
   const link = document.getElementById('online-catalog-link');
   const empty = document.getElementById('catalog-empty');
-  start.disabled = !actions.canRead;
-  continueBtn.disabled = !actions.canRead;
-  download.hidden = !actions.canDownload;
-  batch.hidden = !actions.canDownload;
+  continueBtn.disabled = true;
+  const count = missingDownloadIds.length;
+  download.hidden = !count;
+  download.title = '下载当前目录中缺失或待补齐的 ' + count + ' 个章节';
+  all.hidden = !actions.canDownload || count === unitCount;
   note.hidden = SOURCE === 'local_cbz' || !actions.showOnlineCatalog;
   link.href = onlineCatalogUrl(SOURCE, CID);
   link.setAttribute('aria-label', `查看${title || '这部漫画'}的在线完整目录`);
@@ -576,6 +566,7 @@ function renderChapterBatch() {
       : isPartial ? '<span class="partial-tag">◒ 可补齐</span>' : '';
     btn.className = 'chap-item' + (isDownloaded ? ' dl' : isPartial ? ' partial' : '');
     btn.dataset.chapterIndex = String(idx);
+    btn.dataset.chapterId = String(item.id);
     if (entry.kind === 'volume') {
       btn.innerHTML = esc(item.name || ('第' + (entry.sourceIndex + 1) + '卷'))
         + localTag;
@@ -605,6 +596,23 @@ function renderChapterBatch() {
     chapterObserver.observe(state.more);
   }
 }
+function restoreChapterFocus() {
+  const id = history.state?.mangaChapterFocus;
+  const index = id ? chapters.findIndex(ch => String(ch.id) === id) : -1;
+  if (!id) return;
+  const next = {...history.state};
+  delete next.mangaChapterFocus;
+  history.replaceState(next, '');
+  if (index < 0) return;
+  while (chapterRenderState.rendered <= index) renderChapterBatch();
+  document.querySelector('#chapters [data-chapter-index="' + index + '"]').focus();
+}
+window.addEventListener('pageshow', event => {
+  if (event.persisted && detail && chapterRenderState) {
+    restoreChapterFocus();
+    loadReadingHistory();
+  }
+});
 async function loadReadingHistory() {
   const continueBtn = document.getElementById('continue-btn');
   const errorBox = document.getElementById('history-error');
@@ -633,16 +641,21 @@ async function loadReadingHistory() {
       button.classList.toggle('read', chapterReadIndices.has(Number(button.dataset.chapterIndex)));
     });
     const tip = document.getElementById('history-tip');
+    const savedIndex = row?.chapter_id ? chapters.findIndex(c => String(c.id) === String(row.chapter_id)) : -1;
+    const resume = detail.resume;
+    const index = savedIndex >= 0 ? savedIndex : (resume?.exact ? resume.index : null);
+    const savedPage = Number(String(row?.pos || '').match(/P(\d+)$/i)?.[1]);
+    readingPosition = row ? {index, page:savedPage || resume?.page || 1} : null;
+    document.getElementById('read-first').hidden = !readingPosition || !chapters.length;
     if (row) {
       tip.style.display = 'flex';
-      const resume = detail?.resume;
       document.getElementById('history-pos').textContent = (row.pos || '')
         + (resume?.matched_label ? ` → 打开「${resume.matched_label}」` : '')
         + (resume?.note ? `（${resume.note}）` : '');
-      continueBtn.textContent = '▶ 继续';
+      continueBtn.textContent = readingPosition ? '继续阅读' : '从头开始';
     } else {
       tip.style.display = 'none';
-      continueBtn.textContent = '▶ 从头开始';
+      continueBtn.textContent = '从头开始';
     }
     errorBox.style.display = 'none';
     readingHistoryReady = true;
@@ -656,6 +669,8 @@ async function loadReadingHistory() {
   }
 }
 async function load() {
+  $('#detail-load-error').hidden = true;
+  $('.manga-work-layout').hidden = false;
   setLoading(true);
   $('#detail-more-button').disabled = true;
   syncAutoDownload(false);
@@ -669,11 +684,13 @@ async function load() {
       let r;
       try {
         r = await fetch('/api/manga/' + SOURCE + '/' + encodeURIComponent(CID)
-          + (LOCAL_CATALOG ? '?catalog=local' : ''), {signal: ctrl.signal});
+          + (requestedLocalCatalog ? '?catalog=local' : ''), {signal: ctrl.signal});
       } finally { clearTimeout(timer); }
       const st = r.status;
-      detail = await r.json();
-      if (detail.error) throw new Error((st === 404 ? '404 ' : '') + detail.error);
+      const result = await r.json();
+      if (!r.ok || result.error) throw new Error((st === 404 ? '404 ' : '') + (result.error || 'HTTP ' + st));
+      detail = result;
+      LOCAL_CATALOG = requestedLocalCatalog || !!detail.local_only;
     if (detail.local_import && SOURCE === 'local_cbz') {
       const original = document.getElementById('save-original-cbz');
       original.href = '/api/manga/local_cbz/' + encodeURIComponent(CID) + '/original';
@@ -724,10 +741,10 @@ async function load() {
     cover.onerror = () => { cover.hidden = true; };
     if (coverUrl) cover.src = coverUrl; else cover.removeAttribute('src');
     $('#like-num').textContent = detail.likes || '';
-    $('#like-btn').style.display = detail.likes ? '' : 'none';
+    $('#like-btn').hidden = !detail.likes;
     // 信息区
     renderOptionalInfo($('#info-author'), detail.author, '作者', 'lbl-author');
-    const tags = shelfQuery.getAll('tags').map(t => `<span class="info-val clickable" data-tag="${esc(t)}">${esc(t)}</span>`).join('');
+    const tags = shelfQuery.getAll('tags').map(t => `<button type="button" class="info-val clickable" data-tag="${esc(t)}">${esc(t)}</button>`).join('');
     $('#info-tags').innerHTML = `<span class="info-label lbl-tag">标签</span>${tags || '<span class="info-val">无</span>'}`;
     $('#info-tags').hidden = !tags;
     // B1: 不再用 onclick 内联拼接（esc 的 &#39; 会被 HTML 解码回 ' 导致转义失效），
@@ -742,9 +759,12 @@ async function load() {
     const chs = detail.chapters || [];
     const vols = detail.volumes || [];
     const readingUnits = vols.concat(chs);
-    updateCatalogActions(readingUnits.length, detail.title);
     const downloaded = new Set(detail.downloaded || []);
     const partialDownloaded = new Set(detail.partial_downloaded || []);
+    missingDownloadIds = readingUnits.filter(c => !downloaded.has(c.id) &&
+      (!LOCAL_CATALOG || partialDownloaded.has(c.id)) && SOURCE !== 'local_cbz' && !detail.gone).map(c => String(c.id));
+    updateCatalogActions(readingUnits.length, detail.title);
+    $('#catalog-heading').textContent = LOCAL_CATALOG ? '本地目录' : '完整目录';
     mountMangaLocalManager(document.getElementById('local-manager'), detail, SOURCE, CID, load);
     if (SOURCE !== 'local_cbz') mountMangaUpdatePreview(document.getElementById('update-preview'), sourceMetadata(), SOURCE, CID);
     for (const id of downloaded) partialDownloaded.delete(id);
@@ -752,8 +772,8 @@ async function load() {
     const partialCount = readingUnits.filter(c => partialDownloaded.has(c.id)).length;
     $('#chap-count').textContent = '共 ' + readingUnits.length + ' 个阅读单元'
       + (vols.length ? '（' + vols.length + ' 卷 · ' + chs.length + ' 话）' : '')
-      + (dlCount ? ' · ↓' + dlCount + ' 已下载' : '')
-      + (partialCount ? ' · ◒' + partialCount + ' 话待补齐' : '');
+      + (dlCount ? ' · ' + dlCount + ' 已下载' : '')
+      + (partialCount ? ' · ' + partialCount + ' 待补齐' : '');
     // R49k: 已下载章节完整性提示(检查更新/下载后产生) + 一键修复
     const ig = detail.integrity || null;
     if (ig) {
@@ -817,6 +837,7 @@ async function load() {
       rendered:0, rendering:false, curGroup:''};
     box.appendChild(more);
     renderChapterBatch();
+    if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward') restoreChapterFocus();
     // 推荐漫画
     showRelatedFor({kind:'manga',source:SOURCE,key:CID,author:detail.author,tags:detail.tags,
       recommend:LOCAL_CATALOG ? [] : detail.recommend});
@@ -836,11 +857,15 @@ async function load() {
   // 全部重试失败
   setLoading(false);
   const is404 = lastErr && /404|下架|不存在/.test(lastErr.message || '');
-  document.body.insertAdjacentHTML('afterbegin', `<div style="padding:20px;color:var(--red);background:var(--red-soft);border-bottom:1px solid color-mix(in srgb,var(--red) 30%,transparent);">
-    ⚠️ ${is404 ? '漫画不存在或已下架' : '详情加载失败'}${lastErr && lastErr.name === 'AbortError' ? '（请求超时）' : ''}: ${esc(lastErr ? lastErr.message : '未知')}<br>
-    <small>${is404
-      ? '该漫画在所选源中已下架。可 <a href="javascript:history.back()">返回搜索</a> 或切换其他源。'
-      : '该源可能正在风控/限流。可 <a href="javascript:location.reload()">重试</a>，或稍后再试（已成功的详情会缓存，下次秒开）。'}</small></div>`);
+  const errorBox = $('#detail-load-error');
+  errorBox.querySelector('span').textContent = (is404 ? '漫画不存在或已下架' : '详情加载失败')
+    + '：' + (lastErr?.message || '无法连接');
+  const offline = $('#offline-catalog-link');
+  offline.hidden = requestedLocalCatalog;
+  offline.href = onlineCatalogUrl(SOURCE, CID) + '&catalog=local';
+  errorBox.hidden = false;
+  $('.manga-work-layout').hidden = !detail;
+  $('#detail-more-button').disabled = !detail;
 }
 function detailCoverUrl() {
   if (LOCAL_CATALOG) return detail.cover_view || '';
@@ -856,66 +881,56 @@ function viewCover() {
 $('#cover').addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); viewCover(); }
 });
-$('#cover-overlay').addEventListener('close', () => $('#cover').focus({preventScroll:true}));
-function startRead() { if (chapters.length) openReader(0); }
-async function continueRead() {
+function continueRead() {
   if (!readingHistoryReady || !chapters.length) return;
-  let idx = 0, pg = 0;
-  // 0.64.0：**优先用服务端解析出的落点**（detail.resume）。服务端按"章节 id →
-  // 章名 → 话号"在当前目录里定位上次读到的那一话；直接用历史里的 idx 会在
-  // 目录变化后落到别的一话（实测：记录 idx=55 而当前目录只剩 54 章 → 旧逻辑
-  // 直接跳到第 1 话）。
-  const res = detail && detail.resume;
-  if (res && typeof res.index === 'number' && res.index >= 0) {
-    idx = res.index;
-    if (res.page > 1) pg = res.page;
-    openReader(idx, pg);
+  if (readingPosition && !chapters[readingPosition.index]) {
+    // Let the reader confirm approximate matches before it writes progress.
+    location.href = readerUrl();
     return;
   }
-  try {
-    const r = await fetch('/api/manga/history?source=' + encodeURIComponent(SOURCE) + '&comic_id=' + encodeURIComponent(CID));
-    const d = await r.json();
-    const hh = (d.history||[]).find(x => IDENTITY_SOURCE(x.identity_source || x.source) === IDENTITY_SOURCE(SOURCE) && x.comic_id === CID);
-    if (hh) {
-      idx = hh.idx || 0;
-      // 解析进度里的页码（pos 形如 "第3话 P12"）
-      const m = (hh.pos || '').match(/P(\d+)$/i);
-      if (m) pg = parseInt(m[1], 10) || 0;
-    }
-  } catch(e){}
-  openReader(idx, pg);
+  openReader(readingPosition?.index ?? 0, readingPosition?.page ?? 1);
 }
 function openReader(idx, pg) {
   const chapter = chapters[idx];
   if (!chapter || !chapter.id) return;
-  location.href = '/manga_reader?source=' + SOURCE + '&cid=' + encodeURIComponent(CID)
-    + '&ch=' + idx + '&title=' + encodeURIComponent(detail.title)
-    + '&chapter_id=' + encodeURIComponent(chapter.id)
-    + (LOCAL_CATALOG ? '&catalog=local' : '')
+  history.replaceState({...history.state, mangaChapterFocus:String(chapter.id)}, '');
+  location.href = readerUrl() + '&ch=' + idx + '&chapter_id=' + encodeURIComponent(chapter.id)
     + '&pg=' + (pg > 1 ? pg : 1);
+}
+function readerUrl() {
+  return '/manga_reader?source=' + encodeURIComponent(SOURCE) + '&cid=' + encodeURIComponent(CID)
+    + '&title=' + encodeURIComponent(detail.title) + (LOCAL_CATALOG ? '&catalog=local' : '');
 }
 async function toggleFav() {
   const btn = document.querySelector('.op-fav');
   if (btn.disabled) return;
+  const focused = document.activeElement === btn;
+  favoriteFeedback.querySelector('.favorite-add-result')?.remove();
   if (btn.dataset.fav === '1') {
     return removeDetailFavorite({source:SOURCE, comic_id:CID, title:detail.title}, btn, CID);
   }
   favoriteFeedback.inert = true;
+  const status = document.createElement('span');
+  status.className = 'favorite-add-result';
+  status.setAttribute('role', 'status');
   try {
     const result = await requestJSON('/api/manga/favorites', {method: 'POST', button: btn,
       body: {source: SOURCE, comic_id: CID, ...sourceMetadata()}});
     if (result.ok === false) throw new Error(result.error || '收藏操作未完成');
     favoriteFeedback.replaceChildren();
     renderFavorite(btn, true);
-    alert('已加入收藏');
+    status.textContent = '已加入收藏';
   } catch (e) {
-    alert('收藏操作失败：' + ((e && e.message) || e));
-  } finally { favoriteFeedback.inert = false; }
+    status.textContent = '收藏操作失败：' + (e.message || e);
+  } finally {
+    favoriteFeedback.inert = false;
+    favoriteFeedback.append(status);
+    if (focused && document.activeElement === document.body) btn.focus();
+  }
 }
 function renderFavorite(btn, isFav) {
   btn.dataset.fav = isFav ? '1' : '0';
-  btn.style.opacity = isFav ? '1' : '.6';
-  btn.innerHTML = isFav ? '🔖 已收藏' : '🔖 收藏';
+  btn.textContent = isFav ? '已收藏' : '收藏';
   syncAutoDownload(isFav && !LOCAL_CATALOG && !detail.local_only && !detail.gone);
 }
 function sourceMetadata() {
@@ -971,6 +986,38 @@ function refreshVisibleFavorite() {
   if (!document.hidden && detail && !$('.op-fav').disabled) loadFavState();
 }
 document.addEventListener('visibilitychange', refreshVisibleFavorite);
+// Keep the tools sheet one step away from the detail on browser Back.
+const toolsDialog = $('#detail-more');
+let toolsVisit = false;
+$('#detail-more-button').addEventListener('click', () => {
+  if (!toolsDialog.open) return;
+  toolsVisit = true;
+  if (!history.state?.mangaTools) history.pushState({...history.state, mangaTools:true}, '');
+});
+document.addEventListener('close', event => {
+  if (toolsVisit && event.target instanceof HTMLDialogElement && history.state?.mangaTools && !document.querySelector('dialog:modal')) {
+    toolsVisit = false;
+    history.back();
+  }
+}, true);
+window.addEventListener('popstate', () => {
+  if (history.state?.mangaTools && detail && !toolsDialog.open) {
+    toolsVisit = true;
+    toolsDialog.showModal();
+    return;
+  }
+  if (!toolsVisit || history.state?.mangaTools) return;
+  const modal = document.activeElement?.closest('dialog:modal') || document.querySelector('dialog:modal');
+  if (!modal) return;
+  if (modal !== toolsDialog) {
+    history.pushState({...history.state, mangaTools:true}, '');
+    modal.requestClose();
+    if (!document.querySelector('dialog:modal')) toolsDialog.showModal();
+  } else {
+    toolsVisit = false;
+    toolsDialog.close();
+  }
+});
 function showMore() {
   if (!detail) return;
   $('#detail-more-status').textContent = '';
@@ -1006,10 +1053,16 @@ function exportCatalogReport() {
 function searchTag(t) { location.href = '/manga?q=' + encodeURIComponent(t); }
 function downloadAll() {
   if (LOCAL_CATALOG || !chapters.length) return;
-  if (!confirm('下载当前目录中的 ' + chapters.length + ' 个阅读单元？')) return;
+  startDownload(chapters.map(ch => String(ch.id)), '下载当前目录中的');
+}
+function downloadMissing() {
+  if (missingDownloadIds.length) startDownload(missingDownloadIds, '下载缺失或待补齐的');
+}
+function startDownload(ids, label) {
+  if (!confirm(label + ' ' + ids.length + ' 个阅读单元？')) return;
   const selectionKey = 'manga_download_selection_v1:' + SOURCE + ':' + CID;
   try {
-    sessionStorage.setItem(selectionKey, JSON.stringify(chapters.map(ch => String(ch.id))));
+    sessionStorage.setItem(selectionKey, JSON.stringify(ids));
   } catch (e) {
     alert('无法暂存当前目录，请检查浏览器存储权限后重试。');
     return;

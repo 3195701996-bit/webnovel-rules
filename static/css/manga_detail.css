@@ -1,30 +1,39 @@
 /* Reader-first composition; real metadata and catalog identities stay unchanged. */
 .detail-nav { border-bottom:1px solid var(--border); }
-.detail-wrap { max-width:1216px; display:grid; grid-template-columns:220px minmax(0,1fr); gap:0 32px; padding-top:24px; }
-.detail-wrap > * { grid-column:1/-1; min-width:0; }
-.manga-head { display:contents; }
-.manga-head .cover { grid-column:1; grid-row:1/5; width:220px; height:auto; aspect-ratio:2/3; border-radius:6px; box-shadow:none; object-fit:cover; }
-.manga-head .hi { grid-column:2; grid-row:1; gap:8px; }
-.manga-head .title { font-size:28px; line-height:1.35; letter-spacing:-.02em; }
-.manga-head .sub { font-size:16px; line-height:1.6; }
-#desc { font-size:16px !important; line-height:1.7; margin:8px 0; }
-#desc[hidden], #desc-toggle[hidden] { display:none !important; }
-#desc.expanded { display:block !important; -webkit-line-clamp:unset !important; overflow:visible !important; }
-#desc-toggle { align-self:flex-start; min-height:44px; padding:8px 0; border:0;
-  background:transparent; color:var(--accent); font:inherit; font-size:14px; cursor:pointer; }
-#desc-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
-.detail-wrap > .ops-row { grid-column:2; grid-row:3; padding:8px 0; }
-.detail-wrap > .fn-row { grid-column:2; grid-row:2; align-self:center; grid-template-columns:1.35fr 1fr; max-width:600px; margin:16px 0 0; padding:0; }
-.detail-wrap:has(#cover[hidden]) .hi { grid-column:1/-1; }
-.detail-wrap:has(#cover[hidden]) > .fn-row,
-.detail-wrap:has(#cover[hidden]) > .ops-row { grid-column:1/-1; }
-.fn-row:has(#dl-btn[hidden]) { grid-template-columns:1fr; }
-.fn-btn { min-width:0; min-height:48px; border-radius:8px; font-size:16px; box-shadow:none; }
-.fn-download { background:transparent; border-color:var(--accent); color:var(--accent); }
-.fn-continue { box-shadow:none; }
-#start-btn { background:transparent; border-color:transparent; color:var(--text-secondary); }
-.op-btn { min-height:44px; border-radius:8px; font-size:14px; font-weight:500; }
-.op-btn:hover { transform:none; filter:none; background:var(--bg-hover); }
+#shell-main .detail-wrap { display:block; }
+#shell-main .manga-head { display:flex; flex-direction:row; align-items:flex-start; gap:1rem; padding:0 0 .9rem; }
+#shell-main .manga-head .cover { width:clamp(4rem,12vw,7rem); height:auto; aspect-ratio:2/3; box-shadow:none; border-radius:5px; }
+.manga-head .hi { gap:.25rem; }
+.manga-head .title { margin:0; font-size:clamp(1.28rem,2.2vw,1.8rem); line-height:1.33; }
+.manga-head .sub { font-size:.95rem; line-height:1.45; }
+.manga-head .sub:empty { display:none; }
+#desc { font-size:.94rem; line-height:1.5; color:var(--text-secondary); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+#desc[hidden], #desc-toggle[hidden] { display:none; }
+#desc.expanded { display:block; overflow:visible; }
+#desc-toggle { align-self:flex-start; min-height:44px; padding:0; border:0; background:transparent; color:var(--accent); font:inherit; cursor:pointer; }
+.reading-actions { display:flex; align-items:stretch; gap:.5rem; flex-wrap:wrap; margin:0 0 .75rem; }
+.reading-actions .fn-btn { flex:1 1 auto; min-width:0; min-height:48px; padding:.55rem 1rem; border-radius:8px; box-shadow:none; font-size:1rem; }
+.op-btn { min-height:44px; border-radius:8px; font-size:.94rem; font-weight:500; justify-content:center; }
+.op-btn:hover { transform:none; }
+.detail-nav .manga-topbar .more { font:inherit; font-size:.94rem; min-height:48px; color:var(--accent); }
+#catalog-heading { font-size:1.35rem; margin:0; margin-inline-end:auto; }
+#chap-count { width:100%; font-size:.875rem; color:var(--text-secondary); }
+#shell-main .chap-head { position:static; gap:.35rem .75rem; margin-bottom:.7rem; }
+#shell-main .chap-sec { margin:0; padding:1rem 0 0; }
+#detail-more { width:min(32rem,calc(100vw - 1rem)); }
+#detail-more h3 { margin:1rem 0 .35rem; padding-top:.75rem; border-top:1px solid var(--border); font-size:1rem; }
+#detail-more .detail-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr)); }
+#detail-more .detail-options :is(a,button) { justify-content:flex-start; font:inherit; }
+#detail-more :is(a,button,select,input) { max-width:100%; overflow-wrap:anywhere; }
+#detail-more .topic-detail { margin:.5rem 0; }
+#detail-more .info-sec { margin:0; padding:.5rem 0; }
+#detail-more .info-val.clickable { width:auto; text-decoration:underline; }
+#detail-more [hidden] { display:none !important; }
+#online-catalog-link { display:inline-flex; align-items:center; min-height:48px; color:var(--accent); font-size:.94rem; }
+@container work (max-width:42rem) {
+  #shell-main.shell-work { display:block; }
+}
+.manga-work-layout { container:work / inline-size; }
 #favorite-auto-download {
   flex-basis:100%; min-width:0; box-sizing:border-box; padding:4px 12px;
   border-inline-start:2px solid var(--border); color:var(--text-primary);
@@ -77,18 +86,11 @@
 #chapters .chap-item.read { opacity:1; color:var(--text-secondary); }
 #chapters .chap-item.read::after { margin-left:4px; }
 @media(max-width:768px) {
-  .detail-wrap { grid-template-columns:104px minmax(0,1fr); column-gap:16px; padding-top:16px; }
-  .manga-head .cover { width:104px; grid-row:1; }
-  .manga-head .title { font-size:22px; }
-  .manga-head .sub, #desc { font-size:14px !important; }
-  .detail-wrap > .fn-row { grid-column:1/-1; grid-row:2; margin-top:20px; }
-  .detail-wrap > .ops-row { grid-column:1/-1; grid-row:3; }
+  /* Override the shared legacy fixed thumbnail size on this detail page. */
+  #shell-main .manga-head .cover { width:4.75rem !important; height:auto !important; }
   #favorite-auto-download { padding-inline:10px; }
-  #favorite-auto-download .auto-download-row { max-width:32rem; }
   #auto-download-title { flex:1; }
-  .chap-head .sec-title { font-size:22px; }
-  #chapters .chap-item { padding:12px 4px; font-size:15px; }
-  .info-sec { padding-bottom:20px; margin-top:8px; }
+  #chapters .chap-item { padding:.65rem .25rem; font-size:1rem; }
 }
 @media(prefers-reduced-motion:reduce) { .detail-wrap button { transition:none; } }
 

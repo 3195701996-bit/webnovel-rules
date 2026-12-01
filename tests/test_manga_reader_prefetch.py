@@ -229,7 +229,7 @@ def test_detail_only_requests_manifest_after_entering_reader(grid):
     page.wait_for_load_state("networkidle")
     assert grid.lists == grid.received == []
     grid.failures = 2
-    page.locator("#start-btn").click()
+    page.get_by_role("button", name="从头开始", exact=True).click()
     retry = page.get_by_role("link", name="点击重试")
     expect(retry).to_be_visible()
     assert grid.received == []
