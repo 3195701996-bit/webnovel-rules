@@ -2,10 +2,13 @@
 """漫画源注册表：key → 适配器类/实例"""
 import threading
 
+from .komga import Komga
+
 # Historical identities remain readable locally and must not start online work.
 RETIRED_SOURCE_KEYS = frozenset({"wukong_friends", "peppercarrot"})
 
-_REGISTRY = {}
+PRIVATE_SOURCE_KEYS = frozenset({Komga.key})
+_REGISTRY = {Komga.key: Komga}
 _LOCK = threading.Lock()
 
 
@@ -91,4 +94,4 @@ def list_adapters():
     with _LOCK:
         return [{"key": k, "name": v.name, "version": v.version}
                 for k, v in _REGISTRY.items()
-                if not (IS_MOBILE and k == "copymanga_web")]
+                if k not in PRIVATE_SOURCE_KEYS and not (IS_MOBILE and k == "copymanga_web")]
