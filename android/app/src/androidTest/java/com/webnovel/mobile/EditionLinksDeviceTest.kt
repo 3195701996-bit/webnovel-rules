@@ -235,6 +235,11 @@ class EditionLinksDeviceTest {
         read(a, 0, 1, 2)
         editions()
         link(b, title)
+        for (key in listOf(a, b)) {
+            onList("edition_members", row(key))
+            node(identity(key)).assertTextContains("#${key.take(8)}", substring = true)
+            ui.onAllNodesWithText(key, substring = true, useUnmergedTree = true).assertCountEquals(0)
+        }
         toggle(b, "own", true)
         setLabel(b, label)
         toggle(b, "prefer", true)
@@ -274,6 +279,8 @@ class EditionLinksDeviceTest {
         toggle(b, "own", false)
         setLabel(b, "")
         assertTrue(checkMembers(a, b).all { it.getString("label").isEmpty() && !it.getBoolean("owned") })
+        // Keep ownership after unlink while allowing the other attributes to be cleared.
+        toggle(b, "own", true)
         click(rowAction(b, "unlink"))
         ui.onNode(hasText("解除关联") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         ui.waitUntil("Anchor should reload after unlinking the other member", 15_000) {
@@ -284,10 +291,12 @@ class EditionLinksDeviceTest {
     }
 
     private fun unlinked(a: String, b: String) {
-        for (key in listOf(a, b)) {
-            assertEquals("0", group(key).getString("revision"))
-            checkMembers(key)
-        }
+        assertEquals("0", group(a).getString("revision"))
+        assertFalse(checkMembers(a).single().getBoolean("owned"))
+        val detached = checkMembers(b).single()
+        assertTrue(detached.getBoolean("owned"))
+        assertFalse(detached.getBoolean("preferred"))
+        assertEquals("", detached.getString("label"))
         history(a, 2)
         history(b, 3)
     }
@@ -352,5 +361,18 @@ class EditionLinksDeviceTest {
             back()
             editions("book_detail_list")
         }
+        // Simulate removal of this imported copy only. Leave its edition record in place.
+        val cachedBook = File(ctx.filesDir, "runtime/books/${keys[1]}")
+        val parked = File(ctx.cacheDir, "parked-$issueRun")
+        check(cachedBook.renameTo(parked))
+        try {
+            back()
+            editions("book_detail_list")
+            node(rowAction(keys[1], "open")).assertIsNotEnabled()
+            node(identity(keys[1])).assertTextContains("本地文件不可用", substring = true)
+            node(rowAction(keys[1], "label")).assertIsEnabled()
+            node(rowAction(keys[1], "own")).assertIsEnabled()
+            node(rowAction(keys[0], "open")).assertIsEnabled()
+        } finally { check(parked.renameTo(cachedBook)) }
     }
 }
