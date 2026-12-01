@@ -7,7 +7,7 @@
   meta description（作者/分类/状态/字数/章节）
 - 目录：POST /novel/clist/  data{bid} → JSON {"rs":200,"data":[
   {"ctype":"0","ordernum":"1","title":"第X章 ..."}, ...]}；
-  ctype=="1" 为卷标（跳过）；章节 URL = /read/{bid}/p{ordernum}.html
+  ctype=="1" 为卷标（保留后续章节的所属卷）；章节 URL = /read/{bid}/p{ordernum}.html
 - 正文：章节页 <article class="page-content"><h3>章名</h3><section><p>...</p>
   </section></article>，单页无分页
 - 反爬：正文/部分路径偶发 JS 挑战页（<title>正在验证浏览器</title>，
@@ -161,17 +161,21 @@ class Adapter(BaseSourceAdapter):
         except Exception as e:
             raise RuntimeError(f"爱下书目录接口非JSON: {e}") from e
         chapters = []
+        volume = volume_id = ""
         for it in (data or {}).get("data") or []:
             if str(it.get("ctype")) == "1":
-                continue                      # 卷标
+                volume = str(it.get("title") or "").strip()
+                volume_id = ""
+                continue
             num = str(it.get("ordernum", "")).strip()
             title = re.sub(r"\s+", " ", str(it.get("title", "") or "")).strip()
             if not num or not title:
                 continue
-            chapters.append({
-                "name": title,
-                "url": f"{self.base}/read/{bid}/p{num}.html",
-            })
+            row = {"name": title, "url": f"{self.base}/read/{bid}/p{num}.html"}
+            if volume:
+                volume_id = volume_id or row["url"]
+                row.update(volume=volume, volume_id=volume_id)
+            chapters.append(row)
         if not chapters:
             raise RuntimeError("爱下书目录解析为空")
         return chapters

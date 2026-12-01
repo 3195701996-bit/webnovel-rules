@@ -2644,7 +2644,7 @@ def _uploaded_edition(request, key):
 def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=False, update=False):
     from engine.epub_editions import Edition, EditionConflict, LegacyEdition, digest
     from werkzeug.exceptions import RequestEntityTooLarge
-    from engine.reader_export import ChapterAssetError, build_reader_export
+    from engine.reader_export import ChapterAssetError, build_reader_export, reader_book_options
     from engine.cleaning_review import kept_ids, ReviewError
     d = os.path.join(BOOKS_DIR, book_key)
     state = load_book_state(os.path.join(d, "_state.json"))
@@ -2660,18 +2660,11 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     vertical = request.args.get("vertical", "0")
     if vertical not in ("0", "1") or (vertical == "1" and output_format != "epub"):
         return _err_json("竖排选项仅适用于 EPUB，取值为 0 或 1", 400)
-    def title(book):
-        return re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key))
-
     def build(snapshot, preview, inspect=False, edition=None):
-        book = snapshot.get("book") or {}
         return build_reader_export(d, snapshot.get("chapters") or [], preserve=kept_ids(d),
                                    clean=clean == "1", omit_promotions=omit == "1",
                                    preview=preview, inspect_epub=inspect, output_format=output_format, edition=edition,
-                                   vertical=vertical == "1", book_key=book_key, book_title=title(book),
-                                   author=str(book.get("author") or ""), language=book.get("language") or "",
-                                   page_direction=book.get("page_direction") or "",
-                                   book_metadata=book, local_import=snapshot.get("local_import"))
+                                   vertical=vertical == "1", **reader_book_options(book_key, snapshot))
 
     try:
         edition = None
@@ -2738,7 +2731,7 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
         return jsonify(ok=True, revision=revision, passed=not issues, issues=issues,
                        chapters=[] if issues else list(chapters.values()), chapter_count=len(chapters))
     try:
-        response = send_file(artifact, as_attachment=True, download_name=f"{title(state.get('book') or {})}-阅读版.{output_format}",
+        response = send_file(artifact, as_attachment=True, download_name=f"{reader_book_options(book_key, state)['book_title']}-阅读版.{output_format}",
                              mimetype="application/epub+zip" if output_format == "epub" else "text/plain")
     except BaseException:
         artifact.close()
@@ -2746,6 +2739,14 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     response.headers["X-Export-Revision"] = report["revision"]
     response.call_on_close(artifact.close)
     return response
+
+
+@bp.route("/api/books/<book_key>/volume-export", methods=["GET", "POST"])
+@bp.post("/api/books/<book_key>/volume-export/preview")
+def api_novel_volume_export(book_key):
+    from server.novel_volume_export import export_volumes
+    key = _safe_seg(book_key, "书籍")
+    return export_volumes(os.path.join(BOOKS_DIR, key), key)
 
 
 @bp.route("/api/books/<book_key>/txt/preview")

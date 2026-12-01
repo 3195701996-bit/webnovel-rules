@@ -64,9 +64,23 @@ def local_book_cover(book_dir, book, imported):
     return '', b'', '无封面'
 
 
+def reader_book_options(book_key, state):
+    book = state.get("book") or {}
+    return {
+        "book_key": book_key,
+        "book_title": re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key)),
+        "author": str(book.get("author") or ""),
+        "language": book.get("language") or "",
+        "page_direction": book.get("page_direction") or "",
+        "book_metadata": book,
+        "local_import": state.get("local_import"),
+    }
+
+
 def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False, preview=False,
                         output_format="txt", book_key="", book_title="", author="", language="", page_direction="", vertical=False, preserve=frozenset(),
-                        book_metadata=None, local_import=None, inspect_epub=False, edition=None):
+                        book_metadata=None, local_import=None, inspect_epub=False, edition=None,
+                        start_index=1, allow_empty_preview=False):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
     每个导出章节按连续序号命名，原始序号/标题在清单中保留。
@@ -112,7 +126,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
                 if epub is not None:
                     epub.image(cover_file, cover_bytes)
             del cover_bytes
-        for index, chapter in enumerate(chapters or [], 1):
+        for index, chapter in enumerate(chapters or [], start_index):
             if not isinstance(chapter, dict) or not isinstance(chapter.get('url'), str) or not chapter['url']:
                 raise ValueError('目录存在无效章节，无法生成阅读版')
             name = str(chapter.get('name') or '').strip()
@@ -195,7 +209,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             elif output is not None:
                 output.write(encoded)
             exported.append({'source_index': index, 'export_index': number, 'name': name, 'heading': heading})
-        if not exported:
+        if not exported and not (preview and allow_empty_preview):
             raise ValueError('没有可导出的本地正文章节')
         if edition is not None:
             edition.compare([book_title, author, language, page_direction, vertical, cover_file, clean, omit_promotions])

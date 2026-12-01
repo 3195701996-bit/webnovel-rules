@@ -264,6 +264,9 @@
 <script src="/static/js/novel_cleaning_rules.js"></script>
 <script src="/static/js/novel_recovery.js"></script>
 {% include 'epub_update.html' %}
+{% include 'novel_volume_export.html' %}
+<link rel="stylesheet" href="/static/css/novel_volume_export.css">
+<script src="/static/js/novel_volume_export.js"></script>
 <script src="/static/js/epub_update.js"></script>
 <script src="/static/js/reader_export.js"></script>
 <script src="/static/js/novel_metadata.js"></script>
@@ -825,7 +828,7 @@ if (KEY) {
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules});
   mountNovelRecovery({button: $('#recovery-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
-  mountReaderExport({openUpdate:bindEpubUpdate(KEY), button: $('#reader-export-btn'), key: KEY, request: requestJSON, name: () => $('#title').textContent});
+  mountReaderExport({openVolumes:bindNovelVolumeExport(KEY, requestJSON), openUpdate:bindEpubUpdate(KEY), button: $('#reader-export-btn'), key: KEY, request: requestJSON, name: () => $('#title').textContent});
   loadLibraryMode();
 }
 else if (SRC_UID && BOOK_URL) loadSearchMode();

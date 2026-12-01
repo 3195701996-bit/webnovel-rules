@@ -94,7 +94,43 @@ def _add_link(links, base, ref, label, semantics=''):
         links.append(((member, fragment), label, semantics))
 
 
-def _add_ncx_navigation(archive, path, labels, pages, need_pages):
+def _nav_volume(node, base, target, volumes, cache, *, ncx=False):
+    from .epub_editions import digest
+    from .novel_volumes import volume_heading
+
+    group_tag = 'navpoint' if ncx else 'li'
+    for group in node.iterancestors():
+        if _name(group) != group_tag:
+            continue
+        if group in cache:
+            if cache[group]:
+                volumes.setdefault(target, cache[group])
+                return
+            continue
+        cache[group] = None
+        nested = group.xpath('./*[local-name()="navPoint"]' if ncx else './*[local-name()="ol"]')
+        labels = group.xpath('./*[local-name()="navLabel"]' if ncx else
+                             './*[local-name()="a" or local-name()="span"]')
+        if not nested or not labels:
+            continue
+        label = _label(labels[0])
+        semantics = set()
+        for item in (group, labels[0]):
+            kind = item.get('class', '') if ncx else (item.get('{http://www.idpf.org/2007/ops}type') or item.get('epub:type', ''))
+            semantics.update(kind.lower().split())
+        if not label or not (volume_heading(label) or semantics.intersection({'part', 'volume'})):
+            continue
+        refs = group.xpath('.//*[local-name()="content"]/@src' if ncx else './/*[local-name()="a"]/@href')
+        for ref in refs:
+            member, fragment = _link(base, ref)
+            if member:
+                cache[group] = (label, digest([member, fragment]))
+                volumes.setdefault(target, cache[group])
+                break
+        return
+
+
+def _add_ncx_navigation(archive, path, labels, pages, need_pages, volumes):
     need_toc = not labels
     try:
         if not path:
@@ -105,11 +141,15 @@ def _add_ncx_navigation(archive, path, labels, pages, need_pages):
             raise
         return  # A broken optional NCX must not disable a valid EPUB 3 TOC.
     if need_toc:
+        groups = {}
         for point in root.xpath('//*[local-name()="navPoint"]'):
             refs = point.xpath('./*[local-name()="content"]/@src')
             names = point.xpath('./*[local-name()="navLabel"]')
             if refs and names:
-                labels.setdefault(_link(path, refs[0]), _label(names[0]))
+                target = _link(path, refs[0])
+                labels.setdefault(target, _label(names[0]))
+                if volumes is not None:
+                    _nav_volume(names[0], path, target, volumes, groups, ncx=True)
     if need_pages:
         for point in root.xpath('//*[local-name()="pageList"]/*[local-name()="pageTarget"]'):
             refs = point.xpath('./*[local-name()="content"]/@src')
@@ -118,7 +158,7 @@ def _add_ncx_navigation(archive, path, labels, pages, need_pages):
                 _add_link(pages, path, refs[0], _label(names[0]))
 
 
-def _navigation(archive, manifest, spine):
+def _navigation(archive, manifest, spine, volumes=None):
     labels = {}
     links = {'pages': [], 'landmarks': []}
     has_toc = False
@@ -134,8 +174,12 @@ def _navigation(archive, manifest, spine):
             kinds = kind.split()
             if not has_toc and ('toc' in kinds or part.get('role') == 'doc-toc'):
                 has_toc = True
+                groups = {}
                 for anchor in part.xpath('.//*[local-name()="a"][@href]'):
-                    labels.setdefault(_link(path, anchor.get('href')), _label(anchor))
+                    target = _link(path, anchor.get('href'))
+                    labels.setdefault(target, _label(anchor))
+                    if volumes is not None:
+                        _nav_volume(anchor, path, target, volumes, groups)
             if 'page-list' in kinds or 'doc-pagelist' in part.get('role', '').split():
                 group = 'pages'
                 has_page_list = True
@@ -155,7 +199,7 @@ def _navigation(archive, manifest, spine):
         if not ncx or (labels and ncx[1] != ncx_type):
             ncx = next((entry for entry in manifest.values() if entry[1] == ncx_type), None)
         if ncx:
-            _add_ncx_navigation(archive, ncx[0], labels, links['pages'], not has_page_list)
+            _add_ncx_navigation(archive, ncx[0], labels, links['pages'], not has_page_list, volumes)
     by_file = {}
     for (member, fragment), title in labels.items():
         if member and title:
@@ -592,15 +636,22 @@ def _publication_links(links, positions, chapters, toc):
     return result
 
 
-def _read_spine(archive, manifest, spine, identity, stage):
-    toc, links = _navigation(archive, manifest, spine)
+def _read_spine(archive, manifest, spine, identity, stage, volumes=None):
+    toc, links = _navigation(archive, manifest, spine, volumes)
     entries = [manifest.get(item.get('idref')) for item in spine.findall('{*}itemref')]
     counts = Counter(entry[0] for entry in entries if entry)
     wanted = defaultdict(set)
+    if stage is None and volumes is not None:
+        # An old edition only needs volume targets, independent of other shortcuts.
+        links = {}
     for group in links.values():
         for (member, fragment), _, _ in group:
             if counts[member] == 1:
                 wanted[member].add(fragment)
+    shortcuts = {(member, fragment) for member, parts in wanted.items() for fragment in parts}
+    for member, fragment in volumes or ():
+        if counts[member] == 1:
+            wanted[member].add(fragment)
     if stage is None:
         # Preceding spine items can split into zero or more chapters, so count
         # them up to the last referenced document. No links means no body reads.
@@ -625,15 +676,29 @@ def _read_spine(archive, manifest, spine, identity, stage):
                 chapters.append({'name': title, 'url': url})
                 continue
             chapter, content = _chapter_cache(title, url, blocks)
+            if volumes:
+                groups = {volumes[(path, fragment)] for fragment in offsets if (path, fragment) in volumes}
+                if len(groups) == 1:
+                    chapter['volume'], chapter['volume_id'] = groups.pop()
             chapters.append(chapter)
             if stage is not None:
                 (stage / (cache_key_of(url) + '.cache')).write_text(content, encoding='utf-8')
-            if offsets:
+            linked = [(fragment, line) for fragment, line in offsets.items() if (path, fragment) in shortcuts]
+            if linked:
                 payload = chapter_payload(chapters, index, content)
-                for fragment, line in offsets.items():
+                for fragment, line in linked:
                     paragraph = max(-1, line - int(payload['skip_title']))
                     positions[path, fragment] = index, paragraph, payload['revision'], line <= 0
     return chapters, _publication_links(links, positions, chapters, toc), encrypted
+
+
+@lru_cache(maxsize=8)
+def original_volume_catalog(original, identity, stamp):
+    """Recover old imports by original spine identity without altering their caches."""
+    with _verified_archive(original, identity, '分卷目录') as archive:
+        _, root, manifest = _package(archive)
+        chapters, _, _ = _read_spine(archive, manifest, root.find('{*}spine'), identity, None, {})
+    return {row['url']: (row['volume'], row['volume_id']) for row in chapters if 'volume' in row}
 
 
 def read_publication_navigation(archive: ZipFile, identity: str):
@@ -649,7 +714,7 @@ def read_epub(original, stage, identity):
             package, root, manifest = _package(archive)
             meta = root.find('{*}metadata')
             spine = root.find('{*}spine')
-            chapters, navigation, encrypted = _read_spine(archive, manifest, spine, identity, stage)
+            chapters, navigation, encrypted = _read_spine(archive, manifest, spine, identity, stage, {})
             if not chapters:
                 raise ValueError('EPUB 没有可阅读的章节')
             title = meta.findtext('{*}title') or ''
@@ -662,7 +727,7 @@ def read_epub(original, stage, identity):
                 if not target.exists():
                     target.write_bytes(data)
             return chapters, {'name': title.strip(), 'author': author,
-                              'publication_navigation': navigation,
+                              'publication_navigation': navigation, 'epub_volume_catalog': 1,
                               'content_topics': _publication_subjects(root),
                               'publisher_accessibility': _publisher_accessibility(root),
                               'tags': list(dict.fromkeys(_label(n) for n in meta.findall('{*}subject') if _label(n))),

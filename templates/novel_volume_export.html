@@ -1,0 +1,26 @@
+<dialog id="novel-volume-export" class="novel-cleaning" aria-labelledby="novel-volume-title">
+  <h2 id="novel-volume-title">按卷与格式导出</h2>
+  <div data-scroll>
+  <fieldset><legend>卷册范围</legend>
+    <label data-all-row hidden><input type="checkbox" data-all> 全选卷册</label>
+    <div data-volumes></div>
+  </fieldset>
+  <fieldset><legend>目标格式</legend>
+    <label><input type="checkbox" name="formats" value="txt"> TXT 纯文本</label>
+    <label><input type="checkbox" name="formats" value="epub"> EPUB 电子书</label>
+  </fieldset>
+  <details><summary>阅读版选项</summary>
+    <label><input type="checkbox" name="clean"> 去除正文中的已知广告</label>
+    <label><input type="checkbox" name="omit"> 排除明确推广独立页</label>
+    <label><input type="checkbox" name="vertical"> EPUB 竖排阅读</label>
+  </details>
+  <div data-report></div>
+  </div>
+  <p role="status" aria-live="polite"></p>
+  <div class="novel-cleaning-actions">
+    <button type="button" data-close>返回</button>
+    <button type="button" data-refresh hidden>重新读取目录</button>
+    <button type="button" data-preview disabled>核对分卷预览</button>
+    <button type="button" data-save disabled>下载组合包（ZIP）</button>
+  </div>
+</dialog>

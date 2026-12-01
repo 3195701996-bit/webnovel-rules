@@ -54,7 +54,10 @@ def _txt_encoding(path):
 
 
 def _import_txt(original, stage, identity):
+    from .novel_volumes import volume_heading
+
     chapters = []
+    volume = volume_id = volume_number = ""
     header = '正文'
     pending = []
     output = None
@@ -66,6 +69,9 @@ def _import_txt(original, stage, identity):
                     if output is not None:
                         output.close()
                         output = None
+                    marker = volume_heading(stripped)
+                    if marker and (not marker[2] or marker[0] != volume_number):
+                        volume_number, volume, volume_id = marker[0], marker[1], ""
                     pending.append(stripped)
                     continue
                 if output is None:
@@ -76,7 +82,11 @@ def _import_txt(original, stage, identity):
                         pending.clear()
                     url = f'urn:webnovel:local:{identity}:{len(chapters) + 1}'
                     output = (stage / (cache_key_of(url) + '.cache')).open('w', encoding='utf-8')
-                    chapters.append({'name': header, 'url': url})
+                    chapter = {'name': header, 'url': url}
+                    if volume:
+                        volume_id = volume_id or url
+                        chapter.update(volume=volume, volume_id=volume_id)
+                    chapters.append(chapter)
                 output.write(line)
     finally:
         if output is not None:
