@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/download_links.css">
 </head>
 <body class="reader-shell">
 {% set destination = 'downloads' %}{% include 'reader_shell_nav.html' %}
@@ -14,6 +15,7 @@
 <main id="shell-main" class="container" tabindex="-1">
   <h1 class="section-title">下载进度</h1>
   <p class="page-sub">小说与漫画的下载、暂停、恢复和失败重试，都可以在这里继续处理。</p>
+  {% include 'download_links.html' %}
   <div class="task-filters">
     <label class="task-query-label">查找任务（作品名或漫画源）
       <input id="task-query" type="search" autocomplete="off">
@@ -444,5 +446,6 @@ const tasksPoller = createPoller(loadTasks, {
 });
 document.getElementById('refresh-btn').onclick = () => tasksPoller.kick();
 </script>
+<script src="/static/js/download_links.js"></script>
 </body>
 </html>

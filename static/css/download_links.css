@@ -1,0 +1,16 @@
+#download-links { margin-block:1rem; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-card); }
+#download-links > summary { cursor:pointer; padding:.8rem 1rem; font-weight:650; }
+#download-links form, #download-links section, #download-links > p { margin:0 1rem 1rem; }
+#download-links p { margin:.25rem 0 .6rem; overflow-wrap:anywhere; }
+#download-links > p:empty, #download-links li p:empty { display:none; }
+#download-links textarea { box-sizing:border-box; width:100%; resize:vertical; margin-bottom:.5rem; padding:.6rem; font:inherit; }
+#download-links textarea, #download-links select { border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); }
+#download-links ol { list-style:decimal; padding-inline-start:1.6rem; }
+#download-links li { padding:.65rem 0; border-top:1px solid var(--border); }
+#download-links .link-check { display:flex; align-items:center; gap:.6rem; min-height:44px; overflow-wrap:anywhere; }
+#download-links .link-check input { flex:none; width:1.1rem; height:1.1rem; }
+#download-links .link-source select { display:block; width:100%; min-height:44px; margin-block:.25rem; font:inherit; }
+#download-links .link-address, #download-links [data-description], #download-link-hint { color:var(--text-secondary); font-size:.9rem; }
+#download-links li[data-error] [data-outcome] { color:var(--red); }
+#download-links button { min-height:44px; white-space:normal; }
+#download-links [hidden] { display:none !important; }

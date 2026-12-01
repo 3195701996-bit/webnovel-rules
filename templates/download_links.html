@@ -1,0 +1,25 @@
+<details id="download-links">
+  <summary>批量添加作品链接</summary>
+  <form>
+    <label for="download-link-input">作品链接</label>
+    <p id="download-link-hint">每行一个，最多 100 行。可粘贴或拖入链接，预览后勾选要下载的作品。</p>
+    <textarea id="download-link-input" rows="4" aria-describedby="download-link-hint" spellcheck="false"></textarea>
+    <button class="btn" type="submit">预览链接</button>
+  </form>
+  <p role="status" aria-live="polite" tabindex="-1"></p>
+  <section aria-label="链接预览" hidden>
+    <label class="link-check"><input type="checkbox" data-all>全选可加入项</label>
+    <ol></ol>
+    <button class="btn primary" type="button" data-confirm>确认加入下载队列</button>
+  </section>
+  <template>
+    <li>
+      <label class="link-check"><input type="checkbox" data-pick><strong></strong></label>
+      <p class="link-address" data-url></p>
+      <label class="link-source" hidden>选择来源<select></select></label>
+      <p data-description></p>
+      <p data-outcome></p>
+      <button class="btn" type="button" data-retry hidden></button>
+    </li>
+  </template>
+</details>
