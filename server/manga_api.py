@@ -1635,7 +1635,7 @@ def api_spread_cbz(comic_id):
 
 
 @bp.route("/api/manga/<source>/<comic_id>")
-def api_manga_detail(source, comic_id):
+def api_manga_detail(source, comic_id, *, local_catalog=None):
     def _ensure_identity(_payload):
         """兜底：任何详情响应都必须带 source 与 comic_id（客户端据此查阅读进度）。
 
@@ -1740,7 +1740,7 @@ def api_manga_detail(source, comic_id):
     # 只有书架/本地阅读入口明确要求 catalog=local 时，详情目录才以本地实盘为准。
     # 搜索、历史与收藏入口默认拿完整源站目录，避免一部下载过部分章节的作品被
     # 全局误缩成“只有已下载章节”。适配器不可用时仍允许旧下载离线兜底。
-    _local_catalog = request.args.get("catalog") == "local"
+    _local_catalog = (request.args.get("catalog") == "local") if local_catalog is None else local_catalog
     ad = None if archived or _local_catalog else _manga_adapter(source)
     source_name = (ad.name if ad else getattr(adapter_class(source), "name", None)
                    or SOURCE_REQUIREMENTS.get(source, {}).get("name") or _manga_adapter_name(source))
