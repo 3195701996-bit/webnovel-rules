@@ -17,6 +17,7 @@ import socket
 import sys
 import threading
 import time
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -73,21 +74,27 @@ class _Jump(BaseHTTPRequestHandler):
         pass
 
 
-PORT_INTERNAL = 18931
-PORT_JUMP = 18932
+PORT_INTERNAL: int
+PORT_JUMP: int
+INTERNAL: str
+JUMP: str
 
 
 @pytest.fixture(scope="module", autouse=True)
 def _stub_servers():
-    servers = []
-    for port, handler in ((PORT_INTERNAL, _Internal), (PORT_JUMP, _Jump)):
-        srv = HTTPServer(("127.0.0.1", port), handler)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        servers.append(srv)
-    time.sleep(0.4)
-    yield
-    for srv in servers:
-        srv.shutdown()
+    global PORT_INTERNAL, PORT_JUMP, INTERNAL, JUMP
+    with ExitStack() as stack:
+        internal = stack.enter_context(HTTPServer(("127.0.0.1", 0), _Internal))
+        jump = stack.enter_context(HTTPServer(("127.0.0.1", 0), _Jump))
+        PORT_INTERNAL, PORT_JUMP = internal.server_port, jump.server_port
+        INTERNAL = f"http://127.0.0.1:{PORT_INTERNAL}/"
+        JUMP = f"http://127.0.0.1:{PORT_JUMP}/"
+        for server in (internal, jump):
+            worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+            worker.start()
+            stack.callback(worker.join)
+            stack.callback(server.shutdown)
+        yield
 
 
 @pytest.fixture
@@ -113,10 +120,6 @@ def _real_fetcher_cls():
 @pytest.fixture
 def fetcher():
     return _real_fetcher_cls()()
-
-
-INTERNAL = f"http://127.0.0.1:{PORT_INTERNAL}/"
-JUMP = f"http://127.0.0.1:{PORT_JUMP}/"
 
 
 # ══════════════════════════════════════════════
