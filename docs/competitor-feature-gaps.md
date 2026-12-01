@@ -92,7 +92,7 @@
 | 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [已有收件箱与失败重试验收](4.0.0-development.md#从书架直接处理追更) |
 | 019 | 可深化 | 对指定收藏自动下载新章 | 已支持启动检查和选择下载；还可按用户选择的收藏自动下载新增章节。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | [双端逐本开启、连续新增与离线读回已验](4.0.0-development.md#自动下载收藏漫画的新章) |
 | 020 | 缺少入口 | 追更时发出作品通知 | 下载进程状态与作品更新是不同事件；新章到达时可从带封面的通知直达作品。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [共享事件契约](api/favorite-notifications.md)；[Web 收藏检查与 Chrome 通知读回](../tests/test_favorite_notifications_web.py)，API 35 上实点 Chrome 系统通知直达原章 |
-| 021 | 可深化 | 作品换源时带走阅读记录 | 已能归并部分旧来源别名、切换小说搜索结果来源；可补用户发起的跨站作品匹配与记录迁移。匹配应可复核。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | 待核验 |
+| 021 | 可深化 | 作品换源时带走阅读记录 | 已能归并部分旧来源别名、切换小说搜索结果来源；可补用户发起的跨站作品匹配与记录迁移。匹配应可复核。 | [Mihon](https://mihon.app/docs/guides/source-migration)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [Chrome 小说换源后首次下载续读](../tests/test_novel_source_position.py) · [漫画逐话核对并迁入已读](../tests/test_manga_source_migration_web.py)。Android 在线换源待验收 |
 | 022 | 可深化 | 合并不同来源的漫画目录 | 现有卷话排序、同源身份归并已有实现；同作品多源的独占章节仍缺统一目录和冲突选择。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
 | 023 | 缺少入口 | 与第三方追番服务同步 | 把阅读进度与 AniList、MAL 等外部账户关联，按服务能力回写或接收进度。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[专项文档](https://mihon.app/docs/guides/tracking) | 待核验 |
 | 024 | 可深化 | 人工编辑漫画资料和封面 | 小说元数据已有修正预览；漫画还能允许用户改简介、封面、个人显示名。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端已验，改名、更换封面与恢复](4.0.0-development.md#为漫画改名和更换封面) |
@@ -138,7 +138,7 @@
 | 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | [双端已验收，含 Android 磁盘阅读入口](4.0.0-development.md#小说行标尺与段落聚焦) |
 | 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [双端已验证本机朗读、恢复与定时停止](4.0.0-development.md#听读小说和定时停止) |
 | 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
-| 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) | [Chrome 长按选词、离线查词与中断恢复](../tests/test_offline_dictionary_web.py) · [Android 导入 StarDict 后从本地正文查词](../android/app/src/androidTest/java/com/webnovel/mobile/ReaderDictionaryDeviceTest.kt)，已在手机与平板宽度模拟器验证 |
 | 054 | 缺少入口 | 原文与译文对照 | 支持书籍级翻译并并列显示原文。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
 | 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端字形切换、正文查找与原文定位已验](4.0.0-development.md#小说阅读字形与原文定位) |
@@ -251,7 +251,7 @@
 | 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | [双端显示名、原文书签与导出已验](4.0.0-development.md#小说阅读时使用个人译名) |
 | 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) | 待核验 |
 | 128 | 缺少 | 在获得授权的前提下打开受保护的借阅电子书 | 当前导入器能识别加密正文。正式接入需评估授权阅读组件、账户、还书与离线到期流程，列入远期选型。 | [PocketBook Reader 支持的授权格式](https://pocketbook.ch/en-ch/app) | 待核验 |
-| 129 | 可深化 | 移走文件，几个月后重新下载，仍能回到旧进度 | 本地导入按内容摘要识别同一文件。原有代码会在第 501 本小说和第 201 部漫画的写入时淘汰一批旧记录。候选版已修正，另外还需验证内容改版或多设备副本时如何让用户认领旧位置。 | [ReadEra 的重下载续读](https://readera.org/) · [进度持久化回归](../tests/test_progress_atomic_update.py) | [已测两份文件、两个书库与 Chrome 续读，Android 待验](4.0.0-development.md#找回另一份文件中的续读位置) |
+| 129 | 可深化 | 移走文件，几个月后重新下载，仍能回到旧进度 | 本地导入按内容摘要识别同一文件。原有代码会在第 501 本小说和第 201 部漫画的写入时淘汰一批旧记录。候选版已修正，另外还需验证内容改版或多设备副本时如何让用户认领旧位置。 | [ReadEra 的重下载续读](https://readera.org/) · [进度持久化回归](../tests/test_progress_atomic_update.py) | [已测两书库转移、Chrome 续读、Android 手机与平板布局的离线续读和未读数](4.0.0-development.md#找回另一份文件中的续读位置) |
 
 **本轮取舍。** 第 129 项已经影响日常书架，优先保住旧数据，并为大书库提供书名查找。第 124、125 项需要先有能保存、暂停和恢复播放位置的朗读器。第 123 项涉及多个可达入口，直到真机验证通过才能把它作为限制访问的访客书架交付。复杂图书另用出版项目的真实样书验收，重点看脚注返程、装饰图的朗读语义和插图位置。[EPUB 3 Samples](https://idpf.github.io/epub3-samples/30/samples.html) · [图片描述指南](https://www.accessiblepublishing.ca/a-guide-to-image-description/) · [Standard Ebooks 尾注结构](https://standardebooks.org/manual/1.9.1/single-page)
 
