@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
@@ -194,6 +195,14 @@ class EditionLinksDeviceTest {
     private fun cover(copy: Int) {
         onList("manga_detail_list", tag("open_full_cover"))
         artwork("open_full_cover", colors[copy].first())
+        if (args.getString("editionEvidence") == "true") {
+            val folder = File(ctx.getExternalFilesDir(null), "edition-138")
+            check(folder.mkdirs() || folder.isDirectory)
+            val bitmap = node(tag("open_full_cover")).captureToImage().asAndroidBitmap()
+            File(folder, "cover-${copy + 1}.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
     }
 
     private fun history(key: String, page: Int) {
@@ -343,8 +352,14 @@ class EditionLinksDeviceTest {
         val paragraphs = listOf("测量主管完成了东段水深校核。", "监理工程师签发了西段沉降复测记录。")
         val keys = volumes.mapIndexed { index, name ->
             val file = File.createTempFile("survey-ledger", ".txt", ctx.cacheDir)
-            file.writeText("第一章 交班\n${paragraphs[index]}\n$issueRun\n")
-            upload(file, "books", "$name.txt")
+            file.writeText("CHAPTER I\r\n${paragraphs[index]}\r\nChapter I discussed yesterday.\r\n" +
+                "chapter ii.\r\n工程组开始下一班复测。\r\n$issueRun\r\n")
+            val key = upload(file, "books", "$name.txt")
+            val chapters = get(bookPath(key)).getJSONArray("chapters")
+            assertEquals(listOf("CHAPTER I", "chapter ii."),
+                List(chapters.length()) { chapters.getJSONObject(it).getString("name") })
+            assertTrue(get(bookPath(key, "/chapter/1")).getString("content").contains("Chapter I discussed yesterday."))
+            key
         }
         ui.activityRule.scenario.recreate()
         cached(hasText(volumes[0]))
