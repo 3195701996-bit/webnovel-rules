@@ -18,4 +18,4 @@
 
 1,207 项目录用例覆盖了跨页选章、缺少下载、缓存文件名冲突和失效的图片占位。其他用例检查了同名版本、目录重排、正文改动、笔记主题和中英混排关键词的词界。[接口回归](../../tests/test_reading_mind_map.py)
 
-Chrome 在 320 与 1180 像素窗口中打开了图中的原句，返回后仍保留所选章节和展开的主题。Android API 35 通过详情和阅读笔记两个入口生成导图，点击标题相同的段落后核对了原文高亮；在手机和平板窗口各通过 3 项仪器测试，另复验 1 项既有笔记定位操作。[Web 操作回归](../../tests/test_novel_mind_map_web.py) · [Android 设备结果](../../android/verification/060-novel-mind-map/device-run.txt) · [手机主题连接截图](../../android/verification/060-novel-mind-map/phone-topic-connections.png)
+Chrome 在 320 与 1180 像素窗口中打开了图中的原句，返回后仍保留所选章节和展开的主题。Android API 35 通过详情和阅读笔记两个入口生成导图，从跨章主题进入原段后，逐字符核对了高亮选区；在手机和平板窗口各通过 3 项仪器测试，另复验 1 项既有笔记定位操作。[Web 操作回归](../../tests/test_novel_mind_map_web.py) · [Android 设备结果](../../android/verification/060-novel-mind-map/device-run.txt) · [手机主题连接截图](../../android/verification/060-novel-mind-map/phone-topic-connections.png)
