@@ -1,8 +1,8 @@
 import pytest
 from playwright.sync_api import expect
 
-from test_auto_backups import change_library, disk_full, library, verify_library
-from test_book_transfer import libraries
+from test_auto_backups import change_library, disk_full, library as library, verify_library
+from test_book_transfer import libraries as libraries
 
 
 @pytest.mark.parametrize("width", [390, 1280])

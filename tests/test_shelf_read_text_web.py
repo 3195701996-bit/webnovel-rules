@@ -9,9 +9,9 @@ import pytest
 from playwright.sync_api import expect
 
 from engine.app_utils import cache_key_of
-from test_book_transfer import libraries
-from test_novel_recap import library
-from test_novel_recap_web import LONG, assert_visible_slice, recorded, shelf
+from test_book_transfer import libraries as libraries
+from test_novel_recap import library as library
+from test_novel_recap_web import LONG, assert_visible_slice, recorded, shelf as shelf
 
 QUERY = "潮🌊标"
 UNSEEN = "未显示的下文"

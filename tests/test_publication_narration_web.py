@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from novel_reader_controls import reveal_reader_tools
-from test_epub_narration import narrated_epub, narration
+from test_epub_narration import narrated_epub, narration as narration
 from test_epub_import import illustrated_epub
 
 PANEL = "#publication-narration"

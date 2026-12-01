@@ -5,7 +5,7 @@ import re
 from playwright.sync_api import expect
 import pytest
 
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from test_novel_annotations import put, select
 
 PRIVATE = "仅供我自己核对的潮汐意见"

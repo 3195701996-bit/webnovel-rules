@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from novel_reader_controls import open_chapter_steps, reveal_reader_tools
 from novel_detail_web_actions import open_novel_tools
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from test_manga_auto_read import chart
 
 

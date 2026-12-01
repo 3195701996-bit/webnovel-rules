@@ -13,7 +13,7 @@ import pytest
 
 from engine import config
 from server import auto_backups as backups, backup_archive, backup_restore
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 
 
 @pytest.fixture
