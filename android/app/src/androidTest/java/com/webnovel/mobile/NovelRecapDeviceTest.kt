@@ -42,6 +42,8 @@ class NovelRecapDeviceTest {
     }
     private fun back() = ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     private fun shot(name: String) {
+        ui.waitForIdle()
+        ins.uiAutomation.waitForIdle(400, 5000)
         val bitmap = ins.uiAutomation.takeScreenshot()
         try { File(ctx.getExternalFilesDir(null), "recap-${ctx.resources.configuration.screenWidthDp}dp-$name.png")
             .outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) } }

@@ -115,6 +115,7 @@ class WebCaptureShareUiTest {
     }
     private fun shot(label: String) {
         ui.waitForIdle()
+        instrumentation.uiAutomation.waitForIdle(400, 5000)
         val image = instrumentation.uiAutomation.takeScreenshot()
         val width = ctx.resources.configuration.screenWidthDp
         try {
