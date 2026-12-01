@@ -1,0 +1,34 @@
+<dialog id="novel-speech" aria-labelledby="speech-heading">
+  <header><h2 id="speech-heading">朗读</h2><button class="btn" type="button" data-close>关闭并停止</button></header>
+  <p data-position></p>
+  <blockquote data-excerpt></blockquote>
+  <label><span id="speech-voice-label">声音</span><select data-voice aria-describedby="speech-voice-help" aria-labelledby="speech-voice-label"></select></label>
+  <small data-voice-help id="speech-voice-help"></small>
+  <label><span id="speech-rate-label">语速</span><select data-rate aria-labelledby="speech-rate-label">
+    <option value="0.75">0.75 倍</option><option value="1" selected>1 倍</option>
+    <option value="1.25">1.25 倍</option><option value="1.5">1.5 倍</option><option value="2">2 倍</option>
+  </select></label>
+  <div class="speech-actions">
+    <button class="btn primary" type="button" data-play>开始朗读</button>
+    <button class="btn" type="button" data-stop>停止</button>
+    <button class="btn" type="button" data-prev>上一段</button>
+    <button class="btn" type="button" data-next>下一段</button>
+  </div>
+  <fieldset><legend>睡眠定时</legend>
+    <label><span id="speech-minutes-label">停止时间</span><select data-minutes aria-labelledby="speech-minutes-label">
+      <option value="1">1 分钟后</option><option value="5">5 分钟后</option><option value="15" selected>15 分钟后</option>
+      <option value="30">30 分钟后</option><option value="60">60 分钟后</option>
+    </select></label>
+    <div class="speech-actions"><button type="button" class="btn" data-timer>设定定时</button>
+      <button type="button" class="btn" data-cancel-timer hidden>取消定时</button></div>
+    <small data-deadline role="status"></small>
+  </fieldset>
+  <button class="btn" type="button" data-restore hidden>回到上次停读段</button>
+  <section data-review hidden><p data-original></p>
+    <label><span id="speech-candidates-label">核对本章原文</span><select data-candidates aria-labelledby="speech-candidates-label"></select></label>
+    <p data-context></p>
+    <button class="btn" type="button" data-confirm>确认停读段</button>
+  </section>
+  <p data-status role="status" aria-live="polite"></p>
+  <small data-storage></small>
+</dialog>

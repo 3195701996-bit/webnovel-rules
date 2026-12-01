@@ -1,0 +1,24 @@
+#speech-open { flex:none; min-height:44px; }
+@media(max-width:768px) {
+  #speech-open { position:fixed; left:12px; bottom:calc(76px + env(safe-area-inset-bottom)); z-index:80; }
+}
+#novel-speech { box-sizing:border-box; width:min(28rem,calc(100vw - 1rem)); margin:auto;
+  max-height:calc(100dvh - 1rem); overflow:auto; overscroll-behavior:contain;
+  padding:1rem; color:var(--text-primary); background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px; }
+#novel-speech::backdrop { background:rgba(24,32,38,.25); }
+#novel-speech header, #novel-speech label, .speech-actions { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+#novel-speech header { justify-content:space-between; }
+#novel-speech h2 { font-size:1.2rem; margin:0; }
+#novel-speech label, #novel-speech fieldset, #novel-speech .speech-actions { margin:.6rem 0; }
+#novel-speech fieldset { min-width:0; padding:.5rem .75rem; border:1px solid var(--border); border-radius:8px; }
+#novel-speech select { flex:1; min-width:0; max-width:100%; font:inherit; color:inherit; background:var(--bg-base); border:1px solid var(--border); border-radius:6px; }
+#novel-speech :is(button,select) { min-height:44px; }
+#novel-speech blockquote { margin:.5rem 0; padding-left:.75rem; border-left:3px solid var(--accent);
+  max-height:4.8em; overflow:auto; overflow-wrap:anywhere; }
+#novel-speech p { overflow-wrap:anywhere; }
+#novel-speech [hidden], #novel-speech :is(p,small):empty { display:none; }
+
+@media(max-width:480px) {
+  #novel-speech > .speech-actions { display:grid; grid-template-columns:1fr 1fr; }
+  #novel-speech :is(button,select) { min-height:48px; }
+}

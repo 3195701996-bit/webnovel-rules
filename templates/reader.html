@@ -277,6 +277,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <link rel="stylesheet" href="/static/css/novel_reading_time.css">
 <link rel="stylesheet" href="/static/css/novel_references.css">
 <link rel="stylesheet" href="/static/css/novel_daily_schedule.css">
+<link rel="stylesheet" href="/static/css/novel_speech.css">
 </head>
 <body>
 <header class="topbar">
@@ -288,6 +289,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   <div class="spacer"></div>
   <span class="novel-eta desktop-eta" hidden></span>
   <span style="font-size:.8rem;color:var(--text-dim);" id="book-progress"></span>
+  <button type="button" class="btn small" id="speech-open" aria-haspopup="dialog" aria-controls="novel-speech">朗读</button>
   <button class="reader-desktop-settings" id="desktop-settings" aria-label="阅读设置" aria-controls="m-sheet" aria-expanded="false">⚙ 阅读设置</button>
   <a class="btn small" id="txt-download" style="display:none;">下载全文</a>
 </header>
@@ -637,6 +639,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
 <script src="/static/js/toc_render.js"></script>
+{% include 'novel_speech.html' %}
+<script src="/static/js/novel_speech.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
@@ -905,6 +909,7 @@ let _posTimer = null;
 let _posWrites = Promise.resolve();
 let _posUnsynced = null;  // 服务端同步失败待重试的位置（A05：写失败不再静默丢弃）
 function requireChapterChoice(message = '上次阅读的章节无法唯一定位，请从目录选择') {
+  window.novelSpeech?.interrupt();
   ++_gotoSeq;
   _progressReady = false;
   window._retryProgressRead = null;
@@ -1014,6 +1019,7 @@ let _gotoSeq = 0;   // B5: 切章请求序号——快速连点时过期响应�
 // C03: requestedIdx（goto 参数 idx）与 displayedIdx（currentIdx）分离——
 // 只有新章正文成功渲染后才提交 currentIdx/savePos；加载失败保留旧正文与旧进度位置
 async function goto(idx, expectedUrl) {
+  window.novelSpeech?.interrupt();
   // Only the initial shelf selection passes its full query. Later TOC and page turns pass a URL.
   const guard = expectedUrl instanceof URLSearchParams ? expectedUrl : null;
   if (guard) expectedUrl = guard.get('chapter_url');
@@ -1138,6 +1144,7 @@ function renderChapter(ch) {
   readerLayout.rendered(_restorePct);
   readingGuide.resume();
   readingTime.rendered(ch, _restorePct, displayedRawLines);
+  window.novelSpeech?.rendered();
   _restorePct = 0;
 }
 
@@ -1297,6 +1304,7 @@ function chapterPosition(anchor) {
 
 let jumpIntent = 0;
 function beginJump() {
+  window.novelSpeech?.interrupt();
   const seq = ++_gotoSeq, intent = ++jumpIntent;
   return () => seq === _gotoSeq && intent === jumpIntent;
 }
@@ -1747,6 +1755,48 @@ function applyReaderDisplay(convert, rules) {
   }
   paintPreview();
 }
+async function openSpeechChapter(url, active, accept) {
+  const rows = BOOK?.chapters || [];
+  const matches = rows.filter(row => row.url === url);
+  if (!url || matches.length !== 1) throw Error('目录无法唯一定位原章节，请从目录核对。');
+  if (!matches[0].downloaded) throw Error('原章节尚未下载。');
+  const idx = rows.indexOf(matches[0]) + 1;
+  const seq = _gotoSeq;
+  const displayed = displayedChapter?.url === url && $('#paper .reader-flow');
+  let response;
+  if (navigator.onLine) {
+    const query = new URLSearchParams({chapter_url:url});
+    try {
+      response = await fetch('/api/books/' + encodeURIComponent(KEY) + '/chapter/' + idx + '?' + query,
+        {cache:'no-store'});
+    } catch { /* The browser can report online after its connection to the library is lost. */ }
+  }
+  let ch;
+  if (response) {
+    if (!response.ok) throw Error('无法读取原章节，请检查本地连接或重新核对目录。');
+    ch = await response.json();
+  } else {
+    ch = displayed ? displayedChapter : window._chCache.peek(idx);
+    if (ch?.url !== url) throw Error('当前无法连接本地书库，本章尚未载入浏览器。');
+  }
+  if (!active() || seq !== _gotoSeq) throw Error('选章已变化。');
+  if (!ch?.downloaded || typeof ch.content !== 'string' || ch.url !== url ||
+      ch.index !== idx || ch.total !== BOOK.total || BOOK.chapters[idx-1]?.url !== url)
+    throw Error('本地正文或目录已变化，请刷新后核对。');
+  if (accept && !accept(ch, readableLines(ch))) return false;
+  if (displayed && ch.revision === displayedChapter.revision && currentIdx === idx) return true;
+  ++_gotoSeq;
+  currentIdx = idx;
+  _restorePct = 0;
+  renderChapter(ch);
+  savePos();
+  return true;
+}
+window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
+  lines:() => displayedRawLines, catalog:() => BOOK?.chapters || [],
+  visible:() => readerLayout.capture(), place:paragraph => readerLayout.place({paragraph, offset:0}),
+  openChapter:openSpeechChapter});
+
 init();
 </script>
 </body>
