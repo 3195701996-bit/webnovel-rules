@@ -147,6 +147,7 @@
     <details class="novel-tools" id="novel-tools">
       <summary class="op-btn">更多工具</summary>
       <div class="novel-tools-actions">
+        {% if request.args.get('key') %}<a class="op-btn" href="{{ url_for('novel_annotation_export_page', book_key=request.args.get('key')) }}">导出划线笔记</a>{% endif %}
         <button class="op-btn" id="recovery-btn" type="button">恢复清洗前原文</button>
         <a class="op-btn" id="original-file" hidden download>保存导入原文件</a>
         <button class="op-btn" id="reader-export-btn" type="button">导出电子书</button>

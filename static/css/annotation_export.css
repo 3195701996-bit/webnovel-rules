@@ -1,0 +1,21 @@
+#shell-main { max-width: 75rem; margin-inline: auto; padding: 1rem; overflow-wrap: anywhere; }
+#shell-main h1 { margin-block: .7rem; }
+#shell-main h2 { font-size: 1.2rem; margin-block: 1rem .6rem; }
+.export-layout { display: grid; gap: .75rem 2rem; }
+.export-layout section { min-width: 0; }
+.export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
+#shell-main :is(.btn, select) { min-height: 48px; }
+#chapter { max-width: 100%; color: inherit; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: .5rem; }
+.export-mark, .note-option { display: flex; align-items: center; gap: .65rem; min-height: 48px; }
+.export-mark { padding-block: .55rem; border-block-end: 1px solid var(--border); }
+.export-mark input, .note-option input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.export-mark small, #card-hint { display: block; color: var(--text-secondary); }
+#preview { margin-block: 1rem; }
+#markdown { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 55vh; overflow: auto; padding: .7rem; border-inline-start: 3px solid var(--accent); }
+#image { display: block; max-width: min(100%, 27rem); height: auto; margin-block: .6rem; }
+#card-pages { font-variant-numeric: tabular-nums; }
+#jump-export { position: sticky; bottom: 4px; background: var(--bg-elevated); }
+@media (min-width: 840px) and (min-height: 600px) {
+  .export-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #jump-export { display: none; }
+}

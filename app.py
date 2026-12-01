@@ -830,6 +830,11 @@ def novel_detail_page():
     return render_template("novel_detail.html")
 
 
+@app.get("/books/<book_key>/notes/export")
+def novel_annotation_export_page(book_key):
+    return render_template("annotation_export.html", book_key=book_key)
+
+
 @app.get("/reading-status")
 def reading_status_page():
     return render_template("reading_status.html")

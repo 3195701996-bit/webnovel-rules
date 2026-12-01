@@ -574,6 +574,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   <section data-list>
     <label>查看范围 <select data-scope><option value="chapter">本章</option><option value="book">全书</option></select></label>
     <button type="button" data-refresh>刷新</button>
+    <a class="btn" href="{{ url_for('novel_annotation_export_page', book_key=book_key, origin='reader') }}">导出划线笔记</a>
     <ol aria-label="笔记列表"></ol>
   </section>
   <form hidden>
