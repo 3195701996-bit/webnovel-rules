@@ -171,9 +171,9 @@ class TestNovelDetailTemplate:
         assert NOVEL_DETAIL.count("e.name === 'AbortError' || gen !== _srcGen") >= 2
 
     def test_c03_chapter_link_preserved(self):
-        # C03 ?ch= 链接不回退
-        assert re.search(r"/reader/' \+ encodeURIComponent\(KEY\) \+ '\?ch=' \+ c\.index",
-                         NOVEL_DETAIL)
+        # The primary action and each downloaded row resolve the original catalog identity.
+        assert "location.href = chapterReaderUrl(first)" in NOVEL_DETAIL
+        assert "if (c.downloaded) it.href = chapterReaderUrl(c)" in NOVEL_DETAIL
 
 
 # ═══════════ node --check：内联脚本语法 ═══════════

@@ -89,6 +89,8 @@ def test_novel_adapter_uses_selected_card_and_folder_through_resume(tmp_path, mo
     work = {'card': card, 'title': '港口注册工程师', 'subtitle': '', 'reading': '港口', 'authors': ['主管'],
             'translators': [], 'updated': '2025-04-05', 'terms': ['港口注册工程师']}
     monkeypatch.setattr(aozora, '_catalog', lambda: ({url: work}, {}))
+    # Sort the fixture catalog independently of the process-wide order of the bundled books.
+    monkeypatch.setattr(aozora, '_catalog_order', aozora._catalog_order.__wrapped__)
     task = CrawlTask(source, url, str(tmp_path))
     search, = task.crawler.search('港口注册工程师')
     browse, = task.crawler.adapter.browse_catalog('catalog:kana', 1)

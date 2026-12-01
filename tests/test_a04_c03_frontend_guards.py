@@ -75,11 +75,20 @@ def _goto_body():
 
 class TestC03ChapterParam:
     def test_detail_chapter_link_carries_ch_param(self):
-        # 书库模式已下载章节链接携带章节参数
-        assert re.search(
-            r"/reader/' \+ encodeURIComponent\(KEY\) \+ '\?ch=' \+ c\.index",
-            NOVEL_DETAIL,
-        )
+        node = shutil.which("node")
+        if node is None:
+            pytest.skip("node is required to exercise the reader URL builder")
+        builder = re.search(r"function chapterReaderUrl\([^)]*\) \{.*?\n\}", NOVEL_DETAIL, re.S)
+        assert builder
+        script = """
+            const assert = require('node:assert/strict');
+            const KEY = '书/100%';
+            const chapter = {index: 42, url: 'https://example.test/read?a=1&b=2#上'};
+            const url = new URL(chapterReaderUrl(chapter), 'http://localhost');
+            assert.equal(url.pathname, '/reader/' + encodeURIComponent(KEY));
+            assert.deepEqual([...url.searchParams], [['ch', '42'], ['chapter_url', chapter.url]]);
+        """
+        subprocess.run([node, "-e", builder.group() + "\n" + script], check=True)
 
     def test_reader_parses_ch_param(self):
         assert "new URLSearchParams(location.search).get('ch')" in READER
