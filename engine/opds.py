@@ -415,12 +415,14 @@ def address(base, href):
 
 
 @contextmanager
-def resource(url, limit, seconds, *, include_charset=False):
+def resource(url, limit, seconds, *, include_charset=False, validate_url=None):
     deadline = time.monotonic() + seconds
     with requests.Session() as session, SpooledTemporaryFile(max_size=2 << 20) as output:
         session.trust_env = False
         session.proxies.update(proxy_dict() or {})
         for _ in range(6):
+            if validate_url is not None:
+                validate_url(url)
             if not address("", url):
                 raise ValueError("书目和文件需要有效的公网 HTTP 或 HTTPS 地址")
             allowed, reason = url_is_public_resolved(url)

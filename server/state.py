@@ -1454,6 +1454,8 @@ def _manga_adapter(key):
     """获取漫画源适配器（单例缓存：避免每次 new 实例导致初始化请求绕过限流/状态混乱）"""
     from engine.manga.manager import get_adapter
     _load_manga_adapters()
+    if key.startswith("ext_"):
+        return get_adapter(key, state_dir=MANGA_STATE_DIR)
     if key not in _manga_adapter_instances:
         state_dir = MANGA_STATE_DIR
         _manga_adapter_instances[key] = get_adapter(key, state_dir=state_dir)
@@ -1470,6 +1472,8 @@ def _manga_read_adapter(key):
     """阅读通道适配器（throttle=False）：img/urls 端点专用，逐张读图不串行"""
     from engine.manga.manager import get_adapter
     _load_manga_adapters()
+    if key.startswith("ext_"):
+        return get_adapter(key, state_dir=MANGA_STATE_DIR)
     if key not in _manga_read_instances:
         ad = get_adapter(key, state_dir=MANGA_STATE_DIR)
         if ad is not None:
@@ -1770,6 +1774,8 @@ def _known_chapter_pages(source, comic_id, chapter_id):
 def _get_chapter_images(ad, source, comic_id, chapter_id):
     """章节图片 URL 列表：内存 300s 热层 → 磁盘 1 天持久层（全源）→
     回源 ad.images()（成功写两层）；同 key 并发单飞合并"""
+    if source.startswith("ext_"):
+        return ad.images(comic_id, chapter_id)
     key = (source, comic_id, chapter_id)
     now = time.time()
     _hot = None

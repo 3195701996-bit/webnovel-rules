@@ -904,6 +904,16 @@ class ImageDownloader:
                 url = self.adapter.image_url(image_url)
                 # P0-1: 请求前 url_is_public_resolved + 逐跳重定向校验
                 # （禁自动跟随，封 302 跳内网）
+                if hasattr(self.adapter, "page_bytes"):
+                    from .image_validation import page_info
+                    from .source_packages import using
+                    # Hold this generation through the final rename, including speculative workers.
+                    with using(self.adapter.key, self.adapter.revision):
+                        content = self.adapter.page_bytes(url)
+                        _check_image_cancelled(cancel_check)
+                        page_info(content, "源包图片", ("JPEG", "PNG", "WEBP"))
+                        self._store_page(cp, content, cancel_check)
+                        return content, cp
                 resp = fetch_image_checked(url, headers, timeout=timeout)
                 _check_image_cancelled(cancel_check)
                 if resp.status_code != 200:

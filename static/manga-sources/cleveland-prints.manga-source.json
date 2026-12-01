@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "packageId": "org.webnovelrules.cleveland-prints",
+  "version": 1,
+  "name": "Cleveland CC0 版画",
+  "pageSize": 3,
+  "hosts": {
+    "catalog": [
+      "openaccess-api.clevelandart.org"
+    ],
+    "manifest": [],
+    "image": [
+      "openaccess-cdn.clevelandart.org"
+    ]
+  },
+  "search": {
+    "url": "https://openaccess-api.clevelandart.org/api/artworks/",
+    "query": {
+      "q": "{q}",
+      "skip": "{offset}",
+      "limit": "{limit}",
+      "has_image": "1",
+      "cc0": "1"
+    },
+    "rows": "data[]",
+    "id": "id",
+    "title": "title",
+    "totalRows": "info.total"
+  },
+  "detail": {
+    "url": "https://openaccess-api.clevelandart.org/api/artworks/{id}",
+    "query": {},
+    "root": "data",
+    "id": "id",
+    "title": "title",
+    "attribution": {
+      "creator": "creators[].description",
+      "credit": "creditline",
+      "link": "url",
+      "rights": "share_license_status"
+    }
+  },
+  "chapters": {
+    "profile": "single-image",
+    "rows": "",
+    "href": "images.web.url",
+    "where": {
+      "share_license_status": "CC0"
+    }
+  }
+}

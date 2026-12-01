@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>漫画源包</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    main {max-width: 44rem; margin: auto; padding: 1rem;}
+    section {margin-block: 1.5rem;} textarea {width:100%;box-sizing:border-box;}
+    button,input[type=file],summary {min-height:48px;} li {margin-block:.7rem;}
+    #review, #installed {overflow-wrap:anywhere;} [role=status] {min-height:1.5em;}
+  </style>
+</head>
+<body><main>
+<a href="/sources">返回内容来源</a><h1>漫画源包</h1>
+<section><h2>安装或升级</h2>
+<button type="button" id="example">预览 Cleveland CC0 版画源</button>
+<p><label>选择声明包 <input type="file" id="file" accept=".json,application/json"></label></p>
+<details><summary>粘贴 JSON</summary><textarea id="json" rows="6" aria-label="漫画源声明"></textarea>
+<button id="paste">预览声明</button></details>
+<section id="review" hidden><h3 id="name"></h3><p id="identity"></p><p id="hosts"></p><p id="added"></p>
+<button id="install">确认安装</button> <button id="cancel">取消</button></section>
+</section>
+<h2>已安装</h2><ul id="installed"></ul><p role="status" id="status"></p>
+</main><script src="/static/js/manga_source_packages.js"></script></body></html>

@@ -709,10 +709,10 @@ class DownloadManager:
         - queued/paused：合并新章节、不丢进度、恢复排队
         - stopped/error/done：重置进度重启（保留封面）"""
         key = f"{source}:{comic_id}"
-        if local_only_work(source, comic_id):
-            return key, "source_retired"
         _kick = False
         with self._lock:
+            if local_only_work(source, comic_id):
+                return key, "source_retired"
             if self._media_deleting and self._related_keys_locked(key) & self._media_deleting:
                 return key, "deleting"
             exist = self._tasks.get(key)
@@ -844,7 +844,7 @@ class DownloadManager:
         if not _valid_download_ids((source, comic_id, *ids)):
             return key, "unavailable"
         pool = getattr(self, "_adapter_pool", {})
-        if source in pool:
+        if source in pool and not source.startswith("ext_"):
             if pool[source] is None:
                 return key, "unavailable"
         elif adapter_class(source) is None:
@@ -856,7 +856,7 @@ class DownloadManager:
         # previous writer first, then serialize the decision with user controls.
         # Neither the scheduler nor a replay can see an uncommitted task.
         with self._save_io_lock, self._lock:
-            if self._auto_receipts is None:
+            if local_only_work(source, comic_id) or self._auto_receipts is None:
                 return key, "unavailable"
             related = self._related_keys_locked(key)
             if related & self._media_deleting:
@@ -1165,6 +1165,18 @@ class DownloadManager:
             return [k for k, v in self._tasks.items()
                     if v.get("status") in ("paused", "stopped", "error")]
 
+    def change_source_package(self, action, body, source=None):
+        from .source_packages import manage
+
+        # Order matches enqueue/resume: manager first, package registry second.
+        with self._lock:
+            def busy(key):
+                prefix = key + ":"
+                return (any(work.startswith(prefix) for work in self._worker_alive)
+                        or any(work.startswith(prefix) and task.get("status") in ("running", "queued", "cancel")
+                               for work, task in self._tasks.items()))
+            return manage(action, body, source, busy)
+
     def all_tasks(self):
         with self._lock:
             return {k: dict(v) for k, v in self._tasks.items()}
@@ -1283,7 +1295,7 @@ class DownloadManager:
                                 else source)
             if not hasattr(self, "_adapter_pool"):
                 self._adapter_pool = {}
-            if transport_source not in self._adapter_pool:
+            if transport_source.startswith("ext_") or transport_source not in self._adapter_pool:
                 self._adapter_pool[transport_source] = get_adapter(
                     transport_source, state_dir=self._get_state_dir())
             ad = self._adapter_pool[transport_source]

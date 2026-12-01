@@ -15,7 +15,8 @@ from pathlib import Path
 from functools import lru_cache
 from types import SimpleNamespace
 
-from flask import Blueprint, current_app, jsonify, request, abort, Response
+from engine.manga import source_packages as packages
+from flask import g, Blueprint, current_app, jsonify, request, abort, Response
 
 from engine.komga_client import KomgaError
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
@@ -72,6 +73,24 @@ _manga_favorites_check_state = {
     "failed": 0, "started_at": 0.0, "finished_at": 0.0,
 }
 _manga_favorites_check_generation = 0
+
+
+@bp.before_request
+def _hold_source_package():
+    source = (request.view_args or {}).get("source", "")
+    if source.startswith("ext_"):
+        with packages.LOCK:
+            if packages.active(source):
+                lease = packages.using(source)
+                lease.__enter__()
+                g.source_package_lease = lease
+
+
+@bp.teardown_request
+def _release_source_package(_exc):
+    lease = g.pop("source_package_lease", None)
+    if lease:
+        lease.__exit__(None, None, None)
 
 
 @bp.before_request
@@ -252,7 +271,7 @@ def api_manga_search():
 def _manga_search_response(q, source, page, order):
     if not q:
         return _err_json("缺少关键词")
-    _cache_key = (q, source, page, order)
+    _cache_key = (q, source, page, order) + packages.stamp()
     # P2-1: 单飞合并——并发同关键词只跑一遍全源搜索，跟随者等结果后命中
     _dev_off = device_offline_hint()
     try:
@@ -348,6 +367,10 @@ def _manga_search_one(a, q, page, order):
                 "cover": c.cover, "tags": c.tags, "source": a.key,
                 "content_topics": getattr(c, "content_topics", []),
                 "source_name": a.name, "total": getattr(c, "total", 0)})
+        if getattr(comics, "has_more", None) is not None:
+            from engine.manga.base import BrowsePage
+            out = BrowsePage(out, comics.total)
+            out.has_more = comics.has_more
         return a.key, out, ""
     except Exception as e:
         # P2-8: 异常原文只进服务端日志，errors 状态通道只放脱敏文案
@@ -378,17 +401,17 @@ def _manga_rows_to_groups(rows):
     return list(groups.values())
 
 
+def _source_search_facts(rows):
+    if hasattr(rows, "has_more"):
+        return {"count": len(rows), "total": rows.total, "has_more": rows.has_more}
+    return {"count": len(rows), "total": max((int(r.get("total") or 0) for r in rows), default=0)}
+
+
 def _manga_page_facts(results, per_source, page):
     """分页契约：前端不再用 page*页大小 反推，改用服务端给出的事实。
     has_more = 任一源本页拉满页大小，或其源站 total 显示后面还有"""
-    _has_more = False
-    for _v in per_source.values():
-        if _v["count"] >= MANGA_PAGE_SIZE:
-            _has_more = True
-            break
-        if _v["total"] and page * MANGA_PAGE_SIZE < _v["total"]:
-            _has_more = True
-            break
+    _has_more = any(v.get("has_more", v["count"] >= MANGA_PAGE_SIZE
+                          or page * MANGA_PAGE_SIZE < v["total"]) for v in per_source.values())
     _total_hits = max((v["total"] for v in per_source.values()), default=0)
     return _has_more, _total_hits
 
@@ -426,6 +449,8 @@ def _warm_search_details(results, source_key="", limit=3):
     _n = 0
     for r in (results or [])[:max(0, limit)]:
         _src = (r.get("source") or source_key or "").strip()
+        if _src.startswith("ext_"):
+            continue
         _cid = str(r.get("id") or "").strip()
         if not _src or not _cid:
             continue
@@ -594,10 +619,7 @@ def _do_manga_search(q, source, page, order="mr", device_offline=None):
                     # 每源独立记录：源站总数 + 本页实际条数。
                     # 多源下单页可返回 页大小×源数 条，用全局 max(total)
                     # 配合 page*30 反推会在多源/末页/去重时全面失准
-                    _per_source[_key] = {
-                        "total": max((int(r.get("total") or 0) for r in _rows),
-                                     default=0),
-                        "count": len(_rows)}
+                    _per_source[_key] = _source_search_facts(_rows)
             # 未完成的任务：如实记入 errors（不静默当"没结果"）
             #   耐心上限提前返回 → "仍在查询"，与真超时区分开
             #   到了自己的期限 → "搜索超时"
@@ -677,7 +699,7 @@ def api_manga_search_stream():
     order = _safe_str_arg("order", maxlen=10)  # 排序（jm: mr/mv/mp/tf/tr/md/pa）
     if not q:
         return _err_json("缺少关键词")
-    _cache_key = (q, source, page, order)
+    _cache_key = (q, source, page, order) + packages.stamp()
     # 搜索缓存命中 → 一次性推全量（瞬时秒回）。
     # 命中判定与 _manga_search_cached 一致（TTL + 空结果不命中）；
     # 这里只读不写，直接读缓存避免 builder 空跑
@@ -776,10 +798,7 @@ def api_manga_search_stream():
                         _errors[_key] = _err
                     else:
                         results.extend(_rows)
-                        _per_source[_key] = {
-                            "total": max((int(r.get("total") or 0)
-                                          for r in _rows), default=0),
-                            "count": len(_rows)}
+                        _per_source[_key] = _source_search_facts(_rows)
                         _groups = _manga_rows_to_groups(_rows)
                     # 每个源完成都发事件（失败源 err 非空、groups 为空，
                     # 前端可即时提示该源失败而非干等）
@@ -1727,6 +1746,15 @@ def api_manga_detail(source, comic_id):
                    or SOURCE_REQUIREMENTS.get(source, {}).get("name") or _manga_adapter_name(source))
     # R49i: copymanga(APP)已停用——但已下载数据必须可读:
     # 本地有 _info.json 时(quick 路径)不依赖适配器
+    if ad is not None and source.startswith("ext_"):
+        try:
+            detail = ad.comic_info(comic_id)
+        except Exception as exc:
+            return _err_response(exc, 502, "来源详情或图像授权暂不可用")
+        chapters = [{"id": ch.id, "name": ch.name, "group": ch.group} for ch in detail.chapters]
+        return jsonify(_ensure_identity(dict(id=comic_id, source=source, source_name=ad.name,
+            title=detail.title, description=detail.description, cover="", chapters=chapters, volumes=[],
+            downloaded=list(_downloaded_ids_for_chapters(source, comic_id, chapters)))))
     _dl_info = os.path.join(MANGA_DOWNLOADS_DIR, source, comic_id, "_info.json")
     _dl_ok = os.path.exists(_dl_info)
     has_local_chapters = False
@@ -2154,6 +2182,8 @@ def _work_read_adapter(source, comic_id):
 
 def _warm_reader_manifest(source, comic_id, chapter_id, *, pages=False, next_chapter=False):
     """Legacy readers delegate warming here. Current readers schedule their own page window."""
+    if source.startswith("ext_"):
+        return
     if request.args.get("prefetch") == "0":
         return
     for enabled, schedule in ((pages, _warm_chapter_images), (next_chapter, _prefetch_next_chapter_images)):
@@ -2220,6 +2250,9 @@ def api_manga_chapter(source, comic_id, chapter_id):
                 pass
             return jsonify(_resp)
         imgs = _get_chapter_images(ad, source, comic_id, chapter_id)
+        if source.startswith("ext_"):
+            prefix = request.path + "/img/"
+            imgs = [prefix + str(i) for i in range(len(imgs))]
         _warm_reader_manifest(source, comic_id, chapter_id, pages=True)
         return jsonify({"images": imgs, "count": len(imgs),
                         "source": source, "comic_id": comic_id,
@@ -2460,7 +2493,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
             out = []
             # 混淆源（jm 等：图片块倒序）缺页必须走服务器懒下载通道——直连
             # CDN 只会拿到未还原的乱序图（页面看起来是花的）
-            _scr = source in PRIVATE_SOURCE_KEYS or hasattr(ad, "unscramble_image")
+            _scr = source.startswith("ext_") or source in PRIVATE_SOURCE_KEYS or hasattr(ad, "unscramble_image")
             for i in range(_n):
                 if i in _idx:
                     out.append({"local": True,
@@ -2481,7 +2514,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         ad, imgs = _manga_read_images(ad, source, comic_id, chapter_id)
         # 混淆源（jm 等：图片块倒序，需服务器还原）→ 一律走服务器懒下载通道，
         # 避免 App/浏览器直连 CDN 拿到未还原的乱序图片
-        _scrambled = source in PRIVATE_SOURCE_KEYS or hasattr(ad, "unscramble_image")
+        _scrambled = source.startswith("ext_") or source in PRIVATE_SOURCE_KEYS or hasattr(ad, "unscramble_image")
         out = []
         for i, u in enumerate(imgs):
             if _scrambled:
@@ -2661,7 +2694,7 @@ def api_manga_cover(source, comic_id):
     _hit = _serve_local_cover(source, comic_id)
     if _hit is not None:
         return _hit
-    if local_only_work(source, comic_id) or source == CBZ_SOURCE or request.args.get("catalog") == "local":
+    if source.startswith("ext_") or local_only_work(source, comic_id) or source == CBZ_SOURCE or request.args.get("catalog") == "local":
         abort(404, "本地无封面")
     if source == "komga":
         try:
@@ -2807,6 +2840,8 @@ def api_manga_cover_proxy():
     source = _safe_seg(request.args.get("source", ""), "漫画源")
     if source in PRIVATE_SOURCE_KEYS:
         return _err_json("家庭书库封面请使用作品封面接口", 404)
+    if source.startswith("ext_"):
+        return _err_json("声明包不提供独立封面代理", 404)
     if source in RETIRED_SOURCE_KEYS:
         return _err_json("漫画源已移除", 404)
     url = (request.args.get("url") or "").strip()
@@ -4735,7 +4770,7 @@ def _read_downloader(ad, source, comic_id):
     旧实现每请求 new 实例——实例级并发信号量/节流随实例销毁，形同虚设。
     阅读通道：不节流（阅读优先，下载任务才节流防风控）+ 高并发 8"""
     from engine.manga.downloader import ImageDownloader
-    key = (source, comic_id)
+    key = (source, comic_id, ad.revision) if source.startswith("ext_") else (source, comic_id)
     with _img_dl_lock:
         dl = _img_dl_cache.get(key)
         if dl is None:
@@ -5953,6 +5988,8 @@ def api_manga_proxy(source, comic_id, chapter_id):
     source = _safe_seg(source, "漫画源")
     comic_id = _safe_comic_id(source, comic_id)
     chapter_id = _safe_seg(chapter_id, "章节")
+    if source.startswith("ext_"):
+        return _err_json("请通过本章的页码读取声明包图片", 404)
     if local_only_work(source, comic_id):
         return _err_json("作品已退出在线目录", 404)
     """CDN 图片代理：浏览器直连失败时的降级通道

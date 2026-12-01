@@ -79,6 +79,7 @@ from server import manga_comicinfo
 from server import manga_volume_export
 from server import book_activity, manga_source_migration, reading_position
 from server import manga_read_lists
+from server import manga_source_packages
 from server import manga_api as _manga_api
 from server import capabilities as _capabilities
 from server import storage_api as _storage_api
@@ -103,6 +104,7 @@ app.register_blueprint(_novel_api.bp)
 app.register_blueprint(novel_calendar.bp)
 app.register_blueprint(novel_annotations.bp)
 app.register_blueprint(reader_han.bp)
+app.register_blueprint(manga_source_packages.bp)
 app.register_blueprint(_manga_api.bp)
 app.register_blueprint(manga_metadata.bp)
 app.register_blueprint(manga_comicinfo.bp)
