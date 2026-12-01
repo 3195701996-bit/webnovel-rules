@@ -1,5 +1,7 @@
 package com.webnovel.mobile
 
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +26,7 @@ fun ReaderEditionDialog(
     onOpenChapter: (Int, String) -> Unit,
     onExport: (String, String) -> Unit,
 ) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     // Preserve user options, but never persist a preview revision: recreating
     // the dialog must require a fresh read-only check before opening SAF.
@@ -135,6 +138,10 @@ fun ReaderEditionDialog(
                     }
                 }
                 if (format == "epub") {
+                    TextButton(enabled = !busy && !checking, onClick = {
+                        ctx.startActivity(Intent(ctx, EpubUpdateActivity::class.java).putExtra("key", bookKey)
+                            .putExtra("clean", clean).putExtra("omit", omit).putExtra("vertical", vertical))
+                    }, modifier = Modifier.testTag("epub_update_entry")) { Text("更新已有 EPUB") }
                     FilterChip(
                         selected = vertical, enabled = !busy,
                         onClick = { vertical = !vertical; report = null; status = "排版已变更，请重新预览。" },

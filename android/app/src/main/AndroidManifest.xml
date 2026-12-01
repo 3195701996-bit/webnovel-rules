@@ -56,6 +56,13 @@
             </intent-filter>
         </activity>
 
+        <provider android:name=".ManagedEpubProvider" android:authorities="${applicationId}.epubs"
+            android:exported="true" android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS" android:label="本应用 EPUB">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <activity android:name=".EpubUpdateActivity" android:exported="false" />
+
         <activity android:name=".DailyReminderActivity" android:exported="false"
             android:taskAffinity=".dailyReading" android:excludeFromRecents="true" />
         <service android:name=".DailyReminderJob" android:exported="false"
