@@ -76,6 +76,7 @@ from server import novel_api as _novel_api
 from server import novel_calendar, novel_annotations
 from server import manga_metadata
 from server import manga_comicinfo
+from server import manga_read_lists
 from server import manga_api as _manga_api
 from server import capabilities as _capabilities
 from server import storage_api as _storage_api
@@ -101,6 +102,7 @@ app.register_blueprint(reader_han.bp)
 app.register_blueprint(_manga_api.bp)
 app.register_blueprint(manga_metadata.bp)
 app.register_blueprint(manga_comicinfo.bp)
+app.register_blueprint(manga_read_lists.bp)
 app.register_blueprint(_storage_api.bp)
 app.register_blueprint(_net_api.bp)
 app.register_blueprint(_shelves.bp)

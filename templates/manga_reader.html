@@ -213,8 +213,10 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 {% set cid = request.args.get('cid') %}
 {% set local = request.args.get('catalog') == 'local' or src == 'local_cbz' %}
 {% set parent = url_for('manga_detail_page', source=src, id=cid, title=request.args.get('title'), catalog='local' if local else none) if src and cid else url_for('manga_page') %}
+{% set from_list = request.args.get('read_list') and request.args.get('list_entry') %}
+{% if from_list %}{% set parent = url_for('manga_read_lists.page', id=request.args.get('read_list')) %}{% endif %}
 <div class="reader-top hidden" id="reader-top">
-  <a class="back" id="work-parent" data-reader-back href="{{ parent }}" aria-label="{{ '返回作品目录' if src and cid else '返回漫画浏览' }}">←</a>
+  <a class="back" id="work-parent" data-reader-back href="{{ parent }}" aria-label="{{ '返回阅读清单' if from_list else '返回作品目录' if src and cid else '返回漫画浏览' }}">←</a>
   <button type="button" class="ttl" id="ttl" aria-controls="settings-panel" onclick="toggleSettings(true)"></button>
   <button type="button" class="toc-btn" aria-controls="toc-panel" aria-expanded="false" onclick="toggleToc(true)">☰ 目录</button>
   <div id="reader-zoom" class="reader-zoom" role="group" aria-label="页面缩放">
@@ -378,6 +380,11 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;"
       oninput="renderToc(this.value)">
   </div>
+  {% if from_list %}
+  <nav aria-label="阅读清单"><a class="btn" href="{{ parent }}">返回阅读清单</a>
+    <button class="btn" id="list-next" type="button">清单下一册</button>
+    <button class="btn" id="list-retry" type="button" hidden>重试记录卷册</button><p role="status" id="list-status"></p></nav>
+  {% endif %}
   <div class="toc-list" id="toc-list" tabindex="-1" role="group" aria-label="章节目录"></div>
 </div>
 
@@ -404,7 +411,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
-<script src="/static/js/work_parent.js"></script>
+{% if not from_list %}<script src="/static/js/work_parent.js"></script>{% endif %}
 <script src="/static/js/manga_reader_hand_layout.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -2014,6 +2021,7 @@ bindMangaPageMarks({
   onClose() { window.scheduleReaderControlsHide(); }
 });
 </script>
+{% if from_list %}<script src="/static/js/manga_read_list_position.js"></script>{% endif %}
 <script src="/static/js/manga_auto_read.js"></script>
 <script src="/static/js/manga_reader_magnifier.js"></script>
 <script src="/static/js/reading_intervals.js"></script>

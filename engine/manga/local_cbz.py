@@ -59,7 +59,7 @@ def _metadata(archive, metadata):
         return {}, {}
     root = _metadata_xml(archive, metadata)
     fields = {k: (root.findtext('{*}' + k) or '').strip()
-              for k in ('Title', 'Series', 'Number', 'Volume', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
+              for k in ('Title', 'Series', 'Number', 'Volume', 'Year', 'Writer', 'Summary', 'Manga', 'Genre', 'Tags')}
     namespace = root.tag.removesuffix('ComicInfo')
     labels = (value for name in ('Genre', 'Tags')
               for value in (root.findtext(namespace + name) or '').split(','))
@@ -296,6 +296,7 @@ def _unpack(original, stage, name):
                                   for t in fields.get(name, '').split(',') if t.strip()))
         return {'title': title, 'author': fields.get('Writer', ''), 'intro': fields.get('Summary', ''),
                 'series': fields.get('Series', ''), 'volume': fields.get('Volume', ''),
+                'number': fields.get('Number', ''), 'year': fields.get('Year', ''),
                 'tags': tags, 'content_topics': fields.get('content_topics', []),
                 'page_direction': 'rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr',
                 'chapters': chapters, 'embedded_bookmarks': bookmarks, 'spread_version': 1}

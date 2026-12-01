@@ -79,6 +79,19 @@ def _database(write):
         yield db
 
 
+def manga_version_labels():
+    """Expose explicit reader labels without following a preferred sibling."""
+    with _database(False) as db:
+        if db is None:
+            return {}
+        labels = {}
+        for (entry,) in db.execute("SELECT entry FROM editions"):
+            item = json.loads(entry)
+            if item["kind"] == "manga" and item.get("label"):
+                labels[state.manga_identity_source(item["source"]), item["key"]] = item["label"]
+        return labels
+
+
 def _group(db, ident, work):
     """One snapshot for the selected edition and its siblings; unseen editions stay virtual."""
     rows = () if db is None else db.execute(

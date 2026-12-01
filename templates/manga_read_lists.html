@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>阅读清单 · 收藏</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/manga_read_lists.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="read-lists">
+<a href="{{ '/read-lists' if request.args.get('id') else '/library?tab=favorites' }}">← {{ '阅读清单' if request.args.get('id') else '收藏' }}</a>
+<h1 id="heading">阅读清单</h1>
+<p id="notice" role="status"></p>
+{% if not request.args.get('id') %}
+<ul id="lists"></ul>
+<h2>导入 ComicRack 清单</h2>
+<form id="import"><label>CBL 文件 <input name="file" type="file" accept=".cbl,.xml" required></label>
+<button class="btn" type="submit">导入清单</button></form>
+<h2>新建清单</h2>
+<form id="create"><label>清单名称 <input name="name" maxlength="256" required></label>
+<button class="btn" type="submit">新建清单</button></form>
+{% else %}
+<section id="detail" hidden><p id="summary"></p>
+<div class="actions"><button id="edit" class="btn">编辑清单</button><a id="resume" class="btn" hidden>继续上次卷册</a></div>
+<div id="tools" hidden><label>清单名称 <input id="name" maxlength="256"></label>
+<div class="actions"><button id="add" class="btn">添加卷册</button><button id="save" class="btn primary">保存清单</button>
+<button id="cancel" class="btn">放弃更改并重新读取</button></div></div>
+<ol id="entries"></ol>
+</section>
+<dialog id="picker" aria-labelledby="picker-title"><h2 id="picker-title">选择卷册版本</h2>
+<form id="search"><label>查找本机卷册 <input type="search" name="q" maxlength="512"></label><button class="btn">查找</button></form>
+<p id="picker-status" role="status"></p><ul id="books"></ul>
+<div class="actions"><button class="btn" id="prev">上一页</button><button class="btn" id="next">下一页</button>
+<button class="btn" id="close">关闭</button></div></dialog>
+{% endif %}
+</main><script src="/static/js/common.js"></script><script src="/static/js/manga_read_lists.js"></script>
+</body></html>

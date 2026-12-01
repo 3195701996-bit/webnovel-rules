@@ -1,0 +1,13 @@
+.read-lists { max-width:54rem; margin:auto; padding:clamp(1rem,4vw,2.25rem); overflow-wrap:anywhere; }
+.read-lists :is(h1,h2) { margin-block:.7em; }
+.read-lists :is(form,.actions) { display:flex; align-items:end; flex-wrap:wrap; gap:.5rem; margin-block:.6rem; }
+.read-lists label { display:grid; gap:.3rem; min-width:0; }
+.read-lists input { font:inherit; color:inherit; background:var(--bg-card); border:1px solid var(--border); border-radius:.4rem; padding:.45rem; max-width:100%; box-sizing:border-box; }
+.read-lists ol, .read-lists ul { padding-inline-start:1.75rem; }
+.read-lists li { padding:.6rem .25rem; border-bottom:1px solid var(--border); }
+.read-lists li small { display:block; margin-block:.3rem; color:var(--text-secondary); }
+.read-lists :is(button,a.btn) { min-height:44px; }
+.read-lists dialog { width:min(36rem,calc(100% - 2rem)); max-height:80dvh; margin:auto; padding:1rem;
+  background:var(--bg-card); color:var(--text-primary); border:1px solid var(--border); border-radius:.6rem; overflow:auto; }
+.read-lists dialog::backdrop { background:rgb(0 0 0 / .35); }
+.read-lists [hidden] { display:none!important; }
