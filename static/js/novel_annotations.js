@@ -11,9 +11,10 @@ function novelTextPoint(p, offset, preferNext = false) {
 
 // The API addresses Unicode code points in original paragraphs. DOM Ranges and
 // the existing display projector address UTF-16 boundaries in rendered text.
-function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, closeReaderToc, read}) {
+function bindNovelAnnotations({dictionary, key, chapter, lines, projectionAt, beginJump, closeReaderToc, read}) {
   const dialog = document.querySelector('#novel-annotations');
   const chip = document.querySelector('#annotation-selection');
+  const toolbar = chip.parentElement;
   const opener = document.querySelector('#annotations-open');
   const field = selector => dialog.querySelector(selector);
   const list = field('[data-list]'), scope = field('[data-scope]'), rows = field('ol');
@@ -89,32 +90,50 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
     return match.quote.length ? {...anchor, start, end, quote:match.quote} : null;
   }
 
+  let dismissedRange;
   function showChip() {
     selectionFrame = 0;
     if (pressed && !dialog.open) return;
-    snapshot = dialog.open ? null : selection();
+    const current = getSelection();
+    const range = current.rangeCount && current.getRangeAt(0);
+    if (dismissedRange && range && range.compareBoundaryPoints(Range.START_TO_START, dismissedRange) === 0 &&
+        range.compareBoundaryPoints(Range.END_TO_END, dismissedRange) === 0) {
+      toolbar.hidden = true;
+      return;
+    }
+    dismissedRange = null;
+    const blocked = Boolean(document.querySelector("dialog[open]"));
+    const hasWord = dictionary.updateSelection(blocked);
+    snapshot = blocked ? null : selection();
     chip.hidden = !snapshot;
-    if (!snapshot) return;
+    toolbar.hidden = !snapshot && !hasWord;
+    if (toolbar.hidden) return;
     const rect = getSelection().getRangeAt(0).getBoundingClientRect();
     if (matchMedia('(pointer:coarse) and (max-width:600px)').matches) {
       // The system's lookup/copy controls and drag handles stay beside the text.
       const bar = document.querySelector('.mobile-bar').getBoundingClientRect();
-      const bottom = (bar.height ? bar.top : innerHeight) - chip.offsetHeight - 8;
-      const overlaps = rect.bottom > bottom && rect.top < bottom + chip.offsetHeight && rect.left < chip.offsetWidth + 8;
-      chip.style.left = '8px';
-      chip.style.top = Math.max(4, overlaps ? rect.top - chip.offsetHeight - 12 : bottom) + 'px';
+      const bottom = (bar.height ? bar.top : innerHeight) - toolbar.offsetHeight - 8;
+      const overlaps = rect.bottom > bottom && rect.top < bottom + toolbar.offsetHeight && rect.left < toolbar.offsetWidth + 8;
+      toolbar.style.left = '8px';
+      toolbar.style.top = Math.max(4, overlaps ? rect.top - toolbar.offsetHeight - 12 : bottom) + 'px';
     } else {
-      chip.style.top = (rect.top > chip.offsetHeight + 8 ? rect.top - chip.offsetHeight - 8 :
-        Math.min(innerHeight - chip.offsetHeight - 4, rect.bottom + 8)) + 'px';
-      chip.style.left = Math.max(4, Math.min(innerWidth - chip.offsetWidth - 4, rect.left)) + 'px';
+      toolbar.style.top = (rect.top > toolbar.offsetHeight + 8 ? rect.top - toolbar.offsetHeight - 8 :
+        Math.min(innerHeight - toolbar.offsetHeight - 4, rect.bottom + 8)) + 'px';
+      toolbar.style.left = Math.max(4, Math.min(innerWidth - toolbar.offsetWidth - 4, rect.left)) + 'px';
     }
   }
   function queueSelection() {
     if (!selectionFrame) selectionFrame = requestAnimationFrame(showChip);
   }
   document.addEventListener('selectionchange', queueSelection);
-  window.addEventListener('scroll', () => { if (!chip.hidden) queueSelection(); }, {passive:true});
+  window.addEventListener('scroll', () => { if (!toolbar.hidden) queueSelection(); }, {passive:true});
   window.addEventListener('resize', queueSelection);
+  document.querySelector('#word-dictionary').addEventListener('close', () => {
+    const sel = getSelection();
+    dismissedRange = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
+    toolbar.hidden = true;
+  });
+  document.querySelector('#paper').addEventListener('pointerdown', () => { dismissedRange = null; });
   // Snapshot before the native button takes focus. Leave all events on the
   // reading surface alone, including long-press, copy and dictionary lookup.
   chip.addEventListener('pointerdown', () => { pressed = selection(); });
@@ -161,7 +180,8 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
   async function chapterChanged() {
     const id = ++chapterRequest, ch = chapter();
     visibleItems = visibleItems.filter(it => it.url === ch?.url);
-    pressed = snapshot = null; chip.hidden = true;
+    pressed = snapshot = null; chip.hidden = toolbar.hidden = true;
+    queueSelection();
     schedulePaint();
     if (!confirmed(ch)) return;
     try {
@@ -173,7 +193,7 @@ function bindNovelAnnotations({key, chapter, lines, projectionAt, beginJump, clo
   }
 
   function openDialog() {
-    chip.hidden = true;
+    chip.hidden = toolbar.hidden = true;
     if (!dialog.open) {
       closeReaderToc();
       dialog.showModal();

@@ -1,0 +1,21 @@
+#reading-selection-tools { position:fixed; z-index:82; display:flex; gap:.3rem; max-width:calc(100vw - 8px); }
+#reading-selection-tools[hidden], #reading-selection-tools button[hidden], #word-dictionary [hidden] { display:none; }
+#reading-selection-tools #annotation-selection { position:static; }
+#dictionary-selection, #word-dictionary :is(button,input,select) {
+  font:inherit; color:var(--text); background:var(--bg-card); border:1px solid var(--border);
+  border-radius:.5rem; padding:.45rem .65rem; max-width:100%; box-sizing:border-box;
+}
+#dictionary-selection, #word-dictionary :is(button,summary) { min-height:44px; cursor:pointer; }
+#word-dictionary { box-sizing:border-box; width:min(35rem,calc(100vw - 1rem)); max-height:calc(100dvh - 1rem);
+  margin:auto; padding:1rem; border:1px solid var(--border); border-radius:.8rem;
+  background:var(--bg-card); color:var(--text); overflow:auto; overflow-wrap:anywhere; }
+#word-dictionary::backdrop { background:#0006; }
+#word-dictionary header { display:flex; align-items:center; justify-content:space-between; }
+#word-dictionary h2 { font-size:1.2rem; }
+#word-dictionary form label { display:block; margin:.5rem 0; }
+#word-dictionary [data-results] { padding-inline-start:1.8rem; }
+#word-dictionary li { margin:.6rem 0; }
+#word-dictionary li p { white-space:pre-wrap; }
+#word-dictionary [data-installed] { list-style:none; padding:0; }
+#word-dictionary [data-installed] button { margin:.25rem; }
+#word-dictionary details { border-top:1px solid var(--border); padding-top:.7rem; margin-top:.7rem; }

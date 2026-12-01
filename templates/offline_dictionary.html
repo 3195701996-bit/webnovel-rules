@@ -1,0 +1,16 @@
+<dialog id="word-dictionary" aria-labelledby="dictionary-heading">
+  <header><h2 id="dictionary-heading">离线查词</h2><button type="button" data-close>关闭</button></header>
+  <form data-search><label>查询文字 <input name="word" required autocomplete="off"></label>
+    <label>词典 <select name="dictionary"><option value="">全部词典</option></select></label>
+    <button type="submit">查释义</button></form>
+  <p role="status" data-status></p><ol data-results></ol>
+  <button type="button" data-next hidden>更多释义</button>
+  <details data-manage><summary>管理离线词典</summary>
+    <p>选择同名的 .ifo、.idx（或 .idx.gz）、.dict（或 .dict.dz），有 .syn 别名文件时一起选择。</p>
+    <form data-import><label>StarDict 词典文件 <input type="file" multiple required name="files" accept=".ifo,.idx,.gz,.dict,.dz,.syn"></label>
+      <label><input type="checkbox" name="copy" checked> 同时保存到此浏览器，断开书库后可查</label>
+      <button type="submit">导入词典</button></form>
+    <p role="status" data-manage-status></p><ul data-installed></ul>
+    <button type="button" data-refresh>刷新词典列表</button>
+  </details>
+</dialog>

@@ -14,7 +14,7 @@
 
 `GET /api/offline-dictionaries/lookup?q=...&id=...&offset=0`。省略 id 查全部，每页 20 条。返回 `{ok:true,query,results:[{dictionary_id,dictionary_name,ordinal,word,definition}],next_offset:null|整数}`。无结果返回 200、空数组。释义为纯文本，可含换行。相同词头保留每个索引项，一个索引项经多个匹配词命中只出现一次。
 
-匹配键为去两端空白、Unicode NFKC、与语言环境无关的小写转换。保留原词头和重音；词典自带的异体、别名从 .syn 解析。查询限 1–255 个 Unicode 码点。按词典名称、ID、原始索引序号排序。词典选择属于客户端。
+匹配键为去两端空白、Unicode NFKC、与语言环境无关的小写转换。保留原词头和重音；词典自带的异体、别名从 .syn 解析。查询限 1–255 个 Unicode 码点。按词典名称、ID、原始索引序号排序。词典选择属于客户端。HTML、XDXF 和 Pango 标记提取为文字；图片、声音、脚本和资源链接均不加载。只有二进制资源的词条会显示缺少文字释义的提示。
 
 ## Android 脱离服务读取
 
@@ -33,6 +33,6 @@ ORDER BY d.name,d.id,e.ordinal LIMIT 21 OFFSET ?;
 
 ## 浏览器断网副本
 
-`GET /api/offline-dictionaries/<id>/entries?offset=0` 按 ordinal 返回 `{ok:true,entries:[{ordinal,word,definition,terms:[规范化匹配键]}],next_offset:null|整数}`。浏览器从管理面板保存整本副本，全部页接收完毕才可用于断开书库后的查询。删除某词典时清理本浏览器的该副本，其他离线设备可在重新连接后核对书库。
+`GET /api/offline-dictionaries/<id>/entries?offset=0` 按 ordinal 返回 `{ok:true,entries:[{ordinal,word,definition,terms:[规范化匹配键]}],next_offset:null|整数}`。浏览器从管理面板保存整本副本，全部页接收完毕才可用于断开书库后的查询。删除某词典时清理本浏览器的该副本，其他离线设备在重新连接并打开面板后核对书库。已打开的正文页可以断开服务继续查词；从未加载过的网页仍需由书库提供。中断的浏览器复制可在管理面板重试。
 
 格式依据项目维护的 [StarDict 文件规范](https://github.com/huzheng001/stardict-3/blob/master/dict/doc/StarDictFileFormat)。

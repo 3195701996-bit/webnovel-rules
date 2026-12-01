@@ -4,7 +4,7 @@ function bindNovelKeyboardReading({layout, guide, projectionAt, closeToc, naviga
   const paper = document.querySelector('#paper');
   const help = document.querySelector('#keyboard-reading-help');
   const caret = document.querySelector('#keyboard-reading-caret');
-  const notes = document.querySelector('#novel-annotations');
+  const dialogs = [...document.querySelectorAll('#novel-annotations,#word-dictionary')];
   let body, anchor, head, focused, noteNavigation, frame;
 
   function canRead(index) {
@@ -151,21 +151,23 @@ function bindNovelKeyboardReading({layout, guide, projectionAt, closeToc, naviga
   });
   // Only a dialog opened from our focused paragraph can resume this selection.
   // A successful "回到原文" owns its new position and chapter.
-  notes.addEventListener('beforetoggle', e => {
-    if (e.newState === 'open' && focused && document.activeElement === focused) {
-      noteNavigation = navigation();
-      help.hidden = caret.hidden = true;
-    }
-  });
-  notes.addEventListener('close', () => {
-    if (notes.open || noteNavigation === undefined) return;
-    if (body?.isConnected && noteNavigation === navigation() &&
-        (document.activeElement === focused || document.activeElement === document.body)) present();
-    else release();
-    noteNavigation = undefined;
-  });
+  for (const dialog of dialogs) {
+    dialog.addEventListener('beforetoggle', e => {
+      if (e.newState === 'open' && focused && document.activeElement === focused) {
+        noteNavigation = navigation();
+        help.hidden = caret.hidden = true;
+      }
+    });
+    dialog.addEventListener('close', () => {
+      if (dialog.open || noteNavigation === undefined) return;
+      if (body?.isConnected && noteNavigation === navigation() &&
+          (document.activeElement === focused || document.activeElement === document.body)) present();
+      else release();
+      noteNavigation = undefined;
+    });
+  }
   document.addEventListener('focusin', e => {
-    if (body && e.target !== focused && !notes.contains(e.target)) release();
+    if (body && e.target !== focused && !dialogs.some(dialog => dialog.contains(e.target))) release();
   });
   paper.addEventListener('pointerdown', () => { if (body) release(); });
   new MutationObserver(() => { if (body && !body.isConnected) release(); }).observe(paper, {childList:true});

@@ -179,3 +179,52 @@ def test_concurrent_import_and_cross_library_isolation(fixture_libraries):
     use("other")
     assert c.get(API).json["dictionaries"] == []
     assert find(c, "bank").json["results"] == []
+
+
+def _interrupt_install(directory, raw):
+    import os
+    from engine import offline_dictionaries, stardict
+
+    populate = stardict.populate
+
+    def interrupted(db, *args):
+        db.execute("PRAGMA cache_size=5")
+        written = 0
+
+        def trace(statement):
+            nonlocal written
+            if statement.startswith("INSERT INTO terms"):
+                written += 1
+                if written == 250:
+                    os._exit(17)
+
+        db.set_trace_callback(trace)
+        populate(db, *args)
+
+    stardict.populate = interrupted
+    offline_dictionaries.install(directory, [(f"新版本.{ext}", BytesIO(b)) for ext, b in raw.items()])
+
+
+def test_process_interruption_recovers_old_index_and_retries(shelf):
+    import multiprocessing
+
+    c, root = shelf
+    first = upload(c, parts()).json["dictionary"]
+    raw = parts([("port", "潮汐测绘资料" * 90)] * 300, [], sequence="m")
+    process = multiprocessing.get_context("spawn").Process(target=_interrupt_install, args=(root, raw))
+    process.start()
+    try:
+        process.join(20)
+        assert process.exitcode == 17
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join()
+    assert c.get(API).json["dictionaries"] == [first]
+    assert find(c, "port").json["results"] == []
+    again = upload(c, raw)
+    assert again.status_code == 201
+    assert (
+        find(c, "port", id=again.json["dictionary"]["id"], offset=299).json["results"][0]["ordinal"]
+        == 299
+    )

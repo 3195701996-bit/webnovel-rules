@@ -7,6 +7,7 @@
 <title>阅读 · webnovel_rules</title>
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/novel_annotations.css">
+<link rel="stylesheet" href="/static/css/offline_dictionary.css">
 <link rel="stylesheet" href="/static/css/annotation_topics.css">
 <style>
 /* ── 书库阅读器手机体验（对齐在线阅读器）── */
@@ -261,7 +262,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <body>
 <button type="button" id="reveal-reader-tools" hidden>显示阅读工具</button>
 <button type="button" class="btn" data-keyboard-read id="keyboard-reading-entry">从当前位置键盘阅读正文</button>
-<p id="keyboard-reading-help" hidden>↑↓ 移段，←→ 移字，Home / End 到段首或段末。按住 Shift 选文，Alt + Shift + N 划线或查看笔记，Esc 退出键盘阅读。</p>
+<p id="keyboard-reading-help" hidden>↑↓ 移段，←→ 移字，Home / End 到段首或段末。按住 Shift 选文，Alt + Shift + N 划线或查看笔记，Alt + Shift + D 查词，Esc 退出键盘阅读。</p>
 <span id="keyboard-reading-caret" aria-hidden="true" hidden></span>
 <header class="topbar novel-reader-header">
   <a class="btn" id="work-parent" data-reader-back
@@ -557,7 +558,11 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button type="button" class="btn small" data-batch="1" hidden>下一组</button>
   </footer>
 </dialog>
+<div id="reading-selection-tools" role="group" aria-label="正文选区操作" hidden>
 <button type="button" id="annotation-selection" hidden aria-haspopup="dialog" aria-controls="novel-annotations">划线批注</button>
+<button type="button" id="dictionary-selection" aria-keyshortcuts="Alt+Shift+D" title="查词（Alt+Shift+D）" hidden aria-haspopup="dialog" aria-controls="word-dictionary">查词</button>
+</div>
+{% include "offline_dictionary.html" %}
 <dialog id="novel-annotations" aria-labelledby="annotation-heading">
   <header><h2 id="annotation-heading" tabindex="-1">划线笔记</h2><button type="button" data-close>关闭</button></header>
   <section data-list>
@@ -643,6 +648,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
+<script src="/static/js/offline_dictionary_cache.js"></script>
+<script src="/static/js/offline_dictionary.js"></script>
 <script src="/static/js/novel_annotations.js"></script>
 <script src="/static/js/novel_keyboard_reading.js"></script>
 <script src="/static/js/annotation_tags.js"></script>
@@ -1739,6 +1746,7 @@ async function readBookmarkChapter(ch, anchor, active, dialog = $('#novel-locati
 const getAliasRules = bindNovelAliasEditor(KEY, rules => applyReaderDisplay(convertHan, rules));
 const getHanMode = bindNovelHanMode(convert => applyReaderDisplay(convert, getAliasRules()));
 annotations = bindNovelAnnotations({
+  dictionary:bindOfflineDictionary(),
   key:KEY, chapter:() => displayedChapter, lines:() => displayedRawLines, projectionAt, beginJump, closeReaderToc,
   read(location, active, close, verifyRange) {
     return readJump({index:location.index, url:location.url, revision:location.revision}, active, close,
