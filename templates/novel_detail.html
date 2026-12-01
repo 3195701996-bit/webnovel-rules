@@ -45,6 +45,11 @@
 .op-btn[hidden] { display:none; }
 .op-btn.danger:hover { color:var(--red); border-color:var(--red); }
 .novel-tools { margin-block-end:10px; }
+#novel-recap > summary { font-size:.875rem; }
+#novel-recap ol { list-style:none; padding:0; overflow-wrap:anywhere; }
+#novel-recap li + li { padding-top:.5rem; border-top:1px solid var(--border); }
+#novel-recap li p { margin:.25rem 0 .75rem; white-space:pre-wrap; }
+#novel-recap button[hidden] { display:none; }
 .novel-tools[hidden] { display:none; }
 .novel-tools .ops-row { margin:0; padding:0; }
 .novel-tools-actions .op-btn { justify-content:center; text-align:center; }
@@ -147,6 +152,14 @@
     <button class="fn-btn fn-download" id="dl-btn" style="display:none;">↓ 下载本书</button>
     <a class="op-btn" href="#catalog-label" id="jump-catalog" hidden>目录</a>
   </div>
+  {% if request.args.get('key') %}
+  <details class="novel-tools" id="novel-recap" data-key="{{ request.args.get('key') }}">
+    <summary class="op-btn">无剧透前情回顾</summary>
+    <p role="status"></p>
+    <ol></ol>
+    <button type="button" class="op-btn" hidden>重试</button>
+  </details>
+  {% endif %}
   {% include 'detail_accent.html' %}
   <details class="novel-tools" id="novel-tools" hidden>
     <summary class="op-btn">更多工具</summary>
@@ -241,6 +254,7 @@
 <script src="/static/js/reader_export.js"></script>
 <script src="/static/js/novel_metadata.js"></script>
 <script src="/static/js/novel_txt_chapters.js"></script>
+<script src="/static/js/novel_recap.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
 const KEY = params.get('key') || '';

@@ -631,6 +631,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_reader_layout.js"></script>
 <script src="/static/js/novel_reading_guide.js"></script>
 <script src="/static/js/novel_reading_time.js"></script>
+<script src="/static/js/novel_recap_reader.js"></script>
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
@@ -1159,7 +1160,8 @@ function chapterParagraph(ch, line, paragraph) {
     return '<p><img loading="lazy"' + size + ' style="display:block;max-width:100%;height:auto;margin:auto" src="/api/books/'
       + encodeURIComponent(KEY) + '/assets/' + image.file + '" alt="' + escapeHtml(displayText(image.decorative ? '' : image.alt || '插图')) + '"></p>';
   }
-  const tag = ch.unavailable_images?.includes(text) ? '<p data-unavailable-image>' : '<p>';
+  const tag = ch.unavailable_images?.includes(text) ? '<p data-unavailable-image>'
+    : paragraph == null ? '<p>' : '<p data-recap-paragraph="' + paragraph + '">';
   return tag + escapeHtml(paragraph == null ? displayText(text) : projectionAt(paragraph).text) + '</p>';
 }
 
@@ -1349,6 +1351,8 @@ document.addEventListener('visibilitychange', () => {
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); },
   projectionAt);
 const chapterSeek = bindNovelChapterSeek(readerLayout, () => _gotoSeq, savePos);
+const recapReader = bindNovelRecapReader({key:KEY, paper:$('#paper'), chapter:() => displayedChapter,
+  projectionAt, previewing:() => chapterSeek.previewing()});
 const readingTime = bindNovelReadingTime(readerLayout);
 const readingGuide = bindNovelReadingGuide(readerLayout, () => { ++_gotoSeq; savePos(); });
 function closeReaderToc() {
@@ -1374,8 +1378,11 @@ document.addEventListener('beforetoggle', event => {
   if (event.target.tagName === 'DIALOG' && event.newState === 'open') ++jumpIntent;
 }, true);
 
-async function readJump(target, active, close, {selection, chapterStart = false, verifyRange} = {}) {
+function readJump(...args) {
   const pending = beginJump();
+  return recapReader.duringJump(pending, () => readChapterJump(pending, ...args));
+}
+async function readChapterJump(pending, target, active, close, {selection, chapterStart = false, verifyRange} = {}) {
   const current = () => pending() && active();
   const stale = '目标位置已变更，请刷新阅读器后重新选择';
   const local = localCatalog ? readerCatalog.localTarget(target.index, target.url) : null;

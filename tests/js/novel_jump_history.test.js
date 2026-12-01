@@ -120,6 +120,7 @@ function harness() {
       characterNumber(target) { return target.offset + 1; }
     },
     readingGuide:{follow() {}},
+    recapReader:{duringJump:(_current, action) => action()},
     renderChapter(ch) { context.displayedChapter = ch; rendered.push(ch.index); },
     savePos() { saves++; },
     localCatalog:false, refreshCatalogForChapter: async () => false,
