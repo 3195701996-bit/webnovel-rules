@@ -105,8 +105,10 @@ def test_editions_keyboard_contrast_and_reader_independence(libraries, reader_br
       localStorage.setItem('reader_settings', JSON.stringify({theme:'sepia'}));
       localStorage.setItem('manga_reader_settings', JSON.stringify({bright:'night'}));
     }""")
-    # Reach the control by tabbing from its preceding link.
+    # Follow the visible reading actions in document order.
     page.locator("#jump-catalog").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#novel-recap > summary")).to_be_focused()
     page.keyboard.press("Tab")
     fixed_mode = page.get_by_role("radio", name="固定配色")
     expect(fixed_mode).to_be_focused()
