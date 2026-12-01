@@ -1989,7 +1989,8 @@ def api_resolve_paragraph_reference(book_key):
 
 
 @bp.route("/api/books/<book_key>/daily-plan", methods=["GET", "POST"])
-def api_book_daily_plan(book_key):
+@bp.route("/api/books/<book_key>/daily-plan/schedule", methods=["GET", "POST"], defaults={"calendar": True})
+def api_book_daily_plan(book_key, calendar=False):
     import sqlite3
     from datetime import date
     from engine.novel_daily_plan import daily_plan, local_day, PlanError
@@ -2015,7 +2016,11 @@ def api_book_daily_plan(book_key):
             state = load_book_state(str(state_path))
             if not state:
                 return _err_json("本机没有这本书", 404)
-            result = daily_plan(directory, state, day, command)
+            if calendar:
+                from engine.novel_daily_schedule import schedule
+                result = schedule(directory, state, day, params, command is not None)
+            else:
+                result = daily_plan(directory, state, day, command)
     except PlanError as exc:
         return jsonify(exc.body), exc.status
     except CatalogConflict:

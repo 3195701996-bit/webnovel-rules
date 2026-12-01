@@ -160,6 +160,25 @@ def _read_plan(db):
     return dict(row)
 
 
+def checked_portion(db, edition, revision, number):
+    row = db.execute("SELECT * FROM portions WHERE number=?", (number,)).fetchone()
+    if not row:
+        raise PlanError("本书的阅读计划记录不完整", 409, "unavailable")
+    part = {"number": row["number"], "chars": row["chars"]}
+    # Check interior chapters too. An edited chapter between the endpoints must
+    # not be acknowledged against the old text. Other portions are read on demand.
+    for idx in range(row["first_ch"], row["last_ch"] + 1):
+        ch, lines = edition.page(idx, revision)
+        saved = db.execute("SELECT revision FROM chapters WHERE idx=?", (idx,)).fetchone()
+        if not saved or ch["revision"] != saved["revision"]:
+            raise _changed(revision)
+        for field, prefix in (("start", "first"), ("end", "last")):
+            if idx == row[prefix + "_ch"]:
+                p, at = row[prefix + "_p"], row[prefix + "_offset"]
+                part[field] = loc.location(ch, lines, p, at, at + 1)
+    return part
+
+
 def _summary(db, edition, plan, day):
     revision = plan["revision"]
     if plan["edition"] != edition.signature:
@@ -168,22 +187,7 @@ def _summary(db, edition, plan, day):
     summary["available"] = plan["status"] == "active" and day.isoformat() >= plan["ready_on"]
     summary["portion"] = None
     if plan["completed"] < plan["total"]:
-        row = db.execute("SELECT * FROM portions WHERE number=?", (plan["completed"] + 1,)).fetchone()
-        if not row:
-            raise PlanError("本书的阅读计划记录不完整", 409, "unavailable")
-        part = {"number": row["number"], "chars": row["chars"]}
-        # Check interior chapters too. An edited chapter between the endpoints must
-        # not be acknowledged against the old text. Other portions are read on demand.
-        for idx in range(row["first_ch"], row["last_ch"] + 1):
-            ch, lines = edition.page(idx, revision)
-            saved = db.execute("SELECT revision FROM chapters WHERE idx=?", (idx,)).fetchone()
-            if not saved or ch["revision"] != saved["revision"]:
-                raise _changed(revision)
-            for field, prefix in (("start", "first"), ("end", "last")):
-                if idx == row[prefix + "_ch"]:
-                    p, at = row[prefix + "_p"], row[prefix + "_offset"]
-                    part[field] = loc.location(ch, lines, p, at, at + 1)
-        summary["portion"] = part
+        summary["portion"] = checked_portion(db, edition, revision, plan["completed"] + 1)
     return {"eligible": True, "plan": summary}
 
 
@@ -217,19 +221,25 @@ def daily_plan(directory, state, day, command):
             summary = _summary(db, edition, plan, day)
             if command is None:
                 return summary
-            if action == "pause" and plan["status"] == "active":
+            from .novel_daily_schedule import has_calendar, update_legacy_action
+            allowed = ((action == "pause" and plan["status"] == "active")
+                       or (action == "resume" and plan["status"] == "paused")
+                       or (action == "complete" and summary["plan"]["available"]))
+            if not allowed:
+                raise PlanError("当前份额不能执行这项操作，请刷新计划", 409, "conflict")
+            if has_calendar(db):
+                update_legacy_action(db, plan, day, action)
+            elif action == "pause":
                 plan["status"] = "paused"
-            elif action == "resume" and plan["status"] == "paused":
+            elif action == "resume":
                 plan["status"] = "active"
-            elif action == "complete" and summary["plan"]["available"]:
+            else:
                 if day == date.max:
                     raise PlanError("日期超出每日计划范围")
                 plan["completed"] += 1
                 plan["ready_on"] = (day + timedelta(days=1)).isoformat()
                 if plan["completed"] == plan["total"]:
                     plan["status"] = "done"
-            else:
-                raise PlanError("当前份额不能执行这项操作，请刷新计划", 409, "conflict")
             next_revision = uuid4().hex
             # Validate the next installment before committing anything. On conflict
             # callers can still rebuild with the actual persisted revision.
