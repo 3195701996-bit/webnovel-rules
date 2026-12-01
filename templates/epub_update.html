@@ -1,16 +1,18 @@
 <dialog id="epub-update" class="novel-cleaning" aria-labelledby="epub-update-title">
   <h2 id="epub-update-title">更新已有 EPUB</h2>
   <div class="epub-update-body">
-    <p>选择本书此前导出的 EPUB。为保留外部编辑器中的更改，浏览器将下载带修订记录的副本。</p>
+    <p>选择本书此前导出的 EPUB，核对章节变化和修订记录。</p>
     <p data-options></p>
     <button type="button" class="op-btn" data-pick autofocus>选择已有 EPUB</button>
     <input type="file" accept=".epub,application/epub+zip" aria-label="选择 EPUB 原件" hidden>
     <p data-file></p>
+    <button type="button" class="op-btn" data-backup hidden>下载预览原件备份</button>
     <div data-diff></div>
   </div>
   <p role="status"></p>
   <div class="novel-cleaning-actions">
     <button type="button" data-close>返回导出</button>
+    <button type="button" data-replace hidden>更新原文件</button>
     <button type="button" data-confirm disabled>确认并下载更新副本</button>
   </div>
 </dialog>

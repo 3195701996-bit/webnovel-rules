@@ -269,10 +269,13 @@ def test_cancel_pending_update_and_reopen(book, tmp_path, monkeypatch):
     original = app.view_functions[endpoint]
 
     def delayed(**kwargs):
+        # Delay delivery of an actual completed edition. Chrome can cancel the upload
+        # socket when the dialog closes, so consume the body before parking the response.
+        response = original(**kwargs)
         entered.set()
         try:
             assert release.wait(10)
-            return original(**kwargs)
+            return response
         finally:
             finished.set()
 
