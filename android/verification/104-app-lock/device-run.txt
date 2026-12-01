@@ -1,0 +1,11 @@
+PASS No enrolled credential keeps app lock off
+PASS System PIN enables lock only after successful confirmation
+PASS Pixel launcher recent task card is obscured
+PASS Returning directly from live overview requires verification
+PASS Signed notification opens its own gated reader and reaches the original chapter
+PASS Both private export activities require unlock; all manifest targets use gate
+PASS Cold shortcut, cancelled unlock, retried PIN and search destination
+PASS External share is held until verification then restores the exact URL
+PASS Warm return during grace retains Settings
+PASS Expired grace requires PIN; cancelled disable retains policy; verified disable survives restart
+PASS System-enrolled virtual fingerprint enables and unlocks after process death

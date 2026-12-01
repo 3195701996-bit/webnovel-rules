@@ -112,11 +112,15 @@ def main():
     shell("input", "keyevent", "KEYCODE_WAKEUP")
     shell("wm", "dismiss-keyguard")
     shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
-    run = shell("am", "instrument", "-w", "-e", "class",
-                "com.webnovel.mobile.ReaderLockReminderTest#seedDedicatedLibraryAndReminder",
-                APP + ".test/androidx.test.runner.AndroidJUnitRunner")
-    if "OK (1 test)" not in run or "INSTRUMENTATION_STATUS_CODE: -3" in run:
-        raise RuntimeError(run)
+    def instrument(method):
+        result = shell("am", "instrument", "-w", "-r", "-e", "class", "com.webnovel.mobile." + method,
+                       APP + ".test/androidx.test.runner.AndroidJUnitRunner")
+        (args.evidence / (method.split("#")[0] + ".log")).write_text(result)
+        codes = re.findall(r"^INSTRUMENTATION_STATUS_CODE: (-?\d+)$", result, re.MULTILINE)
+        if codes != ["1", "0"] or "OK (1 test)" not in result:
+            raise RuntimeError(result)
+
+    instrument("ReaderLockReminderTest#seedDedicatedLibraryAndReminder")
     title = shell("run-as", APP, "cat", "cache/lock-reminder-title")
     chapter = shell("run-as", APP, "cat", "cache/lock-reminder-chapter")
     launch()
@@ -170,11 +174,7 @@ def main():
         find(chapter, partial=True)
         check_trial("Signed notification opens its own gated reader and reaches the original chapter")
         shell("am", "force-stop", APP)
-        internal = shell("am", "instrument", "-w", "-e", "class",
-                         "com.webnovel.mobile.AppLockEntryDeviceTest#coldExportActivitiesStartAtTheLock",
-                         APP + ".test/androidx.test.runner.AndroidJUnitRunner")
-        if "OK (1 test)" not in internal or "INSTRUMENTATION_STATUS_CODE: -3" in internal:
-            raise RuntimeError(internal)
+        instrument("AppLockEntryDeviceTest#coldExportActivitiesStartAtTheLock")
         check_trial("Both private export activities require unlock; all manifest targets use gate")
         launch("com.webnovel.mobile.shortcut.NOVEL_SEARCH")
         locked()
@@ -211,7 +211,7 @@ def main():
         unlock()
         find("小说搜索")
         shell("input", "keyevent", "KEYCODE_BACK")
-        tap("应用锁 · 离开 1 分钟后锁定")
+        setting()
         tap("验证并关闭应用锁")
         credential(cancel=True)
         find("离开 1 分钟后锁定（当前）")
@@ -240,8 +240,9 @@ def main():
                 time.sleep(.45)
             find("Fingerprint added")
             tap("DONE")
+            shell("am", "force-stop", APP)
             launch()
-            tap("应用锁 · 未开启")
+            setting()
             tap("离开应用立即锁定")
             fingerprint("确认应用锁设置")
             find("离开应用立即锁定（当前）")
