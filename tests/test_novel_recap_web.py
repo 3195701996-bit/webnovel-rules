@@ -4,7 +4,7 @@ from urllib.parse import quote
 import pytest
 
 from novel_reader_controls import open_chapter_steps, reveal_reader_tools
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries  # noqa: PLC0414 - shared pytest fixture
 
 expect = pytest.importorskip("playwright.sync_api").expect
 FIRST = "🧭清晨在码头领取测量表。"
