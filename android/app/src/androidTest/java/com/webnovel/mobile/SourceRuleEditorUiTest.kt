@@ -56,7 +56,20 @@ class SourceRuleEditorUiTest {
         tagged("rule_editor").performScrollToNode(hasTestTag(tag))
         return tagged(tag)
     }
-    private fun set(tag: String, value: String) = row(tag).performTextReplacement(value)
+    private fun set(tag: String, value: String) {
+        val node = row(tag)
+        node.performTextReplacement(value)
+        node.assertTextContains(value)
+        // Finish the field before scrolling to another section. A rising IME can
+        // otherwise bring its caret back into view during the test's scroll.
+        ui.activityRule.scenario.onActivity {
+            androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        ui.waitUntil("收起字段键盘", 8_000) {
+            ui.runOnIdle { ViewCompat.getRootWindowInsets(ui.activity.window.decorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) != true }
+        }
+    }
     private fun scan(text: String) {
         val match = hasText(text, substring = true)
         tagged("rule_results").performScrollToNode(match)
@@ -79,11 +92,11 @@ class SourceRuleEditorUiTest {
         assertEquals(r.body.take(180), 200, r.code)
         JSONObject(r.body)
     }
-    private fun externalDetailChange() = runBlocking {
+    private fun externalChange(stage: String, rule: String) = runBlocking {
         val dto = document()
         val reply = gateway.httpPost(ep.port, path, JSONObject()
-            .put("revision", dto.get("revision")).put("stage", "detail")
-            .put("rules", JSONObject().put("name", "header@text")).toString())
+            .put("revision", dto.get("revision")).put("stage", stage)
+            .put("rules", JSONObject().put("name", rule)).toString())
         assertEquals(reply.body.take(180), 200, reply.code)
     }
     private fun back() = ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -105,6 +118,13 @@ class SourceRuleEditorUiTest {
     @Test fun stagesPreviewWithoutWritingThenResolveConcurrentSave() {
         val before = source.readBytes()
         open()
+        stage("toc")
+        row("rule_paste").performClick()
+        set("rule_sample", "<ul><li><a href='/chapter/2'>第二章 雾潮</a></li></ul>")
+        tagged("rule_preview").performClick()
+        scan("第二章 雾潮")
+        scan("$base/chapter/2")
+        back()
         stage("content")
         set("rule_field_content", "$.passage")
         row("rule_paste").performClick()
@@ -127,7 +147,8 @@ class SourceRuleEditorUiTest {
         ui.activityRule.scenario.recreate()
         row("rule_field_name").assertTextContains("a@text")
         row("rule_sample").assertTextContains("沿岸第70册", substring = true)
-        externalDetailChange()
+        externalChange("detail", "header@text")
+        externalChange("search", "span@text")
         tagged("rule_save").performClick()
         waitFor(hasText("草稿已保留", substring = true))
         tap("保留草稿")
@@ -136,6 +157,7 @@ class SourceRuleEditorUiTest {
         tap("核对最新规则")
         tap("知道了")
         row("rule_field_name").assertTextContains("a@text")
+        waitFor(hasText("当前版本：span@text")).assertIsDisplayed()
         shot("冲突核对")
         tagged("rule_save").performClick()
         tap("知道了")
@@ -163,12 +185,12 @@ class SourceRuleEditorUiTest {
         row("rule_url").performImeAction()
         row("rule_paste").performClick()
         tagged("rule_preview").assertIsNotEnabled()
-        set("rule_sample", "<h1>适配器样本</h1>")
-        tagged("rule_sample").performTouchInput { click() }
+        row("rule_sample").performScrollTo().performTouchInput { click() }
         ui.waitUntil("系统软键盘展开", 10_000) {
             ui.runOnIdle { ViewCompat.getRootWindowInsets(ui.activity.window.decorView)
                 ?.isVisible(WindowInsetsCompat.Type.ime()) == true }
         }
+        tagged("rule_sample").performTextInput("<h1>适配器样本</h1>")
         Shell.run("input keyevent KEYCODE_MOVE_END")
         Shell.run("input text Probe")
         tagged("rule_sample").assertTextContains("Probe", substring = true)
@@ -212,5 +234,11 @@ class SourceRuleEditorUiTest {
         tagged("rule_preview").performClick()
         scan("Rule Sample Title")
         shot("地址试跑")
+        back()
+        set("rule_url", "https://httpbingo.org/status/503")
+        tagged("rule_preview").performClick()
+        waitFor(hasText("HTTP 502", substring = true))
+        tap("知道了")
+        row("rule_url").assertTextContains("https://httpbingo.org/status/503")
     }
 }

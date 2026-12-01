@@ -182,10 +182,10 @@ class SourceManageUiTest {
         waitText("设置")
         rule.onAllNodesWithText("设置")[0].performClick()
         waitText("书源管理")
-        rule.onAllNodesWithText("书源管理")[0].performClick()
+        rule.onAllNodesWithText("书源管理")[0].performScrollTo().performClick()
 
         // 1) 筛选行在位（口径与批量操作一致：全部/启用/停用/验证通过/失败/未验证）
-        waitText("全部", substring = true)
+        rule.waitUntil(30_000) { rule.onAllNodes(hasTestTag("book_sources")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("src_filter_all").assertExists()
         rule.onNodeWithTag("src_filter_verified").assertExists()
         rule.onNodeWithTag("src_filter_unverified").assertExists()
@@ -197,18 +197,18 @@ class SourceManageUiTest {
         ev("批量入口在位：启用验证通过的 / 停用验证失败的")
 
         // 3) 点「验证通过」筛选：摘要必须出现"筛选后 N 个"（证明筛选真的生效）
-        rule.onNodeWithTag("src_filter_verified").performClick()
+        rule.onNodeWithTag("src_filter_verified").performScrollTo().performClick()
         rule.waitUntil(20_000) { texts("筛选后", substring = true) > 0 }
         rule.onNodeWithText("筛选后", substring = true).assertIsDisplayed()
         ev("点「验证通过」后摘要显示筛选后条数")
 
         // 4) 点「未验证」筛选：同样必须给出筛选后条数（换一个筛选口径再验一次）
-        rule.onNodeWithTag("src_filter_unverified").performClick()
+        rule.onNodeWithTag("src_filter_unverified").performScrollTo().performClick()
         rule.waitUntil(20_000) { texts("筛选后", substring = true) > 0 }
         ev("点「未验证」后摘要仍显示筛选后条数")
 
         // 5) 回到「全部」：摘要不再带筛选后缀（不残留上一个筛选状态）
-        rule.onNodeWithTag("src_filter_all").performClick()
+        rule.onNodeWithTag("src_filter_all").performScrollTo().performClick()
         rule.waitUntil(20_000) { texts("筛选后", substring = true) == 0 }
         assertTrue("回到全部后不应残留筛选提示", texts("筛选后", substring = true) == 0)
         ev("回「全部」后筛选提示消失（状态不残留）")
