@@ -1,0 +1,30 @@
+#annotation-selection, #novel-annotations button, #novel-annotations select {
+  min-height: 48px; padding: .45rem .8rem; border: 1px solid var(--border); border-radius: .55rem;
+  background: var(--bg-card); color: var(--text); font: inherit; cursor: pointer;
+}
+#annotation-selection { position: fixed; z-index: 82; box-shadow: 0 2px 10px #0003; }
+#annotation-selection, #novel-annotations [type=submit] { background: var(--accent); color: var(--on-accent, white); }
+#novel-annotations {
+  box-sizing: border-box; width: min(35rem, calc(100% - 1rem)); max-height: calc(100dvh - 1rem);
+  margin: auto; padding: .85rem; border: 1px solid var(--border); border-radius: .8rem;
+  background: var(--bg-card); color: var(--text); overflow: auto; overscroll-behavior: contain;
+}
+#novel-annotations::backdrop { background: #0006; }
+#novel-annotations header, #novel-annotations footer, #novel-annotations .annotation-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .4rem;
+}
+#novel-annotations header { justify-content: space-between; margin-bottom: .5rem; }
+#novel-annotations h2 { font-size: 1.15rem; margin: 0; }
+#novel-annotations ol { list-style: none; padding: 0; }
+#novel-annotations li { padding-block: .8rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+#novel-annotations blockquote { margin: .5rem 0; padding-inline-start: .7rem; border-inline-start: 3px solid var(--accent); }
+#novel-annotations blockquote, #novel-annotations .annotation-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+#novel-annotations form blockquote { max-height: 22dvh; overflow: auto; }
+#novel-annotations form label { display: block; margin-bottom: .6rem; }
+#novel-annotations textarea { width: 100%; box-sizing: border-box; display: block; color: inherit; background: var(--bg); font: inherit; padding: .5rem; }
+#novel-annotations [role=status]:empty, #novel-annotations [hidden], #annotation-selection[hidden] { display: none; }
+#novel-annotations [role=status] { margin: .55rem 0 0; overflow-wrap: anywhere; }
+::highlight(novel-note-yellow) { background-color: #f1c94066; text-decoration: underline #ad8000; }
+::highlight(novel-note-green) { background-color: #6ac08866; text-decoration: underline #28834e; }
+::highlight(novel-note-blue) { background-color: #65aeed66; text-decoration: underline #337cae; }
+::highlight(novel-note-rose) { background-color: #eb8ca666; text-decoration: underline #bb5075; }

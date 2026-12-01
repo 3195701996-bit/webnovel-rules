@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>阅读 · webnovel_rules</title>
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/novel_annotations.css">
 <style>
 /* ── 书库阅读器手机体验（对齐在线阅读器）── */
 :root { --reader-fs: 17px; --reader-lh: 1.9; }
@@ -299,6 +300,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     </div>
     <button class="btn" id="locations-open" type="button">书签与正文查找</button>
     <div id="publication-entries">
+      <button class="btn small" id="annotations-open" type="button" aria-controls="novel-annotations" aria-haspopup="dialog"
+        aria-keyshortcuts="Alt+Shift+N" title="划线笔记（Alt+Shift+N）">划线笔记</button>
       <button class="btn small" id="references-open" type="button" aria-haspopup="dialog" aria-controls="novel-references">段落引用</button>
       <button class="btn small" id="daily-plan-open" type="button" aria-haspopup="dialog" aria-controls="novel-daily-plan" hidden>每日分段阅读计划</button>
       <button class="btn small" id="jump-history-open" type="button" aria-haspopup="dialog" aria-controls="jump-history">最近跳转</button>
@@ -565,6 +568,25 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button type="button" class="btn small" data-batch="1" hidden>下一组</button>
   </footer>
 </dialog>
+<button type="button" id="annotation-selection" hidden aria-haspopup="dialog" aria-controls="novel-annotations">划线批注</button>
+<dialog id="novel-annotations" aria-labelledby="annotation-heading">
+  <header><h2 id="annotation-heading" tabindex="-1">划线笔记</h2><button type="button" data-close>关闭</button></header>
+  <section data-list>
+    <label>查看范围 <select data-scope><option value="chapter">本章</option><option value="book">全书</option></select></label>
+    <button type="button" data-refresh>刷新</button>
+    <ol aria-label="笔记列表"></ol>
+  </section>
+  <form hidden>
+    <blockquote aria-label="所选原文"></blockquote>
+    <label>划线颜色 <select name="color">
+      <option value="yellow">黄色</option><option value="green">绿色</option>
+      <option value="blue">蓝色</option><option value="rose">玫红色</option>
+    </select></label>
+    <label>批注（选填）<textarea name="note" rows="3"></textarea></label>
+    <footer><button type="submit">保存划线</button><button type="button" data-cancel>取消</button></footer>
+  </form>
+  <p role="status" aria-live="polite"></p>
+</dialog>
 <dialog id="novel-references" aria-labelledby="references-title">
   <header><h2 id="references-title">段落引用</h2><button type="button" class="btn small" data-close autofocus>关闭</button></header>
   <form id="reference-create">
@@ -621,6 +643,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
+<script src="/static/js/novel_annotations.js"></script>
 <script src="/static/js/novel_calendar_subscription.js"></script>
 <script src="/static/js/novel_daily_schedule.js"></script>
 <script src="/static/js/novel_daily_plan.js"></script>
@@ -633,6 +656,7 @@ const KEY = {{ book_key | tojson }};
 let BOOK = null;        // 书籍详情（含目录）
 let displayedChapter = null;
 let displayedRawLines = [];
+let annotations;
 let convertHan = text => text;
 let projectText = NovelNameAliases.projector([], convertHan);
 const projectedLines = new Map();
@@ -1108,6 +1132,7 @@ function renderChapter(ch) {
     scrollTocToCurrent();
   }
   // 恢复上次章内滚动位置（仅进入时首次渲染消费）；切章/翻章仍从顶部开始
+  annotations?.chapterChanged();
   readingGuide.prepare();
   readerLayout.rendered(_restorePct);
   readingGuide.resume();
@@ -1280,7 +1305,7 @@ document.addEventListener('beforetoggle', event => {
   if (event.target.tagName === 'DIALOG' && event.newState === 'open') ++jumpIntent;
 }, true);
 
-async function readJump(target, active, close, {selection, chapterStart = false} = {}) {
+async function readJump(target, active, close, {selection, chapterStart = false, verifyRange} = {}) {
   const pending = beginJump();
   const current = () => pending() && active();
   const stale = '目标位置已变更，请刷新阅读器后重新选择';
@@ -1296,6 +1321,7 @@ async function readJump(target, active, close, {selection, chapterStart = false}
     if (ch.url !== target.url || (target.revision && target.revision !== ch.revision) ||
         !ch.downloaded || typeof ch.content !== 'string' || !Number.isSafeInteger(ch.index) || ch.index < 1)
       throw Error(stale);
+    if (verifyRange) target = {...target, ...verifyRange(ch)};
     const line = target.paragraph === -1 ? ch.name : readableLines(ch)[target.paragraph];
     if (typeof line !== 'string' || (target.offset != null &&
         (!Number.isInteger(target.offset) || target.offset < 0 || target.offset >= line.length))) throw Error(stale);
@@ -1642,6 +1668,13 @@ async function readBookmarkChapter(ch, anchor, active) {
 
 const getAliasRules = bindNovelAliasEditor(KEY, rules => applyReaderDisplay(convertHan, rules));
 const getHanMode = bindNovelHanMode(convert => applyReaderDisplay(convert, getAliasRules()));
+annotations = bindNovelAnnotations({
+  key:KEY, chapter:() => displayedChapter, lines:() => displayedRawLines, projectionAt, beginJump, closeReaderToc,
+  read(location, active, close, verifyRange) {
+    return readJump({index:location.index, url:location.url, revision:location.revision}, active, close,
+      {verifyRange:ch => verifyRange(ch, readableLines(ch))});
+  }
+});
 bindNovelLocations({
   key: KEY, beginJump, getHanMode, getAliasRules,
   visible() {
@@ -1706,6 +1739,7 @@ function applyReaderDisplay(convert, rules) {
         markExcerpt(p, projection, Number(mark.dataset.sourceStart), Number(mark.dataset.sourceEnd));
       } else if (p.textContent !== projection.text) p.textContent = projection.text;
     });
+    annotations?.displayChanged();
     if (position) readerLayout.place(position);
     if (guide) readingGuide.follow(guide);
     readingTime.schedule();
