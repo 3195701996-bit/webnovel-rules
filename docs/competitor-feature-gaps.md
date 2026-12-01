@@ -142,7 +142,7 @@
 | 054 | 缺少入口 | 原文与译文对照 | 支持书籍级翻译并并列显示原文。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
 | 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端字形切换、正文查找与原文定位已验](4.0.0-development.md#小说阅读字形与原文定位) |
-| 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
+| 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | [Web 与 Android 已测出版版式、隐藏脚注与精确返回](api/publication-reading.md) |
 | 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | Web、Android 导出已测。Foliate 实际翻章并验证日文竖排和短数字纵中横。[验收](4.0.0-development.md#东亚竖排-epub) |
 | 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | [双端跳读、回读与离线范围已验证](4.0.0-development.md#小说续读前的前情回顾) |
 | 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
@@ -168,7 +168,7 @@
 | 073 | 缺少入口 | 墨水屏专用漫画输出 | 按设备分辨率、彩色墨水屏特性和目标格式转换，改善缩放与网纹。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [双端导出并用独立阅读器核对](4.0.0-development.md#为墨水屏导出漫画) |
 | 074 | 缺少入口 | 写入可交换的漫画元数据 | 把作者、卷册、系列资料写入漫画文件，让其他书库能读取。 | [ComicTagger](https://github.com/comictagger/comictagger#readme)、[Komga](https://github.com/gotson/komga#readme) | [双端导出整册、单卷与单话，已用独立解析器校验](4.0.0-development.md#导出带书目信息的漫画) |
 | 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | [双端整书与跨作品内页核对已验](4.0.0-development.md#跨作品核对整书与漫画内页) |
-| 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | [Web 下载页已验证拖放预览、选择来源、逐项确认和失败重试](../tests/test_download_links_web.py) |
+| 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | [Web 多链接入队及重试](../tests/test_download_links_web.py) · [Android 宽窄屏实测入队，读回小说和漫画图片](../android/app/src/androidTest/java/com/webnovel/mobile/DownloadLinksEngineDeviceTest.kt) |
 | 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | [双端制作、系统保存与断网翻章已验证](4.0.0-development.md#把多个订阅编成一期离线电子书) |
 | 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
 | 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) | [共享、Web 与 Android 已测多批版本比较、逐章冲突和恢复重试](4.0.0-development.md#清洗批次检查点) |
@@ -215,7 +215,7 @@
 | 106 | 缺少入口 | 长按应用图标直达最近章节 | 系统快捷方式能从启动器打开上次读的章节或指定功能。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 桌面的最近阅读与搜小说已验收](4.0.0-development.md#从-android-桌面继续阅读) |
 | 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端漫画单手布局已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
 | 108 | 可深化 | 书库移除后的限时撤销 | 用户取消单部漫画的收藏后，可从提示条撤销。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | [双端验证恢复收藏、追更订阅及独立倒计时](4.0.0-development.md#取消漫画收藏后撤销) |
-| 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) | 待核验 |
+| 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) | [Web 并行普通阅读与临时阅读](../tests/test_private_reading_web.py) · [Android 已验旧进度、跳读记录和离线书库](../android/app/src/androidTest/java/com/webnovel/mobile/PrivateReadingDeviceTest.kt) |
 | 110 | 可深化 | 纯键盘完成阅读与标注 | Web 已有部分翻页和导航；还可逐段移动焦点、划线、打标签和写批注，免鼠标。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | [Web 纯键盘选文、标签与批注已验证](4.0.0-development.md#用键盘阅读正文和标注) |
 
 ## 第二轮实操问题 · 第 111 至 122 项
@@ -264,7 +264,7 @@
 | 130 | 缺少入口 | 对方在看纸书，告诉我翻到第 42 页 | 识别出版方的 page-list，能用原标号跳到段落并返回。改变字号后定位相同。无纸书页码的书隐藏入口。 | [Thorium Desktop 阅读导航](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | [双端已验，含原书页码、字号变化与返程](4.0.0-development.md#按纸书页码和书内导航跳转) |
 | 131 | 可深化 | 目录有几百项，想直接跳过前言到正文，或回查插图表 | 在现有目录旁展示书中实际声明的 landmarks，按目标锚点打开。普通小说目录和导航都指向同一正文时只显示一次。 | [Thorium 的 landmarks](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | [双端已验，含正文捷径和重复目录项](4.0.0-development.md#按纸书页码和书内导航跳转) |
 | 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | [双端已验，含出版者声明、缺省与旧书](4.0.0-development.md#开书前查看出版者无障碍信息) |
-| 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | 待核验 |
+| 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | [共享与 Web 已测分角色朗读、同段恢复和本机语音](api/publication-reading.md)，Android 正在整版联调 |
 
 4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。CBR 和分成两张原图的半页拼接仍待补齐。[双端开发与验收记录](4.0.0-development.md)
 
