@@ -149,6 +149,7 @@ def preview():
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_suffix(".part")
     digest, size = hashlib.sha256(), 0
+    staged = False
     try:
         with temp.open("xb") as stream:
             while block := upload.stream.read(1 << 20):
@@ -191,11 +192,14 @@ def preview():
                 "INSERT INTO previews VALUES (?,?,?,?)",
                 (token, key, json.dumps(meta, ensure_ascii=False), time.time() + TTL),
             )
+        staged = True
         return jsonify(token=token, existing=bool(existing), book=book)
     except ValueError as exc:
         return error(str(exc), 400)
     finally:
         temp.unlink(missing_ok=True)
+        if not staged:
+            target.unlink(missing_ok=True)
 
 
 @bp.delete("/api/audiobooks/preview/<token>")
@@ -326,7 +330,7 @@ def progress(key):
             (
                 pos,
                 rate,
-                time.time(),
+                time.time() if pos != row["position_ms"] else row["last_played"],
                 writer,
                 seq,
                 row["writer_base"] if same else rev,

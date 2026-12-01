@@ -1,6 +1,10 @@
 import concurrent.futures
 import hashlib
 import io
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -167,3 +171,56 @@ def test_shared_storage_and_repair_missing_media(shelf, monkeypatch):
     repaired = commit(client, stage(client, "本地.mp3", raw).json["token"]).json
     assert not repaired["created"] and repaired["book"]["position_ms"] == 2400
     assert client.get(loc + "/audio").data == raw
+
+
+def test_failed_disk_commit_and_fresh_process_restore(shelf, monkeypatch):
+    from server import audiobooks
+
+    client, root = shelf
+    raw = (SAMPLES / "harbour.m4b").read_bytes()
+
+    def no_space(_):
+        raise OSError("fixture disk failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(audiobooks, "sync_dir", no_space)
+        assert stage(client, "书.m4b", raw).status_code == 503
+    assert (
+        not list((root / "audiobooks/media").iterdir())
+        and client.get(API).json["books"] == []
+    )
+    b = commit(client, stage(client, "书.m4b", raw).json["token"]).json["book"]
+    path = API + "/" + b["id"] + "/progress"
+    r = client.post(path, json={"position_ms": 0, "speed": 1.25, "revision": 0})
+    assert r.json["book"]["last_played"] == 0
+    saved = client.post(
+        path, json={"position_ms": 3260, "speed": 1.25, "revision": 1}
+    ).json["book"]
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            """
+import json
+from app import app
+from server.audiobooks import cleanup
+cleanup()
+c = app.test_client()
+b, = c.get('/api/audiobooks').json['books']
+r = c.get('/api/audiobooks/'+b['id']+'/audio',headers={'Range':'bytes=96-111'})
+print(json.dumps([b,r.status_code,r.data.hex()]))
+""",
+        ],
+        env={
+            **os.environ,
+            "WR_DATA_DIR": str(root),
+            "WR_SOURCES_DIR": str(root / "sources"),
+            "WR_DEFER_INIT": "1",
+            "WR_DISABLE_BACKGROUND": "1",
+        },
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as proc:
+        out, _ = proc.communicate(timeout=15)
+        assert proc.returncode == 0
+    assert json.loads(out.splitlines()[-1]) == [saved, 206, raw[96:112].hex()]
