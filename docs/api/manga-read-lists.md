@@ -24,3 +24,5 @@
 - Android 使用 ready 行的实际 `book.target` 进入现有本地漫画阅读器；Web 使用 `/manga_reader?catalog=local&source=…&cid=…&chapter_id=…&read_list=…&list_entry=…`。解码并显示目标章的真实页图后上报 position，服务会核对卷册身份。普通页码续读沿用原阅读器。清单的下一项缺册或有歧义时停在该项供核对。
 
 格式依据为 [Komga 官方阅读清单文档](https://komga.org/docs/guides/readlists/)。
+
+互通实测从 CBL-ReadingLists 的同一提交取出 Watchmen、Vertigo 跨系列事件和 Hellboy 合订本三份清单，分别有 49、7 和 106 项。按 XML 原始顺序逐项核对系列、期号、卷与年份，空书库全部显示缺册。导入两册自制带 ComicInfo 的 CBZ 后，清单自动匹配到对应位置，重复导入保留上次阅读的条目。[原始清单版本](https://github.com/DieselTech/CBL-ReadingLists/tree/bce45c1129203621112faec8c9815832f20b295c)

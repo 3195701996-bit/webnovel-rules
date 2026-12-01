@@ -86,7 +86,7 @@
 | 012 | 缺少入口 | 由条件自动维护的书架 | 按标签、作者、阅读状态等规则保存动态集合，进出书自动归类。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已验，保存、修订与自动进出分组](4.0.0-development.md#按条件找书并保存智能分组) |
 | 013 | 缺少入口 | 隐藏指定书架 | 可将某些收藏分类隐藏在普通浏览之外；与单机存储解决的需求不同。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，隐藏与恢复](4.0.0-development.md#隐藏分组手动排列与随机选书) |
 | 014 | 缺少入口 | 手动排列作品 | 现有列表有预设排序；可用拖动方式固定自己的阅读顺序。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已验收，拖动及跨页排列](4.0.0-development.md#隐藏分组手动排列与随机选书) |
-| 015 | 缺少入口 | 跨系列阅读清单 | 把多部作品的卷册排成一个具体阅读次序，并可导入 ComicRack 清单。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/readlists/) | 待核验 |
+| 015 | 缺少入口 | 跨系列阅读清单 | 把多部作品的卷册排成一个具体阅读次序，并可导入 ComicRack 清单。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/readlists/) | [双端清单与跨系列续读已验证](4.0.0-development.md#跨系列漫画阅读清单) |
 | 016 | 可深化 | 书库高级检索 | 现有书名、作者、目录查找可继续使用；可补精确短语、排除词等组合查询。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | [双端已验，精确短语、排除词与字段组合](4.0.0-development.md#按条件找书并保存智能分组) |
 | 017 | 可深化 | 搜索结果批量收藏 | 现有逐书收藏、下载自动收藏；可直接多选搜索结果加入指定书架。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验，选版本及重复提交](4.0.0-development.md#从搜索结果批量收藏) |
 | 018 | 可深化 | 集中查看收藏更新及失败项 | 已有按已读集合计算的未读数和单书预览；可把不同作品的新章按作品聚合，失败项可集中处理。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [已有收件箱与失败重试验收](4.0.0-development.md#从书架直接处理追更) |
@@ -144,7 +144,7 @@
 | 056 | 缺少入口 | 小说繁简显示转换 | 在阅读时切换文本字形，适合混用两种字形的来源。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端字形切换、正文查找与原文定位已验](4.0.0-development.md#小说阅读字形与原文定位) |
 | 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 待核验 |
 | 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | Web、Android 导出已测。Foliate 实际翻章并验证日文竖排和短数字纵中横。[验收](4.0.0-development.md#东亚竖排-epub) |
-| 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | [双端跳读、回读与离线范围已验证](4.0.0-development.md#小说续读前的前情回顾) |
 | 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
 | 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | [双端已验收跨书标签与返回原段](4.0.0-development.md#按主题整理多本书的摘录) |
 
