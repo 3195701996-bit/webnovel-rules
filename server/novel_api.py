@@ -2178,6 +2178,9 @@ def api_book_delete(book_key):
     os.makedirs(trash_dir, exist_ok=True)
     dst = os.path.join(trash_dir, f"{book_key}_{now_iso().replace(':', '-')}")
     try:
+        from engine import annotation_archive
+        if (Path(DATA_DIR) / annotation_archive.FOLDER).is_dir():
+            annotation_archive.adopt(Path(d), load_book_state(os.path.join(d, "_state.json")) or {})
         shutil.move(d, dst)
     except Exception as e:
         return _err_response(e, 500, "删除失败")

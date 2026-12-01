@@ -229,6 +229,7 @@ def usage():
 BACKUP_INCLUDE = [
     {"what": "书源配置与启用状态", "why": "丢了要重新一个个加；源站变化后未必找得回来"},
     {"what": "小说阅读进度与段落书签（读到第几章/章内位置）", "why": "丢了要从头找位置"},
+    {"what": "小说划线与私人批注", "why": "保存各版本的原文选区、颜色和个人想法"},
     {"what": "个人来源分组", "why": "保留常用小说源和漫画源的组合"},
     {"what": "已保存的搜索", "why": "保留关键词、来源和分类筛选"},
     {"what": "阅读状态", "why": "保留各版本的在读、暂停和弃读选择"},
@@ -275,6 +276,11 @@ def backup_scope():
             sz = _file_size(p)
             total_bytes += sz
             progress_files.append({"name": rel, "bytes": sz})
+
+    from engine.annotation_archive import backup_records
+    for rel, raw in backup_records(DATA_DIR):
+        total_bytes += len(raw)
+        progress_files.append({"name": rel, "bytes": len(raw)})
 
     for category in ("_subscriptions", "_personal_metadata"):
         directory = os.path.join(DATA_DIR, "manga", category)

@@ -15,6 +15,9 @@ from uuid import uuid4
 from flask import Blueprint, jsonify, render_template, request, send_file
 
 from engine import book_transfer as pack
+from engine import annotation_archive
+from engine.novel_annotations import edition_id
+from engine.txt_catalog import CatalogConflict, catalog_change
 from engine.app_utils import InvalidProgressStore, atomic_write
 from engine.manga.download_manager import MangaLibraryWriteError, _read_library_list
 from server import state, manga_api, transfer_data as data
@@ -240,6 +243,10 @@ def _validate(meta, directory):
                         raise pack.TransferError("无法核对原 EPUB 的出版主题") from exc
                 if catalog["book"]["content_topics"] != expected:
                     raise pack.TransferError("题材标注与所附原件不符")
+        if "annotations" in meta["personal"]:
+            bundle = meta["personal"]["annotations"]
+            annotation_archive.validate(bundle, key=meta["key"], edition=edition_id(meta["key"], catalog))
+            annotation_archive.check_originals(directory, catalog, bundle)
     else:
         if (
             catalog.get("source") != meta["source"]
@@ -338,7 +345,12 @@ def cancel_import(token):
 @contextlib.contextmanager
 def _guard(meta):
     if meta["kind"] != "manga":
-        yield
+        directory, _ = next(data.roots(meta))
+        try:
+            with catalog_change(directory) if directory.is_dir() else contextlib.nullcontext():
+                yield
+        except CatalogConflict as exc:
+            raise pack.TransferError("目标作品已变化，请重新预览", 409) from exc
         return
     keys = []
     try:
@@ -399,6 +411,10 @@ def commit_import(token):
                 )
             if not interrupted:
                 atomic_write(str(delivery), {"revision": review["revision"]})
+            annotations = meta["personal"].get("annotations")
+            if annotations:
+                target = directory / "book" if status == "new" else dest
+                annotation_archive.merge_transfer(target, dest, annotations)
             if status == "new":
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 os.rename(directory / "book", dest)

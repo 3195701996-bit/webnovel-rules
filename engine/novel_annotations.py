@@ -34,13 +34,17 @@ def _style(color, note):
 
 
 def _edition(directory, state):
+    return edition_id(directory.name, state)
+
+
+def edition_id(key, state):
     # Titles/TOC order are editable. A replaced source edition at the same
     # directory, or a copy of this store into a sibling book, cannot inherit marks.
     book = state.get("book") or {}
     imported = state.get("local_import") or {}
     if not isinstance(book, dict) or not isinstance(imported, dict):
         raise loc.LocationError("无法确认本书版本，请检查本地目录", 409)
-    identity = [directory.name, book.get("source_uid"), book.get("book_url"), imported.get("sha256")]
+    identity = [key, book.get("source_uid"), book.get("book_url"), imported.get("sha256")]
     return loc.digest(json.dumps(identity, ensure_ascii=False, separators=(",", ":")))
 
 

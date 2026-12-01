@@ -7,6 +7,7 @@ import sqlite3
 from flask import Blueprint, jsonify, request
 
 from engine import novel_annotations as marks
+from engine import annotation_archive, book_transfer
 from engine.novel_locations import LocationError
 from engine.txt_catalog import CatalogConflict, catalog_change
 from server import novel_api, state
@@ -58,6 +59,10 @@ def _book(key):
             data = None if path.is_symlink() else state.load_book_state(str(path))
             if not isinstance(data, dict) or not isinstance(data.get("chapters"), list):
                 raise LocationError("无法读取本书的本地目录", 409)
+            try:
+                annotation_archive.adopt(directory, data)
+            except book_transfer.TransferError as exc:
+                raise LocationError(str(exc), exc.status) from exc
             yield directory, data
     except CatalogConflict as exc:
         raise LocationError("本书目录已变化，请刷新后核对", 409) from exc

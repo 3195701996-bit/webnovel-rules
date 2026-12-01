@@ -9,6 +9,8 @@ import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.Log
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -276,7 +278,9 @@ object Backup {
     private const val MAX_CONFIG_ENTRIES = 128 // includes the manifest
     private const val MAX_SUBSCRIPTIONS = 2048
     private const val MAX_PERSONAL_RECORDS = 2048
-    private const val MAX_ARCHIVE_ENTRIES = MAX_CONFIG_ENTRIES + MAX_SUBSCRIPTIONS + MAX_PERSONAL_RECORDS
+    private const val MAX_ANNOTATION_EDITIONS = 2048
+    private const val MAX_ARCHIVE_ENTRIES = MAX_CONFIG_ENTRIES + MAX_SUBSCRIPTIONS + MAX_PERSONAL_RECORDS + MAX_ANNOTATION_EDITIONS
+    private val annotationPath = Regex("novel_annotations/[a-f0-9]{64}[.]json")
     private val personalPath = Regex("$PERSONAL_DIR/[a-f0-9]{64}[.]json")
     private const val MAX_RECORD_BYTES = 6 * 1024 * 1024 // manga_metadata.read_record
     private val subscriptionPath = Regex("manga/_subscriptions/[a-f0-9]{64}[.]json")
@@ -294,6 +298,7 @@ object Backup {
         "sources/*.json（书源配置与启用状态）",
         "book_progress.json（小说阅读进度）",
         "novel_bookmarks.json（小说段落书签）",
+        "novel_annotations/（各版本的小说划线和私人批注）",
         "novel_cleaning_exceptions.json（小说章节清洗例外）",
         "reading_status.json（作品阅读状态）",
         "personal_shelves.json（自建书架与稍后读）",
@@ -340,8 +345,8 @@ object Backup {
     // A hash-shaped name (or its parent directory) may itself be a symlink.
     private fun restoreTarget(dir: File, path: String): File {
         val file = File(dir, path)
-        if (personalPath.matches(path) && file.canonicalFile != File(dir.canonicalFile, path)) {
-            throw IOException("漫画个人资料路径异常：$path")
+        if ((personalPath.matches(path) || annotationPath.matches(path)) && file.canonicalFile != File(dir.canonicalFile, path)) {
+            throw IOException("个人记录路径异常：$path")
         }
         return file
     }
@@ -368,7 +373,7 @@ object Backup {
         if (rel.contains("..")) return false
         if (rel.contains(':')) return false          // 盘符/协议
         val normalized = rel.replace('\\', '/')
-        if (normalized in FIXED_FILES || subscriptionPath.matches(rel) || personalPath.matches(rel)) return true
+        if (normalized in FIXED_FILES || subscriptionPath.matches(rel) || personalPath.matches(rel) || annotationPath.matches(rel)) return true
         return normalized.startsWith("sources/") && normalized.endsWith(".json") &&
             !normalized.removePrefix("sources/").contains('/')
     }
@@ -385,11 +390,6 @@ object Backup {
         // 先确保内置书源已解压：全新安装、还没启动过引擎时书源目录可能还不存在，
         // 这种情况下备份会"悄悄少一半内容"（实测踩到）
         BundledSources.ensure(ctx, File(dir, "sources"))
-        val files = collectFiles(dir)
-        if (files.isEmpty()) throw IOException("没有可备份的数据（书源与阅读进度都是空的）")
-        val counts = EntryCounts()
-        counts.add(MANIFEST)
-        files.forEach { counts.add(rel(dir, it)) }
         val srcCount = BundledSources.count(File(dir, "sources"))
         val warning = if (srcCount == 0) {
             "书源目录为空：备份里没有书源配置（可能 APK 未内置书源）"
@@ -398,14 +398,25 @@ object Backup {
         val snapshotDir = File(ctx.cacheDir, "backup-snapshot-${java.util.UUID.randomUUID()}")
         if (!snapshotDir.mkdirs()) throw IOException("无法创建备份临时快照")
         try {
+        val files = collectFiles(dir).map { rel(dir, it) to it }.toMutableList()
+        if (File(dir, "novel_annotations").isDirectory ||
+            File(dir, "books").listFiles()?.any { File(it, "_annotations.sqlite3").isFile } == true) {
+            annotationModule(ctx).callAttr("write_backup", dir.absolutePath, snapshotDir.absolutePath)
+        }
+        File(snapshotDir, "novel_annotations").listFiles()?.sortedBy { it.name }?.forEach {
+            files.add(rel(snapshotDir, it) to it)
+        }
+        if (files.isEmpty()) throw IOException("没有可备份的数据")
+        val counts = EntryCounts()
+        counts.add(MANIFEST)
+        files.forEach { counts.add(it.first) }
         // Read each live file exactly once into bounded app-cache staging. Both the manifest
         // digest and ZIP payload then come from the same byte snapshot, without holding the
         // complete user backup in memory while reading/writing it.
         var filesBytes = 0L
         val snapshots = ArrayList<StagedFile>(files.size)
         val copyBuffer = ByteArray(8192)
-        files.forEachIndexed { index, source ->
-            val path = rel(dir, source)
+        files.forEachIndexed { index, (path, source) ->
             val personal = personalPath.matches(path)
             val byteLimit = if (personal) MAX_RECORD_BYTES else MAX_FILE_BYTES
             val staged = File(snapshotDir, "${index}.snapshot")
@@ -560,7 +571,7 @@ object Backup {
         } ?: throw IOException("无法读取所选文件")
 
         val rawManifest = manifestBytes ?: throw IOException("这不是本应用的备份：缺少 $MANIFEST")
-        val hasPersonalRecords = payload.keys.any(personalPath::matches)
+        val hasPersonalRecords = payload.keys.any { personalPath.matches(it) || annotationPath.matches(it) }
         val m = try {
             if (hasPersonalRecords) strictBackupObject(rawManifest) else JSONObject(String(rawManifest, Charsets.UTF_8))
         } catch (e: Exception) {
@@ -577,6 +588,7 @@ object Backup {
 
         // 1) 先逐条校验（路径 + 完整性），全通过才动磁盘
         val plan = mutableListOf<Pair<File, ByteArray>>()
+        var planBytes = 0L
         var skipped = 0
         val declaredPaths = HashSet<String>()
         val declaredCounts = EntryCounts()
@@ -590,7 +602,7 @@ object Backup {
             if (!declaredPaths.add(path)) throw IOException("清单包含重复路径：$path")
             val bytes = payload[path]
             if (bytes == null) {
-                if (personal || hasPersonalRecords) throw IOException("备份缺失清单中的文件：$path")
+                if (personal || annotationPath.matches(path) || hasPersonalRecords) throw IOException("备份缺失清单中的文件：$path")
                 if (path == "source_groups.json") throw IOException("备份缺失 source_groups.json")
                 if (subscriptionPath.matches(path)) throw IOException("备份缺失追更记录文件")
                 skipped++
@@ -612,7 +624,15 @@ object Backup {
             }
             if (path == "source_groups.json") validateSourceGroupBackup(bytes)
             if (personal) validatePersonalBackup(path, bytes)
-            plan.add(restoreTarget(dir, path) to bytes)
+            val target = restoreTarget(dir, path)
+            val checked = if (annotationPath.matches(path)) {
+                val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+                annotationModule(ctx).callAttr("restore_json", dir.absolutePath, target.nameWithoutExtension, text)
+                    .toString().toByteArray(Charsets.UTF_8)
+            } else bytes
+            planBytes += checked.size
+            if (planBytes > MAX_TOTAL_BYTES) throw IOException("合并后的恢复数据超过大小上限")
+            plan.add(target to checked)
         }
         if (hasPersonalRecords && declaredPaths != payload.keys) throw IOException("备份文件与清单不一致")
         if (plan.isEmpty()) throw IOException("备份里没有可恢复的文件")
@@ -631,9 +651,13 @@ object Backup {
         private var configs = 0
         private var subscriptions = 0
         private var personalRecords = 0
+        private var annotations = 0
 
         fun add(path: String) {
             when {
+                annotationPath.matches(path) -> if (++annotations > MAX_ANNOTATION_EDITIONS) {
+                    throw IOException("小说批注版本数超过上限")
+                }
                 personalPath.matches(path) -> personalRecords++
                 subscriptionPath.matches(path) -> subscriptions++
                 else -> configs++
@@ -643,6 +667,12 @@ object Backup {
                     "追更记录最多 $MAX_SUBSCRIPTIONS 部，漫画个人资料最多 $MAX_PERSONAL_RECORDS 部）")
             }
         }
+    }
+
+    @Synchronized
+    private fun annotationModule(ctx: Context): com.chaquo.python.PyObject {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
+        return Python.getInstance().getModule("engine.annotation_archive")
     }
 
     /** Read one compressed entry while enforcing its decompressed size before allocation grows. */

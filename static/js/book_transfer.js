@@ -1,6 +1,6 @@
 (() => {
   const el = id => document.getElementById(id);
-  const labels = {progress:'续读位置',history:'漫画进度与已读章节',favorite:'收藏记录',bookmarks:'书签与备注',shelves:'书架分组',intent:'阅读状态',keep:'清洗例外',subscription:'追更目录',display:'个人漫画资料与封面'};
+  const labels = {progress:'续读位置',history:'漫画进度与已读章节',favorite:'收藏记录',bookmarks:'书签与备注',annotations:'小说划线与私人批注',shelves:'书架分组',intent:'阅读状态',keep:'清洗例外',subscription:'追更目录',display:'个人漫画资料与封面'};
   const origin = new URLSearchParams(location.search);
   const saving = origin.has('kind');
   let receipt, generation = 0, applying = false;

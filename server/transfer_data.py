@@ -6,6 +6,7 @@ import json
 from uuid import uuid4
 
 from engine import book_transfer as pack
+from engine import annotation_archive
 from engine.app_utils import InvalidProgressStore, atomic_write, read_progress_map, text_write_lock, update_json
 from server import manga_api, manga_inbox, manga_metadata, reading_status, shelves, state
 
@@ -179,6 +180,12 @@ def _record(store, slot, meta):
 
 def _personal(meta):
     personal = {}
+    if meta["kind"] == "novel":
+        directory, _ = next(roots(meta))
+        if (directory / "_state.json").is_file():
+            annotations = annotation_archive.snapshot(directory, _json(directory / "_state.json"))
+            if annotations["items"]:
+                personal["annotations"] = annotations
     for slot, path in _slots(meta).items():
         value = _record(read_progress_map(path), slot, meta)
         if value is not None:
@@ -263,11 +270,13 @@ def validate_personal(meta):
     data = meta.get("personal")
     if not isinstance(data, dict) or set(data) - (
         set(_slots(meta))
-        | ({"shelves", "subscription", "display"} if meta["kind"] == "manga" else {"shelves"})
+        | ({"shelves", "subscription", "display"} if meta["kind"] == "manga" else {"shelves", "annotations"})
     ):
         raise pack.TransferError("随书记录无效")
     for slot, value in data.items():
-        if slot == "shelves":
+        if slot == "annotations":
+            annotation_archive.validate(value, key=meta["key"])
+        elif slot == "shelves":
             if not isinstance(value, list):
                 raise pack.TransferError("分组记录无效")
             identity = shelves._entry(meta)[0]
