@@ -3,7 +3,6 @@
 import threading
 
 from .komga import Komga
-from . import source_packages as packages
 
 # Historical identities remain readable locally and must not start online work.
 RETIRED_SOURCE_KEYS = frozenset({"wukong_friends", "peppercarrot"})
@@ -16,7 +15,8 @@ _LOCK = threading.Lock()
 def local_only_work(source, comic_id) -> bool:
     """True if this manga identity may use local media but no online source."""
     if isinstance(source, str) and source.startswith("ext_"):
-        return not packages.active(source)
+        from .source_packages import active
+        return not active(source)
     if source in RETIRED_SOURCE_KEYS:
         return True
     return (source == "baozi" and isinstance(comic_id, str)
@@ -50,8 +50,9 @@ def get_adapter(key, state_dir=None):
     """获取适配器实例（每次新建实例；状态目录用于持久化）"""
     key = _APP_FORBIDDEN.get(key, key)
     if isinstance(key, str) and key.startswith("ext_"):
-        row = packages.active(key)
-        return packages.PackageAdapter(row, state_dir) if row else None
+        from .source_packages import PackageAdapter, active
+        row = active(key)
+        return PackageAdapter(row, state_dir) if row else None
     with _LOCK:
         cls = _REGISTRY.get(key)
     if not cls:
@@ -63,7 +64,8 @@ def adapter_class(key):
     """按 key 取**适配器类**（不实例化）"""
     key = _APP_FORBIDDEN.get(key, key)
     if isinstance(key, str) and key.startswith("ext_"):
-        return packages.PackageAdapter if packages.active(key) else None
+        from .source_packages import PackageAdapter, active
+        return PackageAdapter if active(key) else None
     with _LOCK:
         return _REGISTRY.get(key)
 
@@ -99,10 +101,11 @@ def adapter_meta(key):
 
 def list_adapters():
     from engine.config import IS_MOBILE
+    from .source_packages import enabled_rows
     with _LOCK:
         builtins = [{"key": k, "name": v.name, "version": v.version}
                 for k, v in _REGISTRY.items()
                 if k not in PRIVATE_SOURCE_KEYS and not (IS_MOBILE and k == "copymanga_web")]
     return builtins + [{"key": row["source"], "name": row["package"]["name"],
                         "version": str(row["package"]["version"])}
-                       for row in packages.enabled_rows()]
+                       for row in enabled_rows()]

@@ -11,7 +11,6 @@ from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 
 from engine import config
-from engine.app_utils import atomic_write
 from engine.manga.base import (
     BrowsePage,
     Chapter,
@@ -20,7 +19,6 @@ from engine.manga.base import (
     MangaAdapter,
     MangaError,
 )
-from engine.opds import resource
 
 MAX_PACKAGE = 128 * 1024
 LOCK = threading.RLock()
@@ -351,6 +349,8 @@ def manage(action, body, key=None, busy=lambda _: False):
         rows[key] = row
         if len(json.dumps(rows, ensure_ascii=False, indent=1).encode()) > 8 << 20:
             raise PackageError("too_large", "来源配置总大小超过上限", 413)
+        from engine.app_utils import atomic_write
+
         atomic_write(str(Path(config.MANGA_DIR) / "_source_packages.json"), rows)
         return dict(ok=True, item=describe(row)), 200 if old else 201
 
@@ -384,6 +384,9 @@ def fields(obj, path):
 
 
 def read_bytes(url, hosts, limit):
+    # Registry and offline metadata callers run without the optional network stack.
+    from engine.opds import resource
+
     with resource(
         url, limit, 18, validate_url=lambda target: safe_url(target, hosts)
     ) as (_, mime, stream):

@@ -3,6 +3,9 @@
 from copy import deepcopy
 from io import BytesIO
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import pytest
@@ -352,3 +355,27 @@ def test_competing_previews_do_not_overwrite_first_committed_upgrade(setup):
     rejected = client.post(API + "/install", json=writes[1])
     assert (rejected.status_code, rejected.json["code"]) == (409, "conflict")
     assert client.get(API).json["items"] == [accepted.json["item"]]
+
+def test_installed_metadata_in_stdlib_only_process(setup, tmp_path, monkeypatch):
+    client, spec, _, _ = setup
+    manga = tmp_path / "manga"
+    manga.mkdir()
+    monkeypatch.setattr(pack.config, "MANGA_DIR", str(manga))
+    key = install(client, spec).json["item"]["source"]
+    code = """
+import sys
+from engine.manga.manager import adapter_meta, get_adapter, list_adapters, local_only_work
+
+key = sys.argv[1]
+assert key in {row['key'] for row in list_adapters()}
+assert adapter_meta(key)['registered']
+assert not local_only_work(key, '111654')
+assert get_adapter(key).key == key
+assert sys.modules.keys().isdisjoint({'engine.opds', 'engine.app_utils', 'lxml', 'requests', 'opencc'})
+"""
+    subprocess.run(
+        [sys.executable, "-B", "-S", "-c", code, key],
+        cwd=SAMPLE.parents[2],
+        env={**os.environ, "WR_DATA_DIR": str(tmp_path)},
+        check=True,
+    )

@@ -20,7 +20,8 @@ def test_manager_import_does_not_load_adapters_or_site_packages():
     code = ("import sys\n"
             "from engine.manga.manager import local_only_work\n"
             "assert local_only_work('baozi', 'mankexingqitian-zhiyinmanke.html')\n"
-            "assert 'engine.manga.baozi' not in sys.modules and 'lxml' not in sys.modules")
+            "assert sys.modules.keys().isdisjoint({'engine.manga.baozi', 'lxml', "
+            "'engine.manga.source_packages', 'engine.opds', 'requests', 'opencc'})")
     subprocess.run([sys.executable, "-B", "-S", "-c", code], check=True,
                    cwd=Path(__file__).resolve().parents[1])
 
