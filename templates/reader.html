@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/novel_annotations.css">
 <link rel="stylesheet" href="/static/css/offline_dictionary.css">
+<link rel="stylesheet" href="/static/css/publisher_layout.css">
 {% if not private %}<link rel="stylesheet" href="/static/css/parallel_reading.css">{% endif %}
 <link rel="stylesheet" href="/static/css/annotation_topics.css">
 <style>
@@ -351,6 +352,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <div class="sheet-mask" id="m-mask" aria-hidden="true"></div>
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
   <h3>阅读设置</h3>
+  <button class="btn small" type="button" id="publisher-open" aria-haspopup="dialog" hidden>出版版式</button>
 {% if not private %}<button class="btn small" type="button" id="parallel-open" aria-haspopup="dialog">双书对读</button>{% endif %}
   <div class="settings-row">
     <label class="label" for="novel-han-mode">阅读字形</label>
@@ -570,6 +572,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 </div>
 {% include "offline_dictionary.html" %}
 {% if not private %}{% include "parallel_reading.html" %}{% endif %}
+{% include "publisher_layout.html" %}
 <dialog id="novel-annotations" aria-labelledby="annotation-heading">
   <header><h2 id="annotation-heading" tabindex="-1">划线笔记</h2><button type="button" data-close>关闭</button></header>
   <section data-list>
@@ -740,6 +743,7 @@ async function init() {
   if (window._chCache) window._chCache.invalidateAll();
   document.title = displayText(BOOK.name) + ' · 阅读';
   $('#daily-plan-open').hidden = !(BOOK.local_import && BOOK.original_format === 'epub');
+  $('#publisher-open').hidden = BOOK.original_format !== 'epub';
   $('#book-progress').textContent = '已下载 ' + BOOK.percent + '%';
   $('#txt-download').hidden = !(BOOK.total > 0 && BOOK.done >= BOOK.total);
 
@@ -1004,7 +1008,7 @@ function _postProgress(pos, retried) {
   _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
-  if (document.querySelector('#reading-timeline[open], #novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open]')) return null;
+  if (document.querySelector('#reading-timeline[open], #novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open], #publisher-layout[open]')) return null;
   const paper = $('#paper');
   if (!paper) return null;
   const pct = readerLayout.progress();
@@ -1886,6 +1890,7 @@ init();
 {% if not private %}<script src="/static/js/book_activity_sessions.js"></script>
 <script src="/static/js/reading_intervals.js"></script>{% endif %}
 {% if not private %}<script src="/static/js/parallel_reading.js"></script>{% endif %}
+<script src="/static/js/publisher_layout.js"></script>
 <script src="/static/js/novel_reading_timeline.js"></script>
 </body>
 </html>
