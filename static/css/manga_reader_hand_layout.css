@@ -90,9 +90,9 @@ body[data-reader-hand] #toc-panel {
 body[data-reader-hand] #toc-panel .toc-head { flex-wrap: wrap; }
 
 /* Panning a magnified page must not put a side turn button over the visible center. */
-body[data-hand-pinched] .page-zone { width: calc(.33 * var(--hand-view-width)); }
+body[data-hand-pinched] .page-zone { width: calc(var(--manga-turn-band, .33) * var(--hand-view-width)); }
 body[data-hand-pinched] .page-zone.left { left: var(--hand-left); }
 body[data-hand-pinched] .page-zone.right {
-  left: calc(var(--hand-left) + .67 * var(--hand-view-width));
+  left: calc(var(--hand-left) + (1 - var(--manga-turn-band, .33)) * var(--hand-view-width));
   right: auto;
 }

@@ -154,7 +154,16 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   display:block; }
 .page-view .page-ph { color:var(--text-dim); font-size:.8rem; text-align:center; }
 /* 左右翻页点击区 */
-.page-zone { position:absolute; top:0; bottom:0; width:33%; cursor:pointer; z-index:2; border:0; padding:0; background:transparent; }
+.page-zone { position:absolute; top:0; bottom:0; width:calc(100% * var(--manga-turn-band, .33)); cursor:pointer; z-index:2; border:0; padding:0; background:transparent; }
+#turn-settings { margin:8px 0; font-size:.82rem; }
+#turn-settings summary { cursor:pointer; padding:6px 0; }
+#turn-settings fieldset { min-width:0; margin:6px 0; padding:0 6px; border:1px solid var(--border); }
+#turn-settings select { max-width:60%; }
+#turn-feedback { margin:6px 0; }
+#turn-feedback:empty { display:none; }
+@media (pointer:coarse) {
+  #turn-settings :is(summary, select, button) { min-height:44px; }
+}
 .page-zone.left { left:0; }
 .page-zone.right { right:0; }
 .page-zone:hover:not(:disabled) { background:var(--accent-soft); }
@@ -319,9 +328,21 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
       <div class="st-row"><span class="st-label">翻页方式</span>
         <div class="st-opt">
           <button class="st-btn" data-flip="zone" onclick="setFlipMode('zone')">点击翻页</button>
-          <button class="st-btn" data-flip="swipe" onclick="setFlipMode('swipe')">滑动翻页</button>
+          <button class="st-btn" data-flip="swipe" onclick="setFlipMode('swipe')">仅滑动</button>
         </div>
       </div>
+      <details id="turn-settings">
+        <summary>翻页热区与快捷键</summary>
+        <fieldset>
+          <legend>分页点击区</legend>
+          <div class="st-row"><label for="turn-width">每侧宽度</label><select id="turn-width"></select></div>
+          <div class="st-row"><label for="turn-left">左侧动作</label><select id="turn-left"></select></div>
+          <div class="st-row"><label for="turn-right">右侧动作</label><select id="turn-right"></select></div>
+        </fieldset>
+        <div class="turn-keys" role="group" aria-label="阅读快捷键"></div>
+        <p id="turn-feedback" role="status"></p>
+        <button class="st-btn" type="button" id="turn-reset">恢复默认热区与快捷键</button>
+      </details>
       <div class="compact-action" id="reader-download-row"></div>
       <label class="st-row">手柄导航 <input type="checkbox" id="reader-gamepad" aria-describedby="gamepad-help" checked></label>
       <small id="gamepad-help">按键并松开以唤醒手柄。方向键或左摇杆翻页，左右随横向阅读方向，上下按页序。LB / RB 切话。A 打开目录，上下选择，A 阅读选中话，B / Back 返回。</small>
@@ -377,6 +398,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_reading_priority.js"></script>
+<script src="/static/js/manga_reader_turn_settings.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
 <script src="/static/js/manga_reader_strip.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
@@ -810,12 +832,6 @@ window.addEventListener('scroll', () => {
 // 曾因此把程序跳页误判成手动阅读并取消最终校正。只在真实滚动输入时放弃校正。
 window.addEventListener('wheel', () => { if (_locateY >= 0) _userMoved = true; }, {passive:true});
 window.addEventListener('touchmove', () => { if (_locateY >= 0) _userMoved = true; }, {passive:true});
-window.addEventListener('keydown', e => {
-  if (readerControlOwnsKey(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (_locateY >= 0 && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'].includes(e.key)) {
-    _userMoved = true;
-  }
-});
 let _readerResizeTimer = null;
 window.addEventListener('resize', () => {
   // 滚动阅读的图像宽高会随旋转/窗口尺寸变化而重新排版；保留 resize 前
@@ -1231,29 +1247,39 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
 function readerControlOwnsKey(target) {
   return Boolean(target && (target.isContentEditable ||
     (typeof target.closest === 'function' && target.closest(
-      '#toc-list, dialog, input, textarea, select, button, a, [role="slider"], [role="textbox"], [contenteditable]:not([contenteditable="false"])'))));
+      '#toc-list, dialog, input, textarea, select, button, a, summary, [role="button"], [role="slider"], [role="textbox"], [contenteditable]:not([contenteditable="false"])'))));
+}
+function readerNavigationCovered() {
+  return Boolean(document.querySelector('#toc-panel.show, #settings-panel.show, dialog[open]'));
 }
 function handleReaderNavigationKey(e) {
-  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || readerControlOwnsKey(e.target)) return;
-  if (!['ArrowRight','ArrowLeft','PageDown','PageUp','Home','End'].includes(e.key)) return;
-  e.preventDefault();  // 画布导航只执行一次，不叠加浏览器原生 PageDown/Home 行为
-  // 翻页模式：左右键/翻页键翻屏；Home/End 切章
-  if (settings.mode !== 'scroll') {
-    const view = document.querySelector('.page-view');
-    const per = view && view.classList.contains('double') ? 2 : 1;
-    const horizontal = (window._curImgs || []).rtl ? -per : per;
-    if (e.key === 'ArrowRight') flipPage(horizontal);
-    else if (e.key === 'ArrowLeft') flipPage(-horizontal);
-    else if (e.key === 'PageDown') flipPage(per);
-    else if (e.key === 'PageUp') flipPage(-per);
-    else if (e.key === 'Home') { if (chIdx > 0) jumpChapter(chIdx - 1); }
-    else if (e.key === 'End') { if (chIdx < chapters.length - 1) jumpChapter(chIdx + 1); }
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing ||
+      readerControlOwnsKey(e.target) || readerNavigationCovered() || loading || !_curChId) return;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const action = mangaTurnActions.find(({id}) => settings.turn.keys[id] === key);
+  if (!action) {
+    // An unbound native paging key would otherwise still move the reading viewport.
+    if (mangaTurnActions.some(slot => slot.key === key)) e.preventDefault();
+    else if (_locateY >= 0 && ['ArrowUp', 'ArrowDown'].includes(key)) _userMoved = true;
     return;
   }
-  if (e.key === 'ArrowRight' || e.key === 'PageDown') window.scrollBy({top: window.innerHeight * 0.8, behavior:'smooth'});
-  if (e.key === 'ArrowLeft' || e.key === 'PageUp') window.scrollBy({top: -window.innerHeight * 0.8, behavior:'smooth'});
-  if (e.key === 'Home') { if (chIdx > 0) jumpChapter(chIdx - 1); else window.scrollTo(0,0); }
-  if (e.key === 'End') { if (chIdx < chapters.length - 1) jumpChapter(chIdx + 1); else window.scrollTo(0, document.body.scrollHeight); }
+  e.preventDefault();
+  if (_locateY >= 0) _userMoved = true;
+  if (action.id === 'previousChapter' || action.id === 'nextChapter') {
+    const next = action.id === 'nextChapter';
+    const index = chIdx + (next ? 1 : -1);
+    if (index >= 0 && index < chapters.length) jumpChapter(index);
+    else if (settings.mode === 'scroll') window.scrollTo(0, next ? document.body.scrollHeight : 0);
+    return;
+  }
+  let step = action.id === 'right' || action.id === 'next' ? 1 : -1;
+  if (settings.mode === 'scroll') {
+    window.scrollBy({top:step * window.innerHeight * 0.8, behavior:'smooth'});
+  } else {
+    if ((action.id === 'left' || action.id === 'right') && window._curImgs?.rtl) step = -step;
+    const view = document.querySelector('.page-view');
+    flipPage(step * (view?.classList.contains('double') ? 2 : 1));
+  }
 }
 document.addEventListener('keydown', handleReaderNavigationKey);
 
@@ -1325,6 +1351,7 @@ function saveSettings() {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(stored)); } catch(e) {}
 }
 bindMangaImageSettings(settings, saveSettings);
+const syncTurnSettings = bindMangaTurnSettings(settings, saveSettings, refreshReaderPageZones);
 const fixedBackgrounds = new Map([['default', ''], ['black', '#000'], ['gray', '#555']]);
 if (!fixedBackgrounds.has(settings.background) && settings.background !== 'adaptive') settings.background = 'default';
 const sampledEdges = new WeakMap();
@@ -1461,8 +1488,12 @@ function syncSettingsUI() {
     b.classList.toggle('active', b.dataset.mode === settings.mode));
   document.querySelectorAll('.st-btn[data-bright]').forEach(b =>
     b.classList.toggle('active', b.dataset.bright === settings.bright));
-  document.querySelectorAll('.st-btn[data-flip]').forEach(b =>
-    b.classList.toggle('active', b.dataset.flip === settings.flip));
+  document.querySelectorAll('.st-btn[data-flip]').forEach(button => {
+    const active = button.dataset.flip === settings.flip;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  syncTurnSettings();
   const row = document.getElementById('bright-slider-row');
   row.style.display = settings.bright === 'custom' ? '' : 'none';
   document.getElementById('bright-slider').value = settings.brightVal;
@@ -1488,10 +1519,10 @@ function setBrightCustom(v) {
   settings.bright = 'custom'; saveSettings(); syncSettingsUI(); applyBright();
 }
 function setFlipMode(f) {
-  // B7: 翻页方式切换也会重渲染翻页视图——先记录当前页码，避免回到初始页
-  if (settings.mode !== 'scroll' && _curChId) pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
-  settings.flip = f; saveSettings(); syncSettingsUI();
-  if (settings.mode !== 'scroll' && _curChId) gotoChapter(chIdx, false);
+  settings.flip = f;
+  saveSettings();
+  syncSettingsUI();
+  refreshReaderPageZones();
 }
 function applyBright() {
   const o = document.getElementById('dim-overlay'); if (!o) return;
@@ -1505,6 +1536,7 @@ document.addEventListener('click', e => {
   const wrap = document.querySelector('.settings-wrap');
   if (wrap && !wrap.contains(e.target) && !e.target.closest('#ttl')) {
     const p = document.getElementById('settings-panel');
+    if (p?.classList.contains('show') && e.target.closest('#stage')) e.preventDefault();
     if (p) p.classList.remove('show');
     $('#settings-btn').setAttribute('aria-expanded', 'false');
   }
@@ -1590,8 +1622,14 @@ function renderPaged(imgs, chName, gen, chId) {
   // 恢复进度：目标页所在屏（首进章节或切换模式后重渲染）
   _pageIdx = Math.min(imgs.length - 1, Math.max(0, imgs.pageNumbers ? imgs.pageNumbers.indexOf(pg0) : pg0 - 1));
   // 横滑翻页（touch 滑动，仅翻页模式）
+  view.onpointerup = event => {
+    if (event.pointerType === 'touch') readerTapReleases.set(view, {
+      clientX:event.clientX, clientY:event.clientY, pointerId:event.pointerId, timeStamp:event.timeStamp
+    });
+    else readerTapReleases.delete(view);
+  };
   view.ontouchstart = e => {
-    if (e.touches.length !== 1) { _touchX = null; return; }
+    if (e.touches.length !== 1 || readerNavigationCovered()) { _touchX = null; return; }
     const t = e.touches[0]; _touchX = t.clientX; _touchY = t.clientY;
   };
   view.ontouchend = e => {
@@ -1685,17 +1723,36 @@ function showPage(view, imgs, per, gen, chId) {
 
 function mountReaderPageZones(view, index, count, per, rtl) {
   if (settings.flip !== 'zone') return;
-  const previous = document.createElement('button');
-  previous.type = 'button'; previous.className = rtl ? 'page-zone right' : 'page-zone left';
-  previous.setAttribute('aria-label', '上一页');
-  previous.disabled = index <= 0;
-  previous.onclick = () => flipPage(-per);
-  const next = document.createElement('button');
-  next.type = 'button'; next.className = rtl ? 'page-zone left' : 'page-zone right';
-  next.setAttribute('aria-label', '下一页');
-  next.disabled = index >= count - 1;
-  next.onclick = () => flipPage(per);
-  view.appendChild(previous); view.appendChild(next);
+  for (const side of ['left', 'right']) {
+    const step = mangaEdgeStep(settings.turn, side, rtl);
+    if (!step) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'page-zone ' + side;
+    button.setAttribute('aria-label', step < 0 ? '上一页' : '下一页');
+    button.disabled = step < 0 ? index <= 0 : index >= count - 1;
+    button.onclick = event => {
+      if (event.defaultPrevented || readerNavigationCovered() || loading) return;
+      if (event.detail > 0) {
+        const point = readerTapPoint(event);
+        const box = button.getBoundingClientRect();
+        if (point.clientX < box.left || point.clientX >= box.right || point.clientY < box.top ||
+            point.clientY >= box.bottom || readerCenterEvent(point)) return;
+      }
+      flipPage(step * per);
+    };
+    view.appendChild(button);
+  }
+}
+
+function refreshReaderPageZones() {
+  const view = document.querySelector('.page-view');
+  const imgs = window._curImgs;
+  if (!view || !imgs?.length || loading) return;
+  const per = view.classList.contains('double') ? 2 : 1;
+  const layout = readerSpreadLayout(imgs, per);
+  view.querySelectorAll('.page-zone').forEach(zone => zone.remove());
+  mountReaderPageZones(view, layout.screen[_pageIdx], layout.starts.length, per, imgs.rtl);
 }
 
 function flipPage(delta) {
@@ -1763,6 +1820,23 @@ function isReaderCenterTap(x, y, width, height) {
   return [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0
     && Math.abs(x - width / 2) <= Math.min(width * 0.11, cap)
     && Math.abs(y - height / 2) <= Math.min(height * 0.07, cap);
+}
+
+// Chrome may retarget a tap just outside a button and move the click coordinates
+// inside it. Use the original release point for both the edge and center checks.
+const readerTapReleases = new WeakMap();
+function readerTapPoint(event) {
+  const view = event.detail > 0 && event.target.closest('.page-view');
+  const point = view && readerTapReleases.get(view);
+  if (point && event.timeStamp - point.timeStamp < 700 &&
+      (event.pointerId == null || event.pointerId === point.pointerId)) return point;
+  return event;
+}
+function readerCenterEvent(event) {
+  const view = window.visualViewport;
+  return view && view.scale !== 1 && document.body.dataset.readerHand
+    ? isReaderCenterTap(event.clientX - view.offsetLeft, event.clientY - view.offsetTop, view.width, view.height)
+    : isReaderCenterTap(event.clientX, event.clientY, window.innerWidth, window.innerHeight);
 }
 
 // ── 阅读器专属控件显隐：小中心热区呼出，阅读闲置后自动收起 ──
@@ -1871,11 +1945,7 @@ function isReaderCenterTap(x, y, width, height) {
       return;
     }
     if (!e.target.closest('#stage')) return;
-    const view = window.visualViewport;
-    const center = view && view.scale !== 1 && document.body.dataset.readerHand
-      ? isReaderCenterTap(e.clientX - view.offsetLeft, e.clientY - view.offsetTop, view.width, view.height)
-      : isReaderCenterTap(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
-    if (center) {
+    if (!e.defaultPrevented && readerCenterEvent(readerTapPoint(e))) {
       toggleControls();
     } else window.scheduleReaderControlsHide();
   });

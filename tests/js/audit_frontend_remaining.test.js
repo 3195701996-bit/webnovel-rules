@@ -340,7 +340,7 @@ let _pageIdx = 0;
 let _zoomLevel = 1.0;
 let chapters = [];
 let chIdx = 0;
-let settings = {mode:'scroll', flip:'zone'};
+let settings = {mode:'scroll', flip:'zone', turn:mangaTurnPreferences()};
 let LOCAL_CATALOG = false;
 const readChapterIds = new Set();
 let readSetAvailable = false;
@@ -434,6 +434,7 @@ const rcFetch = (u, opt) => {
                                  : Promise.resolve(spec.json)) });
 };
 vm.createContext(rcSandbox);
+vm.runInContext(read('static/js/manga_reader_turn_settings.js'), rcSandbox);
 vm.runInContext(read('static/js/manga_reading_priority.js') + '\n' + RC_DECL + 'let loading = false;\nlet chIdx0 = 0;\nlet pg0 = 1;\n'
   + RC_PAGEBOUNDARY + '\n' + RC_RENDERSCROLL + '\n' + RC_MOUNT + '\n' + RC_CHAPTER + '\n' + RC_SHOWPAGE + '\n' + RC_GOTO +
   `\n;globalThis.__r = { renderScroll, _mountImg, showPage, renderChapter, gotoChapter,

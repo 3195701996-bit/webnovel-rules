@@ -23,7 +23,9 @@ const ctx=vm.createContext({window,document,Math,settings:{mode:'double',flip:'z
   $:selector=>stage, esc:x=>x, readerPageWindow:{claim:()=>new Element(),display(){},configure(){},refresh(){}},syncReaderProgress:()=>{},scheduleProgressSave:()=>{},
   currentPage:()=>1, setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout:()=>{},
 });
-for(const name of ['readerSpreadLayout','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {
+vm.runInContext(fs.readFileSync('static/js/manga_reader_turn_settings.js','utf8'),ctx);
+vm.runInContext('settings.turn = mangaTurnPreferences()',ctx);
+for(const name of ['readerNavigationCovered','readerSpreadLayout','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {
   assert.ok(extract(name),name);
   vm.runInContext(extract(name),ctx);
 }
@@ -48,7 +50,7 @@ let zones=view.children.filter(c=>c.classList.contains('page-zone'));
 assert.equal(zones.length,2,'tap zones survive showPage clearing its DOM');
 assert.equal(zones[1].disabled,true);
 assert.equal(zones[0].attrs['aria-label'],'上一页');
-zones[0].onclick();
+zones[0].onclick({detail:0});
 assert.equal(ctx._pageIdx,18);
 assert.equal(ctx.readerProgressState().current,10);
 zones=view.children.filter(c=>c.classList.contains('page-zone'));

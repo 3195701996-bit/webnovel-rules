@@ -8,13 +8,14 @@ const helper = extract('readerControlOwnsKey');
 const handler = extract('handleReaderNavigationKey');
 assert.ok(helper && handler);
 const moves = [];
-const ctx = vm.createContext({Boolean, settings: {mode:'scroll'}, chIdx:1, chapters:[{},{},{}],
+const ctx = vm.createContext({Boolean, settings: {mode:'scroll'}, loading:false, _curChId:'local', _locateY:-1, chIdx:1, chapters:[{},{},{}],
   window: {innerHeight:844, scrollBy: value => moves.push(['scroll',value.top]),
     scrollTo: (...args) => moves.push(['top',...args])},
-  document: {querySelector:()=>({classList:{contains:()=>true}}), body:{scrollHeight:2000}},
+  document: {querySelector:selector=>selector === '.page-view' ? {classList:{contains:()=>true}} : null, body:{scrollHeight:2000}},
   jumpChapter: i => moves.push(['chapter',i]), flipPage: delta => moves.push(['flip',delta]),
 });
-vm.runInContext(`${helper}; ${handler};`,ctx);
+vm.runInContext(fs.readFileSync('static/js/manga_reader_turn_settings.js','utf8'),ctx);
+vm.runInContext(`settings.turn = mangaTurnPreferences(); ${helper}; ${extract('readerNavigationCovered')}; ${handler};`,ctx);
 function key(name, overrides={}) {
   let prevented=0;
   const e={key:name,target:{closest:()=>null},preventDefault:()=>prevented++, ...overrides};
@@ -26,7 +27,7 @@ for (const name of ['ArrowRight','ArrowLeft','PageDown','PageUp','Home','End']) 
   assert.equal(key(name,{target:{isContentEditable:true}}),0,'editable content retains navigation');
 }
 assert.deepEqual(moves,[],'range Home/End must not switch chapters or scroll the canvas');
-for (const flag of ['ctrlKey','metaKey','altKey','defaultPrevented']) {
+for (const flag of ['ctrlKey','metaKey','altKey','shiftKey','isComposing','defaultPrevented']) {
   assert.equal(key('PageDown',{[flag]:true}),0);
 }
 assert.deepEqual(moves,[]);

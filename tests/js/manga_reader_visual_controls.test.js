@@ -59,8 +59,6 @@ assert.match(reader, /window\.addEventListener\('wheel',[\s\S]*?window\.addEvent
   'automatic browser scroll anchoring must not masquerade as manual reader scrolling');
 assert.match(reader, /if \(!e\.target\.closest\('#stage'\)\) return;/,
   'toolbars may only toggle from the reading canvas');
-assert.match(reader, /isReaderCenterTap\(e\.clientX, e\.clientY, window\.innerWidth, window\.innerHeight\)/,
-  'the document click handler must enforce the small center hotspot');
 assert.match(reader, /<div class="reader-top hidden" id="reader-top">/,
   'web reader controls must start hidden on the reading screen');
 assert.match(reader, /<div class="reader-bottom hidden" id="reader-bottom"/,
@@ -119,7 +117,8 @@ const controlContext = vm.createContext({
 });
 const seeks = [];
 const progressLabel = reader.slice(reader.indexOf('function pageProgressLabel('), reader.indexOf('function seekReaderProgress('));
-vm.runInContext(`${helper}; ${progressLabel}; ${controlBlock}`, controlContext);
+const centerEvent = reader.slice(reader.indexOf('function readerTapPoint('), reader.indexOf('// ── 阅读器专属控件显隐'));
+vm.runInContext(`${helper}; ${centerEvent}; ${progressLabel}; ${controlBlock}`, controlContext);
 const click = (x, y, inStage = true, inControls = false) => {
   const target = {closest(selector) {
     if (selector.includes('#reader-top') && inControls) return {};

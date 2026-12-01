@@ -108,8 +108,10 @@ def test_scroll_rate_resume_anchor_keyboard_and_wheel(atlas, tmp_path):
     page.clock.fast_forward(6000)
     assert page.evaluate("scrollY") == y
 
-    # Tab from the last progress-bar control to the native toggle.
+    # The idle timer may have hidden the bars. Focus the visible last control before tabbing.
+    reveal(page)
     page.locator("#reader-next-page").focus()
+    expect(page.locator("#reader-next-page")).to_be_focused()
     page.keyboard.press("Tab")
     expect(toggle(page)).to_be_focused()
     page.keyboard.press("Enter")
