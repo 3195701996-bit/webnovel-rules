@@ -10,6 +10,7 @@ import re
 import threading
 
 from .app_utils import cache_key_of, read_progress_map, text_write_lock, update_json, InvalidProgressStore
+from . import cleaning_batches
 from .cleaner import clean_text, is_chapter_heading
 from .cleaning_rules import RuleScope, ReviewError, apply_rules
 from .novel_review import review_chapter
@@ -187,6 +188,10 @@ def chapter_diff(directory, chapters, ident, version, page, *, state=None):
         raise ReviewError("章节原文或规则无法核对，请重新预览", 409) from exc
     if version != _edition(raw, after, config["revision"]):
         raise ReviewError("章节已变化，请重新预览", 409)
+    return edition_diff(raw, after, page, trace)
+
+
+def edition_diff(raw, after, page, trace):
     left, right = raw.splitlines(keepends=True), after.splitlines(keepends=True)
     seen, selected = 0, None
     for tag, a, b, c, d in SequenceMatcher(None, left, right).get_opcodes():
@@ -227,7 +232,7 @@ def reclean(directory, chapters, *, dry, revision=None, keep=None, state=None):
     with _LOCKS[hash(str(directory)) % len(_LOCKS)], ExitStack() as guards:
         if not dry:
             guards.enter_context(catalog_change(scope.directory.parent))
-        if not dry and revision:
+        if not dry:
             # Pin every reviewed cache, including missing ones, across preflight and
             # publication. Downloads and recovery use these same reentrant stripes.
             locks = {text_write_lock(scope.directory / (cache_key_of(ch["url"]) + ".cache"))
@@ -258,28 +263,48 @@ def reclean(directory, chapters, *, dry, revision=None, keep=None, state=None):
                     store.pop(Path(directory).name, None)
                 return store
             update_json(str(_keep_path(directory)), save, default={}, require_mapping=True)
+        applying = [row for row in rows if row['id'] not in selected and row['changed']]
+        batch = None
+        if not dry and applying:
+            db = guards.enter_context(cleaning_batches.store(directory, create=True))
+            origins = {}
+
+            def editions():
+                for row in applying:
+                    chapter = chapters[row['index'] - 1]
+                    raw = _read(directory, chapter)
+                    after, _, _, origin = _proposal(directory, chapter, raw, config)
+                    if _edition(raw, after, config["revision"]) != row['version']:
+                        raise ReviewError("扫描后正文已变化，请重新预览", 409)
+                    origins[row['id']] = origin
+                    yield row, raw, after
+
+            batch = cleaning_batches.prepare(db, editions())
+            snapshots = {r['id']: r for r in cleaning_batches.chapters(db, batch)[1]}
         changed = removed_lines = removed_chars = 0
         samples = []
-        for row in rows:
-            if row['id'] in selected or not row['changed']:
-                continue
+        for row in applying:
             if not dry:
+                ident = row['id']
+                snapshot = snapshots[ident]
+                cleaning_batches.mark(db, batch, ident, 'writing')
                 try:
                     ch = chapters[row['index'] - 1]
-                    raw = _read(directory, ch)
-                    after, _, _, origin = _proposal(directory, ch, raw, config)
-                    if _edition(raw, after, config["revision"]) != row['version']:
-                        raise ReviewError("扫描后正文已变化，已保留新内容")
+                    raw = cleaning_batches.read_edition(db, snapshot['before_sha256'])
+                    after = cleaning_batches.read_edition(db, snapshot['after_sha256'])
+                    origin = origins[ident]
                     save_cleaned_cache(directory, cache_key_of(ch['url']) + '.cache', raw, after,
                                        track_rules=bool(config["rules"]) or origin is not None, origin=origin)
                 except (OSError, ValueError) as exc:
+                    cleaning_batches.mark(db, batch, ident, 'failed', str(exc))
                     report['failed'].append(dict(index=row['index'], reason=str(exc)))
                     continue
+                cleaning_batches.mark(db, batch, ident, 'applied')
             changed += 1
             removed_lines += row['removed_lines']
             removed_chars += row['removed_chars']
             samples.extend(row['samples'][:3-len(samples)])
-        report.update(ok=True, dry_run=dry, changed=changed, removed_lines=removed_lines, removed_chars=removed_chars,
+        report.update(ok=True, dry_run=dry, batch_id=batch, changed=changed, removed_lines=removed_lines, removed_chars=removed_chars,
                       samples=samples, kept_count=len(selected & owners))
         if dry:
             report['candidates'] = [{k:v for k,v in row.items() if k != 'samples'} for row in rows]

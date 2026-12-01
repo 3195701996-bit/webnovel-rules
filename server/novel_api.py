@@ -2206,13 +2206,13 @@ def _serialize_catalog_change(handler):
     from engine.txt_catalog import catalog_change, CatalogConflict
 
     @wraps(handler)
-    def guarded(book_key):
+    def guarded(book_key, **kwargs):
         directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
         if not directory.is_dir():
-            return handler(book_key)
+            return handler(book_key, **kwargs)
         try:
             with catalog_change(directory):
-                return handler(book_key)
+                return handler(book_key, **kwargs)
         except FileNotFoundError:
             return _err_json("书籍文件已变化，请刷新详情", 404)
         except CatalogConflict as exc:
@@ -2406,9 +2406,13 @@ def api_book_reclean(book_key):
         result = reclean(d, chapters, dry=dry, revision=data.get("revision"), keep=data.get("keep"), state=state)
     except ReviewError as exc:
         return _err_json(str(exc), exc.status)
+    except OSError:
+        return _err_json("无法写入清洗检查点，请检查存储后重新预览", 503)
     rebuilt = False
     if not dry and result["changed"]:
+        from engine.cleaning_batches import export_result
         rebuilt, error = _rebuild_book_txt_local(book_key, d, chapters)
+        export_result(d, result["batch_id"], error)
         if not rebuilt:
             result["failed"].append({"index": 0, "reason": f"重建全文失败：{error}"})
     return jsonify({**result, "txt_rebuilt": rebuilt})
@@ -2429,6 +2433,59 @@ def api_book_cleaning_diff(book_key, ident):
                                     state=state))
     except ReviewError as exc:
         return _err_json(str(exc), exc.status)
+
+
+@bp.get("/api/books/<book_key>/reclean/batches")
+@bp.get("/api/books/<book_key>/reclean/batches/<batch>")
+@bp.get("/api/books/<book_key>/reclean/batches/<batch>/diff/<ident>")
+@bp.post("/api/books/<book_key>/reclean/batches/<batch>/restore")
+@_serialize_catalog_change
+def api_cleaning_batches(book_key, batch=None, ident=None):
+    from engine import cleaning_batches
+    from engine.cleaning_rules import ReviewError
+
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    state = load_book_state(str(directory / "_state.json"))
+    if not state:
+        abort(404, "书籍不存在")
+    chapters = state.get("chapters") or []
+    try:
+        if request.method == "POST":
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise ReviewError("请选择要恢复的批次章节")
+            rebuild_only = data.get("rebuild_only", False)
+            if type(rebuild_only) is not bool or (rebuild_only and "ids" in data):
+                raise ReviewError("仅重建全文时请单独提交 rebuild_only")
+            ids = data.get("ids")
+            if not rebuild_only and not isinstance(ids, list):
+                raise ReviewError("请选择要恢复的批次章节")
+            result = cleaning_batches.detail(directory, chapters, batch, ids)
+            selected = set(ids or [])
+            rebuilt, error = False, ""
+            # A previous response or TXT merge may have failed after a cache commit.
+            if (rebuild_only and result["export_pending"]) or any(
+                    row["id"] in selected and row["status"] == "already_before" for row in result["items"]):
+                rebuilt, error = _rebuild_book_txt_local(book_key, str(directory), chapters)
+                cleaning_batches.export_result(directory, batch, error)
+                result.update(export_pending=bool(error), export_error=error)
+            result.update(txt_rebuilt=rebuilt, restored=result.get("restored", 0))
+        elif ident is not None:
+            page = request.args.get("page", "0")
+            if not re.fullmatch(r"[0-9]{1,9}", page):
+                raise ReviewError("差异页码无效")
+            result = cleaning_batches.diff(directory, batch, ident, int(page))
+        elif batch is not None:
+            result = cleaning_batches.detail(directory, chapters, batch)
+        else:
+            result = cleaning_batches.history(directory)
+    except ReviewError as exc:
+        return _err_json(str(exc), exc.status)
+    except OSError:
+        return _err_json("无法读取清洗检查点，请检查存储后重试", 503)
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
 
 
 @bp.route("/api/books/<book_key>/reclean/recovery")
