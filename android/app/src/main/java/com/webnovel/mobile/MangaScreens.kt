@@ -1769,66 +1769,76 @@ fun MangaReaderScreen(
     }
 
     suspend fun loadChapter(idx: Int, explicitPage: Int? = null, firstAvailable: Boolean = false,
-                            saveCurrent: Boolean = false, verifiedPages: MangaChapterPages? = null) {
-        if (leaving) return
-        val d = detail ?: return
-        val ch = d.readingChapters.getOrNull(idx) ?: return
-        // Reserve the navigation order before the old chapter's history POST can suspend.
-        val request = ++openRequest
-        priorityQueue.commit(null)
-        if (saveCurrent) {
-            saveProgress(chapterIndex, pageNo)
-            if (request != openRequest) return
-            userNavigated = true
-        }
-        chapterLoadGeneration = request
+                            saveCurrent: Boolean = false, verifyBeforeMoving: Boolean = false): Boolean {
+        if (leaving) return false
+        val d = detail ?: return false
+        val ch = d.readingChapters.getOrNull(idx) ?: return false
+        // A timeline confirmation reads the new manifest while the current chapter still owns
+        // its scroll, progress and image requests. Other navigation takes ownership immediately.
+        var request = if (verifyBeforeMoving) openRequest else ++openRequest
+        fun isCurrent() = request == openRequest && !leaving && (!verifyBeforeMoving || showTimeline)
         val preservePosition = readerSessionStarted && idx == chapterIndex
         val requestedPage = explicitPage ?: if (preservePosition) liveOriginalPage
             else if (!readerSessionStarted && idx == startResolved) startPageResolved else 1
-        missingOriginal = null
-        liveOriginalPage = requestedPage
+        fun beginLoad() {
+            priorityQueue.commit(null)
+            chapterLoadGeneration = request
+            missingOriginal = null
+            liveOriginalPage = requestedPage
+            readerSessionStarted = true
+            liveChapterId = ch.id
+            liveChapterLabel = ch.label
+            loadedChapterId = ch.id
+            loading = true; error = null; staleReason = ""
+        }
         fun commitChapter(list: MangaChapterPages) {
-            val target = if (firstAvailable && list.count > 0) list.originalPage(1) else requestedPage
+            val target = if (firstAvailable) list.originalPage(1) else requestedPage
             val slot = list.slotForPage(target)
             liveOriginalPage = target
             awaitingBookmarkedPage = false
-            missingOriginal = if (slot == null) requestedPage else null
+            missingOriginal = if (slot == null) target else null
             pageNo = slot ?: 1
             pages = list
             staleReason = readerStaleProcessingReason(list)
             chapterIndex = idx
             loading = false
         }
-        readerSessionStarted = true
-        liveChapterId = ch.id
-        liveChapterLabel = ch.label
-        // 本屏"进入"这一话：此后即使图片取不到，也允许把"读到这一话"记下来
-        loadedChapterId = ch.id
-        loading = true; error = null; staleReason = ""
-        val hit = cache[ch.id]?.takeIf { readerCacheMatchesCatalog(it, localCatalog) }
-            ?: MangaReadCache.getUrls(d.source, d.comicId, ch.id, localCatalog)
         fun matchesChapter(list: MangaChapterPages) =
             list.count > 0 && (list.chapterId.isEmpty() || list.chapterId == ch.id)
-        if (verifiedPages != null && matchesChapter(verifiedPages)) {
-            commitChapter(verifiedPages)
-            return
+        if (!verifyBeforeMoving) {
+            if (saveCurrent) {
+                saveProgress(chapterIndex, pageNo)
+                if (!isCurrent()) return false
+                userNavigated = true
+            }
+            beginLoad()
+            val hit = cache[ch.id]?.takeIf { readerCacheMatchesCatalog(it, localCatalog) }
+                ?: MangaReadCache.getUrls(d.source, d.comicId, ch.id, localCatalog)
+            if (hit != null && hit.pageNumbers.isEmpty() && matchesChapter(hit)) {
+                cache[ch.id] = hit
+                commitChapter(hit)
+                return true
+            }
         }
-        if (hit != null && hit.pageNumbers.isEmpty() && matchesChapter(hit)) {
-            cache[ch.id] = hit
-            commitChapter(hit)
-            return
-        }
-        // 元数据失败时重试同一个地址。两个请求均由客户端管理预读预算。
         val urlsPath = readerChapterUrls(d.source, d.comicId, ch.id, localCatalog)
         var r = gateway.httpText(ep.port, urlsPath)
-        if (request != openRequest) return
+        if (!isCurrent()) return false
         var p = if (r.ok) EngineData.mangaChapterUrls(r.body)?.takeIf(::matchesChapter) else null
-        if (p == null) {
+        if (p == null && !verifyBeforeMoving) {
             delay(1500)
-            if (request != openRequest) return
+            if (!isCurrent()) return false
             r = gateway.httpText(ep.port, urlsPath)
-            if (request != openRequest) return
+            if (!isCurrent()) return false
             p = if (r.ok) EngineData.mangaChapterUrls(r.body)?.takeIf(::matchesChapter) else null
+        }
+        if (verifyBeforeMoving) {
+            checkNotNull(p) { "无法读取目标章节，已保留当前位置。" }
+            check(p.slotForPage(requestedPage) != null) { "原第 ${requestedPage} 页当前不可读，已保留当前位置。" }
+            if (saveCurrent) saveProgress(chapterIndex, pageNo)
+            if (!isCurrent()) return false
+            request = ++openRequest
+            userNavigated = true
+            beginLoad()
         }
         if (p == null) {
             pages = null
@@ -1836,11 +1846,12 @@ fun MangaReaderScreen(
             error = "本话暂时取不到图片：HTTP ${r.code}" +
                 if (r.body.isNotBlank()) " · ${r.body.take(120)}" else ""
             loading = false
-        } else {
-            cache[ch.id] = p
-            MangaReadCache.putUrls(d.source, d.comicId, ch.id, p, localCatalog)
-            commitChapter(p)
+            return false
         }
+        cache[ch.id] = p
+        MangaReadCache.putUrls(d.source, d.comicId, ch.id, p, localCatalog)
+        commitChapter(p)
+        return true
     }
 
     val catalog = detail?.readingChapters.orEmpty()
@@ -2662,18 +2673,15 @@ fun MangaReaderScreen(
                 }, close = { showTimeline = false }) { stop ->
                     val idx = d.readingChapters.indices.singleOrNull { d.readingChapters[it].id == stop.chapter.id }
                     checkNotNull(idx) { "章节已变化，请重新打开时间线。" }
-                    val list = if (stop.chapter.id == id) p else {
-                        val response = gateway.httpText(ep.port, readerChapterUrls(d.source, d.comicId, stop.chapter.id, localCatalog))
-                        check(response.ok) { "无法读取目标章节，已保留当前位置。" }
-                        checkNotNull(EngineData.mangaChapterUrls(response.body)) { "目标章节页目不可用。" }
-                    }
-                    check(list.count > 0 && (list.chapterId.isBlank() || list.chapterId == stop.chapter.id)) { "目标章节已变化。" }
                     val original = stop.mark?.unit ?: 1
-                    val slot = checkNotNull(list.slotForPage(original)) { "原第 ${original} 页当前不可读，已保留当前位置。" }
-                    showTimeline = false
-                    userNavigated = true
-                    if (stop.chapter.id == id) seekPage(slot)
-                    else scope.launch { loadChapter(idx, explicitPage = original, verifiedPages = list) }
+                    if (stop.chapter.id == id) {
+                        val slot = checkNotNull(p.slotForPage(original)) { "原第 ${original} 页当前不可读，已保留当前位置。" }
+                        userNavigated = true
+                        seekPage(slot)
+                        showTimeline = false
+                    } else if (loadChapter(idx, explicitPage = original, saveCurrent = true, verifyBeforeMoving = true)) {
+                        showTimeline = false
+                    }
                 }
             }
             if (showPageMarks && d != null) {
