@@ -144,7 +144,10 @@ class EditionLinksDeviceTest {
     }
 
     private fun editions(list: String = "manga_detail_list") = detailAction(list, tag("edition_entry"))
-    private fun row(key: String) = tag("edition_row") and hasAnyDescendant(hasText(key, substring = true))
+    private fun identity(key: String) = tag(if (key.startsWith("local_")) "edition_identity:novel::$key"
+        else "edition_identity:manga:local_cbz:$key")
+
+    private fun row(key: String) = tag("edition_row") and hasAnyDescendant(identity(key))
 
     private fun rowAction(key: String, action: String): SemanticsMatcher {
         node(tag("edition_members")).performScrollToNode(row(key))
@@ -156,10 +159,10 @@ class EditionLinksDeviceTest {
     private fun link(other: String, query: String) {
         click(tag("edition_link"))
         node(tag("edition_query")).performTextReplacement(query)
-        val choice = tag("edition_candidate") and hasAnyDescendant(hasText(other, substring = true))
+        val choice = tag("edition_candidate") and hasAnyDescendant(identity(other))
         click(choice)
         click(tag("edition_confirm_link"))
-        node(tag("edition_members")).performScrollToNode(row(other))
+        onList("edition_members", row(other))
     }
 
     private fun setLabel(key: String, name: String) {
@@ -211,9 +214,9 @@ class EditionLinksDeviceTest {
         ui.tapReaderCenterAndShowControls()
         node(tag("reader_progress_label")).assertTextContains("$to/3页", substring = true)
         android.util.Log.i("EditionLinks138", "Verified cover and rendered page $to/3 for local_cbz:$key")
-        ui.waitUntil("Save $key at P$to", 15_000) { runCatching { history(key, to) }.isSuccess }
-        back()
+        click(hasContentDescription("返回"))
         node(tag("manga_detail_list"))
+        history(key, to)
     }
 
     private fun seed(): Pair<String, String> {
