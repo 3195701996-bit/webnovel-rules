@@ -33,7 +33,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/note_export_paths" />
         </provider>
 
-        <!-- 唯一导出组件：启动入口 -->
+        <!-- 启动入口 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -41,6 +41,18 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".WebCaptureActivity" android:exported="true"
+            android:label="@string/web_capture_share" android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/uri-list" />
             </intent-filter>
         </activity>
 
