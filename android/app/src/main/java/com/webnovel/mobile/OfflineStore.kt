@@ -499,16 +499,7 @@ object OfflineStore {
         val root = File(mangaDir, "downloads")
         val legacyCacheRoot = File(mangaDir, "_cache")
         if (!root.isDirectory && !legacyCacheRoot.isDirectory) return emptyList()
-        val titles = HashMap<String, String>()          // "source|comicId" → title
-        readJsonArray(File(mangaDir, "_library.json"))?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val s = o.optString("source"); val c = o.optString("comic_id")
-                if (s.isNotBlank() && c.isNotBlank()) {
-                    titles["$s|$c"] = o.optString("title").ifBlank { c }
-                }
-            }
-        }
+        val titles = mangaTitles(mangaDir)
         val identities = LinkedHashSet<Pair<String, String>>()
         for (mediaRoot in listOf(root, legacyCacheRoot)) {
             for (src in mediaRoot.listFiles().orEmpty().sortedBy { it.name }) {
@@ -519,21 +510,40 @@ object OfflineStore {
                 }
             }
         }
-        val out = identities.mapNotNull { (source, comicId) ->
-            val chapters = mangaFileCatalog(rootDir, source, comicId).chapters
-            if (chapters.isEmpty()) return@mapNotNull null
-            val title = mangaSourceAliases(source).asSequence()
-                .mapNotNull { titles["$it|$comicId"]?.takeIf(String::isNotBlank) }
-                .firstOrNull() ?: comicId
-            OfflineManga(
-                source = source,
-                comicId = comicId,
-                title = title,
-                chapterCount = chapters.size,
-                imageCount = chapters.sumOf { it.second.size },
-            )
+        return identities.mapNotNull { (source, comicId) -> diskManga(rootDir, source, comicId, titles) }
+            .sortedByDescending { it.imageCount }
+    }
+
+    internal fun diskManga(root: File, source: String, comicId: String): OfflineManga? =
+        diskManga(root, source, comicId, mangaTitles(File(root, "manga")))
+
+    private fun mangaTitles(mangaDir: File): Map<String, String> {
+        val titles = HashMap<String, String>()          // "source|comicId" → title
+        readJsonArray(File(mangaDir, "_library.json"))?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val s = o.optString("source"); val c = o.optString("comic_id")
+                if (s.isNotBlank() && c.isNotBlank()) {
+                    titles["$s|$c"] = o.optString("title").ifBlank { c }
+                }
+            }
         }
-        return out.sortedByDescending { it.imageCount }
+        return titles
+    }
+
+    private fun diskManga(rootDir: File, source: String, comicId: String, titles: Map<String, String>): OfflineManga? {
+        val chapters = mangaFileCatalog(rootDir, source, comicId).chapters
+        if (chapters.isEmpty()) return null
+        val title = mangaSourceAliases(source).asSequence()
+            .mapNotNull { titles["$it|$comicId"]?.takeIf(String::isNotBlank) }
+            .firstOrNull() ?: comicId
+        return OfflineManga(
+            source = source,
+            comicId = comicId,
+            title = title,
+            chapterCount = chapters.size,
+            imageCount = chapters.sumOf { it.second.size },
+        )
     }
 
     /** 已下载的（章节id → 图片文件列表，按页码排序） */

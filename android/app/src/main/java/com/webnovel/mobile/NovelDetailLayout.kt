@@ -84,7 +84,7 @@ internal fun NovelSummary(book: BookDetail, progress: ReadProgress?, localCount:
         append(book.author.ifBlank { "佚名" })
         append(if (localCount == null) " · 共 ${book.total} 章" else " · 本机可读 $localCount 章")
         if (progress?.started == true) append(" · 读到第 ${progress.idx} 章")
-    }, style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim,
+    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = lines, overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!expanded) bylineClipped = it.hasVisualOverflow })
     if (book.intro.isNotBlank()) {

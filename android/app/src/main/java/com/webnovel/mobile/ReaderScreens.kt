@@ -301,7 +301,7 @@ fun BookDetailScreen(
     }
 
     BackHandler(enabled = toolsExpanded) { toolsExpanded = false }
-    Scaffold { pad ->
+    DetailAccentScaffold(DetailCover.Novel(bookKey), revision = showReaderEdition) { pad ->
         val d = detail
         Box(Modifier.fillMaxSize().padding(pad)) {
             when {
@@ -321,7 +321,7 @@ fun BookDetailScreen(
                                 TextButton(onClick = { toolsExpanded = false }, modifier = Modifier.heightIn(min = 48.dp).testTag("novel_tools_toggle")) { Text("← 返回") }
                                 Text("更多工具 · ${d.name}", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                                 Text(if (localCatalog) "本地目录 ${catalog.size} 章" else "完整目录 ${d.total} 章 · 已下载 ${d.done} 章",
-                                    style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (onReadingStatus != null || onShelves != null || onEditions != null || onRelated != null) item {
@@ -357,7 +357,7 @@ fun BookDetailScreen(
                                 }
                                 BookTransferButton(gateway, ep, "novel", bookKey)
                             }
-                            exportMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = WnColors.accent) }
+                            exportMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = MaterialTheme.colorScheme.primary) }
                         }
                         item {
                             NovelToolGroup("正文与书库维护") {
@@ -377,7 +377,7 @@ fun BookDetailScreen(
                                     modifier = Modifier.testTag("novel_txt_chapters_button")) { Text("调整分章") }
                                 TextButton(onClick = { confirmDelete = true }) { Text("从书架删除", color = MaterialTheme.colorScheme.error) }
                             }
-                            checkMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = WnColors.inkDim) }
+                            checkMsg?.let { Text(it, Modifier.padding(horizontal = WnSpace.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
@@ -394,7 +394,7 @@ fun BookDetailScreen(
                             TextButton(onClick = onBack) { Text("← 返回") }
                             NovelSummary(d, record, if (localCatalog) catalog.size else null, introExpanded) { introExpanded = !introExpanded }
                             Spacer(Modifier.height(WnSpace.sm))
-                            if (!record?.note.isNullOrBlank()) Text(record?.note.orEmpty(), color = WnColors.inkDim)
+                            if (!record?.note.isNullOrBlank()) Text(record?.note.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Button(onClick = {
                                 if (!record?.note.isNullOrBlank()) reload()
                                 else if (resume != null) onRead(resume, record?.pct ?: 0, localStart?.url
@@ -443,7 +443,7 @@ fun BookDetailScreen(
                                     }
                                 }
                                 Text("显示 ${visibleChapters.size} / ${catalog.size} 章 · 纯数字按目录序号定位",
-                                    style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.testTag("novel_chapter_filter_summary"))
                                 if (chapterQuery.isNotEmpty() || chapterMode != "all") {
                                     TextButton(onClick = { chapterQuery = ""; chapterMode = "all" },
@@ -576,7 +576,7 @@ private fun PublisherDetails(d: BookDetail) {
         publisher.summary.isBlank() && publisher.features.isEmpty() -> "未提供信息"
         else -> "本机尚未验证这些声明。"
     }
-    Text(status, style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 }
 
@@ -590,28 +590,28 @@ private fun ChapterRow(c: ChapterItem, isCurrent: Boolean, beforeCurrent: Boolea
         Text(
             "${c.index}",
             style = MaterialTheme.typography.labelMedium,
-            color = WnColors.inkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = WnSpace.sm),
         )
         Text(
             c.label,
             style = MaterialTheme.typography.bodyMedium,
-            color = WnColors.ink,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = WnSpace.sm)) {
-            if (isCurrent) Text("在读", style = MaterialTheme.typography.labelSmall, color = WnColors.accent)
-            else if (beforeCurrent) Text("进度之前", style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim)
+            if (isCurrent) Text("在读", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            else if (beforeCurrent) Text("进度之前", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(when {
                 c.failed -> "失败"
                 c.downloaded -> "已下载"
                 else -> "未下载"
-            }, style = MaterialTheme.typography.labelSmall, color = if (c.failed) WnColors.danger else WnColors.inkDim)
+            }, style = MaterialTheme.typography.labelSmall, color = if (c.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    HorizontalDivider(color = WnColors.line)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 }
 
 // ── 原生小说阅读器 ───────────────────────────────────────────

@@ -564,13 +564,14 @@ fun MangaDetailScreen(
     val catalogScroll = rememberLazyListState()
     val toolsScroll = rememberLazyListState()
     val selectionScroll = rememberLazyListState()
-    Scaffold(topBar = {
+    var displayedCover by remember { mutableStateOf<String?>(null) }
+    DetailAccentScaffold(DetailCover.Manga(source, comicId), revision = detail?.coverDisplayPath to displayedCover, topBar = {
         TopAppBar(
             title = { Text(pane.title, Modifier.testTag("detail_pane_title")) },
             colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                containerColor = WnColors.bg,
-                titleContentColor = WnColors.ink,
-                navigationIconContentColor = WnColors.ink,
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
             ),
             navigationIcon = {
                 IconButton(onClick = { back() }, enabled = !deleting) {
@@ -622,6 +623,7 @@ fun MangaDetailScreen(
                                     .crossfade(true)
                                     .build(),
                                 imageLoader = loader,
+                                onSuccess = { displayedCover = localCover },
                                 contentDescription = d.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.width(58.dp).aspectRatio(0.72f)
@@ -670,7 +672,7 @@ fun MangaDetailScreen(
                                      overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(WnSpace.sm))
                                 if (d.sourceName.isNotBlank()) Text(d.sourceName,
-                                    style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim)
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     buildString {
                                         append("共 ${d.readingChapters.size} 单元")
@@ -763,7 +765,7 @@ fun MangaDetailScreen(
                         if (note.isNotBlank() && hasRecord) {
                             Text(
                                 note,
-                                color = WnColors.accent,
+                                color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = WnSpace.lg, vertical = 2.dp)
                                     .testTag("manga_resume_note"),
@@ -1040,7 +1042,7 @@ fun MangaDetailScreen(
                                         .testTag("delete_selected"),
                                 ) {
                                     Text(if (deleting) "删除中…" else "删除选中（${deleteSel.size}）",
-                                        color = WnColors.danger)
+                                        color = MaterialTheme.colorScheme.error)
                                 }
                                 val deletableIds = d.downloaded + d.partialDownloaded
                                 val allSelected = deleteSel.containsAll(deletableIds)
@@ -1225,16 +1227,16 @@ fun MangaDetailScreen(
                                         modifier = Modifier.weight(1f),
                                         statusModifier = Modifier.testTag("volume_status_${v.id}"),
                                         statusColor = when {
-                                            vActive && vInDl && vDownloaded -> WnColors.accent
+                                            vActive && vInDl && vDownloaded -> MaterialTheme.colorScheme.primary
                                             vActive && vInDl ->
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             vDownloaded ->
                                                 MaterialTheme.colorScheme.onSurfaceVariant
-                                            else -> WnColors.accent
+                                            else -> MaterialTheme.colorScheme.primary
                                         },
                                     )
                                 }
-                                HorizontalDivider(color = WnColors.line)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                             }
                         }
                         itemsIndexed(d.chapters, key = { _, chapter -> "chapter_" + chapter.id }) { i, c ->
@@ -1304,16 +1306,16 @@ fun MangaDetailScreen(
                                     statusColor = when {
                                         chapterStatus == "在读" -> MaterialTheme.colorScheme.primary
                                         chapterStatus == "补齐中" || chapterStatus == "下载中" ->
-                                            WnColors.accent
+                                            MaterialTheme.colorScheme.primary
                                         chapterStatus == "排队中" ->
                                             MaterialTheme.colorScheme.onSurfaceVariant
-                                        chapterStatus == "部分下载 · 可补齐" -> WnColors.accent
+                                        chapterStatus == "部分下载 · 可补齐" -> MaterialTheme.colorScheme.primary
                                         chapterStatus == "已下载" -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
                             }
-                            HorizontalDivider(color = WnColors.line)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         }
                     }
                 }

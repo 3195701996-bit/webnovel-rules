@@ -640,6 +640,9 @@ private fun HomeScaffold(
                     OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
+                ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop) {
+                    push(Dest.OfflineManga(top.source, top.comicId))
+                }
                 ready == null && top is Dest.Detail -> DiskNovelCatalogScreen(top.key, top.localCatalog,
                     onBack = pop, onFull = { push(Dest.Detail(top.key)) },
                     onRead = { row, pct -> push(Dest.OfflineNovel(top.key, row.index, row, pct)) })
@@ -756,6 +759,7 @@ private fun HomeScaffold(
                             // 引擎不可用 → 本地只读索引（已下载的小说/漫画）
                             OfflineShelf(
                                 onOpenNovel = { key, _ -> push(Dest.Detail(key, localCatalog = true)) },
+                                onMangaDetail = { src, cid -> push(Dest.MangaDetail(src, cid, localCatalog = true)) },
                                 onOpenManga = { src, cid ->
                                     stack.add(Dest.OfflineManga(src, cid))
                                 },
@@ -2088,6 +2092,9 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
                  color = MaterialTheme.colorScheme.primary)
         }
 
+        Spacer(Modifier.height(12.dp))
+        SectionTitle("外观")
+        DetailAccentEntry()
         Spacer(Modifier.height(12.dp))
         SectionTitle("阅读设置")
         ListRow("阅读设置", "字号/行距/主题；漫画纵向连续或横向翻页") {

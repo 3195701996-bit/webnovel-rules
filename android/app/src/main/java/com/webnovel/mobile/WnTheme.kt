@@ -203,18 +203,18 @@ fun WnHairlineCard(
             onClick = onClick,
             modifier = m,
             shape = WnCardShape,
-            colors = CardDefaults.cardColors(containerColor = WnColors.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            border = BorderStroke(1.dp, WnColors.line.copy(alpha = 0.72f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)),
             content = content,
         )
     } else {
         Card(
             modifier = m,
             shape = WnCardShape,
-            colors = CardDefaults.cardColors(containerColor = WnColors.surface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            border = BorderStroke(1.dp, WnColors.line.copy(alpha = 0.72f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)),
             content = content,
         )
     }
@@ -413,13 +413,13 @@ fun WnTagChip(text: String, accent: Boolean = false, onClick: () -> Unit) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
-        color = if (accent) WnColors.accent else WnColors.ink,
+        color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(WnPillShape)
-            .background(WnColors.surfaceVar)
-            .border(1.dp, if (accent) WnColors.accent else WnColors.line, WnPillShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, WnPillShape)
             .clickable(onClick = onClick)
             .padding(horizontal = WnSpace.sm, vertical = WnSpace.xs),
     )

@@ -104,7 +104,7 @@ internal fun MangaDetailFileActions(onRemove: () -> Unit, onCopyCatalog: () -> U
         TextButton(onClick = onCopyCatalog, enabled = enabled, modifier = Modifier.testTag("copy_catalog_report")) {
             Text("复制章节核对信息")
         }
-        TextButton(onClick = onRemove, enabled = enabled) { Text("从书库移除", color = WnColors.danger) }
+        TextButton(onClick = onRemove, enabled = enabled) { Text("从书库移除", color = MaterialTheme.colorScheme.error) }
     }
 }
 

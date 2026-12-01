@@ -806,6 +806,11 @@ private fun identityJsonString(value: String) = buildString {
     append('"')
 }
 
+internal fun personalMetadataPath(source: String, comic: String): String {
+    val identity = "[${identityJsonString(source)},${identityJsonString(comic)}]"
+    return "$PERSONAL_DIR/${sha256(identity.encodeToByteArray(throwOnInvalidSequence = true))}.json"
+}
+
 /** Mirrors manga_metadata.record_path / validate_record. Preserve the original JSON bytes on disk. */
 internal fun validatePersonalMetadataSchema(path: String, record: JSONObject): String {
     require(record.keys().asSequence().toSet() == personalFields)
@@ -816,9 +821,7 @@ internal fun validatePersonalMetadataSchema(path: String, record: JSONObject): S
     if (source == "jm") {
         require(comic == comic.trim { it.isWhitespace() || it == '\u0085' } && !prefixedJmId.matches(comic))
     }
-    val identity = "[${identityJsonString(source)},${identityJsonString(comic)}]"
-    val digest = sha256(identity.encodeToByteArray(throwOnInvalidSequence = true))
-    require(path == "$PERSONAL_DIR/$digest.json")
+    require(path == personalMetadataPath(source, comic))
 
     val revision = record.get("revision")
     require((revision is Int || revision is Long) && (revision as Number).toLong() in 1 until (1L shl 53))

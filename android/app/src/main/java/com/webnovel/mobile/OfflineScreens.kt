@@ -141,7 +141,7 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
         catalog to catalog.savedStart()
     }) { (catalog, resume) ->
         val rows = if (localCatalog) catalog.downloaded.values.toList() else catalog.recordedRows
-        Scaffold(topBar = { TopAppBar(title = { Text(catalog.title, maxLines = 1) },
+        DetailAccentScaffold(DetailCover.Novel(bookKey), topBar = { TopAppBar(title = { Text(catalog.title, maxLines = 1) },
             navigationIcon = { TextButton(onClick = onBack) { Text("← 返回") } }) }) { padding ->
             LazyColumn(Modifier.padding(padding).fillMaxSize().testTag("book_detail_list"),
                 contentPadding = PaddingValues(WnSpace.md)) {
@@ -169,10 +169,11 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
 }
 
 @Composable
-internal fun OfflineShelf(onOpenNovel: (String, Int) -> Unit, onOpenManga: (String, String) -> Unit) {
+internal fun OfflineShelf(onOpenNovel: (String, Int) -> Unit, onOpenManga: (String, String) -> Unit,
+    onMangaDetail: ((String, String) -> Unit)? = null) {
     val ctx = LocalContext.current
     OfflineFileContent(ctx, { OfflineShelfData(OfflineStore.novels(ctx), OfflineStore.manga(ctx)) }) {
-        OfflineShelfContent(it, onOpenNovel, onOpenManga)
+        OfflineShelfContent(it, onOpenNovel, onOpenManga, onMangaDetail)
     }
 }
 
@@ -214,6 +215,7 @@ internal fun OfflineShelfContent(
     data: OfflineShelfData,
     onOpenNovel: (String, Int) -> Unit,
     onOpenManga: (String, String) -> Unit,
+    onMangaDetail: ((String, String) -> Unit)? = null,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("offline_shelf"),
         contentPadding = PaddingValues(WnSpace.md),
@@ -258,6 +260,9 @@ internal fun OfflineShelfContent(
                         overflow = TextOverflow.Ellipsis)
                     Text(m.label + " · " + (mangaCopyOrigin(m.source) ?: m.source), style = MaterialTheme.typography.labelSmall,
                         color = WnColors.inkDim)
+                    onMangaDetail?.let { open ->
+                        TextButton(onClick = { open(m.source, m.comicId) }) { Text("作品详情") }
+                    }
                 }
             }
         }
@@ -998,6 +1003,7 @@ internal fun OfflineSettingsScreen(onOpenReaderPrefs: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
         }
+        item { DetailAccentEntry() }
         item {
             WnHairlineCard(modifier = Modifier.testTag("offline_reader_prefs"),
                 onClick = { onOpenReaderPrefs() }) {
