@@ -1,6 +1,5 @@
 package com.webnovel.mobile
 
-import android.net.ConnectivityManager
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,34 +84,34 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
     var pronunciations by remember(bookKey) { mutableStateOf(pronunciationStore.read(bookKey)) }
     var showPronunciations by remember { mutableStateOf(false) }
     var voicePicker by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(library.position()) }
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     var engineAttempt by remember { mutableIntStateOf(0) }
-    val session = remember(chapter, script, engineAttempt) {
-        NovelSpeechSession(AndroidNovelSpeech(context), scope, script.orEmpty(), firstVisible(),
-            rememberParagraph = { n ->
-                val place = SpeechPosition.at(edition, chapter, revision, n, raw[n])
-                if (place != saved) {
-                    if (!privateReading) library.save(place)
-                    saved = place
-                }
-            }, reveal = { list.requestScrollToItem(it + firstBodyItem) },
-            online = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null }).apply { setRoles(roles) }
+    val player = remember(bookKey, chapter, script, engineAttempt, privateReading) {
+        PocketSpeechPlayer.active?.takeIf { script != null && it.key == bookKey && it.edition == edition &&
+            it.chapter.url == chapter.url && it.chapter.revision == chapter.revision &&
+            it.privateReading == privateReading && it.script == script } ?: PocketSpeechPlayer(
+                context, bookKey, chapter, edition, revision, raw, script.orEmpty(), privateReading, firstVisible())
     }
-    SideEffect { session.setPronunciations(pronunciations) }
+    val session = player.session
+    val pocket = PocketSpeechPlayer.active === player
+    SideEffect { session.setRoles(roles); session.setPronunciations(pronunciations) }
     LaunchedEffect(session) {
-        // The toolbar can be reached before the chapter's first text measurement.
         if (session.paragraph < 0) session.attachVisible(snapshotFlow { firstVisible() }.first { it >= 0 })
     }
-    DisposableEffect(session, owner) {
-        if (script != null) session.open()
+    DisposableEffect(player, owner) {
+        player.reveal = { list.requestScrollToItem(it + firstBodyItem) }
+        if (script != null) player.open()
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) session.checkDeadline()
-            if (event == Lifecycle.Event.ON_PAUSE && session.busy) session.pause("阅读器已离开前台，朗读已暂停。")
+            if (event == Lifecycle.Event.ON_RESUME) {
+                session.checkDeadline()
+                if (PocketSpeechPlayer.active === player && session.paragraph >= 0) player.reveal?.invoke(session.paragraph)
+            }
+            if (event == Lifecycle.Event.ON_PAUSE && session.busy && PocketSpeechPlayer.active !== player)
+                session.pause("阅读器已离开前台，朗读已暂停。")
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); session.close() }
+        onDispose { owner.lifecycle.removeObserver(observer); player.detach() }
     }
     val navigation by rememberUpdatedState(nav)
     var loadAttempt by remember { mutableIntStateOf(0) }
@@ -193,8 +192,9 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             delay(1000)
         }
     }
-    AlertDialog(onDismissRequest = nav.close, title = { Text("朗读") }, text = {
-        SpeechWindowFocus(session)
+    fun closePanel() { if (PocketSpeechPlayer.active === player) player.stop(); nav.close() }
+    AlertDialog(onDismissRequest = ::closePanel, title = { Text("朗读") }, text = {
+        SpeechWindowFocus(session) { PocketSpeechPlayer.active !== player }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("speech_controls")) {
             Text("${chapter.name} · ${if (session.paragraph >= 0) "第 ${session.paragraph + 1} 段" else "当前无可见正文"}")
             Text(session.playingText().ifBlank { if (script != null) "此段没有已选的朗读内容。" else "" }, modifier = Modifier.testTag("speech_passage"), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -204,11 +204,11 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             val available = !checking && edition.isNotBlank() && script != null
             Row {
                 TextButton(enabled = available && session.voice != null && session.paragraph >= 0 && display.ready,
-                    onClick = { if (session.busy) session.pause() else { error = ""; session.play() } }) {
+                    onClick = { if (session.busy) session.pause() else { error = ""; player.play() } }) {
                     Text(if (session.busy) "暂停" else if (session.state == SpeechState.Paused) "继续朗读" else "开始朗读")
                 }
                 TextButton(enabled = session.busy || session.state == SpeechState.Paused || session.deadline != 0L,
-                    onClick = { session.stop() }) { Text("停止") }
+                    onClick = player::stop) { Text("停止") }
             }
             Row {
                 for ((step, label) in listOf(-1 to "上一段", 1 to "下一段")) {
@@ -218,7 +218,7 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             }
             if (session.state == SpeechState.Ended && nav.jump != null && chapter.index < chapter.total)
                 TextButton(enabled = !checking, onClick = { locate(null) }) { Text("打开下一章") }
-            saved?.let { place -> TextButton(enabled = available, onClick = { locate(place) }) {
+            player.saved?.let { place -> TextButton(enabled = available, onClick = { locate(place) }) {
                 Text("回到停读段落 · ${place.title} 第 ${place.paragraph + 1} 段")
             } }
             HorizontalDivider()
@@ -228,8 +228,15 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             }
             TextButton(enabled = available && display.ready, onClick = {
                 if (session.busy) session.pause()
+                player.releasePocket()
                 showPronunciations = true
             }) { Text("本书发音") }
+            if (!pocket) {
+                TextButton(enabled = available && session.voice != null && session.paragraph >= 0 && display.ready,
+                    onClick = { player.play(pocket = true) }) { Text("耳机与锁屏听读") }
+            } else {
+                Text("后台听读已开启。通话或耳机断开时暂停，按播放键续听。")
+            }
             Text("朗读内容", style = MaterialTheme.typography.titleSmall)
             for (role in SpeechRole.entries.filter { it != SpeechRole.Text }) {
                 val enabled = role in roles
@@ -252,15 +259,16 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
             } }
             if (session.deadline > 0) TextButton(onClick = { session.sleepFor(0) }) { Text("取消定时") }
         }
-    }, confirmButton = { TextButton(onClick = nav.close) { Text("关闭朗读") } })
+    }, confirmButton = { TextButton(onClick = ::closePanel) { Text("关闭朗读") } })
 }
 
 @Composable
-internal fun SpeechWindowFocus(session: NovelSpeechSession) {
+internal fun SpeechWindowFocus(session: NovelSpeechSession, pauseOnLoss: () -> Boolean = { true }) {
+    val shouldPause by rememberUpdatedState(pauseOnLoss)
     val window = LocalView.current
     DisposableEffect(window, session) {
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-            if (!focused && session.busy) session.pause("朗读窗口已失焦，朗读已暂停。")
+            if (!focused && session.busy && shouldPause()) session.pause("朗读窗口已失焦，朗读已暂停。")
         }
         window.viewTreeObserver.addOnWindowFocusChangeListener(listener)
         onDispose { if (window.viewTreeObserver.isAlive) window.viewTreeObserver.removeOnWindowFocusChangeListener(listener) }

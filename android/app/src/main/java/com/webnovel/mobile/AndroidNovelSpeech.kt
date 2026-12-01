@@ -39,6 +39,8 @@ internal class AndroidNovelSpeech(private val context: Context) : SpeechOutput {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    var pocketOutput = false
+    private val pocket = PocketSpeechAudio(context, main, attributes)
     private var focusListener: AudioManager.OnAudioFocusChangeListener? = null
     private var request: AudioFocusRequest? = null
     private var engine: TextToSpeech? = null
@@ -57,10 +59,15 @@ internal class AndroidNovelSpeech(private val context: Context) : SpeechOutput {
                     return@post
                 }
                 val listener = object : UtteranceProgressListener() {
-                    override fun onStart(id: String) { main.post { callback?.started(id) } }
-                    override fun onDone(id: String) { main.post { callback?.done(id) } }
+                    override fun onStart(id: String) { main.post { if (!pocket.owns(id)) callback?.started(id) } }
+                    override fun onDone(id: String) { main.post {
+                        callback?.let { if (pocket.owns(id)) pocket.play(id, it) else it.done(id) }
+                    } }
+                    override fun onBeginSynthesis(id: String, sampleRateInHz: Int, audioFormat: Int, channelCount: Int) {
+                        main.post { pocket.format(id, sampleRateInHz) }
+                    }
                     override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) {
-                        main.post { callback?.range(id, start) }
+                        main.post { if (pocket.owns(id)) pocket.range(id, frame, start) else callback?.range(id, start) }
                     }
                     override fun onStop(id: String, interrupted: Boolean) {
                         main.post { callback?.failed(id, "系统已中断朗读") }
@@ -103,6 +110,7 @@ internal class AndroidNovelSpeech(private val context: Context) : SpeechOutput {
     }
 
     override fun focus(): Boolean {
+        if (callAudioMode(audio.mode)) return false
         if (focusListener != null) return true
         val listener = object : AudioManager.OnAudioFocusChangeListener {
             override fun onAudioFocusChange(change: Int) {
@@ -131,10 +139,13 @@ internal class AndroidNovelSpeech(private val context: Context) : SpeechOutput {
             if (tts.setSpeechRate(rate) != TextToSpeech.SUCCESS) return false
             appliedRate = rate
         }
+        if (pocketOutput) return try { pocket.synthesize(tts, id, text) }
+            catch (_: java.io.IOException) { pocket.clear(); false }
         return tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS
     }
 
     override fun silence() {
+        pocket.clear()
         engine?.stop()
         val listener = focusListener
         focusListener = null

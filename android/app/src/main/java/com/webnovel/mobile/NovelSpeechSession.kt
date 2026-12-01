@@ -33,7 +33,10 @@ internal class NovelSpeechSession(
     private var timer: Job? = null
     private var watchdog: Job? = null
     private var active: String? = null
-    private var cursor = 0
+    internal var cursor = 0
+        private set
+    var sentenceChunks = false
+    var onStopped: (() -> Unit)? = null
     private var pronunciations = NovelPronunciations()
     private var utterance = ""
     private var example = false
@@ -42,7 +45,8 @@ internal class NovelSpeechSession(
     private var readingMessage = ""
     var previewResult by mutableStateOf<String?>(null)
         private set
-    private var chunkStart = 0
+    internal var chunkStart = 0
+        private set
     private var chunkEnd = 0
     private var closed = false
     private var initialized = false
@@ -128,7 +132,7 @@ internal class NovelSpeechSession(
     }
 
     fun setPronunciations(rules: NovelPronunciations) {
-        if (pronunciations === rules) return
+        if (pronunciations == rules) return
         if (busy) pause()
         pronunciations = rules
         cursor = 0
@@ -195,6 +199,16 @@ internal class NovelSpeechSession(
         if (end < line.length) {
             val boundary = line.lastIndexOfAny(charArrayOf('。', '！', '？', '，', '.', '!', '?', ',', ' '), end - 1)
             if (boundary > cursor) end = boundary + 1
+        }
+        if (sentenceChunks) {
+            val limit = end
+            for (i in cursor until limit) {
+                if (line[i] !in "。！？.!?…" || i == cursor) continue
+                if (line[i] == '.' && line[i - 1].isDigit() && line.getOrNull(i + 1)?.isDigit() == true) continue
+                end = i + 1
+                while (end < limit && (line[end].isWhitespace() || line[end] in "。！？.!?…’”」』")) end++
+                break
+            }
         }
         chunkEnd = end
         val id = UUID.randomUUID().toString()
@@ -269,6 +283,7 @@ internal class NovelSpeechSession(
         segment = 0
         state = SpeechState.Idle
         message = reason
+        onStopped?.invoke()
     }
 
     fun sleepFor(millis: Long) {

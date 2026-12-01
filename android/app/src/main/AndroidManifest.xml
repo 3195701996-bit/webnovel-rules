@@ -9,6 +9,8 @@
     <!-- 用户发起的下载/数据传输：按 dataSync 工作性质评估（设计 §6.2） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -74,6 +76,7 @@
 
         <activity android:name=".DailyReminderActivity" android:exported="false"
             android:taskAffinity=".dailyReading" android:excludeFromRecents="true" />
+        <service android:name=".PocketSpeechService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".AutoBackupJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".FavoriteScheduleJob" android:exported="false"
