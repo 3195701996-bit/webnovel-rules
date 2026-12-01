@@ -659,6 +659,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/novel_jump_history.js"></script>
 <script src="/static/js/novel_publication_navigation.js"></script>
 <script src="/static/js/novel_locations.js"></script>
+<script src="/static/js/read_text_location.js"></script>
 <script src="/static/js/offline_dictionary_cache.js"></script>
 <script src="/static/js/offline_dictionary.js"></script>
 <script src="/static/js/novel_annotations.js"></script>
@@ -815,6 +816,20 @@ async function init() {
   };
   _renderTocList();
   publication.refresh();
+  if (readTextEntry !== null) {
+    const token = readTextEntry;
+    readTextEntry = null;
+    requireChapterChoice('正在核对已读原文…');
+    const active = beginJump();
+    try {
+      const anchor = readTextLocation.restore(KEY, token);
+      const chapter = await readTextLocation.resolve(KEY, anchor);
+      if (active()) await readLocatedChapter(chapter, anchor, active, null);
+    } catch (error) {
+      if (active()) requireChapterChoice(error.message);
+    }
+    return;
+  }
   if (topicAnnotation) {
     const id = topicAnnotation;
     topicAnnotation = null;
@@ -1708,7 +1723,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   const reordered = await refreshCatalogForChapter(ch, active);
   if (!active()) return;
   const origin = jumps.departure();
-  dialog.close();
+  dialog?.close();
   closeReaderToc();
   _restorePct = 0;
   window._chCache.invalidateAll();
@@ -1717,7 +1732,7 @@ async function readLocatedChapter(ch, anchor, active, dialog, stale = '摘录位
   renderChapter(ch);
   const p = $('#paper .body').children[anchor.paragraph];
   const mark = markExcerpt(p, projectionAt(anchor.paragraph), start, start + anchor.quote.length);
-  readerLayout.revealMark(mark, dialog.matches('#novel-daily-plan, #novel-daily-schedule'));
+  readerLayout.revealMark(mark, dialog?.matches('#novel-daily-plan, #novel-daily-schedule'));
   p.tabIndex = -1;
   p.focus({preventScroll:true});
   const target = {paragraph:anchor.paragraph, offset:start};
@@ -1885,6 +1900,7 @@ window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
   visible:() => readerLayout.capture(), place:paragraph => readerLayout.place({paragraph, offset:0}),
   openChapter:openSpeechChapter});
 
+let readTextEntry = new URLSearchParams(location.search).get('read_hit');
 let topicAnnotation = new URLSearchParams(location.search).get('annotation');
 init();
 </script>

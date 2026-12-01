@@ -18,7 +18,8 @@
 <title>书架分组</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
 {% set catalog_search = request.args.get('view') == 'search' and not request.args.get('group') %}
-{% if catalog_search %}<link rel="stylesheet" href="/static/css/content_advisories.css">{% endif %}
+{% set read_text = catalog_search and request.args.get('scope') == 'read-text' %}
+{% if catalog_search and not read_text %}<link rel="stylesheet" href="/static/css/content_advisories.css">{% endif %}
 <style>
 .shelves{max-width:46rem;margin:auto;padding:1.2rem clamp(1rem,4vw,2.4rem) 3rem}
 .shelves h1{font-size:1.55rem;margin:.8rem 0}.shelves nav,.shelves form,.shelves footer,.shelf-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
@@ -47,11 +48,33 @@
 .shelves #rule-error[data-error],.shelves #notice[data-error]{color:var(--red)}
 .shelves #rule-dialog{width:min(36rem,92vw)}
 @media(max-width:32rem){.rule-fields{grid-template-columns:minmax(0,1fr)}}
+.shelves .search-scopes{justify-content:flex-start;gap:.5rem}.search-scopes a{min-height:48px;display:inline-flex;align-items:center}
+.search-scopes [aria-current=page]{font-weight:700;text-decoration:underline;text-underline-offset:.25em}
+.shelves .read-hits{list-style:none;padding:0}.read-hits li{padding:1rem 0;border-bottom:1px solid var(--border)}
+.read-hits h2{font-size:1.05rem;overflow-wrap:anywhere}.read-hits p{white-space:pre-wrap}
+#read-form input,#read-form button,.read-hits button,#read-pages button{min-height:48px}
 </style></head><body class="reader-shell shell-child">
 {% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
 <main class="shelves" id="shell-main" tabindex="-1">
 <nav><a class="btn" id="back" data-reader-parent href="/library">← 书架</a><a href="/shelves?view=search" id="catalog-link" hidden>跨书目搜索</a><a href="/shelves" id="groups-link" hidden>书架分组</a><span id="management" hidden><button class="btn" id="rename">重命名</button> <button class="btn" id="delete">删除分组</button></span></nav>
 <h1 id="title">书架分组</h1><p id="subtitle" hidden></p>
+{% if catalog_search %}<nav class="search-scopes" aria-label="搜索范围">
+<a class="btn" href="{{ url_for('shelves_page', view='search', q=request.args.get('q', '')) }}"{% if not read_text %} aria-current="page"{% endif %}>作品书目</a>
+<a class="btn" href="{{ url_for('shelves_page', view='search', scope='read-text', q=request.args.get('q', '')) }}"{% if read_text %} aria-current="page"{% endif %}>已读正文</a>
+</nav>{% endif %}
+{% if read_text %}
+<form class="rule-form" id="read-form" method="get" action="/shelves">
+  <input type="hidden" name="view" value="search"><input type="hidden" name="scope" value="read-text">
+  <label for="read-query">搜索已读原文</label><input id="read-query" type="search" name="q" required enterkeyhint="search" aria-describedby="read-hint" value="{{ request.args.get('q', '') }}">
+  <p class="rule-hint" id="read-hint">请输入原文。只搜索小说阅读时已显示的文字。</p>
+  <div><button class="btn primary">搜索</button></div>
+</form>
+<p id="notice" role="status" tabindex="-1"></p><button class="btn" id="retry" hidden>重新查找</button>
+<ol class="read-hits" id="read-hits"></ol>
+<footer id="read-pages" aria-label="已读正文分页" hidden>
+  <button class="btn" id="read-prev">上一页</button><span id="read-page"></span><button class="btn" id="read-next">下一页</button>
+</footer>
+{% else %}
 <form class="rule-form" id="catalog-form" method="get" action="/shelves" hidden>
   <input type="hidden" name="view" value="search">
   {{ rule_fields('catalog') }}
@@ -88,7 +111,12 @@
 <button class="btn" type="submit">移动</button><button class="btn" id="cancel-move" type="button">取消</button></form></dialog>
 <p id="notice" role="status"></p><button class="btn" id="retry" hidden>刷新</button><button class="btn" id="undo" hidden>撤销移出</button>
 <div id="rows"></div><footer id="pages" hidden><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></footer>
+{% endif %}
 </main><script src="/static/js/reader_child_parent.js"></script>
 <script src="/static/js/common.js"></script>
+{% if read_text %}
+<script src="/static/js/read_text_location.js"></script><script src="/static/js/shelf_read_text.js"></script>
+{% else %}
 {% if catalog_search %}{% include 'content_advisories.html' %}{% endif %}
-<script src="/static/js/shelves.js"></script></body></html>
+<script src="/static/js/shelves.js"></script>
+{% endif %}</body></html>
