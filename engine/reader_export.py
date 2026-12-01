@@ -15,7 +15,8 @@ from .cleaner import clean_text
 from .novel_review import review_chapter
 from .cleaning_review import chapter_id
 from .epub_export import EpubWriter
-from .epub_editions import Edition
+from .epub_editions import Edition, EditionConflict
+from .novel_annotations import edition_id
 from .epub_export_integrity import check_export_integrity
 from .epub_assets import asset_path
 
@@ -77,7 +78,10 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         raise ValueError("成品检查需要生成 EPUB")
     digest = hashlib.sha256(json.dumps({'format': 1, 'clean': clean, 'omit_promotions': omit_promotions}, sort_keys=True).encode())
     if output_format == "epub":
-        digest.update(json.dumps(["epub-2", book_key, book_title, author, language, page_direction], ensure_ascii=False).encode())
+        source_edition = edition_id(book_key, {'book': book_metadata, 'local_import': local_import})
+        if edition is not None and edition.previous.get('source_edition') != source_edition:
+            raise EditionConflict('这份 EPUB 来自本书的另一来源版本。')
+        digest.update(json.dumps(["epub-3", source_edition, book_key, book_title, author, language, page_direction], ensure_ascii=False).encode())
     if preserve:
         digest.update(b"chapter-exceptions\0" + json.dumps(sorted(preserve)).encode())
     output = None if preview else tempfile.TemporaryFile(mode='w+b')
@@ -198,7 +202,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         if epub is not None:
             history = edition.append_history(epub)
             epub.finish(book_key, book_title, author, cover_file)
-            edition.write_manifest(archive, history)
+            edition.write_manifest(archive, history, source_edition)
             archive.close()
             pages = [*exported, {'source_index': 0, 'name':'修订记录'}] if history else exported
             issues = check_export_integrity(output, pages, collect=inspect_epub,

@@ -190,3 +190,12 @@ def test_legacy_export_accepts_verified_prefix_and_preserves_external_edits(libr
     ch = state["chapters"][2]
     (folder / (cache_key_of(ch["url"]) + ".cache")).write_text("修改旧章。")
     assert update(client, old).status_code == 409
+
+
+def test_replaced_source_in_same_library_slot_cannot_update_old_file(library):
+    app, folder, state = library
+    client = app.test_client()
+    original_file = original(client)
+    state["book"]["book_url"] = "urn:different-edition"
+    (folder / "_state.json").write_text(json.dumps(state))
+    assert update(client, original_file).status_code == 409

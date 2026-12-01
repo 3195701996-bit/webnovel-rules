@@ -278,10 +278,11 @@ class Edition:
             writer.appendix("修订记录", "".join(blocks))
         return history
 
-    def write_manifest(self, archive, history):
+    def write_manifest(self, archive, history, source_edition):
         record = {
             "schema": 1,
             "book": self.book,
+            "source_edition": source_edition,
             "serial": self.serial,
             "metadata": self.metadata,
             "chapters": self.rows,
