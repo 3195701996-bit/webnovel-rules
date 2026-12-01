@@ -1359,6 +1359,7 @@ class DownloadManager:
                     # R37: 用独立变量承接详情对象。原实现在降级成功后仍访问主
                     # 渠道的 `d`，而 `d` 在主渠道抛异常时从未赋值 →
                     # UnboundLocalError，导致"降级明明拿到了章节却仍判失败"。
+                    fallback_catalog = False
                     try:
                         _detail = ad.comic_info(comic_id)
                         chapters = [c.row() if source == "komga" else
@@ -1373,20 +1374,21 @@ class DownloadManager:
                                 _web = _ga("copymanga_web", state_dir=self._get_state_dir())
                                 if _web:
                                     _detail = _web.comic_info(comic_id)
+                                    fallback_catalog = True
                                     chapters = [{"id": c.id, "name": c.name, "group": c.group}
                                                 for c in _detail.chapters]
                             except Exception as _e2:
                                 print(f"[manga-dl] worker {key} 网页降级失败: {_e2}", flush=True)
                         if not chapters:
                             raise MangaError(f"章节获取失败: {_e1}") from _e1
+                    if not chapters:
+                        self._mark_done(key, "error", error="源站返回空目录，已保留原下载，请稍后重试。")
+                        return
                     if title == comic_id:
                         title = getattr(_detail, "title", "") or title
                     cover = (getattr(_detail, "cover", None) or cover)
-                    # R36: 章节列表与已下载目录绑定——copymanga APP 与 copymanga_web
-                    # 降级通道返回的章节 UUID 体系不同（实测《二人巴士》44章全不匹配），
-                    # 直接覆盖 _info.json 会让续传任务把已下载内容全部重下。
-                    # 策略：对比新旧列表与磁盘目录的 ID 重叠度，选用重叠最多的列表；
-                    # 新列表与目录零重叠且目录非空时，保留旧列表（幂等续传）。
+                    # A primary source may legitimately replace its own chapter IDs.
+                    # A secondary transport can have a different ID namespace.
                     _old_chapters = None
                     _old_manifest_chapters = []
                     _old_page_counts = {}
@@ -1415,17 +1417,17 @@ class DownloadManager:
                                     if os.path.isdir(os.path.join(cache_root, n))}
                     except OSError:
                         pass
-                    if _old_chapters:
+                    if fallback_catalog and _old_chapters:
                         def _overlap(lst):
                             return sum(1 for c in lst if c.get("id") in _dir_ids)
                         _old_ov = _overlap(_old_chapters)
                         _new_ov = _overlap(chapters)
                         if (_dir_ids and _new_ov < _old_ov and
                                 not (selected_ids - {c.get("id") for c in _old_chapters})):
-                            print(f"[manga-dl] worker {key} 新章节列表与目录重叠 "
-                                  f"({_new_ov} vs 旧列表 {_old_ov})，沿用旧列表避免全量重下",
-                                  flush=True)
-                            chapters = _old_chapters
+                            self._mark_done(key, "error", error=(
+                                "主通道暂不可用，备用目录与本地章节标识不一致。"
+                                "已保留原下载，请稍后重试。"))
+                            return
                     # Refreshing the source catalog must not discard authoritative
                     # page counts for already downloaded chapter identities. Those
                     # counts are required to distinguish complete downloads from

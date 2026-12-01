@@ -368,9 +368,9 @@ def test_incremental_volume_worker_preserves_existing_page_count(
     assert [row["name"] for row in manifest["chapters"]] == [first[1], second[1]]
 
 
-@pytest.mark.parametrize("already_archived", [False, True])
+@pytest.mark.parametrize("first_request", ["selected", "archived", "expired-whole-book"])
 def test_refresh_keeps_withdrawn_local_identity_without_downloading_it(
-        tmp_path, monkeypatch, already_archived):
+        tmp_path, monkeypatch, first_request):
     """A removed upstream UUID stays locally readable, never a new task target."""
     from engine.manga import download_manager as module
     from engine.manga import downloader
@@ -386,7 +386,9 @@ def test_refresh_keeps_withdrawn_local_identity_without_downloading_it(
     manifest_path = base / "_info.json"
     manifest_path.write_text(json.dumps({"chapters": [
         {"id": old_id, "name": "第41話", "group": "默認",
-         "download_page_count": 1, "local_archive": already_archived}]}), encoding="utf-8")
+         "download_page_count": 1, "local_archive": first_request == "archived"}]}), encoding="utf-8")
+    if first_request == "expired-whole-book":
+        os.utime(manifest_path, (1, 1))
     manager = module.DownloadManager(state_file=str(tmp_path / "tasks.json"))
     manager.configure(downloads_root=str(root), state_dir=str(tmp_path / "state"),
                       library_file=str(tmp_path / "library.json"))
@@ -398,7 +400,7 @@ def test_refresh_keeps_withdrawn_local_identity_without_downloading_it(
     key = f"{source}:{comic_id}"
     # First force a source refresh for a selected new identity; then a whole-book
     # task reuses the fresh manifest. Neither may ask the source for old_id.
-    for selection in ([] if already_archived else ["v2"], []):
+    for selection in (["v2"] if first_request == "selected" else [], []):
         manager._tasks[key] = {
             "status": "running", "source": source, "comic_id": comic_id,
             "title": "保留旧目录", "cover": "https://img.example/cover.jpg",
@@ -414,9 +416,72 @@ def test_refresh_keeps_withdrawn_local_identity_without_downloading_it(
         assert len(archived) == 1, "刷新不得丢掉已下载的旧章节身份"
         assert archived[0]["local_archive"] is True
         assert archived[0]["download_page_count"] == 1
+        assert {"v1", "v2"} <= {row["id"] for row in manifest["chapters"] if not row.get("local_archive")}
     assert old_id not in requested
     assert old_page.read_bytes() == b"original downloaded image"
     assert old_page.stat().st_mtime_ns == original_stat
+
+
+@pytest.mark.parametrize("unusable", ["incompatible-mirror", "empty-catalog"])
+def test_whole_book_retries_current_catalog_without_relabeling_local_chapters(
+        tmp_path, monkeypatch, unusable):
+    from engine.manga import download_manager as module
+    from engine.manga import downloader
+    from engine.manga import manager as adapters
+
+    source, comic_id = "copymanga", "serial"
+    manager = module.DownloadManager(str(tmp_path / "tasks.json")).configure(
+        downloads_root=str(tmp_path / "downloads"), state_dir=str(tmp_path / "state"),
+        library_file=str(tmp_path / "library.json"))
+    root = tmp_path / "downloads" / source / comic_id
+    page = root / "original" / "0000.webp"
+    page.parent.mkdir(parents=True)
+    page.write_bytes(b"downloaded chapter 41")
+    manifest = root / "_info.json"
+    old = {"id": "original", "name": "第41話", "group": "默認", "download_page_count": 1}
+    manifest.write_text(json.dumps({"chapters": [old]}))
+    os.utime(manifest, (1, 1))
+    before = manifest.read_bytes()
+    task_key = f"{source}:{comic_id}"
+
+    def run():
+        manager._tasks[task_key] = {
+            "status": "running", "source": source, "comic_id": comic_id,
+            "title": "连载", "chapters": [], "images_done": 0, "images_total": 0,
+        }
+        manager._active = 1
+        manager._worker_alive.add(task_key)
+        manager._worker(task_key)
+        return manager.status(task_key)
+
+    primary = _VolAdapter()
+    ready = False
+
+    def primary_catalog(cid):
+        if ready:
+            return ComicDetails(id=cid, title="连载", chapters=[
+                Chapter(id="current", name="第42話", group="默認")])
+        if unusable == "incompatible-mirror":
+            raise RuntimeError("primary catalog unavailable")
+        return ComicDetails(id=cid, title="连载", chapters=[])
+
+    monkeypatch.setattr(primary, "comic_info", primary_catalog)
+    manager._adapter_pool = {source: primary}
+    monkeypatch.setattr(adapters, "get_adapter", lambda key, **kwargs: _VolAdapter())
+    monkeypatch.setattr(downloader, "ImageDownloader", _FakeImageDownloader)
+    requested = []
+    monkeypatch.setattr(module, "images_resolver", lambda adapter, src, book, chapter:
+                        requested.append(chapter) or [f"https://img.example/{chapter}.jpg"])
+    assert run()["status"] == "error"
+    assert manifest.read_bytes() == before and not requested
+    ready = True
+    assert run()["status"] == "done"
+    rows = json.loads(manifest.read_text())["chapters"]
+    assert [(row["id"], row["name"]) for row in rows if not row.get("local_archive")] == [
+        ("current", "第42話")]
+    assert [row for row in rows if row.get("local_archive")] == [dict(old, local_archive=True)]
+    assert requested == ["current"]
+    assert page.read_bytes() == b"downloaded chapter 41"
 
 
 @pytest.mark.parametrize("mobile", [True, False])
