@@ -14,6 +14,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.filters.SdkSuppress
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import kotlinx.coroutines.runBlocking
@@ -26,8 +29,10 @@ import org.junit.Test
 import java.io.File
 import java.util.UUID
 
+@SdkSuppress(minSdkVersion = 33)
 class ChapterNoticeDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    private val closedEntry = InstrumentationRegistry.getArguments().getString("noticeEntry") == "closed"
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val ctx: Context get() = ins.targetContext
     private val book = "harbor020-" + UUID.randomUUID()
@@ -72,6 +77,10 @@ class ChapterNoticeDeviceTest {
         try {
             ChapterNotices.disable(ctx)
             ui.activityRule.scenario.close()
+            if (closedEntry) ins.runOnMainSync {
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<MainActivity>().forEach { it.finish() }
+            }
             if (::upstream.isInitialized) {
                 runBlocking { gateway.httpDelete(ep.port,"/api/manga/favorites/baozi/$book") }
                 upstream.callAttr("remove_test_files")
@@ -124,8 +133,14 @@ class ChapterNoticeDeviceTest {
         setup()
         ui.openCachedShelf()
         tag("manga_cached:baozi:$book").performClick()
-        tag("manga_detail_list").performScrollToNode(hasText("收藏") and hasClickAction())
-        tap("收藏")
+        val catalog = tag("manga_detail_list")
+        val favorite = hasText("收藏") and hasClickAction() and isEnabled()
+        if (ui.onAllNodesWithTag("detail_summary").fetchSemanticsNodes().isNotEmpty()) {
+            wait(favorite and hasAnyAncestor(hasTestTag("detail_summary"))).performScrollTo().performClick()
+        } else {
+            catalog.performScrollToNode(favorite)
+            wait(favorite).performClick()
+        }
         wait(hasText("取消收藏"))
         pressDetailBack()
         settings()
@@ -164,7 +179,10 @@ class ChapterNoticeDeviceTest {
         ui.waitUntil(10_000) { ChapterNotices.position(ctx)?.cursor == checkpoint }
         check()
         assertEquals("重复检查保留原通知的发布时间",notice.postTime,notices().single().postTime)
-        Shell.run("input keyevent KEYCODE_HOME")
+        if (closedEntry) {
+            ui.activityRule.scenario.close()
+            assertTrue(ui.onAllNodesWithTag("manga_inbox").fetchSemanticsNodes(atLeastOneRootRequired=false).isEmpty())
+        } else Shell.run("input keyevent KEYCODE_HOME")
         Shell.run("cmd statusbar expand-notifications")
         systemClick("从系统通知进入新章",beforeClick = { shot("系统通知") }) {
             it.text?.toString() == "新章 · 第3话 复核吃水"
@@ -210,7 +228,10 @@ class ChapterNoticeDeviceTest {
         assertNotEquals(initial.subscription,resumed.subscription)
         assertNotEquals(checkpoint,resumed.cursor)
         assertEquals(0,get("${ChapterNotices.FEED}?after=${resumed.cursor}").getJSONArray("items").length())
-        ui.activityRule.scenario.recreate()
+        ins.runOnMainSync {
+            ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>().single().recreate()
+        }
         assertEquals(resumed,ChapterNotices.position(ctx))
         assertTrue(notices().isEmpty())
         // Restore a cursor from a different journal; obtain a new head without replaying old chapters.
@@ -239,6 +260,6 @@ class ChapterNoticeDeviceTest {
         assertTrue(manager.activeNotifications.any { it.notification.channelId != ChapterNotices.CHANNEL })
         shot("渠道单独关闭")
         Log.i("ChapterNotice020","Channel independently blocked in Settings; foreground-service notification intact; expired cursor rebaselined without replay")
-        Log.i("ChapterNotice020","Runtime denial and grant; default channel; baseline silent; local cover; unchanged check; tapped SystemUI; original chapter 30, first of two pages; failure silent; opt-out silent")
+        Log.i("ChapterNotice020","Original Activity closed before tap=$closedEntry; runtime denial and grant; default channel; baseline silent; local cover; unchanged check; tapped SystemUI; original chapter 30, first of two pages; failure silent; opt-out silent")
     }
 }
