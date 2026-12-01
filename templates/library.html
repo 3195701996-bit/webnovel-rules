@@ -206,7 +206,7 @@
     <a class="btn small" href="/shelves">书架分组</a>
     </nav>
     <div class="shell-links">
-  <label class="shelf-import">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <label class="shelf-import">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" disabled accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
   <a class="btn small" href="/opds">在线书目</a>
   <a class="btn small" href="/transfer">导入单书转移包</a>
   <span id="local-book-import-status" role="status"></span>
@@ -977,7 +977,8 @@ const mangaPoller = activeShelfTab === 'downloaded' && createPoller(loadMangaLib
 });
 const bookPoller = activeShelfTab === 'downloaded' && createPoller(loadBooks, {baseMs: 12000});
 // 手动刷新入口（立即拉取并重排计时）
-$('#local-book-file').addEventListener('change', async event => {
+const localBookFile = $('#local-book-file');
+localBookFile.addEventListener('change', async event => {
   const input = event.currentTarget;
   const file = input.files[0];
   if (!file) return;
@@ -1006,6 +1007,7 @@ $('#local-book-file').addEventListener('change', async event => {
     input.value = ''; input.disabled = false;
   }
 });
+localBookFile.disabled = false;
 
 document.getElementById('btn-books-refresh').onclick = () => bookPoller.kick();
 document.getElementById('btn-manga-refresh').onclick = () => mangaPoller.kick();

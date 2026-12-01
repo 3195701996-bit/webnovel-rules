@@ -21,8 +21,10 @@ def button(scope, name):
 
 
 def import_file(page, filename, raw, mime="text/plain"):
+    control = page.get_by_label("导入 TXT、EPUB 或 CBZ")
+    expect(control).to_be_enabled()
     with page.expect_response(lambda r: "/api/books/import?" in r.url) as response:
-        page.get_by_label("导入 TXT、EPUB 或 CBZ").set_input_files(
+        control.set_input_files(
             {"name": filename, "mimeType": mime, "buffer": raw})
     assert response.value.ok, response.value.text()
     return response.value.json()["key"]
@@ -35,6 +37,26 @@ def open_detail(page, title):
     expect(page).to_have_url(re.compile(r"/novel_detail\?key="))
     expect(page).to_have_title(title)
     expect(page.locator("#title")).to_have_text(title)
+
+
+def test_file_picker_waits_for_shelf_scripts(reader_browser):
+    base, page = reader_browser
+    held = []
+    page.route("**/static/js/library_recent.js", lambda route: held.append(route))
+    with page.expect_request("**/static/js/library_recent.js"):
+        page.goto(base + "/library", wait_until="commit")
+    control = page.get_by_label("导入 TXT、EPUB 或 CBZ")
+    expect(control).to_be_disabled()
+    assert held
+    held[0].continue_()
+    expect(control).to_be_enabled()
+    with page.expect_file_chooser() as chooser:
+        control.click()
+    with page.expect_response("**/api/books/import?*") as accepted:
+        chooser.value.set_files({"name": "入馆验收.txt", "mimeType": "text/plain",
+                                "buffer": "第一章 初测\n核对水准数据。".encode()})
+    assert accepted.value.ok
+    expect(page.get_by_role("link", name="打开作品")).to_be_visible()
 
 
 def open_editor(page):

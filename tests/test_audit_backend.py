@@ -522,7 +522,7 @@ def test_latest_main_chapter_prefers_episode_then_volume():
     assert latest_main_chapter([]) == {}
 
 
-def test_check_updates_download_uses_tuple_key(monkeypatch, client):
+def test_check_updates_download_uses_tuple_key(monkeypatch, client, isolated_comic_library):
     import server.manga_api as mapi
     import server.state as st
 

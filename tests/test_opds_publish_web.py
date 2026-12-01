@@ -8,8 +8,8 @@ from test_short_chapters_web import write_book
 
 
 @pytest.fixture
-def publisher(tmp_path, monkeypatch, reader_browser):
-    from server import opds_publish, state
+def publisher(tmp_path, monkeypatch, reader_browser, isolated_comic_library):
+    from server import opds_publications, opds_publish, state
 
     monkeypatch.setattr(state, "DATA_DIR", str(tmp_path))
     books = tmp_path / "books"
@@ -17,6 +17,9 @@ def publisher(tmp_path, monkeypatch, reader_browser):
     monkeypatch.setattr(opds_publish, "PAGE_SIZE", 2)
     for number in range(1, 5):
         write_book(books, f"sample-{number}", f"测绘日志 {number}", [("第一章 测点", f"经纬校准记录 {number}")])
+    assert {row["title"] for row in opds_publications.candidates().values()} == {
+        f"测绘日志 {number}" for number in range(1, 5)
+    }
     base, page = reader_browser
     page.set_default_timeout(6000)
     errors = []
