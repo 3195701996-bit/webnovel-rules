@@ -739,6 +739,74 @@ def test_reviewed_primary_primer_on_sparse_public_lists():
     assert books(opds.read_feed(data, "https://personal.example/feed")) == [title, "Pride and Prejudice", title]
 
 
+@pytest.mark.parametrize("fmt", ["atom", "json"])
+def test_subject_subdivisions_preserve_critical_teaching_and_mixed_editions(fmt):
+    rows = [
+        ("US edition", ["Picture books for children -- United States"], ""),
+        ("Historical edition", ["Harbors -- History -- 19th century -- Juvenile literature"], ""),
+        ("Research edition", ["Picture books for children -- United States -- History and criticism"], ""),
+        ("Teaching edition", ["Children's stories", "Harbors -- Study and teaching (Higher)"], ""),
+        ("Adult edition", ["Picture books for children -- United States"], "Adults"),
+        ("Mixed edition", ["Children's stories", "Young adult fiction -- Great Britain"], ""),
+        ("Adaptation", ["Picture books for children -- Adaptations"], ""),
+        ("Critical essay", ["Children's stories -- In literature"], ""),
+        ("Translation", ["Children's stories -- Translations into French"], ""),
+        ("Unclassified edition", ["United States -- History"], ""),
+    ]
+    scheme = "https://www.gutenberg.org/ebooks/subject/"
+    if fmt == "json":
+        doc = json.dumps({"metadata": {}, "publications": [{"metadata": {"title": title, "audience": audience,
+            "subject": [{"scheme": scheme, "name": heading} for heading in headings]}}
+            for title, headings, audience in rows]}).encode()
+    else:
+        doc = atom("".join(entry(title, "".join(f'<category scheme="{scheme}" label="{h}"/>' for h in headings)
+                                 + f"<d:audience>{audience}</d:audience>") for title, headings, audience in rows))
+    assert books(opds.read_feed(doc, PG + "search")) == [row[0] for row in rows[2:]]
+
+
+@pytest.mark.parametrize("number", [23594, 51180, 54050])
+def test_reviewed_gutenberg_search_and_saved_acquisition_are_blocked_before_fetch(number, monkeypatch):
+    from flask import Flask
+    from server import opds_api
+
+    url = f"https://www.gutenberg.org/cache/epub/{number}/pg{number}-images-3.epub"
+    # Search omits subjects. Another publication may use the same title.
+    same_title = {"title": "Museum catalog"}
+    data = json.dumps({"metadata": {}, "publications": [
+        {"metadata": dict(same_title, identifier=PG_BOOK + str(number))},
+        {"metadata": same_title, "links": [{"rel": opds.ACQUIRE, "href": url, "type": "application/epub+zip"}]},
+        {"metadata": same_title}]}).encode()
+    assert books(opds.read_feed(data, PG + "search")) == ["Museum catalog"]
+    assert opds.excluded_official_edition(PG_BOOK + str(number))
+    assert not opds.excluded_official_edition(url.replace("www.gutenberg.org", "archive.example"))
+    monkeypatch.setattr(opds, "resource", lambda *args: pytest.fail("unexpected acquisition"))
+    app = Flask(__name__)
+    app.register_blueprint(opds_api.bp)
+    response = app.test_client().post("/api/opds/import", json={"url": url, "format": "epub"})
+    assert response.status_code == 400 and "官方版本" in response.json["error"]
+
+
+@pytest.mark.parametrize("number", [18131, 35749, 60780])
+def test_master_subject_scan_retains_editions_explicitly_for_children_and_adults(number):
+    assert number in opds.catalog_data.PG_RETAIN
+    assert not opds.excluded_official_edition(PG_BOOK + str(number))
+    doc = {"links": [], "metadata": {"title": "Mixed readership", "identifier": PG_BOOK + str(number),
+                         "subject": {"scheme": "http://purl.org/dc/terms/LCSH", "name": "Animals -- Juvenile fiction"}}}
+    assert books(opds.read_feed(json.dumps(doc).encode(), PG + f"publications?id={number}")) == ["Mixed readership"]
+
+
+def test_sparse_youth_undetermined_edition_stays_available():
+    number = 26532  # The master record's only subject is Football -- Juvenile fiction.
+    url = f"https://www.gutenberg.org/cache/epub/{number}/pg{number}-images-3.epub"
+    record = {"metadata": {"title": "Over the Line", "identifier": PG_BOOK + str(number)},
+              "links": [{"rel": opds.ACQUIRE, "type": "application/epub+zip", "href": url}]}
+    doc = json.dumps({"metadata": {}, "publications": [record]}).encode()
+    visible, = opds.read_feed(doc, PG + "search")["sections"][0]["books"]
+    assert visible["files"][0]["url"] == url
+    assert not opds.excluded_official_edition(PG_BOOK + str(number))
+    opds.require_available_acquisition(url)
+
+
 def test_gutenberg_snapshot_requires_edition_evidence_and_preserves_research(monkeypatch):
     import gzip
     from tools import check_opds_audience_snapshot as snapshot
@@ -752,6 +820,19 @@ def test_gutenberg_snapshot_requires_edition_evidence_and_preserves_research(mon
             "105,Readers (Primary); Children's poetry,,,Introductory reader\n"
             "106,Readers (Primary); Children's poetry; Poetry -- Study and teaching,,,Teacher edition\n"
             "107,Children's plays,,,Theatre anthology\n"
+            "108,Picture books for children -- United States -- 19th century,,,Port survey\n"
+            "109,Harbors -- History -- Juvenile literature,,,Port survey\n"
+            "110,Children's stories; Maritime history -- Bibliography,,,Work index\n"
+            "111,Children's stories -- Authorship,,,Editorial handbook\n"
+            "112,Children's stories; Young adult fiction -- United States,,,Mixed edition\n"
+            "113,Children's stories,,,Port survey\n"
+            "114,Christmas plays,,,Professional theatre archive\n"
+            "115,Picture books for children -- Adaptations,,,Adult adaptation\n"
+            "116,Children's stories; Literature -- Adaptations,,,Another edition\n"
+            "117,Picture books for children -- In literature,,,Critical essay\n"
+            "118,Readers (Primary); Bridges -- Juvenile literature,,,Primary engineering reader\n"
+            "26532,Football -- Juvenile fiction,Category: Children & Young Adult Reading,PZ,Over the Line\n"
+            "51180,Christmas plays,,,Santa Claus Gets His Wish: A Christmas Play in One Act For Young Children\n"
             '40415,Readers (Primary),,,"Tower\'s Little Primer, for the youngest class in primary school"\n')
     class Catalog:
         def read(self, filename, url):
@@ -760,9 +841,13 @@ def test_gutenberg_snapshot_requires_edition_evidence_and_preserves_research(mon
 
     monkeypatch.setattr(snapshot, "SHELVES", {})
     child, retained, _ = snapshot.gutenberg(Catalog())
-    assert child == {100, 105, 40415}
-    assert retained == {102, 106}
-    rows = rows.replace("40415,Readers (Primary)", "40415,Education")
+    assert child == {100, 105, 108, 113, 118, 40415, 51180}
+    assert retained == {102, 106, 110, 112}
+    valid = rows
+    rows = valid.replace("For Young Children", "For Theatre Historians")
+    with pytest.raises(ValueError, match="51180"):
+        snapshot.gutenberg(Catalog())
+    rows = valid.replace("40415,Readers (Primary)", "40415,Education")
     with pytest.raises(ValueError, match="40415"):
         snapshot.gutenberg(Catalog())
 

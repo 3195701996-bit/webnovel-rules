@@ -21,7 +21,11 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
-OUTPUT = Path(__file__).resolve().parents[1] / "engine" / "opds_audience_data.py"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))  # Also support running this stdlib-only tool by filename.
+from engine.opds_subjects import derivative_subject, explicit_children_form, retained_subject
+
+OUTPUT = ROOT / "engine" / "opds_audience_data.py"
 PG = "https://opds-test.pglaf.org/opds/"
 BULK = "https://gutenberg.pglaf.org/cache/epub/feeds/pg_catalog.csv.gz"
 TX = "https://www.textos.info/"
@@ -43,17 +47,22 @@ SHELVES = {
 TEXTOS_TAGS = ("cuento-infantil", "cuentos-infantiles", "novela-infantil")
 # Each official /katalog/lektura/{slug}/ publisher record specifies grades I–III.
 POLISH = ("tuwim-lokomotywa-i-inne-wiersze-dla-dzieci", "tuwim-zosia-samosia-i-inne-wiersze")
-# Reviewed conflicts within the children's shelves. Sources are the numbered
-# official publication records /opds/publications?id=N and their title pages.
+# Reviewed mixed, older-reader and adult editions. The master catalog also
+# contains works outside the dedicated shelves with explicitly mixed subtitles.
 MIXED_OR_ADULT = {
     10726, 17268, 20557, 24656, 25545,  # teacher training, teachers' manuals or parents
     3410, 10335, 15577, 24065,  # criticism, child rearing and reading history
     5835, 18909, 19469, 21266, 31281,  # home/teacher collections or explicit mixed audience
     9542, 15825, 17160, 19923, 22425, 22795, 22917, 23395, 24598, 24884,  # secondary or mixed grades
+    18131, 60780,  # Publisher subtitles specify "Old and Young".
+    35749,  # "A True-to-Nature Story for Children and Their Elders".
 }
-# The subtitle on https://www.gutenberg.org/ebooks/40415 names the intended class.
-# The broader Readers (Primary) subject alone does not identify this edition.
-REVIEWED_PRIMARY_READERS = {40415: "Tower's Little Primer, for the youngest class in primary school"}
+# These publisher subtitles explicitly name the intended readers. Neither the
+# general school-reader subject nor the seasonal subject is sufficient on its own.
+REVIEWED_SUBTITLES = {
+    40415: ("Tower's Little Primer, for the youngest class in primary school", "Readers (Primary)"),
+    51180: ("Santa Claus Gets His Wish: A Christmas Play in One Act For Young Children", "Christmas plays"),
+}
 
 
 class Sources:
@@ -117,7 +126,9 @@ class Sources:
 
 def has_child_readership(subjects):
     headings = {value.casefold() for value in subjects.split("; ")}
-    if "picture books for children" in headings:
+    if any(derivative_subject(heading) for heading in headings):
+        return False
+    if any(explicit_children_form(heading) for heading in headings):
         return True
     if "readers (primary)" not in headings:
         return False
@@ -154,22 +165,20 @@ def gutenberg(sources):
         members.update(seen)
         if shelf in (200, 212, 222, 237, 294):
             dedicated_series.update(seen)
-    # /opds/also returns edition IDs without subjects. PG subject 3605 is an
-    # explicit readership form even when the edition has no children's shelf.
+    # Search and recommendation cards may omit subjects. Resolve the explicit
+    # literary forms against the entire master CSV, independently of shelf membership.
     edition_evidence = {n for n, row in catalog.items()
                         if has_child_readership(row["Subjects"])}
-    for number, title in REVIEWED_PRIMARY_READERS.items():
+    for number, (title, subject) in REVIEWED_SUBTITLES.items():
         row = catalog.get(number)
-        if not row or row["Title"] != title or "Readers (Primary)" not in row["Subjects"].split("; "):
-            raise ValueError(f"Review the publisher's title and primary reader classification for PG {number}")
+        if not row or row["Title"] != title or subject not in row["Subjects"].split("; "):
+            raise ValueError(f"Review the publisher's title and subject for PG {number}")
         edition_evidence.add(number)
-    for number in members | edition_evidence:
+    for number in members | edition_evidence | (catalog.keys() & MIXED_OR_ADULT):
         row = catalog[number]
-        headings = [s.lower().split(" -- ") for s in row["Subjects"].split("; ")]
-        forms = {heading[-1] for heading in headings}
-        subdivisions = {part for heading in headings for part in heading[1:]}
-        if (number in MIXED_OR_ADULT or subdivisions & {"history and criticism", "bibliography", "study and teaching"}
-                or forms & {"juvenile and popular literature", "readers (secondary)"}):
+        headings = row["Subjects"].split("; ")
+        forms = {heading.casefold().rsplit(" -- ", 1)[-1] for heading in headings}
+        if number in MIXED_OR_ADULT or any(retained_subject(h) for h in headings):
             retain.add(number)
         elif (number in edition_evidence or number in dedicated_series
               or "Category: Children & Young Adult Reading" in row["Bookshelves"].split("; ")

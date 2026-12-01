@@ -15,6 +15,7 @@ import requests
 from . import opds_audience_data as catalog_data
 from .netproxy import proxy_dict
 from .opds_acquisition_aliases import unglue_redirect_source
+from .opds_subjects import child_literary_form, derivative_subject, retained_subject
 from .urlsec import pin_curl_session, url_is_public, url_is_public_resolved
 
 CATALOGS = [
@@ -87,11 +88,9 @@ def _children_heading(value):
     # LC H 1690 juvenile form subdivisions; BISAC differentiates JUV/JNF from YA.
     # "Children" as a subject and "... -- History and criticism" do not specify readership.
     term = value.casefold().strip()
-    if " -- " in term:
-        return term.rsplit(" -- ", 1)[1] in {"juvenile fiction", "juvenile literature", "juvenile poetry", "juvenile drama"}
     if " / " in term:
         return term.split(" / ", 1)[0] in {"juvenile fiction", "juvenile nonfiction"}
-    return term in {"children's stories", "children's fiction", "picture books for children"}
+    return child_literary_form(term)
 
 
 def _children_category(url, preset):
@@ -101,8 +100,8 @@ def _children_category(url, preset):
     if preset == "opds-test.pglaf.org":
         ids = parse_qs(parts.query).get("id", [])
         return ((parts.path == "/opds/bookshelves" and len(ids) == 1 and ids[0] in catalog_data.PG_CHILD_SHELVES)
-                # Children's stories; Picture books for children.
-                or (parts.path == "/opds/subjects" and ids in (["1415"], ["3605"])))
+                # Children's stories; picture books for children (including the US subdivision).
+                or (parts.path == "/opds/subjects" and ids in (["1415"], ["3376"], ["3605"])))
     if preset == "www.textos.info":
         # The catalog really uses etiqueta.atom&tag=...&page=2, not just ?tag=...
         path, _, params = parts.path.partition("&")
@@ -300,8 +299,7 @@ def _declared_readership(audience, age_bands, subjects=(), preset="") -> bool | 
         if scheme == _BISAC and code == "LIT009000":
             return False  # Literary Criticism / Children's & Young Adult Literature
         if scheme in (_PG_SUBJECTS, "http://purl.org/dc/terms/LCSH") or (not scheme and preset == "unglue.it"):
-            if any(part in {"history and criticism", "bibliography", "study and teaching"}
-                   for part in (label or code).casefold().split(" -- ")[1:]):
+            if retained_subject(label or code) or derivative_subject(label or code):
                 return False
     age_bands = [band for band in age_bands if band is not None]
     return all(age_bands) if age_bands else None
