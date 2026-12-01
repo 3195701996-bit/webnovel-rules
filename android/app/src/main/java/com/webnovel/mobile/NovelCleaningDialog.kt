@@ -37,6 +37,18 @@ private fun DiffText(change: JSONObject, side: String) {
 }
 
 @Composable
+internal fun CleaningDifference(result: JSONObject, page: Int) {
+    val change = result.getJSONObject("change")
+    val rules = result.getJSONArray("rules")
+    if (rules.length() > 0) Text("本章生效规则 · " + (0 until rules.length()).joinToString("、") { rules.getString(it) })
+    Text("原文第 ${change.getInt("line")} 行起 · 差异 ${page+1} / ${result.getInt("total")}")
+    Text("清洗前", style=MaterialTheme.typography.titleSmall)
+    DiffText(change, "before")
+    Text("清洗后", style=MaterialTheme.typography.titleSmall)
+    DiffText(change, "after")
+}
+
+@Composable
 internal fun NovelCleaningDialog(
     preview: JSONObject, bookKey: String, port: Int, gateway: EngineGateway,
     onDismiss: () -> Unit, onApply: (List<String>) -> Unit,
@@ -136,13 +148,7 @@ internal fun NovelCleaningDialog(
                                     result == null -> Text("正在核对本章原文…")
                                     change == null -> Text("此章当前没有清洗差异。")
                                     else -> {
-                                        val rules = result.getJSONArray("rules")
-                                        Text("本章生效规则 · " + (0 until rules.length()).joinToString("、") { rules.getString(it) })
-                                        Text("原文第 ${change.getInt("line")} 行起 · 差异 ${page+1} / ${result.getInt("total")}")
-                                        Text("清洗前", style=MaterialTheme.typography.titleSmall)
-                                        DiffText(change, "before")
-                                        Text("清洗后", style=MaterialTheme.typography.titleSmall)
-                                        DiffText(change, "after")
+                                        CleaningDifference(result, page)
                                     }
                                 }
                             }
