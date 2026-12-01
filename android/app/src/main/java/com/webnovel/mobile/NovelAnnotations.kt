@@ -96,6 +96,14 @@ internal class AnnotationApi(private val gateway: EngineGateway, private val por
         return List(items.length()) { BookAnnotation(items.getJSONObject(it)) }
     }
 
+    suspend fun export(selected: Map<String, String>, includeNotes: Boolean): NoteExportPayload {
+        val items = org.json.JSONArray()
+        selected.forEach { (id, revision) -> items.put(JSONObject().put("id", id).put("revision", revision)) }
+        val body = JSONObject().put("items", items).put("include_notes", includeNotes)
+        val reply = gateway.httpPost(port, bookPath(key, "/annotations/export"), body.toString())
+        return NoteExportPayload.read(reply, selected.keys, includeNotes)
+    }
+
     suspend fun create(chapter: ChapterContent, range: NoteRange, color: AnnotationColor, note: String) {
         val body = JSONObject().put("url", chapter.url).put("chapter_revision", chapter.revision)
             .put("start", range.start.json()).put("end", range.end.json()).put("quote", range.quote)

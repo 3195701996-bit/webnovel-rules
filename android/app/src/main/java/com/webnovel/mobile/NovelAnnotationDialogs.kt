@@ -144,6 +144,7 @@ internal fun BookNotesDialog(
     api: AnnotationApi, url: String?, positioning: Boolean, onChanged: () -> Unit,
     onRead: (ChapterContent, NovelTextTarget) -> Unit, onClose: () -> Unit,
 ) {
+    var exporting by rememberSaveable { mutableStateOf(false) }
     var currentOnly by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf(emptyList<BookAnnotation>()) }
@@ -178,6 +179,10 @@ internal fun BookNotesDialog(
         }
     }
 
+    if (exporting) {
+        NoteExportDialog(api, if (currentOnly) url else null) { exporting = false; refresh++ }
+        return
+    }
     val edit = remember(editing) { editing?.let { BookAnnotation(JSONObject(it)) } }
     if (edit != null) {
         AnnotationEditor(api, null, 0, edit, onSaved = { editing = null; changed() },
@@ -225,5 +230,6 @@ internal fun BookNotesDialog(
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = onClose) { Text("关闭") } })
+    }, dismissButton = { TextButton(enabled = !locked, onClick = { exporting = true }) { Text("导出笔记") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("关闭") } })
 }

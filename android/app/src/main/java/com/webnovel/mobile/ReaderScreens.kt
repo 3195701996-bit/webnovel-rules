@@ -147,6 +147,7 @@ fun BookDetailScreen(
     var cleanPreview by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var showReplacementRules by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var exportNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showReaderEdition by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showMetadata by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showTxtChapters by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -367,6 +368,7 @@ fun BookDetailScreen(
                                 }
                                 TextButton(onClick = { showReplacementRules = true }, enabled = !cleaning,
                                     modifier = Modifier.testTag("novel_replacement_rules")) { Text("正文替换规则") }
+                                TextButton(onClick = { exportNotes = true }, modifier = Modifier.testTag("detail_note_export")) { Text("导出阅读笔记") }
                                 onRelated?.let { RelatedWorksButton(gateway, ep, "novel", key = bookKey, open = it) }
                                 onReadingStatus?.let { edit ->
                                     TextButton(onClick = { edit(shelfNovel(d.name, key = bookKey, author = d.author, tags = d.tags)) }) { Text("阅读状态") }
@@ -508,6 +510,10 @@ fun BookDetailScreen(
                     launcher.launch(Export.safeFileName(detail?.name ?: "book", "book") + "-阅读版.$format")
                 })
         }
+    }
+    if (exportNotes) {
+        val api = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
+        NoteExportDialog(api) { exportNotes = false }
     }
     cleanPreview?.let { o ->
         NovelCleaningDialog(o, bookKey, ep.port, gateway, onDismiss = { cleanPreview = null }) { keep ->

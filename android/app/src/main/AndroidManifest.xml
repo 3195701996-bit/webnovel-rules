@@ -21,6 +21,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MobileServer">
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.noteexports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/note_export_paths" />
+        </provider>
+
         <!-- 唯一导出组件：启动入口 -->
         <activity
             android:name=".MainActivity"
