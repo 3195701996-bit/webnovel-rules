@@ -90,6 +90,11 @@ class ExcerptTopicsEngineUiTest {
         return ui.onAllNodes(m).onFirst()
     }
     private fun click(s: String) = wait(hasText(s) and hasClickAction() and isEnabled()).performClick()
+    private fun clickEditorAction(label: String) {
+        val target = hasText(label) and hasClickAction() and isEnabled()
+        wait(hasTestTag("tag_editor_list")).performScrollToNode(target)
+        wait(target).assertIsDisplayed().performClick()
+    }
     private fun back() = ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     private fun shelfTopics() {
         ui.openCachedShelf()
@@ -193,19 +198,20 @@ class ExcerptTopicsEngineUiTest {
         click("保存标签")
         wait(hasText("摘录已被修改，请核对最新标签。"))
         ui.onNodeWithText("保存标签").assertIsNotEnabled()
-        click("读取最新标签")
+        clickEditorAction("读取最新标签")
         wait(hasText("最新标签 · $topic、对端校订"))
         ui.onNodeWithText("保存标签").assertIsDisplayed().assertIsNotEnabled()
         verifyEditorActions()
         evidence("冲突核对")
-        click("核对后保留草稿")
+        clickEditorAction("核对后保留草稿")
         click("保存标签")
         wait(hasText("$topic、$draft"))
         wait(hasTestTag("edit_tags_${mark.id}")).performClick()
         wait(hasTestTag("remove_tag_0")).performClick()
         click(draft)
         wait(input).performTextReplacement("北岸-$run")
-        click("应用改名"); click("保存标签")
+        clickEditorAction("应用改名")
+        click("保存标签")
         wait(hasText("北岸-$run") and hasAnyAncestor(hasTestTag("annotation_rows"))).assertIsDisplayed()
         click("跨书摘录主题")
         filter(topic, "北岸-$run", 1)

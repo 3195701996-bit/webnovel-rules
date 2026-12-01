@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -217,8 +219,11 @@ internal fun BookNotesDialog(
                     onClick = { currentOnly = false }, label = { Text("本书") })
                 FilterChip(selected = currentOnly, enabled = !busy && !positioning && !url.isNullOrBlank(),
                     onClick = { currentOnly = true }, label = { Text("本章") })
+                TextButton(onClick = { vault = true }, enabled = !busy, modifier = Modifier.testTag("vault_entry")
+                    .semantics { contentDescription = "投递到 Obsidian" }) {
+                    Text("Obsidian", maxLines = 1)
+                }
             }
-            TextButton(onClick = { vault = true }, enabled = !busy, modifier = Modifier.testTag("vault_entry")) { Text("投递到 Obsidian") }
             onTopics?.let { TextButton(onClick = it, enabled = !locked) { Text("跨书摘录主题") } }
             if (message.isNotBlank()) {
                 Text(message, color = MaterialTheme.colorScheme.error)
