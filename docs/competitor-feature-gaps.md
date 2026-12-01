@@ -107,7 +107,7 @@
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 028 | 单端缺口 | Android 漫画双页并读 | Web 已经支持双页；平板和横屏手机还需要原生对页显示。阅读顺序和奇数末页应有验收。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [已测宽屏双页与方向](4.0.0-development.md#本地漫画与双页阅读验收) |
-| 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [共享识别已验横排、跨行、斜格及独幅回退，双端逐格操作联调中](api/guided-panels.md) |
 | 030 | 缺少入口 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) | 待核验 |
 | 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 | 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，按住图幅放大局部](4.0.0-development.md#漫画局部放大镜) |
@@ -145,7 +145,7 @@
 | 057 | 缺少入口 | 保留出版社排版和可返回的脚注 | 现有正文以纯文本为主；富文本书可保留原样式、脚注和正文锚点。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Readest](https://github.com/Readest/readest#readme) | [Web 与 Android 已测出版版式、隐藏脚注与精确返回](api/publication-reading.md) |
 | 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | Web、Android 导出已测。Foliate 实际翻章并验证日文竖排和短数字纵中横。[验收](4.0.0-development.md#东亚竖排-epub) |
 | 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | [双端跳读、回读与离线范围已验证](4.0.0-development.md#小说续读前的前情回顾) |
-| 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
+| 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [已验原文关联与精确返回](api/reading-mind-map.md) · [Web 宽窄屏](../tests/test_novel_mind_map_web.py) · [Android 手机及平板](../android/verification/060-novel-mind-map/device-run.txt) |
 | 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | [双端已验收跨书标签与返回原段](4.0.0-development.md#按主题整理多本书的摘录) |
 
 ### 导入、清洗、下载与输出
@@ -172,7 +172,7 @@
 | 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | [双端制作、系统保存与断网翻章已验证](4.0.0-development.md#把多个订阅编成一期离线电子书) |
 | 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [Web 与 Android 已实测 Mihon 备份，保留跳读、分组和续读页](api/mihon-import.md) |
 | 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) | [共享、Web 与 Android 已测多批版本比较、逐章冲突和恢复重试](4.0.0-development.md#清洗批次检查点) |
-| 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
+| 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 已验自选本机目录、迁移、授权丢失回退与离线续读](../android/verification/080-manga-cache-location/README.md)，可移除存储卡待硬件验证 |
 
 ### 多设备、服务与阅读生活
 
@@ -247,7 +247,7 @@
 |---|---|---|---|---|---|
 | 123 | 缺少 | 把手机借给别人，只展示选中的几本书 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。用于同一设备临时借阅，使用机主自己的书目。 | [ReadEra 儿童模式](https://readera.org/) | 待核验 |
 | 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | [双端已验收按书发音与保留原文](4.0.0-development.md#给本书设置朗读发音) |
-| 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | 待核验 |
+| 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | [已接入 Android 耳机按键、锁屏媒体会话与同句续听](../android/app/src/androidTest/java/com/webnovel/mobile/PocketSpeechDeviceTest.kt)，实体蓝牙与真实来电待验 |
 | 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | [双端显示名、原文书签与导出已验](4.0.0-development.md#小说阅读时使用个人译名) |
 | 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) | [共享与 Web 已验本地导入、章标跳转与毫秒续听](api/audiobooks.md) |
 | 128 | 缺少 | 在获得授权的前提下打开受保护的借阅电子书 | 当前导入器能识别加密正文。正式接入需评估授权阅读组件、账户、还书与离线到期流程，列入远期选型。 | [PocketBook Reader 支持的授权格式](https://pocketbook.ch/en-ch/app) | 待核验 |
