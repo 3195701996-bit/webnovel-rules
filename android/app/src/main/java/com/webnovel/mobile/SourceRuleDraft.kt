@@ -90,7 +90,6 @@ internal class SourceRuleDraft : ViewModel() {
     private var activeUid = ""
     private var job: Job? = null
     private var generation = 0
-    private val path get() = "/api/sources/" + Uri.encode(activeUid)
     fun clear() {
         generation++
         job?.cancel()
@@ -141,7 +140,7 @@ internal class SourceRuleDraft : ViewModel() {
     }
 
     fun refresh(gateway: MangaSearchGateway, port: Int) = start(RuleRequest.Load) {
-        val latest = readSource(gateway.httpText(port, "$path/rule-editor").data(), activeUid)
+        val latest = readSource(gateway.httpText(port, "/api/sources/${Uri.encode(activeUid)}/rule-editor").data(), activeUid)
         reviewing = conflict
         conflict = false
         accept(latest)
@@ -181,7 +180,7 @@ internal class SourceRuleDraft : ViewModel() {
         val body = JSONObject().put("stage", s.id).put("rules", rules(s)).put("url", input.url.text.toString().trim())
         if (input.paste) body.put("sample", input.response.text.toString())
         start(RuleRequest.Preview) {
-            preview = readPreview(gateway.httpPost(port, "$path/rule-preview", body.toString()).data(), s.id)
+            preview = readPreview(gateway.httpPost(port, "/api/sources/${Uri.encode(activeUid)}/rule-preview", body.toString()).data(), s.id)
         }
     }
 
@@ -191,7 +190,7 @@ internal class SourceRuleDraft : ViewModel() {
         if (src.adapter || conflict || !stageDirty) return
         val body = JSONObject().put("revision", src.revision).put("stage", s.id).put("rules", rules(s))
         start(RuleRequest.Save) {
-            val r = gateway.httpPost(port, "$path/rule-editor", body.toString())
+            val r = gateway.httpPost(port, "/api/sources/${Uri.encode(activeUid)}/rule-editor", body.toString())
             if (r.code == 409) {
                 conflict = true
                 message = "书源已被修改，草稿已保留。"
