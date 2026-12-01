@@ -113,7 +113,7 @@
 | 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，按住图幅放大局部](4.0.0-development.md#漫画局部放大镜) |
 | 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端自动识别、手动覆盖及双页落点已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
 | 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [已验收整张扫描跨页的识别与标记版导出](4.0.0-development.md#识别扫描跨页并导出标记版)，独立半页拼接待补 |
-| 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
+| 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端已验收自定义热区、仅滑动及按键冲突](4.0.0-development.md#自定义漫画翻页热区与快捷键) |
 | 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端阅读与返回已验，使用模拟手柄输入](4.0.0-development.md#用手柄读漫画和小说) |
 | 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，连续滚动与定时翻页](4.0.0-development.md#漫画免手持阅读) |
 | 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端已验收，调节、恢复与放大镜取色](4.0.0-development.md#调整漫画图像显示) |
@@ -146,7 +146,7 @@
 | 058 | 缺少入口 | 东亚竖排电子书 | 制作日文连载 EPUB 时采用竖排，并保留数字的纵中横排版。 | [nepub](https://github.com/ttk1/nepub#readme) | Web、Android 导出已测。Foliate 实际翻章并验证日文竖排和短数字纵中横。[验收](4.0.0-development.md#东亚竖排-epub) |
 | 059 | 缺少入口 | 无剧透前情回顾 | 长篇断读后，只用当前进度以内内容生成回顾。跳读场景还需以用户实际读过的章节限定输入。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
 | 060 | 缺少入口 | 读书思维导图 | 从书中内容生成结构图，作为学习或长篇梳理视图。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
-| 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | 待核验 |
+| 061 | 缺少入口 | 给摘录加标签并按主题整理 | 一条笔记可与其他书的摘录共享主题，读者能按问题重组材料。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | [双端已验收跨书标签与返回原段](4.0.0-development.md#按主题整理多本书的摘录) |
 
 ### 导入、清洗、下载与输出
 
@@ -185,7 +185,7 @@
 | 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
 | 084 | 缺少入口 | 接入外部 OPDS 书目 | 用户可在阅读器内浏览公共或家庭 OPDS 书库，按需下载。 | [KOReader](https://github.com/koreader/koreader#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Thorium Reader](https://github.com/edrlab/thorium-reader#readme) | 公共书目已在两端接入，Android 模拟器实取 EPUB 和 CBZ。局域网私有书目及认证待接入。[验收](4.0.0-development.md#公共书目取书) |
 | 085 | 缺少入口 | 将个人书库发布为 OPDS | 库主选定版本，兼容阅读器可获取其中的本地内容。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | [Web 与 Android 已验证独立读者取书及撤销访问](4.0.0-development.md#从其他阅读器访问个人书目) |
-| 086 | 缺少入口 | 把家庭书库当作漫画来源 | 原生客户端直连 Komga、Kavita 或 Suwayomi，保留服务端的书库组织。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme) | 待核验 |
+| 086 | 缺少入口 | 把家庭书库当作漫画来源 | 原生客户端直连 Komga、Kavita 或 Suwayomi，保留服务端的书库组织。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme) | [Web、离线图页与原账号回传已验，Android 待验](4.0.0-development.md#连接-komga-家庭漫画书库) |
 | 087 | 缺少入口 | 把书发送到电子阅读器 | 在书目上直接发送到指定邮箱或电纸书，无须手动搬文件。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
 | 088 | 缺少入口 | 与专用阅读设备互通阅读状态 | 在 Kobo 或 KOReader 设备间同步进度，具体协议和注释支持视实现。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Readest](https://github.com/Readest/readest#readme)、[专项文档](https://wiki.kavitareader.com/guides/features/kobo-sync/) | 待核验 |
 | 089 | 缺少入口 | 家庭成员独立书架与访问范围 | 不同账号各有进度，可按库、年龄或标签授权；当前 Web 的访问认证与个人档案不同。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
@@ -246,7 +246,7 @@
 | 编号 | 入表状态 | 用户想做什么 | 本项目的差距与验收方法 | 一手依据 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 123 | 缺少 | 把手机借给别人，只展示选中的几本书 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。用于同一设备临时借阅，使用机主自己的书目。 | [ReadEra 儿童模式](https://readera.org/) | 待核验 |
-| 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | 待核验 |
+| 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | [双端已验收按书发音与保留原文](4.0.0-development.md#给本书设置朗读发音) |
 | 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | 待核验 |
 | 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | [双端显示名、原文书签与导出已验](4.0.0-development.md#小说阅读时使用个人译名) |
 | 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) | 待核验 |
