@@ -1,0 +1,151 @@
+"""Migrate the independent protobuf fixture through the public backup endpoints."""
+
+import gzip
+import io
+import json
+from pathlib import Path
+
+import pytest
+import test_book_transfer
+
+from server import manga_api, shelves, state
+
+libraries = test_book_transfer.libraries
+BACKUP = (Path(__file__).parent / "fixtures/mihon-library.tachibk").read_bytes()
+WORK = "11111111-2222-4333-8444-000000000100"
+CHAPTERS = ["11111111-2222-4333-8444-" + f"{n:012d}" for n in (1, 2, 3)]
+OPTIONS = {"favorites": True, "groups": True, "read": True, "resume": True}
+
+
+def upload(client, action, raw=BACKUP, **form):
+    return client.post(
+        "/api/imports/mihon/" + action,
+        data={"backup": (io.BytesIO(raw), "漫画.tachibk"), **form},
+    )
+
+
+@pytest.fixture
+def library(libraries, monkeypatch):
+    client, use = libraries
+    root = use("mihon")
+    (root / "manga").mkdir()
+    monkeypatch.setattr(state, "_manga_chapters_cache", {})
+    return client, root
+
+
+def review(client):
+    response = upload(client, "preview")
+    assert response.status_code == 200, response.data
+    rows = response.json["rows"]
+    assert [r["status"] for r in rows] == ["ready", "unmatched"]
+    selected = [{key: rows[0][key] for key in ("id", "version")}]
+    return rows[0], {
+        "revision": response.json["revision"],
+        "selected": json.dumps(selected),
+    }
+
+
+def history():
+    return json.loads(Path(manga_api.MANGA_HISTORY_FILE).read_text())[
+        f"mangadex:{WORK}"
+    ]
+
+
+def test_migrate_sparse_reads_and_zero_based_page_without_local_catalog(library):
+    client, root = library
+    row, selection = review(client)
+    assert row["key"] == WORK and row["groups"] == ["海洋"] and row["favorite"]
+    assert (row["read_count"], row["unmatched_read_count"], row["can_resume"]) == (
+        2,
+        1,
+        True,
+    )
+    assert not list(root.rglob("*.json"))
+    response = upload(client, "apply", options=json.dumps(OPTIONS), **selection)
+    assert response.json["rows"][0]["status"] == "imported", response.data
+    assert (
+        json.loads(Path(manga_api.MANGA_FAV_FILE).read_text())[f"mangadex:{WORK}"][
+            "title"
+        ]
+        == "潮汐图录"
+    )
+    groups = json.loads(Path(shelves._path()).read_text())["groups"]
+    assert [
+        entry["key"]
+        for g in groups.values()
+        if g["name"] == "海洋"
+        for entry in g["entries"].values()
+    ] == [WORK]
+    rec = history()
+    assert set(rec["read_chapter_ids"]) == {CHAPTERS[0], CHAPTERS[2]}
+    assert (
+        rec["chapter_id"] == CHAPTERS[2]
+        and rec["pos"] == "礁石 P7"
+        and "idx" not in rec
+    )
+    assert rec["ts"] == pytest.approx(1690000000.123, abs=0.001, rel=0)
+    entries = [{"id": cid, "name": "同名章"} for cid in reversed(CHAPTERS)]
+    landing = manga_api._resolve_reading_position(entries, rec)
+    assert landing["exact"] and landing["index"] == 0 and landing["by"] == "chapter_id"
+    before = {f: f.read_bytes() for f in root.rglob("*.json")}
+    response = upload(client, "apply", options=json.dumps(OPTIONS), **selection)
+    assert response.json["rows"][0]["status"] == "unchanged"
+    assert before == {f: f.read_bytes() for f in root.rglob("*.json")}
+
+
+def test_preserve_newer_reading_position_and_respect_scope(library):
+    client, _ = library
+    newer = {
+        "title": "潮汐图录",
+        "source": "mangadex",
+        "comic_id": WORK,
+        "idx": 1,
+        "chapter_id": CHAPTERS[1],
+        "chapter_label": "灯塔",
+        "pos": "灯塔 P4",
+    }
+    assert client.post("/api/manga/history", json=newer).status_code == 200
+    previous = history()
+    _, selection = review(client)
+    options = dict(OPTIONS, favorites=False, groups=False)
+    result = upload(client, "apply", options=json.dumps(options), **selection)
+    assert result.json["rows"][0]["status"] == "imported"
+    current = history()
+    for field in ("idx", "chapter_id", "pos", "ts"):
+        assert previous[field] == current[field]
+    assert set(current["read_chapter_ids"]) == set(CHAPTERS)
+    assert (
+        not Path(manga_api.MANGA_FAV_FILE).exists()
+        and not Path(shelves._path()).exists()
+    )
+
+
+def test_changed_backup_or_catalog_aborts_before_writing(library):
+    client, root = library
+    _, selection = review(client)
+    modified = gzip.compress(gzip.decompress(BACKUP), mtime=1)
+    assert (
+        upload(
+            client, "apply", raw=modified, options=json.dumps(OPTIONS), **selection
+        ).status_code
+        == 409
+    )
+    catalog = Path(state.MANGA_CACHE_DIR) / "mangadex" / WORK / "_info_full.json"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text(
+        json.dumps(
+            {"ts": 1, "data": {"chapters": [{"id": CHAPTERS[0], "name": "海湾"}]}}
+        )
+    )
+    assert (
+        upload(client, "apply", options=json.dumps(OPTIONS), **selection).status_code
+        == 409
+    )
+    assert list(root.rglob("*.json")) == [catalog]
+
+
+@pytest.mark.parametrize("raw", [b"data", BACKUP[:-5], gzip.compress(b"\x0a\x06\x08")])
+def test_broken_file_does_not_modify_library(library, raw):
+    client, root = library
+    assert upload(client, "preview", raw=raw).status_code == 400
+    assert not list(root.rglob("*.json"))

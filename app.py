@@ -78,6 +78,7 @@ from server import manga_metadata
 from server import manga_comicinfo
 from server import manga_volume_export
 from server import download_links
+from server import mihon_import
 from server import book_activity, manga_merged_catalog, manga_source_migration, reading_position
 from server import manga_read_lists
 from server import manga_source_packages
@@ -111,6 +112,7 @@ app.register_blueprint(manga_metadata.bp)
 app.register_blueprint(manga_comicinfo.bp)
 app.register_blueprint(manga_volume_export.bp)
 app.register_blueprint(download_links.bp)
+app.register_blueprint(mihon_import.bp)
 app.register_blueprint(book_activity.bp)
 app.register_blueprint(reading_position.bp)
 app.register_blueprint(manga_source_migration.bp)

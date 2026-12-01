@@ -170,7 +170,7 @@
 | 075 | 可深化 | 识别内容相同的文件及重复内页 | 现有身份匹配与完整性检查侧重缺失及错章；可用文件和页面哈希列出重复候选，再预览图像、核对匹配位置。不同 ID 有时确实共用页面。 | [Komga](https://github.com/gotson/komga#readme)、[专项文档](https://komga.org/docs/guides/duplicate-pages/) | [双端整书与跨作品内页核对已验](4.0.0-development.md#跨作品核对整书与漫画内页) |
 | 076 | 可深化 | 多链接批量建任务 | 目前可对一部作品批选章节和管理多条任务；可一次拖入多部作品链接并确认队列。 | [Free Manga Downloader 2](https://github.com/dazedcat19/FMD2#readme) | [Web 多链接入队及重试](../tests/test_download_links_web.py) · [Android 宽窄屏实测入队，读回小说和漫画图片](../android/app/src/androidTest/java/com/webnovel/mobile/DownloadLinksEngineDeviceTest.kt) |
 | 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | [双端制作、系统保存与断网翻章已验证](4.0.0-development.md#把多个订阅编成一期离线电子书) |
-| 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | 待核验 |
+| 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [Mihon 共享服务已测分组、逐话合并、续读与重复导入](api/mihon-import.md)，两端导入流程在联调 |
 | 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) | [共享、Web 与 Android 已测多批版本比较、逐章冲突和恢复重试](4.0.0-development.md#清洗批次检查点) |
 | 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 
@@ -264,7 +264,7 @@
 | 130 | 缺少入口 | 对方在看纸书，告诉我翻到第 42 页 | 识别出版方的 page-list，能用原标号跳到段落并返回。改变字号后定位相同。无纸书页码的书隐藏入口。 | [Thorium Desktop 阅读导航](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | [双端已验，含原书页码、字号变化与返程](4.0.0-development.md#按纸书页码和书内导航跳转) |
 | 131 | 可深化 | 目录有几百项，想直接跳过前言到正文，或回查插图表 | 在现有目录旁展示书中实际声明的 landmarks，按目标锚点打开。普通小说目录和导航都指向同一正文时只显示一次。 | [Thorium 的 landmarks](https://support.thoriumreader.com/hc/en-us/articles/26749951794460-Reading-Desktop) | [双端已验，含正文捷径和重复目录项](4.0.0-development.md#按纸书页码和书内导航跳转) |
 | 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | [双端已验，含出版者声明、缺省与旧书](4.0.0-development.md#开书前查看出版者无障碍信息) |
-| 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | [共享与 Web 已测分角色朗读、同段恢复和本机语音](api/publication-reading.md)，Android 正在整版联调 |
+| 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | [Web 和 Android 模拟器已测分角色朗读、同段恢复和本机语音](api/publication-reading.md) |
 
 4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。CBR 和分成两张原图的半页拼接仍待补齐。[双端开发与验收记录](4.0.0-development.md)
 
