@@ -150,6 +150,67 @@ class PublicCatalogTest {
         }
     }
 
+    @Test fun gutenbergReviewedEditionsAreHiddenAndDeniedBeforeAcquisition(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        val gateway = EngineGateway(ctx)
+        try {
+            val port = (gateway.connect() as EngineState.Ready).endpoint.port
+            val py = com.chaquo.python.Python.getInstance().getModule("builtins")
+            val fixture = py.callAttr("dict")
+            val listing = "https://opds-test.pglaf.org/opds/search?page=2"
+            val titles = mapOf(23594 to "A Picture Book, for Little Children",
+                51180 to "Santa Claus Gets His Wish: A Christmas Play in One Act For Young Children",
+                54050 to "Little Wideawake: A story book for little children", 1342 to "Pride and Prejudice")
+            fun epub(id: Int) = "https://www.gutenberg.org/cache/epub/$id/pg$id-images-3.epub"
+            val publications = JSONArray()
+            for ((id, title) in titles) {
+                val metadata = JSONObject().put("identifier", "https://www.gutenberg.org/ebooks/$id").put("title", title)
+                val offer = JSONObject().put("rel", "http://opds-spec.org/acquisition/open-access")
+                    .put("type", "application/epub+zip").put("href", epub(id))
+                publications.put(JSONObject().put("metadata", metadata).put("links", JSONArray().put(offer)))
+            }
+            fixture.put("listing", listing)
+            fixture.put("page", JSONObject().put("metadata", JSONObject()).put("publications", publications).toString())
+            // Only the metadata page can reach the transport. An attempted acquisition fails before yielding bytes.
+            py.callAttr("exec", """
+                from contextlib import ExitStack, nullcontext
+                from io import BytesIO
+                from unittest.mock import patch
+                from server import opds_api
+                stack = ExitStack()
+                def metadata_only(url, limit, seconds):
+                    assert url == listing, url
+                    return nullcontext((url, 'application/opds+json', BytesIO(page.encode())))
+            """.trimIndent(), fixture)
+            try {
+                py.callAttr("exec", """
+                    transport = stack.enter_context(patch.object(opds_api.opds, 'resource', side_effect=metadata_only))
+                    writer = stack.enter_context(patch.object(opds_api, 'import_local_novel', side_effect=AssertionError('library write')))
+                """.trimIndent(), fixture)
+                suspend fun shelfKeys(): Set<String> {
+                    val books = gateway.httpText(port, "/api/books").parsed().getJSONArray("books")
+                    return (0 until books.length()).map { books.getJSONObject(it).getString("key") }.toSet()
+                }
+                val before = shelfKeys()
+                val feed = gateway.httpPost(port, "/api/opds/browse", JSONObject().put("url", listing).toString()).parsed()
+                val rows = feed.getJSONArray("sections").shelfObjects().flatMap { it.getJSONArray("books").shelfObjects() }
+                assertEquals(listOf(titles.getValue(1342)), rows.map { it.getString("title") })
+                assertEquals(epub(1342), rows.single().getJSONArray("files").getJSONObject(0).getString("url"))
+                fixture["transport"]!!.callAttr("reset_mock")
+                for (id in listOf(23594, 51180, 54050)) {
+                    val selection = JSONObject().put("url", epub(id)).put("format", "epub").put("title", titles.getValue(id))
+                    val denied = gateway.httpPost(port, "/api/opds/import", selection.toString())
+                    assertEquals("Gutenberg $id: ${denied.body}", 400, denied.code)
+                    assertTrue(JSONObject(denied.body).getString("error").contains("该官方版本标为儿童读物"))
+                }
+                py.callAttr("exec", "transport.assert_not_called()\nwriter.assert_not_called()", fixture)
+                assertEquals(before, shelfKeys())
+                android.util.Log.i("CatalogAcceptance", "PG 1342 visible; 23594, 51180, 54050 hidden and HTTP 400; acquisition calls=0, library writes=0")
+            } finally { fixture["stack"]!!.callAttr("close") }
+        } finally { gateway.close() }
+    }
+
     @Test fun withdrawnPresetOfferCannotImportFromAnOldPage(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
