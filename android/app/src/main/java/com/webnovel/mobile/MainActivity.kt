@@ -336,6 +336,7 @@ internal sealed interface Dest {
     data object MangaDiagnostics : Dest
     data class MangaSource(val key: String, val name: String) : Dest
     data object ReaderPrefs : Dest
+    data object ReadingGoal : Dest
     data object ReadingStats : Dest
     data object History : Dest
     data object MangaInbox : Dest
@@ -389,6 +390,7 @@ internal fun destKey(d: Dest): String = when (d) {
     Dest.MangaDiagnostics -> "MangaDiagnostics"
     is Dest.MangaSource -> "MangaSource:${d.key}"
     Dest.ReaderPrefs -> "ReaderPrefs"
+    Dest.ReadingGoal -> "ReadingGoal"
     Dest.ReadingStats -> "ReadingStats"
     Dest.History -> "History"
     Dest.MangaInbox -> "MangaInbox"
@@ -442,6 +444,7 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.MangaSource -> value.put("type", "manga_source").put("key", dest.key)
             .put("name", dest.name)
         Dest.ReaderPrefs -> value.put("type", "reader_prefs")
+        Dest.ReadingGoal -> value.put("type", "reading_goal")
         Dest.ReadingStats -> value.put("type", "reading_stats")
         Dest.History -> value.put("type", "history")
         Dest.MangaInbox -> value.put("type", "manga_inbox")
@@ -498,6 +501,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "manga_diagnostics" -> Dest.MangaDiagnostics
         "manga_source" -> Dest.MangaSource(value.getString("key"), value.getString("name"))
         "reader_prefs" -> Dest.ReaderPrefs
+        "reading_goal" -> Dest.ReadingGoal
         "reading_stats" -> Dest.ReadingStats
         "history" -> Dest.History
         "manga_inbox" -> Dest.MangaInbox
@@ -650,7 +654,7 @@ private fun HomeScaffold(
                 top is Dest.OfflineManga ->
                     OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
-                top == Dest.ReadingStats -> ReadingStatsScreen(gateway, ready, pop)
+                top == Dest.ReadingStats || top == Dest.ReadingGoal -> ReadingStatsScreen(gateway, ready, pop, goals = top == Dest.ReadingGoal)
                 top is Dest.ReaderPrefs -> ReaderPrefsScreen(onBack = pop)
                 ready == null && top is Dest.MangaDetail -> DiskMangaAccentDetail(top.source, top.comicId, pop) {
                     push(Dest.OfflineManga(top.source, top.comicId))
@@ -745,7 +749,7 @@ private fun HomeScaffold(
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
-                    Dest.ReadingStats, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
+                    Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
                     Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
             }
@@ -772,7 +776,7 @@ private fun HomeScaffold(
                         0 -> if (ep == null) {
                             // 引擎不可用 → 本地只读索引（已下载的小说/漫画）
                             OfflineShelf(
-                                onStats = { push(Dest.ReadingStats) },
+                                onStats = push,
                                 onOpenNovel = { key, _ -> push(Dest.Detail(key, localCatalog = true)) },
                                 onMangaDetail = { src, cid -> push(Dest.MangaDetail(src, cid, localCatalog = true)) },
                                 onOpenManga = { src, cid ->
@@ -1200,7 +1204,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onBrowseMangaSources = { onOpen(Dest.MangaSources) },
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
                 onShortChapters = { onOpen(Dest.ShortChapters) },
-                onStats = { onOpen(Dest.ReadingStats) },
+                onStats = onOpen,
                 importBook = { LocalBookImportButton(ep, gateway, onOpen) },
             )
             else -> {
@@ -1226,7 +1230,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             LazyColumn(Modifier.fillMaxSize(),
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                item { ReadingStatsEntry { onOpen(Dest.ReadingStats) } }
+                                item { ReadingStatsEntries(onOpen) }
                                 if (history.isEmpty()) {
                                     item {
                                         if (mangaHistoryError == null) {
@@ -1559,14 +1563,15 @@ private fun ShelfBar(ratio: Int, color: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Unit,
-                       onSearchNovel: () -> Unit, onShortChapters: () -> Unit, onStats: () -> Unit,
+                       onSearchNovel: () -> Unit, onShortChapters: () -> Unit, onStats: (Dest) -> Unit,
                        importBook: @Composable () -> Unit) =
     WnEmptyState(
         icon = Icons.AutoMirrored.Filled.MenuBook,
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         title = "书架还是空的",
         body = "内置漫画源与书源已随应用提供，无需导入规则，也不用连接电脑。",
     ) {
-        ReadingStatsEntry(onStats)
+        ReadingStatsEntries(onStats)
         importBook()
         Button(onClick = onSearchManga, modifier = Modifier.testTag("empty_shelf_search_manga")) {
             Text("搜漫画")

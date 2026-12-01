@@ -170,7 +170,7 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
 
 @Composable
 internal fun OfflineShelf(onOpenNovel: (String, Int) -> Unit, onOpenManga: (String, String) -> Unit,
-    onMangaDetail: ((String, String) -> Unit)? = null, onStats: (() -> Unit)? = null) {
+    onMangaDetail: ((String, String) -> Unit)? = null, onStats: ((Dest) -> Unit)? = null) {
     val ctx = LocalContext.current
     OfflineFileContent(ctx, { OfflineShelfData(OfflineStore.novels(ctx), OfflineStore.manga(ctx)) }) {
         OfflineShelfContent(it, onOpenNovel, onOpenManga, onMangaDetail, onStats)
@@ -216,7 +216,7 @@ internal fun OfflineShelfContent(
     onOpenNovel: (String, Int) -> Unit,
     onOpenManga: (String, String) -> Unit,
     onMangaDetail: ((String, String) -> Unit)? = null,
-    onStats: (() -> Unit)? = null,
+    onStats: ((Dest) -> Unit)? = null,
 ) {
     LazyColumn(Modifier.fillMaxSize().testTag("offline_shelf"),
         contentPadding = PaddingValues(WnSpace.md),
@@ -235,7 +235,7 @@ internal fun OfflineShelfContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
         }
-        if (onStats != null) item { ReadingStatsEntry(onStats) }
+        if (onStats != null) item { ReadingStatsEntries(onStats) }
         if (data.isEmpty) {
             item {
                 Text("本地还没有已下载的内容。等引擎恢复后可以在书架/详情页下载，之后即使引擎不可用也能在这里读。",
