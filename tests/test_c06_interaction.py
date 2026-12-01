@@ -223,9 +223,22 @@ class TestCoverLazyLoading:
         assert m and 'loading="lazy"' in m.group(0) and 'decoding="async"' in m.group(0)
         assert 'alt="${esc(c.title || \'漫画\')}封面"' in m.group(0)
 
-    def test_novel_detail(self):
-        m = re.search(r"cv\.innerHTML = '<img src=\"' \+ esc\(d\.cover\) \+ '\" ([^']*)'", NOVEL_DETAIL)
-        assert m and 'loading="lazy"' in m.group(1) and 'decoding="async"' in m.group(1)
+    def test_novel_detail(self, reader_browser):
+        from playwright.sync_api import expect
+        from test_cbz_import import png
+
+        base, page = reader_browser
+        cover_url = base + "/survey-cover.png"
+        page.route(cover_url, lambda route: route.fulfill(content_type="image/png", body=png("teal")))
+        page.route("**/api/search-detail", lambda route: route.fulfill(
+            json={"ok": True, "name": "海岸测绘手记", "cover": cover_url}))
+        page.route("**/api/search-toc", lambda route: route.fulfill(json={"ok": True, "chapters": []}))
+        page.goto(base + "/novel_detail?source_uid=survey&book_url=https://example.invalid/survey")
+        cover = page.get_by_role("img", name="作品封面")
+        expect(cover).to_have_attribute("src", cover_url)
+        expect(cover).to_have_attribute("loading", "lazy")
+        expect(cover).to_have_attribute("decoding", "async")
+        assert cover.evaluate("img => img.decode().then(() => img.naturalWidth)") > 0
 
     def test_manga_detail(self):
         # 主封面 + 相关推荐封面

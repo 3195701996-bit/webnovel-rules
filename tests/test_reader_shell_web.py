@@ -1,7 +1,7 @@
 """Exercise the opt-in shell with Flask, Chrome and a synthetic library."""
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -142,12 +142,15 @@ def test_shelf_catalog_return_and_breakpoints(reader_browser, isolated_comic_lib
             assert (toc["x"] >= info["x"] + info["width"]) == (width >= 840 and height >= 600)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (page.url, width)
         if is_novel:
-            expect(page.locator("#chap-list a")).to_have_count(1)
             row = page.locator("#chap-list a")
+            expect(row).to_have_count(1)
             expect(row).to_have_attribute("data-ch-idx", "2")
             expect(row).to_contain_text("已缓存章")
+            expect(row).to_have_attribute("aria-current", "location")
+            target = parse_qs(urlsplit(row.get_attribute("href")).query)
+            assert target["ch"] == ["2"]
+            assert target["chapter_url"] == [data["chapters"][1]["url"]]
             expect(page.locator("#full-catalog")).to_have_attribute("href", re.compile("key=survey&catalog=full"))
-            assert "ch=2&chapter_url=" in page.locator("#chap-list a").get_attribute("href")
             page.locator("#full-catalog").click()
             expect(page.locator("#chap-list .chap-item")).to_have_count(2)
             expect(page.get_by_role("link", name="查看来源最新目录")).to_have_attribute(
