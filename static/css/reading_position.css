@@ -1,0 +1,35 @@
+#recover-position {
+  box-sizing:border-box; width:min(39rem,calc(100% - 1rem)); max-height:calc(100dvh - 1rem);
+  margin:auto; padding:1rem; overflow:auto; overscroll-behavior:contain; scroll-padding-top:4.5rem; overflow-wrap:anywhere;
+  color:var(--text-primary); background:var(--bg-elevated); border:1px solid var(--border); border-radius:.8rem;
+}
+#recover-position::backdrop { background:#0007; }
+#recover-position [hidden], #recover-position-open[hidden] { display:none !important; }
+#recover-position header, #recover-position nav, #recover-position footer, #recover-position [data-search] {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.5rem;
+}
+#recover-position header {
+  position:sticky; top:-1rem; z-index:1; justify-content:space-between; flex-wrap:nowrap;
+  margin:-1rem -1rem .45rem; padding:.6rem 1rem; background:var(--bg-elevated); border-bottom:1px solid var(--border);
+}
+#recover-position header h2 { min-width:0; font-size:clamp(1rem,3.5vw,1.35rem); }
+#recover-position header button { flex:none; }
+#recover-position h2, #recover-position h3, #recover-position p { margin:.45rem 0; }
+#recover-position button, #recover-position input[type=search] {
+  box-sizing:border-box; max-width:100%; min-height:44px; padding:.4rem .7rem;
+  font:inherit; color:var(--text-primary); background:var(--bg-overlay); border:1px solid var(--border); border-radius:.45rem;
+}
+#recover-position button { cursor:pointer; }
+#recover-position button:disabled { opacity:.55; cursor:default; }
+#recover-position button[data-apply]:enabled { background:var(--accent); color:var(--on-accent); }
+#recover-position :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#recover-position [data-search] label { display:grid; gap:.25rem; flex:1 1 13rem; min-width:0; }
+#recover-position [data-search] { align-items:end; }
+#recover-position [data-compare] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:.6rem; }
+#recover-position [data-compare] section { background:var(--bg-overlay); border-radius:.4rem; padding:.55rem .75rem; }
+#recover-position small, #recover-position details { font-size:.85rem; color:var(--text-secondary); }
+#recover-position summary { cursor:pointer; padding:.5rem 0; }
+#recover-position article { border-block-end:1px solid var(--border); padding:.4rem 0; }
+#recover-position fieldset { margin:.7rem 0; border:1px solid var(--border); min-width:0; }
+#recover-position fieldset label { display:flex; align-items:center; gap:.5rem; min-height:44px; }
+#recover-position footer:not(:empty), #recover-position nav { margin-top:.6rem; }

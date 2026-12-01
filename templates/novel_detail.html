@@ -121,6 +121,7 @@
 <link rel="stylesheet" href="/static/css/reader_shell.css">
 <link rel="stylesheet" href="/static/css/detail_accent.css">
 <link rel="stylesheet" href="/static/css/work_retention.css">
+<link rel="stylesheet" href="/static/css/reading_position.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -172,6 +173,7 @@
       {% endif %}
       <a class="op-btn" id="book-transfer" hidden>转移这本书</a>
       <button type="button" class="op-btn" id="work-retention-open" aria-haspopup="dialog" hidden>管理空间</button>
+      <button type="button" class="op-btn" id="recover-position-open" aria-haspopup="dialog" hidden>找回其他版本的阅读位置</button>
       <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
       <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
       <a class="op-btn" id="reading-status" hidden>阅读状态</a>
@@ -251,6 +253,7 @@
 {% include 'novel_cleaning_rules.html' %}
 {% include 'edition_links.html' %}
 {% include 'work_retention.html' %}
+{% include 'reading_position.html' %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
@@ -402,6 +405,7 @@ window.addEventListener('pageshow', event => {
   if (event.persisted) restoreNovelChapterFocus();
 });
 const showWorkRetention = bindWorkRetention(KEY ? {kind:'novel', key:KEY} : null, loadLibraryMode);
+const showPositionRecovery = bindReadingPosition({kind:'novel', key:KEY}, loadLibraryMode);
 async function loadLibraryMode() {
   detailToc = null; detailChapters = [];
   $('#locate-current').hidden = true;
@@ -429,6 +433,7 @@ async function loadLibraryMode() {
       d.local_import ? '本地书库' : d.source_name || d.source_uid].filter(Boolean).join(' · '));
     configureTxtChapters(d);
     showWorkRetention(d.name || KEY, d.done > 0 || d.local_import, d.local_import);
+    showPositionRecovery(d.name || KEY, true);
     showPublisherAccessibility(d.publisher_accessibility);
     document.title = d.name || NAME || KEY;
     $('#title').textContent = document.title;

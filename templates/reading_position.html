@@ -1,0 +1,30 @@
+<dialog id="recover-position" aria-labelledby="recover-position-heading">
+  <header><h2 id="recover-position-heading">找回其他版本的阅读位置</h2><button type="button" data-close autofocus>关闭</button></header>
+  <p data-target></p>
+  <div data-compare hidden>
+    <section><h3>旧版本的位置</h3><div data-old></div></section>
+    <section><h3>本版本的现有位置</h3><div data-current></div></section>
+  </div>
+  <p role="status" aria-live="polite"></p>
+  <button type="button" data-retry hidden>重新读取</button>
+  <section data-picker hidden>
+    <h3 data-phase tabindex="-1"></h3>
+    <form data-search><label><span data-label></span><input name="query" type="search" maxlength="256"></label><button>搜索</button></form>
+    <p data-count></p>
+    <div data-results></div>
+    <nav aria-label="结果翻页" hidden><button type="button" data-prev>上一页</button><button type="button" data-next>下一页</button></nav>
+  </section>
+  <form data-confirm hidden>
+    <h3 tabindex="-1">核对续读位置</h3>
+    <p data-chosen></p>
+    <fieldset><legend>从哪里继续</legend>
+      <label><input type="radio" name="position" value="start" required>所选章开头</label>
+      <label><input type="radio" name="position" value="previous">旧章内位置</label>
+      <small data-unavailable hidden>此章无法沿用旧章内位置。</small>
+    </fieldset>
+    <p>确认后更新本版本的续读位置，保留已有的已读记录。</p>
+    <button type="submit" data-apply disabled>确认使用此位置</button>
+  </form>
+  <footer><button type="button" data-back-chapters hidden>重选目标章节</button><button type="button" data-back-history hidden>重选旧版本</button></footer>
+</dialog>
+<script src="/static/js/reading_position.js"></script>
