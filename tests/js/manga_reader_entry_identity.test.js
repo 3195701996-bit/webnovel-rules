@@ -9,6 +9,7 @@ vm.runInNewContext(code+'; globalThis.resolve=resolveEntryChapter;',context);
 const rows=[{id:'new-42'},{id:'old-41'}];
 assert.equal(context.resolve(rows,'new-42',1),0,'identity must win after catalog reorder');
 assert.equal(context.resolve(rows,'removed',1),-1,'missing identity must not guess another chapter');
+assert.equal(context.resolve([...rows, rows[0]],'new-42',1),-1,'duplicate IDs cannot resolve an explicit chapter');
 assert.equal(context.resolve(rows,'',1),1,'legacy index links remain compatible');
 assert.equal(context.resolve(rows,'',NaN),0,'invalid numeric links cannot produce NaN navigation');
 assert.equal(context.resolve(rows,'',-4),0);

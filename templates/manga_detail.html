@@ -165,6 +165,7 @@
 <link rel="stylesheet" href="/static/css/manga_eink_export.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
 <link rel="stylesheet" href="/static/css/edition_links.css">
+<link rel="stylesheet" href="/static/css/manga_merged_catalog.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
 <link rel="stylesheet" href="/static/css/detail_accent.css">
 <link rel="stylesheet" href="/static/css/work_retention.css">
@@ -199,6 +200,7 @@
   <span></span>
   <button class="op-btn" type="button" onclick="load()">重试</button>
   <a class="op-btn" id="offline-catalog-link" hidden>打开本地目录</a>
+  <button class="op-btn" type="button" data-merged-open aria-haspopup="dialog">合并目录</button>
 </div>
 <div class="manga-work-layout">
 <main class="container shell-work" id="shell-main" tabindex="-1">
@@ -260,6 +262,7 @@
       <button class="op-btn" id="dl-btn" type="button" hidden onclick="downloadMissing()">下载</button>
       <span id="local-catalog-note" hidden><a id="online-catalog-link" href="#">查看在线完整目录 →</a></span>
       <span id="chap-count"></span>
+      <button class="op-btn" type="button" data-merged-open aria-haspopup="dialog">合并目录</button>
     </div>
     <div id="chapter-finder"></div>
     <div class="chap-list" id="chapters"></div>
@@ -450,6 +453,7 @@
 </dialog>
 {% include 'related_dialog.html' %}
 {% include 'edition_links.html' %}
+{% include 'manga_merged_catalog.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
 <script src="/static/js/manga_volume_export.js"></script>
 <script src="/static/js/manga_metadata_cbz.js"></script>
@@ -486,6 +490,7 @@ let chapterObserver = null;
 let chapterReadIndices = new Set();
 let detail = null;
 let readingHistoryReady = false;
+mountMergedCatalog(() => ({source:SOURCE, key:CID, local:LOCAL_CATALOG, title:detail?.title || CID}));
 const syncAutoDownload = mountMangaFavoriteAutoDownload(
   $('#favorite-auto-download'), $('.op-fav'), SOURCE, CID);
 const favoriteFeedback = $('#detail-favorite-feedback');
@@ -889,6 +894,7 @@ async function load() {
   const offline = $('#offline-catalog-link');
   offline.hidden = requestedLocalCatalog;
   offline.href = onlineCatalogUrl(SOURCE, CID) + '&catalog=local';
+  errorBox.querySelector('[data-merged-open]').hidden = !!detail;
   errorBox.hidden = false;
   $('.manga-work-layout').hidden = !detail;
   $('#detail-more-button').disabled = !detail;

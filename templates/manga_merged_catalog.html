@@ -1,0 +1,18 @@
+<dialog id="merged-catalog" aria-labelledby="merged-heading">
+  <header><h2 id="merged-heading">合并目录</h2><button class="btn" type="button" data-close autofocus>关闭</button></header>
+  <p data-scope></p>
+  <button type="button" class="btn small" data-versions aria-haspopup="dialog">管理关联版本</button>
+  <div data-missing></div>
+  <form role="search" aria-label="合并目录检索">
+    <label>查找章节<input type="search" name="q" placeholder="章节名"></label>
+    <button class="btn" type="submit">查找</button>
+  </form>
+  <p role="status" aria-live="polite"></p>
+  <button class="btn" type="button" data-refresh hidden>刷新合并目录</button>
+  <div data-chapters></div>
+  <nav aria-label="合并目录分页" hidden>
+    <button class="btn" type="button" data-prev>上一页</button>
+    <button class="btn" type="button" data-next>下一页</button>
+  </nav>
+</dialog>
+<script src="/static/js/manga_merged_catalog.js"></script>

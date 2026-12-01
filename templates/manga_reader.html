@@ -938,7 +938,7 @@ async function loadDetail() {
       if (!chapters.length) { $('#stage').innerHTML = '<div class="chap-banner">无章节</div>'; return; }
       const selected = resolveEntryChapter(chapters, _entryChapterId, chIdx0);
       if (selected < 0) {
-        $('#stage').innerHTML = '<div class="chap-banner">所选章节已不在当前目录中，请返回刷新目录后重新选择；没有打开其他章节。</div>';
+        $('#stage').innerHTML = '<div class="chap-banner">所选章节已不在当前目录中，或章节标识重复。请返回刷新目录后重新选择。</div>';
         return;
       }
       chIdx0 = selected;
@@ -951,7 +951,15 @@ async function loadDetail() {
 }
 
 function resolveEntryChapter(catalog, chapterId, fallbackIndex) {
-  if (chapterId) return catalog.findIndex(row => String(row.id) === String(chapterId));
+  if (chapterId) {
+    let match = -1;
+    for (let i = 0; i < catalog.length; i++) {
+      if (String(catalog[i].id) !== String(chapterId)) continue;
+      if (match !== -1) return -1;
+      match = i;
+    }
+    return match;
+  }
   if (!catalog.length) return -1;
   const index = Number.isFinite(fallbackIndex) ? Math.trunc(fallbackIndex) : 0;
   return Math.max(0, Math.min(index, catalog.length - 1));
