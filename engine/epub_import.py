@@ -14,7 +14,7 @@ from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
 
-from .adapters.content_evidence import content_topics
+from .content_topics import content_topics
 from .app_utils import cache_key_of
 from .epub_assets import MEDIA_TYPES, raster_info
 from .novel_locations import chapter_payload

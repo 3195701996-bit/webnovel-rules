@@ -18,3 +18,20 @@ def test_manga_cache_location_is_mobile_only(tmp_path, profile, selected):
         capture_output=True, text=True, check=True,
     )
     assert result.stdout.splitlines() == [str(expected), str(data / "manga" / "downloads")]
+
+
+
+def test_offline_reader_does_not_freeze_engine_paths_before_host_init(tmp_path):
+    code = """
+import sys
+sys.path.insert(0, 'android/app/src/main/python')
+import android_speech_segments
+import android_scan_preview
+assert 'engine.config' not in sys.modules
+from server import mobile_entry
+mobile_entry.get_runtime().initialize(sys.argv[1], manga_cache=sys.argv[2])
+from engine import config
+assert config.MANGA_CACHE_DIR == sys.argv[2]
+"""
+    subprocess.run([sys.executable, "-c", code, str(tmp_path / "runtime"), str(tmp_path / "media")],
+                   check=True)

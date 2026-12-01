@@ -206,5 +206,16 @@ class MangaCacheColdOfflineTest {
         assertEquals(600, bitmap.height)
         bitmap.recycle()
         assertFalse(Python.isStarted())
+
+        Python.start(com.chaquo.python.android.AndroidPlatform(ctx))
+        val py = Python.getInstance()
+        py.getModule("android_speech_segments")
+        val modules = py.getModule("sys").get("modules")!!
+        assertFalse(modules.callAttr("__contains__", "engine.config").toBoolean())
+        val gw = EngineGateway(ctx)
+        try {
+            assertTrue(runBlocking { gw.connect() } is EngineState.Ready)
+            assertEquals(location.path, py.getModule("engine.config").get("MANGA_CACHE_DIR").toString())
+        } finally { gw.close() }
     }
 }
