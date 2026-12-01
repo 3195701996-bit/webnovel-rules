@@ -133,6 +133,7 @@ fun BookDetailScreen(
     onActivity: ((String) -> Unit)? = null,
     onReread: ((ChapterItem) -> Unit)? = null,
     onPrivateRead: ((Int, Int, String) -> Unit)? = null,
+    onMindMap: (() -> Unit)? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var detail by remember(bookKey) { mutableStateOf<BookDetail?>(null) }
@@ -438,6 +439,7 @@ fun BookDetailScreen(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 OutlinedButton(onClick = openCatalog, modifier = Modifier.heightIn(min = 48.dp)) { Text("查看目录") }
                                 NovelRecapButton { showRecap = true }
+                                onMindMap?.let { MindMapEntry(it) }
                                 BookActivityEntry(onActivity?.let { open -> { open(d.name) } })
                                 val first = catalog.firstOrNull()
                                 if (record?.started == true && first?.downloaded == true && onReread != null) {
@@ -711,6 +713,7 @@ fun NovelReaderScreen(
     timeBudgetMinutes: Int? = null,
     localCatalog: Boolean = false,
     onTopics: (() -> Unit)? = null,
+    onMindMap: (() -> Unit)? = null,
 ) = key(bookKey, startIndex, cachedOnly) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1395,7 +1398,7 @@ fun NovelReaderScreen(
             }
             if (showNotes && !loading) {
                 BookNotesDialog(annotationApi, c?.url, landing != null, onChanged = { noteVersion++ },
-                    onRead = ::openExcerpt, onTopics = onTopics, onClose = { noteVersion++; closeNavigation() })
+                    onRead = ::openExcerpt, onTopics = onTopics, onMindMap = onMindMap, onClose = { noteVersion++; closeNavigation() })
             }
             if (draftUrl != null && !loading) {
                 if (c != null && c.url == draftUrl && c.revision == draftRevision) {

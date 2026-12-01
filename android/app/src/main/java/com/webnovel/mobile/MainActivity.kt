@@ -361,6 +361,7 @@ internal sealed interface Dest {
     data class Shelves(val itemJson: String = "", val groupId: String = "") : Dest
     data class EditionLinks(val itemJson: String) : Dest
     data class ShelfSearch(val groupJson: String = "") : Dest
+    data class MindMap(val key: String) : Dest
     data object ShelfReadText : Dest
     data object ExcerptTopics : Dest
     data class TopicOriginal(val key: String, val id: String, val revision: String) : Dest
@@ -424,6 +425,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is ReadListVolume -> encodeDest(d)
     is Dest.EditionLinks -> "EditionLinks:" + d.itemJson
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
+    is Dest.MindMap -> encodeDest(d)
     Dest.ShelfReadText -> "ShelfReadText"
     Dest.ExcerptTopics -> "ExcerptTopics"
     is Dest.TopicOriginal -> encodeDest(d)
@@ -488,6 +490,7 @@ internal fun encodeDest(dest: Dest): String {
             .put("entry", dest.entryId).put("target", dest.target.json())
         is Dest.EditionLinks -> value.put("type", "edition_links").put("item", dest.itemJson)
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
+        is Dest.MindMap -> value.put("type", "mind_map").put("key", dest.key)
         Dest.ShelfReadText -> value.put("type", "shelf_read_text")
         Dest.ExcerptTopics -> value.put("type", "excerpt_topics")
         is Dest.TopicOriginal -> value.put("type", "topic_original").put("key", dest.key).put("id", dest.id).put("revision", dest.revision)
@@ -555,6 +558,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
             ListBookTarget.from(value.getJSONObject("target")))
         "edition_links" -> Dest.EditionLinks(value.getString("item"))
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
+        "mind_map" -> Dest.MindMap(value.getString("key"))
         "shelf_read_text" -> Dest.ShelfReadText
         "excerpt_topics" -> Dest.ExcerptTopics
         "topic_original" -> Dest.TopicOriginal(value.getString("key"), value.getString("id"), value.getString("revision"))
@@ -657,7 +661,7 @@ private fun HomeScaffold(
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
                 closed is MergedMangaCatalog || closed is BookActivityPage || closed is ReadListPage || closed is ReadListVolume ||
-                closed is Dest.EditionLinks || closed is Dest.ShelfSearch || closed == Dest.ShelfReadText ||
+                closed is Dest.EditionLinks || closed is Dest.ShelfSearch || closed == Dest.ShelfReadText || closed is Dest.MindMap ||
                 (closed is Dest.Shelves && closed.groupId.isNotEmpty())) {
                 stateHolder.removeState(entryKey(closed, stack.size))
             }
@@ -750,6 +754,7 @@ private fun HomeScaffold(
                 }
                 else -> when (top) {
                     is Dest.Detail -> BookDetailScreen(gateway, ready, top.key, onBack = pop,
+                        onMindMap = { push(Dest.MindMap(top.key)) },
                         onPrivateRead = { idx, pct, url -> push(PrivateReading(Dest.Novel(top.key, idx, pct, url, localCatalog = top.localCatalog))) },
                         onRead = { idx, pct, url -> push(Dest.Novel(top.key, idx, pct, url, localCatalog = top.localCatalog)) },
                         onActivity = { push(BookActivityPage(ActivityBook("novel", top.key), it)) },
@@ -761,6 +766,7 @@ private fun HomeScaffold(
                         onReadingStatus = { push(Dest.ReadingStatus(it)) })
                     is Dest.Novel -> NovelReaderScreen(readerGateway, ready, top.key, top.index,
                         top.pct, onBack = pop, startUrl = top.url, localCatalog = top.localCatalog,
+                        onMindMap = if (entry is PrivateReading) null else ({ push(Dest.MindMap(top.key)) }),
                         onTopics = { push(Dest.ExcerptTopics) })
                     is MergedMangaCatalog -> MergedMangaCatalogScreen(top, gateway, ready, pop, push)
                     is Dest.MangaDetail -> MangaDetailScreen(gateway, ready, top.source,
@@ -810,6 +816,7 @@ private fun HomeScaffold(
                     }
                     is Dest.EditionLinks -> EditionLinksScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
+                    is Dest.MindMap -> NovelMindMapScreen(gateway, ready, top.key, pop)
                     Dest.ShelfReadText -> ShelfReadTextScreen(gateway, ready, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
                     Dest.Rss -> RssScreen(gateway, ready, pop)

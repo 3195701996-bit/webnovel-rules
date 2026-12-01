@@ -1,0 +1,32 @@
+Android #060 读书思维导图设备验收 · 2026-12-02
+
+MindMap060 · emulator-5600 · Android 15 / API 35 · arm64-v8a
+
+Debug APK 内的共享引擎处理本地自写的 52 章测绘夹具。第 1、51 章含正文，第 52 章用于检查缺失提示。
+
+AndroidJUnitRunner 运行 NovelMindMapDeviceTest。设备断言覆盖详情和阅读笔记入口、跨页筛选保留选择、24 章和 8 词上限、自动提取主题、可展开的树和大纲语义、跨章跳转、非 BMP 前缀后的精确高亮，以及返回后的选中与展开状态。正文修订和作品版本变更分别验证拒绝跳转。
+
+手机窗口 1080 × 2160 / 420 dpi
+com.webnovel.mobile.NovelMindMapDeviceTest:...
+
+Time: 39.834
+
+OK (3 tests)
+
+平板窗口 1600 × 1200 / 260 dpi
+com.webnovel.mobile.NovelMindMapDeviceTest:...
+
+Time: 38.37
+
+OK (3 tests)
+
+既有阅读笔记回归 · uniqueRelocationAndAmbiguousConflictKeepOrigin
+com.webnovel.mobile.NovelAnnotationsEngineUiTest:.
+
+Time: 24.552
+
+OK (1 test)
+
+受测 APK 的 SHA-256
+0117d60304a46316b75279f0c3f34f907128f9bfa04fc5faf648e23325f8884f  app-debug-androidTest.apk
+91c4b478ef58285007118e1fd159abaf086afa3f2dbf2b5862e7a647b5515c9a  app-debug.apk

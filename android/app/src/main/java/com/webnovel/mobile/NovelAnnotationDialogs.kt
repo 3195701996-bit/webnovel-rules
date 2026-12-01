@@ -144,7 +144,8 @@ internal fun AnnotationEditor(
 @Composable
 internal fun BookNotesDialog(
     api: AnnotationApi, url: String?, positioning: Boolean, onChanged: () -> Unit,
-    onRead: (ChapterContent, NovelTextTarget) -> Unit, onTopics: (() -> Unit)? = null, onClose: () -> Unit,
+    onRead: (ChapterContent, NovelTextTarget) -> Unit, onTopics: (() -> Unit)? = null,
+    onMindMap: (() -> Unit)? = null, onClose: () -> Unit,
 ) {
     var tagEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var exporting by rememberSaveable { mutableStateOf(false) }
@@ -224,6 +225,7 @@ internal fun BookNotesDialog(
                     Text("Obsidian", maxLines = 1)
                 }
             }
+            onMindMap?.let { MindMapEntry(it, enabled = !locked) }
             onTopics?.let { TextButton(onClick = it, enabled = !locked) { Text("跨书摘录主题") } }
             if (message.isNotBlank()) {
                 Text(message, color = MaterialTheme.colorScheme.error)
