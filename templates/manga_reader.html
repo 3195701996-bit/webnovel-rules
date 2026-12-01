@@ -10,7 +10,7 @@
 <style>
 .reader-top { display:flex; align-items:center; gap:10px; padding:10px 14px; position:fixed; top:0; left:0; right:0; background:var(--bg); z-index:70; border-bottom:1px solid var(--border); transform:translateY(0); transition:transform 200ms ease; }
 .reader-top.hidden { transform:translateY(-100%); }
-.reader-top .back { background:none; border:none; color:var(--text); font-size:1.2rem; cursor:pointer; }
+.reader-top .back { display:inline-grid; place-items:center; min-width:48px; min-height:48px; text-decoration:none; color:var(--text); font-size:1.2rem; }
 button.ttl { border:0; padding:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .reader-top .ttl { min-width:0; font-size:.9rem; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .reader-zoom { display:contents; }
@@ -200,8 +200,12 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <link rel="stylesheet" href="/static/css/manga_reader_hand_layout.css">
 </head>
 <body>
+{% set src = request.args.get('source') %}
+{% set cid = request.args.get('cid') %}
+{% set local = request.args.get('catalog') == 'local' or src == 'local_cbz' %}
+{% set parent = url_for('manga_detail_page', source=src, id=cid, title=request.args.get('title'), catalog='local' if local else none) if src and cid else url_for('manga_page') %}
 <div class="reader-top hidden" id="reader-top">
-  <button class="back" type="button" aria-label="返回" onclick="history.back()">←</button>
+  <a class="back" id="work-parent" data-reader-back href="{{ parent }}" aria-label="{{ '返回作品目录' if src and cid else '返回漫画浏览' }}">←</a>
   <button type="button" class="ttl" id="ttl" aria-controls="settings-panel" onclick="toggleSettings(true)"></button>
   <button type="button" class="toc-btn" aria-controls="toc-panel" aria-expanded="false" onclick="toggleToc(true)">☰ 目录</button>
   <div id="reader-zoom" class="reader-zoom" role="group" aria-label="页面缩放">
@@ -378,6 +382,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
+<script src="/static/js/work_parent.js"></script>
 <script src="/static/js/manga_reader_hand_layout.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -1746,7 +1751,7 @@ function downloadCurrent() {
 }
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
-  $('#stage').innerHTML = '<div class="chap-banner">⚠️ 链接参数缺失或无效（source/cid）。请 <a href="javascript:history.back()">返回</a> 重新进入。</div>';
+  $('#stage').innerHTML = '<div class="chap-banner">缺少作品信息。<a href="/manga">返回漫画浏览</a></div>';
 } else {
   loadDetail();
 }
@@ -1896,12 +1901,7 @@ bindReaderGamepad({
     $(delta < 0 ? '#reader-prev-page' : '#reader-next-page').click();
   },
   chapter(delta) { jumpChapter(chIdx + delta); },
-  back() {
-    if (!SOURCE || !CID) { leaveGamepadReader('/manga'); return; }
-    const detail = new URLSearchParams({source:SOURCE, id:CID, title:TITLE});
-    if (LOCAL_CATALOG) detail.set('catalog', 'local');
-    leaveGamepadReader('/manga_detail?' + detail);
-  }
+  back() { $('#work-parent').click(); }
 });
 
 bindMangaPageMarks({

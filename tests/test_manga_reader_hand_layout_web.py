@@ -1,5 +1,6 @@
 """Item 107: exercise the real Web reader with locally imported, synthetic CBZs."""
 from io import BytesIO
+from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
 
 import pytest
@@ -124,7 +125,7 @@ def test_select_move_use_reopen_and_reset(reader, tmp_path):
     page.locator("#settings-btn").click()
     assert_reachable(page, "right")
     assert page.evaluate("originalControls.every(el => el.isConnected)")
-    page.get_by_role("button", name="返回", exact=True).focus()
+    page.get_by_role("link", name="返回上一页", exact=True).focus()
     page.keyboard.press("Enter")
     page.locator("#chapters .chap-item").last.click()
     open_settings(page, cdp)
@@ -233,3 +234,29 @@ def test_hidden_hot_zone_idle_keyboard_and_controller(reader):
     expect(page.locator("#stage")).to_be_focused()
     page.evaluate("device.buttons = [1]")
     expect(page.locator("#chapters .chap-item")).to_have_count(2)
+
+
+def test_bookmarked_reader_returns_to_local_catalog_then_shelf(reader):
+    base, page, _ = reader
+    import_and_read(base, page, "返航图册")
+    reader_url = page.url
+    work_id = parse_qs(urlsplit(reader_url).query)["cid"]
+
+    # A bookmark starts a new tab without an opener, referrer or previous entry.
+    tab = page.context.browser.new_page(viewport={"width": 390, "height": 844})
+    try:
+        tab.goto(reader_url)
+        tab.wait_for_function("document.querySelector('#manga-page-0')?.naturalWidth === 600")
+        tab.mouse.click(195, 422)
+        tab.get_by_role("link", name="返回作品目录").click()
+        expect(tab.locator("#chapters .chap-item")).to_have_count(2)
+        query = parse_qs(urlsplit(tab.url).query)
+        assert query == {"source": ["local_cbz"], "id": work_id, "catalog": ["local"], "title": ["返航图册"]}
+        tab.get_by_role("link", name="返回书架").click()
+        expect(tab).to_have_url(base + "/library?tab=downloaded")
+
+        tab.goto(base + "/manga_reader")
+        tab.locator("#stage").get_by_role("link", name="返回漫画浏览").click()
+        expect(tab).to_have_url(base + "/manga")
+    finally:
+        tab.close()
