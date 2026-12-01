@@ -7,10 +7,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
@@ -35,10 +33,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class EpubUpdateActivity : ComponentActivity() {
+class EpubUpdateActivity : ReaderLockActivity() {
     private val session by viewModels<EpubUpdateSession>()
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onReaderReady(savedInstanceState: Bundle?) {
         val key = intent.getStringExtra("key")
         if (key.isNullOrBlank()) { finish(); return }
         val clean = intent.getBooleanExtra("clean", true)
@@ -46,7 +43,7 @@ class EpubUpdateActivity : ComponentActivity() {
         val vertical = intent.getBooleanExtra("vertical", false)
         val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}&vertical=${if (vertical) 1 else 0}"
         session.initialize(key, options)
-        setContent {
+        readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 UpdateEpubScreen(session, listOf(if (clean) "净化正文" else "原正文",
                     if (omit) "略过推广章" else "保留推广章", if (vertical) "竖排" else "横排").joinToString(" · "), ::finish)

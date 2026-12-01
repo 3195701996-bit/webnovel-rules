@@ -7,8 +7,6 @@ import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
@@ -104,14 +102,13 @@ internal fun ReminderStatus(problem: Int?, retry: () -> Unit, close: () -> Unit)
     }
 }
 
-class DailyReminderActivity : ComponentActivity() {
+class DailyReminderActivity : ReaderLockActivity() {
     private lateinit var gateway: EngineGateway
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onReaderReady(savedInstanceState: Bundle?) {
         val target = ReminderEntry.verify(intent)
         if (target == null) { finish(); return }
         gateway = EngineGateway(applicationContext)
-        setContent {
+        readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 var attempt by remember { mutableIntStateOf(0) }
                 var problem by remember { mutableStateOf<Int?>(null) }

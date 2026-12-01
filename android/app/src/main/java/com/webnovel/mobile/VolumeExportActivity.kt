@@ -4,10 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
@@ -23,7 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-class VolumeExportActivity : ComponentActivity() {
+class VolumeExportActivity : ReaderLockActivity() {
     companion object {
         fun novel(ctx: Context, key: String, title: String): Intent =
             Intent(ctx, VolumeExportActivity::class.java).putExtra("key", key).putExtra("title", title)
@@ -34,8 +32,7 @@ class VolumeExportActivity : ComponentActivity() {
     }
 
     private val session by viewModels<VolumeExportSession>()
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onReaderReady(savedInstanceState: Bundle?) {
         val key = intent.getStringExtra("key")
         val source = intent.getStringExtra("source")
         val id = intent.getStringExtra("id")
@@ -46,7 +43,7 @@ class VolumeExportActivity : ComponentActivity() {
         }
         val title = intent.getStringExtra("title").orEmpty()
         session.initialize(path, key)
-        setContent {
+        readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 Surface { VolumeExportScreen(title, session, ::finish) }
             }

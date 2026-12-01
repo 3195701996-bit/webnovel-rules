@@ -6,9 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -36,15 +34,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-class WebCaptureActivity : ComponentActivity() {
+class WebCaptureActivity : ReaderLockActivity() {
     private val session: WebCaptureSession by viewModels()
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onReaderReady(savedInstanceState: Bundle?) {
         val page = runCatching { SharedPage.read(intent) }.getOrNull()
         if (page == null) { finish(); return }
         session.receive(page)
-        setContent {
+        readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 WebCaptureScreen(session, ::finish)
             }

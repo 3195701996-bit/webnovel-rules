@@ -14,11 +14,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,7 +77,7 @@ import org.json.JSONObject
  * - 引擎启停/端口/认证/重连/超时全部由 EngineGateway 承担，界面只渲染
  *   loading / ready / error+重试（不再黑屏、不再打印运行对象）。
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : ReaderLockActivity() {
     private lateinit var gateway: EngineGateway
 
     private var pendingShortcut by mutableStateOf<ReaderShortcutRequest?>(null)
@@ -101,7 +99,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        gateway.close()
+        if (::gateway.isInitialized) gateway.close()
     }
 
 
@@ -109,21 +107,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The engine foreground service can outlive this Activity. A user relaunching
-        // the app must still get one fresh favorite-update check even if the Python
-        // engine instance is unchanged. Rotation/restoration carries saved state and
-        // must not clear the per-launch guard or trigger another sweep.
-        if (savedInstanceState == null) MangaFavoriteStartupCheck.beginAppLaunch()
         pendingShortcut = when {
             savedInstanceState != null -> ReaderShortcutRequest.from(savedInstanceState.getString("pending_reader_shortcut"),
                 savedInstanceState.getString(RecentReadingWidget.ANCHOR))
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
             else -> ReaderShortcutRequest.fromIntent(intent)
         }
+    }
+
+    override fun onReaderReady(savedInstanceState: Bundle?) {
+        // The engine foreground service can outlive this Activity. A user relaunching
+        // the app must still get one fresh favorite-update check even if the Python
+        // engine instance is unchanged. Rotation/restoration carries saved state and
+        // must not clear the per-launch guard or trigger another sweep.
+        if (savedInstanceState == null) MangaFavoriteStartupCheck.beginAppLaunch()
         gateway = EngineGateway(applicationContext)
         // 前台服务先行：引擎不依赖界面是否成功渲染
         startEngineService()
-        setContent {
+        readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 LaunchedEffect(Unit) { publishReaderShortcuts(applicationContext) }
                 ReaderApp(gateway, pendingShortcut) { request ->
@@ -1991,6 +1992,8 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        SectionTitle("隐私")
+        AppLockSettings()
         AdvisoryPreferencesButton(gateway, ep)
         SectionTitle("高级 · 诊断")
         val s = summary

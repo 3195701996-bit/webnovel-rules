@@ -1091,6 +1091,7 @@ internal fun OfflineSettingsScreen(onOpenReaderPrefs: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
         }
+        item { AppLockSettings() }
         item { DetailAccentEntry() }
         item {
             WnHairlineCard(modifier = Modifier.testTag("offline_reader_prefs"),
