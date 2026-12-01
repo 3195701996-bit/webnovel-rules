@@ -167,6 +167,26 @@ def selectable_sources(caps, include=""):
     return [s for s in list_adapters() if not (s["key"] == "copymanga" and web_ok and include != s["key"])], web_ok
 
 
+@bp.post("/api/manga/panels")
+def api_manga_panels():
+    from engine.manga import guided_panels
+    if request.mimetype not in {"image/png", "image/jpeg", "image/webp"}:
+        return jsonify(ok=False, error="请选择当前页的 PNG、JPEG 或 WebP 缩略图"), 415
+    if request.content_length and request.content_length > guided_panels.MAX_BYTES:
+        return jsonify(ok=False, error="分镜预览图超过 2 MiB"), 413
+    raw = request.stream.read(guided_panels.MAX_BYTES + 1)
+    if len(raw) > guided_panels.MAX_BYTES:
+        return jsonify(ok=False, error="分镜预览图超过 2 MiB"), 413
+    direction = request.args.get("direction", "ltr")
+    try:
+        panels = guided_panels.detect(raw, direction)
+    except guided_panels.PanelImageError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    response = jsonify(ok=True, panels=panels, direction=direction)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.route("/api/manga/sources")
 def api_manga_sources():
     from server import capabilities as _cap
