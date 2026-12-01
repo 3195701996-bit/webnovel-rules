@@ -72,7 +72,7 @@
 | 005 | 可深化 | 手机上增装漫画源 | 小说支持导入规则，漫画适配器随引擎注册；阅读器可提供独立漫画源扩展的安装、升级、停用。 | [Venera](https://github.com/venera-app/venera#readme)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme)、[Mangayomi](https://github.com/kodjodevf/mangayomi#readme) | 待核验 |
 | 006 | 可深化 | 在书源编辑时即时诊断 | 现有导入校验和分阶段自检可判断可用性；源作者还需要边修改边诊断、立即试跑并查看结果。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | [双端规则试跑、保存与冲突核对已验证](4.0.0-development.md#在书源编辑器中试跑和保存规则) |
 | 007 | 缺少入口 | 订阅 RSS 内容 | 书源搜索和探索之外，可添加自定义信息源，不依赖作品先进入收藏。 | [KOReader](https://github.com/koreader/koreader#readme)、[阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | [双端已验证添加、未读、刷新与离线重读](4.0.0-development.md#自定义-rss-与-atom-订阅) |
-| 008 | 缺少入口 | 从浏览器收藏当前文章或连载 | 可在浏览器直接把正在看的网页收进阅读库或制作为离线书。 | [WebToEpub](https://github.com/dteviot/WebToEpub#readme)、[BookFusion](https://www.bookfusion.com/features)、[专项文档](https://www.bookfusion.com/reading/articles) | 待核验 |
+| 008 | 缺少入口 | 从浏览器收藏当前文章或连载 | 可在浏览器直接把正在看的网页收进阅读库或制作为离线书。 | [WebToEpub](https://github.com/dteviot/WebToEpub#readme)、[BookFusion](https://www.bookfusion.com/features)、[专项文档](https://www.bookfusion.com/reading/articles) | [双端选段、版本与离线重开已验证](4.0.0-development.md#从浏览器收藏网页或选段) |
 | 009 | 缺少入口 | 登录来源后进行作品互动 | 支持的站点可在阅读器内查看、发表站点评价或评论，动作需要源能力与用户授权。 | [Venera](https://github.com/venera-app/venera#readme) | 待核验 |
 | 010 | 可深化 | 书源仓库订阅与选择性安装 | 双端可订阅 JSON 仓库、按状态筛选、试读样章，选择单项安装或撤回更新。 | [Shosetsu](https://shosetsu.app/help/guides/getting-started.html)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [声明式小说源已验证，外部漫画运行时见 005](4.0.0-development.md#书源仓库和单源回退) |
 
