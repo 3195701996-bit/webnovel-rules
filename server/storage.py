@@ -235,6 +235,7 @@ BACKUP_INCLUDE = [
     {"what": "阅读状态", "why": "保留各版本的在读、暂停和弃读选择"},
     {"what": "自建书架分组与稍后读", "why": "保存作品所属分组和选定版本"},
     {"what": "漫画个人资料与自选封面", "why": "保留读者为具体版本设置的显示名、简介和封面"},
+    {"what": "小说清洗例外、漫画原页书签与逐章追更记录", "why": "保留按章设置和原页定位"},
     {"what": "漫画书库、阅读历史与收藏", "why": "保留本地作品清单、阅读位置及追更/未读基准"},
 ]
 BACKUP_EXCLUDE = [
@@ -267,10 +268,8 @@ def backup_scope():
 
     progress_files = []
     total_bytes = src_bytes
-    for rel in ("book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "saved_searches.json", "source_groups.json", "reading_status.json", os.path.join("manga", "_bookmarks.json"),
-                os.path.join("manga", "_library.json"),
-                os.path.join("manga", "_history.json"),
-                os.path.join("manga", "_favorites.json")):
+    from server.backup_archive import FIXED
+    for rel in FIXED:
         p = os.path.join(DATA_DIR, rel)
         if os.path.isfile(p):
             sz = _file_size(p)

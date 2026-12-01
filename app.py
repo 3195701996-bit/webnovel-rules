@@ -92,7 +92,7 @@ from server import content_advisories, discovery_feed, edition_links, rss_api, s
 from server import saved_searches as _saved_searches
 from server import web_capture
 from server import import_tag_rules
-from server import favorite_schedule, offline_dictionaries
+from server import auto_backups, favorite_schedule, offline_dictionaries
 from server import shelves as _shelves
 from server import home_libraries, opds_publish
 from server import opds_api as _opds_api
@@ -121,6 +121,7 @@ app.register_blueprint(_net_api.bp)
 app.register_blueprint(import_tag_rules.bp)
 app.register_blueprint(offline_dictionaries.bp)
 app.register_blueprint(favorite_schedule.bp)
+app.register_blueprint(auto_backups.bp)
 app.register_blueprint(_shelves.bp)
 app.register_blueprint(_saved_searches.bp)
 app.register_blueprint(discovery_feed.bp)
@@ -734,7 +735,7 @@ def _before_request():
         g.authenticated_owner = True
     g.request_id = uuid.uuid4().hex[:12]
     g.start = time.time()
-    return private_reading.protect_record()
+    return private_reading.protect_record() or auto_backups.protect_interrupted_restore()
 
 
 @app.after_request
@@ -826,7 +827,7 @@ def diagnostics_page():
 
 @app.route("/library")
 def library_page():
-    return render_template("library.html")
+    return render_template("library.html", desktop_backups=not _IS_MOBILE)
 
 
 @app.route("/tasks_page")
@@ -1075,6 +1076,7 @@ def _on_runtime_stop(reason):
 _RUNTIME = _runtime_mod.RuntimeController(
     name="webnovel",
     initialize_hooks=(("purge_pycache", _purge_pycache),
+                      ("restore_configuration_backup", auto_backups.startup),
                       ("load_persisted_state", _load_persisted_state),
                       ("repair_transactions", _boot_recover_repair_transactions),
                       ("recover_tasks", _recover_tasks)),
@@ -1083,6 +1085,7 @@ _RUNTIME = _runtime_mod.RuntimeController(
              "manga-stats-verify": _worker_manga_stats_verify,
              "auto-follow": _worker_auto_follow,
              "favorite-schedule": favorite_schedule.worker,
+             "auto-backups": auto_backups.worker,
              "task-watchdog": _worker_task_watchdog,
              "source-health": _worker_source_health},
 )

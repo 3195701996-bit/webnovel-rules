@@ -30,6 +30,7 @@ STATE_FAILED = "failed"
 WORKER_DEFAULTS = {
     "prewarm": (True, False),            # 启动即热门搜索预热（会打本机 API/源站）
     "manga-stats-verify": (True, True),  # 纯本地目录核对，两平台都开
+    "auto-backups": (True, False),        # 桌面配置启用后才生成备份
     "favorite-schedule": (True, True),   # 仅显式开启计划后才访问来源
     "auto-follow": (True, False),        # 定期访问源站检查更新
     "task-watchdog": (True, True),       # 任务心跳看护

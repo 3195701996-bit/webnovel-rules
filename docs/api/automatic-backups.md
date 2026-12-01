@@ -1,0 +1,22 @@
+# 083 桌面自动备份
+
+桌面设置 › 存储与连接 › 自动备份与恢复。计划默认关闭，使用引擎所在机器的本地时间。已启用时，当天到点或错过后启动会执行一次；停机多日只补当天。当天失败可手动重试。移动端沿用系统文件选择器和原生恢复事务。
+
+| 方法与路径 | 行为 |
+|---|---|
+| GET /api/backups | 返回 `config{enabled,time,keep}`、`zone`、`points`、`last_success`、`last_failure{at,reason}`、`pending`、`excluded`。无记录时相应值为 null |
+| PUT /api/backups/config | JSON `{enabled:true,time:"03:00",keep:7}`，保留 1 至 30 份，返回当前状态 |
+| POST /api/backups | 立即生成并校验，成功返回 201 和当前状态。达到保留上限时，在新包发布的同一事务内清理最老的包 |
+| GET /api/backups/<id>/file | 下载所选恢复点的 v1 ZIP |
+| POST /api/backups/<id>/restore | JSON `{confirm:"<同一 id>"}`，完整校验后覆盖包内同名配置，成功返回 `{ok:true,restored:文件数}`。选点过期返回 404，并发操作繁忙返回 409 或 503 |
+
+每个恢复点有独立 `id`、`created`、压缩包字节数 `bytes` 和按类别统计文件数的 `inventory`。失败记录独立于最近成功点。包和索引存于 `WR_DATA_DIR/config-backups/catalog.sqlite3`（未指定时使用应用数据目录）。可从所选恢复点下载独立 ZIP。桌面和手机的计划与目标目录各自管理。
+
+## 与 Android Backup.kt 的互通
+
+沿用 `format=1`、`app=com.webnovel.mobile` 和 `manifest.json`，每个条目带相对路径、解压大小和 SHA-256。桌面将 `sources/*.json` 映射到实际 `SOURCES_DIR`。固定项包括小说进度、段落书签、清洗例外、个人书架、保存的搜索、来源分组、阅读状态，以及漫画书签、书库、历史、收藏。按版本另收逐章订阅、漫画个人资料与自选封面、小说划线与批注的业务 JSON。恢复批注调用共享的 `annotation_archive.prepare_restore`，本机同一批注的现有修改优先。
+
+包及清单解压后合计最多 64 MiB，普通单文件 16 MiB，个人漫画资料 6 MiB，清单 2 MiB。配置含清单最多 128 项，逐章订阅、个人漫画资料、小说批注各最多 2048 项。排除正文、原始 TXT、漫画章节图、缓存、日志、回收站和白名单外的设置。恢复只触及所选包列出的路径。
+
+桌面恢复先将待写文件和原件副本暂存到各目标所在的文件系统，写入恢复日志后逐项原子替换。提交前中断会在引擎启动或处理下一次数据请求前回滚；已提交事务只清理暂存。回滚遇到另有变更的文件时保留现场并返回错误。
+
