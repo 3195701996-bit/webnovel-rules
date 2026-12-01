@@ -216,7 +216,7 @@
 | 107 | 可深化 | 单手可达的操作栏布局 | 已有手势、小中央热区和自动隐藏；可调工具栏占用和位置，让拇指更容易触达。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme)、[Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端漫画单手布局已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
 | 108 | 可深化 | 书库移除后的限时撤销 | 用户取消单部漫画的收藏后，可从提示条撤销。 | [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K#readme) | [双端验证恢复收藏、追更订阅及独立倒计时](4.0.0-development.md#取消漫画收藏后撤销) |
 | 109 | 缺少入口 | 临时无痕阅读 | 用户临时阅读时可暂停写入历史，不干扰常规章节的已读记录。 | [Kotatsu](https://github.com/KotatsuApp/Kotatsu#readme) | 待核验 |
-| 110 | 可深化 | 纯键盘完成阅读与标注 | Web 已有部分翻页和导航；还可逐段移动焦点、划线、打标签和写批注，免鼠标。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | 待核验 |
+| 110 | 可深化 | 纯键盘完成阅读与标注 | Web 已有部分翻页和导航；还可逐段移动焦点、划线、打标签和写批注，免鼠标。 | [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) | [Web 纯键盘选文、标签与批注已验证](4.0.0-development.md#用键盘阅读正文和标注) |
 
 ## 第二轮实操问题 · 第 111 至 122 项
 
