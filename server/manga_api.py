@@ -3208,6 +3208,8 @@ def api_manga_chapters_delete(source, comic_id):
     """
     source = _safe_seg(source, "漫画源")
     comic_id = _safe_comic_id(source, comic_id)
+    if source == "." or ":" in source or comic_id in ("", "."):
+        return _err_json("漫画来源或作品标识无效", 400)
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         return _err_json("删除参数必须是对象", 400)
@@ -3232,123 +3234,96 @@ def api_manga_chapters_delete(source, comic_id):
         return _delete_manga_chapters_reserved(source, comic_id, ids, identity_mode)
 
 
+def _chapter_delete_matches(bases, requested, exact_disk, detail_base):
+    """Resolve legacy names once per manifest. Exact disk selections need no catalog I/O."""
+    result = {base: {i: {i} for i in requested} for _, base in bases}
+    if exact_disk:
+        return result
+
+    manifests = _manga_book_manifests(bases)
+    requested_by_name = {}
+    names_by_base = {}
+    for (base, filename), manifest in manifests.items():
+        if filename == "_info_full.json" and base != detail_base:
+            continue
+        names = {}
+        for field in (("chapters", "volumes") if filename == "_info_full.json" else ("chapters",)):
+            for row in manifest.get(field) or ():
+                if isinstance(row, dict) and row.get("id"):
+                    label = _manga_chapter_name_key(row.get("name"))
+                    if label:
+                        names.setdefault(label, set()).add(str(row["id"]))
+        for label, matches in names.items():
+            if len(matches) == 1 and matches & requested:
+                requested_by_name.setdefault(label, set()).update(matches)
+        if filename == "_info.json":
+            names_by_base[base] = names
+    for base, names in names_by_base.items():
+        for label, matches in names.items():
+            if len(matches) == 1 and label in requested_by_name:
+                physical = next(iter(matches))
+                result[base].setdefault(physical, set()).update(requested_by_name[label])
+    return result
+
+
 def _delete_manga_chapters_reserved(source, comic_id, ids, identity_mode):
     """Caller holds all source-alias download reservations until return/exception."""
-    exact_disk = identity_mode == "disk"
-    import shutil
+    from engine.manga.media_files import linked_book, regular_size, remove_directory
     from engine.manga.downloader import _safe_chapter_dir
+    from engine.manga.base import MangaError
     variants = manga_source_aliases(source)
-    roots = (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR)
-    selected_names = set()
-    requested_names = {chapter_id: set() for chapter_id in ids}
-    metadata = {}
-    # 当前 API 目录（可能是迁移后的新 ID）为客户端提交的 ID 提供章节名，
-    # 再用该名寻找其他源别名中旧 ID 的落盘目录。
-    try:
-        detail_path = os.path.join(MANGA_CACHE_DIR, source, comic_id,
-                                   "_info_full.json")
-        with open(detail_path, encoding="utf-8") as f:
-            detail = (json.load(f).get("data") or {})
-        detail_rows = list(detail.get("chapters") or []) + list(detail.get("volumes") or [])
-        name_to_ids = {}
-        for row in detail_rows:
-            name = _manga_chapter_name_key(row.get("name"))
-            if name:
-                name_to_ids.setdefault(name, set()).add(str(row.get("id") or ""))
-        unique_names = {name for name, chapter_ids in name_to_ids.items()
-                        if len(chapter_ids) == 1}
-        for row in detail_rows:
-            chapter_id = str(row.get("id") or "")
-            name = _manga_chapter_name_key(row.get("name"))
-            if not exact_disk and chapter_id in requested_names and name in unique_names:
-                requested_names[chapter_id].add(name)
-                selected_names.add(name)
-    except Exception:
-        pass
-    # 先从每个旧目录自己的元数据收集稳定章名。CopyManga APP/Web 的章节 ID
-    # 可能不同，章节名是两端对齐和删除的兼容键。
-    for variant in variants:
-        for root in roots:
-            base = os.path.join(root, variant, comic_id)
-            info_path = os.path.join(base, "_info.json")
-            try:
-                with open(info_path, encoding="utf-8") as f:
-                    rows = (json.load(f).get("chapters") or [])
-                metadata[(variant, root)] = rows
-                name_to_ids = {}
-                for row in rows:
-                    name = _manga_chapter_name_key(row.get("name"))
-                    if name:
-                        name_to_ids.setdefault(name, set()).add(str(row.get("id") or ""))
-                for row in rows:
-                    row_id = str(row.get("id") or "")
-                    name = _manga_chapter_name_key(row.get("name"))
-                    if not exact_disk and row_id in ids and len(name_to_ids.get(name, set())) == 1:
-                        requested_names[row_id].add(name)
-                        selected_names.add(name)
-            except Exception:
-                metadata[(variant, root)] = []
-    deleted, missing, freed = 0, 0, 0
+    bases = [(root, os.path.join(root, variant, comic_id))
+             for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR) for variant in variants]
+    if any(linked_book(root, variant, comic_id) for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR) for variant in variants):
+        return _err_json("本地漫画目录是符号链接，请核对存储路径后再删除", 409)
+    matches = _chapter_delete_matches(bases, set(ids), identity_mode == "disk",
+                                      os.path.join(MANGA_CACHE_DIR, source, comic_id))
+    deleted = freed = 0
     removed_requests = set()
-    for cid_ch in ids:
+    failures = set()
+    targets = []
+    for _, base in bases:
+        variant = os.path.basename(os.path.dirname(base))
+        for physical_id, matched in matches[base].items():
+            try:
+                safe = _safe_chapter_dir(physical_id)
+            except MangaError:
+                continue
+            target = os.path.join(base, safe)
+            if os.path.islink(target):
+                return _err_json("所选章节是符号链接，请核对本地目录", 409)
+            index_path = os.path.join(base, safe + "_imgs.json")
+            if os.path.isdir(target) or os.path.lexists(index_path):
+                targets.append((variant, physical_id, target, index_path, matched))
+    for variant, physical_id, target, index_path, matched in targets:
+        if os.path.isdir(target):
+            released, gone = remove_directory(target)
+            freed += released
+            if not gone:
+                failures.update(matched)
+                continue
+            deleted += 1
         try:
-            _safe_chapter_dir(cid_ch)
-        except Exception:
-            missing += 1
-    for variant in variants:
-        for root in roots:
-            base = os.path.realpath(os.path.join(root, variant, comic_id))
-            rows = metadata.get((variant, root), [])
-            physical_ids = set(ids)
-            if selected_names:
-                name_to_ids = {}
-                for row in rows:
-                    name = _manga_chapter_name_key(row.get("name"))
-                    if name in selected_names:
-                        name_to_ids.setdefault(name, set()).add(str(row.get("id") or ""))
-                for matching_ids in name_to_ids.values():
-                    if len(matching_ids) == 1:
-                        physical_ids.update(matching_ids)
-            for physical_id in physical_ids:
-                if not physical_id:
-                    continue
-                try:
-                    safe = _safe_chapter_dir(physical_id)
-                except Exception:
-                    continue
-                target = os.path.realpath(os.path.join(base, safe))
-                if not target.startswith(base + os.sep) or not os.path.isdir(target):
-                    continue
-                try:
-                    for _walk_root, _dirs, _files in os.walk(target):
-                        for filename in _files:
-                            try:
-                                freed += os.path.getsize(os.path.join(_walk_root, filename))
-                            except OSError:
-                                pass
-                    shutil.rmtree(target)
-                    deleted += 1
-                    physical_names = {_manga_chapter_name_key(row.get("name"))
-                                      for row in rows
-                                      if str(row.get("id") or "") == physical_id}
-                    for requested_id, names in requested_names.items():
-                        if physical_id == requested_id or names.intersection(physical_names):
-                            removed_requests.add(requested_id)
-                    # 章节图片 URL 缓存和内存热缓存不能在目录删除后继续声明它本地可读。
-                    try:
-                        os.remove(os.path.join(base, f"{physical_id}_imgs.json"))
-                    except OSError:
-                        pass
-                    _CHAPTER_IMAGES_CACHE.pop((variant, comic_id, physical_id), None)
-                except OSError:
-                    continue
+            if os.path.lexists(index_path):
+                index_size = regular_size(index_path)
+                os.unlink(index_path)
+                freed += index_size
+        except OSError:
+            failures.update(matched)
+        _CHAPTER_IMAGES_CACHE.pop((variant, comic_id, physical_id), None)
+        removed_requests.update(matched)
     missing = len(set(ids) - removed_requests)
-    if deleted:
+    if deleted or freed or failures:
         # 请求路径不做整书扫描；把所有可能源别名标记为待重扫，防止书架保留旧计数。
         for variant in variants:
             _manga_stats_request(variant, comic_id)
-    return jsonify({"ok": True, "identity_mode": identity_mode, "deleted": deleted, "missing": missing,
-                    "freed_bytes": freed})
+    result = {"ok": not failures, "identity_mode": identity_mode, "deleted": deleted, "missing": missing,
+              "freed_bytes": freed}
+    if failures:
+        result.update(partial=bool(deleted or freed), failed_ids=sorted(failures),
+                      error="部分章节仍有文件未删除，请刷新后重试")
+        return jsonify(result), 500
+    return jsonify(result)
 
 
 @bp.route("/api/manga/library/<source>/<comic_id>", methods=["DELETE"])
@@ -3416,45 +3391,24 @@ def api_manga_downloads_delete(source, comic_id):
 
 
 def _delete_manga_download_media(reserved):
-    import shutil
+    from engine.manga.media_files import linked_book, regular_size, remove_directory
     freed = 0
     removed = []
     failures = []
-    def _tree_size(path):
-        size = 0
-        for root, _, filenames in os.walk(path):
-            for filename in filenames:
-                try:
-                    size += os.path.getsize(os.path.join(root, filename))
-                except OSError:
-                    pass
-        return size
-
     def _remove_tree(path, label):
         nonlocal freed
-        size = _tree_size(path)
-        try:
-            shutil.rmtree(path)
-        except OSError:
-            remaining = _tree_size(path) if os.path.isdir(path) else 0
-            freed += max(0, size - remaining)
+        released, gone = remove_directory(path)
+        freed += released
+        if not gone:
             failures.append(label)
-            return False
-        if not os.path.exists(path):
-            freed += size
-            return True
-        remaining = _tree_size(path) if os.path.isdir(path) else 0
-        freed += max(0, size - remaining)
-        failures.append(label)
-        return False
+        return gone
 
     # Use exactly the identities held by this reservation for media, task
     # records and cache invalidation, including recorded pre-normalization JM IDs.
     works = sorted(key.split(":", 1) for key in reserved)
     for variant, comic_id in works:
         for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR):
-            source_dir = os.path.join(root, variant)
-            if os.path.islink(source_dir) or os.path.islink(os.path.join(source_dir, comic_id)):
+            if linked_book(root, variant, comic_id):
                 return _err_json("本地漫画目录是符号链接，请核对存储路径后再删除", 409)
     for variant, comic_id in works:
         download_dir = os.path.join(MANGA_DOWNLOADS_DIR, variant, comic_id)
@@ -3469,7 +3423,7 @@ def _delete_manga_download_media(reserved):
                     _remove_tree(path, f"{variant}:cache")
                 elif entry.endswith("_imgs.json"):
                     try:
-                        size = os.path.getsize(path)
+                        size = regular_size(path)
                         os.remove(path)
                         freed += size
                     except OSError:

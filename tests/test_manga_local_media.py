@@ -278,3 +278,46 @@ def test_delete_exception_always_releases_alias_reservations(media_env, monkeypa
                            json={"chapter_ids": ["one"], "identity_mode": "disk"})
     assert response.status_code == 500  # App's existing global error handler.
     assert not api._manga_dl._media_deleting
+
+
+def test_partial_removal_reports_remaining_bytes_and_retries(media_env, monkeypatch):
+    import shutil
+    client, downloads, _ = media_env
+    folder = downloads / "mangadex" / "measured-removal" / "one"
+    page(folder)
+    kept = folder / "remaining.jpg"
+    kept.write_bytes(b"remains")
+    picture = folder / "0000.jpg"
+    size = picture.stat().st_size
+    remove = shutil.rmtree
+
+    def interrupted(path, *args, **kwargs):
+        if str(path) == str(folder):
+            picture.unlink()
+            raise PermissionError("document still open")
+        return remove(path, *args, **kwargs)
+
+    api = "/api/manga/mangadex/measured-removal/chapters/delete"
+    body = {"chapter_ids": ["one"], "identity_mode": "disk"}
+    with monkeypatch.context() as patch:
+        patch.setattr(shutil, "rmtree", interrupted)
+        reply = client.post(api, json=body)
+    assert reply.status_code == 500
+    assert reply.json["freed_bytes"] == size and reply.json["failed_ids"] == ["one"]
+    assert kept.read_bytes() == b"remains"
+    retry = client.post(api, json=body)
+    assert retry.json["freed_bytes"] == 7 and retry.json["missing"] == 0
+    assert client.post(api, json=body).json["freed_bytes"] == 0
+
+
+def test_bulk_disk_selection_preserves_linked_chapters(media_env):
+    client, downloads, cache = media_env
+    book = downloads / "copymanga" / "two-editions"
+    sibling = cache / "copymanga_web" / "two-editions"
+    page(book / "chosen")
+    page(sibling / "retained")
+    (sibling / "chosen").symlink_to(sibling / "retained", target_is_directory=True)
+    response = client.post("/api/manga/copymanga/two-editions/chapters/delete",
+                           json={"chapter_ids": ["chosen"], "identity_mode": "disk"})
+    assert response.status_code == 409
+    assert (book / "chosen/0000.jpg").is_file() and (sibling / "retained/0000.jpg").is_file()
