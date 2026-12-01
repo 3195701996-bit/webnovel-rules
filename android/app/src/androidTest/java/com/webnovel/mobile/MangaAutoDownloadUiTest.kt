@@ -64,6 +64,7 @@ class MangaAutoDownloadUiTest {
             .put("baseline_pending", baseline).put("pending_count", pending).put("last_error", error).toString())
 
     private inner class SurveyGateway(context: Context) : EngineGateway(context) {
+        override fun favoriteUndoWriter(ep: EngineEndpoint): MangaSearchGateway = this
         val favorites = mutableSetOf<Edition>()
         val settings = mutableMapOf<Edition, HttpText>()
         val reads = mutableListOf<Edition>()
@@ -109,10 +110,10 @@ class MangaAutoDownloadUiTest {
         }
 
         override suspend fun httpDelete(port: Int, path: String, auth: Boolean): HttpText {
-            val book = editions.single { it.favoritePath == path }
+            val book = editions.single { it.favoritePath + "?undo=1" == path }
             check(favorites.remove(book))
             settings.remove(book)
-            return HttpText(200, """{"ok":true}""")
+            return HttpText(200, """{"ok":true,"removed":true,"undo_token":"test-receipt","undo_seconds":15}""")
         }
     }
 

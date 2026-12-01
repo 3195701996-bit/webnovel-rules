@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -954,6 +956,21 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
     }
     var bookSort by remember { mutableStateOf(readShelfSort(shelfPrefs, "book_sort")) }
     var mangaSort by remember { mutableStateOf(readShelfSort(shelfPrefs, "manga_sort")) }
+    val undo = favoriteUndoModel(ep)
+    val favoriteWriter = remember(gateway, ep) { gateway.favoriteUndoWriter(ep) }
+    var favoriteRead by remember { mutableIntStateOf(0) }
+    suspend fun readFavorites(): Boolean {
+        val request = ++favoriteRead
+        val revision = undo.revision
+        val response = gateway.httpText(ep.port, "/api/manga/favorites")
+        if (request != favoriteRead || revision != undo.revision) return true
+        val rows = if (response.ok) EngineData.mangaFavoritesOrNull(response.body) else null
+        favoritesError = if (rows != null) null else EngineData.httpErrorMessage(response.body,
+            fallback = if (response.ok) "收藏列表响应格式异常，可重试" else "HTTP ${response.code}")
+        if (rows != null) favorites = rows
+        return rows != null
+    }
+    LaunchedEffect(undo.revision) { if (undo.revision > 0) readFavorites() }
     suspend fun refreshFavoritesAfterCheck() {
         // 收藏较多时检查可能超过一分钟；持续接收后台进度直至完成/失败。
         repeat(600) {
@@ -972,16 +989,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
             }
             favoriteUpdateMessage = MangaFavoriteStartupCheck.statusMessage(state)
             if (!state.running) {
-                val latest = gateway.httpText(ep.port, "/api/manga/favorites")
-                val latestFavorites = if (latest.ok)
-                    EngineData.mangaFavoritesOrNull(latest.body) else null
-                if (latestFavorites != null) {
-                    favorites = latestFavorites
-                    favoritesError = null
-                } else {
-                    favoritesError = if (latest.ok) "收藏列表响应格式异常，可重试"
-                        else EngineData.httpErrorMessage(latest.body,
-                            fallback = "HTTP ${latest.code}")
+                if (!readFavorites()) {
                     favoriteUpdateMessage = "更新检查已结束，但收藏列表刷新失败，可重试"
                     MangaFavoriteStartupCheck.release(ep.instanceId)
                 }
@@ -1042,12 +1050,12 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 val upD = async {
                     gateway.httpText(ep.port, "/api/manga/library/check-updates/status")
                 }
-                val favD = async { gateway.httpText(ep.port, "/api/manga/favorites") }
+                val favD = async { readFavorites() }
                 val nb = nbD.await()
                 val mb = mbD.await()
                 val hr = hrD.await()
                 val up = upD.await()
-                val fav = favD.await()
+                val favoritesRead = favD.await()
                 // 漫画全量阅读历史（含在线读过但未下载的）——最近阅读页的数据源
                 if (hr.ok) {
                     mangaHist = EngineData.mangaHistory(hr.body)
@@ -1062,17 +1070,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 }
                 novels = EngineData.novels(nb.body)
                 manga = EngineData.manga(mb.body)
-                val parsedFavorites = if (fav.ok)
-                    EngineData.mangaFavoritesOrNull(fav.body) else null
-                if (parsedFavorites != null) {
-                    favorites = parsedFavorites
-                    favoritesError = null
-                } else {
-                    favoritesError = if (fav.ok) "收藏列表响应格式异常，可重试"
-                        else EngineData.httpErrorMessage(fav.body)
-                            .ifBlank { "HTTP ${fav.code}" }
-                    if (checkFavoritesAtStartup) MangaFavoriteStartupCheck.release(ep.instanceId)
-                }
+                if (!favoritesRead && checkFavoritesAtStartup) MangaFavoriteStartupCheck.release(ep.instanceId)
                 val shelfFailures = buildList {
                     if (!nb.ok) add("小说 HTTP ${nb.code}")
                     if (!mb.ok) add("漫画 HTTP ${mb.code}")
@@ -1140,7 +1138,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
             }
             novels.isEmpty() && manga.isEmpty() && mangaHist.isEmpty() && favorites.isEmpty() &&
                 mangaHistoryError == null && favoritesError == null &&
-                favoriteUpdateMessage == null -> EmptyShelf(
+                favoriteUpdateMessage == null && undo.receipts.isEmpty() && undo.notice == null -> EmptyShelf(
                 onSearchManga = { onOpen(Dest.MangaSearch()) },
                 onBrowseMangaSources = { onOpen(Dest.MangaSources) },
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
@@ -1162,7 +1160,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             vertical = WnSpace.sm),
                     )
                     HorizontalPager(state = pagerState,
-                                    modifier = Modifier.fillMaxSize().testTag("shelf_pager")) { p ->
+                                    modifier = Modifier.weight(1f).testTag("shelf_pager")) { p ->
                         if (p == 0) {
                             // ── 页一：最近阅读 ──
                             // 所有读过的小说+漫画（不限条数），lastReadTs 降序；
@@ -1337,7 +1335,10 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                     "${visibleFavorites[i].source}:${visibleFavorites[i].comicId}"
                                 }) { i ->
                                     val f = visibleFavorites[i]
-                                    FavoriteCard(f, ep, loader, onRetry = {
+                                    val edition = FavoriteEdition(f.source, f.comicId)
+                                    FavoriteCard(f, ep, loader, removing = undo.busy(edition), onRemove = {
+                                        undo.remove(favoriteWriter, ep.port, edition, f.title)
+                                    }, onRetry = {
                                         scope.launch {
                                             val path = "/api/manga/favorites/check-updates/" +
                                                 Uri.encode(f.source) + "/" + Uri.encode(f.comicId)
@@ -1381,6 +1382,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             }
                         }
                     }
+                    if (pagerState.currentPage == 2) FavoriteUndoBar(undo, favoriteWriter, ep.port)
                 }
             }
         }
@@ -1567,7 +1569,8 @@ internal fun mangaFavoriteUnreadBadgeLabel(unreadCount: Int): String? =
     unreadCount.takeIf { it > 0 }?.let { "未读 $it" }
 
 @Composable
-private fun FavoriteCard(f: MangaFavorite, ep: EngineEndpoint, loader: ImageLoader, onRetry: () -> Unit,
+private fun FavoriteCard(f: MangaFavorite, ep: EngineEndpoint, loader: ImageLoader,
+                         removing: Boolean, onRemove: () -> Unit, onRetry: () -> Unit,
                          onUnread: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.clickable { onClick() }) {
         Box(Modifier.clip(RoundedCornerShape(6.dp))) {
@@ -1604,6 +1607,9 @@ private fun FavoriteCard(f: MangaFavorite, ep: EngineEndpoint, loader: ImageLoad
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
+        TextButton(enabled = !removing, onClick = onRemove,
+            modifier = Modifier.semantics { contentDescription = "移出收藏《${f.title}》（${f.source}）" }
+                .testTag("favorite_remove:${f.source}:${f.comicId}")) { Text("移出收藏") }
     }
 }
 
