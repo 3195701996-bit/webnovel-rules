@@ -168,10 +168,13 @@ def test_search_favorite_exact_edition_retry_library_and_back(survey, tmp_path):
     expect(panel).to_have_count(0)
     assert card_rects(cards) == before_rects
     before = page.url
-    page.get_by_role("link", name="📖 书架", exact=True).click()
+    page.get_by_role("navigation", name="主导航").get_by_role("link", name="书架").click()
+    page.get_by_role("navigation", name="书架视图").get_by_text("收藏", exact=True).click()
     shelf = page.locator("#favorite-manga-books .favorite-manga-card")
     expect(shelf).to_have_count(2)
     expect(shelf.locator(f'a[href*="source={ALIAS}"][href*="id={KEY}"]').first).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url(base + "/library")
     page.go_back()
     expect(page).to_have_url(before)
     card.get_by_role("link").press("Shift+F10")
@@ -322,7 +325,7 @@ def test_novel_search_selected_version_shelf_and_return(survey):
     stored = client.get("/api/shelves/later").json["entries"]
     assert [(r["source"], r["url"], r["author"]) for r in stored] == [(second, URL, "东岸组")]
     before = page.url
-    page.get_by_role("link", name="📖 书架", exact=True).click()
+    page.get_by_role("navigation", name="主导航").get_by_role("link", name="书架").click()
     page.get_by_role("link", name="书架分组", exact=True).click()
     page.get_by_role("link", name="稍后读", exact=True).click()
     entry = page.get_by_role("link", name=TITLE, exact=True)

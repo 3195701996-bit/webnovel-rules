@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置 · webnovel_rules</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+</head>
+<body class="reader-shell">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main class="container" id="shell-main" tabindex="-1">
+  <h1>设置</h1>
+  <section class="shell-settings"><h2>内容来源</h2>
+    <a href="/sources">管理与验证来源</a><a href="/sources/groups">我的来源分组</a><a href="/sources/repositories">书源仓库</a>
+  </section>
+  <section class="shell-settings"><h2>存储与连接</h2>
+    <button class="btn" id="nav-clean" type="button">清理缓存</button>
+    <div id="netip-bar" style="display:none"></div>
+    <a href="/diagnostics">运行诊断与报告</a>
+  </section>
+</main>
+<script src="/static/js/common.js"></script>
+{% if not request.args.get('mobile') %}<script src="/static/js/netip.js"></script>{% endif %}
+<script src="/static/js/settings_cache.js"></script>
+</body></html>

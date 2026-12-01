@@ -234,10 +234,11 @@ def test_edit_replace_reopen_and_restore(reader_browser, comic, wire, width, tmp
             "**/api/manga/favorites/check-updates",
             lambda r: r.fulfill(json={"ok": True, "started": 0}),
         )
-        page.goto(base + "/library")
+        page.goto(base + "/library?tab=downloaded")
         check_card(page, "#manga-books article", DISPLAY, changed["cover"])
+        page.get_by_role("navigation", name="书架视图").get_by_text("收藏", exact=True).click()
         check_card(page, "#favorite-manga-books article", DISPLAY, changed["cover"])
-        # A second editor changes only the cover while both cards are already visible.
+        # A second editor changes only the cover after both shelf views have shown the first cover.
         other = client.post(
             endpoint,
             data={
@@ -249,14 +250,15 @@ def test_edit_replace_reopen_and_restore(reader_browser, comic, wire, width, tmp
         )
         assert other.status_code == 200
         changed = client.get(endpoint).json
-        page.locator("#btn-manga-refresh").click()
         page.locator("#btn-favorite-manga-refresh").click()
-        check_card(page, "#manga-books article", DISPLAY, changed["cover"])
         check_card(page, "#favorite-manga-books article", DISPLAY, changed["cover"])
+        page.get_by_role("navigation", name="书架视图").get_by_text("已下载", exact=True).click()
+        page.locator("#btn-manga-refresh").click()
+        check_card(page, "#manga-books article", DISPLAY, changed["cover"])
         page.goto(base + "/manga")
         page.locator("#tab-fav").click()
         check_card(page, "#fav-list .manga-card", DISPLAY, changed["cover"])
-        page.goto(base + "/library")
+        page.goto(base + "/library?tab=favorites")
         page.locator("#favorite-manga-books").get_by_role(
             "link", name="本地目录"
         ).click()

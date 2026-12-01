@@ -48,7 +48,11 @@ assert.doesNotMatch(downloadStyles, /#(?:1c2230|2a3140|34a853|8b5cf6|8ab4ff)/i,
   'download page must not retain the previous dark/blue/green debug palette');
 for (const name of primaryPages) {
   const page = fs.readFileSync(path.join(root, `templates/${name}.html`), 'utf8');
-  assert.match(page, /发现 · 收藏 · 阅读/,
+  if (page.includes("include 'reader_shell_nav.html'")) {
+    const nav = fs.readFileSync(path.join(root, 'templates/reader_shell_nav.html'), 'utf8');
+    assert.match(nav, /aria-label="主导航"/);
+    assert.match(nav, /'书架'.*'浏览'.*'下载'.*'设置'/);
+  } else assert.match(page, /发现 · 收藏 · 阅读/,
     `${name} should use the user-facing product tagline consistently`);
   assert.doesNotMatch(page, /书源驱动 · 小说爬虫|小说爬虫与阅读中心/,
     `${name} should not present internal crawler terminology as the product identity`);

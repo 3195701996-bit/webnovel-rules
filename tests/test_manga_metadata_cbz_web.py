@@ -463,7 +463,7 @@ def test_imported_original_and_library_zip_have_separate_downloads(
     monkeypatch.setitem(
         state._manga_lib_stats, state._manga_stats_skey("local_cbz", cid), stats
     )
-    page.goto(base + "/library")
+    page.goto(base + "/library?tab=downloaded")
     with page.expect_download() as zipped:
         page.get_by_role("button", name=re.compile("打包 ZIP")).click()
     assert zipped.value.suggested_filename.endswith(".zip")

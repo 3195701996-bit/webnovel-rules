@@ -139,6 +139,7 @@
 }
 
 #manga-search-panel #results {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
   gap: 16px;
   overflow-wrap: anywhere;

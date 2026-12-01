@@ -87,16 +87,40 @@ class TestNovelDetailTemplate:
         assert "chs.forEach" not in NOVEL_DETAIL
 
     def test_c03_chapter_link_semantics_preserved(self):
-        # 点击跳章仍是 ?ch=N 链接（组件 makeItem 内语义不变）
-        assert re.search(
-            r"/reader/' \+ encodeURIComponent\(KEY\) \+ '\?ch=' \+ c\.index",
-            NOVEL_DETAIL,
-        )
+        assert "if (c.downloaded) it.href = chapterReaderUrl(c);" in NOVEL_DETAIL
+        assert "'?ch=' + chapter.index + '&chapter_url=' + encodeURIComponent(chapter.url" in NOVEL_DETAIL
 
-    def test_locate_current_chapter_via_progress(self):
-        # 首屏核心信息先展示；当前章定位由异步 progress 请求完成（不阻塞）
-        assert "detailToc.locate(idx)" in NOVEL_DETAIL
-        assert "/progress'" in NOVEL_DETAIL
+    def test_locate_current_chapter_via_progress(self, reader_browser, tmp_path, monkeypatch):
+        import json
+        from urllib.parse import parse_qs, urlsplit
+        from playwright.sync_api import expect
+        from server import novel_api, state
+        from test_short_chapters_web import write_book
+
+        base, page = reader_browser
+        books = tmp_path / "books"
+        progress = tmp_path / "progress.json"
+        for module in (state, novel_api):
+            monkeypatch.setattr(module, "BOOKS_DIR", str(books))
+            monkeypatch.setattr(module, "BOOK_PROGRESS_FILE", str(progress))
+        # 第 420 章排在本地目录第 210 行，跨过首批 200 行。
+        rows = [(f"测线 {i}", "观测正文" if i % 2 == 0 else None) for i in range(1, 423)]
+        book = write_book(books, "survey", "测绘手记", rows)
+        url = json.loads(book.read_text())["chapters"][419]["url"]
+        progress.write_text(json.dumps({"survey": {"idx": 420, "chapter_url": url}}))
+        pending = []
+        page.route("**/api/books/survey/progress", lambda route: pending.append(route))
+        with page.expect_request("**/api/books/survey/progress"):
+            page.goto(base + "/novel_detail?key=survey&catalog=local")
+        expect(page.locator("#title")).to_have_text("测绘手记")
+        expect(page.locator("#chap-list .chap-item")).to_have_count(200)
+        current = page.locator('#chap-list [data-ch-idx="420"]')
+        expect(current).to_have_count(0)
+        pending.pop().continue_()
+        expect(current).to_be_in_viewport()
+        target = urlsplit(current.get_attribute("href"))
+        assert target.path == "/reader/survey"
+        assert parse_qs(target.query) == {"ch": ["420"], "chapter_url": [url]}
 
     def test_a04_guards_preserved(self):
         assert "let _srcGen = 0;" in NOVEL_DETAIL

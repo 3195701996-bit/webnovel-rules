@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -117,8 +118,10 @@ class FirstRunNativePathTest {
         val cards = rule.onAllNodesWithText("依赖：", substring = true).fetchSemanticsNodes().size
         assertTrue("漫画源卡片应在位（实际 $cards）", cards > 0)
         rule.onAllNodesWithText("依赖：", substring = true)[0].performClick()
+        rule.onNodeWithTag("manga_source_info_toggle").performClick()
         waitText("实测结论", timeoutMs = 30_000, substring = true)
         rule.onNodeWithTag("manga_source_page").assertIsDisplayed()
+        rule.onNodeWithTag("manga_source_info_toggle").performClick()
         rule.onNodeWithText("可浏览的分类", substring = true).assertIsDisplayed()
         Views.assertNoWebView(rule.activity, "原生漫画源页")
         ev("漫画源卡片 → 原生源页（能力/实测结论/分类）")
@@ -126,7 +129,7 @@ class FirstRunNativePathTest {
         // 7) 网页只在设置里，且明确标注为诊断页（这一页是唯一允许出现 WebView 的）
         back()
         rule.onNodeWithTag("manga_diagnostics_back").performClick()
-        rule.onAllNodesWithText("设置")[0].performClick()
+        rule.onNodeWithTag("nav_settings").assertIsSelected()
         waitText("高级与诊断", timeoutMs = 60_000)
         // 设置页是**可滚动**的长页：加了「存储管理」入口后内容变长，底部说明会落到
         // 折叠线下。断言"显示中"之前必须先滚到它（实测踩到：assertIsDisplayed 失败，

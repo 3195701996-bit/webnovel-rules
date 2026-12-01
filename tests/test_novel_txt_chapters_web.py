@@ -29,6 +29,7 @@ def import_file(page, filename, raw, mime="text/plain"):
 
 
 def open_detail(page, title):
+    page.get_by_role("navigation", name="书架视图").get_by_text("已下载", exact=True).click()
     card = page.locator("#books .card").filter(has=page.get_by_role("heading", name=title, exact=True))
     button(card, "详情").click()
     expect(page).to_have_url(re.compile(r"/novel_detail\?key="))

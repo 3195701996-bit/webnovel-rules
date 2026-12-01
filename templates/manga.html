@@ -21,21 +21,12 @@
 .src-picker-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
 <link rel="stylesheet" href="/static/css/discovery_search.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body class="manga-page">
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav>
-    <a href="/">🔍 发现</a>
-    <a href="/sources">来源管理</a>
-    <a href="/library">📖 书架</a>
-    <a href="/tasks_page">⬇ 下载</a>
-    <a href="/manga" class="active">🎨 漫画</a>
-    <a href="/diagnostics">诊断</a>
-  </nav>
-  <div class="spacer"></div>
-</header>
-<div class="container">
+<body class="reader-shell manga-page">
+{% set destination = 'browse' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="container" tabindex="-1">
+  <nav class="shell-tabs" aria-label="浏览类型"><a href="/">小说</a><a href="/manga" aria-current="page">漫画</a></nav>
   <div id="manga-tab-row">
     <button class="btn primary" id="tab-search" aria-pressed="true" onclick="switchTab('search')">搜索</button>
     <button class="btn" id="tab-fav" aria-pressed="false" onclick="switchTab('fav')">收藏</button>
@@ -52,7 +43,7 @@
         <button class="btn" type="button" onclick="setCopymangaToken()" title="配置拷贝漫画登录 Token">拷贝漫画凭据</button>
       </div>
       <form id="manga-search-row" role="search" onsubmit="event.preventDefault(); window.search()">
-        <input id="q" class="input" aria-label="漫画名或禁漫码" placeholder="输入漫画名或 JM 编号" required>
+        <input id="q" enterkeyhint="search" class="input" aria-label="漫画名或禁漫码" placeholder="输入漫画名或 JM 编号" required>
         <select id="src" class="input" aria-label="漫画来源" onchange="onSrcChange()">
           <option value="">全部漫画来源</option>
         </select>
@@ -73,7 +64,7 @@
       <button id="batch-open" class="btn" type="button" aria-haspopup="dialog">批量收藏</button>
       <span id="batch-notice" role="status"></span>
     </div>
-    <div id="results" class="grid-c" role="region" aria-label="漫画搜索结果"></div>
+    <div id="results" role="region" aria-label="漫画搜索结果"></div>
   </div>
   <div id="favorite-check-status" class="favorite-check-status" role="status" aria-live="polite" hidden></div>
   <div id="fav-list" class="grid-c" style="display:none;"></div>
@@ -85,7 +76,7 @@
     <div id="browse-results" class="grid-c"></div>
     <button id="browse-more" class="btn" type="button" hidden>加载更多</button>
   </section>
-</div>
+</main>
 <script src="/static/js/common.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/discovery_quick_actions.js"></script>

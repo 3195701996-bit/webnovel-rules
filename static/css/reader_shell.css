@@ -1,0 +1,98 @@
+/* Opt-in page shell. Page headings, filters and search forms stay in document flow. */
+.reader-shell { --rail: 6rem; padding-inline-start:var(--rail); }
+.reader-shell > .container { min-width:0; }
+.reader-shell .reader-primary {
+  position:fixed; inset:0 auto 0 0; width:var(--rail); z-index:40;
+  display:flex; flex-direction:column; gap:6px; padding:24px 8px;
+  background:var(--bg-elevated); border-inline-end:1px solid var(--border);
+}
+.reader-shell .reader-primary a, .reader-shell .shell-tabs a {
+  display:inline-flex; align-items:center; justify-content:center; min-height:48px;
+  color:var(--text-secondary); font-weight:600; text-decoration:none; border-radius:8px;
+}
+.reader-shell :is(.reader-primary,.shell-tabs) a[aria-current="page"] {
+  background:var(--accent-soft); color:var(--accent); box-shadow:inset 0 -3px var(--accent);
+}
+.reader-shell :is(.reader-primary,.shell-tabs) a:hover { background:var(--bg-hover); }
+.reader-shell :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.reader-shell .shell-skip { position:fixed; inset:4px auto auto 4px; z-index:100; padding:12px;
+  transform:translateY(-140%); background:var(--bg-elevated); }
+.reader-shell .shell-skip:focus { transform:none; }
+.reader-shell .shell-tabs, .reader-shell .shell-links { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.reader-shell .shell-tabs { margin:8px 0 18px; padding-bottom:6px; border-bottom:1px solid var(--border); }
+.reader-shell .shell-tabs a { padding-inline:14px; }
+.reader-shell .shell-links a, .reader-shell .shell-settings a {
+  min-height:48px; display:inline-flex; align-items:center;
+}
+.reader-shell .shell-settings { display:grid; justify-items:start; padding:20px 0; border-bottom:1px solid var(--border); }
+.reader-shell .shell-settings h2, .reader-shell .shelf-heading { font-size:1.15rem; margin:12px 0; }
+.reader-shell .shelf-import { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.reader-shell .shelf-import input { max-width:100%; min-width:0; }
+.reader-shell .recent-work { display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:10px 0; border-bottom:1px solid var(--border); }
+.reader-shell .recent-work > div { min-width:0; overflow-wrap:anywhere; }
+.reader-shell .recent-work p { color:var(--text-secondary); font-size:.85rem; }
+.reader-shell .recent-work a { display:inline-flex; align-items:center; min-height:48px; }
+.reader-shell .recent-work > a { flex-shrink:0; }
+.reader-shell [hidden] { display:none !important; }
+.reader-shell:has(.search-batch[open]) .reader-primary { visibility:hidden; }
+@media (min-width:1200px) {
+  .reader-shell { --rail:13rem; }
+  .reader-shell .reader-primary { padding-inline:16px; }
+  .reader-shell .reader-primary a { justify-content:flex-start; padding-inline:20px; }
+}
+@media (max-width:839.98px) {
+  .reader-shell.manga-page #manga-search-panel #results { grid-template-columns:minmax(0,1fr); }
+  .reader-shell.manga-page #results .manga-card {
+    display:grid; grid-template-columns:clamp(4.5rem,20vw,6rem) minmax(0,1fr); align-items:center;
+  }
+  .reader-shell.manga-page #results .mc-info { min-width:0; padding-inline-end:4rem; }
+  .reader-shell.manga-page #results .mc-title { font-size:1rem; }
+  .reader-shell.manga-page #results .mc-meta { font-size:.875rem; }
+}
+@media (max-width:599.98px) {
+  .reader-shell { padding-inline-start:0; padding-bottom:calc(60px + env(safe-area-inset-bottom,0px)); }
+  .reader-shell .reader-primary { inset:auto 0 0; width:auto; display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));
+    border-inline-end:0; border-top:1px solid var(--border); }
+  .reader-shell .shell-tabs { gap:2px; }
+  .reader-shell .shell-tabs a { padding-inline:10px; }
+}
+@media (max-width:599.98px), (any-pointer:coarse) {
+  .reader-shell :is(.btn, .quick button, .sort-select, .favorite-shortcut, .favorite-manga-remove, .manga-library-action, input[type=search], select) {
+    min-height:48px; min-width:48px; }
+  .reader-shell .shelf-filters label { display:inline-flex; align-items:center; min-height:48px; }
+}
+.reader-shell .shelf-tools { margin-block:32px 8px; border-top:1px solid var(--border); padding-top:8px; }
+.reader-shell .shelf-tools .shell-links { margin:8px 0; }
+.reader-shell .shelf-filters { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.reader-shell .shelf-filters :is(input[type=search],select) { max-width:100%; font:inherit; padding:8px; color:inherit;
+  border:1px solid var(--border); border-radius:8px; background:var(--bg-elevated); }
+.reader-shell .shelf-filters label { flex-wrap:wrap; gap:6px; max-width:100%; }
+.reader-shell .shell-links a[aria-current="page"] { font-weight:700; text-decoration:underline; }
+.reader-shell .shell-work > .detail-wrap { padding:0; margin:0; min-width:0; }
+.reader-shell .shell-work > .chap-sec { min-width:0; }
+.reader-shell .manga-topbar .back { font-size:1rem; display:inline-flex; align-items:center; min-height:48px; }
+.reader-shell .shell-work :is(.op-btn,.fn-btn,.chap-item) { overflow-wrap:anywhere; }
+@media (min-width:840px) and (min-height:600px) {
+  .reader-shell .shell-work { display:grid; grid-template-columns:minmax(16rem, 2fr) minmax(0, 3fr);
+    gap:clamp(16px,2vw,32px); align-items:start; max-width:1380px; }
+  .reader-shell .shell-work > .detail-wrap { display:block; }
+  .reader-shell .shell-work .manga-head { display:flex; flex-direction:column; }
+  .reader-shell .shell-work .manga-head .cover { max-width:128px; }
+}
+@media (max-width:599.98px) {
+  .reader-shell.shell-child { padding-bottom:0; }
+  .reader-shell.shell-child .reader-primary { display:none; }
+}
+@media (any-pointer:coarse), (max-width:599.98px) {
+  .reader-shell .shell-work :is(.op-btn,.fn-btn,.chap-item,.chap-more,.batch-dl) { min-height:48px; }
+}
+
+@media (any-pointer:coarse), (max-width:599.98px) {
+  .reader-shell #books .card .actions .btn, .reader-shell #manga-tab-row .btn,
+  .reader-shell #manga-search-row .input, .reader-shell .search-bar input,
+  .reader-shell .search-options summary, .reader-shell #chap-search,
+  .reader-shell .discovery-links a, .reader-shell .manga-topbar .more { min-height:48px; }
+  .reader-shell .ncard-top h3 a { display:inline-flex; align-items:center; min-height:48px; }
+}

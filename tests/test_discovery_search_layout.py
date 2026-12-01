@@ -29,8 +29,10 @@ def discovery(reader_browser):
 
 def assert_geometry(page, controls, cards, width):
     first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
-    assert first["y"] + first["height"] <= page.viewport_size["height"]
-    if width > 768:
+    content_bottom = (page.get_by_role("navigation", name="主导航").bounding_box()["y"]
+                      if width < 600 else page.viewport_size["height"])
+    assert first["y"] + first["height"] <= content_bottom
+    if width >= 840:
         assert abs(first["y"] - second["y"]) < 2
         assert second["x"] >= first["x"] + first["width"]
     assert_no_overflow(page)
@@ -94,7 +96,7 @@ def stream(route, *events):
     route.fulfill(content_type="text/event-stream", body=body)
 
 
-@pytest.mark.parametrize("width,height", [(1440, 900), (360, 740)])
+@pytest.mark.parametrize("width,height", [(1440, 900), (840, 740), (839, 740), (600, 740), (360, 740), (320, 740)])
 def test_manga_search_layout(discovery, width, height):
     base, page = discovery
     page.set_viewport_size({"width": width, "height": height})

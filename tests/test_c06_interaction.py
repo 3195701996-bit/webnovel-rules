@@ -11,7 +11,7 @@
 5. reader.html 切章失败保持局部 toast + 保留旧正文（C03 不回退）。
 6. common.js requestJSON：401 → 跳 /login。
 7. 封面懒加载：index/library/novel_detail/manga_detail 的 <img> 带 loading="lazy" 与
-   decoding="async"，不改 src 与样式。
+   decoding="async"；书库使用本地封面，搜索保留来源封面。
 """
 import re
 import shutil
@@ -219,9 +219,7 @@ class TestCoverLazyLoading:
         assert 'loading="lazy"' in m.group(1) and 'decoding="async"' in m.group(1)
 
     def test_library(self):
-        # 封面地址：cover_view（服务器封面接口，本地优先/离线可看）优先，
-        # 回退到原源站 URL
-        m = re.search(r'<img class="manga-library-cover" src="\$\{esc\(c\.cover_view \|\| c\.cover[^>]*>', LIBRARY)
+        m = re.search(r'<img class="manga-library-cover" [^>]+>', LIBRARY)
         assert m and 'loading="lazy"' in m.group(0) and 'decoding="async"' in m.group(0)
         assert 'alt="${esc(c.title || \'漫画\')}封面"' in m.group(0)
 
@@ -236,12 +234,33 @@ class TestCoverLazyLoading:
         script = (ROOT / "static/js/related_works.js").read_text(encoding="utf-8")
         assert "img.loading = 'lazy'" in script and "img.decoding = 'async'" in script
 
-    def test_src_and_style_unchanged(self):
-        # lazy 只加属性：src 表达式与样式串保持既有语义
-        # （书库卡片 src 改为 cover_view 优先——本地封面接口，见
-        #   tests/test_manga_cover_offline.py；索引页仍是源站 cover）
-        assert 'src="${esc(c.cover_view || c.cover || \'\')}"' in LIBRARY
-        assert 'aspect-ratio:3/4' in LIBRARY
+    def test_src_and_style_unchanged(self, reader_browser):
+        from playwright.sync_api import expect
+        from test_cbz_import import png
+
+        base, page = reader_browser
+        image = png("teal")
+        rows = []
+        expected = {}
+        for key in ("stored", "personal", "legacy"):
+            prefix = f"/api/manga/xkcd/{key}"
+            local = prefix + "/cover"
+            personal = prefix + "/personal-metadata/cover?v=42"
+            view = {"stored": local, "personal": personal, "legacy": ""}[key]
+            rows.append(dict(source="xkcd", comic_id=key, title=key, status="done",
+                             local_downloaded_chapters=1, local_images=1, cover_view=view,
+                             cover="https://example.invalid/source-cover.png"))
+            expected[key] = personal if key == "personal" else local + "?catalog=local"
+        page.route("**/api/manga/library", lambda route: route.fulfill(json={"comics": rows}))
+        for path in expected.values():
+            page.route(base + path, lambda route: route.fulfill(content_type="image/png", body=image))
+        page.goto(base + "/library?tab=downloaded")
+        for title, path in expected.items():
+            cover = page.get_by_alt_text(title + "封面", exact=True)
+            expect(cover).to_have_attribute("src", path)
+            cover.scroll_into_view_if_needed()
+            cover.evaluate("img => img.decode()")
+            assert cover.evaluate("img => getComputedStyle(img).aspectRatio") == "3 / 4"
         assert 'src="${esc(g.cover)}"' in INDEX
 
 

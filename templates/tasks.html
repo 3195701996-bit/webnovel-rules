@@ -6,23 +6,13 @@
 <title>下载进度 · webnovel_rules</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body>
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav>
-    <a href="/">🔍 发现</a>
-    <a href="/sources">来源管理</a>
-    <a href="/library">📖 书架</a>
-    <a href="/tasks_page" class="active">⬇ 下载</a>
-    <a href="/manga">🎨 漫画</a>
-    <a href="/diagnostics">诊断</a>
-  </nav>
-  <div class="spacer"></div>
-</header>
+<body class="reader-shell">
+{% set destination = 'downloads' %}{% include 'reader_shell_nav.html' %}
 
-<div class="container">
-  <div class="section-title">下载进度</div>
+<main id="shell-main" class="container" tabindex="-1">
+  <h1 class="section-title">下载进度</h1>
   <p class="page-sub">小说与漫画的下载、暂停、恢复和失败重试，都可以在这里继续处理。</p>
   <div class="task-filters">
     <label class="task-query-label">查找任务（作品名或漫画源）
@@ -48,7 +38,7 @@
        （仅已有任务的状态迁移播报一句，不整表播报） -->
   <div id="tasks" aria-label="下载任务列表" aria-busy="true"><div class="empty"><div class="big">⏳</div>正在整理下载进度…</div></div>
   <span id="tasks-live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;"></span>
-</div>
+</main>
 
 <script src="/static/js/common.js"></script>
 <script src="/static/js/download_task_filters.js"></script>

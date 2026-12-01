@@ -173,8 +173,16 @@
 <link rel="stylesheet" href="/static/css/manga_eink_export.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
 <link rel="stylesheet" href="/static/css/edition_links.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body>
+<body class="reader-shell shell-child">
+{% from 'reader_shell_nav.html' import work_parent %}
+{% set origin = request.args.get('from') %}
+{% set catalog = request.args.get('catalog') %}
+{% set shelf_tab = origin if origin in ('recent', 'favorites', 'downloaded') else
+  'recent' if catalog == 'full' else 'downloaded' if catalog == 'local' or request.args.get('key') else '' %}
+{% set destination = 'library' if shelf_tab else 'browse' %}{% include 'reader_shell_nav.html' %}
+
 <div id="loading-bar-wrap" class="loading-bar-wrap"><div class="loading-bar"></div></div>
 <div id="loading-hint" class="loading-hint">⏳ 正在加载漫画详情…</div>
 <div id="mid-loading" class="mid-loading">
@@ -185,13 +193,14 @@
 <div class="container detail-nav">
   <!-- 1. 顶部导航栏（始终可点，不受加载遮罩影响） -->
   <div class="manga-topbar">
-    <button class="back" onclick="history.back()">←</button>
+  {{ work_parent(shelf_tab, '/manga') }}
     <span id="nav-title" style="font-weight:600;font-size:.95rem;"></span>
     <div class="sp"></div>
     <button class="more" id="detail-more-button" title="更多操作" aria-label="更多操作" aria-haspopup="dialog" disabled onclick="showMore()">⋮</button>
   </div>
 </div>
-<div class="container detail-wrap" id="detail-wrap">
+<main class="container shell-work" id="shell-main" tabindex="-1">
+<div class="detail-wrap" id="detail-wrap">
   <!-- 加载骨架屏（数据加载中显示） -->
   <div id="skeleton" style="padding:16px 0;">
     <div style="display:flex;gap:16px;margin-bottom:16px;">
@@ -295,6 +304,7 @@
     <div id="local-manager"></div>
     <div id="update-preview"></div>
   </div>
+</div>
   <div class="chap-sec">
     <div class="chap-head">
       <div class="sec-title">章节 <span id="chap-count" style="font-weight:400;color:var(--text-dim);font-size:.8rem;"></span></div>
@@ -304,7 +314,7 @@
     <div class="chap-list" id="chapters"></div>
     <div class="catalog-empty" id="catalog-empty" hidden></div>
   </div>
-</div>
+</main>
 <dialog id="manga-metadata" aria-labelledby="manga-metadata-heading">
   <form>
     <h2 id="manga-metadata-heading">编辑漫画资料</h2>
@@ -1015,5 +1025,6 @@ if (!SOURCE || !CID) {
   load();
 }
 </script>
+<script src="/static/js/work_parent.js"></script>
 </body>
 </html>

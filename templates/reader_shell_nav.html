@@ -1,0 +1,9 @@
+{% macro work_parent(tab, browse) -%}
+<a class="back" id="work-parent" href="{{ '/library?tab=' ~ tab if tab else browse }}">← {{ '返回书架' if tab else '返回浏览' }}</a>
+{%- endmacro %}
+<a class="shell-skip" href="#shell-main">跳到主要内容</a>
+<nav class="reader-primary" aria-label="主导航">
+  {% for key, label, href in [('library','书架','/library'), ('browse','浏览','/'), ('downloads','下载','/tasks_page'), ('settings','设置','/library?view=settings')] %}
+  <a href="{{ href }}"{% if destination == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

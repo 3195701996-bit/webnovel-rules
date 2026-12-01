@@ -9,24 +9,13 @@
 <link rel="stylesheet" href="/static/css/content_advisories.css">
 <link rel="stylesheet" href="/static/css/discovery_quick_actions.css">
 <link rel="stylesheet" href="/static/css/discovery_search.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body>
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav>
-    <a href="/" class="active">🔍 发现</a>
-    <a href="/sources">来源管理</a>
-    <a href="/library">📖 书架</a>
-    <a href="/tasks_page">⬇ 下载</a>
-    <a href="/manga">🎨 漫画</a>
-    <a href="/explore">小说榜单</a>
-    <a href="/diagnostics">诊断</a>
-    <a href="#" id="nav-clean" title="清理缓存（漫画图片/搜索/目录缓存）">🧹 清理缓存</a>
-  </nav>
-  <div class="spacer"></div>
-</header>
+<body class="reader-shell">
+{% set destination = 'browse' %}{% include 'reader_shell_nav.html' %}
 
-<main class="container discovery">
+<main class="container discovery" id="shell-main" tabindex="-1">
+  <nav class="shell-tabs" aria-label="浏览类型"><a href="/" aria-current="page">小说</a><a href="/manga">漫画</a></nav>
   <div id="netip-bar" style="display:none;margin-bottom:12px;padding:8px 12px;border-radius:8px;background:var(--bg-2,#fbf8f2);border:1px solid var(--border);font-size:.8rem;color:var(--text-dim);"></div>
   <section class="hero discovery-tools" aria-label="小说搜索">
     <div class="discovery-heading">
@@ -37,7 +26,7 @@
     </div>
     <div class="search-bar">
       <div class="q-wrap">
-        <input type="text" id="search-q" aria-label="书名或作者" placeholder="输入书名或作者"
+        <input type="text" enterkeyhint="search" id="search-q" aria-label="书名或作者" placeholder="输入书名或作者"
                autocomplete="off">
         <span class="kbd-hint" title="按 / 快速聚焦搜索框">/</span>
       </div>
@@ -746,27 +735,6 @@ function _syncKbdHint() {
 _qInput.addEventListener('focus', _syncKbdHint);
 _qInput.addEventListener('blur', _syncKbdHint);
 _qInput.addEventListener('input', _syncKbdHint);
-
-// ═══ 缓存清理 ═══
-function fmtSize(n) {
-  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
-  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
-  return Math.round(n / 1024) + ' KB';
-}
-document.getElementById('nav-clean').addEventListener('click', async (e) => {
-  e.preventDefault();
-  if (!confirm('清理缓存？将删除漫画图片缓存、搜索/目录缓存与日志，释放磁盘空间（不影响已下载书籍）。')) return;
-  try {
-    const r = await fetch('/api/cache/clean', {method: 'POST',
-      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({scope: 'cache'})});
-    const d = await r.json();
-    if (!d.ok) throw new Error(d.error || '清理失败');
-    const items = (d.cleaned || []).map(i => i.name + '（' + fmtSize(i.size) + '）').join('、');
-    toast('✓ 已释放 ' + fmtSize(d.freed) + (items ? '：' + items : ''), 'ok');
-  } catch (err) {
-    toast('⚠ 清理失败: ' + (err.message || err), 'error');
-  }
-});
 
 </script>
 </body>

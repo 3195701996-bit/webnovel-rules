@@ -94,15 +94,24 @@
 <link rel="stylesheet" href="/static/css/novel_txt_chapters.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
 <link rel="stylesheet" href="/static/css/edition_links.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body>
+<body class="reader-shell shell-child">
+{% from 'reader_shell_nav.html' import work_parent %}
+{% set origin = request.args.get('from') %}
+{% set catalog = request.args.get('catalog') %}
+{% set shelf_tab = origin if origin in ('recent', 'favorites', 'downloaded') else
+  'recent' if catalog == 'full' else 'downloaded' if catalog == 'local' or request.args.get('key') else '' %}
+{% set destination = 'library' if shelf_tab else 'browse' %}{% include 'reader_shell_nav.html' %}
+
 <div class="manga-topbar">
-  <button class="back" onclick="history.back()">←</button>
+  {{ work_parent(shelf_tab, '/') }}
   <span class="sp"></span>
   <span style="font-size:.8rem;color:var(--text-dim);" id="book-progress"></span>
 </div>
 
-<div class="container detail-wrap">
+<main class="container shell-work" id="shell-main" tabindex="-1">
+<div class="detail-wrap">
   <div class="manga-head">
     <div class="cover" id="cover">📖</div>
     <div class="hi">
@@ -155,8 +164,10 @@
     <p id="accessibility-status"></p>
   </section>
 
+</div>
   <div class="chap-sec" id="chap-sec" style="display:none;">
-    <div class="chap-head"><span>章节列表</span><span id="chap-count"></span></div>
+    <div class="chap-head"><span id="catalog-label">章节列表</span><span id="chap-count"></span></div>
+    <a id="full-catalog" class="op-btn" hidden>查看完整目录</a>
     <div style="padding:0 0 10px;">
       <input id="chap-search" aria-label="查找章节（章名或目录序号）" placeholder="查找章节（章名或目录序号）" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;">
       <div id="chap-state-filters" class="chap-filter-row" hidden>
@@ -169,7 +180,7 @@
     </div>
     <div class="chap-list" id="chap-list"><div class="loading" style="padding:20px;color:var(--text-dim);">加载章节…</div></div>
   </div>
-</div>
+</main>
 
 <dialog id="txt-chapters-dialog" class="novel-cleaning" aria-labelledby="txt-chapters-title">
   <h2 id="txt-chapters-title">调整分章</h2>
@@ -207,6 +218,7 @@
 <script>
 const params = new URLSearchParams(location.search);
 const KEY = params.get('key') || '';
+const localCatalog = Boolean(KEY) && params.get('catalog') === 'local';
 const SRC_UID = params.get('source_uid') || '';
 const BOOK_URL = params.get('book_url') || '';
 // URLSearchParams.get() 已解码一次；二次解码会破坏书名中的字面百分号和编码文本。
@@ -233,7 +245,7 @@ function showPublisherAccessibility(declaration) {
   else status.textContent = '本机尚未验证这些声明。';
   $('#publisher-accessibility').hidden = false;
 }
-$('#chap-state-filters').hidden = !KEY;
+$('#chap-state-filters').hidden = !KEY || localCatalog;
 
 // C04: 目录分段渲染视图（书库/搜索两种模式共用 static/js/toc_render.js）。
 // 长目录首屏只挂载当前章附近分段（200 章/段），上下「展开」按钮按需扩段；
@@ -291,6 +303,9 @@ $('#chap-filter-reset').addEventListener('click', () => {
 });
 
 // ═══════ 书库模式（已下载小说：章节+阅读）═══════
+function chapterReaderUrl(chapter) {
+  return '/reader/' + encodeURIComponent(KEY) + '?ch=' + chapter.index + '&chapter_url=' + encodeURIComponent(chapter.url || '');
+}
 async function loadLibraryMode() {
   detailToc = null; detailChapters = [];
   $('#publisher-accessibility').hidden = true;
@@ -300,13 +315,25 @@ async function loadLibraryMode() {
   $('#title').textContent = NAME || '加载中…';
   try {
     const d = await requestJSON('/api/books/' + encodeURIComponent(KEY));
+    if (d.source_uid && d.book_url && !d.local_import) {
+      const full = $('#full-catalog');
+      if (localCatalog) {
+        full.href = '/novel_detail?' + new URLSearchParams({key:KEY, catalog:'full', from:'downloaded'});
+      } else {
+        full.textContent = '查看来源最新目录';
+        full.href = '/novel_detail?' + new URLSearchParams({source_uid:d.source_uid, book_url:d.book_url, name:d.name || KEY});
+      }
+      full.hidden = false;
+    }
+    $('#catalog-label').textContent = d.local_import ? '导入文件目录' : localCatalog ? '本地目录' : '完整目录（书库记录）';
     const edition = ContentAdvisories.work('novel', d.local_import ? 'local' : d.source_uid,
       d.local_import ? KEY : d.book_url, d);
     ContentAdvisories.setDetail(edition, [d.name || KEY,
       d.local_import ? '本地书库' : d.source_name || d.source_uid].filter(Boolean).join(' · '));
     configureTxtChapters(d);
     showPublisherAccessibility(d.publisher_accessibility);
-    $('#title').textContent = d.name || NAME;
+    document.title = d.name || NAME || KEY;
+    $('#title').textContent = document.title;
     $('#book-transfer').href = '/transfer?' + new URLSearchParams({kind:'novel',key:KEY});
     $('#book-transfer').hidden = false;
     showRelatedFor({kind:'novel',key:KEY,author:d.author});
@@ -321,6 +348,7 @@ async function loadLibraryMode() {
     $('#info-sec').innerHTML = info.join('');
     // 继续阅读
     $('#read-btn').style.display = '';
+    $('#read-btn').disabled = false;
     $('#read-btn').textContent = d.done > 0 ? '▶ 继续阅读' : '▶ 开始阅读';
     $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
     // 操作区
@@ -355,24 +383,30 @@ async function loadLibraryMode() {
     $('#chap-sec').style.display = '';
     const list = $('#chap-list');
     list.innerHTML = '';
-    const chs = d.chapters || [];
+    const chs = localCatalog ? (d.chapters || []).filter(c => c.downloaded) : d.chapters || [];
     detailChapters = chs; detailToc = null;
     $('#chap-count').textContent = chs.length + ' 章';
     if (!chs.length) {
+      $('#read-btn').disabled = true;
       $('#chap-filter-summary').textContent = '显示 0 / 0 章';
-      list.innerHTML = '<div style="color:var(--text-dim);">暂无章节（可点检查更新）</div>';
+      list.textContent = localCatalog ? '本机没有可读章节' : '暂无章节';
     }
     else {
+      if (localCatalog) {
+        const first = chs[0];
+        $('#read-btn').textContent = '▶ 开始阅读';
+        $('#read-btn').onclick = () => location.href = chapterReaderUrl(first);
+      }
       detailToc = TocRender.makeTocView({
         container: list,
         captureScroll: captureDetailTocScroll,
         makeItem: (c) => {
-          const it = document.createElement('div');
+          const it = document.createElement(c.downloaded ? 'a' : 'div');
           it.dataset.chIdx = c.index;
           it.className = 'chap-item' + (c.downloaded ? ' dl' : '') + (c.failed ? ' failed' : '');
           it.textContent = (c.downloaded ? '↓ ' : '') + c.index + '. ' + c.name + (c.failed ? ' ⚠' : '');
           // C03: 点已下载章节携带章节参数，阅读器直接打开该章（而非一律续读）
-          it.onclick = () => { if (c.downloaded) location.href = '/reader/' + encodeURIComponent(KEY) + '?ch=' + c.index + '&chapter_url=' + encodeURIComponent(c.url || ''); };
+          if (c.downloaded) it.href = chapterReaderUrl(c);
           return it;
         },
       });
@@ -385,8 +419,15 @@ async function loadLibraryMode() {
             $('#read-btn').textContent = pd.needs_selection ? '选择章节' : (pd.idx > 0 ? '▶ 继续阅读' : '▶ 开始阅读');
           }
           const idx = (pd && pd.ok) ? (parseInt(pd.idx, 10) || 0) : 0;
-          if (idx < 1 || idx > chs.length || !detailToc || detailTocInteracted) return;
-          if (detailToc.locate(idx)) {
+          const ordinal = chs.findIndex(c => c.index === idx) + 1;
+          if (localCatalog && ordinal && !pd.needs_selection) {
+            $('#read-btn').onclick = () => location.href = '/reader/' + encodeURIComponent(KEY);
+          } else if (localCatalog && pd?.ok && (pd.needs_selection || idx > 0)) {
+            $('#read-btn').textContent = '选择本地章节';
+            $('#read-btn').onclick = () => chapSearch.focus();
+          }
+          if (!ordinal || !detailToc || detailTocInteracted) return;
+          if (detailToc.locate(ordinal)) {
             detailToc.render();
             const el = list.querySelector('.chap-item[data-ch-idx="' + idx + '"]');
             if (el && el.scrollIntoView) el.scrollIntoView({block: 'center'});
@@ -646,5 +687,6 @@ else {
   toast('缺少书籍参数（key 或 source_uid/book_url）', 'error');
 }
 </script>
+<script src="/static/js/work_parent.js"></script>
 </body>
 </html>

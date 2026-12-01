@@ -35,10 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -193,6 +190,7 @@ internal fun AppShell(
 
     if (failed != null && showDiag && shortcut == null) {
         // 诊断页不依赖引擎：直接展示本地信息，返回回到外壳
+        BackHandler { showDiag = false }
         EngineError(failed, onRetry = { showDiag = false; onRetry() },
             onClose = { showDiag = false })
         return
@@ -692,71 +690,19 @@ private fun HomeScaffold(
         return
     }
 
-    // The root shelf leaves composition while a detail is open, just like other
-    // destinations. Preserve its tab, scroll and filter state on the way back.
-    stateHolder.SaveableStateProvider("home-root") {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(when (tab) {
-                        0 -> "书架"; 1 -> "浏览"; 2 -> "下载"; else -> "设置"
-                    })
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = WnColors.bg,
-                    titleContentColor = WnColors.ink,
-                    navigationIconContentColor = WnColors.ink,
-                    actionIconContentColor = WnColors.accent,
-                ),
-                actions = {
-                    if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
-                    if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
-                        modifier = Modifier.testTag("open_shelf_search")) { Text("高级检索") }
-                    if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
-                        modifier = Modifier.testTag("open_reading_status")) { Text("阅读状态") }
-                    if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },
-                        modifier = Modifier.testTag("open_personal_shelves")) { Text("书架分组") }
-                },
-                // 「最近阅读」已并入书架作为独立页签（书架内双页：最近阅读/已缓存），
-                // 顶栏不再单设历史入口。Dest.History 保留供兼容性跳转。
-            )
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = WnColors.surface,
-                tonalElevation = 0.dp,
-            ) {
-                val tabs = listOf(
-                    Triple(Icons.AutoMirrored.Filled.MenuBook, "书架", 0),
-                    Triple(Icons.Filled.Search, "浏览", 1),
-                    Triple(Icons.Filled.Download, "下载", 2),
-                    Triple(Icons.Filled.Settings, "设置", 3),
-                )
-                tabs.forEach { (icon, label, i) ->
-                        NavigationBarItem(
-                        modifier = if (i == 2) Modifier.testTag("nav_download") else Modifier,
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label) },
-                            colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = WnColors.accent.copy(alpha = 0.18f),
-                            selectedIconColor = WnColors.accent,
-                            selectedTextColor = WnColors.accent,
-                            unselectedIconColor = WnColors.inkDim,
-                            unselectedTextColor = WnColors.inkDim,
-                        ),
-                    )
-                }
-            }
-        },
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                if (ep == null) {
-                    EngineBanner(engineStage, engineDetail, onRetry, onDiag)
-                }
+    ReaderRootScaffold(tab, onSelectTab = { tab = it }, actions = {
+        if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
+        if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
+            modifier = Modifier.testTag("open_shelf_search")) { Text("高级检索") }
+        if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
+            modifier = Modifier.testTag("open_reading_status")) { Text("阅读状态") }
+        if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },
+            modifier = Modifier.testTag("open_personal_shelves")) { Text("书架分组") }
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            if (ep == null) EngineBanner(engineStage, engineDetail, onRetry, onDiag)
+            // Keep each root's scroll position and filters on tab switches and child-page visits.
+            stateHolder.SaveableStateProvider("home-tab-$tab") {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         0 -> if (ep == null) {
@@ -806,7 +752,6 @@ private fun HomeScaffold(
                 }
             }
         }
-    }
     }
 }
 

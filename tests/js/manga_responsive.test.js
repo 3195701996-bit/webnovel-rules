@@ -14,7 +14,7 @@ for (const page of ['manga.html', 'manga_detail.html', 'manga_download.html', 'm
 
 assert.match(css, /#manga-search-row \.input\s*\{[^}]*min-height:\s*44px/s,
   'manga search controls must retain accessible touch height');
-assert.match(mangaSearch, /<body\s+class="manga-page"/,
+assert.match(mangaSearch, /<body\s+class="[^"]*\bmanga-page\b[^"]*"/,
   'manga search must opt into content-first navigation scrolling');
 assert.match(css, /html:has\(body\.manga-page\),\s*body\.manga-page\s*\{\s*overflow-x:\s*clip;\s*\}/,
   'manga page must clip horizontal overflow without making the root a scroll container');

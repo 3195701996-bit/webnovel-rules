@@ -133,7 +133,8 @@ assert.match(library, /\.manga-library-card\s*\{[^}]*background:var\(--bg-elevat
   'downloaded manga cards must use the shared paper surface, not the old dark console surface');
 assert.match(library, /\.manga-library-action\s*\{[^}]*min-height:44px/s,
   'manga shelf actions must remain touch-sized and usable on mobile');
-assert.match(library, /document\.createElement\('button'\)[\s\S]*?manga-library-open/,
+assert.match(library, /const openButton = document\.createElement\('a'\);\s*openButton\.href = '\/manga_detail\?'/);
+assert.match(library, /const resume = document\.createElement\('button'\);[\s\S]*?resume\.onclick[\s\S]*?location\.href = '\/manga_reader\?source='/,
   'continue-reading entry must be a native keyboard-operable button');
 const mangaShelfLoader = library.match(/async function loadMangaLibrary\(\) \{[\s\S]*?\n\}\nasync function loadBooks/)?.[0] || '';
 assert.doesNotMatch(mangaShelfLoader, /#(?:1c2230|0d1117|e8833a|d6b86a|34a853|8ab4ff|e8b34b)/i,

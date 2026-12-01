@@ -1,8 +1,13 @@
-{% if request.args.get('view') == 'short-chapters' %}
+{% if request.args.get('view') == 'settings' %}
+{% include 'library_settings.html' %}
+{% elif request.args.get('view') == 'short-chapters' %}
 {% include 'short_chapters.html' %}
 {% elif request.args.get('view') == 'duplicates' %}
 {% include 'library_duplicates.html' %}
 {% else %}
+{% set selected = request.args.get('tab', request.cookies.get('reader_shelf_tab', 'recent')) %}
+{% set tab = selected if selected in ('recent','favorites','downloaded') else 'recent' %}
+{% set pending = request.args.get('scope') == 'pending' %}
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -100,43 +105,45 @@
 #favorite-manga-check-status[hidden] { display:none; }
 @media (max-width:520px) { .favorite-manga-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,144px),1fr)); gap:10px; } }
 </style>
+<link rel="stylesheet" href="/static/css/reader_shell.css">
 </head>
-<body>
-<header class="topbar">
-  <span class="logo">📚 webnovel_rules<small>发现 · 收藏 · 阅读</small></span>
-  <nav>
-    <a href="/">🔍 发现</a>
-    <a href="/sources">来源管理</a>
-    <a href="/library" class="active">📖 书架</a>
-    <a href="/tasks_page">↓ 下载</a>
-    <a href="/manga">🎨 漫画</a>
-    <a href="/diagnostics">诊断</a>
-  </nav>
-  <div class="spacer"></div>
-</header>
+<body class="reader-shell">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
 
-<div class="container">
-  <div id="netip-bar" style="display:none;margin-bottom:12px;padding:8px 12px;border-radius:8px;background:var(--bg-2,#fbf8f2);border:1px solid var(--border);font-size:.8rem;color:var(--text-dim);"></div>
-  <div class="section-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">📖 我的书架
-    <a class="btn small" href="/shelves?view=search">跨书目搜索</a>
-    <a class="btn small" href="/library?view=short-chapters">短章筛选</a>
-    <a class="btn small" href="/library?view=duplicates">跨作品查重</a>
-    <a class="btn small" href="/reading-status">阅读状态</a>
-    <a class="btn small" href="/discovery-feed">发现订阅</a> <a class="btn small" href="/saved-searches">已保存的搜索</a>
-    <a class="btn small" href="/shelves">书架分组</a>
-    <button class="btn small" id="btn-books-refresh" title="手动刷新" style="font-size:.78rem;">🔄</button>
+<main class="container" id="shell-main" tabindex="-1" data-library-tab="{{ tab }}">
+  <h1>书架</h1>
+  <nav class="shell-tabs" aria-label="书架视图">
+    {% for key, name in [('recent','最近阅读'), ('favorites','收藏'), ('downloaded','已下载')] %}
+    <a href="/library?tab={{ key }}"{% if tab == key %} aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </nav>
+  {% if tab == 'recent' %}
+  <section aria-label="最近阅读">
+    <div class="shelf-filters">
+      <label>查找最近阅读 <input type="search" id="recent-query" autocomplete="off"></label>
+      <label>作品类型 <select id="recent-kind"><option value="">全部</option><option value="novel">小说</option><option value="manga">漫画</option></select></label>
+      <button class="btn" id="recent-refresh" type="button">刷新记录</button>
+    </div>
+    <p id="recent-status" role="status"></p><div id="recent-list"></div>
+    <button type="button" id="recent-more" class="btn" hidden>显示更多记录</button>
+  </section>
+  {% endif %}
+  <section aria-label="本地小说"{% if tab != 'downloaded' %} hidden{% endif %}>
+    <nav class="shell-links" aria-label="文件状态"><a href="/library?tab=downloaded"{% if not pending %} aria-current="page"{% endif %}>本机可读</a>
+    <a href="/library?tab=downloaded&amp;scope=pending"{% if pending %} aria-current="page"{% endif %}>未完成与待核验记录</a></nav>
+    <div class="section-title shell-links"><h2 class="shelf-heading">小说</h2>
+    <button class="btn small" id="btn-books-refresh" aria-label="刷新小说书库" title="刷新小说书库" style="font-size:.78rem;">🔄</button>
     <select id="book-sort" class="sort-select" onchange="setBookSort(this.value)" title="排序方式"
       style="margin-left:auto;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-2,#fbf8f2);color:var(--text);font-size:.78rem;">
       <option value="downloaded">↓ 最近下载</option>
       <option value="read">📖 最近阅读</option>
     </select>
   </div>
-  <label class="page-sub">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
-  <a class="btn small" href="/opds">在线书目</a>
-  <a class="btn small" href="/transfer">导入单书转移包</a>
-  <span id="local-book-import-status" role="status"></span>
-  <div id="books"><div class="empty"><div class="big">📭</div>加载中…</div></div>
+  <div id="books" data-scope="{{ 'pending' if pending else 'local' }}"><div class="empty"><div class="big">📭</div>加载中…</div></div>
 
+  </section>
+  <section aria-label="收藏"{% if tab != 'favorites' %} hidden{% endif %}>
+    <nav class="shell-links" aria-label="收藏分组"><a href="/shelves?group=later">稍后读</a><a href="/shelves">我的分组</a></nav>
   <div class="section-title" style="margin-top:32px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
     <span>收藏的漫画</span>
     <a href="/manga_inbox" class="btn small">追更收件箱</a>
@@ -145,13 +152,13 @@
     <span id="favorite-manga-check-status" role="status" aria-live="polite" hidden></span>
   </div>
   <p class="page-sub">点封面查看完整目录。已缓存的作品也可单独打开本地目录。</p>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0;">
+  <div class="shelf-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0;">
     <input id="favorite-filter-query" type="search" aria-label="查找收藏（作品名或源）"
-      placeholder="查找收藏（作品名或源）" style="flex:1 1 220px;min-width:0;max-width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card);color:var(--text-primary);font:inherit;"
-      oninput="applyFavoriteMangaFilters()">
+      placeholder="查找收藏（作品名或源）" style="flex:1 1 220px;min-width:0;max-width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card);color:var(--text-primary);font:inherit;"
+      value="{{ request.args.get('q', '') if tab == 'favorites' else '' }}" oninput="changeFavoriteFilters()">
     <label style="display:flex;gap:6px;align-items:center;"><input id="favorite-filter-unread"
-      type="checkbox" onchange="applyFavoriteMangaFilters()">仅有未读</label>
-    <label><input id="favorite-filter-failed" type="checkbox" onchange="applyFavoriteMangaFilters()">检查失败</label>
+      type="checkbox"{% if request.args.get('unread') == '1' %} checked{% endif %} onchange="changeFavoriteFilters()">仅有未读</label>
+    <label><input id="favorite-filter-failed" type="checkbox"{% if request.args.get('failed') == '1' %} checked{% endif %} onchange="changeFavoriteFilters()">检查失败</label>
     <button class="btn small" type="button" onclick="clearFavoriteMangaFilters()">清除筛选</button>
     <span id="favorite-filter-count" role="status" aria-live="polite"></span>
   </div>
@@ -161,9 +168,11 @@
     <div class="empty" style="grid-column:1/-1;">正在读取收藏…</div>
   </div>
 
+  </section>
+  <section aria-label="本地漫画"{% if tab != 'downloaded' %} hidden{% endif %}>
   <div class="section-title" style="margin-top:32px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">🎨 漫画书库
     <div class="section-ops">
-      <button class="btn small" id="btn-manga-refresh" title="手动刷新" style="font-size:.78rem;">🔄</button>
+      <button class="btn small" id="btn-manga-refresh" aria-label="刷新漫画书库" title="刷新漫画书库" style="font-size:.78rem;">🔄</button>
       <button class="btn small primary" id="btn-manga-check-all" style="font-size:.78rem;">🔄 一键检查更新</button>
       <select id="manga-sort" class="sort-select" onchange="setMangaSort(this.value)" title="排序方式"
         style="padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-2,#fbf8f2);color:var(--text);font-size:.78rem;">
@@ -172,16 +181,40 @@
       </select>
     </div>
   </div>
-  <p class="page-sub">已下载的漫画（本地图片），点击进入阅读；可打包 ZIP。</p>
+  <p class="page-sub">{{ '此处可核对、重试或移除未完成的记录。' if pending else '打开本地目录，或从上次位置继续阅读。' }}</p>
   <div id="manga-check-status" style="display:none;margin:0 0 10px;padding:9px 12px;border-radius:8px;background:var(--bg-2,#fbf8f2);border:1px solid var(--border);font-size:.85rem;line-height:1.5;"></div>
-  <div id="manga-books" class="manga-library-grid">
+  <div id="manga-books" class="manga-library-grid" data-scope="{{ 'pending' if pending else 'local' }}">
     <div class="empty" style="grid-column:1/-1;"><div class="big">📭</div>加载中…</div>
   </div>
-</div>
+  </section>
+  <section aria-label="书架工具" class="shelf-tools">
+    <h2 class="shelf-heading">书架工具</h2>
+    <nav class="shell-links" aria-label="整理与查找">
+    <a class="btn small" href="/shelves?view=search">跨书目搜索</a>
+    <a class="btn small" href="/library?view=short-chapters">短章筛选</a>
+    <a class="btn small" href="/library?view=duplicates">跨作品查重</a>
+    <a class="btn small" href="/reading-status">阅读状态</a>
+    <a class="btn small" href="/discovery-feed">发现订阅</a> <a class="btn small" href="/saved-searches">已保存的搜索</a>
+    <a class="btn small" href="/shelves">书架分组</a>
+    </nav>
+    <div class="shell-links">
+  <label class="shelf-import">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <a class="btn small" href="/opds">在线书目</a>
+  <a class="btn small" href="/transfer">导入单书转移包</a>
+  <span id="local-book-import-status" role="status"></span>
+    </div>
+  </section>
+</main>
+
 
 <script src="/static/js/common.js"></script>
-<script src="/static/js/netip.js"></script>
+<script src="/static/js/library_recent.js"></script>
 <script>
+const activeShelfTab = document.getElementById('shell-main').dataset.libraryTab;
+function rememberShelfTab() {
+  document.cookie = 'reader_shelf_tab=' + activeShelfTab + '; Path=/library; Max-Age=31536000; SameSite=Lax';
+}
+window.addEventListener('pageshow', rememberShelfTab);
 const checkingKeys = new Set();   // 检查中的书籍 key，重渲染后保持按钮状态
 let _booksSig = '';   // R50: 书库数据指纹——内容无变化时跳过全量重绘
 let _mangaSig = '';   // （避免轮询每 6s/5s 重建 DOM：滚动被打断/按钮闪烁）
@@ -215,21 +248,36 @@ function applyFavoriteMangaFilters() {
   if (empty) empty.hidden = !cards.length || visible > 0;
 }
 
+function changeFavoriteFilters() {
+  const url = new URL(location.href);
+  url.searchParams.set('tab', 'favorites');
+  for (const [key, value] of [
+    ['q', $('#favorite-filter-query').value], ['unread', $('#favorite-filter-unread').checked && '1'],
+    ['failed', $('#favorite-filter-failed').checked && '1'],
+  ]) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  history.replaceState(history.state, '', url);
+  applyFavoriteMangaFilters();
+}
+
 function clearFavoriteMangaFilters() {
   const failed = document.getElementById('favorite-filter-failed');
   if (failed) failed.checked = false;
   document.getElementById('favorite-filter-query').value = '';
   document.getElementById('favorite-filter-unread').checked = false;
-  applyFavoriteMangaFilters();
+  changeFavoriteFilters();
 }
 
-function favoriteMangaDetailUrl(comic, localAvailable) {
+function favoriteMangaDetailUrl(comic, localAvailable, origin = 'favorites') {
   const params = new URLSearchParams({
     source: String(comic.source || ''),
     id: String(comic.comic_id || ''),
     title: String(comic.title || ''),
   });
   if (localAvailable) params.set('catalog', 'local');
+  params.set('from', origin);
   return '/manga_detail?' + params.toString();
 }
 
@@ -519,6 +567,7 @@ function mangaLibraryCardVisible(comic) {
 
 function mangaLibraryCardCanOpen(comic) {
   return comic.local_scan_pending !== true
+    && !comic.local_catalog_pending && comic.local_downloaded_chapters !== 0
     && comic.status !== 'downloading' && !comic.missing_images;
 }
 
@@ -539,11 +588,16 @@ async function loadMangaLibrary() {
     // R35: 展示已下载完成 + 正在下载的任务（带实时进度）；
     // 此前下载中任务被过滤，书库只剩旧完成记录 → 与实际进度不符的错觉
     let list = (d.comics || []).filter(mangaLibraryCardVisible);
+    const scope = box.dataset?.scope;
+    if (scope) list = list.filter(comic => {
+      const readable = !comic.local_scan_pending && Number(comic.local_downloaded_chapters) > 0;
+      return scope === 'local' ? readable : !readable || !mangaLibraryCardCanOpen(comic);
+    });
     if (!list.length) {
       // R50: 空态也做指纹——从"有内容"到"全删"要重绘,持续为空则跳过
       if (_mangaSig === 'empty') return [];
       _mangaSig = 'empty';
-      box.innerHTML = '<div class="empty" style="grid-column:1/-1;"><div class="big">📭</div>暂无已下载漫画<br>在漫画页搜索并下载一部漫画后，会显示在这里</div>';
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1;"><div class="big">📭</div>' + (scope === 'pending' ? '没有未完成或待核验的记录' : '暂无本地可读漫画') + '</div>';
       return [];
     }
     // R32: 排序——最近下载=downloaded_at，最近阅读=last_read_ts
@@ -554,7 +608,7 @@ async function loadMangaLibrary() {
     // 卡片“没有变化”而跳过重绘，用户看到的就是旧进度。
     const msig = JSON.stringify(list.map(c => [c.source, c.comic_id, c.status,
       c.dl_done, c.dl_total, c.dl_images, c.local_images, c.local_scan_pending,
-      c.missing_images,
+      c.missing_images, c.local_downloaded_chapters, c.local_catalog_pending,
       c.title, c.cover, c.cover_view, c.downloaded_at, c.read_pos, c.read_page,
       c.read_idx, c.read_ratio, c.last_read_ts]));
     if (msig === _mangaSig) return list;
@@ -566,7 +620,7 @@ async function loadMangaLibrary() {
       // R8 状态徽标
       const badgeMap = {done:['↓ 已下载','--done'], downloading:['⏳ 下载中','--running'],
         queued:['⏳ 排队','--queued'], paused:['⏸ 暂停','--paused'], error:['⚠ 异常','--error'], stopped:['☁ 在线','--stopped']};
-      const bd = c.local_scan_pending
+      const bd = c.local_scan_pending || c.local_catalog_pending
         ? ['🔎 核验中','--queued'] : (c.status === 'downloading'
           ? badgeMap.downloading : (c.missing_images
             ? ['⚠ 缺页','--error'] : (badgeMap[c.status] || ['☁ 在线','--stopped'])));
@@ -575,18 +629,25 @@ async function loadMangaLibrary() {
         ? `<div class="manga-library-download-meta"><span class="manga-library-pulse" aria-hidden="true"></span>
             ⏳ 下载中 ${c.dl_done||0}/${c.dl_total||'?'} 话 · ${c.dl_images||0}图${c.dl_speed ? ' · ' + c.dl_speed + '/s' : ''}
           </div>`
-        : (c.local_scan_pending
+        : (c.local_scan_pending || c.local_catalog_pending
           ? `<div class="manga-library-download-meta manga-library-download-meta--pending">🔎 正在核验本地文件；稍后自动更新状态</div>`
           : c.missing_images
           ? `<div class="manga-library-download-meta manga-library-download-meta--missing">⚠ 本地图片缺失，请重新下载</div>`
+          : c.local_downloaded_chapters === 0
+          ? '<div class="manga-library-download-meta">没有完整的本地章节</div>'
           : `<div class="manga-library-download-meta">✅ 已下载 · ${c.local_images||0} 图</div>`);
-      const openButton = document.createElement('button');
-      openButton.type = 'button';
+      const params = new URLSearchParams({source:c.source, id:c.comic_id, catalog:'local'});
+      // The standard cover route can fetch upstream unless explicitly limited to disk.
+      const coverPath = '/api/manga/' + encodeURIComponent(c.source) + '/' + encodeURIComponent(c.comic_id) + '/cover';
+      const cover = c.cover_view && c.cover_view.startsWith('/api/') && c.cover_view !== coverPath
+        ? c.cover_view : coverPath + '?catalog=local';
+      const openButton = document.createElement('a');
+      openButton.href = '/manga_detail?' + params;
       openButton.className = 'manga-library-open';
-      openButton.setAttribute('aria-label', '继续阅读《' + (c.title || '未命名漫画') + '》');
+      openButton.setAttribute('aria-label', '打开《' + (c.title || '未命名漫画') + '》本地目录');
       openButton.innerHTML = `
         ${statusBadge}
-        <img class="manga-library-cover" src="${esc(c.cover_view || c.cover || '')}" loading="lazy" decoding="async" alt="${esc(c.title || '漫画')}封面" onerror="this.onerror=null;this.style.display='none';if(this.closest('.manga-library-card'))this.closest('.manga-library-card').classList.add('cover-missing');">
+        <img class="manga-library-cover" src="${esc(cover)}" loading="lazy" decoding="async" alt="${esc(c.title || '漫画')}封面" onerror="this.onerror=null;this.style.display='none';if(this.closest('.manga-library-card'))this.closest('.manga-library-card').classList.add('cover-missing');">
         <div class="manga-library-content">
           <div class="manga-library-title">${esc(c.title)}</div>
           <div class="manga-library-source">${esc(c.source_name)}</div>
@@ -596,9 +657,16 @@ async function loadMangaLibrary() {
             : `<div class="read-line read-none">📖 未读</div>`}
           ${dlTag}
         </div>`;
-      openButton.onclick = () => {
+      card.appendChild(openButton);
+      const actionRow = document.createElement('div');
+      actionRow.className = 'manga-library-actions';
+      const resume = document.createElement('button');
+      resume.type = 'button';
+      resume.className = 'manga-library-action';
+      resume.textContent = '继续阅读';
+      resume.onclick = () => {
         if (!mangaLibraryCardCanOpen(c)) {
-          if (c.local_scan_pending) {
+          if (c.local_scan_pending || c.local_catalog_pending) {
             alert('正在核验本地漫画文件，请稍后刷新书架再阅读');
             return;
           }
@@ -610,6 +678,8 @@ async function loadMangaLibrary() {
             alert('本地图片缺失，请点击下方「↓ 重新下载」恢复');
             return;
           }
+          alert('没有完整的本地章节，请先打开本地目录核对。');
+          return;
         }
         // 书库卡片是“继续阅读”，不能伪装成用户明确点了第 1 话。
         // 带 ch=0 会让阅读器跳过服务端 resume，历史记录再正确也只能打开第一话。
@@ -617,9 +687,7 @@ async function loadMangaLibrary() {
           + '&cid=' + encodeURIComponent(c.comic_id)
           + '&title=' + encodeURIComponent(c.title) + '&catalog=local';
       };
-      card.appendChild(openButton);
-      const actionRow = document.createElement('div');
-      actionRow.className = 'manga-library-actions';
+      actionRow.appendChild(resume);
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'manga-library-action manga-library-action--remove';
@@ -772,6 +840,8 @@ async function loadBooks() {
       + '</span><br><button class="btn small" onclick="loadBooks()" style="margin-top:10px;">重试</button></div>';
     return null;   // B03: 失败供轮询器指数退避
   }
+  const pending = box0.dataset.scope === 'pending';
+  books = (books || []).filter(book => pending ? book.done < book.total || !book.done : book.done > 0);
   const sel = document.getElementById('book-sort');
   if (sel) sel.value = bookSort;
   // R32: 排序——最近下载=updated_at，最近阅读=last_read_ts
@@ -784,7 +854,7 @@ async function loadBooks() {
   if (sig === _booksSig) return books;
   _booksSig = sig;
   const box = $('#books');
-  if (!books.length) { box.innerHTML = '<div class="empty"><div class="big">📖</div>书库为空<br>在搜索页搜索并爬取一本书吧</div>'; return books; }
+  if (!books.length) { box.innerHTML = '<div class="empty"><div class="big">📖</div>' + (pending ? '没有未完成的小说记录' : '暂无本地可读小说') + '</div>'; return books; }
   box.innerHTML = '';
   const grid = document.createElement('div');
   grid.className = 'grid';
@@ -793,16 +863,16 @@ async function loadBooks() {
     card.className = 'card';
     const checking = checkingKeys.has(b.key);
     // R50: 手机窄屏次要按钮用短文案(单行 4 个不折行)，桌面保持长文案
-    const mobile = window.innerWidth <= 640;
+    const mobile = window.innerWidth < 600;
     const txtLabel = mobile ? 'TXT' : '下载 txt';
     const checkLabel = checking ? (mobile ? '⏳' : '⏳ 检查中…')
       : (mobile ? '🔄 检查' : '🔄 检查更新');
-    const delLabel = mobile ? '🗑' : '🗑 删除';
+    const delLabel = '删除';
     // R8 小说状态徽标
     const nb = novelDownloadBadge(b);
     card.innerHTML = `
       <div class="ncard-top">
-        <h3>${esc(b.name)}</h3>
+        <h3><a href="/novel_detail?key=${encodeURIComponent(b.key)}&amp;catalog=local">${esc(b.name)}</a></h3>
         <span class="status-badge status-badge${nb[1]}">${nb[0]}</span>
       </div>
       <div class="meta">
@@ -830,16 +900,12 @@ async function loadBooks() {
         <button class="btn small danger del-btn" data-key="${esc(b.key)}" data-name="${esc(b.name)}">${delLabel}</button>
       </div>`;
     grid.appendChild(card);
-    // 点击卡片空白处(非按钮区)直接进入阅读——手机上更易点中
-    card.onclick = (e) => {
-      if (e.target.closest('.actions')) return;
-      location.href = '/reader/' + encodeURIComponent(b.key);
-    };
+
   }
   box.appendChild(grid);
   box.querySelectorAll('.read-btn').forEach(b => b.onclick = () => location.href = '/reader/' + encodeURIComponent(b.dataset.key));
   box.querySelectorAll('.detail-btn').forEach(b => b.onclick = () =>
-    location.href = '/novel_detail?key=' + encodeURIComponent(b.dataset.key) + '&name=' + encodeURIComponent(b.dataset.name));
+    location.href = '/novel_detail?key=' + encodeURIComponent(b.dataset.key) + '&name=' + encodeURIComponent(b.dataset.name) + '&catalog=local');
   box.querySelectorAll('.txt-btn').forEach(b => b.onclick = () => window.open('/api/books/' + b.dataset.key + '/txt', '_blank'));
   box.querySelectorAll('.del-btn').forEach(b => b.onclick = async () => {
     if (!confirm('确定删除《' + b.dataset.name + '》？数据将移入回收站（data/trash/），可人工恢复。')) return;
@@ -911,11 +977,11 @@ async function loadBooks() {
 // B03: 轮询治理——createPoller（common.js）：setTimeout 链（请求完成后才排
 // 下一次，慢请求不重叠）+ 页面隐藏停轮 + 失败指数退避 + 按任务状态调速。
 // 漫画有下载中任务时 3s 高频，全部静止后 20s 低频；小说列表 12s 常规。
-const mangaPoller = createPoller(loadMangaLibrary, {
+const mangaPoller = activeShelfTab === 'downloaded' && createPoller(loadMangaLibrary, {
   baseMs: 5000,
   interval: (list) => (list && list.some(c => c.status === 'downloading')) ? 3000 : 20000,
 });
-const bookPoller = createPoller(loadBooks, {baseMs: 12000});
+const bookPoller = activeShelfTab === 'downloaded' && createPoller(loadBooks, {baseMs: 12000});
 // 手动刷新入口（立即拉取并重排计时）
 $('#local-book-file').addEventListener('change', async event => {
   const input = event.currentTarget;
@@ -933,10 +999,13 @@ $('#local-book-file').addEventListener('change', async event => {
     if (!response.ok || result.ok !== true) throw new Error(result.error || '无法导入文件');
     status.textContent = result.created ? '已加入书架。' : '这本书已在书架中。';
     const link = document.createElement('a');
-    link.href = isComic ? favoriteMangaDetailUrl(result, true) : '/novel_detail?key=' + encodeURIComponent(result.key);
+    link.href = isComic ? favoriteMangaDetailUrl(result, true, activeShelfTab) : '/novel_detail?key=' + encodeURIComponent(result.key);
+    if (!isComic) link.href += '&catalog=local';
     link.textContent = '打开作品'; status.append(' ', link);
-    if (isComic) await Promise.all([loadMangaLibrary(), loadFavoriteManga()]);
-    else await loadBooks();
+    if (activeShelfTab === 'downloaded') {
+      if (isComic) await loadMangaLibrary();
+      else await loadBooks();
+    } else if (isComic && activeShelfTab === 'favorites') await loadFavoriteManga();
   } catch (error) {
     status.textContent = '导入失败：' + error.message;
   } finally {
@@ -948,7 +1017,7 @@ document.getElementById('btn-books-refresh').onclick = () => bookPoller.kick();
 document.getElementById('btn-manga-refresh').onclick = () => mangaPoller.kick();
 document.getElementById('btn-favorite-manga-refresh').onclick = () => loadFavoriteManga();
 document.getElementById('btn-favorite-manga-check').onclick = () => checkFavoriteMangaUpdates(true);
-loadFavoriteManga().then(favorites => {
+if (activeShelfTab === 'favorites') loadFavoriteManga().then(favorites => {
   if (favorites !== null) checkFavoriteMangaUpdates(false, favorites);
 });
 
@@ -1126,7 +1195,7 @@ async function mangaCheckResume() {
 }
 
 document.getElementById('btn-manga-check-all').onclick = mangaCheckRun;
-mangaCheckResume();
+if (activeShelfTab === 'downloaded') mangaCheckResume();
 </script>
 </body>
 </html>
