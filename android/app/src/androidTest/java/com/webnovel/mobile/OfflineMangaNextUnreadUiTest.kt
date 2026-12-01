@@ -101,8 +101,37 @@ class OfflineMangaNextUnreadUiTest {
         rule.onNode(enabled).tap()
     }
 
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).toList()
+
     private fun snapshot() = files.walkTopDown().filter { it.isFile }.associate {
-        it.relativeTo(files).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
+        it.relativeTo(files).path to sha256(it.readBytes())
+    }
+
+    private fun assertReadingFiles(original: Map<String, List<Byte>>, chapterId: String, label: String,
+                                   navigatedAt: Long) {
+        val path = "runtime/recent_widget_position.json"
+        val file = File(files, path)
+        rule.waitUntil("等待小组件游标切到 $label", 10_000) {
+            file.isFile && JSONObject(file.readText()).let { cursor ->
+                cursor.getJSONObject("record").optString("chapter_id") == chapterId &&
+                    cursor.getDouble("ts") >= navigatedAt / 1000.0
+            }
+        }
+        val bytes = file.readBytes()
+        val cursor = JSONObject(bytes.decodeToString())
+        val record = cursor.getJSONObject("record")
+        assertEquals(setOf("key", "record", "manga", "ts"), cursor.keys().asSequence().toSet())
+        assertEquals("copymanga:series", cursor.getString("key"))
+        assertEquals(true, cursor.get("manga"))
+        assertTrue(cursor.getDouble("ts") in (navigatedAt / 1000.0)..(System.currentTimeMillis() / 1000.0))
+        assertEquals(setOf("chapter_id", "chapter_label", "pos"), record.keys().asSequence().toSet())
+        assertEquals(chapterId, record.getString("chapter_id"))
+        assertEquals(label, record.getString("chapter_label"))
+        assertEquals("$label P1", record.getString("pos"))
+        val expected = original + (path to sha256(bytes))
+        val actual = snapshot()
+        assertEquals("离线目录中的文件", expected.keys, actual.keys)
+        for ((name, digest) in expected) assertEquals("文件内容 $name", digest, actual.getValue(name))
     }
 
     @Test fun controllerChapterStepAndMenuPreserveOfflineHistory() {
@@ -135,28 +164,34 @@ class OfflineMangaNextUnreadUiTest {
         assertEquals(emptySet<String>(), reads())
     }
 
-    @Test fun mergesStoredAndSessionReadsWithoutWritingFiles() {
+    @Test fun mergesStoredAndSessionReadsUpdatingOnlyWidgetCursor() {
         history.writeText(savedHistory)
         val original = snapshot()
         openReader()
-        rule.onNodeWithText("本次浏览仅作临时记录", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("桌面小组件保留续读位置", substring = true).assertIsDisplayed()
         nextUnread()
         at("第2话 · 4/5")
         rule.onNodeWithContentDescription("0.jpg").assertIsDisplayed()
         rule.onNodeWithText("下一话").tap()
         at("第3话 · 5/5")
         rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        val backAt = System.currentTimeMillis()
         rule.onNodeWithText("上一话").tap()
         at("第2话 · 4/5")
         rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled().assertTextContains("后续无未读")
+        assertReadingFiles(original, "e2", "第2话", backAt)
+        val beforeExit = snapshot()
         rule.onNodeWithContentDescription("返回").tap()
+        at("重新打开")
+        assertEquals(beforeExit, snapshot())
         rule.onNodeWithText("重新打开").tap()
         at("第一卷 · 1/5")
         nextUnread()
         at("第2话 · 4/5")
+        val nextAt = System.currentTimeMillis()
         nextUnread()
         at("第3话 · 5/5")
-        assertEquals(original, snapshot())
+        assertReadingFiles(original, "e3", "第3话", nextAt)
     }
 
     @Test fun corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace() {
@@ -165,14 +200,16 @@ class OfflineMangaNextUnreadUiTest {
         openReader()
         at("本地阅读历史无法读取，仍可逐话阅读。")
         rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        val nextAt = System.currentTimeMillis()
         rule.onNodeWithText("下一话").tap()
         at("第二卷 · 2/5")
-        assertEquals(damaged, snapshot())
+        assertReadingFiles(damaged, "v2", "第二卷", nextAt)
         history.writeText(savedHistory)
-        val repaired = snapshot()
+        val repaired = damaged + (history.relativeTo(files).path to sha256(savedHistory.toByteArray()))
         rule.onNodeWithText("重试读取历史").tap()
+        val unreadAt = System.currentTimeMillis()
         nextUnread()
         at("第2话 · 4/5")
-        assertEquals(repaired, snapshot())
+        assertReadingFiles(repaired, "e2", "第2话", unreadAt)
     }
 }

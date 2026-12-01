@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import coil.ImageLoader
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -94,7 +98,7 @@ class MangaImageSettingsUiTest {
             val context = isolated(activity)
             activity.setContent {
                 CompositionLocalProvider(LocalContext provides context) {
-                    MaterialTheme {
+                    MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                         var reading by remember { mutableStateOf(true) }
                         if (!reading) Text("校准图已关闭")
                         else if (offline) OfflineMangaReaderScreen("local_cbz", id, loader) { reading = false }
@@ -161,30 +165,45 @@ class MangaImageSettingsUiTest {
         if (inverted) invert.assertIsOn() else invert.assertIsOff()
     }
 
-    private fun toolbarIcon(): PixelMap {
+    private fun toolbarIcons(): Map<Boolean, PixelMap> {
         showControls()
-        return ui.onNodeWithContentDescription("返回", useUnmergedTree = true).captureToImage().toPixelMap()
+        val touch = back.assertIsEnabled().assertHasClickAction().fetchSemanticsNode().touchBoundsInRoot
+        val minimum = with(ui.density) { 48.dp.roundToPx() }
+        assertTrue("返回键触摸范围 $touch", touch.width >= minimum && touch.height >= minimum)
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        return listOf(false, true).associateWith { focused ->
+            // 关闭系统弹窗可将键盘焦点移到返回键。分别在同一焦点状态下比较整幅图标。
+            val target = if (focused) back else ui.onNodeWithTag("manga_image_settings")
+            target.performSemanticsAction(SemanticsActions.RequestFocus)
+            ui.mainClock.advanceTimeBy(250)
+            target.assertIsFocused()
+            if (!focused) back.assertIsNotFocused()
+            val pixels = ui.onNodeWithContentDescription("返回", useUnmergedTree = true).captureToImage().toPixelMap()
+            val shaft = pixels[pixels.width / 2, pixels.height / 2].toArgb()
+            val background = pixels[0, 0].toArgb()
+            val contrast = ColorUtils.calculateContrast(shaft, background)
+            android.util.Log.i("ReaderIconContrast", "focused=$focused ink=%08x bg=%08x ratio=%.2f".format(shaft, background, contrast))
+            assertTrue("返回箭头与实际底色的对比度 $contrast（焦点 $focused）", contrast >= 3.0)
+            pixels
+        }
     }
 
-    private fun expectSameIcon(before: PixelMap) {
-        val after = toolbarIcon()
-        assertEquals(before.width, after.width)
-        assertEquals(before.height, after.height)
-        val background = before[0, 0].toArgb()
-        var hasInk = false
-        var maxDifference = 0
-        for (y in 0 until before.height) for (x in 0 until before.width) {
-            val color = before[x, y].toArgb()
-            if (rgbDistance(color, background) > 40) hasInk = true
-            maxDifference = maxOf(maxDifference, rgbDistance(color, after[x, y].toArgb()))
+    private fun expectSameIcons(before: Map<Boolean, PixelMap>) {
+        for ((focused, actual) in toolbarIcons()) {
+            val expected = before.getValue(focused)
+            assertEquals(expected.width, actual.width)
+            assertEquals(expected.height, actual.height)
+            var maxDifference = 0
+            for (y in 0 until expected.height) for (x in 0 until expected.width) {
+                maxDifference = maxOf(maxDifference, rgbDistance(expected[x, y].toArgb(), actual[x, y].toArgb()))
+            }
+            assertTrue("返回图标最大通道差 $maxDifference（焦点 $focused）", maxDifference <= 3)
         }
-        assertTrue("顶栏采样应同时包含箭头和背景", hasInk)
-        assertTrue("图像反相改变了顶栏返回图标，最大通道差 $maxDifference", maxDifference <= 3)
     }
 
     private fun reopen() {
         showControls()
-        back.performClick()
+        back.performTouchInput { click(center) }
         ui.mainClock.autoAdvance = true
         ui.waitUntil(10_000) { ui.onAllNodesWithText("校准图已关闭").fetchSemanticsNodes().isNotEmpty() }
         ui.activityRule.scenario.recreate()
@@ -194,7 +213,7 @@ class MangaImageSettingsUiTest {
     private fun adjustAndReopen() {
         mount()
         expectPage(original)
-        val icon = toolbarIcon()
+        val icons = toolbarIcons()
         settings {
             expectSettings(100, 100, false)
             slider("contrast", 150)
@@ -206,7 +225,7 @@ class MangaImageSettingsUiTest {
         settings { invert.performScrollTo().performClick() }
         val negative = Color.rgb(167, 167, 167)
         expectPage(negative)
-        expectSameIcon(icon)
+        expectSameIcons(icons)
         if (!offline) {
             ui.onNodeWithText("连续").performClick()
             pageTag = "manga_pages"

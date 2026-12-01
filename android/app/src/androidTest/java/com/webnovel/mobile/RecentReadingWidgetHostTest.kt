@@ -18,9 +18,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.WindowRecomposerFactory
+import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -37,7 +40,9 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import java.io.File
 import java.io.FilterReader
 import java.io.StringReader
@@ -49,7 +54,18 @@ import kotlin.math.abs
 @SdkSuppress(minSdkVersion = 31)
 @OptIn(ExperimentalTestApi::class)
 class RecentReadingWidgetHostTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    private val ui = createEmptyComposeRule()
+
+    // 真实桌面窗口和 PendingIntent 启动的阅读窗口各自使用 Android 帧时钟。
+    // Compose 测试规则仍负责查询节点；文件与 HTTP 在 IO 线程运行，导航回到窗口主线程。
+    @OptIn(InternalComposeUiApi::class)
+    @get:Rule val windows: RuleChain = RuleChain.outerRule(ui).around { test, _ ->
+        object : Statement() {
+            override fun evaluate() = WindowRecomposerPolicy.withFactory(WindowRecomposerFactory.LifecycleAware) {
+                test.evaluate()
+            }
+        }
+    }
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx: Context get() = inst.targetContext
     private val root get() = OfflineStore.runtimeDir(ctx)
