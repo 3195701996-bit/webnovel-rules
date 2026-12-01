@@ -44,16 +44,19 @@ private object ReaderLockSession {
         activity.protectPreview(timing != null)
     }
 
+    fun checkElapsed(since: Long?) {
+        if (since != null && timing?.let { SystemClock.elapsedRealtime() - since >= it.millis } == true) verified = false
+    }
+
     fun enter(activity: ReaderLockActivity) {
-        val elapsed = leftAt?.let { SystemClock.elapsedRealtime() - it }
-        if (elapsed != null && timing?.let { elapsed >= it.millis } == true) verified = false
+        checkElapsed(leftAt)
         leftAt = null
         started.add(activity)
     }
 
-    fun leave(activity: ReaderLockActivity) {
+    fun leave(activity: ReaderLockActivity, leftTopAt: Long?) {
         if (!started.remove(activity) || started.isNotEmpty() || activity.isChangingConfigurations) return
-        leftAt = SystemClock.elapsedRealtime()
+        leftAt = leftTopAt ?: SystemClock.elapsedRealtime()
         if (activity.isFinishing || timing == LockTiming.IMMEDIATE) verified = false
     }
 
@@ -81,6 +84,7 @@ internal val LocalLockActivity = staticCompositionLocalOf<ReaderLockActivity?> {
 abstract class ReaderLockActivity : ComponentActivity() {
     private var readerUi by mutableStateOf<(@Composable () -> Unit)?>(null)
     private var started by mutableStateOf(false)
+    private var leftTopAt: Long? = null
     private var resumed = false
     private var lockComposed = false
     // A warm timeout is detected in onStart. Hold the first frame until Compose has removed the old screen.
@@ -135,13 +139,25 @@ abstract class ReaderLockActivity : ComponentActivity() {
         resumed = true
         deliver()
     }
+    @androidx.annotation.RequiresApi(29)
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        // Overview can keep the full-screen reader resumed until the user selects another task.
+        if (isTopResumedActivity) {
+            ReaderLockSession.checkElapsed(leftTopAt)
+            leftTopAt = null
+        } else if (!isInMultiWindowMode && !checking) {
+            leftTopAt = SystemClock.elapsedRealtime()
+        }
+    }
     override fun onPause() {
         resumed = false
         super.onPause()
     }
     override fun onStop() {
         started = false
-        ReaderLockSession.leave(this)
+        ReaderLockSession.leave(this, leftTopAt)
+        leftTopAt = null
         super.onStop()
     }
     override fun onDestroy() {

@@ -150,6 +150,10 @@ def main():
             if max(high for _, high in area.getextrema()) > 8:
                 raise RuntimeError("Recent task preview exposed the app surface")
         check_trial("Pixel launcher recent task card is obscured")
+        shell("input", "tap", str(w//2), str(h//2))
+        unlock()
+        find("应用锁 · 离开应用立即锁定")
+        check_trial("Returning directly from live overview requires verification")
         shell("input", "keyevent", "KEYCODE_HOME")
         time.sleep(1)
         shell("cmd", "statusbar", "expand-notifications")
@@ -222,7 +226,7 @@ def main():
         check_trial("Expired grace requires PIN; cancelled disable retains policy; verified disable survives restart")
         if args.fingerprint:
             tap("完成")
-            shell("am", "start", "-W", "-a", "android.settings.FINGERPRINT_ENROLL")
+            shell("am", "start", "-W", "-f", "0x10008000", "-a", "android.settings.FINGERPRINT_ENROLL")
             credential()
             for _ in range(8):
                 labels = {n.get("text") for n in tree()}
