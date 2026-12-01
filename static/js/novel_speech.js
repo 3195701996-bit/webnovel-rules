@@ -24,6 +24,16 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
   let paragraph = -1, offset = 0, selectedUrl = '', expectedUrl = '';
   let startup, timer, deadline = 0, review = null;
 
+  let sample = null;
+  let pronounce = text => ({text});
+  let previousText = null, previousPronunciation = '';
+  function spokenText(text) {
+    if (previousText !== text) {
+      previousText = text;
+      previousPronunciation = pronounce(text).text;
+    }
+    return previousPronunciation;
+  }
   function status(message) { el('status').textContent = message; }
   function nodes() { return document.querySelector('#paper .body')?.children; }
   function textAt(i) { return nodes()?.[i]?.textContent || ''; }
@@ -71,13 +81,15 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     el('position').textContent = ready ? ch.name + ' · 第 ' + (paragraph + 1) + ' 段' : '当前没有可朗读的本地段落';
     el('excerpt').textContent = ready ? textAt(paragraph) : '';
     el('play').textContent = mode === 'playing' ? '暂停' : mode === 'paused' ? '继续朗读' : '开始朗读';
-    el('play').disabled = !ready || !voice() || mode === 'loading' || !!review;
+    el('play').disabled = sample !== null || !ready || !voice() || mode === 'loading' || !!review;
     el('play').setAttribute('aria-disabled', String(el('play').disabled || ['starting','pausing','resuming'].includes(mode)));
     const current = catalog().findIndex(row => row.url === selectedUrl);
-    el('prev').disabled = !ready || mode === 'loading' || !!review ||
+    el('prev').disabled = sample !== null || !ready || mode === 'loading' || !!review ||
       (findText(paragraph - 1, -1) < 0 && !catalog()[current - 1]?.downloaded);
-    el('next').disabled = !ready || mode === 'loading' || !!review;
+    el('next').disabled = sample !== null || !ready || mode === 'loading' || !!review;
     el('stop').disabled = mode === 'idle' && !deadline;
+    el('sample').disabled = !voice() || mode !== 'idle' || !!review || !!deadline;
+    el('timer').disabled = sample !== null;
   }
   function refreshVoices(reset) {
     const previous = reset ? null : el('voice').value;
@@ -111,6 +123,8 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     el('cancel-timer').hidden = true;
   }
   function stop(message) {
+    if (sample !== null) el('sample-status').textContent = message;
+    sample = null;
     cancelUtterance();
     clearTimer();
     mode = 'idle';
@@ -160,11 +174,11 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
       stop(v ? '当前离线，请选择本机声音。' : '请选择可用的系统声音。');
       return;
     }
-    if (document.hidden || !dialog.open || selectedUrl !== chapter()?.url) {
+    if (document.hidden || !dialog.open || (sample === null && selectedUrl !== chapter()?.url)) {
       stop('朗读已停止。');
       return;
     }
-    const text = textAt(paragraph);
+    const text = spokenText(sample ?? textAt(paragraph));
     // Short units work with engines that reject long utterances. Keep the
     // cursor in UTF-16 units (the unit of SpeechSynthesisEvent.charIndex).
     const rest = text.slice(offset);
@@ -190,8 +204,10 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
       clearTimeout(startup);
       started = true;
       mode = 'playing';
-      if (start === 0) remember();
-      status('正在朗读');
+      if (sample === null) {
+        if (start === 0) remember();
+        status('正在朗读');
+      } else el('sample-status').textContent = '正在试听例句。';
       paint();
     };
     u.onpause = () => {
@@ -228,6 +244,7 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
       }
       offset = start + chunk.length;
       if (offset < text.length) speak();
+      else if (sample !== null) stop('试听结束。');
       else advance(1, true);
     };
     startup = setTimeout(() => { if (live()) stop('语音引擎未响应，请检查系统声音后重试。'); }, 8000);
@@ -279,6 +296,27 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     else status('已定位，可开始朗读。');
   }
 
+  bindNovelAliasEditor(book, rules => {
+    pronounce = NovelNameAliases.projector(rules, text => text);
+    previousText = null;
+    if (mode !== 'idle') stop('发音规则已更改，可重新朗读。');
+  }, {prefix:'pronunciation', storagePrefix:'novel-speech-pronunciation:1:', setting:'发音规则',
+    labels:['正文词语', '替换读音']});
+
+  el('sample').onclick = () => {
+    if (el('sample').disabled) return;
+    const typed = dialog.querySelector('#speech-sample').value.trim();
+    const first = textAt(paragraph).match(/^[^。！？.!?]*[。！？.!?]?/u)?.[0] || '';
+    const value = typed || Array.from(first).slice(0, 200).join('').trim();
+    if (!value) {
+      el('sample-status').textContent = '请输入要试听的例句。';
+      return;
+    }
+    sample = value;
+    offset = 0;
+    el('sample-status').textContent = '正在准备试听。';
+    speak();
+  };
   el('restore').onclick = async () => {
     const r = record();
     if (!r) { status('此版本没有已保存的停读段。'); return; }
@@ -332,6 +370,8 @@ function bindNovelSpeech({book, chapter, lines, visible, place, catalog, openCha
     cancelUtterance();
     clearTimer();
     mode = 'idle';
+    sample = null;
+    el('sample-status').textContent = '';
     currentVisible();
     remoteChoice = null;
     if ([...el('rate').options].some(o => o.value === settings.rate)) el('rate').value = settings.rate;

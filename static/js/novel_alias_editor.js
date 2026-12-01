@@ -1,16 +1,18 @@
-// The editor keeps disabled rules in localStorage. Only the active literal
-// pairs leave this module, for the reader's presentation and display search.
-function bindNovelAliasEditor(bookKey, apply) {
-  const key = 'reader_aliases:' + bookKey;
-  const editor = document.querySelector('#novel-alias-editor');
-  const find = suffix => editor.querySelector('#novel-alias-' + suffix);
+// Display and pronunciation use independent stores and share the literal-rule editor.
+function bindNovelAliasEditor(bookKey, apply, {
+  prefix = 'novel-alias', storagePrefix = 'reader_aliases:', setting = '显示名',
+  labels = ['原文名称', '显示名称']
+} = {}) {
+  const key = storagePrefix + bookKey;
+  const editor = document.getElementById(prefix + '-editor');
+  const find = suffix => editor.querySelector('#' + prefix + '-' + suffix);
   const list = find('list'), source = find('source'), display = find('display');
   const master = find('enabled'), save = find('save'), cancel = find('cancel'), status = find('status');
   let editing = null, state = NovelNameAliases.defaults(), active = [];
 
   function load() {
     const stored = localStorage.getItem(key);
-    return stored === null ? NovelNameAliases.defaults() : NovelNameAliases.validate(JSON.parse(stored));
+    return stored === null ? NovelNameAliases.defaults() : NovelNameAliases.validate(JSON.parse(stored), labels);
   }
   function clearDraft() {
     editing = null;
@@ -81,7 +83,7 @@ function bindNovelAliasEditor(bookKey, apply) {
     const commit = () => {
       const next = load();
       update(next);
-      NovelNameAliases.validate(next);
+      NovelNameAliases.validate(next, labels);
       localStorage.setItem(key, JSON.stringify(next));
       render(next);
       status.textContent = message;
@@ -103,7 +105,7 @@ function bindNovelAliasEditor(bookKey, apply) {
 
   master.onchange = () => {
     const enabled = master.checked;
-    change(current => { current.enabled = enabled; }, enabled ? '已启用本书显示名。' : '已停用，规则已保留。');
+    change(current => { current.enabled = enabled; }, enabled ? '已启用本书' + setting + '。' : '已停用，规则已保留。');
   };
   find('form').onsubmit = async event => {
     event.preventDefault();
@@ -118,7 +120,7 @@ function bindNovelAliasEditor(bookKey, apply) {
   cancel.onclick = () => { clearDraft(); status.textContent = ''; source.focus(); };
   function refresh() {
     try { render(load()); }
-    catch { status.textContent = '无法读取本书的显示名设置。'; }
+    catch { status.textContent = '无法读取本书的' + setting + '设置。'; }
   }
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) refresh();

@@ -12,17 +12,17 @@ const NovelNameAliases = (() => {
     return '';
   }
 
-  function validate(state) {
+  function validate(state, labels = ['原文名称', '显示名称']) {
     if (typeof state?.enabled !== 'boolean' || !Array.isArray(state.rules)) throw Error('规则格式无效。');
     if (state.rules.length > limit) throw Error('每本书最多保存 32 条规则。');
     const seen = new Set();
     for (const rule of state.rules) {
       if (typeof rule?.enabled !== 'boolean') throw Error('规则格式无效。');
-      for (const [key, label] of [['source', '原文名称'], ['display', '显示名称']]) {
+      for (const [key, label] of [['source', labels[0]], ['display', labels[1]]]) {
         const error = fieldError(rule[key]);
         if (error) throw Error(label + error);
       }
-      if (seen.has(rule.source)) throw Error('此原文名称已有规则。');
+      if (seen.has(rule.source)) throw Error('此' + labels[0] + '已有规则。');
       seen.add(rule.source);
     }
     return state;

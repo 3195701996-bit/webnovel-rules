@@ -22,3 +22,13 @@
   #novel-speech > .speech-actions { display:grid; grid-template-columns:1fr 1fr; }
   #novel-speech :is(button,select) { min-height:48px; }
 }
+#pronunciation-editor { border-block:1px solid var(--border); margin:.6rem 0; padding:.4rem 0; }
+#pronunciation-editor summary { cursor:pointer; padding:.55rem 0; }
+#pronunciation-editor :is(input[type=text], button) { min-height:44px; }
+#pronunciation-editor input[type=text] { box-sizing:border-box; width:100%; font:inherit; color:inherit;
+  background:var(--bg-base); border:1px solid var(--border); border-radius:6px; padding:.4rem; }
+#pronunciation-list { list-style:none; padding:0; }
+#pronunciation-list li { padding:.4rem 0; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+#pronunciation-list li > div { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
+#pronunciation-editor [data-sample] { margin:.4rem 0; }
+#pronunciation-editor small { display:block; }

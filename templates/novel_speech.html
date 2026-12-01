@@ -23,6 +23,24 @@
       <button type="button" class="btn" data-cancel-timer hidden>取消定时</button></div>
     <small data-deadline role="status"></small>
   </fieldset>
+  <details id="pronunciation-editor">
+    <summary>本书发音 <span id="pronunciation-count"></span></summary>
+    <label><input id="pronunciation-enabled" type="checkbox" checked>启用本书发音规则</label>
+    <form id="pronunciation-form">
+      <label for="pronunciation-source">正文中显示的词</label>
+      <input id="pronunciation-source" type="text" autocomplete="off" placeholder="例如：单雄信">
+      <label for="pronunciation-display">读作</label>
+      <input id="pronunciation-display" type="text" autocomplete="off" placeholder="例如：善雄信">
+      <div class="speech-actions"><button id="pronunciation-save" class="btn" type="submit">添加规则</button>
+        <button id="pronunciation-cancel" class="btn" type="button" hidden>取消编辑</button></div>
+    </form>
+    <small id="pronunciation-status" role="status"></small>
+    <ul id="pronunciation-list" aria-label="本书发音规则"></ul>
+    <label for="speech-sample">试读例句</label>
+    <input id="speech-sample" type="text" maxlength="200" placeholder="留空试读当前段的第一句">
+    <button data-sample class="btn" type="button">试听例句</button>
+    <small data-sample-status role="status"></small>
+  </details>
   <button class="btn" type="button" data-restore hidden>回到上次停读段</button>
   <section data-review hidden><p data-original></p>
     <label><span id="speech-candidates-label">核对本章原文</span><select data-candidates aria-labelledby="speech-candidates-label"></select></label>
