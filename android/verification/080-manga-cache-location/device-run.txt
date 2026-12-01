@@ -1,0 +1,10 @@
+selectTreeWithExistingFiles PASS 4.772s
+detectConflictAndRetry PASS 2.123s
+migratedEngineAndOfflineResume PASS 1.45s
+Existing foreign page and unrelated document: original bytes retained
+resumeWithEngineStopped PASS 0.551s
+losePersistedGrant PASS 1.536s
+fallbackAfterGrantLoss PASS 1.575s
+chooseNewWritesOnly PASS 5.796s
+freshCacheAndScheduleReturn PASS 3.407s
+returnedDefault PASS 1.813s
