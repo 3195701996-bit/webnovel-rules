@@ -318,6 +318,7 @@ private fun EngineError(st: EngineState.Failed, onRetry: () -> Unit,
  *  Web 只保留给"高级诊断"，不是任何核心流程的落点——空书架、搜索、
  *  详情、阅读、浏览一律走原生目的地（方向基线 §6.3）。 */
 internal sealed interface Dest {
+    data class Audio(val id: String) : Dest
     data class Detail(val key: String, val localCatalog: Boolean = false) : Dest
     data class Novel(val key: String, val index: Int, val pct: Int, val url: String = "",
                      val sessionId: String = UUID.randomUUID().toString(), val localCatalog: Boolean = false, val reread: Boolean = false) : Dest
@@ -400,6 +401,7 @@ internal sealed interface Dest {
  * 那些本身就是要被恢复的状态。
  */
 internal fun destKey(d: Dest): String = when (d) {
+    is Dest.Audio -> "Audiobook:${d.id}"
     is PrivateReading -> "Private:" + destKey(d.reader)
     is Dest.Detail -> if (d.localCatalog) "LocalDetail:${d.key}" else "Detail:${d.key}"
     is Dest.Novel -> "Novel:${d.key}:${d.sessionId}"
@@ -454,6 +456,7 @@ internal fun destKey(d: Dest): String = when (d) {
 internal fun encodeDest(dest: Dest): String {
     val value = JSONObject()
     when (dest) {
+        is Dest.Audio -> value.put("type", "audiobook").put("id", dest.id)
         is PrivateReading -> value.put("type", "private_reading").put("reader", encodeDest(dest.reader))
         is MergedMangaCatalog -> value.put("type", "merged_manga").put("source", dest.source)
             .put("key", dest.key).put("local", dest.local)
@@ -526,6 +529,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
     val value = JSONObject(encoded)
     fun session() = value.optString("session_id").ifBlank { UUID.randomUUID().toString() }
     when (value.getString("type")) {
+        "audiobook" -> Dest.Audio(value.getString("id").also { require(it.matches(Regex("[0-9a-f]{64}"))) })
         "private_reading" -> PrivateReading(requireNotNull(decodeDest(value.getString("reader"))))
         "book_activity" -> BookActivityPage(ActivityBook(value.getString("kind"), value.getString("key"),
             value.optString("source")), value.getString("title"))
@@ -655,7 +659,7 @@ private fun HomeScaffold(
     val pop: () -> Unit = {
         if (stack.isNotEmpty()) {
             val closed = stack.removeAt(stack.lastIndex)
-            if (closed is PrivateReading || closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
+            if (closed is Dest.Audio || closed is PrivateReading || closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && (closed.chapterId != null || closed.reread)) ||
                 closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
@@ -817,6 +821,7 @@ private fun HomeScaffold(
                     is Dest.EditionLinks -> EditionLinksScreen(gateway, ready, top.itemJson, push, pop)
                     is Dest.ShelfSearch -> ShelfSearchScreen(gateway, ready, top.groupJson, push, pop)
                     is Dest.MindMap -> NovelMindMapScreen(gateway, ready, top.key, pop)
+                    is Dest.Audio -> AudiobookScreen(gateway, ready, top.id, pop)
                     Dest.ShelfReadText -> ShelfReadTextScreen(gateway, ready, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
                     Dest.Rss -> RssScreen(gateway, ready, pop)
@@ -1087,6 +1092,7 @@ private fun readShelfSort(sp: android.content.SharedPreferences, key: String): S
 @Composable
 private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: ImageLoader,
                         onOpen: (Dest) -> Unit) {
+    val audioShelf = rememberAudioShelf(gateway, ep)
     var novels by remember { mutableStateOf<List<NovelItem>>(emptyList()) }
     var manga by remember { mutableStateOf<List<MangaItem>>(emptyList()) }
     // 漫画**全量**阅读历史（/api/manga/history，含在线读过但未下载的条目）
@@ -1287,7 +1293,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
 
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = { refresh() },
+        onRefresh = { audioShelf.refresh(); refresh() },
         modifier = Modifier.fillMaxSize(),
     ) {
         when {
@@ -1299,7 +1305,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                     refresh(checkFavoritesAtStartup = MangaFavoriteStartupCheck.claim(ep.instanceId))
                 }) { Text("重试") }
             }
-            novels.isEmpty() && manga.isEmpty() && mangaHist.isEmpty() && favorites.isEmpty() &&
+            audioShelf.books.isEmpty() && novels.isEmpty() && manga.isEmpty() && mangaHist.isEmpty() && favorites.isEmpty() &&
                 mangaHistoryError == null && favoritesError == null &&
                 favoriteUpdateMessage == null && undo.receipts.isEmpty() && undo.notice == null -> EmptyShelf(
                 onSearchManga = { onOpen(Dest.MangaSearch()) },
@@ -1307,12 +1313,18 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
                 onShortChapters = { onOpen(Dest.ShortChapters) },
                 onOpen = onOpen,
-                importBook = { LocalBookImportButton(ep, gateway, onOpen) },
+                importBook = {
+                    LocalBookImportButton(ep, gateway, onOpen)
+                    AudioImportButton(audioShelf.choose)
+                    AudioShelfError(audioShelf)
+                },
             )
             else -> {
                 // 书架双页：「最近阅读」在前、「已缓存」在后，两个平行且独立的页面；
                 // 分段页签 + 左右滑动切换，页位随状态保存恢复。
-                var page by rememberSaveable { mutableIntStateOf(0) }
+                var page by rememberSaveable {
+                    mutableIntStateOf(if (audioShelf.books.isNotEmpty() && novels.isEmpty() && manga.isEmpty() && history.isEmpty()) 1 else 0)
+                }
                 val pagerState = rememberPagerState(initialPage = page, pageCount = { 3 })
                 LaunchedEffect(pagerState.currentPage) { page = pagerState.currentPage }
                 Column(Modifier.fillMaxSize()) {
@@ -1389,7 +1401,13 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 item { LocalBookImportButton(ep, gateway, onOpen) }
-                                item { ShortChapterEntry { onOpen(Dest.ShortChapters) } }
+                                item {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow {
+                                        ShortChapterEntry { onOpen(Dest.ShortChapters) }
+                                        AudioImportButton(audioShelf.choose)
+                                    }
+                                }
                                 if (sortedNovels.isNotEmpty()) {
                                     item {
                                         WnSectionHeader("小说", count = sortedNovels.size,
@@ -1436,6 +1454,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                         }
                                     }
                                 }
+                                audiobookRows(audioShelf, onOpen)
                             }
                         } else {
                             LazyVerticalGrid(columns = GridCells.Fixed(3),
