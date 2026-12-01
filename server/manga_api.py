@@ -4053,7 +4053,7 @@ def _manga_auto_favorite(source, comic_id, title, cover="", touch=False):
     def _merge(data):
         _validate_favorites(data)
         item = _manga_identity_record(data, source, comic_id)
-        if title:
+        if title and (not item.get("title") or title != comic_id):
             item["title"] = str(title)
         if cover:
             item["cover"] = str(cover)
@@ -4169,6 +4169,9 @@ def api_manga_favorites():
                 _manga_stats_request(src, cid)
         if local_only_work(src, cid):
             v["cover"] = ""
+        if not v.get("title") or v["title"] == cid:
+            v["title"] = (_cached_detail.get("title") or
+                          manga_metadata.source_fields(src, cid).get("title") or cid)
         row = {"source": v.get("transport_source") or src,
                       "identity_source": identity_source,
                       "source_aliases": list(manga_source_aliases(src)),

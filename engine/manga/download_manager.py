@@ -1317,6 +1317,7 @@ class DownloadManager:
             try:
                 # 1) 获取章节列表
                 info_p = os.path.join(cache_root, "_info.json")
+                _detail = None
                 print(f"[manga-dl] worker {key} 章节获取 cache={cache_root}", flush=True)
                 chapters = None
                 cover = task.get("cover", "")
@@ -1347,7 +1348,7 @@ class DownloadManager:
                                       f"强制重拉", flush=True)
                             else:
                                 chapters = _cand
-                                if source == "komga" and title == comic_id:
+                                if title == comic_id:
                                     title = info.get("title") or title
                                 cover = info.get("cover") or cover
                     except Exception:
@@ -1358,11 +1359,8 @@ class DownloadManager:
                     # R37: 用独立变量承接详情对象。原实现在降级成功后仍访问主
                     # 渠道的 `d`，而 `d` 在主渠道抛异常时从未赋值 →
                     # UnboundLocalError，导致"降级明明拿到了章节却仍判失败"。
-                    _detail = None
                     try:
                         _detail = ad.comic_info(comic_id)
-                        if source == "komga" and title == comic_id:
-                            title = _detail.title
                         chapters = [c.row() if source == "komga" else
                                     {"id": c.id, "name": c.name, "group": c.group} for c in _detail.chapters]
                     except Exception as _e1:
@@ -1381,6 +1379,8 @@ class DownloadManager:
                                 print(f"[manga-dl] worker {key} 网页降级失败: {_e2}", flush=True)
                         if not chapters:
                             raise MangaError(f"章节获取失败: {_e1}") from _e1
+                    if title == comic_id:
+                        title = getattr(_detail, "title", "") or title
                     cover = (getattr(_detail, "cover", None) or cover)
                     # R36: 章节列表与已下载目录绑定——copymanga APP 与 copymanga_web
                     # 降级通道返回的章节 UUID 体系不同（实测《二人巴士》44章全不匹配），
@@ -1500,11 +1500,13 @@ class DownloadManager:
                 # R68: 封面贯通——任务启动/详情可能没带上封面(历史任务/缓存章节
                 # 路径), cover 空时补拉一次详情取封面(仅此一次,任务持久化后
                 # 不再重复; 渲染 10s 左右, 相对整本下载可忽略)
-                if not cover:
+                if not cover and _detail is None:
                     try:
                         print(f"[manga-dl] worker {key} 封面为空,补拉详情…", flush=True)
                         _d2 = ad.comic_info(comic_id)
                         cover = getattr(_d2, "cover", "") or cover
+                        if title == comic_id:
+                            title = getattr(_d2, "title", "") or title
                         if cover:
                             print(f"[manga-dl] worker {key} 补拉封面成功", flush=True)
                     except Exception as _ce:
@@ -1513,6 +1515,7 @@ class DownloadManager:
                     t = self._tasks.get(key)
                     if t:
                         t["total"] = total
+                        t["title"] = title
                         t["cover"] = cover or t.get("cover", "")
                 self.save()
                 done = 0
