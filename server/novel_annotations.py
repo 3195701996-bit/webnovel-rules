@@ -7,7 +7,7 @@ import sqlite3
 from flask import Blueprint, jsonify, request
 
 from engine import novel_annotations as marks
-from engine import annotation_archive, book_transfer
+from engine import annotation_archive, annotation_topics, book_transfer
 from engine.novel_locations import LocationError
 from engine.txt_catalog import CatalogConflict, catalog_change
 from server import novel_api, state
@@ -112,3 +112,51 @@ def export_marks(book_key):
     with _book(book_key) as (directory, data):
         result = marks.export(directory, data, body.get("items"), body.get("include_notes", False))
     return jsonify(ok=True, **result)
+
+
+@bp.get("/api/books/<book_key>/annotations/<ident>")
+def get_mark(book_key, ident):
+    with _book(book_key) as (directory, data):
+        return jsonify(ok=True, item=marks.get_item(directory, data, ident))
+
+
+@bp.post("/api/books/<book_key>/annotations/<ident>/tags")
+def set_mark_tags(book_key, ident):
+    body = _body()
+    with _book(book_key) as (directory, data):
+        return jsonify(ok=True, item=marks.change(directory, data, ident, body.get("revision"), tags=body.get("tags")))
+
+
+def _annotated_books():
+    root = Path(novel_api.BOOKS_DIR)
+    if not root.is_dir():
+        return
+    pending = root.parent / annotation_archive.FOLDER
+    restored = pending.is_dir() and any(pending.glob("*.json"))
+    for directory in sorted(root.iterdir()):
+        if (directory.name.startswith(".") or directory.is_symlink() or not directory.is_dir()
+                or not ((directory / marks.STORE).is_file() or restored and (directory / "_state.json").is_file())):
+            continue
+        try:
+            with _book(directory.name) as (_, data):
+                title = (data.get("book") or {}).get("name") or "未命名作品"
+                yield directory.name, title, marks.iter_items(directory, data)
+        except LocationError as exc:
+            if exc.status == 404:
+                continue  # Book moved to trash during enumeration.
+            raise
+        except FileNotFoundError:
+            if not directory.exists():
+                continue
+            raise
+
+
+@bp.get("/api/annotations/topics")
+def topic_list():
+    try:
+        page = int(request.args.get("page", 1))
+        if page < 1:
+            raise ValueError
+    except ValueError:
+        raise LocationError("页码应为正整数") from None
+    return jsonify(ok=True, **annotation_topics.catalog(_annotated_books(), request.args.get("tag"), page))

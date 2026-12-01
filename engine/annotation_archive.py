@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from engine import book_transfer as pack
+from engine import annotation_topics
 from engine import novel_annotations as marks
 from engine import novel_locations as loc
 from engine.txt_catalog import catalog_change
@@ -31,7 +32,7 @@ def validate(bundle, *, key=None, edition=None):
         raise _invalid()
     ids = set()
     for item in bundle["items"]:
-        if not isinstance(item, dict) or set(item) != FIELDS:
+        if not isinstance(item, dict) or set(item) - {"tags"} != FIELDS:
             raise _invalid()
         for field, length in (("id", 32), ("revision", 32), ("chapter_revision", 64)):
             if not isinstance(item[field], str) or not re.fullmatch(f"[0-9a-f]{{{length}}}", item[field]):
@@ -40,6 +41,8 @@ def validate(bundle, *, key=None, edition=None):
             raise _invalid()
         ids.add(item["id"])
         try:
+            if "tags" in item and annotation_topics.labels(item["tags"]) != item["tags"]:
+                raise _invalid()
             marks._style(item["color"], item["note"])
             for field, limit in (("url", marks.MAX_URL), ("title", pack.MAX_MANIFEST), ("quote", marks.MAX_QUOTE),
                                  ("before", loc.CONTEXT), ("after", loc.CONTEXT)):
@@ -131,6 +134,8 @@ def _insert(directory, bundle):
                            (r["id"], bundle["edition"], r["url"], r["title"], r["chapter_revision"],
                             p["paragraph"], p["offset"], q["paragraph"], q["offset"], r["quote"],
                             r["before"], r["after"], r["color"], r["note"], r["revision"]))
+                if cursor.rowcount and r.get("tags"):
+                    annotation_topics.write(db, r["id"], r["tags"])
                 if not cursor.rowcount and db.execute(
                         "SELECT edition FROM annotations WHERE id=?", (r["id"],)).fetchone()[0] != bundle["edition"]:
                     raise pack.TransferError("批注标识已属于另一个版本，请核对转移来源", 409)

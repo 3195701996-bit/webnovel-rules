@@ -8,6 +8,7 @@ import unicodedata
 from uuid import uuid4
 
 from engine import novel_locations as loc
+from engine import annotation_topics
 from engine.app_utils import cache_key_of, text_write_lock
 from engine.reading_time import image_markers
 
@@ -16,6 +17,7 @@ MAX_NOTE = 2000
 MAX_URL = 8192
 COLORS = ("yellow", "green", "blue", "rose")
 STORE = "_annotations.sqlite3"
+_UNSET = object()
 RECHECK = "原文已变化或无法唯一定位这处划线，请核对原章后重新选择。"
 
 
@@ -169,6 +171,9 @@ def _item(row):
     item = {k: row[k] for k in ("id", "revision", "url", "title", "chapter_revision", "quote", "color", "note")}
     item["start"] = {"paragraph": row["p0"], "offset": row["a0"]}
     item["end"] = {"paragraph": row["p1"], "offset": row["a1"]}
+    tags = annotation_topics.stored(row)
+    if tags:
+        item["tags"] = tags
     return item
 
 
@@ -180,14 +185,20 @@ def _row(db, edition, ident):
     return row
 
 
-def list_items(directory, state, url):
+def iter_items(directory, state, url=None):
     sql = "SELECT * FROM annotations WHERE edition=?"
     params = [_edition(directory, state)]
     if url is not None:
         params.append(_string(url, MAX_URL, "章节标识"))
         sql += " AND url=?"
     with _store(directory) as db:
-        return [] if db is None else [_item(row) for row in db.execute(sql + " ORDER BY rowid", params)]
+        if db is not None:
+            for row in db.execute(sql + " ORDER BY rowid", params):
+                yield _item(row)
+
+
+def list_items(directory, state, url):
+    return list(iter_items(directory, state, url))
 
 
 def create(directory, state, url, chapter_revision, start, end, quote, color, note):
@@ -217,7 +228,12 @@ def create(directory, state, url, chapter_revision, start, end, quote, color, no
         return _item(_row(db, edition, ident))
 
 
-def change(directory, state, ident, revision, *, style=None):
+def get_item(directory, state, ident):
+    with _store(directory) as db:
+        return _item(_row(db, _edition(directory, state), ident))
+
+
+def change(directory, state, ident, revision, *, style=None, tags=_UNSET):
     if not isinstance(revision, str) or not revision:
         raise loc.LocationError("请提供批注版本后再操作")
     edition = _edition(directory, state)
@@ -225,6 +241,12 @@ def change(directory, state, ident, revision, *, style=None):
         row = _row(db, edition, ident)
         if revision != row["revision"]:
             raise loc.LocationError("批注已被修改，请刷新列表后核对", 409)
+        if tags is not _UNSET:
+            tags = annotation_topics.labels(tags)
+            if tags != annotation_topics.stored(row):
+                annotation_topics.write(db, ident, tags)
+                db.execute("UPDATE annotations SET revision=? WHERE id=?", (uuid4().hex, ident))
+            return {**_item(_row(db, edition, ident)), "tags": tags}
         if style is None:
             db.execute("DELETE FROM annotations WHERE edition=? AND id=?", (edition, ident))
             return None
