@@ -2618,7 +2618,29 @@ def _rebuild_book_txt_local(book_key, d, chapters):
     return True, ""
 
 
-def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=False):
+
+def _uploaded_edition(request, key):
+    """Spool rather than holding a second full EPUB alongside the generated file."""
+    from engine.epub_editions import UPLOAD_LIMIT, read_previous
+    from tempfile import SpooledTemporaryFile
+    from werkzeug.exceptions import RequestEntityTooLarge
+
+    if request.content_length is not None and request.content_length > UPLOAD_LIMIT:
+        raise RequestEntityTooLarge()
+    sha = hashlib.sha256()
+    with SpooledTemporaryFile(max_size=2 << 20) as f:
+        while chunk := request.stream.read(256 << 10):
+            if f.tell() + len(chunk) > UPLOAD_LIMIT:
+                raise RequestEntityTooLarge()
+            sha.update(chunk)
+            f.write(chunk)
+        previous = read_previous(f, key)
+    return previous, sha.hexdigest()
+
+
+def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=False, update=False):
+    from engine.epub_editions import Edition, EditionConflict, LegacyEdition, digest
+    from werkzeug.exceptions import RequestEntityTooLarge
     from engine.reader_export import ChapterAssetError, build_reader_export
     from engine.cleaning_review import kept_ids, ReviewError
     d = os.path.join(BOOKS_DIR, book_key)
@@ -2638,24 +2660,60 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     def title(book):
         return re.sub(r'[\r\n\x00]', ' ', str(book.get("name") or book_key))
 
-    def build(snapshot, preview, inspect=False):
+    def build(snapshot, preview, inspect=False, edition=None):
         book = snapshot.get("book") or {}
         return build_reader_export(d, snapshot.get("chapters") or [], preserve=kept_ids(d),
                                    clean=clean == "1", omit_promotions=omit == "1",
-                                   preview=preview, inspect_epub=inspect, output_format=output_format,
+                                   preview=preview, inspect_epub=inspect, output_format=output_format, edition=edition,
                                    vertical=vertical == "1", book_key=book_key, book_title=title(book),
                                    author=str(book.get("author") or ""), language=book.get("language") or "",
                                    page_direction=book.get("page_direction") or "",
                                    book_metadata=book, local_import=snapshot.get("local_import"))
 
     try:
-        artifact, report = build(state, preview, inspect_epub)
+        edition = None
+        if update:
+            prior, file_sha = _uploaded_edition(request, book_key)
+            if isinstance(prior, LegacyEdition):
+                # Earlier exports have no source IDs. Only adopt an exact, unchanged
+                # prefix of the current edition, including notes, images and packaging.
+                current = build(state, preview=True)[1]['chapters']
+                if len(current) < prior.count:
+                    raise EditionConflict('旧版 EPUB 有章节在本机缺失，请保留原件并另行导出。')
+                end = current[prior.count - 1]['source_index']
+                prefix = {**state, 'chapters': state['chapters'][:end]}
+                regenerated, _ = build(prefix, preview=False)
+                with regenerated:
+                    prior = prior.verify(regenerated)
+            edition = Edition(book_key, prior)
+        artifact, report = build(state, preview, inspect_epub, edition=edition)
+        if update:
+            source_revision = report['revision']
+            update_revision = digest(['epub-update-v1', file_sha, source_revision])
+            changed = any(edition.changes.values())
+            if preview:
+                return jsonify(ok=True, revision=update_revision, file_sha256=file_sha, changed=changed,
+                               history_count=len(prior['history']), **edition.changes)
+            try:
+                latest = load_book_state(os.path.join(d, "_state.json"))
+                if revision != update_revision or not latest or build(latest, preview=True)[1]['revision'] != source_revision:
+                    raise EditionConflict('原文件、书籍或导出选项已变化，请重新预览。')
+                if not changed:
+                    raise EditionConflict('这份 EPUB 已是最新版本。')
+            except BaseException:
+                artifact.close()
+                raise
+            report['revision'] = update_revision
         if inspect_epub and revision == report["revision"]:
             # Input can change while XML/ZIP members are being read. Recompute the
             # content revision without writing a second EPUB before publishing links.
             latest = load_book_state(os.path.join(d, "_state.json"))
             if not latest or build(latest, preview=True)[1]["revision"] != revision:
                 return _err_json("检查期间书籍已变化，请重新预览", 409)
+    except EditionConflict as error:
+        return _err_json(str(error), 409)
+    except RequestEntityTooLarge:
+        return _err_json('所选 EPUB 超过 128 MiB', 413)
     except ChapterAssetError as error:
         return jsonify(ok=False, error=str(error), issue=error.issue), 400
     except ReviewError as error:
@@ -2731,6 +2789,16 @@ def api_check_epub_export(book_key):
     finally:
         with _epub_inspection_lock:
             _epub_inspecting.remove(key)
+
+
+@bp.post("/api/books/<book_key>/epub/update/preview")
+def api_preview_epub_update(book_key):
+    return _reader_edition(_safe_seg(book_key, "书籍"), preview=True, output_format="epub", update=True)
+
+
+@bp.post("/api/books/<book_key>/epub/update")
+def api_apply_epub_update(book_key):
+    return _reader_edition(_safe_seg(book_key, "书籍"), output_format="epub", update=True)
 
 
 @bp.route("/api/books/<book_key>/epub/preview")

@@ -15,6 +15,7 @@ from .cleaner import clean_text
 from .novel_review import review_chapter
 from .cleaning_review import chapter_id
 from .epub_export import EpubWriter
+from .epub_editions import Edition
 from .epub_export_integrity import check_export_integrity
 from .epub_assets import asset_path
 
@@ -64,7 +65,7 @@ def local_book_cover(book_dir, book, imported):
 
 def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False, preview=False,
                         output_format="txt", book_key="", book_title="", author="", language="", page_direction="", vertical=False, preserve=frozenset(),
-                        book_metadata=None, local_import=None, inspect_epub=False):
+                        book_metadata=None, local_import=None, inspect_epub=False, edition=None):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
     每个导出章节按连续序号命名，原始序号/标题在清单中保留。
@@ -95,6 +96,8 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         if output is not None and output_format == "epub":
             archive = resources.enter_context(ZipFile(output, "w", compression=ZIP_DEFLATED))
             epub = EpubWriter(archive, language, page_direction, vertical=vertical)
+            if edition is None:
+                edition = Edition(book_key)
         if output_format == "epub":
             cover_file, cover_bytes, notice = local_book_cover(book_dir, book_metadata or {}, local_import or {})
             digest.update(json.dumps(['cover', cover_file, notice], ensure_ascii=False).encode())
@@ -182,17 +185,23 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
                     if epub is not None:
                         epub.image(filename, data)
                     included_images.add(filename)
+            cid = edition.chapter(url, name, body, images) if edition is not None else None
             if epub is not None:
-                epub.chapter(heading, body, images)
+                epub.chapter(heading, body, images, cid=cid)
             elif output is not None:
                 output.write(encoded)
             exported.append({'source_index': index, 'export_index': number, 'name': name, 'heading': heading})
         if not exported:
             raise ValueError('没有可导出的本地正文章节')
+        if edition is not None:
+            edition.compare([book_title, author, language, page_direction, vertical, cover_file, clean, omit_promotions])
         if epub is not None:
+            history = edition.append_history(epub)
             epub.finish(book_key, book_title, author, cover_file)
+            edition.write_manifest(archive, history)
             archive.close()
-            issues = check_export_integrity(output, exported, collect=inspect_epub,
+            pages = [*exported, {'source_index': 0, 'name':'修订记录'}] if history else exported
+            issues = check_export_integrity(output, pages, collect=inspect_epub,
                                             chapter_ids=[cid for cid, _ in epub.chapters])
         if output is not None:
             output.seek(0)

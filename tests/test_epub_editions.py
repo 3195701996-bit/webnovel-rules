@@ -1,0 +1,192 @@
+"""Update a previously delivered EPUB through the public preview and download paths."""
+
+# ruff: noqa: F811 -- the shared pytest fixture is injected by name.
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import pytest
+from test_epub_preview_check import BASE, OPTIONS, library  # noqa: F401
+
+from engine.app_utils import cache_key_of
+from engine.epub_editions import MANIFEST
+
+
+def original(client):
+    revision = client.get(BASE + "/epub/preview", query_string=OPTIONS).json["revision"]
+    response = client.get(BASE + "/epub", query_string=dict(OPTIONS, revision=revision))
+    assert response.status_code == 200
+    return response.data
+
+
+def update(client, raw, revision=None, options=OPTIONS):
+    path = "/epub/update/preview" if revision is None else "/epub/update"
+    query = options if revision is None else dict(options, revision=revision)
+    return client.post(
+        BASE + path, data=raw, query_string=query, content_type="application/epub+zip"
+    )
+
+
+def append(directory, state, title, body, key):
+    ch = {"name": title, "url": f"local:variant/{key}"}
+    state["chapters"].append(ch)
+    (directory / (cache_key_of(ch["url"]) + ".cache")).write_text(body)
+    (directory / "_state.json").write_text(json.dumps(state))
+    return ch
+
+
+def inspect(raw):
+    with ZipFile(io.BytesIO(raw)) as archive:
+        manifest = json.loads(archive.read(MANIFEST))
+        root = ET.fromstring(archive.read("EPUB/nav.xhtml"))
+        links = [node.get("href") for node in root.findall(".//{*}a")]
+        pkg = ET.fromstring(archive.read("EPUB/package.opf"))
+        spine = [n.get("idref") for n in pkg.findall(".//{*}spine/{*}itemref")]
+        assert links == [r + ".xhtml" for r in spine]
+        log = archive.read("EPUB/revisions.xhtml") if "revisions" in spine else b""
+        return manifest, spine, "".join(ET.fromstring(log).itertext()) if log else ""
+
+
+def test_changing_order_duplicates_removals_history_and_urls(library):
+    app, folder, state = library
+    client = app.test_client()
+    saved = original(client)
+    manifest, paths, _ = inspect(saved)
+    assert paths == ["chapter-1", "chapter-2"]
+    assert len({r["key"] for r in manifest["chapters"]}) == 2
+    assert b"https://book.invalid" not in json.dumps(manifest).encode()
+    same = update(client, saved).json
+    assert same["file_sha256"] == hashlib.sha256(saved).hexdigest()
+    assert (
+        not same["changed"]
+        and update(client, saved, same["revision"]).status_code == 409
+    )
+    a, b = state["chapters"][-2:]
+    (folder / (cache_key_of(b["url"]) + ".cache")).write_text("改写后的蓝色雨伞。")
+    new = append(folder, state, "开场 <序>", "新作的序言。", "foreword")
+    state["chapters"] = [new, b, a]
+    (folder / "_state.json").write_text(json.dumps(state))
+    first = update(client, saved).json
+    assert first["added"] == [{"name": new["name"], "index": 1}]
+    assert first["revised"] == [{"name": b["name"], "index": 2}]
+    assert (
+        first["reordered"] and first["removed"] == [] and not first["metadata_changed"]
+    )
+    response = update(client, saved, first["revision"])
+    assert (
+        response.status_code == 200
+        and response.headers["X-Export-Revision"] == first["revision"]
+    )
+    one = response.data
+    record, paths, journal = inspect(one)
+    assert paths == ["chapter-3", "chapter-2", "chapter-1", "revisions"]
+    assert (
+        len(record["history"]) == 1
+        and new["name"] in journal
+        and "调整了章节顺序" in journal
+    )
+    assert not update(client, one).json["changed"]
+    state["chapters"].pop(1)
+    state["book"]["author"] = "新版作者"
+    (folder / "_state.json").write_text(json.dumps(state))
+    second = update(client, one).json
+    assert second["removed"] == [{"name": b["name"], "index": 2}]
+    assert (
+        not second["reordered"]
+        and second["metadata_changed"]
+        and second["history_count"] == 1
+    )
+    two = update(client, one, second["revision"]).data
+    record, paths, journal = inspect(two)
+    assert paths == ["chapter-3", "chapter-1", "revisions"]
+    assert len(record["history"]) == 2 and "移除" in journal and "新增" in journal
+
+
+def test_reject_stale_input_external_edits_and_unrelated_editions(library, tmp_path):
+    app, folder, state = library
+    client = app.test_client()
+    raw = original(client)
+    append(folder, state, "另一章", "新的一章。", "a")
+    preview = update(client, raw).json
+    append(folder, state, "再一章", "更多正文。", "b")
+    assert update(client, raw, preview["revision"]).status_code == 409
+    preview = update(client, raw).json
+    assert (
+        update(
+            client, raw, preview["revision"], {**OPTIONS, "vertical": "0"}
+        ).status_code
+        == 409
+    )
+    edited = io.BytesIO(raw)
+    with ZipFile(edited, "a") as zipfile:
+        zipfile.writestr("META-INF/my-bookmarks", "external mark")
+    assert update(client, edited.getvalue()).status_code == 409
+    assert update(client, b"not a zip").status_code == 400
+    foreign = io.BytesIO()
+    with ZipFile(foreign, "w") as archive:
+        archive.writestr("mimetype", "application/epub+zip")
+    assert update(client, foreign.getvalue()).status_code == 400
+    shutil.copytree(folder, tmp_path / "second-copy")
+    response = client.post("/api/books/second-copy/epub/update/preview", data=raw)
+    assert response.status_code == 409
+    assert (folder / "_state.json").read_text() == json.dumps(state)
+
+
+def test_official_epubcheck_for_updated_copy(library, tmp_path):
+    app, folder, state = library
+    jar = os.environ.get("EPUBCHECK_JAR")
+    if not jar and not shutil.which("epubcheck"):
+        pytest.skip("install EPUBCheck or set EPUBCHECK_JAR")
+    client = app.test_client()
+    raw = original(client)
+    append(folder, state, "复核", "新的普通段落。", "validate")
+    updated = update(client, raw, update(client, raw).json["revision"]).data
+    tool = [os.environ.get("JAVA", "java"), "-jar", jar] if jar else ["epubcheck"]
+    for label, data in [("original", raw), ("updated", updated)]:
+        path = tmp_path / (label + ".epub")
+        path.write_bytes(data)
+        run = subprocess.run(
+            [*tool, "--failonwarnings", str(path)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_legacy_export_accepts_verified_prefix_and_preserves_external_edits(library):
+    app, folder, state = library
+    client = app.test_client()
+    raw = original(client)
+
+    def legacy_copy(edit=False):
+        buf = io.BytesIO()
+        with ZipFile(io.BytesIO(raw)) as source, ZipFile(buf, "w") as result:
+            for item in source.infolist():
+                if item.filename != MANIFEST:
+                    content = source.read(item)
+                    if edit and item.filename == "EPUB/chapter-1.xhtml":
+                        content = content.replace(
+                            b"</p>", "<br/>个人笔记</p>".encode(), 1
+                        )
+                    result.writestr(item, content)
+        return buf.getvalue()
+
+    old = legacy_copy()
+    append(folder, state, "新增的第 3 章", "不改动前两章。", "new")
+    after = update(client, old).json
+    assert (
+        after["added"] == [{"name": "新增的第 3 章", "index": 3}]
+        and not after["revised"]
+    )
+    saved = update(client, old, after["revision"]).data
+    assert inspect(saved)[1] == ["chapter-1", "chapter-2", "chapter-3", "revisions"]
+    assert update(client, legacy_copy(edit=True)).status_code == 409
+    ch = state["chapters"][2]
+    (folder / (cache_key_of(ch["url"]) + ".cache")).write_text("修改旧章。")
+    assert update(client, old).status_code == 409

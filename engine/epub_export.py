@@ -99,8 +99,8 @@ class EpubWriter:
         self.archive.writestr('EPUB/assets/' + filename, data, compress_type=ZIP_STORED)
         self.images[filename] = MEDIA_TYPES[filename.rsplit('.', 1)[1]]
 
-    def chapter(self, heading, text, images, *, byline='', original_url=''):
-        cid = f'chapter-{len(self.chapters) + 1}'
+    def chapter(self, heading, text, images, *, cid=None, byline='', original_url=''):
+        cid = cid or f'chapter-{len(self.chapters) + 1}'
         self.chapters.append((cid, heading))
         path = f'EPUB/{cid}.xhtml'
         parts = _chapter_markup(heading, text, images, self.language, self.vertical, byline, original_url)
@@ -111,6 +111,11 @@ class EpubWriter:
         else:
             with self.archive.open(path, 'w') as member, TextIOWrapper(member, encoding='utf-8', newline='') as page:
                 page.writelines(parts)
+
+    def appendix(self, title, body):
+        self.chapters.append(('revisions', title))
+        self.archive.writestr('EPUB/revisions.xhtml',
+                              _page(title, '<h1>' + _xml(title) + '</h1>' + body, self.language, self.vertical))
 
     def finish(self, book_key, title, author, cover_file, *, sections=()):
         entries = [f'<li><a href="{cid}.xhtml">{_visible_text(heading, self.vertical)}</a></li>'
