@@ -23,6 +23,28 @@
 
 API 35 独立模拟器从馆方搜索 Hokusai，打开作品 111654《凯风快晴》，读取 `main` 并解码出 900 × 617 的 JPEG（249520 字节）。升级后同一来源返回新的每页条数。永久下载后停用来源，强停应用、开启飞行模式并确认无活动网络；冷启动读回同一作品、章节和图片，SHA-256 一致。文件导入另走实际设置页和系统选择器，核对选择后取消、等待确认、停用状态下升级、身份冲突后原 revision 保留。[馆方作品记录](https://openaccess-api.clevelandart.org/api/artworks/111654) · [在线及断网回归](../../android/app/src/androidTest/java/com/webnovel/mobile/MangaSourcePackageTest.kt) · [系统选文件回归](../../android/app/src/androidTest/java/com/webnovel/mobile/MangaSourceFileChooserTest.kt)
 
+### 复跑源包验收
+
+在仓库根目录用 `python -m pytest -q tests/test_manga_source_packages.py tests/test_baozi_excluded_work.py` 复跑隔离服务和浏览器用例。Android 使用 API 35 ARM64 专用模拟器和独立 debug 包。将下段保存为临时 `qa.init.gradle`；在 `android/` 执行 `./gradlew -I /实际路径/qa.init.gradle :app:assembleDebug :app:assembleDebugAndroidTest`，把两个 APK 安装到该模拟器。
+
+```groovy
+allprojects {
+    plugins.withId("com.android.application") {
+        androidComponents.finalizeDsl { dsl ->
+            dsl.buildTypes.debug.applicationIdSuffix = ".source005qa"
+        }
+    }
+}
+```
+
+测试 runner 为 `com.webnovel.mobile.source005qa.test/androidx.test.runner.AndroidJUnitRunner`。用 `adb -s "$avd" shell am instrument -w -e class <类或方法> <runner>` 运行；下表类名均位于 `com.webnovel.mobile`。联网实测使用首次安装的空测试库。
+
+| 顺序 | 类或方法 | 条件 |
+|---|---|---|
+| 1 | `MangaSourcePackageTest#realPublicPrintSurvivesUpgradeAndDisable` | 模拟器可访问馆方目录和图片 CDN，在 runner 前加 `-e live005 true`。 |
+| 2 | `MangaSourceFileChooserTest` | 系统 Downloads 可用；选档、升级和冲突使用每次新建的包 ID。 |
+| 3 | `MangaSourcePackageTest#coldOfflineReadAfterForceStop` | 保留第一步的包数据。强停测试应用，开启飞行模式、关闭 Wi-Fi 与移动数据，加 `-e offline005 true`。 |
+
 ## 原设计与研究边界
 
 下文记录 `ba1c5996` 上的原始设计、公开接口探测和后续验收条件。接口字段与当前支持范围以本文前两节为准。

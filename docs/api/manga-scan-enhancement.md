@@ -19,3 +19,5 @@ Web 的“用此图阅读”在当前章节保留一页增强，翻回该页可�
 从漫画阅读工具的“图像设置 → 扫描页增强与对比”进入。手机在同一位置切换原画和去网纹图，宽度至少 840 dp 且可用高度至少 600 dp 时并排显示。可放大同一区域，逐页对比后选择“本页使用增强”或“恢复本页原画”。关闭比较会丢弃未应用的预览；已应用的效果只跟随本章的一页，切章或退出阅读后恢复原图。
 
 服务运行时从现有阅读缓存或带原页码的本机图片路由取得原始字节。停服阅读直接复制已下载的本机页，调用相同的 Python 处理函数。返回图先解码，再允许应用。测试在断网 API 35 模拟器对手机、平板各走两条入口，验证稀疏目录原第 1、3 页、完整离线章的静态 WebP、超像素限制后的原画与重试入口、物理点击应用、恢复及原文件 SHA-256。[比较界面](../../android/app/src/main/java/com/webnovel/mobile/MangaScanComparison.kt) · [HTTP 与停服处理](../../android/app/src/main/java/com/webnovel/mobile/MangaScanPage.kt) · [原生像素回归](../../android/app/src/androidTest/java/com/webnovel/mobile/MangaScanComparisonTest.kt)
+
+复跑同一矩阵时，沿用[独立 debug 包构建方法](manga-source-packages.md#复跑源包验收)，把后缀与 runner 中的 `.source005qa` 换成 `.scan040qa`。使用断网专用模拟器；在 `MangaScanComparisonTest` 下分别运行 `compareWithLocalServerStopped` 和 `compareApplyAndRestoreSparsePage`。每次先强停测试应用。手机用 `wm size 800x1600`、`wm density 400`，传 `-e layout phone`；平板用 `wm size 1920x1360`、`wm density 280`，传 `-e layout tablet`。两种窗口均核查可点击的确认键和实际渲染的像素。
