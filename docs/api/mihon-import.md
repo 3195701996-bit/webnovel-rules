@@ -19,3 +19,5 @@
 | `POST /api/imports/mihon/apply` | 再传 `revision`、JSON 编码的 `selected` 数组（每项含 `id`、`version`）及 `options` 对象。`favorites`、`groups`、`read`、`resume` 必须均为布尔值。逐部返回 `imported`、`unchanged` 或 `failed`。 |
 
 备份或所选章节匹配情况与预览不符时，服务返回 409，要求重新预览。个别作品写入失败时可以重试，已经迁入的收藏和已读记录按身份合并。服务回归使用独立 protobuf 编码的双来源样本，核对了跳读、分组名、零起始页码、跨版本冲突和重复提交。[服务回归](../../tests/test_mihon_import.py)
+
+Android 模拟器通过系统文件选择器导入了独立编码样本和 Mihon 0.21.3 恢复后重新导出的备份。官方样本在本应用中产生了分组 Harbour Charts，保留跳读记录，并落到 Tide 3 第 2 页。Web 也通过书架入口导入同一份备份，核对保存的收藏和进度。[官方样本](../../tests/fixtures/mihon-0.21.3-harbour.tachibk) · [Web 书架操作](../../tests/test_mihon_import_web.py)
