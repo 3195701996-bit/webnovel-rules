@@ -135,7 +135,7 @@ private fun offlineNovel(root: File, cursor: DiskCursor): ShortcutResult {
     return ShortcutResult.Open(Dest.OfflineNovel(cursor.key, row.index, row, record.optInt("pct").coerceIn(0, 100)))
 }
 
-private fun offlineManga(root: File, source: String, comic: String, cursor: MangaShortcutPosition): ShortcutResult {
+internal fun offlineManga(root: File, source: String, comic: String, cursor: MangaShortcutPosition): ShortcutResult {
     // Old JM progress keys could contain a prefix while the media directory used the bare number.
     val diskId = if (source == "jm") {
         listOf("downloads", "_cache").flatMap { dir ->

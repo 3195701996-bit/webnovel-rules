@@ -76,6 +76,7 @@ internal fun MangaInboxScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
             val status = EngineData.mangaFavoriteCheckStatus(raw) ?: error("收藏检查状态无法读取")
             if (!status.running) {
                 if (observed) {
+                    ChapterNotices.refresh()
                     feedback = "检查完成 · ${status.succeeded} 部成功，${status.failed} 部失败"
                     revision++
                 }

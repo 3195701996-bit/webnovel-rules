@@ -78,6 +78,7 @@
             </intent-filter>
         </receiver>
 
+        <activity-alias android:name=".ChapterNoticeOpen" android:targetActivity=".MainActivity" android:exported="false" />
         <activity-alias
             android:name=".RecentReadingWidgetOpen"
             android:targetActivity=".MainActivity"

@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("pending_reader_shortcut", pendingShortcut?.action)
-        outState.putString(RecentReadingWidget.ANCHOR, pendingShortcut?.widgetAnchor)
+        outState.putString(RecentReadingWidget.ANCHOR, pendingShortcut?.anchor)
     }
 
     override fun onDestroy() {
@@ -1089,6 +1089,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
             }
             favoriteUpdateMessage = MangaFavoriteStartupCheck.statusMessage(state)
             if (!state.running) {
+                ChapterNotices.refresh()
                 if (!readFavorites()) {
                     favoriteUpdateMessage = "更新检查已结束，但收藏列表刷新失败，可重试"
                     MangaFavoriteStartupCheck.release(ep.instanceId)
@@ -2166,6 +2167,9 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
         Text("设置立刻生效并保存在本机，引擎重启或失败都不会丢。",
             style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim)
 
+        Spacer(Modifier.height(12.dp))
+        SectionTitle("通知")
+        ChapterNoticeControl(gateway, ep)
         Spacer(Modifier.height(12.dp))
         SectionTitle("家庭书库")
         ListRow("发布 OPDS", "选择可供本机其他阅读器获取的版本",

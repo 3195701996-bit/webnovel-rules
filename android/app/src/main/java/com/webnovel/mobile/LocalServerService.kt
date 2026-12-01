@@ -51,6 +51,7 @@ class LocalServerService : Service() {
     }
 
     private val binder = LocalBinder()
+    private var chapterNotices: ChapterNoticeMonitor? = null
     @Volatile private var runtime: PythonRuntime? = null
     @Volatile private var token: String = ""
     @Volatile private var port: Int = 0
@@ -91,6 +92,7 @@ class LocalServerService : Service() {
     }
 
     override fun onDestroy() {
+        chapterNotices?.close()
         // 有界清理；Activity 重建或系统回收时都不留孤儿线程/端口
         try { runtime?.stop("service_destroy") } catch (t: Throwable) { Log.w(TAG, "stop on destroy: $t") }
         super.onDestroy()
@@ -174,6 +176,10 @@ class LocalServerService : Service() {
         val st = rt.start()
         port = (st["port"] as? Number)?.toInt() ?: 0
         stateDesc = st["state"] as? String ?: "unknown"
+        chapterNotices?.close()
+        chapterNotices = if (stateDesc == "ready" && port > 0) {
+            ChapterNoticeMonitor(applicationContext, EngineEndpoint(st["instance_id"].toString(), port, token))
+        } else null
         if (port > 0) prefs().edit().putInt(KEY_PORT, port).apply()
         updateNotification(if (stateDesc == "ready") "运行中 · 127.0.0.1:$port" else "启动失败：${st["error"]}")
         Log.i(TAG, "服务状态=$stateDesc port=$port instance=${st["instance_id"]}")
@@ -196,6 +202,8 @@ class LocalServerService : Service() {
         stateDesc = st["state"] as? String ?: "stopped"
         recordReason(reason)
         if (stateDesc == "stopped") {
+            chapterNotices?.close()
+            chapterNotices = null
             runtime = null
             stopForegroundCompat()
             stopSelf()

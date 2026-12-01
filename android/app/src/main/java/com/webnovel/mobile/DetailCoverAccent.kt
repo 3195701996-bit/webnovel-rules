@@ -27,7 +27,7 @@ private fun localFile(root: File, relative: String, max: Int): File? {
     return file.takeIf { it.canonicalFile == File(root.canonicalFile, relative) && it.isFile && it.length() in 1..max.toLong() }
 }
 
-private fun mangaCover(root: File, cover: DetailCover.Manga): ByteArray? {
+internal fun mangaCover(root: File, cover: DetailCover.Manga): ByteArray? {
     val (source, id) = cover
     if (listOf(source, id).any { it.isBlank() || it.startsWith('.') || '/' in it || '\\' in it }) return null
     val canonical = OfflineStore.canonicalMangaSource(source)

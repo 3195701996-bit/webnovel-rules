@@ -79,6 +79,8 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
         const val PROBE_PATH = "/__mobile/health"
         const val STATUS_PATH = "/__mobile/status"
         const val COOKIE_NAME = "mobile_session"
+        internal fun requestClient(context: Context, ep: EngineEndpoint) =
+            EngineGateway(context.applicationContext).also { it.endpoint = ep }
     }
 
     private val gen = AtomicInteger(0)
@@ -136,7 +138,7 @@ open class EngineGateway(private val appContext: Context) : MangaSearchGateway {
     // belongs to the original engine even if rotation closes the Activity's binding.
     // This request-only gateway never binds or starts a service.
     internal open fun favoriteUndoWriter(ep: EngineEndpoint): MangaSearchGateway =
-        EngineGateway(appContext.applicationContext).also { it.endpoint = ep }
+        requestClient(appContext, ep)
 
     /** 统一连接流程；可重复调用，并发由代次守卫收敛 */
     suspend fun connect(onStage: ((String) -> Unit)? = null): EngineState {
