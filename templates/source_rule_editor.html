@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书源规则编辑与试跑</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/source_rule_editor.css">
+</head>
+<body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="rule-editor" data-uid="{{ uid }}" tabindex="-1">
+  <a id="back" class="btn" data-reader-parent href="/sources#source-rule-{{ uid|urlencode }}">← 返回来源管理</a>
+  <header><h1>编辑与试跑规则</h1><p id="source-name"></p></header>
+  <p id="load-status" role="status">正在读取书源规则…</p>
+  <button id="retry" class="btn" hidden>重新读取</button>
+  <div id="editor" hidden>
+    <label for="stage">采集阶段</label>
+    <select id="stage"></select>
+    <p id="adapter" hidden>此源实际采集使用内置适配器，兼容规则仅供查看和试跑。</p>
+    <a class="section-jump" href="#sample-title">跳到试跑样本</a>
+    <div class="editor-grid">
+      <section aria-labelledby="fields-title">
+        <h2 id="fields-title" tabindex="-1">阶段规则</h2>
+        <fieldset id="field-list" aria-labelledby="fields-title"></fieldset>
+        <div id="conflict" hidden>
+          <p id="conflict-message" role="status"></p>
+          <button id="compare" class="btn">查看最新规则</button>
+          <div id="latest"></div>
+          <button id="rebase" class="btn" hidden>保留我的修改并采用此版本</button>
+        </div>
+        <div class="rule-actions">
+          <button id="save" class="btn">保存本阶段规则</button>
+          <span id="save-status" role="status"></span>
+        </div>
+      </section>
+      <section aria-labelledby="sample-title">
+        <h2 id="sample-title" tabindex="-1">试跑样本</h2>
+        <form id="preview-form">
+          <fieldset class="sample-modes"><legend>样本来源</legend>
+            <label><input type="radio" name="sample-mode" value="url" checked> 读取 URL</label>
+            <label><input type="radio" name="sample-mode" value="paste"> 粘贴 HTML / JSON</label>
+          </fieldset>
+          <label for="sample-url" id="url-label">样本 URL</label>
+          <input id="sample-url" type="url" placeholder="https://" required>
+          <div id="paste-area" hidden><label for="sample">样本 HTML / JSON</label>
+            <textarea id="sample" rows="6" spellcheck="false"></textarea>
+          </div>
+          <button class="btn primary" type="submit">试跑当前草稿</button>
+        </form>
+        <section class="results" aria-labelledby="result-title">
+          <h3 id="result-title" tabindex="-1">试跑结果</h3>
+          <p id="preview-status" role="status"></p>
+          <p id="sample-address"></p>
+          <ol id="steps"></ol>
+          <a class="section-jump" href="#fields-title">回到阶段规则</a>
+        </section>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/reader_child_parent.js"></script>
+<script src="/static/js/source_rule_editor.js"></script>
+</body>
+</html>

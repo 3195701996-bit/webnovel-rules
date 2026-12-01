@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>.sources-page .source-row .ops { flex-wrap:wrap; }</style>
 </head>
 <body class="reader-shell shell-child sources-page">
 {% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
@@ -73,6 +74,7 @@
 <script src="/static/js/reader_child_parent.js"></script>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/source_sample.js"></script>
+<script src="/static/js/source_rule_return.js"></script>
 <script>
 // R53: 一键检验全部启用书源——后台异步逐源检验，前端轮询实时反馈
 let _checkingAll = false;
@@ -284,6 +286,7 @@ function renderSources() {
   gf.value = prevGroup;   // 15s 自动刷新后保留分组选择
   const box = $('#source-list');
   // 刷新保留勾选：重建 DOM 前记录，重建后回填（自动刷新/校验后不丢选择）
+  const editorFocus = document.activeElement?.closest?.('.rule-editor-link')?.id;
   const prevSel = new Set(selectedUids());
   if (!sources.length) { box.innerHTML = '<div class="empty">暂无书源，请在上方导入</div>'; updateBatchUI(); return; }
   box.innerHTML = '';
@@ -333,6 +336,8 @@ function renderSources() {
         <div class="surl">${esc(s.bookSourceUrl)}</div>
         <div class="sstatus">${validMark}</div>
         <div class="ops">
+          <a class="btn small rule-editor-link" id="source-rule-${esc(s.uid)}" aria-label="编辑与试跑 ${esc(s.bookSourceName)}"
+             href="/sources/${encodeURIComponent(s.uid)}/rule-editor">编辑与试跑</a>
           <button class="btn small sample-btn" data-uid="${esc(s.uid)}" data-name="${esc(s.bookSourceName)}">验证样章</button>
           ${s.rollback_revision ? `<button class="btn small revert-rule" data-uid="${esc(s.uid)}" data-revision="${esc(s.rollback_revision)}">撤回规则更新</button>` : ''}
           <button class="btn small val-btn" data-uid="${s.uid}">重新校验</button>
@@ -341,6 +346,7 @@ function renderSources() {
       box.appendChild(row);
     }
   }
+  if (editorFocus) document.getElementById(editorFocus)?.focus({preventScroll:true});
   updateBatchUI();   // 与“全选”状态同步（选择已回填）
   if (!filtered.length) {
     box.innerHTML = '<div class="empty">没有匹配的书源</div>';

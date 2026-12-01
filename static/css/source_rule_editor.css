@@ -1,0 +1,37 @@
+.rule-editor {
+  max-width:72rem; margin:auto; padding:1.25rem clamp(.8rem,3vw,2.5rem) 3rem;
+  overflow-wrap:anywhere;
+}
+.rule-editor header { margin:1rem 0; }
+.rule-editor h1 { font-size:clamp(1.45rem,3vw,2rem); line-height:1.3; }
+.rule-editor h2 { margin-bottom:.75rem; font-size:1.18rem; }
+.rule-editor h3 { font-size:1rem; }
+.rule-editor #source-name { color:var(--text-secondary); }
+.rule-editor fieldset { min-width:0; border:0; margin:0; padding:0; }
+.rule-editor label, .rule-editor legend { font-weight:600; }
+.rule-editor select, .rule-editor input[type=url], .rule-editor textarea {
+  width:100%; margin:.25rem 0 .8rem; padding:.55rem .65rem; border:1px solid var(--border);
+  border-radius:6px; color:var(--text); background:var(--bg-card); font:inherit;
+}
+.rule-editor select, .rule-editor .btn { min-height:44px; }
+.rule-editor select { display:block; max-width:23rem; }
+.rule-editor textarea { display:block; resize:vertical; font: .92rem/1.55 ui-monospace,monospace; }
+.rule-editor label small { margin-inline-start:.5em; color:var(--text-secondary); font-weight:400; }
+.rule-editor .editor-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(1.25rem,3vw,3rem); }
+.rule-editor .editor-grid > section { min-width:0; border-top:1px solid var(--border); padding-top:.8rem; }
+.rule-editor .sample-modes { margin-bottom:.5rem; }
+.rule-editor .sample-modes label { display:inline-flex; min-height:44px; gap:.4rem; align-items:center; margin-inline-end:1rem; font-weight:400; }
+.rule-editor .rule-actions { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
+.rule-editor #adapter, .rule-editor #conflict { padding:.7rem; margin:0 0 .9rem; background:var(--bg-elevated); border-inline-start:3px solid var(--accent); }
+.rule-editor #conflict button { margin:.4rem 0; }
+.rule-editor .results { margin-top:1rem; }
+.rule-editor #steps { list-style:none; padding:0; }
+.rule-editor #steps li { padding:.6rem 0; border-top:1px solid var(--border); }
+.rule-editor pre { white-space:pre-wrap; overflow-wrap:anywhere; font:.88rem/1.5 ui-monospace,monospace; margin:.25rem 0; }
+.rule-editor #sample-address, .rule-editor #save-status { color:var(--text-secondary); font-size:.9rem; }
+.rule-editor [data-error] { color:var(--red); }
+.rule-editor .section-jump { display:none; }
+@media(max-width:899px) {
+  .rule-editor .editor-grid { grid-template-columns:minmax(0,1fr); }
+  .rule-editor .section-jump { display:inline-flex; align-items:center; min-height:44px; }
+}
