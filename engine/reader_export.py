@@ -38,7 +38,7 @@ def _asset_bytes(book_dir, filename, label):
     return data
 
 
-def _export_cover(book_dir, book, imported):
+def local_book_cover(book_dir, book, imported):
     filename = book.get("epub_cover")
     if filename:
         return filename, _asset_bytes(book_dir, filename, '封面'), ''
@@ -96,7 +96,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             archive = resources.enter_context(ZipFile(output, "w", compression=ZIP_DEFLATED))
             epub = EpubWriter(archive, language, page_direction, vertical=vertical)
         if output_format == "epub":
-            cover_file, cover_bytes, notice = _export_cover(book_dir, book_metadata or {}, local_import or {})
+            cover_file, cover_bytes, notice = local_book_cover(book_dir, book_metadata or {}, local_import or {})
             digest.update(json.dumps(['cover', cover_file, notice], ensure_ascii=False).encode())
             image_report.update(has_cover=bool(cover_file), cover_notice=notice,
                                 can_fetch_cover=notice in ('封面尚未缓存', '本地书源封面无法解码') and not local_import)

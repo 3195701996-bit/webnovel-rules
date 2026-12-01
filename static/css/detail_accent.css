@@ -1,0 +1,41 @@
+.detail-accent-picker {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .65rem;
+  margin-block:0 .8rem; font-size:.9rem; color:var(--text-secondary);
+}
+.detail-accent-picker label {
+  display:inline-flex; align-items:center; gap:.35rem; min-height:44px;
+  color:var(--text-primary); cursor:pointer;
+}
+.detail-accent-picker input { accent-color:var(--accent); }
+.detail-accent-picker button {
+  min-height:44px; max-width:100%; padding:.35rem .65rem; font:inherit;
+  border:1px solid var(--border); border-radius:8px;
+  color:var(--text-primary); background:var(--bg-elevated); cursor:pointer;
+}
+.detail-accent-picker :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#shell-main[data-cover-accent] {
+  --accent:var(--cover-ink);
+  --accent-hover:color-mix(in srgb,var(--cover-ink) 85%,black);
+  --accent-pressed:color-mix(in srgb,var(--cover-ink) 72%,black);
+  --accent-soft:color-mix(in srgb,var(--cover-ink) 10%,transparent);
+  --on-accent:white;
+}
+#shell-main[data-cover-accent] .manga-head {
+  --text-secondary:#505f69; --text-dim:var(--text-secondary);
+  --chapter-warning-ink:#744010;
+  padding:.8rem; margin-bottom:.65rem; border-radius:10px;
+  border-inline-start:4px solid var(--accent);
+  background:color-mix(in srgb,var(--cover-sample) 8%,white);
+}
+#shell-main[data-cover-accent] .manga-head .title { color:var(--accent); }
+#shell-main[data-cover-accent] .fn-continue:hover {
+  background:var(--accent-hover); filter:none;
+}
+@media (prefers-color-scheme:dark) {
+  #shell-main[data-cover-accent] .manga-head {
+    --accent:var(--cover-light); --chapter-warning-ink:#ffd096;
+    --bg-elevated:#303840; --text-primary:#f4f7f9; --text-secondary:#d4dce1;
+    --text:var(--text-primary); --text-dim:var(--text-secondary);
+    color:var(--text-primary); background:color-mix(in srgb,var(--cover-sample) 12%,#192128);
+  }
+}

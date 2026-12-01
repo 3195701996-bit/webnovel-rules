@@ -1804,6 +1804,29 @@ def api_original_local_book(book_key):
                          "application/epub+zip" if fmt == "epub" else "application/octet-stream")
 
 
+@bp.get("/api/books/<book_key>/local-cover")
+def api_book_local_cover(book_key):
+    """Existing edition cover, including pre-upgrade EPUBs and saved source covers."""
+    from engine.epub_assets import MEDIA_TYPES
+    from engine.reader_export import local_book_cover
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    state = load_book_state(str(directory / "_state.json"))
+    if not state:
+        abort(404)
+    try:
+        name, data, _ = local_book_cover(directory, state.get("book") or {},
+                                         state.get("local_import") or {})
+    except (ValueError, OSError):
+        return _err_json("本地封面暂时无法读取", 422)
+    if name:
+        response = Response(data, mimetype=MEDIA_TYPES[Path(name).suffix[1:]])
+        response.headers["X-Content-Type-Options"] = "nosniff"
+    else:
+        response = Response(status=204)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.get("/api/books/<book_key>/assets/<filename>")
 def api_book_asset(book_key, filename):
     from engine.epub_assets import asset_path, MEDIA_TYPES
@@ -2329,8 +2352,10 @@ def api_search_detail():
                                             "name": book.name,
                                             "ts": time.time()}
             _toc_cache_save()
+        key = book_key_of(source_uid, book_url)
         return jsonify({
             "ok": True,
+            "local_cover_key": key if (Path(BOOKS_DIR) / key / "_state.json").is_file() else None,
             "name": book.name,
             "author": getattr(book, "author", "") or "",
             "cover": getattr(book, "cover", "") or "",

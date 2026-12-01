@@ -165,6 +165,7 @@
 <link rel="stylesheet" href="/static/css/related_works.css">
 <link rel="stylesheet" href="/static/css/edition_links.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/detail_accent.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -224,7 +225,7 @@
       <div id="subtitle" class="sub"></div>
       <div id="desc"></div>
       <button id="desc-toggle" type="button" aria-controls="desc" aria-expanded="false" hidden>展开简介</button>
-      <div id="few-chapters-warning" style="display:none;margin-top:8px;font-size:.78rem;color:#ff9d5c;background:rgba(255,157,92,.1);border:1px solid rgba(255,157,92,.3);border-radius:8px;padding:8px 10px;line-height:1.5;"></div>
+      <div id="few-chapters-warning" style="display:none;margin-top:8px;font-size:.78rem;color:var(--chapter-warning-ink,#ff9d5c);background:rgba(255,157,92,.1);border:1px solid rgba(255,157,92,.3);border-radius:8px;padding:8px 10px;line-height:1.5;"></div>
     </div>
   </div>
 
@@ -233,6 +234,7 @@
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>读取收藏状态…</button>
     <a class="op-btn" href="#catalog-heading">目录</a>
   </div>
+  {% include 'detail_accent.html' %}
   <div id="detail-favorite-feedback" role="region" aria-label="收藏操作反馈" tabindex="-1"></div>
   <!-- 5. 阅读进度提示 -->
   <div class="history-tip" id="history-tip" style="display:none;">
@@ -441,6 +443,7 @@
 <script src="/static/js/manga_metadata_cbz.js"></script>
 <script src="/static/js/manga_eink_export.js"></script>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
@@ -738,6 +741,7 @@ async function load() {
     descriptionCleanup = mountMangaDescription($('#desc'), $('#desc-toggle'), detail.description || detail.intro);
     const cover = $('#cover');
     const coverUrl = detailCoverUrl();
+    detailAccent.setSource('/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/cover?catalog=local');
     cover.hidden = !coverUrl;
     cover.onerror = () => { cover.hidden = true; };
     if (coverUrl) cover.src = coverUrl; else cover.removeAttribute('src');

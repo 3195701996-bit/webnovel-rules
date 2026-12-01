@@ -113,6 +113,7 @@
 <link rel="stylesheet" href="/static/css/related_works.css">
 <link rel="stylesheet" href="/static/css/edition_links.css">
 <link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/detail_accent.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -145,6 +146,7 @@
     <button class="fn-btn fn-download" id="dl-btn" style="display:none;">↓ 下载本书</button>
     <a class="op-btn" href="#catalog-label" id="jump-catalog" hidden>目录</a>
   </div>
+  {% include 'detail_accent.html' %}
   <details class="novel-tools" id="novel-tools" hidden>
     <summary class="op-btn">更多工具</summary>
     <div class="novel-tools-actions">
@@ -228,6 +230,7 @@
 {% include 'novel_cleaning_rules.html' %}
 {% include 'edition_links.html' %}
 <script src="/static/js/common.js"></script>
+<script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
 <script src="/static/js/toc_render.js"></script>
 <script src="/static/js/novel_chapter_filters.js"></script>
@@ -253,11 +256,11 @@ function showShelfLink(item, ...metadata) {
   a.href = '/shelves?' + editionQuery(query, ...metadata); a.hidden = false;
   $('#reading-status').href = '/reading-status?' + query; $('#reading-status').hidden = false;
 }
-function setCover(url) {
+function setCover(url, localCover = '') {
   const frame = $('#cover');
   frame.replaceChildren();
   frame.hidden = !url;
-  if (!url) return;
+  if (!url) { detailAccent.setSource(localCover); return; }
   const img = new Image();
   img.alt = '作品封面';
   img.decoding = 'async';
@@ -266,6 +269,7 @@ function setCover(url) {
   };
   frame.appendChild(img);
   img.src = url;
+  detailAccent.setSource(localCover, url === localCover ? img : null);
 }
 function fmtWords(w) { if (!w) return ''; const n = parseInt(w); if (!n) return w; return n >= 10000 ? Math.round(n/10000) + '万字' : n + '字'; }
 function showPublisherAccessibility(declaration) {
@@ -406,7 +410,9 @@ async function loadLibraryMode() {
     showShelfLink({key:KEY,title:d.name || NAME || KEY}, d);
     const sourceLabel = d.local_import ? '本地导入' : (d.source_uid || '');
     $('#sub').textContent = [d.author, sourceLabel].filter(Boolean).join(' · ');
-    setCover(d.cover_asset ? '/api/books/' + encodeURIComponent(KEY) + '/assets/' + encodeURIComponent(d.cover_asset) : '');
+    const bookPath = '/api/books/' + encodeURIComponent(KEY);
+    const asset = d.cover_asset ? bookPath + '/assets/' + encodeURIComponent(d.cover_asset) : '';
+    setCover(asset, asset || bookPath + '/local-cover');
     $('#book-progress').textContent = '';
     if (d.intro) { $('#intro-text').textContent = d.intro; $('#intro').style.display = ''; }
     const info = [];
@@ -727,7 +733,7 @@ async function loadSearchDetail(src, gen, signal, work, fromLink) {
     showPublisherAccessibility(d.publisher_accessibility);
     showRelatedFor({kind:'novel',source:src.source_uid,url:src.book_url,author:d.author});
     // 封面
-    setCover(d.cover || '');
+    setCover(d.cover || '', d.local_cover_key ? '/api/books/' + encodeURIComponent(d.local_cover_key) + '/local-cover' : '');
     $('#sub').textContent = (src.source_name || '') + (d.update_time ? ' · 更新：' + d.update_time : '');
     const info = [];
     if (d.chapter_count) info.push('<span class="info-item">共 ' + d.chapter_count + ' 章</span>');
