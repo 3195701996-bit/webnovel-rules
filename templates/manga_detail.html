@@ -33,6 +33,11 @@
 .op-read { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 .op-like:hover { border-color:var(--accent-2); color:var(--text-primary); }
 .op-fav { border-color:color-mix(in srgb,var(--accent) 45%,transparent); color:var(--accent); }
+#detail-favorite-feedback { flex-basis:100%; min-width:0; }
+#detail-favorite-feedback:empty { display:none; }
+#detail-favorite-feedback > div { display:flex; align-items:center; gap:.75rem; padding:.55rem .75rem; border:1px solid var(--border); border-radius:10px; background:var(--bg-elevated); }
+#detail-favorite-feedback span { flex:1; min-width:0; overflow-wrap:anywhere; }
+#detail-favorite-feedback button { flex:none; min-height:44px; }
 .op-btn:disabled { opacity:.62; cursor:wait; }
 /* 4. 功能按钮区（下载/继续阅读） */
 .fn-row { display:flex; gap:10px; padding:0 0 12px; flex-wrap:wrap; }
@@ -241,6 +246,7 @@
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
     <button class="op-btn op-fav" onclick="toggleFav()" disabled>🔖 读取收藏状态…</button>
+    <div id="detail-favorite-feedback" role="region" aria-label="收藏操作反馈" tabindex="-1"></div>
     <section id="favorite-auto-download" aria-labelledby="auto-download-title" hidden>
       <div class="auto-download-row">
         <label id="auto-download-title" for="auto-download-switch">自动下载新章</label>
@@ -453,6 +459,7 @@
 <script src="/static/js/manga_local_manager.js"></script>
 <script src="/static/js/manga_update_preview.js"></script>
 <script src="/static/js/manga_favorite_auto_download.js"></script>
+<script src="/static/js/library_favorite_undo.js"></script>
 <script src="/static/js/manga_chapter_tools.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -472,6 +479,15 @@ let detail = null;
 let readingHistoryReady = false;
 const syncAutoDownload = mountMangaFavoriteAutoDownload(
   $('#favorite-auto-download'), $('.op-fav'), SOURCE, CID);
+const favoriteFeedback = $('#detail-favorite-feedback');
+const removeDetailFavorite = bindFavoriteRemoval(favoriteFeedback, () => detail && loadFavState(), {
+  confirmRemoval:false,
+  focusTarget() {
+    if (!$('.op-fav').disabled) return $('.op-fav');
+    const retry = $('#favorite-error button');
+    return retry.offsetWidth && !retry.disabled ? retry : favoriteFeedback;
+  },
+});
 
 function renderOptionalInfo(row, value, label, labelClass) {
   const text = String(value || '').trim();
@@ -881,21 +897,20 @@ function openReader(idx, pg) {
 async function toggleFav() {
   const btn = document.querySelector('.op-fav');
   if (btn.disabled) return;
-  const isFav = btn.dataset.fav === '1';
-  if (isFav) syncAutoDownload(false);
-  try {
-    const result = isFav
-      ? await requestJSON('/api/manga/favorites/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID),
-        {method: 'DELETE', button: btn})
-      : await requestJSON('/api/manga/favorites', {method: 'POST', button: btn,
-        body: {source: SOURCE, comic_id: CID, ...sourceMetadata()}});
-    if (result.ok === false) throw new Error(result.error || '收藏操作未完成');
-    renderFavorite(btn, !isFav);
-    alert(isFav ? '已取消收藏' : '已加入收藏');
-  } catch (e) {
-    if (isFav) renderFavorite(btn, true);
-    alert('收藏操作失败：' + ((e && e.message) || e));
+  if (btn.dataset.fav === '1') {
+    return removeDetailFavorite({source:SOURCE, comic_id:CID, title:detail.title}, btn, CID);
   }
+  favoriteFeedback.inert = true;
+  try {
+    const result = await requestJSON('/api/manga/favorites', {method: 'POST', button: btn,
+      body: {source: SOURCE, comic_id: CID, ...sourceMetadata()}});
+    if (result.ok === false) throw new Error(result.error || '收藏操作未完成');
+    favoriteFeedback.replaceChildren();
+    renderFavorite(btn, true);
+    alert('已加入收藏');
+  } catch (e) {
+    alert('收藏操作失败：' + ((e && e.message) || e));
+  } finally { favoriteFeedback.inert = false; }
 }
 function renderFavorite(btn, isFav) {
   btn.dataset.fav = isFav ? '1' : '0';
@@ -921,7 +936,8 @@ async function loadFavState() {
   const errorBox = document.getElementById('favorite-error');
   const errorText = document.getElementById('favorite-error-text');
   const retry = errorBox.querySelector('button');
-  if (retry.disabled) return;
+  const read = Symbol();
+  retry.currentRead = read;
   retry.disabled = true;
   btn.disabled = true;
   syncAutoDownload(false);
@@ -931,6 +947,7 @@ async function loadFavState() {
     const useList = r.status === 404 || r.status === 405;
     if (useList) r = await fetch('/api/manga/favorites', {cache:'no-store'});
     const d = await r.json();
+    if (retry.currentRead !== read) return;
     if (!r.ok || d.recoverable) throw new Error(d.error || `HTTP ${r.status}`);
     if (useList ? !Array.isArray(d.favorites) : typeof d.favorite !== 'boolean')
       throw new Error('服务器返回的收藏状态不完整');
@@ -939,11 +956,14 @@ async function loadFavState() {
     renderFavorite(btn, isFav);
     btn.disabled = false;
     errorBox.style.display = 'none';
+    return isFav;
   } catch(e) {
+    if (retry.currentRead !== read) return;
     errorText.textContent = `收藏状态暂不可用：${String(e.message || e)}`;
     errorBox.style.display = 'block';
+    return null;
   } finally {
-    retry.disabled = false;
+    if (retry.currentRead === read) retry.disabled = false;
   }
 }
 // Returning from the inbox or another tab can change both membership and the baseline.
@@ -951,9 +971,6 @@ function refreshVisibleFavorite() {
   if (!document.hidden && detail && !$('.op-fav').disabled) loadFavState();
 }
 document.addEventListener('visibilitychange', refreshVisibleFavorite);
-window.addEventListener('pageshow', event => {
-  if (event.persisted) refreshVisibleFavorite();
-});
 function showMore() {
   if (!detail) return;
   $('#detail-more-status').textContent = '';

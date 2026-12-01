@@ -1,6 +1,11 @@
 // Receipts belong to this visit. Each removed favorite keeps its own deadline.
-function bindFavoriteRemoval(panel, reload) {
-  const refresh = document.getElementById('btn-favorite-manga-refresh');
+function shelfFavoriteFocus(key) {
+  const card = Array.from(document.querySelectorAll('.favorite-manga-card')).find(
+    node => !node.hidden && node._favoriteKey === key);
+  return card?.querySelector('.favorite-manga-remove') || document.getElementById('btn-favorite-manga-refresh');
+}
+
+function bindFavoriteRemoval(panel, reload, {focusTarget = shelfFavoriteFocus, confirmRemoval = true} = {}) {
   const busy = new Set();
   let visit = 0;
 
@@ -13,9 +18,12 @@ function bindFavoriteRemoval(panel, reload) {
     return {row, message, title};
   }
 
-  function finish(item, text, focusTarget = refresh) {
+  function finish(item, text, key, returnFocus = false) {
     const {row, message} = item;
-    if (row.contains(document.activeElement)) focusTarget.focus();
+    if (!row.isConnected) return;
+    if (row.contains(document.activeElement) || (returnFocus && document.activeElement === document.body)) {
+      focusTarget(key).focus();
+    }
     row.querySelector('button')?.remove();
     message.textContent = '《' + item.title + '》' + text;
     setTimeout(() => row.remove(), 5500);
@@ -48,28 +56,24 @@ function bindFavoriteRemoval(panel, reload) {
       if (remaining() <= 0) { expire(); return; }
       const restoreFocus = document.activeElement === button;
       button.disabled = true;
+      sourceButton.inert = true;
       item.message.textContent = '正在恢复《' + item.title + '》的收藏…';
       try {
         const result = await request(url + '/undo', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({undo_token:data.undo_token})});
+          body:JSON.stringify({undo_token:data.undo_token})}).finally(() => { sourceButton.inert = false; });
         if (result.restored !== true) throw Error('未收到恢复确认。');
         if (!item.row.isConnected) return;
-        const list = await reload();
+        const state = await reload();
         if (!item.row.isConnected) return;
-        const card = Array.from(document.querySelectorAll('.favorite-manga-card')).find(
-          node => !node.hidden && node._favoriteKey === key);
-        const target = card?.querySelector('.favorite-manga-remove') || refresh;
-        finish(item, list === null ? '已恢复收藏。列表暂时无法刷新。' : '已恢复收藏。', target);
-        if (restoreFocus && document.activeElement === document.body) target.focus();
+        finish(item, state === null ? '已恢复收藏。收藏状态暂时无法刷新。' : '已恢复收藏。', key, restoreFocus);
       } catch (error) {
         if (!item.row.isConnected) return;
         if (error.status === 409 || error.status === 410) {
-          finish(item, '：' + error.message);
-          if (restoreFocus && document.activeElement === document.body) refresh.focus();
           await reload();
+          finish(item, '：' + error.message, key, restoreFocus);
         } else {
           item.message.textContent = '未能确认《' + item.title + '》是否恢复，请刷新核对，或在期限内重试。';
-          if (remaining() <= 0) { finish(item, '的撤销结果未确认，请刷新收藏核对。'); return; }
+          if (remaining() <= 0) { finish(item, '的撤销结果未确认，请刷新收藏核对。', undefined, restoreFocus); return; }
           button.disabled = false;
           if (restoreFocus && document.activeElement === document.body) button.focus();
           setTimeout(() => { if (button.isConnected && !button.disabled) expire(); }, remaining());
@@ -88,18 +92,20 @@ function bindFavoriteRemoval(panel, reload) {
   return async function remove(comic, sourceButton, key) {
     if (busy.has(key)) return;
     const title = comic.title || comic.comic_id;
-    if (!confirm('取消收藏《' + title + '》？')) return;
+    if (confirmRemoval && !confirm('取消收藏《' + title + '》？')) return;
     const url = '/api/manga/favorites/' + encodeURIComponent(comic.source) + '/' + encodeURIComponent(comic.comic_id);
     const currentVisit = visit;
     busy.add(key);
     sourceButton.disabled = true;
     const sent = performance.now();
+    let needsFocus = false;
+    let acknowledged = false;
     try {
       const data = await request(url + '?undo=1', {method:'DELETE'});
       if (visit !== currentVisit) return;
       if (data.removed === false) {
         finish(notice(title), '已经不在收藏中。');
-        if (document.activeElement === document.body) refresh.focus();
+        needsFocus = true;
       } else {
         if (data.removed !== true || typeof data.undo_token !== 'string' || !data.undo_token ||
             !Number.isFinite(data.expires_at) || !(Number.isFinite(data.undo_seconds) && data.undo_seconds > 0))
@@ -115,10 +121,10 @@ function bindFavoriteRemoval(panel, reload) {
           offer(notice(title), url, data, deadline, key, sourceButton);
         } else {
           finish(notice(title), '已取消收藏，撤销时间已过。');
-          if (document.activeElement === document.body) refresh.focus();
+          needsFocus = true;
         }
       }
-      await reload();
+      acknowledged = true;
     } catch (error) {
       if (visit !== currentVisit) return;
       finish(notice(title), '的取消结果未确认，请刷新收藏核对。');
@@ -126,11 +132,13 @@ function bindFavoriteRemoval(panel, reload) {
         sourceButton.disabled = false;
         sourceButton.focus();
       }
+    }
+    sourceButton.disabled = false;
+    try {
+      if (acknowledged) await reload();
+      if (visit === currentVisit && needsFocus && document.activeElement === document.body) focusTarget().focus();
     } finally {
-      if (visit === currentVisit) {
-        busy.delete(key);
-        sourceButton.disabled = false;
-      }
+      if (visit === currentVisit) busy.delete(key);
     }
   };
 }

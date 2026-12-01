@@ -271,16 +271,21 @@ const mdBtn = makeEl('button');
 mdBtn.dataset.fav = '0';
 const mdAlerts = [];
 let mdReq = null;
+const mdRequest = (url, opts) => new Promise((resolve, reject) => { mdReq = { url, opts, resolve, reject }; });
 const mdSandbox = {
   console, JSON, Promise, encodeURIComponent,
-  document: { querySelector: (s) => (s === '.op-fav' ? mdBtn : null), getElementById: () => null, addEventListener() {} },
-  requestJSON: (url, opts) => new Promise((resolve, reject) => { mdReq = { url, opts, resolve, reject }; }),
+  document: { body:makeEl('body'), activeElement:mdBtn, querySelector: (s) => (s === '.op-fav' ? mdBtn : null), getElementById: () => null,
+    createElement: () => ({append() {}, setAttribute() {}, isConnected:true, contains:() => false, querySelector:() => null}) },
+  favoriteFeedback: {append() {}, replaceChildren() {}}, window: {addEventListener() {}},
+  requestJSON: mdRequest, fetch: mdRequest, performance, setTimeout() {},
   alert: (m) => { mdAlerts.push(m); },
   SOURCE: 'src1', CID: 'cid1',
   LOCAL_CATALOG: false, syncAutoDownload() {},
   detail: { title: 'T', cover: 'C' },
 };
 vm.createContext(mdSandbox);
+vm.runInContext(read('static/js/library_favorite_undo.js') +
+  '\nconst removeDetailFavorite = bindFavoriteRemoval(favoriteFeedback, () => {}, {confirmRemoval:false});', mdSandbox);
 vm.runInContext(MD_BLOCK + '\n;globalThis.__toggleFav = toggleFav;', mdSandbox);
 const toggleFav = mdSandbox.__toggleFav;
 
@@ -311,7 +316,8 @@ async function testMangaDetail() {
   mdBtn.dataset.fav = '1'; mdBtn.innerHTML = '🔖 已收藏';
   const p3 = toggleFav();
   await tick();
-  assert.ok(/\/api\/manga\/favorites\/src1\/cid1$/.test(mdReq.url), 'DELETE 路径应含编码后的 source/cid');
+  assert.strictEqual(mdReq.opts.method, 'DELETE');
+  assert.strictEqual(mdReq.url, '/api/manga/favorites/src1/cid1?undo=1', '详情取消需取得撤销凭据');
   mdReq.reject(new Error('HTTP 404'));
   await p3;
   assert.strictEqual(mdBtn.dataset.fav, '1', '失败不得把已收藏翻成未收藏');
