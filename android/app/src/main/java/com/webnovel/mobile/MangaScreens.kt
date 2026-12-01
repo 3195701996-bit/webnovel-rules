@@ -1672,6 +1672,8 @@ fun MangaReaderScreen(
     var choosingPrefetch by remember { mutableStateOf(false) }
     var choosingBackground by remember { mutableStateOf(false) }
     val imageControls = rememberMangaImageControls()
+    val scan = remember(loadedChapterId, pages) { ScanDisplay() }
+    DisposableEffect(scan) { onDispose { scan.apply(null) } }
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
     val fixedMatte = background.fixedArgb?.let { Color(it) } ?: WnColors.bg
     // null = undecided, false = keep the user's paging, true = scroll for this visit.
@@ -1743,6 +1745,13 @@ fun MangaReaderScreen(
             .diskCacheKey(url)
             .crossfade(false)
             .build()
+    }
+
+    fun displayPage(src: String, cid: String, chapter: String, manifest: MangaChapterPages, i: Int): ImageRequest {
+        val enhanced = scan.applied?.takeIf { it.slot == i }
+        return if (enhanced == null) pageRequest(src, cid, chapter, manifest, i)
+        else ImageRequest.Builder(ctx).data(enhanced.enhanced).allowHardware(false)
+            .memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
     }
 
     fun bumpRetry(chapterId: String, i: Int) {
@@ -2042,7 +2051,12 @@ fun MangaReaderScreen(
                 toolsOpen = false
                 controlsVisible = false
             }
-            MangaImageSettingsButton(imageControls)
+            MangaImageSettingsButton(imageControls, onScan = if (!loading && error == null &&
+                missingOriginal == null && (pages?.count ?: 0) > 0) ({
+                handsFree.stop()
+                toolsOpen = false
+                scan.slot = pageNo - 1
+            }) else null)
             TextButton(onClick = { toolsOpen = false; stripSettingsOpen = true }) { Text("条漫识别") }
             MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
                 prefs = prefs.copy(mangaPrefetchPages = it)
@@ -2195,6 +2209,14 @@ fun MangaReaderScreen(
                 }
                 else -> key(source, comicId, localCatalog, d.readingChapters[chapterIndex].id, paged, showSpreads, chapterLoadGeneration) {
                     val ch = d.readingChapters[chapterIndex]
+                    if (scan.slot >= 0 && loadedChapterId == ch.id) {
+                        MangaScanComparison(scan, p.count, { i -> p.originalPage(i + 1) }, loader, read = { i, file ->
+                            val shown = pageRequest(d.source, d.comicId, ch.id, p, i).data.toString()
+                            val local = if (shown.startsWith(ep.imageOrigin + "/api/manga/")) shown else
+                                p.imageUrl(ep.imagePort, d.source, d.comicId, ch.id, p.originalPage(i + 1) - 1)
+                            readScanOriginal(ep, loader, shown, local, file)
+                        }, enhance = { enhanceScan(ep, it) }, onApply = { i -> controlsVisible = false; seekPage(i + 1) })
+                    }
                     val renderedRequest = chapterLoadGeneration
                     val strip = remember { MangaStripEvidence(d.tags) }
                     val canSuggestStrip = paged && direction == "auto" && stripChoice == null &&
@@ -2290,7 +2312,7 @@ fun MangaReaderScreen(
                     val chapterVisible = !leaving && !loading && loadedChapterId == ch.id &&
                         !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
-                        !imageControls.open && visible.any { settled[it] == true }
+                        scan.slot < 0 && !imageControls.open && visible.any { settled[it] == true }
                     VisibleReading("manga", chapterVisible)
                     if (onVisibleDecodedChapter != null && chapterVisible) {
                         ReadListPageDisplayed(ch.id, onVisibleDecodedChapter)
@@ -2408,7 +2430,7 @@ fun MangaReaderScreen(
                                         if (i !in visible) {
                                             Spacer(Modifier.weight(1f).fillMaxHeight())
                                         } else SubcomposeAsyncImage(
-                                            model = pageRequest(d.source, d.comicId, ch.id, p, i),
+                                            model = displayPage(d.source, d.comicId, ch.id, p, i),
                                             imageLoader = loader,
                                             contentDescription = "第 ${i + 1} 页",
                                             contentScale = ContentScale.Fit,
@@ -2498,7 +2520,7 @@ fun MangaReaderScreen(
                             if (i !in visible) {
                                 Spacer(placeholder)
                             } else SubcomposeAsyncImage(
-                                model = pageRequest(d.source, d.comicId, ch.id, p, i),
+                                model = displayPage(d.source, d.comicId, ch.id, p, i),
                                 imageLoader = loader,
                                 contentDescription = "第 ${i + 1} 页",
                                 contentScale = ContentScale.FillWidth,

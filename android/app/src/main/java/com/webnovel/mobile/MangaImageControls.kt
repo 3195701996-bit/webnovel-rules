@@ -53,7 +53,7 @@ internal fun rememberMangaImageControls(): MangaImageControls {
 }
 
 @Composable
-internal fun MangaImageSettingsButton(controls: MangaImageControls, onOpen: () -> Unit = {}) {
+internal fun MangaImageSettingsButton(controls: MangaImageControls, onScan: (() -> Unit)? = null, onOpen: () -> Unit = {}) {
     TextButton(onClick = { onOpen(); controls.open = true }, modifier = Modifier.testTag("manga_image_settings")) {
         Text("图像设置")
     }
@@ -65,6 +65,9 @@ internal fun MangaImageSettingsButton(controls: MangaImageControls, onOpen: () -
         title = { Text("漫画图像设置") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (onScan != null) TextButton(
+                    onClick = { controls.open = false; onScan() }, modifier = Modifier.testTag("manga_scan_open")
+                ) { Text("扫描页增强与对比") }
                 ImagePercentSlider("对比度", "manga_image_contrast", settings.contrast, MangaImageSettings.contrastRange,
                     onChange = { controls.update(controls.settings.copy(contrast = it)) },
                     onReset = { controls.update(controls.settings.copy(contrast = defaults.contrast)) })

@@ -827,6 +827,13 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     key(current?.id) {
         val turnScope = rememberCoroutineScope()
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
+        val scan = remember(images) { ScanDisplay() }
+        DisposableEffect(scan) { onDispose { scan.apply(null) } }
+        if (scan.slot >= 0) MangaScanComparison(scan, images.size,
+            number = { i -> images[i].nameWithoutExtension.toIntOrNull()?.plus(1) ?: i + 1 }, loader = loader,
+            read = { i, out -> copyOfflineScan(images[i], out) },
+            enhance = { enhanceOfflineScan(ctx, it) },
+            onApply = { i -> turnScope.launch { listState.scrollToItem(i) } })
         if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx)
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
@@ -855,7 +862,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val imageInView by remember(listState, images) {
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
-        VisibleReading("manga", imageInView && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
+        VisibleReading("manga", imageInView && scan.slot < 0 && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -920,7 +927,10 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     if (handPrefs.hand == MangaToolbarHand.Default) {
                         TextButton(onClick = { handsFree.stop(); toolsOpen = true }) { Text("操作栏布局") }
                     }
-                    MangaImageSettingsButton(imageControls) { handsFree.stop() }
+                    MangaImageSettingsButton(imageControls, onScan = if (images.isEmpty()) null else ({
+                        handsFree.stop()
+                        scan.slot = listState.firstVisibleItemIndex.coerceIn(images.indices)
+                    })) { handsFree.stop() }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md), verticalAlignment = Alignment.CenterVertically) {
                     if (handPrefs.hand == MangaToolbarHand.Default && current != null) TimelineButton {
@@ -983,7 +993,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                             // 与在线阅读器同一排版：按图片原始比例，不写死宽高比
                             // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
                             SubcomposeAsyncImage(
-                                model = ImageRequest.Builder(ctx).data(f).build(),
+                                model = scan.applied?.takeIf { it.slot == index }?.let {
+                                    ImageRequest.Builder(ctx).data(it.enhanced).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
+                                } ?: ImageRequest.Builder(ctx).data(f).build(),
                                 imageLoader = loader,
                                 contentDescription = f.name,
                                 contentScale = ContentScale.FillWidth,

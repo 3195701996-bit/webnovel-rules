@@ -1,5 +1,6 @@
 """Shared raster decoder, including the embedded Android WebP fallback."""
 from io import BytesIO
+import sys
 
 from PIL import Image, UnidentifiedImageError
 
@@ -64,8 +65,9 @@ def open_page(data, *, target=None, max_pixels=MAX_INPUT_PIXELS, formats=("JPEG"
     try:
         image = Image.open(BytesIO(data), formats=formats)
     except (UnidentifiedImageError, KeyError):
-        from engine.config import IS_MOBILE
-        if IS_MOBILE and "WEBP" in formats and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        # The offline Android reader can decode before the HTTP service configures its data root.
+        if ((sys.platform == "android" or hasattr(sys, "getandroidapilevel"))
+                and "WEBP" in formats and data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
             return _native_webp(data, target, max_pixels)
         raise
     if image.width * image.height > max_pixels:
