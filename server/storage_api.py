@@ -31,3 +31,21 @@ def api_storage_clear():
     res = storage.clear(data)
     # 参数问题 → 400（客户端要能区分"没删成"与"删了 0 字节"）
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@bp.post("/api/storage/retention/preview")
+def cache_retention_preview():
+    from server.cache_retention import handle
+    return handle("preview")
+
+
+@bp.put("/api/storage/retention/policy")
+def cache_retention_policy():
+    from server.cache_retention import handle
+    return handle("policy")
+
+
+@bp.post("/api/storage/retention/apply")
+def cache_retention_apply():
+    from server.cache_retention import handle
+    return handle("apply")

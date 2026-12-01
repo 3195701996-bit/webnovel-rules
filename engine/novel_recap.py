@@ -6,6 +6,7 @@ import stat
 from array import array
 from contextlib import closing, contextmanager
 from functools import lru_cache
+from itertools import groupby
 
 from . import novel_locations as loc
 from .app_utils import cache_key_of, file_fingerprint, text_write_lock
@@ -275,3 +276,38 @@ def build(directory, state, progress):
     if skipped:
         return result("部分已读片段无法与当前正文或续读位置核对，已略过。")
     return result("" if entries else EMPTY)
+
+
+def fully_displayed(directory, state, candidates):
+    """Return current cached chapters with proven coverage from first to last character."""
+    edition = edition_id(directory.name, state)
+    with _database(directory) as db:
+        if db is None:
+            return set(), ""
+        cursor = db.execute(
+            "SELECT url FROM cursor WHERE edition=?", (edition,)
+        ).fetchone()
+        spans = db.execute(
+            """SELECT url,revision,paragraph,end FROM passages
+                              WHERE edition=? AND start=0 ORDER BY url,revision,paragraph""",
+            (edition,),
+        )
+        covered = set()
+        for (url, revision), rows in groupby(spans, key=lambda row: (row[0], row[1])):
+            if url not in candidates:
+                continue
+            path, stamp, name, chapter = candidates[url]
+            layout = _layout(path, stamp, name, frozenset(image_markers(chapter)))
+            if (
+                layout is None
+                or layout[0] != revision
+                or not layout[1]
+                or not all(layout[1])
+            ):
+                continue
+            ends = {paragraph: end for _, _, paragraph, end in rows}
+            if len(ends) == len(layout[1]) and all(
+                ends.get(i) == n for i, n in enumerate(layout[1])
+            ):
+                covered.add(url)
+    return covered, cursor[0] if cursor else ""
