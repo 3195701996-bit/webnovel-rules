@@ -1,12 +1,13 @@
 package com.webnovel.mobile
 
 import org.json.JSONObject
+import java.net.URI
 import java.net.URLEncoder
 
 /** A shelf reference describes how this particular copy was opened. */
 internal data class EditionRef(
     val kind: String, val key: String, val title: String, val source: String = "",
-    val url: String = "", val local: Boolean = false,
+    val url: String = "", val local: Boolean = false, val cached: Boolean? = null,
 ) {
     fun json(): JSONObject = JSONObject().put("kind", kind).put("title", title).apply {
         if (key.isNotEmpty()) put("key", key)
@@ -30,10 +31,37 @@ internal data class EditionRef(
         return url.isNotEmpty() && source == other.source && url == other.url
     }
 
-    val description: String get() = when {
-        kind == "manga" -> listOf(if (local) "本地目录" else "在线目录", source, key).joinToString(" · ")
-        url.isNotEmpty() -> "$source · $url"
-        else -> "本地书库 · $key"
+    val canOpen: Boolean get() = kind == "manga" || url.isNotEmpty() || cached != false
+    val identityTag: String get() = "edition_identity:$kind:$source:${key.ifEmpty { url }}"
+    val displayTitle: String get() =
+        if ((title == key || title == url) && title.length > 32) {
+            if (kind == "novel") "未命名小说" else "未命名漫画"
+        } else title
+
+    val routeLabel: String get() {
+        val mode = when {
+            kind == "manga" -> if (local) "本地目录" else "在线目录"
+            !canOpen -> "本地文件不可用"
+            url.isEmpty() || cached == true -> "本地书库"
+            else -> "在线书源"
+        }
+        val provider = when {
+            source == "local_cbz" -> "CBZ"
+            source.startsWith("https://") || source.startsWith("http://") ->
+                runCatching { URI(source).host }.getOrNull().orEmpty()
+            else -> source
+        }
+        val shortSource = if (provider.length > 24) provider.take(23) + "…" else provider
+        return listOf(mode, shortSource).filter(String::isNotBlank).joinToString(" · ")
+    }
+
+    fun openDetail(open: (Dest) -> Unit, preview: (JSONObject) -> Unit) {
+        if (!canOpen) return
+        when {
+            kind == "manga" -> open(Dest.MangaDetail(source, key, localCatalog = local))
+            url.isEmpty() || cached == true -> open(Dest.Detail(key))
+            else -> preview(json())
+        }
     }
 
     companion object {
@@ -45,11 +73,12 @@ internal data class EditionRef(
             return when (kind) {
                 "novel" -> {
                     val url = row.optString("url")
+                    val cached = row.opt("cached") as? Boolean
                     require(key.isNotBlank() || url.isNotBlank())
-                    if (url.isBlank()) EditionRef(kind, key, title)
+                    if (url.isBlank()) EditionRef(kind, key, title, cached = cached)
                     else {
                         require(source.isNotBlank())
-                        EditionRef(kind, key, title, source, url)
+                        EditionRef(kind, key, title, source, url, cached = cached)
                     }
                 }
                 "manga" -> {
@@ -67,13 +96,29 @@ internal fun BookDetail.editionRef(bookKey: String) = EditionRef("novel", bookKe
 
 internal data class EditionMember(
     val work: EditionRef, val label: String, val owned: Boolean, val preferred: Boolean,
-    val current: Boolean, val cached: Boolean = false,
-) {
-    fun openDetail(open: (Dest) -> Unit, preview: (JSONObject) -> Unit) {
-        when {
-            work.kind == "manga" -> open(Dest.MangaDetail(work.source, work.key, localCatalog = work.local))
-            work.url.isEmpty() || cached -> open(Dest.Detail(work.key))
-            else -> preview(work.json())
+    val current: Boolean,
+)
+
+/** Add a short discriminator only where all the visible identifying text would otherwise match. */
+internal fun editionCaptions(labels: Map<EditionRef, String>): Map<EditionRef, String> = buildMap {
+    val ties = labels.keys.groupBy { work -> Triple(work.displayTitle, labels.getValue(work).ifEmpty { work.displayTitle }, work.routeLabel) }
+    for ((_, works) in ties) {
+        if (works.size == 1) {
+            val work = works.single()
+            put(work, work.routeLabel)
+            continue
+        }
+        val byCode = works.groupBy { work ->
+            val id = if (work.source.isNotEmpty() && work.key.startsWith(work.source + "_"))
+                work.key.removePrefix(work.source + "_") else work.key.removePrefix("local_")
+            id.ifEmpty { work.key }.take(8)
+        }
+        for ((code, matches) in byCode) {
+            // Keep suffixes stable when opening a different member moves it to the top.
+            matches.sortedWith(compareBy({ it.key }, { it.source }, { it.url })).forEachIndexed { index, work ->
+                val suffix = if (matches.size == 1) code else "$code-${index + 1}"
+                put(work, "${work.routeLabel} · #$suffix")
+            }
         }
     }
 }
@@ -86,7 +131,7 @@ internal data class EditionGroup(val revision: String, val editions: List<Editio
                 val ref = EditionRef.from(row)
                 require(ref.kind == work.kind)
                 EditionMember(ref, row.getString("label"), row.getBoolean("owned"),
-                    row.getBoolean("preferred"), row.getBoolean("current"), row.optBoolean("cached"))
+                    row.getBoolean("preferred"), row.getBoolean("current"))
             }
             require(members.count { it.current } == 1) { "无法确认当前版本" }
             return EditionGroup(revision, members)

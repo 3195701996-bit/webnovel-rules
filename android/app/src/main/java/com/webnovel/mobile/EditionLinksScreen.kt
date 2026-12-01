@@ -58,6 +58,7 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         }
     }
 
+    val captions = remember(group) { editionCaptions(group?.editions.orEmpty().associate { it.work to it.label }) }
     BackHandler(enabled = saving) {}
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -78,11 +79,11 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                         OutlinedButton(enabled = !saving, onClick = { picker = true }, modifier = Modifier.testTag("edition_link")) { Text("关联版本") }
                     }
                     items(loaded.editions, key = { it.work.json().toString() }) { row ->
-                        EditionMemberCard(row, enabled = !saving, linked = loaded.editions.size > 1,
+                        EditionMemberCard(row, captions.getValue(row.work), enabled = !saving, linked = loaded.editions.size > 1,
                             own = { change(row, EditionChange.Own(!row.owned)) },
                             prefer = { change(row, if (row.preferred) EditionChange.ClearPreferred else EditionChange.Prefer) },
                             edit = { editing = row }, unlink = { unlinking = row },
-                            open = { row.openDetail(open) { remote = it } })
+                            open = { row.work.openDetail(open) { remote = it } })
                     }
                 }
                 if (picker) EditionPicker(gateway, ep, api, anchor.kind, loaded, close = { picker = false }) { other, revision ->
@@ -96,7 +97,8 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         var name by rememberSaveable(row) { mutableStateOf(row.label) }
         AlertDialog(onDismissRequest = { editing = null }, title = { Text("版本名称") },
             text = { Column {
-                Text(row.work.title)
+                Text(row.work.displayTitle)
+                Text(captions.getValue(row.work), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(name, { name = it }, label = { Text("版本名称") },
                     supportingText = { Text("留空可清除名称") }, singleLine = true)
             } },
@@ -105,7 +107,10 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
     }
     unlinking?.let { row ->
         AlertDialog(onDismissRequest = { unlinking = null }, title = { Text("解除关联") },
-            text = { Text("将「${row.label.ifEmpty { row.work.title }}」从本组移出？") },
+            text = { Column {
+                Text("将「${row.label.ifEmpty { row.work.displayTitle }}」从本组移出？")
+                Text(captions.getValue(row.work), style = MaterialTheme.typography.bodySmall)
+            } },
             confirmButton = { TextButton(onClick = { change(row, EditionChange.Unlink) }) { Text("解除关联") } },
             dismissButton = { TextButton(onClick = { unlinking = null }) { Text("取消") } })
     }
@@ -123,13 +128,14 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EditionMemberCard(row: EditionMember, enabled: Boolean, linked: Boolean, own: () -> Unit,
+private fun EditionMemberCard(row: EditionMember, caption: String, enabled: Boolean, linked: Boolean, own: () -> Unit,
                              prefer: () -> Unit, edit: () -> Unit, unlink: () -> Unit, open: () -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth().testTag("edition_row")) {
         Column(Modifier.padding(12.dp)) {
-            Text(row.label.ifEmpty { row.work.title }, style = MaterialTheme.typography.titleMedium)
-            if (row.label.isNotEmpty()) Text(row.work.title)
-            Text(listOfNotNull("当前版本".takeIf { row.current }, row.work.description).joinToString(" · "),
+            Text(row.label.ifEmpty { row.work.displayTitle }, style = MaterialTheme.typography.titleMedium)
+            if (row.label.isNotEmpty() && row.label != row.work.displayTitle) Text(row.work.displayTitle)
+            Text(listOfNotNull("当前版本".takeIf { row.current }, caption).joinToString(" · "),
+                modifier = Modifier.testTag(row.work.identityTag),
                 maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = row.owned, enabled = enabled, onClick = own, modifier = Modifier.testTag("edition_own"), label = { Text("已持有") })
@@ -137,7 +143,7 @@ private fun EditionMemberCard(row: EditionMember, enabled: Boolean, linked: Bool
             }
             FlowRow {
                 TextButton(enabled = enabled, onClick = edit, modifier = Modifier.testTag("edition_label")) { Text("版本名称") }
-                TextButton(enabled = enabled, onClick = open, modifier = Modifier.testTag("edition_open")) { Text("打开详情") }
+                TextButton(enabled = enabled && row.work.canOpen, onClick = open, modifier = Modifier.testTag("edition_open")) { Text("打开详情") }
                 if (linked) TextButton(enabled = enabled, onClick = unlink, modifier = Modifier.testTag("edition_unlink")) { Text("解除关联") }
             }
         }
@@ -173,6 +179,7 @@ private fun EditionPicker(gateway: MangaSearchGateway, ep: EngineEndpoint, api: 
         catch (failure: Exception) { candidateError = failure.message ?: "读取候选版本失败" }
     }
     val choice = selected
+    val captions = remember(results) { editionCaptions(results.orEmpty().associateWith { "" }) }
     val selectedGroup = candidate
     AlertDialog(onDismissRequest = close, title = { Text("关联版本") }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -187,8 +194,8 @@ private fun EditionPicker(gateway: MangaSearchGateway, ep: EngineEndpoint, api: 
                     items(results.orEmpty()) { work ->
                         TextButton(onClick = { selected = work }, modifier = Modifier.fillMaxWidth().testTag("edition_candidate")) {
                             Column(Modifier.fillMaxWidth()) {
-                                Text(work.title)
-                                Text(work.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                Text(work.displayTitle)
+                                Text(captions.getValue(work), Modifier.testTag(work.identityTag), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -199,8 +206,8 @@ private fun EditionPicker(gateway: MangaSearchGateway, ep: EngineEndpoint, api: 
                     TextButton(enabled = page < pages, onClick = { page++ }) { Text("下一页") }
                 }
             } else {
-                Text(choice.title)
-                Text(choice.description, style = MaterialTheme.typography.bodySmall)
+                Text(choice.displayTitle)
+                Text(captions[choice] ?: choice.routeLabel, style = MaterialTheme.typography.bodySmall)
                 if (candidateError.isNotEmpty()) {
                     Text(candidateError, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { retry++ }) { Text("重试") }

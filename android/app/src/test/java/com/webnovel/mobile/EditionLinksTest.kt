@@ -48,7 +48,7 @@ class EditionLinksTest {
             }
             val expected = ref.json().toMap().mapValues { if (it.key == "local") "1" else it.value.toString() }
             assertEquals(expected, fields)
-            assertEquals(ref, EditionRef.from(ref.json().put("pct", 78).put("cached", true)))
+            assertEquals(ref.json().toMap(), EditionRef.from(ref.json().put("pct", 78).put("cached", true)).json().toMap())
         }
         assertEquals(setOf("kind", "key", "title"), local.json().keySet())
         assertFalse(online.json().has("local"))
@@ -78,10 +78,10 @@ class EditionLinksTest {
         val opened = mutableListOf<Dest>()
         val previews = mutableListOf<EditionRef>()
         fun open(ref: EditionRef, cached: Boolean = false, preferred: Boolean = false) {
-            EditionMember(ref, "校订本", false, preferred, current = false, cached)
-                .openDetail(opened::add) { previews.add(EditionRef.from(it)) }
+            EditionMember(ref.copy(cached = cached), "校订本", false, preferred, current = false)
+                .work.openDetail(opened::add) { previews.add(EditionRef.from(it)) }
         }
-        open(local)
+        open(local, cached = true)
         open(online, cached = true)
         open(online, preferred = true)
         open(localManga)
@@ -94,6 +94,49 @@ class EditionLinksTest {
         assertEquals(listOf(online), previews)
         val dest = Dest.EditionLinks(localManga.json().toString())
         assertEquals(dest, decodeDest(encodeDest(dest)))
+    }
+
+    @Test fun ambiguousImportsGetShortDistinctCaptionsOnlyWhileTheirVisibleNamesMatch() {
+        val first = local.copy(key = "local_" + "abcd1234" + "a".repeat(56), cached = true)
+        val second = first.copy(key = "local_" + "abcd1234" + "b".repeat(56))
+        val third = first.copy(key = "local_" + "c".repeat(64))
+        val cbz = localManga.copy(source = "local_cbz", key = "c".repeat(64))
+        val sisterCbz = cbz.copy(key = "d".repeat(64))
+        val refs = listOf(first, second, third, cbz, sisterCbz, online)
+        val captions = editionCaptions(refs.associateWith { "" })
+        assertEquals(refs.size, captions.values.toSet().size)
+        assertEquals("本地书库 · #abcd1234-1", captions[first])
+        assertEquals("本地书库 · #abcd1234-2", captions[second])
+        for (copy in refs - online) {
+            assertTrue(captions.getValue(copy).contains("#"))
+            assertTrue(captions.getValue(copy).length < 25)
+            assertFalse(captions.getValue(copy).contains(copy.key))
+        }
+        assertEquals("在线书源 · 专业出版社", captions[online])
+        assertEquals(captions, editionCaptions(refs.reversed().associateWith { "" }))
+        assertEquals(mapOf(first to "本地书库", second to "本地书库"),
+            editionCaptions(mapOf(first to "馆藏校订本", second to "")))
+        assertEquals("未命名小说", first.copy(title = first.key).displayTitle)
+        assertEquals("未命名漫画", cbz.copy(title = cbz.key).displayTitle)
+        assertEquals("在线书源 · press.invalid", online.copy(source = online.url).routeLabel)
+        assertEquals("本地书库 · 专业出版社", online.copy(cached = true).routeLabel)
+    }
+
+    @Test fun removedLocalFileRemainsEditableButCannotOpenOrFallBackToOnline() = runBlocking {
+        val gateway = Gateway()
+        val api = EditionApi(gateway, 1)
+        val missing = row(local, true).put("cached", false)
+        gateway.replies.add(group("r", missing))
+        val member = api.group(local).editions.single()
+        assertFalse(member.work.canOpen)
+        assertEquals("本地文件不可用", member.work.routeLabel)
+        member.work.openDetail({ fail("opened a missing disk key") }, { fail("unexpected source preview") })
+        gateway.replies.add(group("new-r", missing.put("owned", true)))
+        val saved = api.change(local, member, "r", EditionChange.Own(true))
+        assertTrue(saved.editions.single().owned)
+        assertEquals(local.json().toMap(), gateway.posts.single().getJSONObject("work").toMap())
+        assertFalse(saved.editions.single().work.canOpen)
+        assertTrue(EditionRef.from(row(local, true)).canOpen)
     }
 
     @Test fun linkUsesSelectedCandidateRevisionAndRetainsServersPreferredEdition() = runBlocking {
