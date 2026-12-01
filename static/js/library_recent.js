@@ -8,7 +8,8 @@
   const refresh = document.getElementById('recent-refresh');
   const params = new URLSearchParams(location.search);
   query.value = params.get('q') || '';
-  kind.value = ['manga','novel'].includes(params.get('kind')) ? params.get('kind') : '';
+  const labels = {novel:'小说', manga:'漫画', audiobook:'有声书'};
+  kind.value = Object.hasOwn(labels, params.get('kind')) ? params.get('kind') : '';
   let works = [], limit = 50, warnings = [];
 
   function link(title, href) {
@@ -26,10 +27,10 @@
       const row = document.createElement('article');
       row.className = 'recent-work';
       const meta = document.createElement('p');
-      meta.textContent = [work.kind === 'novel' ? '小说' : '漫画', work.position].filter(Boolean).join(' · ');
+      meta.textContent = [labels[work.kind], work.position].filter(Boolean).join(' · ');
       const info = document.createElement('div');
       info.append(link(work.title, work.detail), meta);
-      row.append(info, link('继续阅读', work.reader));
+      row.append(info, link(work.kind === 'audiobook' ? '继续收听' : '继续阅读', work.reader));
       rows.append(row);
     }
     list.replaceChildren(rows);
@@ -55,13 +56,18 @@
           detail:'/manga_detail?' + new URLSearchParams({source:c.source, id:c.comic_id, from:'recent'}),
           reader:'/manga_reader?' + new URLSearchParams({source:c.source, cid:c.comic_id})
         }));
-      })
+      }),
+      requestJSON('/api/audiobooks').then(data => data.books.filter(b => b.last_played > 0).map(b => ({
+        kind:'audiobook', title:b.title, ts:b.last_played,
+        position:window.audioBookTime(b.position_ms) + ' · ' + b.format.toUpperCase() + ' · 版本 ' + b.id.slice(0,10),
+        detail:'/audiobooks/' + encodeURIComponent(b.id), reader:'/audiobooks/' + encodeURIComponent(b.id)
+      })))
     ]);
     warnings = [];
     for (const [i, result] of results.entries()) {
-      const type = i === 0 ? 'novel' : 'manga';
+      const type = ['novel','manga','audiobook'][i];
       if (result.status === 'fulfilled') works = works.filter(w => w.kind !== type).concat(result.value);
-      else warnings.push((i === 0 ? '小说' : '漫画') + '记录暂时无法刷新，请重试');
+      else warnings.push(labels[type] + '记录暂时无法刷新，请重试');
     }
     works.sort((a, b) => b.ts - a.ts);
     render();

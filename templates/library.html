@@ -126,7 +126,7 @@
     <nav class="shell-links" aria-label="阅读习惯"><a href="/reading-stats">阅读统计</a> <a href="/reading-stats#goal">阅读目标</a></nav>
     <div class="shelf-filters">
       <label>查找最近阅读 <input type="search" id="recent-query" autocomplete="off"></label>
-      <label>作品类型 <select id="recent-kind"><option value="">全部</option><option value="novel">小说</option><option value="manga">漫画</option></select></label>
+      <label>作品类型 <select id="recent-kind"><option value="">全部</option><option value="novel">小说</option><option value="manga">漫画</option><option value="audiobook">有声书</option></select></label>
       <button class="btn" id="recent-refresh" type="button">刷新记录</button>
     </div>
     <p id="recent-status" role="status"></p><div id="recent-list"></div>
@@ -195,6 +195,7 @@
     <div class="empty" style="grid-column:1/-1;"><div class="big">📭</div>加载中…</div>
   </div>
   </section>
+  {% if tab == 'downloaded' and not pending %}{% include 'audiobook_shelf.html' %}{% endif %}
   <section aria-label="书架工具" class="shelf-tools">
     <h2 class="shelf-heading">书架工具</h2>
     <nav class="shell-links" aria-label="整理与查找">
@@ -209,6 +210,7 @@
   <label class="shelf-import">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" disabled accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
   <a class="btn small" href="/opds">在线书目</a>
   <a class="btn small" href="/transfer">导入单书转移包</a>
+  <a class="btn small" href="/library?tab=downloaded#audiobooks">导入有声书</a>
   <a class="btn small" href="/library?view=mihon-import">导入其他阅读器备份</a>
   <span id="local-book-import-status" role="status"></span>
     </div>
@@ -217,6 +219,7 @@
 
 
 <script src="/static/js/common.js"></script>
+<script src="/static/js/audiobooks.js"></script>
 <script defer src="/static/js/favorite_notifications.js"></script>
 <script src="/static/js/library_recent.js"></script>
 <script src="/static/js/library_favorite_undo.js"></script>

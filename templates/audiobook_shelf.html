@@ -1,0 +1,10 @@
+<section id="audiobooks" aria-labelledby="audio-shelf-heading">
+  <h2 class="shelf-heading" id="audio-shelf-heading">本地有声书</h2>
+  <label class="shelf-import">选择 MP3 或 M4B <input type="file" id="audio-file" accept=".mp3,.m4b" aria-describedby="audio-help"></label>
+  <p class="page-sub" id="audio-help">每个文件最大 2 GiB。选择后可核对书名、时长和章标，再确认加入书架。</p>
+  <p role="status" id="audio-import-status"></p>
+  <div class="shell-links"><button type="button" class="btn primary" id="audio-confirm" hidden>确认加入书架</button>
+  <button type="button" class="btn" id="audio-cancel" hidden>取消导入</button></div>
+  <div id="audio-works"></div><p role="status" id="audio-list-state"></p>
+  <button type="button" class="btn small" id="audio-refresh">刷新有声书</button>
+</section>

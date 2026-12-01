@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="media-src 'self'; connect-src 'self'">
+<title>有声书 · 我的书架</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.audio-player{max-width:44rem;margin:auto;padding:1rem;overflow-wrap:anywhere}
+.audio-player h1{font-size:1.55rem}.audio-player h2{font-size:1.15rem}
+.audio-player fieldset{border:0;padding:0;margin:1rem 0;min-width:0}
+.audio-player input[type=range]{display:block;width:100%;min-height:44px;accent-color:var(--accent)}
+.audio-player .transport{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.audio-player button,.audio-player select{min-height:44px}
+.audio-player ol{padding-left:2rem}.audio-player li{margin:.35rem 0}
+.audio-player li button{max-width:100%;white-space:normal;text-align:left}
+.audio-player [aria-current=true]{font-weight:bold;border-color:var(--accent)}
+</style></head><body class="reader-shell shell-child">
+{% set destination='library' %}{% include 'reader_shell_nav.html' %}
+<main class="audio-player" id="shell-main" data-key="{{ key }}" tabindex="-1">
+<a class="btn" data-reader-parent href="/library?tab=downloaded">返回已下载</a>
+<h1 id="work-title">有声书</h1><p id="edition"></p>
+<audio id="audio" preload="metadata"></audio>
+<fieldset id="transport" disabled><legend>播放控制</legend>
+<label for="time">播放位置</label> <output for="time" id="clock">—</output>
+<input id="time" type="range" min="0" max="1" value="0" step="1">
+<div class="transport"><button type="button" class="btn primary" id="play">播放</button>
+<label>播放速度 <select id="speed">{% for n in ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3'] %}<option value="{{ n }}">{{ n }}×</option>{% endfor %}</select></label></div>
+</fieldset>
+<p id="message" role="status" aria-live="polite">正在读取本地音频…</p>
+<button class="btn" id="retry" hidden>重试保存</button><button class="btn" id="reload" hidden>重新载入续听位置</button>
+<h2>章节</h2><p id="chapter-info"></p><ol id="chapters"></ol>
+</main><script src="/static/js/reader_child_parent.js"></script><script src="/static/js/audiobooks.js"></script>
+<script src="/static/js/audiobook_player.js"></script></body></html>
