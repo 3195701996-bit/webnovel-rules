@@ -877,13 +877,17 @@ async function checkFavoriteUpdates(force = false) {
     if (!instanceId) { showStatus('无法确认引擎状态，收藏更新检查未启动。', 'error'); return; }
     attemptKey = 'manga-favorite-update-check:' + instanceId;
     try { if (!force && sessionStorage.getItem(attemptKey)) return; } catch (_) {}
-    const start = await fetch('/api/manga/favorites/check-updates', {method:'POST'});
+    const start = await fetch('/api/manga/favorites/check-updates' + (force ? '' : '?trigger=startup'), {method:'POST'});
     if (!start.ok) { showStatus('收藏更新检查启动失败，可稍后重试。', 'error'); return; }
     const startData = await start.json().catch(() => ({}));
     if (!startData || startData.ok === false ||
         (startData.already_running !== true &&
          (!Number.isSafeInteger(startData.started) || startData.started < 0))) {
       showStatus('收藏更新检查启动响应无效，未确认启动，可重试。', 'error');
+      return;
+    }
+    if (startData.scheduled) {
+      showStatus('已按检查计划安排追更。');
       return;
     }
     if (startData.already_running === true) {

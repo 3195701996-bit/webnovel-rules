@@ -508,9 +508,13 @@ async function checkFavoriteMangaUpdates(force = false, favorites = null) {
         return;
       }
     } catch (_) {}
-    const response = await fetch('/api/manga/favorites/check-updates', {method: 'POST'});
+    const response = await fetch('/api/manga/favorites/check-updates' + (force ? '' : '?trigger=startup'), {method: 'POST'});
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `启动更新检查失败（HTTP ${response.status}）`);
+    if (result.scheduled) {
+      if (status) status.textContent = '已按检查计划安排追更。';
+      return;
+    }
     try { sessionStorage.setItem(attemptKey, '1'); } catch (_) {}
     if (!result.already_running && Number(result.started || 0) === 0) {
       if (status) status.textContent = '暂无可检查的收藏作品';

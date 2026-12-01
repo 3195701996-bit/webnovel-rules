@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>检查计划 · 追更收件箱</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.plan {width:min(100%,46rem);margin-inline:auto;padding:1rem clamp(1rem,4vw,2rem) 3rem;box-sizing:border-box}
+.plan h1 {font-size:1.6rem;margin:.8rem 0}.plan h2 {font-size:1.1rem}
+.plan p {margin:.5rem 0;color:var(--text-secondary)}.plan label {display:flex;align-items:center;gap:.65rem;min-height:48px;overflow-wrap:anywhere}
+.plan input[type=checkbox],.plan input[type=radio]{width:1.2rem;height:1.2rem;flex-shrink:0;accent-color:var(--accent)}
+.plan input[type=time]{font:inherit;padding:.4rem;color:inherit;background:var(--bg-card);border:1px solid var(--border);border-radius:.4rem;min-height:48px}
+.plan fieldset {min-width:0;border:0;margin:1rem 0;padding:0}.plan legend {font-weight:bold}
+#folders {max-height:13rem;overflow:auto;padding-inline:1rem;border-inline-start:2px solid var(--border)}
+.plan .btn,.plan summary {display:inline-flex;align-items:center;min-height:48px;cursor:pointer}
+.plan details {margin:1rem 0}.plan hr {margin:1.4rem 0;border:none;border-top:1px solid var(--border)}
+.plan article {padding:.6rem 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.plan [hidden]{display:none!important}
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main class="plan" id="shell-main" tabindex="-1">
+<a class="btn" data-reader-parent href="/manga_inbox">← 返回追更收件箱</a>
+<h1>检查计划</h1><p>引擎运行时，每天检查所选漫画收藏。当天错过的检查会在引擎启动后补一次。</p>
+<form id="plan"><fieldset id="editor" disabled>
+<label><input id="enabled" type="checkbox">启用定时检查</label>
+<label>每天 <input id="time" type="time" required aria-label="检查时间"> <span id="zone"></span></label>
+<fieldset><legend>检查范围</legend>
+<label><input name="scope" type="radio" value="all">全部漫画收藏</label>
+<label><input name="scope" type="radio" value="shelves">所选收藏夹</label>
+<div id="folders" role="group" aria-label="选择收藏夹" hidden></div></fieldset>
+<label><input id="skip" type="checkbox">跳过有未读章节的作品</label>
+<button class="btn primary" type="submit" id="save">保存计划</button>
+</fieldset></form>
+<p id="message" role="status"></p><button class="btn" id="retry" hidden>重新读取</button>
+<hr><h2>运行记录</h2><p id="next"></p><p id="last" role="status"></p>
+<button class="btn" id="refresh">刷新记录</button>
+<details id="history"><summary>查看作品查更日期</summary><div id="dates"></div>
+<button class="btn" id="prev" hidden>上一页</button> <span id="page"></span> <button class="btn" id="more" hidden>下一页</button></details>
+</main><script src="/static/js/reader_child_parent.js"></script>
+<script src="/static/js/favorite_schedule.js"></script></body></html>

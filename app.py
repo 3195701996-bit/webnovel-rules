@@ -876,6 +876,11 @@ def manga_inbox_page():
     return render_template("manga_inbox.html")
 
 
+@app.get("/manga_inbox/check-schedule")
+def favorite_schedule_page():
+    return render_template("favorite_schedule.html")
+
+
 @app.route("/manga_detail")
 def manga_detail_page():
     _ref = request.headers.get("Referer", "")

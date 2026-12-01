@@ -21,7 +21,7 @@ main.inbox { max-width:54rem; margin:auto; padding:1.2rem clamp(1rem,4vw,2.4rem)
 {% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
 <main class="inbox" id="shell-main" tabindex="-1">
 <a class="btn" id="back" data-reader-parent href="/library?tab=favorites">← 返回收藏</a>
-<header><h1>追更收件箱</h1><button id="check" class="btn" type="button">检查收藏</button></header>
+<header><h1>追更收件箱</h1><div class="actions"><a class="btn" href="/manga_inbox/check-schedule">检查计划</a><button id="check" class="btn" type="button">检查收藏</button></div></header>
 {% include 'favorite_notifications.html' %}
 <nav id="kinds" aria-label="追更类型"></nav>
 <input id="search" type="search" placeholder="查找作品或来源" aria-label="查找作品或来源">
