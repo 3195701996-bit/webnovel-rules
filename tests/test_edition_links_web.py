@@ -203,6 +203,7 @@ def test_link_manage_open_and_read_original_edition(library, kind, width, tmp_pa
         assert (q["cid"], q["source"], q["catalog"]) == ([local["key"]], ["local_cbz"], ["local"])
         page.wait_for_function("() => document.querySelector('#stage img')?.naturalWidth > 0")
     page.go_back()
+    expect(page).to_have_url(base + detail_url(local))
     dialog = open_versions(page)
     target = dialog.get_by_role("article").filter(has_text=LABEL)
     button(target, "已持有").click()
