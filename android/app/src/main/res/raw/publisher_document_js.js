@@ -9,11 +9,64 @@
     for (const event of ["pointerdown", "keydown", "wheel", "touchstart"])
         window.addEventListener(event, release, {capture: true, passive: true});
     body.addEventListener("load", () => { if (restore) restore(); }, true);
+    let sentences = new Map();
+    let highlighted = null;
+    function clearCues() {
+        if (highlighted) highlighted.removeAttribute("data-narration-current");
+        highlighted = null;
+        for (const node of sentences.keys()) {
+            if (node.hasAttribute("data-narration-focus")) {
+                node.removeAttribute("tabindex");
+                node.removeAttribute("data-narration-focus");
+            }
+        }
+        sentences = new Map();
+    }
+    window.bindNarration = (doc, anchors) => {
+        if (doc !== current) return false;
+        clearCues();
+        for (const anchor of anchors) {
+            const node = anchor ? document.getElementById(anchor) : body;
+            if (!node || !body.contains(node)) { clearCues(); return false; }
+            sentences.set(node, anchor);
+            if (!node.hasAttribute("tabindex") && !node.matches("a[href]")) {
+                node.tabIndex = 0;
+                node.setAttribute("data-narration-focus", "");
+            }
+        }
+        return true;
+    };
+    window.markNarration = (doc, anchor) => {
+        if (doc !== current) return;
+        const node = anchor ? document.getElementById(anchor) : body;
+        if (!sentences.has(node)) return;
+        if (highlighted) highlighted.removeAttribute("data-narration-current");
+        highlighted = node;
+        node.setAttribute("data-narration-current", "");
+        const rect = node.getBoundingClientRect();
+        if (node !== body && (rect.bottom <= 0 || rect.top >= innerHeight)) {
+            release();
+            node.scrollIntoView({block: "center"});
+        }
+    };
+    function seekSentence(event) {
+        for (let node = event.target; node && body.contains(node); node = node.parentElement) {
+            if (!sentences.has(node)) continue;
+            event.preventDefault();
+            const route = new URL("/narrate", location.origin);
+            route.search = new URLSearchParams({from: current, anchor: sentences.get(node)});
+            location.assign(route.href);
+            return;
+        }
+    }
+    body.addEventListener("keydown", event => {
+        if ((event.key === "Enter" || event.key === " ") && !event.repeat && !event.target.closest("a")) seekSentence(event);
+    });
     body.addEventListener("click", event => {
         const link = event.target.closest("a");
-        if (!link) return;
+        if (!link) { seekSentence(event); return; }
         event.preventDefault();
-        if (!link.dataset.document) return;
+        if (!link.dataset.document) { seekSentence(event); return; }
         const route = new URL("/follow", location.origin);
         route.search = new URLSearchParams({
             from: current, document: link.dataset.document, anchor: link.dataset.anchor || "",
@@ -33,6 +86,7 @@
         if (ref && (!link || link.dataset.document !== ref.document ||
                     (link.dataset.anchor || "") !== ref.anchor)) return false;
 
+        clearCues();
         body.replaceChildren(fragment);
         style.textContent = page.css;
         current = page.document;

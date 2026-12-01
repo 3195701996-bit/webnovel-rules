@@ -29,7 +29,7 @@ internal fun publisherDocumentView(ctx: Context, ep: EngineEndpoint, bookKey: St
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 if (request.isForMainFrame && url.scheme == "https" && url.encodedAuthority == "publisher.invalid" &&
-                    url.encodedPath == "/follow") follow(url)
+                    url.encodedPath in setOf("/follow", "/narrate")) follow(url)
                 return true
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {

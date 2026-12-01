@@ -40,6 +40,7 @@ internal class SpeechNavigation(
     val read: suspend (OfflineStore.OfflineNovelCatalog, OfflineStore.OfflineNovelRow) -> SpeechSource?,
     val jump: ((ChapterContent, Int) -> Unit)?,
     val segments: (suspend (ChapterContent) -> JSONObject)? = null,
+    val narration: (() -> Unit)? = null,
     val close: () -> Unit,
 )
 
@@ -115,13 +116,15 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
     }
     val navigation by rememberUpdatedState(nav)
     var loadAttempt by remember { mutableIntStateOf(0) }
+    var epub by remember(bookKey) { mutableStateOf(false) }
     LaunchedEffect(chapter, transform, loadAttempt) {
         checking = true
         error = ""
         try {
+            val catalog = withContext(Dispatchers.IO) { library.catalog() }
+            epub = catalog.isEpub
             withContext(Dispatchers.IO) {
                 check(chapter.downloaded && chapter.url.isNotBlank() && chapter.revision.isNotBlank()) { "当前章节没有可核对的本地正文。" }
-                val catalog = library.catalog()
                 val source = navigation.read(catalog, library.row(catalog, chapter.url))
                 check(source?.chapter?.url == chapter.url && source.chapter.revision == chapter.revision &&
                     source.lines == raw) { "当前正文已变化，请重新打开章节核对。" }
@@ -196,6 +199,9 @@ internal fun NovelSpeechPanel(bookKey: String, chapter: ChapterContent, raw: Lis
     AlertDialog(onDismissRequest = ::closePanel, title = { Text("朗读") }, text = {
         SpeechWindowFocus(session) { PocketSpeechPlayer.active !== player }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("speech_controls")) {
+            if (epub) nav.narration?.let { open ->
+                TextButton(onClick = { closePanel(); open() }) { Text("同步旁白") }
+            }
             Text("${chapter.name} · ${if (session.paragraph >= 0) "第 ${session.paragraph + 1} 段" else "当前无可见正文"}")
             Text(session.playingText().ifBlank { if (script != null) "此段没有已选的朗读内容。" else "" }, modifier = Modifier.testTag("speech_passage"), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(if (checking) "正在核对本地正文…" else if (script == null) "尚未开始朗读" else session.message, modifier = Modifier.testTag("speech_status"))

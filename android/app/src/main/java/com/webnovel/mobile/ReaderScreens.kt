@@ -740,6 +740,7 @@ fun NovelReaderScreen(
     var crawlMsg by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
     var publisherChapter by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
+    var publisherNarration by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
@@ -1139,7 +1140,8 @@ fun NovelReaderScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    PublisherReaderScaffold(gateway, ep, bookKey, publisherChapter, { publisherChapter = null },
+    PublisherReaderScaffold(gateway, ep, bookKey, publisherChapter, { publisherChapter = null; publisherNarration = false },
+        startNarration = publisherNarration,
         topBar = {
             Column {
                 TopAppBar(
@@ -1297,6 +1299,7 @@ fun NovelReaderScreen(
                         recap = RecapPage(bookKey, item.chapter.content, gateway, ep.port),
                         annotationApi = annotationApi, noteVersion = noteVersion,
                         speech = if (!showSpeech || preparing) null else SpeechNavigation(
+                            narration = { closeNavigation(); publisherNarration = true; publisherChapter = item.chapter.content.url },
                             segments = { ch ->
                                 val query = "chapter_url=${Uri.encode(ch.url)}&revision=${Uri.encode(ch.revision)}"
                                 gateway.httpText(ep.port, bookPath(bookKey, "/speech-segments?$query")).parsed()

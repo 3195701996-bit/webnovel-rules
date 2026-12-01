@@ -347,6 +347,7 @@ object OfflineStore {
     internal class OfflineNovelCatalog(private val dir: File, state: JSONObject?) {
         private val chapters = state?.optJSONArray("chapters") ?: JSONArray()
         private val localImport = state?.optJSONObject("local_import")
+        val isEpub get() = localImport?.optString("format") == "epub"
         val total = chapters.length()
         val speechEdition by lazy {
             val book = state?.optJSONObject("book")
