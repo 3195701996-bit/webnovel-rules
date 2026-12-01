@@ -1,0 +1,10 @@
+#volume-export { width:min(32rem, calc(100vw - 24px)); }
+#volume-export fieldset { min-width:0; margin:12px 0; border:1px solid var(--border); border-radius:8px; }
+#volume-export label { display:flex; gap:8px; align-items:center; min-height:44px; overflow-wrap:anywhere; }
+#volume-export input[type=checkbox] { flex:none; accent-color:var(--accent); width:18px; height:18px; }
+#volume-export details { padding-inline-start:26px; overflow-wrap:anywhere; font-size:.9rem; }
+#volume-export summary { cursor:pointer; padding:6px 0; }
+#volume-export ul { padding-inline-start:1.2em; }
+#volume-export button[type=submit] { margin-top:12px; text-align:center; background:var(--accent); color:var(--on-accent); }
+#volume-export button:disabled { opacity:.55; }
+#volume-export [hidden], #volume-export p:empty { display:none; }

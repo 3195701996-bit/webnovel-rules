@@ -317,13 +317,15 @@ def _imported_spreads(src, info, chapters, marks):
 
 
 def write_imported_comicinfo_cbz(
-    out, *, original, info, overrides=None, direction="auto", chapter_id=None
+    out, *, original, info, overrides=None, direction="auto", chapter_id=None,
+    chapter_ids=None, scope_label=None, scope_volume=None,
 ):
     """Write a complete imported edition or one original catalog chapter; return its title.
 
     The caller owns original: pass the read-only descriptor returned by
     server.imported_file.open_original(path, cid) after SHA-256 verification.
     chapter_id is the importer's opaque folder ID. An unknown ID raises KeyError.
+    A volume selection supplies ordered chapter_ids, scope_label and scope_volume.
     Whole editions retain their original members. Chapter editions carry the
     selected image bytes in reader order with the original folder and padded
     page names. Their ComicInfo page indexes are local to the new archive.
@@ -345,6 +347,18 @@ def write_imported_comicinfo_cbz(
             selected = [chapter for chapter in catalog if chapter[0] == chapter_id]
             if not selected:
                 raise KeyError(chapter_id)
+        scoped = chapter_ids is not None
+        paths = {}
+        if scoped:
+            if chapter_id is not None or not chapter_ids or len(set(chapter_ids)) != len(chapter_ids):
+                raise ValueError("分卷章节选择无效")
+            by_id = {chapter[0]: chapter for chapter in catalog}
+            selected = [by_id[key] for key in chapter_ids]
+            for number, (_, name, leaves) in enumerate(selected, 1):
+                label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name.rsplit("/", 1)[-1])[:48]
+                for index, entry in enumerate(leaves, 1):
+                    suffix = PurePosixPath(entry.filename).suffix.lower()
+                    paths[entry] = f"{number:05d} {label}/{index:05d}{suffix}"
         if meta is not None:
             root = local_cbz._metadata_xml(src, meta)
             if root.getroottree().docinfo.doctype:
@@ -366,10 +380,13 @@ def write_imported_comicinfo_cbz(
         )
         spread_entries = _imported_spreads(src, info, selected, marks)
 
-        if chapter_id is None:
+        if chapter_id is None and not scoped:
             members = src.infolist()
         else:
-            _, label, entries = selected[0]
+            if scoped:
+                label, entries = scope_label, list(paths)
+            else:
+                _, label, entries = selected[0]
             _chapter_xml_pages(root, images, entries)
             if not title:
                 title = label
@@ -377,7 +394,11 @@ def write_imported_comicinfo_cbz(
                 title = f"{title} · {label}"
             _field(root, "Title", title)
             volume = root.find(etree.QName(namespace, "Volume").text)
-            if volume is None:
+            if scoped:
+                if volume is not None:
+                    root.remove(volume)
+                _field(root, "Volume", scope_volume)
+            elif volume is None:
                 _field(root, "Volume", _named_volume(label.rsplit("/", 1)[-1]))
             else:
                 number = _volume_number((volume.text or "").strip() or "-1")
@@ -391,7 +412,7 @@ def write_imported_comicinfo_cbz(
         spreads = {i for i, entry in enumerate(images) if entry in spread_entries}
         xml = (
             local_cbz._marked_xml(root, count, spreads)
-            if spreads or chapter_id is not None
+            if spreads or chapter_id is not None or scoped
             else _xml(root)
         )
         append_xml = meta not in members
@@ -415,7 +436,9 @@ def write_imported_comicinfo_cbz(
                     dest.writestr("ComicInfo.xml", xml)
                 else:
                     member = copy(entry)
-                    if chapter_id is not None:
+                    if scoped:
+                        member.filename = paths[entry]
+                    elif chapter_id is not None:
                         member.filename = str(
                             path.with_name(f"{index + 1:05d}{path.suffix.lower()}")
                         )

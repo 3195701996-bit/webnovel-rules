@@ -1,0 +1,13 @@
+<dialog id="volume-export" class="detail-more-dialog" aria-labelledby="volume-export-title">
+  <h2 id="volume-export-title">按卷与格式导出</h2>
+  <form method="post">
+    <input type="hidden" name="revision">
+    <fieldset><legend>卷册范围</legend><div data-volumes></div></fieldset>
+    <fieldset><legend>目标格式</legend><div data-formats></div></fieldset>
+    <p data-summary></p>
+    <p role="status" aria-live="polite"></p>
+    <button type="submit" class="btn primary" disabled>下载组合包（ZIP）</button>
+    <button type="button" data-refresh hidden>重新核对</button>
+    <button type="button" data-close>关闭</button>
+  </form>
+</dialog>

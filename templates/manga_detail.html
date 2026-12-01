@@ -161,6 +161,7 @@
 
 </style>
 <link rel="stylesheet" href="/static/css/manga_detail.css">
+<link rel="stylesheet" href="/static/css/manga_volume_export.css">
 <link rel="stylesheet" href="/static/css/manga_eink_export.css">
 <link rel="stylesheet" href="/static/css/related_works.css">
 <link rel="stylesheet" href="/static/css/edition_links.css">
@@ -356,6 +357,7 @@
     <a id="save-original-cbz" hidden download>保存原 CBZ</a>
     <a id="export-spread-cbz" hidden download>导出跨页标记版 CBZ</a>
   </div>
+  <button type="button" id="export-volumes" aria-haspopup="dialog">按卷与格式导出</button>
   <button type="button" id="export-metadata-cbz" aria-haspopup="dialog">导出带书目信息的 CBZ</button>
   <button type="button" id="export-eink" aria-haspopup="dialog">导出墨水屏版</button>
   <button type="button" id="check-duplicate-pages">核对本地重复页</button>
@@ -365,6 +367,7 @@
   <button type="button" class="close-action" onclick="document.getElementById('detail-more').close()">关闭</button>
 </dialog>
 
+{% include 'manga_volume_export.html' %}
 <dialog id="metadata-cbz" class="detail-more-dialog" aria-labelledby="metadata-cbz-title">
   <h2 id="metadata-cbz-title">导出带书目信息的 CBZ</h2>
   <form>
@@ -443,6 +446,7 @@
 {% include 'related_dialog.html' %}
 {% include 'edition_links.html' %}
 <script src="/static/js/manga_duplicates.js"></script>
+<script src="/static/js/manga_volume_export.js"></script>
 <script src="/static/js/manga_metadata_cbz.js"></script>
 <script src="/static/js/manga_eink_export.js"></script>
 {% include 'work_retention.html' %}
@@ -1098,6 +1102,7 @@ if (!SOURCE || !CID) {
   document.body.insertAdjacentHTML('afterbegin', '<div style="padding:20px;color:var(--red);background:var(--red-soft);border-bottom:1px solid color-mix(in srgb,var(--red) 30%,transparent);">⚠️ 链接参数缺失或无效（source/id）。请 <a href="javascript:history.back()">返回</a> 重新进入。</div>');
 } else {
   showMangaTopics();
+  mountMangaVolumeExport($('#export-volumes'), $('#volume-export'), SOURCE, CID);
   mountMangaMetadataCbz($('#export-metadata-cbz'), $('#metadata-cbz'), SOURCE, CID, () => detail);
   mountMangaEinkExport($('#export-eink'), $('#eink-export'), SOURCE, CID, () => detail);
   mountMangaPersonalMetadata({

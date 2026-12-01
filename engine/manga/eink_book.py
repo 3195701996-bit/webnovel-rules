@@ -147,10 +147,10 @@ def _xhtml(language, title, body, head=""):
     )
 
 
-def _epub_page(language, stem, label, width, height):
+def _epub_page(language, stem, label, width, height, suffix):
     viewport = f'<meta name="viewport" content="width={width}, height={height}"/>'
     style = "<style>html, body { margin: 0; padding: 0 } img { display: block }</style>"
-    body = f'<img src="{stem}.png" width="{width}" height="{height}" alt="{escape(label)}"/>'
+    body = f'<img src="{stem}{suffix}" width="{width}" height="{height}" alt="{escape(label)}"/>'
     return _xhtml(language, label, body, viewport + style)
 
 
@@ -170,7 +170,7 @@ def _identifier(book_key, root, ordered):
     return uuid5(NAMESPACE_URL, "urn:webnovel-rules:eink:edition:" + digest.hexdigest())
 
 
-def _epub_index(archive, root, ordered, language, book_key):
+def _epub_index(archive, root, ordered, language, book_key, formats):
     title = (
         (root.findtext("{*}Title") or "").strip()
         or (root.findtext("{*}Series") or "").strip()
@@ -199,8 +199,9 @@ def _epub_index(archive, root, ordered, language, book_key):
         number = index + 1
         stem = f"p{number:05d}"
         prop = ' properties="cover-image"' if index == cover else ""
+        suffix, mime = formats[index]
         items.append(
-            f'<item id="{stem}-img" href="{stem}.png" media-type="image/png"{prop}/>'
+            f'<item id="{stem}-img" href="{stem}{suffix}" media-type="{mime}"{prop}/>'
         )
         items.append(
             f'<item id="{stem}" href="{stem}.xhtml" media-type="application/xhtml+xml"/>'
@@ -254,6 +255,18 @@ def write_eink_book(
         or width * height > 32_000_000
     ):
         raise ValueError("墨水屏页面尺寸无效或过大")
+    def render(data):
+        return render_page(data, width, height, palette)
+
+    _write_book(target, source, output_format, book_key, render)
+
+
+def write_color_epub(target, source, *, book_key):
+    """Package original JPEG, PNG, GIF and WebP pages without rasterizing them."""
+    _write_book(target, source, "epub", book_key)
+
+
+def _write_book(target, source, output_format, book_key, render=None):
     position = source.tell()
     try:
         if source.seek(0, os.SEEK_END) > local_cbz.MAX_ARCHIVE:
@@ -266,29 +279,38 @@ def write_eink_book(
                 if epub:
                     archive.writestr("mimetype", b"application/epub+zip")
                     archive.writestr("META-INF/container.xml", _CONTAINER)
+                formats = []
                 for number, (entry, mark) in enumerate(ordered, 1):
-                    png = render_page(original.read(entry), width, height, palette)
-                    if not isinstance(png, bytes) or len(png) > MAX_PAGE:
-                        raise ValueError("渲染结果无效或超过单页限制")
-                    if stream.tell() + len(png) > local_cbz.MAX_ARCHIVE:
+                    data = original.read(entry)
+                    if render:
+                        data = render(data)
+                        if not isinstance(data, bytes) or len(data) > MAX_PAGE:
+                            raise ValueError("渲染结果无效或超过单页限制")
+                    if stream.tell() + len(data) > local_cbz.MAX_ARCHIVE:
                         raise local_cbz.ComicArchiveLimitError("导出的漫画包超出容量限制")
-                    _, w, h = page_info(png, entry.filename, ("PNG",))
+                    fmt, w, h = page_info(data, entry.filename,
+                                          ("PNG",) if render else local_cbz.IMAGE_FORMATS,
+                                          oriented=not render)
+                    if min(w, h) <= 0:
+                        raise ValueError("无法确定漫画页的显示尺寸")
+                    suffix = local_cbz.IMAGE_FORMATS[fmt]
                     stem = f"p{number:05d}"
                     if epub:
-                        archive.writestr(f"EPUB/{stem}.png", png)
+                        formats.append((suffix, "image/" + fmt.lower()))
+                        archive.writestr(f"EPUB/{stem}{suffix}", data)
                         label = mark.get("Bookmark") or f"第 {number} 页"
                         archive.writestr(
                             f"EPUB/{stem}.xhtml",
-                            _epub_page(language, stem, label, w, h),
+                            _epub_page(language, stem, label, w, h, suffix),
                         )
                     else:
-                        archive.writestr(f"{stem}.png", png)
+                        archive.writestr(f"{stem}.png", data)
                         mark.set("ImageWidth", str(w))
                         mark.set("ImageHeight", str(h))
-                        mark.set("ImageSize", str(len(png)))
-                    del png
+                        mark.set("ImageSize", str(len(data)))
+                    del data
                 if epub:
-                    _epub_index(archive, root, ordered, language, book_key)
+                    _epub_index(archive, root, ordered, language, book_key, formats)
                 else:
                     archive.writestr("ComicInfo.xml", _xml(root))
     finally:
