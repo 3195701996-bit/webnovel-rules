@@ -17,6 +17,7 @@ def instance(root, password=""):
     root.mkdir(exist_ok=True)
     env = dict(os.environ, WR_DATA_DIR=str(root), WR_AUTH_PASSWORD=password, WR_PROFILE="desktop",
                WR_DISABLE_BACKGROUND="1", WR_DEFER_INIT="1")
+    env.pop("WR_SOURCES_DIR", None)
     run = """
 from app import app, _auth_load
 from werkzeug.serving import make_server
@@ -47,6 +48,14 @@ def test_two_instances_old_links_and_owner_recovery(tmp_path):
             session.trust_env = False
         assert owner.post(a + "/login", data={"password": pw}, allow_redirects=False, timeout=5).is_redirect
         assert other.post(b + "/login", data={"password": pw}, allow_redirects=False, timeout=5).is_redirect
+        # Each instance starts with shipped sources and persists its own edits.
+        sources_a, sources_b = [tmp_path / name / "sources" for name in ("a", "b")]
+        assert (sources_a / "zh.wikisource.org.json").is_file()
+        local_rule = dict(uid="private-rule", bookSourceName="私人的规则", bookSourceUrl="https://one.example")
+        (sources_a / "private-rule.json").write_text(json.dumps(local_rule))
+        assert "private-rule" in owner.get(a + "/api/sources", timeout=5).text
+        assert "private-rule" not in other.get(b + "/api/sources", timeout=5).text
+        assert not (sources_b / "private-rule.json").exists()
         result = owner.post(a + "/api/books/import", params={"filename": "私人的随笔.txt"},
                             data="第一章\n只有我保存的段落。".encode(), timeout=5)
         assert result.status_code == 201, result.text
@@ -101,3 +110,20 @@ def test_remote_readers_and_forwarders_need_owner_password(monkeypatch):
     assert client.get(url, headers={"X-Forwarded-For": "192.0.2.22"}).status_code == 403
     client.set_cookie("wr_borrow", "old")
     assert client.get(url).status_code == 403
+
+
+def test_seed_copy_excludes_private_and_edited_rules_and_preserves_removals(tmp_path):
+    from engine.desktop_source_seeds import initialize
+    bundled, root = tmp_path / "bundled", tmp_path / "data"
+    bundled.mkdir()
+    public = b'{"bookSourceName":"Public"}'
+    checksum = hashlib.sha256(public).hexdigest()
+    (bundled / ".desktop-seeds.sha256").write_text(
+        f"{checksum}  public.json\n{checksum}  edited.json\n{checksum}  removed.json\n")
+    (bundled / "public.json").write_bytes(public)
+    (bundled / "edited.json").write_bytes(b"private credentials")
+    (bundled / "custom.json").write_bytes(b"private rule")
+    first = Path(initialize(root, bundled))
+    assert [f.name for f in first.iterdir()] == ["public.json"]
+    (first / "public.json").unlink()
+    assert not list(Path(initialize(root, bundled)).iterdir())
