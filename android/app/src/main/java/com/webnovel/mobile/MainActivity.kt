@@ -1328,6 +1328,9 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
         else manga.sortedByDescending { it.downloadedAt }
     }
 
+    var anthologyOpen by rememberSaveable { mutableStateOf(false) }
+    if (anthologyOpen) NovelAnthologyDialog(ep, sortedNovels) { anthologyOpen = false }
+
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = { audioShelf.refresh(); refresh() },
@@ -1441,6 +1444,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                 item {
                                     @OptIn(ExperimentalLayoutApi::class)
                                     FlowRow {
+                                        TextButton(onClick = { anthologyOpen = true }) { Text("合订 EPUB") }
                                         ShortChapterEntry { onOpen(Dest.ShortChapters) }
                                         AudioImportButton(audioShelf.choose)
                                     }
