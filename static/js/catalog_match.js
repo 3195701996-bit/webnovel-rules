@@ -5,6 +5,8 @@ function mountCatalogMatch(path, refresh) {
   const form = get('form'), status = get('[data-status]'), results = get('[data-results]');
   const preview = get('[data-preview]'), apply = get('[data-apply]'), undo = get('[data-undo]');
   const cancelUndo = get('[data-cancel-undo]'), close = get('[data-close]');
+  const searchView = get('[data-search-view]'), back = get('[data-back]');
+  let lastCandidate;
   const labels = {title:'书名', author:'作者', description:'简介', cover:'封面'};
   let local, choice, busy = false, confirmUndo = false;
   const post = (action, fields) => requestJSON(path, {method:'POST', body:{action, ...fields}, timeout:30000});
@@ -19,7 +21,7 @@ function mountCatalogMatch(path, refresh) {
     return button;
   }
   function resetPreview() {
-    choice = null; preview.replaceChildren(); apply.hidden = true; apply.disabled = true;
+    searchView.hidden = false; back.hidden = true; choice = null; preview.replaceChildren(); apply.hidden = true; apply.disabled = true;
   }
   function updateUndo() {
     undo.hidden = !local?.restorable;
@@ -44,6 +46,7 @@ function mountCatalogMatch(path, refresh) {
       const article = element('article','');
       article.append(element('strong',row.title), element('p',[row.author,row.publisher,row.date,...row.isbn,row.edition].filter(Boolean).join(' · ')),
         action('预览此版', () => run(async () => {
+          lastCandidate = article.querySelector('button');
           resetPreview(); status.textContent = '正在读取此版本…';
           show(await post('preview',{candidate:row.candidate}));
         })), action('同作其他版本', () => run(async () => {
@@ -57,7 +60,7 @@ function mountCatalogMatch(path, refresh) {
     status.textContent = rows.length ? '请选择要核对的版本。' : '没有匹配结果，请核对 ISBN 或更换书名与作者。';
   }
   function show(data) {
-    choice = data; preview.replaceChildren();
+    searchView.hidden = true; back.hidden = false; choice = data; preview.replaceChildren();
     const e = data.edition, source = element('a', e.edition + ' · Open Library');
     source.href = 'https://openlibrary.org/books/' + encodeURIComponent(e.edition);
     source.target = '_blank'; source.rel = 'noreferrer';
@@ -77,8 +80,9 @@ function mountCatalogMatch(path, refresh) {
       preview.append(row);
     }
     apply.hidden = false; apply.disabled = true; status.textContent = data.notice || '仅应用勾选的字段。';
-    preview.scrollIntoView({block:'nearest'});
+    dialog.scrollTop = 0; preview.focus({preventScroll:true});
   }
+  back.onclick = () => { resetPreview(); status.textContent = '请选择要核对的版本。'; lastCandidate?.focus(); };
   open.onclick = () => {
     form.reset(); results.replaceChildren(); resetPreview(); local = null; confirmUndo = false; updateUndo();
     dialog.showModal(); status.textContent = '正在读取本地资料…';

@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -45,6 +46,7 @@ private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key:
     val path = if (source == null) bookPath(key, "/catalog-match") else mangaPath(source, key, "/catalog-match")
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    val focus = LocalFocusManager.current
     var isbn by rememberSaveable(path) { mutableStateOf("") }
     var title by rememberSaveable(path) { mutableStateOf("") }
     var author by rememberSaveable(path) { mutableStateOf("") }
@@ -109,6 +111,7 @@ private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key:
                     OutlinedTextField(author, { author = it.take(300) }, label = { Text("作者") }, singleLine = true,
                         enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("catalog_author"))
                     TextButton(enabled = !busy, onClick = { run {
+                        focus.clearFocus()
                         items = emptyList(); nextPage = ""; confirmUndo = false; status = "正在搜索…"
                         list(sendCatalog(JSONObject().put("action","search").put("isbn",isbn).put("title",title).put("author",author)))
                     } }) { Text("搜索书目") }

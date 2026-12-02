@@ -67,6 +67,7 @@ def test_select_fields_reopen_and_restore(kind, width, reader_browser, isolated_
     save = dlg.get_by_role("button",name="应用选中字段")
     expect(save).to_be_visible(timeout=45000)
     expect(save).to_be_disabled()
+    expect(dlg.get_by_role("button", name="搜索书目")).to_be_hidden()
     expect(dlg.locator("[data-preview]")).to_contain_text("OL3700132M" if live else "OL102M")
     if live:
         expect(dlg.get_by_label("候选书名")).to_have_value("Pride and Prejudice")
@@ -92,3 +93,27 @@ def test_select_fields_reopen_and_restore(kind, width, reader_browser, isolated_
     dlg.get_by_role("button",name="关闭").click()
     expect(page.locator("#title")).to_have_text(original)
     assert not errors
+
+def test_title_author_choose_another_edition_and_cancel(reader_browser, catalog_env):
+    base, page = reader_browser
+    client, _ = catalog_env
+    page.goto(base + "/novel_detail?key=port-a&catalog=local")
+    open_novel_tools(page)
+    page.get_by_role("button", name="匹配外部书目").click()
+    dlg = page.get_by_role("dialog", name="匹配外部书目")
+    dlg.get_by_label("书名", exact=True).fill("Harbour Charts")
+    dlg.get_by_label("作者", exact=True).fill("Mariner")
+    dlg.get_by_role("button", name="搜索书目").click()
+    dlg.get_by_role("button", name="同作其他版本").first.click()
+    row = dlg.locator("[data-results] article").filter(has_text="1950")
+    row.get_by_role("button", name="预览此版").click()
+    preview = dlg.locator("[data-preview]")
+    expect(preview).to_contain_text("OL101M")
+    dlg.get_by_label("采用书名", exact=True).check()
+    dlg.get_by_role("button", name="返回候选版本").click()
+    dlg.locator("[data-results] article").filter(has_text="2003").get_by_role("button", name="预览此版").click()
+    expect(preview).to_contain_text("OL102M")
+    expect(dlg.get_by_role("button", name="应用选中字段")).to_be_disabled()
+    dlg.get_by_role("button", name="关闭").click()
+    expect(page.locator("#title")).to_have_text("港口校订本")
+    assert not client.get("/api/books/port-a/catalog-match").json["restorable"]
