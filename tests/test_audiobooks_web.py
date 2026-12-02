@@ -305,3 +305,37 @@ def test_same_title_audio_novel_and_comic_on_recent_shelf(reader_browser, librar
     expect(
         page.get_by_role("status").filter(has_text="可从 00:02.500 开始收听")
     ).to_be_visible()
+
+
+@pytest.mark.parametrize("selected_early", [False, True], ids=["keep-keyboard-focus", "preview-first-file"])
+def test_import_while_shelf_scripts_are_loading(reader_browser, shelf, selected_early):
+    base, page = reader_browser
+    page.set_viewport_size({"width": 320, "height": 800})
+    page.goto(base + "/library?tab=recent")
+    held = []
+    previews = []
+    page.on("request", lambda r: previews.append(r) if urlsplit(r.url).path == API + "/preview" else None)
+    page.route("**/static/js/audiobooks.js", lambda route: held.append(route))
+    with page.expect_request("**/static/js/audiobooks.js"):
+        page.get_by_role("link", name="导入有声书").click()
+    picker = page.get_by_label("选择 MP3 或 M4B")
+    picker.focus()
+    raw = (SAMPLES / "harbour.m4b").read_bytes()
+
+    def choose_file():
+        with page.expect_file_chooser() as chooser:
+            page.keyboard.press("Enter")
+        chooser.value.set_files({"name": "海港手记.m4b", "mimeType": "audio/mp4", "buffer": raw})
+
+    try:
+        if selected_early:
+            choose_file()
+    finally:
+        held[0].continue_()
+    page.wait_for_load_state()
+    if not selected_early:
+        expect(picker).to_be_focused()
+        choose_file()
+    expect(page.locator("#audio-import-status")).to_contain_text("等待确认")
+    assert len(previews) == 1
+    assert page.request.get(base + API).json()["books"] == []

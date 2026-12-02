@@ -48,7 +48,7 @@ window.audioBookTime = function(ms, precise = false) {
     pending = null; ok.hidden = cancel.hidden = true;
     if (token) await api('/api/audiobooks/preview/' + encodeURIComponent(token), {method:'DELETE'});
   }
-  file.onchange = async () => {
+  async function previewSelection() {
     const f = file.files[0];
     const previous = clear();
     const controller = new AbortController();
@@ -74,7 +74,9 @@ window.audioBookTime = function(ms, precise = false) {
         cancel.hidden = true; file.value = '';
       }
     }
-  };
+  }
+  file.addEventListener('change', previewSelection);
+  if (file.files.length) previewSelection();
   cancel.onclick = async () => {
     file.value = '';
     try { await clear(); status.textContent = '已取消导入'; }
