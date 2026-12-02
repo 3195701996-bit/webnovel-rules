@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val REPEATED_FOOTERS_SUFFIX = "/reclean/repeated"
+
 private fun HttpText.footerReply(): JSONObject {
     return parsed().also { check(it.getBoolean("ok")) { "引擎未确认操作" } }
 }
@@ -58,7 +60,7 @@ internal class FooterReview : ViewModel() {
         listPage = 1
     }
 
-    fun apply(gateway: MangaSearchGateway, port: Int, base: String) {
+    fun apply(gateway: MangaSearchGateway, port: Int, book: String) {
         if (!confirm || writing || stale) return
         val body = JSONObject().put("revision", revision).put("group", group)
             .put("exclude", JSONArray(excluded.keys.toList()))
@@ -66,7 +68,7 @@ internal class FooterReview : ViewModel() {
         writing = true
         viewModelScope.launch {
             try {
-                result = gateway.httpPost(port, base, body.toString()).footerReply()
+                result = gateway.httpPost(port, bookPath(book, REPEATED_FOOTERS_SUFFIX), body.toString()).footerReply()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 problem = (e.message ?: "未收到处理结果") + "。请核对历次清洗，再重新查找。"
@@ -80,7 +82,7 @@ internal class FooterReview : ViewModel() {
 internal fun RepeatedFootersDialog(gateway: MangaSearchGateway, port: Int, book: String,
                                    onClose: () -> Unit, onBatches: (String) -> Unit, onExport: () -> Unit) {
     val model: FooterReview = viewModel(key = "repeated-footers:$book")
-    val base = bookPath(book, "/reclean/repeated")
+    val base = bookPath(book, REPEATED_FOOTERS_SUFFIX)
     val group = model.group
     val page = if (group.isEmpty()) model.listPage else model.hitPage
     var retry by remember { mutableIntStateOf(0) }
@@ -204,7 +206,7 @@ internal fun RepeatedFootersDialog(gateway: MangaSearchGateway, port: Int, book:
                 if (result != null) {
                     TextButton({ close(onExport) }) { Text("导出阅读版 TXT / EPUB") }
                 } else if (summary != null && !model.stale && !model.writing && model.problem.isEmpty()) {
-                    Button({ if (model.confirm) model.apply(gateway, port, base) else model.confirm = true },
+                    Button({ if (model.confirm) model.apply(gateway, port, book) else model.confirm = true },
                         enabled = selected > 0, modifier = Modifier.fillMaxWidth()) {
                         Text(if (model.confirm) "确认移除 $selected 处" else "预览移除 $selected 处")
                     }
