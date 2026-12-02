@@ -1,0 +1,39 @@
+compact-verified
+Time: 21.555
+OK (5 tests)
+  PASS actualDiskPixelsAndSharedDetectorWithoutHttp
+  PASS closingBeforePageDecodesKeepsLastDisplayedOriginal
+  PASS decodedThumbnailRtlCrossSparsePageAndReturn
+  PASS realEndpointRetainsPanelPixelsAndReversesOnlyWithinRows
+  PASS lateResultAndSystemBackLeaveContinuousReaderOnOriginalPage
+
+wide-verified
+Time: 13.585
+OK (5 tests)
+  PASS actualDiskPixelsAndSharedDetectorWithoutHttp
+  PASS closingBeforePageDecodesKeepsLastDisplayedOriginal
+  PASS decodedThumbnailRtlCrossSparsePageAndReturn
+  PASS realEndpointRetainsPanelPixelsAndReversesOnlyWithinRows
+  PASS lateResultAndSystemBackLeaveContinuousReaderOnOriginalPage
+
+adjacent-final
+Time: 30.314
+OK (10 tests)
+  PASS edgeActionsSwipeOnlyRotationAndReopen
+  PASS diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal
+  PASS keyboardGamepadConflictsAndFocusedNote
+  PASS leftAndRightSeekReopenAndRestoreDefault
+  PASS shortLandscapeKeepsViewportAndScrollableToolsAccessible
+  PASS diskReaderSharesHandAndListsOnlyDownloadedChapters
+  PASS controllerChapterStepAndMenuPreserveOfflineHistory
+  PASS mergesStoredAndSessionReadsUpdatingOnlyWidgetCursor
+  PASS corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace
+  PASS fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges
+
+JVM {'tests': 309, 'failures': 0, 'errors': 0, 'skipped': 0}
+........                                                                 [100%]
+8 passed in 0.58s
+revision=6e790d672636ae682097c6df5d6023c3018c33c2
+dirty=clean
+versionName=4.0.0
+versionCode=180
