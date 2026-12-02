@@ -57,7 +57,8 @@
     const ticket = ++generation;
     ++opening;
     const query = new URLSearchParams(location.search), q = query.get('q') || '', cursor = query.get('cursor');
-    el('read-query').value = q;
+    // The GET form already contains the submitted query. Preserve edits made
+    // while scripts load or while the reader is paging through old results.
     nextCursor = null; rows.replaceChildren(); pager.hidden = el('retry').hidden = true;
     delete notice.dataset.error;
     if (!q.trim()) { notice.textContent = ''; return; }

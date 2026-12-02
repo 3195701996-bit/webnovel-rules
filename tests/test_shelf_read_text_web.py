@@ -210,3 +210,23 @@ def test_empty_scan_page_and_cursor_restart_keep_the_original_query(shown, reade
     expect(query).to_have_value(QUERY)
     expect(page.locator("#notice")).to_contain_text("本页没有命中，可继续查找")
     assert "cursor" not in parse_qs(urlsplit(page.url).query)
+
+
+def test_typing_while_search_script_loads_preserves_the_first_submission(reader_browser):
+    base, page = reader_browser
+    # The server has already rendered an editable GET form while the browser
+    # is still waiting for the script that displays the result list.
+    held = []
+    page.route("**/shelf_read_text.js", lambda route: held.append(route), times=1)
+    with page.expect_request(lambda req: req.url.endswith("/shelf_read_text.js")):
+        page.goto(base + "/shelves?view=search&scope=read-text&q=", wait_until="commit")
+    query = page.get_by_label("搜索已读原文")
+    query.fill("潮汐")
+    assert len(held) == 1
+    held.pop().continue_()
+    expect(page).to_have_title("已读正文 · 跨书目搜索")
+    expect(query).to_have_value("潮汐")
+    with page.expect_response(lambda r: "/api/shelves/read-text?" in r.url) as search:
+        query.press("Enter")
+    assert parse_qs(urlsplit(search.value.url).query)["q"] == ["潮汐"]
+    expect(page.locator("#notice")).to_contain_text("没有匹配")
