@@ -52,7 +52,10 @@ class MangaImageSettingsUiTest {
     private lateinit var gateway: EngineGateway
     private lateinit var pageTag: String
     private val offline get() = pageTag == "offline_manga_pages"
-    private val imageName get() = if (offline) "0000.jpg" else "第 1 页"
+    private var bookId = id
+    private var privateVisit = false
+    private var entryPage = 1
+    private val imageName get() = if (offline) "%04d.jpg".format(entryPage - 1) else "第 ${entryPage} 页"
     private val invert get() = ui.onNodeWithTag("manga_image_invert")
     private val back get() = ui.onNodeWithContentDescription("返回")
 
@@ -97,12 +100,12 @@ class MangaImageSettingsUiTest {
         ui.activityRule.scenario.onActivity { activity ->
             val context = isolated(activity)
             activity.setContent {
-                CompositionLocalProvider(LocalContext provides context) {
+                CompositionLocalProvider(LocalContext provides context, LocalPrivateReading provides privateVisit) {
                     MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                         var reading by remember { mutableStateOf(true) }
                         if (!reading) Text("校准图已关闭")
-                        else if (offline) OfflineMangaReaderScreen("local_cbz", id, loader) { reading = false }
-                        else MangaReaderScreen(gateway, server.endpoint, server.source, server.book, 0, 1,
+                        else if (offline) OfflineMangaReaderScreen("local_cbz", bookId, loader, startChapterId = "chart", startPage = entryPage) { reading = false }
+                        else MangaReaderScreen(gateway, server.endpoint, server.source, server.book, 0, entryPage,
                             loader, onBack = { reading = false })
                     }
                 }
@@ -285,5 +288,187 @@ class MangaImageSettingsUiTest {
         val page = installOfflinePage(chart)
         adjustAndReopen()
         assertTrue("重置后离线源图应逐字节一致", chart.contentEquals(page.readBytes()))
+    }
+    // Flat vertical patches keep the same sampled column in a fitted page or a long scrolling strip.
+    private val samples = listOf(0, 32, 64, 96, 128, 160, 192, 224, 255).map { Color.rgb(it, it, it) } +
+        listOf(Color.RED, Color.GREEN, Color.BLUE, Color.argb(128, 255, 255, 255), Color.TRANSPARENT)
+    private val inks = mapOf(
+        "蓝晒" to listOf(0x08172f, 0x163962, 0x337b9f, 0x8dbcca, 0xf6f1df),
+        "琥珀" to listOf(0x211526, 0x60334b, 0xa3584a, 0xe0a261, 0xfff2cb),
+        "青玉" to listOf(0x10252c, 0x255549, 0x59916b, 0xadca9d, 0xf5f1da),
+    )
+
+    private fun chartPng(height: Int): ByteArray {
+        val image = Bitmap.createBitmap(samples.size * 40, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(image)
+        val brush = android.graphics.Paint()
+        for ((i, sample) in samples.withIndex()) {
+            brush.color = sample
+            canvas.drawRect(i * 40f, 0f, (i + 1) * 40f, height.toFloat(), brush)
+        }
+        return ByteArrayOutputStream().use {
+            check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            image.recycle()
+            it.toByteArray()
+        }
+    }
+
+    private fun colors(): List<Int> {
+        val bounds = ui.onNodeWithContentDescription(imageName, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        return try {
+            samples.indices.map { i ->
+                val x = bounds.left + (i + .5f) * bounds.width / samples.size
+                screenshot.getPixel(x.toInt(), bounds.center.y.toInt())
+            }
+        } finally {
+            screenshot.recycle()
+        }
+    }
+
+    private fun awaitChart() {
+        var last = ""
+        try {
+            ui.waitUntil(15000) {
+                ui.mainClock.advanceTimeBy(50)
+                val sample = runCatching { colors()[8] }.onFailure { last = it.message.orEmpty() }.getOrNull()
+                if (sample != null) last = "%08x".format(sample)
+                sample != null && rgbDistance(sample, Color.WHITE) <= 2
+            }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("$imageName 等待白色样块：$last\n" + ui.onRoot().printToString(), e)
+        }
+    }
+
+    private fun expectPalette(label: String, matte: Int, negative: Boolean = false) {
+        val stops = inks[label]
+        ui.waitUntil(15000) {
+            ui.mainClock.advanceTimeBy(32)
+            ui.onAllNodesWithContentDescription(imageName, useUnmergedTree = true)
+                .fetchSemanticsNodes().any { it.boundsInRoot.height > 0 }
+        }
+        val expected = samples.map { sample ->
+            val t = (2126 * Color.red(sample) + 7152 * Color.green(sample) + 722 * Color.blue(sample)) * 4 / 2550000.0
+            val k = t.toInt().coerceAtMost(3)
+            fun channel(shift: Int): Int {
+                fun component(argb: Int) = (argb ushr shift) and 255
+                val rgb = if (stops == null) component(sample).toDouble() else
+                    component(stops[k]) * (1 - (t - k)) + component(stops[k + 1]) * (t - k)
+                val alpha = Color.alpha(sample) / 255.0
+                return kotlin.math.round((if (negative) 255 - rgb else rgb) * alpha + component(matte) * (1 - alpha)).toInt()
+            }
+            Color.rgb(channel(16), channel(8), channel(0))
+        }
+        var measured = emptyList<Int>()
+        // Read the system compositor after the settings window and its dim layer have left.
+        try {
+            ui.waitUntil(7000) {
+                ui.mainClock.advanceTimeBy(32)
+                measured = colors()
+                expected.indices.all { rgbDistance(expected[it], measured[it]) <= 4 }
+            }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("$label expected ${expected.map { it.toUInt().toString(16) }} " +
+                "measured ${measured.map { it.toUInt().toString(16) }}", e)
+        }
+        android.util.Log.i("ReaderPigment041", "$pageTag $imageName $label invert=$negative " +
+            measured.joinToString(" ") { "%06x".format(it and 0xffffff) })
+    }
+
+    private fun choosePigment(label: String) = settings {
+        val row = ui.onNodeWithText(label).performScrollTo()
+        val bounds = row.fetchSemanticsNode().touchBoundsInRoot
+        val minimum = with(ui.density) { 48.dp.roundToPx() }
+        assertTrue("色阶触摸范围 $bounds", bounds.width >= minimum && bounds.height >= minimum)
+        if (label == "蓝晒" && InstrumentationRegistry.getArguments().getString("pigmentEvidence") == "1")
+            Shell.run("screencap -p /data/local/tmp/reader041-picker.png")
+        row.performTouchInput { click(center) }
+        ui.mainClock.advanceTimeBy(300)
+    }
+
+    private fun checkBluePanel() {
+        // Crop wholly inside the pure-red strip (column 9 of 14).
+        server.panelResponse = { uri, _, _ ->
+            val direction = uri.getQueryParameter("direction")
+            """{"ok":true,"direction":"$direction","panels":[{"x":0.66,"y":0.25,"w":0.04,"h":0.5}]}"""
+        }
+        showControls()
+        ui.onNodeWithTag("panel_guide_open").performScrollTo().performClick()
+        ui.waitUntil(10000) {
+            ui.mainClock.advanceTimeBy(50)
+            ui.onAllNodesWithText("第 3 页 · 第 1/1 格").fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.waitUntil(5000) {
+            ui.mainClock.advanceTimeBy(32)
+            val center = ui.onNodeWithTag("panel_pixels").fetchSemanticsNode().boundsInWindow.center
+            val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            try { rgbDistance(image.getPixel(center.x.toInt(), center.y.toInt()), Color.rgb(20,52,90)) <= 4 }
+            finally { image.recycle() }
+        }
+        ui.onNodeWithText("返回整页").performClick()
+        ui.mainClock.advanceTimeBy(300)
+    }
+
+    @Test fun onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest() {
+        pageTag = "manga_pager"
+        entryPage = 3
+        val ctx = isolated(ui.activity)
+        ReaderPrefs.save(ctx, ReaderPrefs.load(ctx).copy(horizontalPaging = true, mangaPrefetchPages = 0))
+        chart = chartPng(200)
+        server = MangaPrefetchFixture { chart }
+        gateway = EngineGateway(app)
+        mount()
+        awaitChart()
+        val matte = colors().last()
+        val reads = server.imagePages("a").count { it == entryPage }
+        assertTrue(reads > 0)
+        for (label in inks.keys) {
+            choosePigment(label)
+            expectPalette(label, matte)
+            if (InstrumentationRegistry.getArguments().getString("pigmentEvidence") == "1")
+                Shell.run("screencap -p /data/local/tmp/reader041-${inks.keys.indexOf(label)}.png")
+            if (label == "蓝晒") checkBluePanel()
+        }
+        settings { invert.performScrollTo().performClick() }
+        expectPalette("青玉", matte, negative = true)
+        choosePigment("原图")
+        expectPalette("原图", matte, negative = true)
+        assertEquals(reads, server.imagePages("a").count { it == entryPage })
+    }
+
+    @Test fun offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient() {
+        chart = chartPng(4800)
+        val originalFile = installOfflinePage(chart)
+        entryPage = 2
+        val page2 = File(originalFile.parentFile, "0001.jpg").apply { writeBytes(chart) }
+        val other = "$id-other"
+        val peer = File(files, "runtime/manga/downloads/local_cbz/$other/chart")
+        check(peer.mkdirs())
+        originalFile.copyTo(File(peer, originalFile.name))
+        page2.copyTo(File(peer, page2.name))
+        mount()
+        awaitChart()
+        val matte = colors().last()
+        choosePigment("蓝晒")
+        expectPalette("蓝晒", matte)
+        bookId = other
+        reopen()
+        expectPalette("原图", matte)
+        bookId = id
+        reopen()
+        expectPalette("蓝晒", matte)
+        privateVisit = true
+        reopen()
+        expectPalette("原图", matte)
+        choosePigment("琥珀")
+        expectPalette("琥珀", matte)
+        reopen()
+        expectPalette("原图", matte)
+        privateVisit = false
+        reopen()
+        expectPalette("蓝晒", matte)
+        choosePigment("原图")
+        expectPalette("原图", matte)
+        assertTrue(chart.contentEquals(page2.readBytes()))
     }
 }

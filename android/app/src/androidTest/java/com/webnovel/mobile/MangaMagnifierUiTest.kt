@@ -453,6 +453,25 @@ class MangaMagnifierUiTest {
 
     @Test fun invertedLensPreservesColorThroughOriginalTileDecode() = verifyOriginal(offline = true, invert = true)
 
+    @Test fun bluePigmentCoversFineMarksFromOriginalRegion() {
+        mount(paged = false, offline = true)
+        ui.onNodeWithTag("manga_image_settings").performClick()
+        advance(300)
+        ui.onNodeWithText("蓝晒").performScrollTo().performClick()
+        ui.onNodeWithText("完成").performClick()
+        advance(300)
+        enable(offline = true)
+        val sheet = image(1, paged = false, offline = true)
+        begin(Offset(sheet.center.x, sheet.top + .78f * sheet.height))
+        ui.waitUntil(10000) {
+            advance(32)
+            val tile = lens.captureToImage().toPixelMap()
+            val marks = (-18..18).map { colorAt(tile, tile.width / 2f + it, tile.height / 2f) }
+            marks.any { closeColor(Color.rgb(20,53,92), it) } && marks.any { closeColor(Color.rgb(246,241,223), it) }
+        }
+        release()
+    }
+
     private fun verifyOriginal(offline: Boolean, invert: Boolean = false) {
         ReaderPrefs.setMangaImageSettings(ctx, MangaImageSettings(inverted = invert))
         mount(paged = false, offline = offline, cacheOriginal = !offline)
