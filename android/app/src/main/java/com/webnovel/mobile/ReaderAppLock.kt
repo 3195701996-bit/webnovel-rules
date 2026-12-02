@@ -26,6 +26,17 @@ internal enum class LockTiming(val label: String, val millis: Long) {
     FIVE_MINUTES("离开 5 分钟后锁定", 300_000)
 }
 
+/** An upgrade must verify the owner before revealing a library previously left in guest mode. */
+internal object LegacyShelfLock {
+    private fun prefs(context: Context) = context.getSharedPreferences("temporary_borrow_shelf", Context.MODE_PRIVATE)
+    fun pending(context: Context): Boolean {
+        val saved = prefs(context)
+        return saved.contains("selection") && !saved.getBoolean("owner_confirmed", false)
+    }
+
+    fun confirm(context: Context) = prefs(context).edit().putBoolean("owner_confirmed", true).commit()
+}
+
 // The preference is device-local. The foreground grant and monotonic timer never go to disk.
 private object ReaderLockSession {
     private val windows = Collections.newSetFromMap(WeakHashMap<ReaderLockActivity, Boolean>())
@@ -34,14 +45,18 @@ private object ReaderLockSession {
         private set
     var verified by mutableStateOf(false)
         private set
+    var needsOwner by mutableStateOf(false)
+        private set
+    val locked get() = needsOwner || (timing != null && !verified)
     private var leftAt: Long? = null
     private const val PREFS = "reader_interface_lock"
 
     fun attach(activity: ReaderLockActivity) {
         val saved = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("timing", null)
         timing = saved?.let { name -> LockTiming.entries.find { it.name == name } ?: LockTiming.IMMEDIATE }
+        needsOwner = LegacyShelfLock.pending(activity)
         windows.add(activity)
-        activity.protectPreview(timing != null || BorrowShelf.active)
+        activity.protectPreview(timing != null || needsOwner)
     }
 
     fun checkElapsed(since: Long?) {
@@ -64,7 +79,12 @@ private object ReaderLockSession {
         windows.remove(activity)
     }
 
-    fun refreshPreviews() { windows.forEach { it.protectPreview(timing != null || BorrowShelf.active) } }
+    fun confirmOwner(activity: ReaderLockActivity): Boolean {
+        if (!LegacyShelfLock.confirm(activity)) return false
+        needsOwner = false
+        windows.forEach { it.protectPreview(timing != null) }
+        return true
+    }
 
     fun grant() { verified = true }
 
@@ -72,7 +92,7 @@ private object ReaderLockSession {
         val saved = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("timing", value?.name).commit()
         if (saved) {
-            windows.forEach { it.protectPreview(value != null || BorrowShelf.active) }
+            windows.forEach { it.protectPreview(value != null || needsOwner) }
             timing = value
             verified = value != null
         }
@@ -89,10 +109,9 @@ abstract class ReaderLockActivity : ComponentActivity() {
     private var leftTopAt: Long? = null
     private var resumed = false
     private var lockComposed = false
-    private var guestComposed = false
     // A warm timeout is detected in onStart. Hold the first frame until Compose has removed the old screen.
     private val safeFrame = ViewTreeObserver.OnPreDrawListener {
-        if (BorrowShelf.active) guestComposed else lockTiming == null || ReaderLockSession.verified || lockComposed
+        !ReaderLockSession.locked || lockComposed
     }
     private var onVerified: (() -> Unit)? = null
     private var acceptedAt: Long? = null
@@ -109,19 +128,12 @@ abstract class ReaderLockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        BorrowShelf.attach(this)
         ReaderLockSession.attach(this)
         window.decorView.viewTreeObserver.addOnPreDrawListener(safeFrame)
         setContent {
             val holder = rememberSaveableStateHolder()
             CompositionLocalProvider(LocalLockActivity provides this@ReaderLockActivity) {
-                if (BorrowShelf.active) {
-                    BorrowReader(this@ReaderLockActivity)
-                    DisposableEffect(Unit) {
-                        guestComposed = true
-                        onDispose { guestComposed = false }
-                    }
-                } else if (lockTiming != null && !ReaderLockSession.verified) {
+                if (ReaderLockSession.locked) {
                     ReaderLockedScreen(this@ReaderLockActivity)
                     DisposableEffect(Unit) {
                         lockComposed = true
@@ -185,37 +197,25 @@ abstract class ReaderLockActivity : ComponentActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    internal fun unlock() = authenticate("解锁阅读应用") { ReaderLockSession.grant() }
+    internal fun unlock() = authenticate("解锁阅读应用") {
+        if (ReaderLockSession.needsOwner) {
+            if (!ReaderLockSession.confirmOwner(this)) {
+                message = "验证状态保存失败，请重试。"
+                return@authenticate
+            }
+            RecentReadingWidget.refresh(this)
+            ChapterNotices.refresh()
+            // Resume on the owner's launcher entry, discarding any pre-upgrade task or pending intent.
+            startActivity(Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            finish()
+        }
+        ReaderLockSession.grant()
+    }
     internal fun setLock(value: LockTiming?) = authenticate(
         if (value == null) "关闭应用锁" else "确认应用锁设置"
     ) {
         if (!ReaderLockSession.save(this, value)) message = "设置保存失败，请重试。"
-    }
-
-    internal fun beginBorrow(books: List<BorrowBook>) = authenticate("确认进入临时借阅") {
-        if (BorrowShelf.begin(this, books)) changeBorrowWindow()
-        else message = "借阅书架保存失败，请重试。"
-    }
-
-    internal fun endBorrow() = authenticate("机主验证并结束借阅") {
-        if (BorrowShelf.end(this)) {
-            ReaderLockSession.grant()
-            changeBorrowWindow()
-        } else message = "借阅状态保存失败，请重试。"
-    }
-
-    private fun changeBorrowWindow() {
-        ReaderLockSession.refreshPreviews()
-        if (BorrowShelf.active) {
-            stopService(Intent(this, PocketSpeechService::class.java))
-            RecentReadingWidget.concealForBorrow(this)
-            ChapterNotices.withdrawVisible(this)
-            DailyReminders.books(this).forEach { DailyReminders.withdraw(this, it) }
-        } else RecentReadingWidget.refresh(this)
-        ChapterNotices.refresh()
-        startActivity(Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        finish()
     }
 
     internal fun hasCredential() = keyguard?.isDeviceSecure == true

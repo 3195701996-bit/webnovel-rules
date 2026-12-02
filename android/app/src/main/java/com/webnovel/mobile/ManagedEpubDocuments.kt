@@ -226,7 +226,7 @@ internal class ManagedEpubs(private val ctx: Context) {
 
 class ManagedEpubProvider : DocumentsProvider() {
     private val books get() = checkNotNull(context).let {
-        if (BorrowShelf.isActive(it)) throw java.io.FileNotFoundException("借阅期间原件不可用")
+        if (LegacyShelfLock.pending(it)) throw java.io.FileNotFoundException("请先验证机主身份")
         ManagedEpubs(it)
     }
     override fun onCreate() = true

@@ -108,18 +108,15 @@ internal object ChapterNotices {
     }
     @Synchronized fun disable(c: Context, systemBlocked: Boolean = false) {
         check(prefs(c).edit().clear().putBoolean("system_blocked",systemBlocked).commit())
-        withdrawVisible(c)
-        refresh()
-    }
-    @Synchronized fun withdrawVisible(c: Context) {
         val manager = c.getSystemService(NotificationManager::class.java)
         manager.activeNotifications.filter { it.id == NOTICE && it.tag?.startsWith(PREFIX) == true }.forEach {
             manager.cancel(it.tag,it.id)
         }
+        refresh()
     }
     data class Position(val subscription: String,val cursor: String)
     @Synchronized fun position(c: Context): Position? {
-        if (BorrowShelf.isActive(c)) return null
+        if (LegacyShelfLock.pending(c)) return null
         val state = prefs(c)
         return Position(state.getString("subscription",null) ?: return null,state.getString("cursor",null) ?: return null)
     }

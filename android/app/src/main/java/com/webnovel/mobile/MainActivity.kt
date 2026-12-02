@@ -11,6 +11,7 @@ import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -2338,6 +2339,15 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
 
 // ── 内嵌阅读器（仅回环 + 已注入会话 Cookie）──────────────────
 
+// Restored links in the general-purpose diagnostics WebView must not reopen retired local pages.
+internal fun retiredLibraryRoute(uri: Uri, port: Int): Boolean {
+    if (uri.scheme != "http" || uri.host !in setOf("localhost", "127.0.0.1") || uri.port != port) return false
+    val route = uri.pathSegments
+    val books = if (route.firstOrNull() == "api") route.drop(1) else route
+    return route.firstOrNull() == "borrow" ||
+        (books.firstOrNull() == "books" && books.getOrNull(2) == "buddy-notes")
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: String,
@@ -2366,8 +2376,14 @@ private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: Stri
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         webChromeClient = sourceFileChooser
                         webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
+                                if (!retiredLibraryRoute(req.url, ep.port)) return super.shouldInterceptRequest(v, req)
+                                return WebResourceResponse("text/plain", "UTF-8", 410, "Gone",
+                                    mapOf("Cache-Control" to "no-store"), "该功能已停用".byteInputStream())
+                            }
                             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                                 val u = req.url
+                                if (retiredLibraryRoute(u, ep.port)) return true
                                 if (path == "/private-files" && u.scheme == "http" && u.host == "127.0.0.1" &&
                                     u.port == ep.port && req.isForMainFrame) {
                                     if (u.path == "/novel_detail") u.getQueryParameter("key")?.let {
