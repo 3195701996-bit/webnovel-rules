@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -86,8 +87,21 @@ class PrivateBookRetrievalDeviceTest {
     }
 
     @Test fun reopenAfterDavRemovedFromDevice() {
-        ui.openCachedNovel(title)
-        ui.novelInfoNode(hasTestTag("novel_detail_read")).performClick()
-        node(hasText("西岸测量员复核了铜尺刻线。", substring = true)).assertIsDisplayed()
+        val sentence = hasText("西岸测量员复核了铜尺刻线。", substring = true)
+        val shelf = hasTestTag("nav_shelf")
+        val detail = hasTestTag("book_detail_list")
+        fun present(m: SemanticsMatcher) = ui.onAllNodes(m).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        ui.waitUntil("冷启动恢复阅读器或书架", 45_000) { present(sentence) || present(shelf) || present(detail) }
+        if (!present(sentence)) {
+            if (!present(detail)) ui.openCachedNovel(title)
+            ui.novelInfoNode(hasTestTag("novel_detail_read")).performClick()
+        }
+        node(sentence).assertIsDisplayed()
+        val image = ins.uiAutomation.takeScreenshot()
+        try {
+            File(ins.targetContext.cacheDir, "privatebook082-offline.png").outputStream().use {
+                image.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally { image.recycle() }
     }
 }

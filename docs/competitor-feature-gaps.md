@@ -181,7 +181,7 @@
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 081 | 可深化 | 本人设备间备份进度、书签与笔记 | 独立书库手动交换个人加密文件，可逐条处理离线冲突、删除与回读，跨版本单独确认接读位置。 | [Readest](https://github.com/Readest/readest#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[BookFusion](https://www.bookfusion.com/features) | [Android 与桌面已验](api/private-reading-backups.md) |
-| 082 | 可深化 | 离线书文件随设备迁移 | 当前配置备份明确排除正文和漫画图片；可同步书文件，在另一设备上按需下载。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 单书转移已测；跨设备按需下载待补 |
+| 082 | 可深化 | 离线书文件随设备迁移 | 当前配置备份明确排除正文和漫画图片；可同步书文件，在另一设备上按需下载。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | [单书包、本人 WebDAV 双端按需取回与断网读回已验](../android/verification/082-private-books/README.md) |
 | 083 | 可深化 | 定时自动生成备份 | 现有手动备份恢复；用户还可设置备份计划，在误操作之前找到恢复点。参考项目的备份内容与本产品需分别界定。 | [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [Android 已验](api/android-automatic-backups.md) · [桌面已验](api/automatic-backups.md) |
 | 084 | 缺少入口 | 接入外部 OPDS 书目 | 用户可在阅读器内浏览公共或家庭 OPDS 书库，按需下载。 | [KOReader](https://github.com/koreader/koreader#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme)、[Thorium Reader](https://github.com/edrlab/thorium-reader#readme) | 公共书目已在两端接入，Android 模拟器实取 EPUB 和 CBZ。局域网私有书目及认证待接入。[验收](4.0.0-development.md#公共书目取书) |
 | 085 | 缺少入口 | 将个人书库发布为 OPDS | 库主选定版本，兼容阅读器可获取其中的本地内容。 | [Komga](https://github.com/gotson/komga#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme)、[Reader 自部署版](https://github.com/hectorqin/reader#readme) | 已退出 · 个人书库范围 |
