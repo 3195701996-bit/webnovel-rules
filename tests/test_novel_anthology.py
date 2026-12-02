@@ -57,12 +57,13 @@ def assert_content(raw):
         assert len(package.findall('.//{*}item[@media-type="image/jpeg"]')) == 2
 
 
-def test_shelf_sort_and_download_in_chrome(shelf, reader_browser, tmp_path):
+@pytest.mark.parametrize("width", [320, 1280])
+def test_shelf_sort_and_download_in_chrome(shelf, reader_browser, tmp_path, width):
     from playwright.sync_api import expect
     client, root, keys = shelf
     before = snapshot(root)
     base, page = reader_browser
-    page.set_viewport_size(dict(width=320, height=720))
+    page.set_viewport_size(dict(width=width, height=720))
     page.goto(base + '/library?tab=downloaded')
     page.get_by_role('link', name='合订 EPUB').click()
     for name in ('甲卷灯记', '乙卷灯记'):
