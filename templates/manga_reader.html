@@ -1058,6 +1058,7 @@ function detailApiUrl() {
 
 function setReadingCatalog(detail) {
   reserveOnlineCatalog = !detail.local_only && !detail.offline && !detail.gone;
+  reserveReader?.configured(detail.offline_reserve_enabled);
   // 与详情页、APK 和服务端 resume.index 共用顺序：卷在前，单章在后。
   chapters = (detail.volumes || []).concat(detail.chapters || []);
   historyComicId = detail.comic_id || CID;

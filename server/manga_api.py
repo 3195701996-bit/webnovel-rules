@@ -1701,6 +1701,9 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
             _payload.setdefault("source", source)
             _payload.setdefault("comic_id", comic_id)
             _payload.setdefault("identity_source", manga_identity_source(source))
+            if not _local_catalog and not _payload.get("local_only"):
+                policy = manga_offline_reserve.policy_file(MANGA_STATE_DIR, manga_identity_source(source), comic_id)
+                _payload["offline_reserve_enabled"] = policy.is_file()
             _payload.setdefault("source_aliases", list(manga_source_aliases(source)))
             _payload["recommend"] = [] if _local_catalog else _source_recommendations(
                 _payload.get("recommend"), source, comic_id)
@@ -3629,6 +3632,7 @@ def api_manga_offline_reserve(source, comic_id, advance=False):
             return _err_json("作品资料无效", 400)
     elif data is not None and type(data.get("enabled")) is not bool:
         return _err_json("请指定是否开启离线备读", 400)
+    favorite_warning = None
     try:
         with manga_offline_reserve.lock:
             record = manga_offline_reserve.read(path)
@@ -3659,22 +3663,35 @@ def api_manga_offline_reserve(source, comic_id, advance=False):
                 elif device_offline_hint():
                     state = "offline"
                 else:
+                    # Journal the chosen window before an irrevocable queue handoff.
+                    if requested != record["requested"]:
+                        record = manga_offline_reserve.save(path, requested, "idle")
                     title, cover = manga_metadata.source_inputs(source, cid, data.get("title"), data.get("cover"))
                     state = _manga_dl.reserve_chapters(source, cid, title or cid, missing, cover or "")
                     if state == "queued":
-                        _manga_auto_favorite(source, cid, title or cid, cover or "")
+                        try:
+                            _manga_auto_favorite(source, cid, title or cid, cover or "")
+                        except (OSError, ValueError):
+                            favorite_warning = "下载已排队，自动收藏未能保存。"
             elif record and requested:
                 task = _manga_dl.status(_manga_dl_key(source, cid))
                 if task.get("paused") or task.get("stop_kind") in ("user_pause", "user_stop"):
                     state = "paused"
-                elif complete or state == "ready" or task.get("status") in ("error", "stopped", "done"):
+                elif task.get("status") in ("queued", "running"):
+                    ids = {row.get("id") if isinstance(row, dict) else row
+                           for row in (task.get("chapters") or []) + (task.get("pending_chapters") or [])}
+                    if not task.get("chapters") or (set(requested) - set(complete)) <= ids:
+                        state = "queued"
+                    else:
+                        state = "partial" if complete else "idle"
+                elif complete or state in ("queued", "ready") or task.get("status") in ("error", "stopped", "done"):
                     state = "partial"
             if advance and record and available and (requested != record["requested"] or state != record["state"]):
                 manga_offline_reserve.save(path, requested, state)
     except (OSError, ValueError) as exc:
         return _err_response(exc, 503, "无法保存或核对离线备读，请检查本机存储后重试")
     response = jsonify(ok=True, available=available, enabled=record is not None,
-                       storage=storage, requested=requested, complete=complete, state=state)
+                       storage=storage, requested=requested, complete=complete, state=state, favorite_warning=favorite_warning)
     response.cache_control.no_store = True
     return response
 

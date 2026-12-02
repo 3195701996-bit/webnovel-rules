@@ -90,6 +90,9 @@ function createMangaOfflineReserve(path) {
   }
   window.addEventListener('online', retry);
   return {
+    configured(value) {
+      if (typeof value === 'boolean') enabled = value;
+    },
     select() { last = pending = null; },
     shown(current, next, title, cover) {
       if (closed || !current || last?.chapter_id === current) return;

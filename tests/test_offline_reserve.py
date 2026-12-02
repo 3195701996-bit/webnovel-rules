@@ -152,6 +152,8 @@ def test_queue_write_failure_keeps_manual_queue_and_retry(book, isolated_comic_l
         assert client.post(ADVANCE, json=window(20)).status_code == 503
     assert (book.root / "tasks.json").read_bytes() == before
     assert manager.status(key)["chapters"] == [cid(14)]
+    review = client.get(SETTING).json
+    assert review["requested"] == [cid(21), cid(22)] and review["state"] == "idle"
     assert client.post(ADVANCE, json=window(20)).json["state"] == "queued"
     assert manager.status(key)["chapters"] == [cid(i) for i in (14, 21, 22)]
 

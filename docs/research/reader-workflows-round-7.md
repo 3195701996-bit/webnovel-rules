@@ -15,6 +15,8 @@
 <a id="r140"></a>
 **140 · 出门前备好接下来的两整话。优先。** Mihon 能在满足下载前提和阅读进度条件后继续下载后续章节；Suwayomi WebUI 也支持按数目补未读。项目已有下一话前五页预热，以及用户已勾选范围内的队列调序。建议提供按作品开启的离线储备，并显示内容实际存放在哪台设备。验收用已完结漫画，从空队列在线读第 20 话。Web 保持本机引擎运行、切断外网后重新打开 21–22 并翻到末页；Android 在第 22 话中途断网、重开，先能读完 21，恢复后只补 22 缺页。读进 21 后只需追加 23。关联 019、042、116、121。[现有预热](../../server/manga_api.py) · [现有调序](../../engine/manga/reading_priority.py) · [触发条件及入队](https://github.com/mihonapp/mihon/blob/3866a85205811c76960fca5dfce31d67047d17f4/app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt#L557-L594) · [Suwayomi WebUI 功能记录](https://github.com/Suwayomi/Suwayomi-WebUI/blob/0aaec98bc7ef6b457d9a9e6aece71b612260f9f0/CHANGELOG.md#L874-L879)
 
+**Web 已验收。** 在「漫画详情 → 更多操作」开启「离线备读后两话」。用桌面和手机宽度的 Chrome 实际读进第 20 话后，下载队列备好第 21、22 话。关闭样本来源，在本地阅读器重新打开两话，核对末页像素。回到在线目录打开已经下载的 21，只新增 23。去掉 22 的最后一页后重试，来源只收到那一页的请求；手动暂停的下载保持暂停。[正常入口与实盘回归](../../tests/test_offline_reserve.py)
+
 <a id="r141"></a>
 **141 · 作者悄悄改了旧章，读者能查到改了哪里。优先。** FanFicFare 能复查旧书最近若干章的实际正文、识别改动，并在取新正文失败时复用旧章。项目的小说查更会对比目录 URL 和本地缓存，并处理空章；同一 URL、同一标题仍可能有新版正文。建议在书库详情提供「复查最近章节」，展示修订、增章和暂时无法核对的数量。验收让源在原址修改第 40 章，另加第 42 章，第 41 章网络失败。Web 与 Android 应分别只识别一处修订和一处新增，保留可读的旧 41；重试同一快照不重复提醒。第 40 章已有书签应能回到原句或提示需要重定位。070、071 继续负责导出文件的更新与修订记录。[当前查更](../../server/state.py) · [原文锚点](../../engine/novel_locations.py) · [FanFicFare 旧章复查](https://github.com/JimmXinu/FanFicFare/blob/639a1fefbd9fbd9c04b109715f9e360620fe9369/fanficfare/adapters/base_adapter.py#L309-L335)
 
