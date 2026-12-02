@@ -112,7 +112,7 @@
 | 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 | 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，按住图幅放大局部](4.0.0-development.md#漫画局部放大镜) |
 | 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端自动识别、手动覆盖及双页落点已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
-| 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [已验收整张扫描跨页的识别与标记版导出](4.0.0-development.md#识别扫描跨页并导出标记版)，独立半页拼接待补 |
+| 034 | 可深化 | 双页原稿与跨页插画处理 | Web 能两页同屏；制作电子书时还可识别跨页图并保留正确拼接关系。 | [Kindle Comic Converter](https://github.com/ciromattia/kcc#readme) | [整图跨页识别](4.0.0-development.md#识别扫描跨页并导出标记版)、[CBZ 相邻半页拼接、拆开和标记版导出已验](4.0.0-development.md#读者指定两张半页拼接) |
 | 035 | 可深化 | 用户自定义翻页热区与快捷键 | 已有固定的小中央唤栏区和预设翻页方式；用户可另设操作区与按键。默认仍须避免误触。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端已验收自定义热区、仅滑动及按键冲突](4.0.0-development.md#自定义漫画翻页热区与快捷键) |
 | 036 | 缺少入口 | 手柄操作阅读器 | 用方向键或摇杆翻页、返回，方便支架和平板阅读。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端阅读与返回已验，使用模拟手柄输入](4.0.0-development.md#用手柄读漫画和小说) |
 | 037 | 缺少入口 | 自动卷动或放映 | 读者可启停自动滚动或按间隔翻页，适合免手持阅读。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，连续滚动与定时翻页](4.0.0-development.md#漫画免手持阅读) |
@@ -266,7 +266,7 @@
 | 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | [双端已验，含出版者声明、缺省与旧书](4.0.0-development.md#开书前查看出版者无障碍信息) |
 | 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | [Web 和 Android 模拟器已测分角色朗读、同段恢复和本机语音](api/publication-reading.md) |
 
-4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。单卷 CBR 已完成双端离线回读验收。分成两张原图的半页拼接仍待补齐。[双端开发与验收记录](4.0.0-development.md)
+4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。单卷 CBR 已完成双端离线回读验收。第 034 项已补验本地 CBZ 的相邻半页选择、左右排列、拆分和导出读回。[双端开发与验收记录](4.0.0-development.md)
 
 ## 第五轮对照：读者暂时放下了一本书
 
