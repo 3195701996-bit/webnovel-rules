@@ -17,7 +17,6 @@ import java.io.File
 data class NovelIllustration(val file: String, val alt: String, val width: Int, val height: Int, val decorative: Boolean)
 
 private val assetName = Regex("[0-9a-f]{64}\\.(png|jpg|webp|gif)")
-private val localBookKey = Regex("local_[0-9a-f]{64}")
 
 internal fun novelIllustrations(images: JSONObject?): Map<String, NovelIllustration> = buildMap {
     if (images == null) return@buildMap
@@ -34,9 +33,10 @@ internal fun NovelIllustrationView(bookKey: String, picture: NovelIllustration, 
                                  onShown: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val file = remember(context, bookKey, picture.file) {
-        if (localBookKey.matches(bookKey) && assetName.matches(picture.file))
-            File(OfflineStore.runtimeDir(context), "books/$bookKey/assets/${picture.file}")
-        else null
+        val root = File(OfflineStore.runtimeDir(context), "books").canonicalFile
+        val path = File(root, "$bookKey/assets/${picture.file}")
+        if (bookKey.isNotBlank() && bookKey !in listOf(".", "..") && '/' !in bookKey && '\\' !in bookKey &&
+            assetName.matches(picture.file) && runCatching { path.canonicalFile == path }.getOrDefault(false)) path else null
     }
     val description = han.label(picture.alt.ifBlank { "插图" }, rules)
     val bounds = Modifier.fillMaxWidth().let {

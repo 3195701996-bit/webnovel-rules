@@ -185,6 +185,7 @@
       <div class="ops-row" id="ops-row" style="display:none;">
         <button class="op-btn" id="check-btn">↻ 检查更新</button>
         <button class="op-btn" id="recent-chapters-open" type="button" aria-haspopup="dialog" hidden>复查最近章节</button>
+        <button class="op-btn" id="illustration-repair-open" type="button" aria-haspopup="dialog" hidden>补采章节插图</button>
         <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
         <button class="op-btn" id="clean-btn" type="button">清洗预览</button>
         <button class="op-btn" id="txt-chapters-btn" type="button" aria-haspopup="dialog" hidden>调整分章</button>
@@ -269,6 +270,14 @@
   <div class="novel-cleaning-content" data-rows></div>
   <div class="novel-cleaning-actions"><button type="button" data-close>关闭</button><button type="button" data-start>开始复查</button></div>
 </dialog>
+<dialog id="illustration-repair" class="novel-cleaning" aria-labelledby="illustration-title">
+  <h2 id="illustration-title">补采章节插图</h2>
+  <p>选择已下载的章节，联网补齐书源插图。</p>
+  <label>目录章号 <input type="number" min="1" step="1" inputmode="numeric"></label>
+  <p role="status"></p>
+  <div class="novel-cleaning-actions"><button type="button" data-close>关闭</button><button type="button" data-repair>补采本章</button></div>
+</dialog>
+<script src="/static/js/novel_illustrations.js"></script>
 <script src="/static/js/novel_recent_chapters.js"></script>
 {% include 'novel_cleaning_rules.html' %}
 {% include 'novel_cleaning_batches.html' %}
@@ -512,6 +521,7 @@ async function loadLibraryMode() {
     const originalFile = $('#original-file');
     originalFile.hidden = !d.original_format;
     if (d.original_format) originalFile.href = '/api/books/' + encodeURIComponent(KEY) + '/original';
+    $('#illustration-repair-open').hidden = !!d.local_import || localCatalog || !d.book_url || !d.done;
     $('#recent-chapters-open').hidden = !!d.local_import || localCatalog || !d.book_url;
     $('#check-btn').onclick = () => checkUpdate(KEY);
     $('#missing-btn').onclick = async (ev) => {
@@ -899,6 +909,7 @@ if (KEY) {
   mountCatalogMatch("/api/books/" + encodeURIComponent(KEY) + "/catalog-match", loadLibraryMode);
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   mountRecentChapters(KEY, requestJSON);
+  mountIllustrationRepair(KEY, () => detailChapters, requestJSON);
   const openBatches = mountCleaningBatches(KEY, requestJSON, loadLibraryMode);
   $('#clean-batches-open').onclick = () => openBatches();
   mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules, mountFooters: mountRepeatedFooters, openBatches});
