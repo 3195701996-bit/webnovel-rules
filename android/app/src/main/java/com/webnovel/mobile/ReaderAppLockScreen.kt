@@ -35,6 +35,7 @@ internal fun AppLockSettings() {
     val timing = activity.lockTiming
     var editing by rememberSaveable { mutableStateOf(false) }
     TextButton({ editing = true }) { Text("应用锁 · " + (timing?.label ?: "未开启")) }
+    BorrowShelfSetting(activity)
     if (!editing) return
     AlertDialog(onDismissRequest = { editing = false },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn), title = { Text("应用锁") }, text = {

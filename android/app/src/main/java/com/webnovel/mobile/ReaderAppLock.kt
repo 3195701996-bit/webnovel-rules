@@ -41,7 +41,7 @@ private object ReaderLockSession {
         val saved = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("timing", null)
         timing = saved?.let { name -> LockTiming.entries.find { it.name == name } ?: LockTiming.IMMEDIATE }
         windows.add(activity)
-        activity.protectPreview(timing != null)
+        activity.protectPreview(timing != null || BorrowShelf.active)
     }
 
     fun checkElapsed(since: Long?) {
@@ -64,13 +64,15 @@ private object ReaderLockSession {
         windows.remove(activity)
     }
 
+    fun refreshPreviews() { windows.forEach { it.protectPreview(timing != null || BorrowShelf.active) } }
+
     fun grant() { verified = true }
 
     fun save(activity: ReaderLockActivity, value: LockTiming?): Boolean {
         val saved = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("timing", value?.name).commit()
         if (saved) {
-            windows.forEach { it.protectPreview(value != null) }
+            windows.forEach { it.protectPreview(value != null || BorrowShelf.active) }
             timing = value
             verified = value != null
         }
@@ -87,9 +89,10 @@ abstract class ReaderLockActivity : ComponentActivity() {
     private var leftTopAt: Long? = null
     private var resumed = false
     private var lockComposed = false
+    private var guestComposed = false
     // A warm timeout is detected in onStart. Hold the first frame until Compose has removed the old screen.
     private val safeFrame = ViewTreeObserver.OnPreDrawListener {
-        lockTiming == null || ReaderLockSession.verified || lockComposed
+        if (BorrowShelf.active) guestComposed else lockTiming == null || ReaderLockSession.verified || lockComposed
     }
     private var onVerified: (() -> Unit)? = null
     private var acceptedAt: Long? = null
@@ -106,12 +109,19 @@ abstract class ReaderLockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BorrowShelf.attach(this)
         ReaderLockSession.attach(this)
         window.decorView.viewTreeObserver.addOnPreDrawListener(safeFrame)
         setContent {
             val holder = rememberSaveableStateHolder()
             CompositionLocalProvider(LocalLockActivity provides this@ReaderLockActivity) {
-                if (lockTiming != null && !ReaderLockSession.verified) {
+                if (BorrowShelf.active) {
+                    BorrowReader(this@ReaderLockActivity)
+                    DisposableEffect(Unit) {
+                        guestComposed = true
+                        onDispose { guestComposed = false }
+                    }
+                } else if (lockTiming != null && !ReaderLockSession.verified) {
                     ReaderLockedScreen(this@ReaderLockActivity)
                     DisposableEffect(Unit) {
                         lockComposed = true
@@ -180,6 +190,32 @@ abstract class ReaderLockActivity : ComponentActivity() {
         if (value == null) "关闭应用锁" else "确认应用锁设置"
     ) {
         if (!ReaderLockSession.save(this, value)) message = "设置保存失败，请重试。"
+    }
+
+    internal fun beginBorrow(books: List<BorrowBook>) = authenticate("确认进入临时借阅") {
+        if (BorrowShelf.begin(this, books)) changeBorrowWindow()
+        else message = "借阅书架保存失败，请重试。"
+    }
+
+    internal fun endBorrow() = authenticate("机主验证并结束借阅") {
+        if (BorrowShelf.end(this)) {
+            ReaderLockSession.grant()
+            changeBorrowWindow()
+        } else message = "借阅状态保存失败，请重试。"
+    }
+
+    private fun changeBorrowWindow() {
+        ReaderLockSession.refreshPreviews()
+        if (BorrowShelf.active) {
+            stopService(Intent(this, PocketSpeechService::class.java))
+            RecentReadingWidget.concealForBorrow(this)
+            ChapterNotices.withdrawVisible(this)
+            DailyReminders.books(this).forEach { DailyReminders.withdraw(this, it) }
+        } else RecentReadingWidget.refresh(this)
+        ChapterNotices.refresh()
+        startActivity(Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        finish()
     }
 
     internal fun hasCredential() = keyguard?.isDeviceSecure == true

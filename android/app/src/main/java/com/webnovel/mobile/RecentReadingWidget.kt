@@ -38,6 +38,7 @@ internal class WidgetRefreshGate(private val schedule: (Runnable) -> Unit) {
 private data class WidgetReading(val title: String, val position: String, val anchor: String? = null)
 
 private fun widgetReading(context: Context): WidgetReading {
+    if (BorrowShelf.isActive(context)) return WidgetReading("临时借阅书架", "打开借阅书架")
     val root = OfflineStore.runtimeDir(context)
     val saved = latestReadingCursor(root)
     val offline = WidgetDiskReading.latest(root)
@@ -137,7 +138,13 @@ class RecentReadingWidget : AppWidgetProvider() {
             }
         }
 
-        private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        internal fun concealForBorrow(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, RecentReadingWidget::class.java))
+            if (ids.isNotEmpty()) update(context, manager, ids)
+        }
+
+        @Synchronized private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val reading = try {
                 widgetReading(context)
             } catch (e: Exception) {

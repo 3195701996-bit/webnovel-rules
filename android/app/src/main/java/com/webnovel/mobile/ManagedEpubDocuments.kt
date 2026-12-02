@@ -225,7 +225,10 @@ internal class ManagedEpubs(private val ctx: Context) {
 }
 
 class ManagedEpubProvider : DocumentsProvider() {
-    private val books get() = ManagedEpubs(checkNotNull(context))
+    private val books get() = checkNotNull(context).let {
+        if (BorrowShelf.isActive(it)) throw java.io.FileNotFoundException("借阅期间原件不可用")
+        ManagedEpubs(it)
+    }
     override fun onCreate() = true
     private fun cursor(projection: Array<out String>?, defaults: Array<String>) =
         MatrixCursor(projection?.map(String::toString)?.toTypedArray() ?: defaults)

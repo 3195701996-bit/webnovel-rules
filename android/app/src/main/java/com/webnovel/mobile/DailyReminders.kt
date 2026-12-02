@@ -99,7 +99,7 @@ internal object DailyReminders {
     }
 
     suspend fun deliver(c: Context, book: String, schedule: DailySchedule, day: String, title: suspend () -> String?) {
-        if (!enabled(c, book) || dailyPlanDay() != day) return
+        if (BorrowShelf.isActive(c) || !enabled(c, book) || dailyPlanDay() != day) return
         val target = schedule.firstUnread?.let { ReminderTarget(book, it, schedule.revision, day) }
         if (target == null || !schedule.matchesReminder(target) || !allowed(c)) {
             withdraw(c, book)
@@ -115,7 +115,7 @@ internal object DailyReminders {
                 nm.activeNotifications.none { it.tag == book && it.id == NOTICE })) return
         val bookTitle = title()
         currentCoroutineContext().ensureActive()
-        if (!enabled(c, book) || dailyPlanDay() != day || !allowed(c)) return
+        if (BorrowShelf.isActive(c) || !enabled(c, book) || dailyPlanDay() != day || !allowed(c)) return
         val open = ReminderEntry.intent(c, target)
         val click = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE)
         val notice = NotificationCompat.Builder(c, CHANNEL)
