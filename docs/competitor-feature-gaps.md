@@ -119,7 +119,7 @@
 | 038 | 可深化 | 精细图像显示设置 | 已有夜间、亮度等设置；漫画可补对比度、反相、饱和度，提升低对比扫描件可读性。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [双端已验收，调节、恢复与放大镜取色](4.0.0-development.md#调整漫画图像显示) |
 | 039 | 缺少入口 | 按漫画页面颜色适配背景 | 翻页时可依据图像边缘或页面颜色调整留白背景。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端翻页、换章、固定色恢复与像素验收](4.0.0-development.md#根据漫画页面调整留白) |
 | 040 | 缺少入口 | 低清扫描页增强 | 提供去网纹、超分或去压缩瑕疵，可按页比较效果。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [Web 与 Android 去网纹、逐页对比及恢复已验](api/manga-scan-enhancement.md) |
-| 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [Web 三种色阶、私人阅读、还原及原件完整性](../tests/test_manga_image_settings_web.py)，Android 正在开发 |
+| 041 | 缺少入口 | 黑白漫画着色 | 允许选择对黑白页着色显示，保留原图供切换。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [Web 三种色阶、私人阅读、还原及原件完整性](../tests/test_manga_image_settings_web.py) · [Android API 24/35 已验普通与离线阅读、透明像素及逐作品恢复](../android/verification/041-manga-pigment/device-run.txt) |
 | 042 | 可深化 | 可调的预读页数 | 已有可见页优先、缓存上限和后台预取；增加用户可控的预读深度。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端已核对可见原图与实际请求数](4.0.0-development.md#按页数控制漫画预读) |
 | 043 | 可深化 | 日漫从右向左翻页 | Web 有左右点击区域，Android 能横翻；还可按右开本设置手势方向、起始页与对页的排列。 | [Yomikiru](https://github.com/mienaiyami/yomikiru#readme) | [已测按书调整方向](4.0.0-development.md#本地漫画与双页阅读验收) |
 | 044 | 缺少入口 | 墨水屏阅读时主动全刷 | 按设备提供清残影的全屏刷新。清除残影发生在阅读时。VeneraX 标为实验性。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |

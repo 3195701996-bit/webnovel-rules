@@ -1,0 +1,43 @@
+#041 Android 漫画颜料色阶设备验收 · 2026-12-02
+
+普通阅读器请求本机 HTTP 图源的第 3 页。依次选择三种色阶，对青玉叠加反相，再切回原图。全程核对原页与请求数。
+离线阅读器打开两页 560 × 4800 的透明 PNG，从第 2 页开始。切换作品、重开、进入和退出隐私阅读后分别读取屏幕，最后逐字节比对原文件。
+系统合成截图按固定色块中心取样。每行按灰阶 0、32、64、96、128、160、192、224、255，纯红、纯绿、纯蓝，半透明白、全透明的顺序记录 RGB。
+以原始 sRGB 加权亮度在五个等距锚点间插值，再做反相及透明度合成。色块单通道允许误差 4 / 255。
+
+Android 7.0 / API 24，arm64-v8a 专用模拟器
+普通与离线核心色阶测试，OK (2 tests)。
+13 组 × 14 色块，单通道与公式最大偏差 2 / 255。
+
+manga_pager 第 3 页 蓝晒 invert=false 08172f 0f2848 163963 255a81 347c9f 609cb5 8ebdca c2d7d5 f5f0df 14345a 80b3c4 0c213d f9f7ef ffffff
+manga_pager 第 3 页 琥珀 invert=false 211526 402439 61334b 82454a a3594a c27d56 e0a362 f0ca97 fff1ca 562e46 d7975e 331e31 fff8e4 ffffff
+manga_pager 第 3 页 青玉 invert=false 10252c 1b3d3b 255649 3f735a 5a916c 84ae84 aeca9e d1debc f4f1d9 214e45 a1c296 163334 f9f7ec ffffff
+manga_pager 第 3 页 青玉 invert=true efdad3 e4c2c4 daa9b6 c08ca5 a56e93 7b517b 513561 2e2143 0b0e26 deb1ba 5e3d69 e9cccb 858792 ffffff
+manga_pager 第 3 页 原图 invert=true fdfdfd dddddd bebebe 9e9e9e 7e7e7e 5f5f5f 3f3f3f 1f1f1f 010101 01fdfd fd01fd fdfd01 7e7e7e fdfdfd
+offline_manga_pages 0001.jpg 蓝晒 invert=false 08172f 0f2848 163962 255a81 347c9f 609cb5 8ebdca c2d7d5 f5f0df 14345a 80b3c4 0c213d f9f7ef ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+offline_manga_pages 0001.jpg 蓝晒 invert=false 08172f 0f2848 163962 255a81 347c9f 609cb5 8ebdca c2d7d5 f5f0df 14345a 80b3c4 0c213d f9f7ef ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+offline_manga_pages 0001.jpg 琥珀 invert=false 211526 402439 60334b 82454a a3594a c27d56 e0a362 f0ca97 fff1ca 562e46 d7975e 331e31 fff8e4 ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+offline_manga_pages 0001.jpg 蓝晒 invert=false 08172f 0f2848 163962 255a81 347c9f 609cb5 8ebdca c2d7d5 f5f0df 14345a 80b3c4 0c213d f9f7ef ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+
+Android 15 / API 35，arm64-v8a 专用模拟器
+图像设置与放大镜两组完整测试，OK (16 tests)。
+13 组 × 14 色块，单通道与公式最大偏差 0 / 255。
+放大镜原分辨率裁片可见蓝晒细线与亮底。两个系统均核对逐格导读裁片的颜色。
+
+manga_pager 第 3 页 蓝晒 invert=false 08172f 0f2849 163962 255a81 347c9f 619cb5 8ebdca c3d7d5 f6f1df 14345a 80b3c4 0c213e faf8ef ffffff
+manga_pager 第 3 页 琥珀 invert=false 211526 412439 60334b 82464a a3594a c27e56 e0a362 f0cb97 fff2cb 572f45 d8985e 331e31 fff8e5 ffffff
+manga_pager 第 3 页 青玉 invert=false 10252c 1b3d3b 255549 3f735a 5a916b 84ae84 aeca9e d2debc f5f1da 224e45 a1c296 163334 faf8ec ffffff
+manga_pager 第 3 页 青玉 invert=true efdad3 e4c2c4 daaab6 c08ca5 a56e94 7b517b 513561 2d2143 0a0e25 ddb1ba 5e3d69 e9cccb 848692 ffffff
+manga_pager 第 3 页 原图 invert=true ffffff dfdfdf bfbfbf 9f9f9f 7f7f7f 5f5f5f 3f3f3f 1f1f1f 000000 00ffff ff00ff ffff00 7f7f7f ffffff
+offline_manga_pages 0001.jpg 蓝晒 invert=false 08172f 0f2849 163962 255a81 347c9f 619cb5 8ebdca c3d7d5 f6f1df 14345a 80b3c4 0c213e faf8ef ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+offline_manga_pages 0001.jpg 蓝晒 invert=false 08172f 0f2849 163962 255a81 347c9f 619cb5 8ebdca c3d7d5 f6f1df 14345a 80b3c4 0c213e faf8ef ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+offline_manga_pages 0001.jpg 琥珀 invert=false 211526 412439 60334b 82464a a3594a c27e56 e0a362 f0cb97 fff2cb 572f45 d8985e 331e31 fff8e5 ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
+offline_manga_pages 0001.jpg 蓝晒 invert=false 08172f 0f2849 163962 255a81 347c9f 619cb5 8ebdca c3d7d5 f6f1df 14345a 80b3c4 0c213e faf8ef ffffff
+offline_manga_pages 0001.jpg 原图 invert=false 000000 202020 404040 606060 808080 a0a0a0 c0c0c0 e0e0e0 ffffff ff0000 00ff00 0000ff ffffff ffffff
