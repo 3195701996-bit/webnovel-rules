@@ -81,6 +81,11 @@ internal suspend fun previewAudio(resolver: ContentResolver, ep: EngineEndpoint,
         audioUploader.newCall(request).execute().use { response -> HttpText(response.code, response.body?.string().orEmpty()).parsed() }
     }
 
+internal suspend fun confirmAudioImport(gateway: EngineGateway, ep: EngineEndpoint, token: String): Audiobook {
+    val data = gateway.httpPost(ep.port, "/api/audiobooks/import", JSONObject().put("token", token).toString()).parsed()
+    return Audiobook.parse(data.getJSONObject("book"))
+}
+
 internal suspend fun loadAudiobooks(gateway: EngineGateway, ep: EngineEndpoint): List<Audiobook> {
     val rows = gateway.httpText(ep.port, "/api/audiobooks").parsed().getJSONArray("books")
     return List(rows.length()) { Audiobook.parse(rows.getJSONObject(it)) }

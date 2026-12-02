@@ -1318,7 +1318,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onShortChapters = { onOpen(Dest.ShortChapters) },
                 onOpen = onOpen,
                 importBook = {
-                    LocalBookImportButton(ep, gateway, onOpen)
+                    LocalBookImportButton(ep, gateway, onOpen) { audioShelf.refresh(); refresh() }
                     AudioImportButton(audioShelf.choose)
                     AudioShelfError(audioShelf)
                 },
@@ -1404,7 +1404,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             LazyColumn(Modifier.fillMaxSize().testTag("shelf_cached_list"),
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                item { LocalBookImportButton(ep, gateway, onOpen) }
+                                item { LocalBookImportButton(ep, gateway, onOpen) { audioShelf.refresh(); refresh() } }
                                 item {
                                     @OptIn(ExperimentalLayoutApi::class)
                                     FlowRow {

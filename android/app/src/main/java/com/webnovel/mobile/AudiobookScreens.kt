@@ -96,8 +96,7 @@ internal fun audiobookImportAction(gateway: EngineGateway, ep: EngineEndpoint, i
             busy = true
             try {
                 if (confirm) {
-                    val data = gateway.httpPost(ep.port, "/api/audiobooks/import", JSONObject().put("token", token).toString()).parsed()
-                    imported(Audiobook.parse(data.getJSONObject("book")))
+                    imported(confirmAudioImport(gateway, ep, token))
                 } else {
                     val result = gateway.httpDelete(ep.port, "/api/audiobooks/preview/${Uri.encode(token)}")
                     if (!result.ok && result.code != 404 && result.code != 410) result.parsed()

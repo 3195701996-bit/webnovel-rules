@@ -20,7 +20,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 @Composable
-internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGateway, onImported: (Dest) -> Unit) {
+internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGateway, onImported: (Dest) -> Unit,
+                                  refreshShelf: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -45,6 +46,7 @@ internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGate
             "application/x-cbz", "application/zip", "application/octet-stream")) }, enabled = !busy) {
             Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ")
         }
+        MediaFolderEntry(context, endpoint, gateway, onImported, refreshShelf)
         OpdsCatalogButton(gateway, endpoint, onImported)
         BookTransferButton(gateway, endpoint, onImported = onImported)
         if (message.isNotEmpty()) Text("导入失败：$message")
@@ -57,19 +59,26 @@ internal suspend fun importDocument(context: Context, endpoint: EngineEndpoint, 
         val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: throw IOException("文件提供方未返回文件名")
-        // MediaStore appends .zip for some ZIP MIME types even when the supplied
-        // display name already has the CBZ or EPUB extension.
-        val unwrapped = displayName.substringBeforeLast('.', displayName)
-        val name = if (displayName.endsWith(".zip", ignoreCase = true) &&
-            (unwrapped.endsWith(".cbz", ignoreCase = true) || unwrapped.endsWith(".epub", ignoreCase = true))
-        ) unwrapped else displayName
-        val isComic = name.endsWith(".cbz", ignoreCase = true)
-        val collection = if (isComic) "manga" else "books"
-        val data = uploadDocument(context, endpoint, uri, "/api/$collection/import?filename=${Uri.encode(name)}")
-        if (!data.optBoolean("ok")) throw IOException(data.optString("error", "导入失败"))
-        val key = data.getString("key")
-        if (isComic) Dest.MangaDetail(data.getString("source"), key, localCatalog = true) else Dest.Detail(key)
+        importNamedDocument(context, endpoint, uri, displayName)
     }
+
+// Some file providers append .zip when advertising a CBZ or EPUB as application/zip.
+internal fun localImportName(displayName: String): String {
+    val unwrapped = displayName.substringBeforeLast('.', displayName)
+    return if (displayName.endsWith(".zip", ignoreCase = true) &&
+        (unwrapped.endsWith(".cbz", ignoreCase = true) || unwrapped.endsWith(".epub", ignoreCase = true))
+    ) unwrapped else displayName
+}
+
+internal suspend fun importNamedDocument(context: Context, endpoint: EngineEndpoint, uri: Uri, displayName: String): Dest {
+    val name = localImportName(displayName)
+    val isComic = name.endsWith(".cbz", ignoreCase = true)
+    val collection = if (isComic) "manga" else "books"
+    val data = uploadDocument(context, endpoint, uri, "/api/$collection/import?filename=${Uri.encode(name)}")
+    if (!data.optBoolean("ok")) throw IOException(data.optString("error", "导入失败"))
+    val key = data.getString("key")
+    return if (isComic) Dest.MangaDetail(data.getString("source"), key, localCatalog = true) else Dest.Detail(key)
+}
 
 internal suspend fun uploadDocument(context: Context, endpoint: EngineEndpoint, uri: Uri, path: String): JSONObject =
     withContext(Dispatchers.IO) {
