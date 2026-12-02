@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import tempfile
 import sqlite3
 from threading import Lock
 import time
@@ -11,9 +12,9 @@ from uuid import uuid4
 
 from flask import Blueprint, g, jsonify, make_response, render_template, request
 
-from engine import private_dav as dav
+from engine import private_dav as dav, book_transfer as pack
 from engine.local_books import import_local_novel
-from server import state
+from server import state, transfer_api as packages
 from server.net_api import _is_loopback
 
 bp = Blueprint("dav_files", __name__)
@@ -34,6 +35,7 @@ def private(response):
     return response
 
 
+@bp.errorhandler(pack.TransferError)
 @bp.errorhandler(dav.DavError)
 def invalid(exc):
     return jsonify(error=str(exc)), exc.status
@@ -71,9 +73,12 @@ def db():
 
 
 def discard(conn, where, values):
-    ids = [r["id"] for r in conn.execute("SELECT id FROM transfers WHERE " + where, values)]
-    for token in ids:
-        staged(token).unlink(missing_ok=True)
+    rows = conn.execute("SELECT id,state,result FROM transfers WHERE " + where, values).fetchall()
+    ids = [r["id"] for r in rows]
+    for row in rows:
+        if row["state"] == "reviewed":
+            release(json.loads(row["result"])["token"])
+        staged(row["id"]).unlink(missing_ok=True)
     conn.execute("DELETE FROM transfers WHERE " + where, values)
     return ids
 
@@ -140,15 +145,46 @@ def browse(key):
     return jsonify(items=client.browse(path))
 
 
+def release(token):
+    try:
+        packages.discard_package(token)
+    except pack.TransferError as exc:
+        if exc.status != 404:
+            raise
+
+
+@bp.post("/api/private-files/<key>/save-book")
+def save_book(key):
+    with db() as conn:
+        client = lookup(conn, key)
+    meta, files, summary = packages._export_snapshot()
+    if request.args.get("revision") != summary["revision"]:
+        raise pack.TransferError("作品或记录已变化，请重新预览", 409)
+    title = "".join(c if c.isprintable() and c not in '/\\%?#:*"<>|' else "_" for c in meta["title"])
+    # Leave room in the remote filesystem's filename for the revision and suffix.
+    title = title.encode("utf-8")[:160].decode("utf-8", "ignore").strip(" .") or "作品"
+    name = f"{title}-{summary['revision'][:12]}.wnbook"
+    with tempfile.TemporaryFile() as out:
+        length = packages.write_export(out, meta, files, summary)
+        if length > pack.MAX_BYTES:
+            raise pack.TransferError("转移包超过单书容量限制", 413)
+        client.save_package(name, out, length)
+    return jsonify(name=name, bytes=length)
+
+
+def file_limit(name):
+    return pack.MAX_BYTES if dav.extension(name) == ".wnbook" else dav.MAX_FILE
+
+
 @bp.post("/api/private-files/<key>/select")
 def select(key):
     data = body()
     path = dav.segments(data.get("path"))
     if not path or dav.extension(path[-1]) not in dav.FORMATS:
-        raise dav.DavError("请选择 TXT、EPUB 或 CBZ 文件")
+        raise dav.DavError("请选择 TXT、EPUB、CBZ 或单书转移包")
     size = data.get("size")
-    if size is not None and (type(size) is not int or not 0 <= size <= dav.MAX_FILE):
-        raise dav.DavError("所选文件超过 128 MiB 或长度无效", 413)
+    if size is not None and (type(size) is not int or not 0 <= size <= file_limit(path[-1])):
+        raise dav.DavError("所选文件超过容量限制或长度无效", 413)
     tag = data.get("etag", "")
     if tag != dav.strong_tag(tag):
         raise dav.DavError("文件版本无效")
@@ -201,10 +237,14 @@ def fetch(token):
         if row["state"] != "selected":
             raise dav.DavError("当前取回已开始，请重新核对状态", 409)
         client = lookup(conn, row["root"])
-        conn.execute("UPDATE transfers SET state='loading' WHERE id=?", (token,))
+        path = json.loads(row["path"])
+        package = dav.extension(path[-1]) == ".wnbook"
+        timeout = 1800 if package else 120
+        conn.execute("UPDATE transfers SET state='loading',expires=? WHERE id=?", (time.time() + timeout + TTL, token))
         output = staged(token).open("xb")
+    review = None
     try:
-        with output, client.request("GET", json.loads(row["path"]), row["etag"],
+        with output, client.request("GET", path, row["etag"],
                                     monitor=lambda sock: track_socket(token, sock)) as res:
             if row["etag"] and res.getheader("ETag") != row["etag"]:
                 raise dav.DavError("文件版本与目录不符，请刷新目录", 409)
@@ -215,7 +255,7 @@ def fetch(token):
                 raise dav.DavError("服务器返回了网页，请检查文件权限", 422)
             last_check = 0
             with db() as watch:
-                for chunk in dav.blocks(res, dav.MAX_FILE, 120):
+                for chunk in dav.blocks(res, file_limit(path[-1]), timeout):
                     if time.monotonic() - last_check >= .15:
                         transfer(watch, token)
                         last_check = time.monotonic()
@@ -223,12 +263,20 @@ def fetch(token):
             size = output.tell()
             if not size or row["size"] is not None and size != row["size"]:
                 raise dav.DavError("文件为空或与所选版本长度不符，请刷新目录", 409)
+        if package:
+            with staged(token).open("rb") as stream:
+                review = packages.stage_package(stream)
         with db() as conn:
             conn.execute("BEGIN IMMEDIATE")
             transfer(conn, token)
-            conn.execute("UPDATE transfers SET state='ready' WHERE id=?", (token,))
-        return jsonify(bytes=size)
+            conn.execute("UPDATE transfers SET state=?,result=?,expires=? WHERE id=?",
+                         ("reviewed" if review else "ready", json.dumps(review), time.time() + TTL, token))
+        if review:
+            staged(token).unlink(missing_ok=True)
+        return jsonify(bytes=size, review=review)
     except Exception:
+        if review:
+            release(review["token"])
         with db() as conn:
             conn.execute("BEGIN IMMEDIATE")
             transfer(conn, token)
@@ -255,6 +303,12 @@ def publish(token):
         row = transfer(conn, token)
         if row["state"] == "imported":
             return jsonify(json.loads(row["result"]))
+        if row["state"] == "reviewed":
+            review = json.loads(row["result"])
+            result = packages.commit_package(review["token"], body().get("revision"))
+            result["created"] = review["status"] == "new"
+            conn.execute("UPDATE transfers SET state='imported',result=? WHERE id=?", (json.dumps(result), token))
+            return jsonify(result)
         if row["state"] != "ready":
             raise dav.DavError("请先取回完整文件", 409)
         name = json.loads(row["path"])[-1]

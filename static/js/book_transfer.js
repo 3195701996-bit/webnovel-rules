@@ -3,7 +3,7 @@
   const labels = {progress:'续读位置',history:'漫画进度与已读章节',favorite:'收藏记录',bookmarks:'书签与备注',annotations:'小说划线与私人批注',shelves:'书架分组',intent:'阅读状态',keep:'清洗例外',subscription:'追更目录',display:'个人漫画资料与封面'};
   const origin = new URLSearchParams(location.search);
   const saving = origin.has('kind');
-  let receipt, generation = 0, applying = false;
+  let exportQuery, receipt, generation = 0, applying = false;
   function summary(d) {
     return [d.title, d.files + ' 个文件 · ' + (d.bytes / 1048576).toFixed(2) + ' MB',
       '随书记录：' + (d.records.map(k => labels[k]).filter(Boolean).join('、') || '无')].join('\n');
@@ -24,7 +24,8 @@
   async function preview() {
     if (applying) return;
     const mine = ++generation;
-    dispose(receipt); receipt = null; hideActions();
+    dispose(receipt); receipt = null; exportQuery = null; hideActions();
+    if (saving) el('dav-save').disabled = true;
     try {
       if (saving) {
         notice('正在统计作品文件和阅读记录…');
@@ -32,7 +33,8 @@
         q.set('originals', el('orig').checked ? '1' : '0');
         const d = await json('/api/transfer/preview?' + q);
         if (mine !== generation) return;
-        q.set('revision',d.revision);
+        q.set('revision',d.revision); exportQuery = q;
+        el('dav-save').disabled = !el('dav-root').value;
         el('download').href = '/api/transfer/export?' + q;
         el('download').hidden = false;
         notice(summary(d));
@@ -67,6 +69,26 @@
   window.addEventListener('pagehide', () => { if (!applying) { ++generation; dispose(receipt); receipt = null; } });
   window.addEventListener('pageshow', e => { if (e.persisted) preview(); });
   if (saving) {
+    el('dav').ontoggle = async () => {
+      if (!el('dav').open || applying) return;
+      try {
+        const data = await json('/api/private-files');
+        el('dav-root').replaceChildren(...data.items.map(r => new Option(r.name, r.id)));
+        el('dav-save').disabled = !exportQuery || !el('dav-root').value;
+        if (!data.items.length) notice('请先在「管理位置」添加本人使用的 WebDAV 目录。');
+      } catch (err) { notice(err.message); }
+    };
+    el('dav-save').onclick = async () => {
+      if (applying || !exportQuery || !el('dav-root').value) return;
+      applying = true; el('orig').disabled = el('dav-root').disabled = el('dav-save').disabled = true;
+      try {
+        notice('正在保存单书转移包…');
+        const r = await json('/api/private-files/' + encodeURIComponent(el('dav-root').value) + '/save-book?' + exportQuery,
+          {method:'POST'});
+        notice('已保存到所选位置：' + r.name);
+      } catch (err) { notice(err.message); el('retry').hidden = false; }
+      finally { applying = false; el('orig').disabled = el('dav-root').disabled = el('dav-save').disabled = false; }
+    };
     if (document.referrer && new URL(document.referrer).origin === location.origin) {
       el('back').href = document.referrer; el('back').textContent = '← 返回作品';
     }

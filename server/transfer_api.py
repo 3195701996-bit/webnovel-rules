@@ -93,11 +93,7 @@ def export_file():
         raise pack.TransferError("作品或阅读记录已变化，请重新预览", 409)
     out = tempfile.TemporaryFile()
     try:
-        pack.create(out, meta, files)
-        if data.snapshot(meta, meta["originals"])[2] != summary["revision"]:
-            raise pack.TransferError("导出期间作品已变化，请重新预览", 409)
-        length = out.tell()
-        out.seek(0)
+        length = write_export(out, meta, files, summary)
         name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", meta["title"])[:80] or "作品"
         response = send_file(
             out,
@@ -112,6 +108,15 @@ def export_file():
     except BaseException:
         out.close()
         raise
+
+
+def write_export(out, meta, files, summary):
+    pack.create(out, meta, files)
+    if data.snapshot(meta, meta["originals"])[2] != summary["revision"]:
+        raise pack.TransferError("导出期间作品已变化，请重新预览", 409)
+    length = out.tell()
+    out.seek(0)
+    return length
 
 
 def _stage_root():
@@ -332,6 +337,15 @@ def _prune(root):
 def preview_import():
     root = _stage_root()
     root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile(dir=root) as upload:
+        pack.copy_hash(request.stream, upload)
+        upload.seek(0)
+        return jsonify(stage_package(upload))
+
+
+def stage_package(upload):
+    root = _stage_root()
+    root.mkdir(parents=True, exist_ok=True)
     token = uuid4().hex
     with _commit:
         _prune(root)
@@ -339,15 +353,12 @@ def preview_import():
         payload = directory / "book"
         payload.mkdir(parents=True)
     try:
-        with tempfile.TemporaryFile(dir=root) as upload:
-            pack.copy_hash(request.stream, upload)
-            upload.seek(0)
-            meta = pack.unpack(upload, payload)
+        meta = pack.unpack(upload, payload)
         _validate(meta, payload)
         summary = _compare(meta)
         atomic_write(str(directory / "manifest.json"), meta)
         atomic_write(str(directory / "review.json"), summary)
-        return jsonify(**summary, token=token)
+        return dict(**summary, token=token)
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise
@@ -355,9 +366,13 @@ def preview_import():
 
 @bp.delete("/api/transfer/import/<token>")
 def cancel_import(token):
+    discard_package(token)
+    return jsonify(ok=True)
+
+
+def discard_package(token):
     with _commit:
         shutil.rmtree(_stage(token))
-    return jsonify(ok=True)
 
 
 @contextlib.contextmanager
@@ -388,6 +403,10 @@ def commit_import(token):
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         raise pack.TransferError("缺少导入预览")
+    return jsonify(commit_package(token, body.get("revision")))
+
+
+def commit_package(token, revision):
     with _commit:
         directory = _stage(token)
         meta = data._json(directory / "manifest.json")
@@ -397,7 +416,7 @@ def commit_import(token):
             delivery = directory / "delivering.json"
             interrupted = delivery.exists()
             if (
-                body.get("revision") != review["revision"]
+                revision != review["revision"]
                 or review["status"] == "conflict"
             ):
                 raise pack.TransferError("请选择最新的可导入预览", 409)
@@ -468,7 +487,7 @@ def commit_import(token):
             import_tags.intake(state.DATA_DIR, ident, origin)
             data.restore_records(meta)
             shutil.rmtree(directory)
-            return jsonify(ok=True, **_identity(meta))
+            return dict(ok=True, **_identity(meta))
 
 
 @bp.get("/transfer")

@@ -1,16 +1,17 @@
 """Read one owner-authorized DAV tree. Requests are assembled from decoded segments."""
 import base64
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 import http.client
 import ipaddress
 import re
 import ssl
 import time
 from urllib.parse import quote, unquote, urlsplit
+from uuid import uuid4
 from xml.etree import ElementTree as ET
 
 N = "{DAV:}"
-FORMATS = {".epub", ".txt", ".cbz"}
+FORMATS = {".epub", ".txt", ".cbz", ".wnbook"}
 MAX_FILE = 128 << 20
 PROPERTIES = b'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/></d:prop></d:propfind>'
 
@@ -82,8 +83,11 @@ class Directory:
             raise DavError("请填写有效的 DAV 账号和密码")
         self.auth = "Basic " + base64.b64encode((username + ":" + password).encode()).decode()
 
+    def target(self, path):
+        return "/" + "/".join(quote(part, safe="") for part in self.root + segments(path))
+
     @contextmanager
-    def request(self, method, path, etag="", monitor=None):
+    def request(self, method, path, etag="", monitor=None, *, payload=None, extra_headers=None):
         scheme, host, port = self.origin
         if scheme == "https":
             context = ssl.create_default_context()
@@ -94,7 +98,7 @@ class Directory:
         else:
             conn = http.client.HTTPConnection(host, port, timeout=8)
         listing = method == "PROPFIND"
-        target = "/" + "/".join(quote(part, safe="") for part in self.root + segments(path))
+        target = self.target(path)
         if listing and not target.endswith("/"):
             target += "/"
         headers = {"Authorization": self.auth, "Accept-Encoding": "identity"}
@@ -102,18 +106,22 @@ class Directory:
             headers.update(Depth="1", **{"Content-Type": "application/xml; charset=utf-8"})
         elif etag:
             headers["If-Match"] = strong_tag(etag)
+        headers.update(extra_headers or {})
         try:
             conn.connect()
             with monitor(conn.sock) if monitor else nullcontext():
-                conn.request(method, target, PROPERTIES if listing else None, headers)
+                conn.request(method, target, PROPERTIES if listing else payload, headers)
                 res = conn.getresponse()
                 if 300 <= res.status < 400:
                     raise DavError("DAV 返回重定向，请直接配置最终目录地址", 409)
                 if res.status in (401, 403):
                     raise DavError("DAV 拒绝访问，请检查账号、密码和文件权限", 403)
                 if res.status == 412:
+                    if method == "MOVE":
+                        raise DavError("远端已有同名转移包，原包已保留", 409)
                     raise DavError("文件版本已变化，请刷新目录后重新选择", 409)
-                if res.status != (207 if listing else 200):
+                accepted = {"PROPFIND": (207,), "GET": (200,), "PUT": (201,), "MOVE": (201,), "DELETE": (200, 204, 404)}
+                if res.status not in accepted[method]:
                     raise DavError(f"DAV 请求未完成（HTTP {res.status}）", 502)
                 if res.getheader("Content-Encoding", "identity").lower() != "identity":
                     raise DavError("不支持压缩传输编码", 502)
@@ -122,6 +130,32 @@ class Directory:
             raise DavError("DAV 连接中断或证书验证失败，请检查地址并重试", 502) from None
         finally:
             conn.close()
+
+    def save_package(self, name, stream, length):
+        # The book becomes visible only after its complete upload, by a DAV MOVE.
+        destination = self.target([name])
+        scheme, host, port = self.origin
+        authority = f"[{host}]" if ":" in host else host
+        address = f"{scheme}://{authority}:{port}{destination}"
+        pending = [".wnbook-" + uuid4().hex + ".part"]
+        try:
+            with self.request("PUT", pending, payload=stream, extra_headers={
+                "If-None-Match": "*", "Content-Length": str(length), "Content-Type": "application/octet-stream"
+            }):
+                pass
+        except DavError as exc:
+            # A precondition refusal means that name was never ours.
+            if exc.status not in (403, 409):
+                with suppress(DavError), self.request("DELETE", pending):
+                    pass
+            raise
+        try:
+            with self.request("MOVE", pending, extra_headers={"Destination": address, "Overwrite": "F"}):
+                pass
+        except DavError:
+            with suppress(DavError), self.request("DELETE", pending):
+                pass
+            raise
 
     def member(self, href, current):
         loc = split(href)

@@ -11,6 +11,10 @@
 <h1>{{ '转移这本书' if saving else '导入单书转移包' }}</h1>
 <label{% if request.args.get('kind') != 'novel' %} hidden{% endif %}><input id="orig" type="checkbox">包含清洗前的原文存档</label>
 <label{% if saving %} hidden{% endif %}>选择转移包 <input id="file" type="file" accept=".wnbook,.zip,application/octet-stream,application/zip"></label>
+{% if saving %}<details id="dav"><summary>保存到我的 WebDAV</summary>
+<label>私人位置 <select id="dav-root"></select></label>
+<button class="btn" id="dav-save" disabled>保存本书到所选位置</button>
+<a href="/private-files">管理位置</a></details>{% else %}<p><a href="/private-files">从我的 WebDAV 取回转移包</a></p>{% endif %}
 <p id="summary" role="status" aria-live="polite"></p>
 <div class="actions"><a id="download" class="btn primary" hidden download>保存转移包</a>
 <button id="commit" class="btn primary" hidden>确认导入</button><button id="cancel" class="btn" hidden>取消导入</button>

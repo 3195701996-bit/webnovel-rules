@@ -45,6 +45,7 @@ internal fun BookTransferButton(gateway: EngineGateway, ep: EngineEndpoint, kind
     var loading by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
+    var locations by remember { mutableStateOf<JSONArray?>(null) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val result = remember(review) { review.takeIf(String::isNotEmpty)?.let(::JSONObject) }
     val query = "kind=$kind&key=${Uri.encode(key)}&source=${Uri.encode(source)}&originals=" + if (originals) "1" else "0"
@@ -53,7 +54,7 @@ internal fun BookTransferButton(gateway: EngineGateway, ep: EngineEndpoint, kind
         if (token.isNotEmpty()) scope.launch { gateway.httpDelete(ep.port, "/api/transfer/import/$token") }
         review = ""
     }
-    fun close() { if (!writing) { releaseReview(); open = false; file = ""; message = ""; saved = false; onDismiss?.invoke() } }
+    fun close() { if (!writing) { releaseReview(); locations = null; open = false; file = ""; message = ""; saved = false; onDismiss?.invoke() } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) { file = uri.toString(); open = true }
     }
@@ -100,6 +101,34 @@ internal fun BookTransferButton(gateway: EngineGateway, ep: EngineEndpoint, kind
                 }
                 val conflicts = recordNames(data.optJSONArray("conflicts"))
                 if (conflicts.isNotEmpty()) Text("已有记录：$conflicts。保留本机位置和同一书签的备注，合并可补入的记录。")
+            }
+            if (!importing && result != null && !saved) {
+                TextButton(enabled = !writing, onClick = {
+                    scope.launch {
+                        try { locations = gateway.httpText(ep.port, "/api/private-files").transferJson().getJSONArray("items") }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { message = e.message ?: "无法读取位置" }
+                    }
+                }) { Text("保存到我的 WebDAV") }
+                locations?.let { roots ->
+                    if (roots.length() == 0) Text("请先在「浏览 → 私有文件 · WebDAV」添加位置。")
+                    for (i in 0 until roots.length()) {
+                        val root = roots.getJSONObject(i)
+                        TextButton(enabled = !writing, onClick = {
+                            writing = true; message = "正在保存单书转移包…"
+                            scope.launch {
+                                try {
+                                    val id = root.getString("id")
+                                    val revision = result.getString("revision")
+                                    val reply = gateway.httpPost(ep.port, "/api/private-files/$id/save-book?$query&revision=$revision").transferJson()
+                                    saved = true; message = "已保存到所选位置：" + reply.getString("name")
+                                } catch (e: CancellationException) { throw e }
+                                catch (e: Exception) { message = e.message ?: "保存失败" }
+                                finally { writing = false }
+                            }
+                        }) { Text("保存到 " + root.getString("name")) }
+                    }
+                }
             }
             if (loading || writing) LinearProgressIndicator()
             if (message.isNotEmpty()) Text(message)

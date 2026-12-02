@@ -48,8 +48,23 @@
       if (selected !== job) { await call(cancelUrl(job.token), 'POST'); return; }
       const ready = await call(api + '/transfers/' + job.token + '/fetch', 'POST');
       if (selected !== job) return;
-      id('step').textContent = '已取回 ' + ready.bytes + ' 字节，可加入本地书架离线阅读。';
-      id('publish').hidden = false;
+      job.review = ready.review;
+      if (job.review) {
+        const r = job.review;
+        const states = {new:'确认后加入本机书库。', identical:'本机已有相同文件，保留本机阅读进度。',
+          conflict:'本机同一作品已有不同内容，保留本机版本。'};
+        const labels = {progress:'续读位置',history:'漫画进度',bookmarks:'书签',annotations:'笔记',favorite:'收藏',
+          shelves:'分组',intent:'阅读状态',keep:'清洗例外',subscription:'追更记录',display:'显示设置'};
+        const records = r.records.map(k => labels[k] || k).join('、') || '无';
+        const conflicts = r.conflicts.map(k => labels[k] || k).join('、');
+        id('step').textContent = r.title + ' · ' + r.files + ' 个文件。随书记录：' + records + '。' +
+          states[r.status] + (conflicts ? ' 已有不同记录：' + conflicts + '。' : '');
+        id('publish').textContent = '确认导入转移包';
+        id('publish').hidden = r.status === 'conflict';
+      } else {
+        id('step').textContent = '已取回 ' + ready.bytes + ' 字节，可加入本地书架离线阅读。';
+        id('publish').textContent = '加入书架'; id('publish').hidden = false;
+      }
     } catch (e) {
       if (selected === job) { id('selection').hidden = true; selected = null; status(e.message); }
     }
@@ -58,7 +73,8 @@
     if (!selected?.token || committing) return;
     committing = true; id('cancel').disabled = id('publish').disabled = true;
     try {
-      const saved = await call(api + '/transfers/' + selected.token + '/import', 'POST');
+      const saved = await call(api + '/transfers/' + selected.token + '/import', 'POST',
+        selected.review ? {revision:selected.review.revision} : undefined);
       const dest = saved.source ? '/manga_detail?' + new URLSearchParams({source:saved.source,id:saved.key,catalog:'local'})
         : '/novel_detail?' + new URLSearchParams({key:saved.key,catalog:'local'});
       id('open').href = dest; id('open').hidden = false;
