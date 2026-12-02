@@ -395,6 +395,28 @@ def test_old_copy_downloads_preserve_partial_pages_and_subscription(libraries):
     assert (target / "_library.json").read_bytes() == original_index
 
 
+def test_import_picks_up_a_file_chosen_while_the_page_is_loading(libraries, reader_browser):
+    client, use = libraries
+    base, page = reader_browser
+    use("outgoing")
+    imported = client.post("/api/books/import?filename=渡口.txt", data="第一章 春潮\n春潮渐涨。".encode())
+    assert imported.status_code == 201
+    raw = export(client, kind="novel", key=imported.json["key"])
+    use("incoming")
+    held = []
+    page.route("**/book_transfer.js", lambda route: held.append(route), times=1)
+    with page.expect_request(lambda req: req.url.endswith("/book_transfer.js")):
+        page.goto(base + "/transfer", wait_until="commit")
+    picker = page.get_by_label("选择转移包")
+    picker.set_input_files(dict(name="渡口.wnbook", mimeType="application/octet-stream", buffer=raw))
+    assert len(held) == 1
+    held.pop().continue_()
+    page.get_by_role("button", name="确认导入").wait_for(timeout=5000)
+    assert "确认后加入本机书库" in page.get_by_role("status").inner_text()
+    page.get_by_role("button", name="取消导入").click()
+    assert not picker.input_value()
+
+
 def test_chrome_transfer_download_cancel_and_open(libraries, reader_browser):
     client, use = libraries
     base, page = reader_browser

@@ -67,11 +67,9 @@
   window.addEventListener('pagehide', () => { if (!applying) { ++generation; dispose(receipt); receipt = null; } });
   window.addEventListener('pageshow', e => { if (e.persisted) preview(); });
   if (saving) {
-    el('title').textContent = '转移这本书'; el('upload-option').hidden = true;
-    el('orig-option').hidden = origin.get('kind') !== 'novel';
     if (document.referrer && new URL(document.referrer).origin === location.origin) {
       el('back').href = document.referrer; el('back').textContent = '← 返回作品';
     }
-    preview();
   }
+  preview();
 })();

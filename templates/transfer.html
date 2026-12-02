@@ -7,9 +7,10 @@
 .transfer [hidden]{display:none!important}.transfer .actions{display:flex;flex-wrap:wrap;gap:.6rem}
 </style></head><body><main class="transfer">
 <a class="btn" id="back" href="/library">← 书架</a>
-<h1 id="title">导入单书转移包</h1>
-<label id="orig-option" hidden><input id="orig" type="checkbox">包含清洗前的原文存档</label>
-<label id="upload-option">选择转移包 <input id="file" type="file" accept=".wnbook,.zip,application/octet-stream,application/zip"></label>
+{% set saving = 'kind' in request.args %}
+<h1>{{ '转移这本书' if saving else '导入单书转移包' }}</h1>
+<label{% if request.args.get('kind') != 'novel' %} hidden{% endif %}><input id="orig" type="checkbox">包含清洗前的原文存档</label>
+<label{% if saving %} hidden{% endif %}>选择转移包 <input id="file" type="file" accept=".wnbook,.zip,application/octet-stream,application/zip"></label>
 <p id="summary" role="status" aria-live="polite"></p>
 <div class="actions"><a id="download" class="btn primary" hidden download>保存转移包</a>
 <button id="commit" class="btn primary" hidden>确认导入</button><button id="cancel" class="btn" hidden>取消导入</button>
