@@ -298,7 +298,6 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
       <button class="btn small" id="annotations-open" type="button" aria-controls="novel-annotations" aria-haspopup="dialog"
         aria-keyshortcuts="Alt+Shift+N" title="划线笔记（Alt+Shift+N）">划线笔记</button>
       <button class="btn small" id="references-open" type="button" aria-haspopup="dialog" aria-controls="novel-references">段落引用</button>
-      {% if not private %}<a class="btn small" id="buddy-notes-open" data-path="{{ url_for('novel_buddy_notes_page', book_key=book_key) }}" hidden>离线共读留言</a>{% endif %}
       <button class="btn small" id="daily-plan-open" type="button" aria-haspopup="dialog" aria-controls="novel-daily-plan" hidden>每日分段阅读计划</button>
       <button class="btn small" id="jump-history-open" type="button" aria-haspopup="dialog" aria-controls="jump-history">最近跳转</button>
       <button class="btn small" type="button" data-list="pages" aria-haspopup="dialog" hidden>纸书页码</button>
@@ -984,15 +983,6 @@ function updateBookHeading() {
 }
 
 function syncChapterNavigation() {
-  const buddy = document.getElementById('buddy-notes-open');
-  if (buddy) {
-    buddy.hidden = !displayedChapter?.url;
-    if (!buddy.hidden) {
-      const params = new URLSearchParams({origin:'reader', ch:currentIdx, chapter_url:displayedChapter.url});
-      if (localCatalog) params.set('catalog', 'local');
-      buddy.href = buddy.dataset.path + '?' + params;
-    }
-  }
   const ordinal = readerCatalog.ordinals.get(currentIdx) || 0;
   const label = localCatalog ? '本地 ' + ordinal + ' / ' + readerCatalog.rows.length : currentIdx + ' / ' + BOOK.total;
   for (const id of ['#nav-info', '#m-info']) $(id).textContent = label;

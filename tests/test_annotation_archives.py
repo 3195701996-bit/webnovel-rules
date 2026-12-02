@@ -1,7 +1,5 @@
 """Round trips through real file, API, and business backup boundaries, on synthetic libraries."""
 import json
-import sqlite3
-from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -159,17 +157,10 @@ def test_config_backup_restore_before_books_conflicts_scope_and_trash(libraries,
     catalog.write_text(json.dumps({**data, "book": {**data["book"], "source_uid": "other-source"}}))
     foreign = put(c, api, select(c, api.removesuffix("/annotations"), "Straße."))
     catalog.write_text(json.dumps(data))
-    publish = c.get("/api/opds/publish").json
-    (candidate,) = publish["items"]
-    password = c.post("/api/opds/publish", json={"enabled": True, "revision": publish["revision"],
-                                                 "selected": [candidate["id"]]}).json["password"]
-    auth = ("reader", password)
-    feed = c.get("/opds/library", auth=auth)
-    assert feed.status_code == 200 and mark["id"].encode() not in feed.data and NOTE.encode() not in feed.data
-    public = c.get("/opds/library/" + candidate["id"] + ".txt", auth=auth)
-    assert public.data == original
-    with closing(sqlite3.connect(source / "opds_publish.sqlite3")) as db:
-        digest = db.execute("SELECT digest FROM publication").fetchone()[0]
+    # Pre-upgrade credentials and files remain private during personal transfer.
+    password, digest = "old-private-reader-password", "stored-old-reader-digest"
+    (source / "opds_publish.sqlite3").write_bytes(digest.encode())
+    assert c.get("/opds/library", auth=("reader", password)).status_code == 404
     package = export(c, kind="novel", key=key)
     with ZipFile(BytesIO(package)) as z:
         assert all(password.encode() not in z.read(p) and digest.encode() not in z.read(p) for p in z.namelist())
@@ -185,7 +176,7 @@ def test_config_backup_restore_before_books_conflicts_scope_and_trash(libraries,
     restored.parent.mkdir()
     restored.write_bytes(archive.prepare_restore(dest, edition, raw))
     assert list(archive.backup_records(dest)) == [(name, raw)] and not (dest / "books" / key).exists()
-    assert c.get("/api/opds/publish").json["enabled"] is False
+    assert c.get("/api/opds/publish").status_code == 404
     different = c.post("/api/books/import?filename=同名.txt", data=b"another edition").json["key"]
     assert listed(c, f"/api/books/{different}/annotations") == [] and restored.exists()
     assert c.post("/api/books/import?filename=同名.txt", data=original).json["key"] == key

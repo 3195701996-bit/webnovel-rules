@@ -67,6 +67,8 @@ def mobile_run(tmp_path):
         # 技术指南 §9.2 端点表：图片与导出路径同样必须在认证内（不能只保护 API/页面）
         "out['no_token_image'] = get('/api/manga/jm/1/chapter/2/img/0')[0]\n"
         "out['no_token_export'] = get('/api/books/x/txt')[0]\n"
+        "out['former_feed'] = [get('/opds/library')[0], get('/opds/library', 'tok-phase-c')[0]]\n"
+        "out['former_loan'] = get('/borrow/setup', 'tok-phase-c')[0]\n"
         "out['no_token_storage'] = get('/api/storage')[0]\n"
         "out['probe_health'] = get('/__mobile/health')[0]\n"
         "code_h, body_h = get('/api/health', 'tok-phase-c')\n"
@@ -125,6 +127,8 @@ def test_mobile_entry_serves_real_app_with_session_auth(mobile_run):
     # 会话凭据：无凭据一律 401（页面与 API 都算），仅宿主探测端点免凭据
     assert d["no_token_health"] == 401
     assert d["no_token_page"] == 401
+    assert d["former_feed"] == [401, 404]
+    assert d["former_loan"] == 404
     # 图片 / 导出 / 存储 三类路径也必须 401（指南 §9.2 的端点表逐项对账）
     assert d["no_token_image"] == 401, "本地图片路径不能免认证直出"
     assert d["no_token_export"] == 401, "导出路径不能免认证"

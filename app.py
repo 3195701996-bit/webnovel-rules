@@ -21,6 +21,7 @@ import time
 import shutil
 import threading
 import hashlib
+import hmac
 import uuid
 
 from flask import Flask, jsonify, render_template, request, g, redirect
@@ -86,7 +87,6 @@ from server import manga_volume_export
 from server import download_links
 from server import task_mail_api
 from server import audiobooks
-from server import borrow_shelf
 from server import novel_audio_pair
 from server import mihon_import
 from server import book_activity, manga_merged_catalog, manga_source_migration, reading_position
@@ -105,10 +105,10 @@ from server import web_capture
 from server import import_tag_rules
 from server import auto_backups, favorite_schedule, offline_dictionaries
 from server import shelves as _shelves
-from server import home_libraries, opds_publish
+from server import home_libraries
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
-from server import buddy_reading, source_rule_editor, novel_recap
+from server import source_rule_editor, novel_recap
 from server import private_reading, reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
@@ -126,7 +126,6 @@ app.register_blueprint(download_links.bp)
 app.register_blueprint(task_mail_api.bp)
 app.register_blueprint(audiobooks.bp)
 app.register_blueprint(novel_audio_pair.bp)
-app.register_blueprint(borrow_shelf.bp)
 app.register_blueprint(mihon_import.bp)
 app.register_blueprint(book_activity.bp)
 app.register_blueprint(reading_position.bp)
@@ -154,9 +153,7 @@ app.register_blueprint(_transfer_api.bp)
 app.register_blueprint(_source_repository_bp)
 app.register_blueprint(source_rule_editor.bp)
 app.register_blueprint(novel_recap.bp)
-app.register_blueprint(buddy_reading.bp)
 app.register_blueprint(_opds_api.bp)
-app.register_blueprint(opds_publish.bp)
 app.register_blueprint(home_libraries.bp)
 
 
@@ -579,6 +576,7 @@ _auth_enabled = False
 
 
 _auth_token = ""
+_owner_password_digest = b""
 
 
 _login_attempts = {}   # ip -> {fails, locked_until, ts}（登录爆破防护）
@@ -606,25 +604,39 @@ def _prune_login_attempts(now):
 
 
 def _auth_load():
-    global _auth_enabled, _auth_token
-    _auth_enabled = False
-    _auth_token = ""
+    from contextlib import closing
+    import sqlite3
+
+    global _auth_enabled, _auth_token, _owner_password_digest
     pwd = AUTH_PASSWORD
-    try:
-        if os.path.exists(AUTH_FILE):
-            _d = json.load(open(AUTH_FILE, encoding="utf-8"))
-            pwd = pwd or str(_d.get("password", "")).strip()
-    except Exception:
-        pass
-    if pwd:
-        _auth_enabled = True
-        _auth_token = hashlib.sha256(("wr" + pwd).encode()).hexdigest()
+    if not pwd:
+        try:
+            with open(AUTH_FILE, encoding="utf-8") as config:
+                pwd = json.load(config).get("password", "").strip()
+        except FileNotFoundError:
+            pass
+    _auth_enabled = bool(pwd)
+    _auth_token, _owner_password_digest = "", b""
+    if not _auth_enabled:
+        return
+    # Bind the owner cookie to this library even when two installations use the
+    # same password. SQLite also serializes first-time setup across WSGI workers.
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with closing(sqlite3.connect(os.path.join(DATA_DIR, ".owner-session.sqlite3"))) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS owner_key (id INTEGER PRIMARY KEY CHECK(id=1), key BLOB NOT NULL)")
+        db.execute("INSERT OR IGNORE INTO owner_key VALUES (1,randomblob(32))")
+        key, = db.execute("SELECT key FROM owner_key WHERE id=1").fetchone()
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise ValueError("机主验证密钥无法读取")
+    _owner_password_digest = hashlib.sha256(pwd.encode()).digest()
+    _auth_token = hmac.digest(key, _owner_password_digest, "sha256").hex()
+
 
 
 def _auth_ok():
     if not _auth_enabled:
         return True
-    return request.cookies.get("wr_auth") == _auth_token
+    return hmac.compare_digest(request.cookies.get("wr_auth", "").encode(), _auth_token.encode())
 
 
 def _verify_owner_password(password):
@@ -636,7 +648,7 @@ def _verify_owner_password(password):
         if attempt["locked_until"] > now:
             wait = int(attempt["locked_until"] - now) + 1
             return f"尝试次数过多，请 {wait} 秒后重试", 429
-        if _auth_enabled and password and hashlib.sha256(("wr" + password).encode()).hexdigest() == _auth_token:
+        if _auth_enabled and password and hmac.compare_digest(hashlib.sha256(password.encode()).digest(), _owner_password_digest):
             _login_attempts.pop(ip, None)
             return "", 200
         fails = attempt["fails"] + 1
@@ -649,10 +661,10 @@ def _verify_owner_password(password):
 
 def _owner_cookie(response):
     response.set_cookie("wr_auth", _auth_token, max_age=30 * 86400, httponly=True, samesite="Lax")
+    # Older candidates handed this browser to a guest. Only an owner sign-in ends that state.
+    response.delete_cookie("wr_borrow")
+    response.delete_cookie("wr_borrow_view")
     return response
-
-
-app.config["BORROW_AUTH"] = (lambda: _auth_enabled, _verify_owner_password, _owner_cookie)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -745,19 +757,19 @@ def _before_request():
     # R35: 跨站写操作拦截（CSRF）
     if request.method in _UNSAFE_METHODS and not _same_origin_ok():
         return jsonify({"error": "跨站请求被拒绝", "code": "CSRF_BLOCKED"}), 403
-    if not _is_mobile():
-        restricted = borrow_shelf.guard()
-        if restricted is not None:
-            return restricted
-    # OPDS 的两条只读路由由其蓝图强制校验专用凭据；管理界面和 API 走原有站点登录。
-    if (not _auth_enabled or request.path == "/login" or opds_publish.reader_request()
-            or getattr(g, "borrow_guest", False)):
-        pass
-    elif not _auth_ok():
+    # An old loan cookie never grants access to an owner's library after upgrading.
+    if request.cookies.get("wr_borrow") and (not _auth_enabled or request.path != "/login"):
+        if _auth_enabled and request.method in ("GET", "HEAD") and not request.path.startswith("/api/"):
+            return redirect("/login")
+        return jsonify(error="此浏览器需要机主重新验证"), 403
+    if not _auth_enabled and not _is_mobile() and (not _net_api._is_loopback() or
+            any(k in request.headers for k in ("Forwarded", "X-Forwarded-For", "X-Real-IP"))):
+        return jsonify(error="远程访问私人书库需要机主访问密码"), 403
+    if _auth_enabled and request.path != "/login" and not _auth_ok():
         if request.path.startswith("/api/"):
             return jsonify({"error": "未登录", "code": "UNAUTHORIZED"}), 401
         return redirect("/login")
-    else:
+    if _auth_enabled and request.path != "/login":
         g.authenticated_owner = True
     g.request_id = uuid.uuid4().hex[:12]
     g.start = time.time()
@@ -766,8 +778,8 @@ def _before_request():
 
 @app.after_request
 def _after_request(response):
-    if _auth_enabled and not _is_mobile():
-        borrow_shelf.protect_browser_history(response)
+    if (_auth_enabled or request.cookies.get("wr_borrow")) and request.endpoint != "static":
+        response.headers["Cache-Control"] = "private, no-store"
     if request.path.startswith('/static/'):
         return response
     # P1-2: 图片类路径（阅读期每页一请求）豁免请求日志——与 Werkzeug 日志
@@ -886,11 +898,6 @@ def novel_detail_page():
     书库模式 ?key=xxx → /api/books/<key>（章节+下载状态）
     搜索模式 ?source_uid=&book_url=&name= → /api/search-detail（下载入口）"""
     return private_reading.render_reader("novel_detail.html")
-
-
-@app.get("/books/<book_key>/buddy-notes")
-def novel_buddy_notes_page(book_key):
-    return private_reading.render_reader("novel_buddy_notes.html", book_key=_safe_seg(book_key, "书籍"))
 
 
 @app.get("/books/<book_key>/notes/mind-map")
@@ -1165,14 +1172,7 @@ def main():
         print("⚠️  --debug 已开启：Flask 调试模式会暴露 Werkzeug 调试器，"
               "仅限本地开发，禁止在局域网/公网使用", flush=True)
     if args.host in ("0.0.0.0", "::") and not _auth_enabled:
-        # 显式开放监听仍允许启动以兼容家庭局域网场景，但给出醒目警告。
-        print("=" * 64, flush=True)
-        print("⚠️  已开放局域网监听但未启用访问鉴权！", flush=True)
-        print("    局域网内其他设备可读取书库/阅读历史/漫画收藏，"
-              "并可删除数据。", flush=True)
-        print("    启用鉴权：设置 WR_AUTH_PASSWORD 环境变量，"
-              "或创建 data/auth.json", flush=True)
-        print("=" * 64, flush=True)
+        print("未启用访问鉴权，当前仅允许本机访问书库。远程访问请配置 WR_AUTH_PASSWORD。", flush=True)
 
     print(f"📚 webnovel_rules 启动: http://{args.host}:{args.port}")
     app.run(host=args.host, port=args.port, debug=args.debug,

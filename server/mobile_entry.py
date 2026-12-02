@@ -269,7 +269,6 @@ class MobileRuntime:
 
     # ── 会话凭据（设计 §5.3）：页面/API/图片/导出全部校验 ──
     def _auth_middleware(self, wsgi_app):
-        from server.opds_publish import reader_path
         token = self.token
 
         def _json(start_response, payload, status="200 OK"):
@@ -286,10 +285,6 @@ class MobileRuntime:
                 return _json(start_response,
                              {"ok": self.state == STATE_READY,
                               "state": self.state})
-            # Only the two OPDS reads use Flask's dedicated Basic challenge.
-            # A reader never needs the mobile session token or access to host controls.
-            if self.state == STATE_READY and reader_path(environ.get("REQUEST_METHOD"), path):
-                return wsgi_app(environ, start_response)
             cookie = environ.get("HTTP_COOKIE", "") or ""
             hdr = environ.get("HTTP_X_MOBILE_TOKEN", "") or ""
             got = hdr

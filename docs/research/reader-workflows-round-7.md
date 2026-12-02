@@ -56,6 +56,8 @@
 **152 · 将生词连同读过的原句留到以后复习。** KOReader 可保存词与语境，并按复习结果安排下次出现；Kindle 也能按书看例句。依赖 053 的查词和现有原文锚点。验收同一词分别出现在两本书里，读者只收藏其中一句；Web 查回该句，Android 离线选择「忘了」或「记得」，分别核对下次到期时间，复习和回读均不覆盖正在看的章节。[段落定位](../../engine/novel_locations.py) · [KOReader · Review words / Word context](https://github.com/koreader/koreader/wiki/Vocabulary-builder#review-words) · [Kindle Paperwhite 手册 · Vocabulary Builder](https://kindle.s3.amazonaws.com/UserGuide/Paperwhite_V2/Kindle_Paperwhite_V2_UserGuide_AU.pdf#page=25)
 
 <a id="r153"></a>
+
+**范围更新（12 月 2 日）**　本项仅保留为竞品研究记录，家庭成员申请与审批已退出项目。
 **153 · 家庭成员搜不到某个版本时，留下到书申请。** Shelfmark 和 Bookseerr 提供申请、审核或馆藏核对。现有书架能检索，家庭身份与权限依赖 089。验收两人申请同一译本，Web 管理端只见一条待办；批准后仍待入库，补入同名原版不会结单；导入正确译本后用两端从申请打开。成员只能看见授权馆藏的状态。适合家庭服务器阶段，本机单用户阅读优先处理前述日常问题。[书架检索](../../server/shelves.py) · [Shelfmark 申请与查库](https://github.com/calibrain/shelfmark/blob/fda5c2ab8085a70ce7f47a26f87ac2841cca7deb/readme.md#L22-L25) · [Bookseerr 库存核对条件](https://github.com/TeamCogs/bookseerr/blob/69b8f0e766ea87c51682b6019fa5f14c339881d3/README.md#L44-L48)
 
 ## 沿用原编号的验收补充
@@ -81,6 +83,6 @@
 
 1. **先巩固从发现更新到断网读完的流程。** 优先做 140、141，再配合 143、145。可共用含重名话、原址修订、缺页和一次断网的固定样本，分别测误提醒、重复下载和离线完整率。当前开发分支的日历接入及阅读器设备验收仍应单独收尾。
 2. **随后改善本地书的质量。** 把 142 和 120 的缺章占位放在同一份小说上验收，一次检查清洗误删、导出目录与可恢复原件。目录正确性与广告识别使用各自的指标。
-3. **依赖成熟后再上专用能力。** 家庭到书申请依赖 089，双栏阅读依赖 062，生词复习依赖 053。它们有独立用例，排期时可按真实用户需求与开发成本取舍。
+3. **依赖成熟后再上专用能力。** 家庭到书申请随 089 一并退出。双栏阅读依赖 062，生词复习依赖 053。它们有独立用例，排期时可按真实用户需求与开发成本取舍。
 
 本轮还核对了落回旧任务的实例。YACReader 的逐格和双页分别归入 029、028；Komga 与 ComicReadListManager 的书单缺册归 015；WebToEpub 的指定节点清理归 006、066；Readest 的阅读标尺归 050。它们为旧需求增加验证样本。[YACReader](https://www.yacreader.com/features) · [Komga 手册 · Import read lists from ComicRack](https://komga.org/docs/guides/readlists/) · [WebToEpub 默认解析器与 Test 操作](https://dteviot.github.io/Projects/webToEpub_DefaultParser.html) · [Readest 官方手册 · Reading ruler 与 Speed reading](https://readest.com/docs/customization#:~:text=Reading%20Ruler%20helps)

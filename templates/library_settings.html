@@ -28,10 +28,6 @@
     <a href="/settings/reader-mail">阅读器邮箱</a>
     <a href="/settings/excerpt-vault">摘录同步到 Obsidian</a>
   </section>
-  <section class="shell-settings"><h2>家庭书库</h2>
-    {% if desktop_settings %}<a href="/borrow/setup">临时借阅书架</a>{% endif %}
-    <a href="/opds/publish">发布 OPDS 书目</a>
-  </section>
 </main>
 <script src="/static/js/common.js"></script>
 {% if not request.args.get('mobile') %}<script src="/static/js/netip.js"></script>{% endif %}

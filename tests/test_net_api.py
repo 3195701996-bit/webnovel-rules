@@ -228,33 +228,42 @@ def test_state_includes_proxy_health(client, monkeypatch, _proxy_env):
 
 # --------------------------------------------------- 写操作的最小权限边界
 
-def test_write_rejected_from_lan(client):
+@pytest.fixture
+def remote_owner(client, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "_auth_enabled", True)
+    monkeypatch.setattr(app, "_auth_token", "local-test-owner-session")
+    client.set_cookie("wr_auth", "local-test-owner-session")
+    return client
+
+
+def test_write_rejected_from_lan(remote_owner):
     """代理改动等于把所有抓取流量交给某个中间人：局域网客户端不得改。"""
-    r = client.post("/api/net/proxy", json={"proxy": "127.0.0.1:7897"},
+    r = remote_owner.post("/api/net/proxy", json={"proxy": "127.0.0.1:7897"},
                     environ_base={"REMOTE_ADDR": "192.168.1.20"})
     assert r.status_code == 403
     assert "只允许从本机发起" in r.get_json()["error"]
-    assert client.get("/api/net/proxy").get_json()["data"]["proxied"] is False
+    assert remote_owner.get("/api/net/proxy").get_json()["data"]["proxied"] is False
 
-    r2 = client.post("/api/net/proxy/test", json={},
+    r2 = remote_owner.post("/api/net/proxy/test", json={},
                      environ_base={"REMOTE_ADDR": "192.168.1.20"})
     assert r2.status_code == 403
 
 
-def test_write_allowed_from_lan_when_explicitly_enabled(client, monkeypatch):
+def test_write_allowed_from_lan_when_explicitly_enabled(remote_owner, monkeypatch):
     monkeypatch.setenv("WR_ALLOW_PROXY_API", "1")
-    r = client.post("/api/net/proxy", json={"proxy": "127.0.0.1:7897"},
+    r = remote_owner.post("/api/net/proxy", json={"proxy": "127.0.0.1:7897"},
                     environ_base={"REMOTE_ADDR": "192.168.1.20"})
     assert r.status_code == 200
 
 
-def test_read_state_is_allowed_but_credentials_redacted_from_lan(client):
+def test_read_state_is_allowed_but_credentials_redacted_from_lan(remote_owner):
     """只读状态不拦（便于排查），但**凭据只回显给本机**。"""
-    client.post("/api/net/proxy", json={"proxy": "socks5://u:p@127.0.0.1:1080"})
-    local = client.get("/api/net/proxy").get_json()["data"]
+    remote_owner.post("/api/net/proxy", json={"proxy": "socks5://u:p@127.0.0.1:1080"})
+    local = remote_owner.get("/api/net/proxy").get_json()["data"]
     assert local["proxy"] == "socks5://u:p@127.0.0.1:1080", "本机要能看到自己填的原值"
 
-    r = client.get("/api/net/proxy", environ_base={"REMOTE_ADDR": "192.168.1.20"})
+    r = remote_owner.get("/api/net/proxy", environ_base={"REMOTE_ADDR": "192.168.1.20"})
     assert r.status_code == 200
     lan = r.get_json()["data"]
     assert lan["proxy"] == "socks5://127.0.0.1:1080"
