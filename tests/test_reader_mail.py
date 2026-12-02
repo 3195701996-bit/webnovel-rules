@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 import pytest
-from bs4 import BeautifulSoup
+from lxml import html
 from playwright.sync_api import expect
 
 from engine import task_mail
@@ -30,10 +30,10 @@ def shelf(libraries, inbox):
 
 
 def form(client, url, action):
-    doc = BeautifulSoup(client.get(url).data, "html.parser")
-    field = doc.select_one(f'input[name=action][value="{action}"]')
-    assert field, doc.get_text()
-    return {x['name']: x.get('value', '') for x in field.parent.select('input[name]')}
+    doc = html.fromstring(client.get(url).get_data(as_text=True))
+    fields = doc.xpath('//input[@name="action" and @value=$action]', action=action)
+    assert len(fields) == 1, doc.text_content()
+    return {node.get("name"): node.get("value", "") for node in fields[0].getparent().xpath(".//input[@name]")}
 
 
 def set_address(client, url, address):
