@@ -75,3 +75,29 @@ def save():
         return jsonify(ok=False, key=key, error="本地版本已保存，加入稍后读失败。修复分组或存储后可重试。"), 503
     return jsonify(ok=True, **result, reader_url=f"/reader/{key}?catalog=local",
                    detail_url=f"/novel_detail?key={key}&catalog=local"), 201 if result["created"] else 200
+
+
+@bp.get("/web-capture/chapters")
+def chapter_range_page():
+    return render_template("chapter_range.html")
+
+
+@bp.post("/api/chapter-ranges/preview")
+def preview_chapter_range():
+    from engine import chapter_ranges
+    data = _input()
+    draft = chapter_ranges.preview(data.get("start_url"), data.get("end_url"), data.get("title", ""))
+    return jsonify(ok=True, **draft)
+
+
+@bp.post("/api/chapter-ranges")
+def save_chapter_range():
+    from engine import chapter_ranges
+    data = _input()
+    try:
+        result = chapter_ranges.save(state.BOOKS_DIR, data.get("book"), data.get("revision"))
+    except OSError as exc:
+        raise web_capture.CaptureError("本地章节保存失败，请检查存储后重试", 503) from exc
+    key = result["key"]
+    return jsonify(ok=True, **result, revision=data["revision"], reader_url=f"/reader/{key}?catalog=local",
+                   detail_url=f"/novel_detail?key={key}&catalog=local"), 201 if result["created"] else 200

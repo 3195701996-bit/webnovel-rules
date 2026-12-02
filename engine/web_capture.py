@@ -40,9 +40,10 @@ def source_url(value):
         raise CaptureError(str(exc)) from None
 
 
-def _article(url):
+def read_page(url, *, validate_url=None, timeout=20):
     try:
-        with opds.resource(url, 3 << 20, 20, include_charset=True) as (_, mime, stream):
+        options = {"validate_url": validate_url} if validate_url else {}
+        with opds.resource(url, 3 << 20, timeout, include_charset=True, **options) as (final_url, mime, stream):
             headers = Message()
             headers["Content-Type"] = mime
             media = headers.get_content_type()
@@ -54,22 +55,30 @@ def _article(url):
     except (opds.CatalogUnavailable, requests.RequestException, DNSResolveUnavailable,
             PinUnavailable, OSError, ValueError) as exc:
         raise CaptureError("无法读取来源网页，请检查地址或网络后重试，也可以只存链接", 502) from exc
+    return final_url, media, decoded
+
+
+def article_content(root):
+    title = " ".join(root.xpath("string(//title)").split())
+    for node in root.xpath("//title|//nav|//aside|//footer|//button|//header[not(ancestor::article)]|"
+                           "//*[@hidden or @aria-hidden='true']"):
+        node.drop_tree()
+    for anchor in root.xpath("//a[starts-with(@href, '#') and contains(concat(' ', normalize-space(@class), ' '), ' headerlink ')]"):
+        if anchor.text_content().strip() in {"¶", "#", "§", "🔗"}:
+            anchor.drop_tree()
+    sections = root.xpath("//article[not(ancestor::article)]")
+    if not sections:
+        main = root.xpath("//main|//*[@role='main']")
+        sections = main[:1] or [root]
+    return title, "\n\n".join(rss.markup_text(node) for node in sections)
+
+
+def _article(url):
+    _, media, decoded = read_page(url)
     if media == "text/plain":
         return "", decoded
     try:
-        root = html_fromstring_safe(html, decoded).getroottree().getroot()
-        title = " ".join(root.xpath("string(//title)").split())
-        for node in root.xpath("//title|//nav|//aside|//footer|//button|//header[not(ancestor::article)]|"
-                               "//*[@hidden or @aria-hidden='true']"):
-            node.drop_tree()
-        for anchor in root.xpath("//a[starts-with(@href, '#') and contains(concat(' ', normalize-space(@class), ' '), ' headerlink ')]"):
-            if anchor.text_content().strip() in {"¶", "#", "§", "🔗"}:
-                anchor.drop_tree()
-        sections = root.xpath("//article[not(ancestor::article)]")
-        if not sections:
-            main = root.xpath("//main|//*[@role='main']")
-            sections = main[:1] or [root]
-        return title, "\n\n".join(rss.markup_text(node) for node in sections)
+        return article_content(html_fromstring_safe(html, decoded).getroottree().getroot())
     except (ValueError, etree.ParserError):
         raise CaptureError("未找到可保存的网页正文", 422) from None
 

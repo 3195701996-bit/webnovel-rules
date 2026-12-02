@@ -84,7 +84,8 @@ private fun WebCaptureScreen(session: WebCaptureSession, close: () -> Unit) {
     }
     BackHandler(onBack = ::back)
     val canPreview = session.url.text.isNotBlank() &&
-        (session.scope != WebCaptureScope.Selection || session.passage.text.isNotBlank())
+        (session.scope != WebCaptureScope.Selection || session.passage.text.isNotBlank()) &&
+        (session.scope != WebCaptureScope.Range || session.endUrl.text.isNotBlank())
     val blocks = remember(result, session.saved) {
         if (result == null || session.saved) emptyList() else previewBlocks(result.text)
     }
@@ -99,10 +100,11 @@ private fun WebCaptureScreen(session: WebCaptureSession, close: () -> Unit) {
                         Button(onClick = { reading = true }, modifier = Modifier.testTag("capture_read")) { Text("阅读本地版本") }
                         TextButton(onClick = close) { Text("完成") }
                     } else if (result != null) {
-                        Button(onClick = session::save, enabled = !session.busy, modifier = Modifier.testTag("capture_save")) {
+                        if (result.complete) Button(onClick = session::save, enabled = !session.busy, modifier = Modifier.testTag("capture_save")) {
                             Text(when {
                                 session.busy -> "正在保存…"
                                 session.bookKey.isNotEmpty() -> "重试加入稍后读"
+                                result.rangeBook != null -> "存入本地书库"
                                 else -> "保存到稍后读"
                             })
                         }
@@ -124,6 +126,7 @@ private fun WebCaptureScreen(session: WebCaptureSession, close: () -> Unit) {
                 contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Text(when {
+                        session.saved && result?.rangeBook != null -> "已存入本地书库"
                         session.saved -> "已加入稍后读"
                         result != null -> "确认收藏范围"
                         else -> "存到书架"
@@ -145,12 +148,26 @@ private fun WebCaptureScreen(session: WebCaptureSession, close: () -> Unit) {
                             result.versions > 0 -> Text("此来源已有 ${result.versions} 个版本，此次内容将另存。")
                         }
                     }
-                    if (result.scope == WebCaptureScope.Link) item { Text("此版本只保存网址，可离线查看来源。") }
+                    if (result.rangeBook != null && !session.saved) {
+                        val rows = result.rangeBook.getJSONArray("chapters")
+                        item { Text("已读取 ${rows.length()} 章") }
+                        items(rows.length()) { index ->
+                            val row = rows.getJSONObject(index)
+                            var expanded by rememberSaveable(result.revision, index) { mutableStateOf(false) }
+                            TextButton(onClick = { expanded = !expanded }) {
+                                Text("${row.getString("title")} · ${row.getJSONArray("pages").length()} 页")
+                            }
+                            if (expanded) SelectionContainer { Text(row.getString("text").take(400)) }
+                        }
+                    } else if (result.scope == WebCaptureScope.Link) item { Text("此版本只保存网址，可离线查看来源。") }
                     else if (!session.saved) {
                         items(blocks) { text -> SelectionContainer { Text(text) } }
                     }
                 } else {
-                    item { CaptureField(session.url, "来源网址", "capture_url", !session.busy, KeyboardType.Uri) }
+                    item { CaptureField(session.url, if (session.scope == WebCaptureScope.Range) "首章网址" else "来源网址", "capture_url", !session.busy, KeyboardType.Uri) }
+                    if (session.scope == WebCaptureScope.Range) item {
+                        CaptureField(session.endUrl, "末章网址", "capture_end_url", !session.busy, KeyboardType.Uri)
+                    }
                     item { CaptureField(session.title, "标题（选填）", "capture_title", !session.busy) }
                     item {
                         Text("收藏范围", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -164,10 +181,11 @@ private fun WebCaptureScreen(session: WebCaptureSession, close: () -> Unit) {
                         Text(when (session.scope) {
                             WebCaptureScope.Link -> "只保存网址和来源。"
                             WebCaptureScope.Selection -> "只保存下方选段与来源。"
+                            WebCaptureScope.Range -> "沿下一章读取到末章，同章分页合并。每次最多 50 章。"
                             WebCaptureScope.Article -> "保存当前一页。正文留空时，点预览会读取来源网址。"
                         })
                     }
-                    if (session.scope != WebCaptureScope.Link) item {
+                    if (session.scope == WebCaptureScope.Selection || session.scope == WebCaptureScope.Article) item {
                         val selection = session.scope == WebCaptureScope.Selection
                         CaptureField(if (selection) session.passage else session.article,
                             if (selection) "选中的文字" else "本页正文（选填）", "capture_text", !session.busy, multiline = true)

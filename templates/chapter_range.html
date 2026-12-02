@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>按首末章保存连载 · 书架</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/web_capture.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="capture" tabindex="-1">
+  <a href="/web-capture">← 收藏网页</a><h1>按首末章保存连载</h1>
+  <form id="range-form"><fieldset>
+    <label>首章网址<input name="start_url" type="url" required maxlength="4096"></label>
+    <label>末章网址<input name="end_url" type="url" required maxlength="4096"></label>
+    <label>书名（可选）<input name="title" maxlength="300"></label>
+    <p>从首章沿网页的「下一章」读取，章内分页合并到同一章。一次最多预览 50 章。</p>
+    <button class="btn" type="submit">预览章节</button>
+  </fieldset></form>
+  <section id="preview" hidden aria-labelledby="range-heading">
+    <h2 id="range-heading" tabindex="-1"></h2>
+    <ol id="chapters"></ol>
+    <div class="actions"><button type="button" id="save" class="btn primary">存入本地书库</button>
+      <button type="button" id="edit" class="btn">调整范围</button></div>
+  </section>
+  <p id="message" role="status" aria-live="polite"></p>
+  <nav id="result" aria-label="保存后操作" hidden><a class="btn" id="read">离线阅读</a>
+    <a class="btn" id="detail">查看本地目录</a></nav>
+</main><script defer src="/static/js/chapter_range.js"></script></body></html>

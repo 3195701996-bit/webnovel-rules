@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import com.chaquo.python.Python
 import android.content.ClipData
 import androidx.activity.compose.setContent
 import android.content.ComponentName
@@ -208,6 +209,68 @@ class WebCaptureShareUiTest {
             tag("novel_chapter_body").performScrollToNode(hasText("Last sample paragraph.", substring = true))
             wait(hasText("Last sample paragraph.", substring = true)).assertIsDisplayed()
         } finally { if (oldAirplane != "enabled") Shell.run("cmd connectivity airplane-mode disable") }
+    }
+
+    @Test fun chapterRangeStopsOnLoopThenReadsMergedPagesAndLastChapterOffline() {
+        val python = Python.getInstance()
+        val fixture = python.getModule("types").callAttr("ModuleType", "range_share_test")
+        val scope = fixture.get("__dict__")
+        val builtins = python.getModule("builtins")
+        fixture.put("base", "$url/")
+        builtins.callAttr("exec", """
+            from engine import web_capture
+            previous = web_capture.read_page
+            calls = []
+            loop = True
+            offline = False
+            def read(url, **kw):
+                if not url.startswith(base):
+                    return previous(url, **kw)
+                assert not offline
+                calls.append(url)
+                chapters = {
+                    'b': ('乙', '河口水位。', '下一章', 'c'),
+                    'c': ('丙', '沿岸起雾。', '下一页', 'c2'),
+                    'c2': ('续页', '雾后见桥。', '下一章', 'b' if loop else 'd'),
+                    'd': ('丁', '抵达北港。', '', '')}
+                name, body, label, target = chapters[url.removeprefix(base)]
+                kw['validate_url'](url)
+                link = f'<nav><a href="{target}">{label}</a></nav>' if target else ''
+                return url, 'text/html', f'<article><h1>{name}</h1><p>{body}</p></article>' + link
+            web_capture.read_page = read
+        """.trimIndent(), scope)
+        try {
+            open("$url/b")
+            seek(hasTestTag("capture_scope_range")).performClick()
+            seek(hasTestTag("capture_end_url")).performTextReplacement("$url/d")
+            tag("capture_preview").performClick()
+            wait(hasText("尚未抵达末章", substring = true))
+            ui.onNodeWithTag("capture_save").assertDoesNotExist()
+            tap("返回修改")
+            fixture.put("loop", false)
+            preview()
+            seek(hasText("丙 · 2 页")).performClick()
+            seek(hasText("雾后见桥。", substring = true)).assertIsDisplayed()
+            fixture.put("offline", true)
+            tag("capture_save").performClick()
+            wait(hasText("已存入本地书库"))
+            tag("capture_read").performClick()
+            fun read(text: String) {
+                tag("novel_chapter_body").performScrollToNode(hasText(text, substring = true))
+                wait(hasText(text, substring = true)).assertIsDisplayed()
+            }
+            read("河口水位。")
+            tap("下一章")
+            read("雾后见桥。")
+            tap("下一章")
+            read("抵达北港。")
+            assertEquals(7, fixture.get("calls")!!.asList().size)
+        } finally {
+            builtins.callAttr("exec", "web_capture.read_page = previous", scope)
+            books.listFiles().orEmpty().filter {
+                File(it, "original.epub").isFile && File(it, "_state.json").let { f -> f.isFile && title in f.readText() }
+            }.forEach { it.deleteRecursively() }
+        }
     }
 
     @Test fun textOnlyShareRequiresSourceAndKeepsDraftOnError() {

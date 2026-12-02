@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from html import escape
 from io import TextIOWrapper
-from zipfile import ZIP_STORED
+from zipfile import ZIP_STORED, ZipInfo
 
 from .epub_assets import MEDIA_TYPES
 
@@ -81,22 +81,34 @@ def _chapter_markup(heading, text, images, language, vertical, byline, original_
 class EpubWriter:
     """Write each chapter immediately and keep only its navigation entry in memory."""
 
-    def __init__(self, archive, language='', page_direction='', vertical=False):
+    def __init__(self, archive, language='', page_direction='', vertical=False, *, reproducible=False):
+        self.reproducible = reproducible
         self.vertical = vertical
         self.language = language if re.fullmatch(r'[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*', language) else 'und'
         self.page_direction = page_direction if page_direction in ('rtl', 'ltr') else ''
         if vertical:
             self.page_direction = 'rtl'
         self.archive = archive
-        self.archive.writestr('mimetype', 'application/epub+zip', compress_type=ZIP_STORED)
-        self.archive.writestr('META-INF/container.xml', _CONTAINER)
+        self._write('mimetype', 'application/epub+zip', compress_type=ZIP_STORED)
+        self._write('META-INF/container.xml', _CONTAINER)
         if vertical:
-            self.archive.writestr('EPUB/vertical.css', _VERTICAL_CSS)
+            self._write('EPUB/vertical.css', _VERTICAL_CSS)
         self.chapters = []
         self.images = {}
 
+    def _entry(self, path):
+        if not self.reproducible:
+            return path
+        entry = ZipInfo(path)  # Fixed ZIP epoch for content-addressed personal imports.
+        entry.create_system = 3
+        entry.compress_type = self.archive.compression
+        return entry
+
+    def _write(self, path, data, **options):
+        self.archive.writestr(self._entry(path), data, **options)
+
     def image(self, filename, data):
-        self.archive.writestr('EPUB/assets/' + filename, data, compress_type=ZIP_STORED)
+        self._write('EPUB/assets/' + filename, data, compress_type=ZIP_STORED)
         self.images[filename] = MEDIA_TYPES[filename.rsplit('.', 1)[1]]
 
     def chapter(self, heading, text, images, *, cid=None, byline='', original_url=''):
@@ -107,14 +119,14 @@ class EpubWriter:
         # A single ZIP write is cheaper for ordinary chapters. Stream large bulletins
         # to avoid keeping both the expanded paragraph list and its joined XHTML in RAM.
         if len(text) <= 65536:
-            self.archive.writestr(path, ''.join(parts))
+            self._write(path, ''.join(parts))
         else:
-            with self.archive.open(path, 'w') as member, TextIOWrapper(member, encoding='utf-8', newline='') as page:
+            with self.archive.open(self._entry(path), 'w') as member, TextIOWrapper(member, encoding='utf-8', newline='') as page:
                 page.writelines(parts)
 
     def appendix(self, title, body):
         self.chapters.append(('revisions', title))
-        self.archive.writestr('EPUB/revisions.xhtml',
+        self._write('EPUB/revisions.xhtml',
                               _page(title, '<h1>' + _xml(title) + '</h1>' + body, self.language, self.vertical))
 
     def finish(self, book_key, title, author, cover_file, *, sections=()):
@@ -134,7 +146,7 @@ class EpubWriter:
             toc = ''.join(groups)
         else:
             toc = ''.join(entries)
-        self.archive.writestr('EPUB/nav.xhtml',
+        self._write('EPUB/nav.xhtml',
                               _page('目录', f'<nav epub:type="toc"><h1>目录</h1><ol>{toc}</ol></nav>', self.language, self.vertical))
         items = ''.join(f'<item id="{cid}" href="{cid}.xhtml" media-type="application/xhtml+xml"/>'
                         for cid, _ in self.chapters)
@@ -146,9 +158,10 @@ class EpubWriter:
         spine = ''.join(f'<itemref idref="{cid}"/>' for cid, _ in self.chapters)
         direction = f' page-progression-direction="{self.page_direction}"' if self.page_direction else ''
         identifier = uuid.uuid5(uuid.NAMESPACE_URL, 'urn:webnovel-rules:book:' + book_key)
-        modified = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        modified = ('1980-01-01T00:00:00Z' if self.reproducible else
+                    datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
         creator = f'<dc:creator>{_xml(author)}</dc:creator>' if author else ''
-        self.archive.writestr('EPUB/package.opf', (
+        self._write('EPUB/package.opf', (
             '<?xml version="1.0" encoding="utf-8"?>'
             '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">'
             '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'

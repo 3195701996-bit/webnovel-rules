@@ -52,6 +52,8 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 <a id="r147"></a>
 **147 · 连载没有目录，沿「下一章」收集指定范围。** Novel-Grabber 支持指定首章、末章和下一章链接。当前引擎能解析目录和同章分页。验收乙→丙→丁三章，丙另有一页；两端先预览，生成三个章节，断网能读到丁。将丙的下一章改回乙时应停止，明确末章尚未抵达。该入口只沿作品内选定的章节导航，不跟随通用推荐链接。008 和 076 已分别覆盖单页收存和已知 URL 列表。[目录与章内分页](../../engine/crawler.py) · [Novel-Grabber 按章导航模式](https://github.com/Flameish/Novel-Grabber/blob/7a29e46830088ee9ea2dcb1982aa05f442cc9dc8/README.md#L28-L41)
 
+**147 双端验收（12 月 2 日）。** Web 从书架的「收藏网页 → 按首末章保存连载」进入，Android 从浏览器分享给「存到书架」后选择「按首末章」。两端用乙、丙、丁三章样本先预览，丙的续页合并到丙。停用样本来源后，Chrome 从本地目录打开丁，Android 模拟器逐章读到丙的续页和丁的末句。将丙的导航改回乙时，两端提示未抵达末章，无法确认入库。相同预览再次保存会打开同一本本地 EPUB。[范围、分页与离线导入](../../tests/test_chapter_ranges.py) · [宽窄屏 Chrome](../../tests/test_chapter_ranges_web.py) · [Android 分享和本地阅读](../../android/app/src/androidTest/java/com/webnovel/mobile/WebCaptureShareUiTest.kt)
+
 <a id="r148"></a>
 **148 · 把书库里的几本独立小说合成一本可带走的 EPUB。** EpubMerge 支持多书排序及保留各书原目录。项目有分组目录写入及 RSS 编刊，可复用；还需要处理不同书中同名图片、同名章节和站内锚点。用甲、乙两本各有「序章」和名为 cover.jpg 的不同插图。Web 排为乙→甲，Android 导出相同选择，外部阅读器断网能按「书名→原章」找到正确插图及脚注。两份原件仍可单独阅读。关联 015、072、077、138。[目录写入](../../engine/epub_export.py) · [订阅编刊](../../server/rss_issue.py) · [EpubMerge 合书、排序和目录选项](https://github.com/JimmXinu/EpubMerge/blob/8cc76632722a94abc2ad08ff0f5cbda83ffb96eb/README.md#L9-L25)
 

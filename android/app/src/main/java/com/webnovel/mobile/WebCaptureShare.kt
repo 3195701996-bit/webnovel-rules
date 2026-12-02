@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 internal enum class WebCaptureScope(val wire: String, val label: String) {
-    Link("link", "仅链接"), Selection("selection", "网页选段"), Article("article", "本页全文")
+    Link("link", "仅链接"), Selection("selection", "网页选段"), Article("article", "本页全文"), Range("range", "按首末章")
 }
 
 internal data class SharedPage(val url: String, val title: String, val text: String) {
@@ -65,7 +65,8 @@ internal data class SharedPage(val url: String, val title: String, val text: Str
 }
 
 internal data class CapturePreview(val url: String, val title: String, val scope: WebCaptureScope,
-    val text: String, val revision: String, val existing: Boolean, val versions: Int)
+    val text: String, val revision: String, val existing: Boolean, val versions: Int,
+    val rangeBook: JSONObject? = null, val complete: Boolean = true)
 
 internal class WebCaptureSession(application: Application) : AndroidViewModel(application) {
     val gateway = EngineGateway(application)
@@ -78,6 +79,7 @@ internal class WebCaptureSession(application: Application) : AndroidViewModel(ap
     lateinit var passage: TextFieldState
         private set
     val article = TextFieldState()
+    val endUrl = TextFieldState()
     var scope by mutableStateOf(WebCaptureScope.Link)
     var preview by mutableStateOf<CapturePreview?>(null)
         private set
@@ -135,8 +137,21 @@ internal class WebCaptureSession(application: Application) : AndroidViewModel(ap
 
     fun inspect() {
         val selected = scope
+        if (selected == WebCaptureScope.Range) {
+            val body = JSONObject().put("start_url", url.text.toString().trim()).put("end_url", endUrl.text.toString().trim())
+                .put("title", title.text.toString())
+            run { port ->
+                val reply = response(gateway.httpPost(port, "/api/chapter-ranges/preview", body.toString()))
+                val book = reply.getJSONObject("book")
+                val complete = reply.getBoolean("complete")
+                preview = CapturePreview(book.getString("start_url"), book.getString("title"), selected, "",
+                    reply.getString("revision"), false, 0, book, complete)
+                if (!complete) problem = reply.getString("reason")
+            }
+            return
+        }
         val text = when (selected) {
-            WebCaptureScope.Link -> null
+            WebCaptureScope.Link, WebCaptureScope.Range -> null
             WebCaptureScope.Selection -> passage.text.toString()
             WebCaptureScope.Article -> article.text.toString().takeIf { it.isNotBlank() }
         }
@@ -152,7 +167,21 @@ internal class WebCaptureSession(application: Application) : AndroidViewModel(ap
 
     fun save() {
         val p = preview ?: return
-        if (saved) return
+        if (saved || !p.complete) return
+        if (p.rangeBook != null) {
+            val body = JSONObject().put("book", p.rangeBook).put("revision", p.revision)
+            run { port ->
+                val data = response(gateway.httpPost(port, "/api/chapter-ranges", body.toString()))
+                val key = data.getString("key")
+                require(data.getString("revision") == p.revision && key.matches(Regex("local_[0-9a-f]{64}"))) {
+                    "保存结果与预览不匹配，请重试。"
+                }
+                created = data.getBoolean("created")
+                bookKey = key
+                saved = true
+            }
+            return
+        }
         val body = JSONObject().put("url", p.url).put("title", p.title).put("scope", p.scope.wire)
             .put("text", p.text).put("revision", p.revision)
         run { port ->
