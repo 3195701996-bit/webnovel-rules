@@ -895,6 +895,60 @@ class DownloadManager:
         self._kick_workers()
         return key, "accepted"
 
+    def reserve_chapters(self, source, comic_id, title, chapters, cover=""):
+        """Queue only the reader's verified successors. User pause/stop takes precedence."""
+        key = f"{source}:{comic_id}"
+        if (not self._state_file or not 0 < len(chapters) <= 2
+                or not _valid_download_ids((source, comic_id, *chapters))):
+            return "unavailable"
+        with self._save_io_lock, self._lock:
+            related = self._related_keys_locked(key)
+            if local_only_work(source, comic_id) or related & self._media_deleting:
+                return "unavailable"
+            # Share the live transport's queue, including older CopyManga names.
+            active = [k for k in related if k in self._tasks and self._tasks[k]["status"] != "done"]
+            if len(active) > 1:
+                return "paused"
+            target = active[0] if active else key
+            job = self._tasks.get(target)
+            status = job["status"] if job else None
+            if job and (job.get("paused") or status in ("cancel", "paused")
+                        or job.get("stop_kind") in (STOP_KIND_USER_PAUSE, STOP_KIND_USER_STOP)):
+                return "paused"
+            if status in ("queued", "running"):
+                current = job.get("chapters") or []
+                current_ids = {row.get("id") if isinstance(row, dict) else row for row in current}
+                if not current:  # An explicit whole-book download already covers the window.
+                    return "queued"
+                attribute = "pending_chapters" if status == "running" else "chapters"
+                additions = [cid for cid in chapters if cid not in current_ids]
+                selection = _merge_selected_chapters(job.get(attribute), additions)
+                if selection == (job.get(attribute) or []):
+                    return "queued"
+                updated = dict(job, **{attribute: selection})
+            else:
+                if related & self._worker_alive:
+                    return "partial"
+                if status in ("error", "stopped") and not job.get("offline_reserve"):
+                    return "paused"
+                # Preserve unfinished selections across process restart and a dropped connection.
+                selection = list(chapters)
+                if status in ("error", "stopped"):
+                    selection = _merge_selected_chapters(job.get("chapters"), job.get("pending_chapters"), chapters)
+                transport, _, work = target.partition(":")
+                updated = _queued_task(transport, work, title, selection, cover)
+                updated["offline_reserve"] = True
+
+            seq, data = self._snapshot_locked()
+            data[target] = updated
+            self._write_snapshot(seq, data)
+            if job is not None and status in ("queued", "running"):
+                job.update(updated)  # The in-flight worker owns this dictionary.
+            else:
+                self._tasks[target] = updated
+        self._kick_workers()
+        return "queued"
+
     def _reserve_workers(self):
         """根据并发上限预约 worker 槽位。
         R10 多任务并发加固：**同源互斥**——同一 source 同时最多 1 个下载任务

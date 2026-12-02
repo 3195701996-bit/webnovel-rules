@@ -456,6 +456,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/reader_timeline.js"></script>
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
+<script src="/static/js/manga_offline_reserve.js"></script>
 <script src="/static/js/manga_reading_priority.js"></script>
 <script src="/static/js/manga_reader_turn_settings.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
@@ -957,6 +958,14 @@ let loading = false;
 let chapterRequest = null;
 let chapterChosen = false;
 const reloadedReader = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+const reserveReader = globalThis.readerPrivate || LOCAL_CATALOG || SOURCE === 'local_cbz' ? null
+  : window.createMangaOfflineReserve?.(mangaReservePath(SOURCE, CID));
+let reserveOnlineCatalog = false;
+function reserveShown() {
+  if (reserveOnlineCatalog) reserveReader?.shown(chapters[chIdx]?.id,
+    chapters.slice(chIdx + 1, chIdx + 3).map(row => row.id), TITLE, readerCover);
+}
+window.addEventListener('pagehide', event => { if (!event.persisted) reserveReader?.leave(); });
 const readingPriority = globalThis.readerPrivate ? null : window.createMangaReadingPriority?.(
   '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/download/reading-priority');
 // 渲染代际 + 冻结的所属章节：切章后旧图的懒加载回调/代理降级定时器
@@ -1048,6 +1057,7 @@ function detailApiUrl() {
 }
 
 function setReadingCatalog(detail) {
+  reserveOnlineCatalog = !detail.local_only && !detail.offline && !detail.gone;
   // 与详情页、APK 和服务端 resume.index 共用顺序：卷在前，单章在后。
   chapters = (detail.volumes || []).concat(detail.chapters || []);
   historyComicId = detail.comic_id || CID;
@@ -1115,6 +1125,7 @@ async function gotoChapter(i, explicit, manifest = null) {
   if (dialogue.open) dialogue.close();
   chapterRequest?.abort();
   if (settings.mode === 'guided') mangaPanelGuide.clear();
+  reserveReader?.select();
   readingPriority?.select(chapters[i].id, LOCAL_CATALOG || (reloadedReader && !chapterChosen));
   loading = true;
   _curChId = '';
@@ -1298,6 +1309,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
     if (ph) ph.remove();
     _done();
     readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
+    reserveShown();
   };
   img.decoding = 'async';  // R18: 异步解码不阻塞渲染
   const _orig = () => (item && typeof item === 'object' ? item.url : u) || '';
@@ -1819,6 +1831,7 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
       } else mangaStripHint.seen(imgs, idx + i, img);
       readerPageWindow.schedule();
       readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
+      reserveShown();
     };
     img.onerror = () => {
       if (_gen !== _curGen) return;  // 已切章：旧屏错误不得改动 DOM

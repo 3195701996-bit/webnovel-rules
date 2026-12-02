@@ -32,7 +32,7 @@ from engine.config import (manga_cache_dir, MANGA_DIR, MANGA_LIBRARY_FILE, MANGA
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
-from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata
+from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata, manga_offline_reserve
 from server.manga_favorite_undo import validate_favorites as _validate_favorites
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
@@ -3571,6 +3571,112 @@ def api_manga_download_start(source, comic_id):
         print(f"[manga-favorite] 下载已启动但自动收藏失败: {type(e).__name__}", flush=True)
         return jsonify({"ok": True, "status": status, "favorited": False,
                         "favorite_warning": "下载已启动，但收藏保存失败，请稍后手动收藏"})
+
+
+def _reserve_complete(source, cid, requested):
+    """Only attest to entire chapters with a known size and readable permanent pages."""
+    complete = []
+    manifests = {}
+    for chapter in requested:
+        replica = _manga_reader_replica(source, cid, chapter)
+        directories = replica.directories if replica else _manga_local_media_dirs(source, cid, chapter, downloaded_only=True)
+        counts = []
+        for directory in directories:
+            path = Path(directory).parent / "_info.json"
+            if path not in manifests:
+                info = _read_json(str(path), {})
+                manifests[path] = {str(row.get("id")): row.get("download_page_count")
+                                   for row in (info.get("chapters") or []) if isinstance(row, dict)} if isinstance(info, dict) else {}
+            count = manifests[path].get(Path(directory).name)
+            if type(count) is int and count > 0:
+                counts.append(count)
+        if directories:
+            known = _known_chapter_pages(source, cid, chapter)
+            if known:
+                counts.append(known)
+        expected = max(counts, default=0)
+        if not expected:
+            continue
+        # Complementary directories are safe to mix only when the replica resolver confirms them.
+        copies = [directories] if replica else [[directory] for directory in directories]
+        for copy in copies:
+            indexes = _manga_local_page_indexes(copy)
+            if len(indexes) == expected and min(indexes) == 0 and max(indexes) == expected - 1:
+                complete.append(chapter)
+                break
+    return complete
+
+
+@bp.route("/api/manga/<source>/<comic_id>/offline-reserve", methods=["GET", "POST"])
+@bp.post("/api/manga/<source>/<comic_id>/offline-reserve/advance", defaults={"advance": True})
+def api_manga_offline_reserve(source, comic_id, advance=False):
+    source = _safe_seg(source, "漫画源")
+    cid = _safe_comic_id(source, comic_id)
+    available = _favorite_auto_available(source, cid)
+    storage = "这台手机" if os.environ.get("WR_PROFILE", "").lower() == "mobile" else "运行 Web 服务的设备"
+    path = manga_offline_reserve.policy_file(MANGA_STATE_DIR, manga_identity_source(source), cid)
+    data = request.get_json(silent=True) if request.method == "POST" else None
+    if request.method == "POST" and not isinstance(data, dict):
+        return _err_json("离线备读请求无效", 400)
+    if advance:
+        current, proposed = data.get("chapter_id"), data.get("next_ids")
+        if (not isinstance(current, str) or not current or not isinstance(proposed, list) or len(proposed) > 2
+                or any(not isinstance(i, str) or not i for i in proposed)):
+            return _err_json("请从在线目录选择阅读章节", 400)
+        for ident in [current, *proposed]:
+            _safe_seg(ident, "章节")
+        if not all(isinstance(data.get(field, ""), str) for field in ("title", "cover")):
+            return _err_json("作品资料无效", 400)
+    elif data is not None and type(data.get("enabled")) is not bool:
+        return _err_json("请指定是否开启离线备读", 400)
+    try:
+        with manga_offline_reserve.lock:
+            record = manga_offline_reserve.read(path)
+            if data is not None and not advance:
+                if not data["enabled"]:
+                    path.unlink(missing_ok=True)
+                    record = None
+                elif not available:
+                    return _err_json("这部作品无法在线备读", 409)
+                elif record is None:
+                    record = manga_offline_reserve.save(path, [], "idle")
+            requested = record["requested"] if record else []
+            state = record["state"] if record else "disabled"
+            if advance and record and available:
+                targets = manga_offline_reserve.successors(_manga_cached_chapters(source, cid, fresh=True), current, proposed)
+                if targets is None:
+                    return _err_json("阅读目录已变化，请重新打开在线目录后再试", 409)
+                requested = targets
+            complete = _reserve_complete(source, cid, requested)
+            if requested and len(complete) == len(requested):
+                state = "ready"
+            elif record and not available:
+                state = "unavailable"
+            elif advance and record:
+                missing = [ident for ident in requested if ident not in complete]
+                if not missing:
+                    state = "end"
+                elif device_offline_hint():
+                    state = "offline"
+                else:
+                    title, cover = manga_metadata.source_inputs(source, cid, data.get("title"), data.get("cover"))
+                    state = _manga_dl.reserve_chapters(source, cid, title or cid, missing, cover or "")
+                    if state == "queued":
+                        _manga_auto_favorite(source, cid, title or cid, cover or "")
+            elif record and requested:
+                task = _manga_dl.status(_manga_dl_key(source, cid))
+                if task.get("paused") or task.get("stop_kind") in ("user_pause", "user_stop"):
+                    state = "paused"
+                elif complete or state == "ready" or task.get("status") in ("error", "stopped", "done"):
+                    state = "partial"
+            if advance and record and available and (requested != record["requested"] or state != record["state"]):
+                manga_offline_reserve.save(path, requested, state)
+    except (OSError, ValueError) as exc:
+        return _err_response(exc, 503, "无法保存或核对离线备读，请检查本机存储后重试")
+    response = jsonify(ok=True, available=available, enabled=record is not None,
+                       storage=storage, requested=requested, complete=complete, state=state)
+    response.cache_control.no_store = True
+    return response
 
 
 @bp.post("/api/manga/<source>/<comic_id>/download/reading-priority")
