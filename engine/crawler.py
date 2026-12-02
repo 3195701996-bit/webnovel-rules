@@ -17,9 +17,11 @@ from .rules import (parse_rule_document, RuleEngine, fill_template, normalize_ur
                     parse_search_config, parse_html)
 from urllib.parse import urljoin
 from .fetcher import Fetcher, DeadlineExceeded
+from .txt_catalog import catalog_change
+from .online_illustrations import ChapterPictures, IllustratedText, IMAGE_FIELDS, collect_assets
 from .cleaner import clean_text as _clean_text, html_to_text as _html_to_text
 from .app_utils import atomic_write as _atomic_write, \
-    atomic_write_text as _atomic_write_text, cache_key_of as _cache_key_of, chapter_cache_valid
+    atomic_write_text as _atomic_write_text, cache_key_of as _cache_key_of, chapter_cache_valid, file_fingerprint
 from .config import (CONTENT_DEADLINE, CONTENT_MAX_PAGES, TOC_PAGE_CAP,
                      CRAWL_DEFAULT_CONCURRENCY, CRAWL_MAX_CONCURRENCY,
                      CRAWL_RETRY_MAX, CRAWL_RETRY_DELAY, TOC_PAGE_SLEEP)
@@ -725,7 +727,8 @@ class SourceCrawler:
                     content = self.adapter.get_content(chapter_url)
                 if content:
                     # R59: 适配器正文同样过通用净化管线(营销广告深度清除等)
-                    return _clean_text(content, '')
+                    cleaned = _clean_text(content, '')
+                    return IllustratedText(cleaned, content.pictures) if isinstance(content, IllustratedText) else cleaned
                     # 适配器自身清洗已处理结构, 此处幂等
             except Exception as e:
                 # 适配器源失败不回退规则引擎（规则引擎对该源无效且加重负载），
@@ -734,6 +737,7 @@ class SourceCrawler:
                       f"{type(e).__name__}: {e}", flush=True)
                 raise
         rc = self.source.get('ruleContent') or {}
+        pictures = ChapterPictures()
         parts = []
         url = chapter_url
         deadline = end
@@ -772,6 +776,8 @@ class SourceCrawler:
             # （此前每页 2 次全量解析）。html 原始字符串仍保留给下方 API 兜底正则。
             doc = parse_rule_document(html)
             if rc.get('content'):
+                if '<img' in html.lower():
+                    pictures.mark(doc, url)
                 content = self.engine.get_string(rc.get('content', ''), doc, base_url=url, join_matches=True)
             else:
                 # 兜底：找页面最大文本块作为正文（去除 script/style）
@@ -886,7 +892,7 @@ class SourceCrawler:
 
         # ── 全方位文本净化（engine/cleaner.py 分层管线）──
         text = _clean_text(text, rc.get('replaceRegex') or '')
-        return text
+        return pictures.finish(text)
 
 
 # ── 整书爬取任务 ────────────────────────────
@@ -918,6 +924,7 @@ class CrawlTask:
         self._completed_set = set()
         # B06: 内容 revision——每写入一章缓存 +1；merge_txt 记录上次合并时
         # 的 revision，内容未变且 book.txt 在 → 跳过全量合并（幂等兜底）
+        self._state_stamp = None
         self._content_rev = 0
         self._merged_rev = None
 
@@ -927,7 +934,29 @@ class CrawlTask:
     def _atomic_json(path, data):
         _atomic_write(path, data)
 
-    def _save_state(self):
+    @staticmethod
+    def _chapter_record(chapter):
+        return {key: chapter[key] for key in ('name', 'url', *IMAGE_FIELDS) if key in chapter}
+
+    def _save_state(self, image_url=None):
+        os.makedirs(self.book_dir, exist_ok=True)
+        with catalog_change(Path(self.book_dir)):
+            if self._state_stamp and os.path.isfile(self.state_file) and self.book:
+                if file_fingerprint(os.stat(self.state_file)) != self._state_stamp:
+                    # A reader may have repaired another chapter since the last checkpoint.
+                    previous = {c['url']: c for c in (_disk_chapters(self.book_dir) or [])}
+                    for chapter in self.book.chapters:
+                        url = chapter['url']
+                        if url in previous and url != image_url:
+                            for key in IMAGE_FIELDS:
+                                if key in previous[url]:
+                                    chapter[key] = previous[url][key]
+                                else:
+                                    chapter.pop(key, None)
+            self._write_state()
+            self._state_stamp = file_fingerprint(os.stat(self.state_file))
+
+    def _write_state(self):
         bd = self.book.to_dict() if self.book else {}
         bd['source_uid'] = self.source.get('uid', '')
         from .novel_metadata import overlay_metadata
@@ -937,7 +966,7 @@ class CrawlTask:
             self.book.author = bd.get('author', self.book.author)
         state = {
             'book': bd,
-            'chapters': [{'name': c['name'], 'url': c['url']} for c in (self.book.chapters if self.book else [])],
+            'chapters': [self._chapter_record(c) for c in (self.book.chapters if self.book else [])],
             'completed': self.completed,
             'failed': self.failed,
             'updated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -969,6 +998,7 @@ class CrawlTask:
         try:
             with open(self.state_file, encoding='utf-8') as f:
                 st = json.load(f)
+                self._state_stamp = file_fingerprint(os.fstat(f.fileno()))
             from .novel_metadata import overlay_metadata
             st = overlay_metadata(self.state_file, st, include_catalog=False)
             self._added_at_ms = st.get('added_at_ms')
@@ -976,8 +1006,7 @@ class CrawlTask:
             self.book = Book(self.source, st['book'].get('book_url', self.book_url))
             for k, v in st.get('book', {}).items():
                 setattr(self.book, k, v)
-            self.book.chapters = [{'name': c['name'], 'url': c['url']}
-                                  for c in st.get('chapters', [])]
+            self.book.chapters = [self._chapter_record(c) for c in st.get('chapters', [])]
             self.book.chapter_count = len(self.book.chapters)
             self.completed = st.get('completed', [])
             self.failed = st.get('failed', {}) or {}
@@ -1163,10 +1192,10 @@ class CrawlTask:
             try:
                 content = self.crawler.get_content(url)
                 if not content.strip():
-                    return ch, None, 'empty content'
-                return ch, content, None
+                    return ch, None, {}, 'empty content'
+                return ch, content, collect_assets(self.book_dir, content, ch), None
             except Exception as e:
-                return ch, None, f"{type(e).__name__}: {e}"
+                return ch, None, {}, f"{type(e).__name__}: {e}"
 
         self._emit(message=f"开始并发下载（{concurrency} 并发）…")
         stopping = False   # B06: 区分"停止中"（已请求、在飞请求收尾）与"已停止"（终态）
@@ -1217,10 +1246,17 @@ class CrawlTask:
                     if not done_futs:
                         continue  # 周期唤醒：回循环顶检查停止/补位
                     for f in done_futs:
-                        ch, content, err = f.result()
+                        ch, content, images, err = f.result()
                         del futs[f]
                         url = ch['url']
                         if content is not None:
+                            if images or any(key in ch for key in IMAGE_FIELDS):
+                                for key in IMAGE_FIELDS:
+                                    ch.pop(key, None)
+                                ch.update(images)
+                                # A restart can treat a nonempty cache as complete immediately.
+                                # Publish the marker map before making its text cache visible.
+                                self._save_state(image_url=url)
                             self._save_cache(url, f"{ch['name']}\n\n{content}")
                             self._mark_completed(url)
                             self.failed.pop(url, None)

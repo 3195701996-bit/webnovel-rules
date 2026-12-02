@@ -1729,6 +1729,25 @@ def api_book_metadata_apply(book_key):
         return _err_response(exc, 500, "元数据保存失败；章节与进度未修改")
 
 
+@bp.post("/api/books/<book_key>/chapter/<int:idx>/illustrations")
+def api_book_illustration_repair(book_key, idx):
+    from engine.online_illustrations import EditionChanged, repair
+    book_key = _safe_seg(book_key, "书籍")
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not isinstance(data.get("chapter_url"), str):
+        return _err_json("缺少所选章节地址", 400)
+    try:
+        result = repair(os.path.join(BOOKS_DIR, book_key), idx, data["chapter_url"], get_by_uid)
+        invalidate_book_state(os.path.join(BOOKS_DIR, book_key, "_state.json"))
+        return jsonify(ok=True, **result)
+    except EditionChanged as error:
+        return _err_json(str(error), 409)
+    except FileNotFoundError:
+        return _err_json("找不到本地章节", 404)
+    except (ValueError, OSError) as error:
+        return _err_response(error, 400, "无法补采本章插图，请核对书源和本地章节")
+
+
 @bp.route("/api/books/<book_key>/chapter/<int:idx>", methods=["POST"])
 def api_book_chapter_retry(book_key, idx):
 
@@ -1750,26 +1769,40 @@ def api_book_chapter_retry(book_key, idx):
     if not src:
         return _err_json(f"书源不存在: {source_uid}", 404)
     try:
+        from engine.app_utils import text_write_lock
+        from engine.online_illustrations import IMAGE_FIELDS, collect_assets
+        from engine.txt_catalog import catalog_change
+        directory = Path(d)
+        state_file = directory / "_state.json"
+        cache = directory / (_cache_key(entry["url"]) + ".cache")
+        before = file_fingerprint(cache.stat()) if cache.is_file() else None
         c = SourceCrawler(src)
         content = c.get_content(entry.get("url", ""), timeout=25)
         if not content.strip():
             return _err_json("内容为空，重爬失败", 500)
-        # 写缓存（原子写：截断写中途崩溃会留下半截正文，被当作已下载）
-        atomic_write_text(
-            os.path.join(d, _cache_key(entry.get("url", "")) + ".cache"),
-            f"{entry.get('name','')}\n\n{content}")
-        # 更新 state：从 failed 移除，加入 completed
-        completed = state.get("completed", [])
-        failed = state.get("failed", {}) or {}
-        failed.pop(entry.get("url", ""), None)
-        if entry.get("url") not in completed:
-            completed.append(entry.get("url"))
-        state["completed"] = completed
-        state["failed"] = failed
-        state["updated_at"] = now_iso()
-        atomic_write(os.path.join(d, "_state.json"), state)
-        # P1-5: 写点后主动失效解析缓存（mtime 指纹亦会兜底）
-        invalidate_book_state(os.path.join(d, "_state.json"))
+        fields = collect_assets(d, content, entry)
+        with catalog_change(directory), text_write_lock(cache):
+            latest = load_book_state(str(state_file), include_catalog=False) or {}
+            chapters = list(latest.get("chapters") or [])
+            current = file_fingerprint(cache.stat()) if cache.is_file() else None
+            if (idx > len(chapters) or chapters[idx - 1] != entry or current != before
+                    or latest.get("local_import") or cache.is_symlink()):
+                return _err_json("章节在下载期间已变化，请重新打开目录", 409)
+            chapters[idx - 1] = {k: v for k, v in entry.items() if k not in IMAGE_FIELDS}
+            chapters[idx - 1].update(fields)
+            completed = list(latest.get("completed") or [])
+            failed = dict(latest.get("failed") or {})
+            failed.pop(entry["url"], None)
+            if entry["url"] not in completed:
+                completed.append(entry["url"])
+            atomic_write(str(state_file), dict(latest, chapters=chapters, completed=completed,
+                                              failed=failed, updated_at=now_iso()))
+            try:
+                atomic_write_text(str(cache), f"{entry.get('name','')}\n\n{content}")
+            except OSError:
+                atomic_write(str(state_file), latest)
+                raise
+            invalidate_book_state(str(state_file))
         # 若全章完成则重建 txt
         if len(completed) >= len(chapters):
             try:

@@ -63,7 +63,9 @@ def _image_text(node):
     return alt
 
 
-def _sections(document, title):
+def _sections(document, title, page_url=None):
+    from ..online_illustrations import ChapterPictures
+    illustrations = ChapterPictures()
     # The Fetcher already decoded the original Shift_JIS bytes.
     root = html.fromstring(document.encode("utf-8"), parser=html.HTMLParser(encoding="UTF-8"))
     bodies = root.find_class("main_text")
@@ -82,8 +84,9 @@ def _sections(document, title):
     def flush():
         text = "\n".join(line.rstrip() for line in "".join(parts).splitlines() if line.strip()).strip()
         if text:
-            sections[current_key] = (current_name, text)
+            sections[current_key] = (current_name, illustrations.finish(text))
         parts.clear()
+        illustrations.tokens.clear()
 
     def visit(node):
         nonlocal current_key, current_name, heading_count
@@ -109,7 +112,8 @@ def _sections(document, title):
             parts.append("\n")
             return
         if tag == "img":
-            parts.append(_image_text(node))
+            marker = illustrations.token(node, page_url)
+            parts.append("\n" + marker + "\n" if marker else _image_text(node))
             return
         block = tag in ("p", "div", "li", "blockquote", "tr")
         if block:
@@ -213,7 +217,7 @@ class Adapter(BaseSourceAdapter):
                 if url in _cache and (not for_toc or url == self._last_toc_url):
                     _cache.move_to_end(url)
                     return _cache[url]
-            sections = _sections(self._get(url, timeout=20, retries=1), _title(work))
+            sections = _sections(self._get(url, timeout=20, retries=1), _title(work), url)
             with _cache_lock:
                 _cache[url] = sections
                 if for_toc:

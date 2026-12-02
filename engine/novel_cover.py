@@ -48,8 +48,9 @@ def cached_cover(directory, url):
     return filename, data, ''
 
 
-def _fetch(url):
-    deadline = time.monotonic() + 25
+def fetch_public_image(url, *, deadline=None, max_bytes=MAX_BYTES):
+    deadline = min(deadline or float("inf"), time.monotonic() + 25)
+    max_bytes = min(MAX_BYTES, max_bytes)
     with requests.Session() as session:
         session.trust_env = False
         session.proxies.update(proxy_dict() or {})
@@ -72,13 +73,17 @@ def _fetch(url):
                     raise ValueError(f'书源封面返回 HTTP {response.status_code}')
                 data = bytearray()
                 for block in response.iter_content(64 * 1024):
-                    if len(data) + len(block) > MAX_BYTES:
+                    if len(data) + len(block) > max_bytes:
                         raise ValueError('书源封面文件过大')
                     if time.monotonic() >= deadline:
                         raise ValueError('获取书源封面超时')
                     data.extend(block)
                 return bytes(data)
     raise ValueError('封面请求超时或跳转次数过多')
+
+
+def _fetch(url):
+    return fetch_public_image(url)
 
 
 def cache_source_cover(directory, url):
