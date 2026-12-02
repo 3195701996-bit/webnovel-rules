@@ -1,5 +1,8 @@
 package com.webnovel.mobile
 
+import android.os.SystemClock
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -8,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -24,11 +28,15 @@ class MangaDetailScaleTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
+    private val arguments = InstrumentationRegistry.getArguments()
+    private val chapterCount = arguments.getString("scaleChapters")?.toInt() ?: 5_000
+    private val warmSamples = arguments.getString("scaleWarmSamples")?.toInt() ?: 1
     private lateinit var comic: SelfTestComic
 
     @Before
     fun setUp() {
-        comic = SelfTestComic(chapterCount = 5_000)
+        require(chapterCount in 3..10_000 && warmSamples in 1..100)
+        comic = SelfTestComic(chapterCount = chapterCount)
         comic.create()
         // The shelf may already have loaded before the new disk fixture was written.
         rule.activityRule.scenario.recreate()
@@ -42,14 +50,13 @@ class MangaDetailScaleTest {
         assertTrue("长目录自检历史仍留存", comic.historyEntryCount() == 0)
     }
 
-    private fun waitForDetail(): Long {
-        val startedAt = android.os.SystemClock.elapsedRealtime()
+    private fun waitForDetail() {
         rule.waitUntil(60_000) {
-            rule.onAllNodesWithText("共 5000 单元", substring = true)
+            rule.onAllNodesWithText("共 $chapterCount 单元", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithTag("manga_detail_list").assertExists()
-        return android.os.SystemClock.elapsedRealtime() - startedAt
+        rule.onNodeWithTag("manga_read_primary").assertIsEnabled().assertIsDisplayed()
     }
 
     private fun openFromCachedShelf(): Long {
@@ -58,49 +65,51 @@ class MangaDetailScaleTest {
         rule.waitUntil(60_000) {
             rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
+        val startedAt = SystemClock.elapsedRealtime()
         rule.onNodeWithTag(tag).performClick()
-        return waitForDetail()
+        waitForDetail()
+        return SystemClock.elapsedRealtime() - startedAt
     }
 
-    private fun measureColdCatalogApi() {
+    private fun measureCatalogApi() {
         val gateway = EngineGateway(rule.activity.applicationContext)
         val ready = runBlocking { gateway.connect() } as? EngineState.Ready
             ?: error("本机引擎未就绪，无法测量本地目录接口")
-        val endpointStarted = android.os.SystemClock.elapsedRealtime()
+        val endpointStarted = SystemClock.elapsedRealtime()
         val response = runBlocking {
             gateway.httpText(ready.endpoint.port, comic.detailUrl)
         }
-        val endpointMs = android.os.SystemClock.elapsedRealtime() - endpointStarted
+        val endpointMs = SystemClock.elapsedRealtime() - endpointStarted
         check(response.ok) { "本地目录接口失败：HTTP ${response.code}" }
-        val parseStarted = android.os.SystemClock.elapsedRealtime()
+        val parseStarted = SystemClock.elapsedRealtime()
         val detail = EngineData.mangaDetail(response.body)
             ?: error("本地目录响应无法解析")
-        val parseMs = android.os.SystemClock.elapsedRealtime() - parseStarted
-        check(detail.readingChapters.size == 5_000) {
+        val parseMs = SystemClock.elapsedRealtime() - parseStarted
+        check(detail.readingChapters.size == chapterCount) {
             "本地目录解析数量异常：${detail.readingChapters.size}"
         }
-        println("MANGA_DETAIL_SCALE chapters=5000 cold_api_ms=$endpointMs " +
+        println("MANGA_DETAIL_SCALE chapters=$chapterCount warm_api_ms=$endpointMs " +
             "json_parse_ms=$parseMs response_bytes=${response.body.toByteArray().size}")
     }
 
     @Test
     fun fiveThousandChapterLocalCatalogOpensAndCanBeReopened() {
-        measureColdCatalogApi()
+        // The first tap must include catalog discovery and rendering. Calling
+        // the detail API before this point would warm the very path we measure.
         val firstMs = openFromCachedShelf()
-        println("MANGA_DETAIL_SCALE chapters=5000 warm_detail_render_ms=$firstMs " +
-            "device=${android.os.Build.MODEL} api=${android.os.Build.VERSION.SDK_INT}")
+        val device = "device=${android.os.Build.MODEL} api=${android.os.Build.VERSION.SDK_INT}"
+        println("MANGA_DETAIL_SCALE chapters=$chapterCount first_tap_to_ready_ms=$firstMs $device")
+        assertTrue("长目录首次打开超过 15 秒：${TimeUnit.MILLISECONDS.toSeconds(firstMs)}s", firstMs < 15_000)
+        measureCatalogApi()
 
-        rule.onNodeWithContentDescription("返回").performClick()
-        rule.waitUntil(30_000) {
-            rule.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()
+        val samples = List(warmSamples) {
+            rule.onNodeWithContentDescription("返回").performClick()
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()
+            }
+            openFromCachedShelf()
         }
-        val repeatedMs = openFromCachedShelf()
-        println("MANGA_DETAIL_SCALE chapters=5000 repeated_open_ms=$repeatedMs " +
-            "device=${android.os.Build.MODEL} api=${android.os.Build.VERSION.SDK_INT}")
-
-        assertTrue("长目录首次打开超过 15 秒：${TimeUnit.MILLISECONDS.toSeconds(firstMs)}s",
-            firstMs < 15_000)
-        assertTrue("长目录再次打开超过 15 秒：${TimeUnit.MILLISECONDS.toSeconds(repeatedMs)}s",
-            repeatedMs < 15_000)
+        println("MANGA_DETAIL_SCALE chapters=$chapterCount repeated_tap_to_ready_ms=$samples $device")
+        assertTrue("长目录重复打开超过 15 秒：$samples", samples.all { it < 15_000 })
     }
 }
