@@ -34,7 +34,7 @@ import java.util.UUID
 // Picker payloads survive rotation in memory. They are never written to saved-instance state.
 internal class BuddyFileSession : ViewModel() {
     var visit = ""
-    var incoming: Pair<String, BuddyCounts>? by mutableStateOf(null)
+    var incoming: Pair<BuddyAttachment, BuddyCounts>? by mutableStateOf(null)
     var outgoing: String? = null
     fun reset(id: String) { visit = id; incoming = null; outgoing = null }
 }
@@ -115,9 +115,9 @@ internal fun BuddyNotesDialog(gateway: EngineGateway, ep: EngineEndpoint, book: 
     val open = rememberLauncherForActivityResult(openLocal) { uri ->
         if (uri != null && files.visit == visit) run {
             files.incoming = null
-            val raw = readBuddyFile(ctx.contentResolver, uri)
-            val counts = api.receive(raw, false)
-            files.incoming = raw to counts
+            val file = BuddyAttachment(readBuddyFile(ctx.contentResolver, uri))
+            val counts = api.receive(file, false)
+            files.incoming = file to counts
         }
     }
     val save = rememberLauncherForActivityResult(createLocal) { uri ->

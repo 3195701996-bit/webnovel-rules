@@ -216,3 +216,29 @@ def test_imported_txt_two_independent_libraries_same_content_new_filename(librar
     assert get(c, url)["items"][0]["text"] == MESSAGE
     changed = import_book("北岸.txt", text + "桥已拆除。")
     assert c.post(changed + "/buddy-notes/preview", json=file).status_code == 409
+
+
+def test_each_required_wire_field_rejected_at_actual_endpoints(twins):
+    from copy import deepcopy
+    client, author, guest, directory, _, _, attachment = twins
+    base = author + "/buddy-notes"
+    position = get(client, base)["positions"][0]
+    # Inputs are taken from a real read passage and a downloaded export attachment.
+    create = dict(edition=attachment["edition"], position=position, text=MESSAGE)
+    export = dict(edition=attachment["edition"], ids=[attachment["notes"][0]["id"]])
+    for endpoint, body, nested, fields in [
+        (base, create, None, create.keys()),
+        (base, create, "position", ("chapter_url", "revision", "paragraph", "start", "end")),
+        (base + "/export", export, None, export.keys()),
+        *((guest + "/buddy-notes/" + action, attachment, nested, fields)
+          for action in ("preview", "import")
+          for nested, fields in [(None, attachment.keys()), ("notes", attachment["notes"][0].keys())]),
+    ]:
+        for key in fields:
+            changed = deepcopy(body)
+            target = changed["notes"][0] if nested == "notes" else changed[nested] if nested else changed
+            del target[key]
+            response = client.post(endpoint, json=changed)
+            assert response.status_code in (400, 409), (endpoint, nested, key, response.json)
+            assert MESSAGE not in str(response.json)
+    assert not (directory / buddy_notes.STORE).exists()

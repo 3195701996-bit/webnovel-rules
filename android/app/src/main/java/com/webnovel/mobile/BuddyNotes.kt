@@ -23,6 +23,18 @@ internal data class BuddyCounts(val added: Int, val existing: Int, val visible: 
 
 private fun <T> JSONArray.rows(read: (JSONObject) -> T) = List(length()) { read(getJSONObject(it)) }
 
+internal class BuddyAttachment(private val original: String) {
+    // Return the selected file verbatim. The server validates types, notes and edition.
+    fun body(): String {
+        val document = JSONObject(original)
+        document.get("format")
+        document.get("version")
+        document.get("edition")
+        document.get("notes")
+        return original
+    }
+}
+
 internal class BuddyNotesApi(private val gateway: EngineGateway, private val port: Int, key: String) {
     private val path = bookPath(key, "/buddy-notes")
 
@@ -53,9 +65,13 @@ internal class BuddyNotesApi(private val gateway: EngineGateway, private val por
         return reply.body
     }
 
-    suspend fun receive(raw: String, confirm: Boolean): BuddyCounts {
-        val reply = if (confirm) gateway.httpPost(port, "$path/import", raw)
-                    else gateway.httpPost(port, "$path/preview", raw)
+    suspend fun receive(attachment: BuddyAttachment, confirm: Boolean): BuddyCounts {
+        val reply = try {
+            if (confirm) gateway.httpPost(port, "$path/import", attachment.body())
+            else gateway.httpPost(port, "$path/preview", attachment.body())
+        } catch (_: org.json.JSONException) {
+            throw IOException("请选择完整的共读 JSON 文件。")
+        }
         // File contents and parser diagnostics must never reach the preview or accessibility tree.
         if (!reply.ok) throw IOException(when (reply.code) {
             409 -> "版次或文件内容不符，请核对所选书籍后重试。"

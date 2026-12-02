@@ -207,17 +207,18 @@ def _keys_in_text(text, param=None):
     return keys, vars_
 
 
-def _imported_engine_keys(tree, body_vars):
+def _imported_engine_keys(tree, body_vars, module_imports=()):
     """Follow a positional body argument into a directly imported engine function."""
     keys = set()
     if not body_vars:
         return keys
+    bindings = [*module_imports, *ast.walk(tree)]
     imports = {name.asname or name.name: (node.module, name.name)
-               for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+               for node in bindings if isinstance(node, ast.ImportFrom)
                and node.module and node.module.startswith("engine.")
                for name in node.names}
     modules = {name.asname or name.name: "engine." + name.name
-               for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "engine"
+               for node in bindings if isinstance(node, ast.ImportFrom) and node.module == "engine"
                for name in node.names}
     for call in ast.walk(tree):
         if not isinstance(call, ast.Call):
@@ -483,11 +484,22 @@ def _version_reassigned_inputs(tree, initial=()):
             rename(target)
 
 
-def _handler_keys(handler, flags, method):
+def _returns_request_object(fn):
+    tree = deepcopy(fn)
+    _version_reassigned_inputs(tree)
+    returns = [node.value for node in ast.walk(tree) if isinstance(node, ast.Return)]
+    inputs = {target.id for stmt in ast.walk(tree) if isinstance(stmt, ast.Assign) and _json_request(stmt.value)
+              for target in stmt.targets if isinstance(target, ast.Name)}
+    return len(returns) == 1 and isinstance(returns[0], ast.Name) and returns[0].id in inputs
+
+
+def _handler_keys(handler, flags, method, factories=(), module_imports=()):
     tree = _WriteBranch(flags, method).visit(deepcopy(handler))
     _version_reassigned_inputs(tree)
     assignments = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
-    body_vars = {target.id for stmt in assignments if _json_request(stmt.value)
+    body_vars = {target.id for stmt in assignments if _json_request(stmt.value) or (
+                     isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Name)
+                     and stmt.value.func.id in factories and not stmt.value.args and not stmt.value.keywords)
                  for target in stmt.targets if isinstance(target, ast.Name)}
     # On the path that consumes a JSON object, "body if body is not None else
     # request.args" forwards the JSON. The GET fallback contributes no body keys.
@@ -497,7 +509,7 @@ def _handler_keys(handler, flags, method):
         if isinstance(stmt.value, ast.Name) and stmt.value.id in body_vars:
             body_vars.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
     keys = _parameter_keys(tree, *body_vars, inline_request=True)
-    keys |= _imported_engine_keys(tree, body_vars)
+    keys |= _imported_engine_keys(tree, body_vars, module_imports)
     keys |= _delegated_keys(ast.unparse(tree), body_vars)
     return keys
 
@@ -581,6 +593,8 @@ def server_routes():
     for fn, module in modules.items():
         bounded_routes = _bounded_json_routes(_server_file(fn))
         functions = local[fn]
+        factories = {name for name, fn in functions.items() if not fn.args.args and _returns_request_object(fn)}
+        imports = [stmt for stmt in module if isinstance(stmt, ast.ImportFrom)]
         prefix = next((kw.value.value for stmt in module if isinstance(stmt, ast.Assign)
                        and any(isinstance(t, ast.Name) and t.id == "bp" for t in stmt.targets)
                        and isinstance(stmt.value, ast.Call) and ast.unparse(stmt.value.func) == "Blueprint"
@@ -601,7 +615,7 @@ def server_routes():
                              and not re.search(r"<(?:[^>]*:)?" + arg.arg + ">", path)}
                     if "defaults" in options:
                         flags.update(ast.literal_eval(options["defaults"]))
-                    keys = _handler_keys(handler, flags, method)
+                    keys = _handler_keys(handler, flags, method, factories, imports)
                     keys.update(bounded_routes.get(handler.name, ()))
                     keys.update(_dispatch_keys(handler, method))
                     keys.update(_tuple_request_keys(handler, scopes[handler], scopes))
@@ -652,6 +666,12 @@ def _typed_builder_keys(files, source, before, receiver, method):
         return set(), False
     _, style, body = parts
     if style == "{":
+        # A typed attachment can check top-level fields and return the very same input.
+        attachment = re.fullmatch(
+            r'\s*val (\w+)\s*=\s*JSONObject\((\w+)\)\s*'
+            r'((?:\1\.get\("[^"$\\]+"\)\s*)+)return\s+\2\s*}', body)
+        if attachment:
+            return set(re.findall(r'\.get\("([^"]+)"\)', attachment[3])), True
         returns = re.split(r'\breturn\b', body)
         if len(returns) != 2:
             return set(), False

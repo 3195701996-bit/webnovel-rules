@@ -418,3 +418,37 @@ def test_mind_map_request_verifies_selection_in_both_directions():
         changed = (*call[:5], required - {key}, *call[6:])
         problems, unresolved, _ = T.compare({path: route}, [changed], optional={})
         assert not unresolved and any(key in problem for problem in problems)
+
+
+def test_buddy_attachment_and_mutations_keep_four_real_routes_distinct():
+    prefix = "/api/books/*/buddy-notes"
+    expected = {prefix: {"edition", "position", "text"}, prefix + "/export": {"edition", "ids"}}
+    for suffix in ("/preview", "/import"):
+        expected[prefix + suffix] = {"format", "version", "edition", "notes"}
+    routes = {p: route for p, route in T.server_routes().items() if p in expected}
+    calls = [c for c in T.client_calls() if c[0] == "BuddyNotes.kt" and c[2] == "httpPost"]
+    assert len(calls) == len(expected) and {c[3] for c in calls} == expected.keys()
+    for call in calls:
+        path, keys = call[3], expected[call[3]]
+        assert routes[path][0] == keys and call[5:7] == (keys, True)
+        for field in keys:
+            wrong = (*call[:5], keys - {field} | {"renamed"}, *call[6:])
+            problems, unresolved, _ = T.compare({path: routes[path]}, [wrong], optional={})
+            assert not unresolved
+            assert any(field in p and "不发" in p for p in problems)
+            assert any("renamed" in p and "不读" in p for p in problems)
+
+
+def test_attachment_must_check_the_input_it_returns():
+    model = """class F(private val original: String) {
+      fun body(): String {
+          val doc = JSONObject(original)
+          doc.get("edition")
+          return original
+      }
+    }"""
+    caller = "fun upload(file: F) = file.body()"
+    for body, expected in [(model, ({"edition"}, True)),
+                           (model.replace("return original", "return other"), (set(), False)),
+                           (model.replace('doc.get("edition")', 'other.get("edition")'), (set(), False))]:
+        assert T._typed_builder_keys([body, caller], caller, len(caller), "file", "body") == expected
