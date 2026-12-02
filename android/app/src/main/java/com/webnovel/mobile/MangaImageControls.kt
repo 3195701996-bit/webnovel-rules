@@ -1,13 +1,19 @@
 package com.webnovel.mobile
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,9 +34,29 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-internal class MangaImageControls(private val context: Context) {
+internal class MangaImageControls(
+    private val context: Context,
+    private val bookKey: String?,
+    private val privateReading: Boolean,
+) {
+    val hasBook get() = bookKey != null
+    var pigment by mutableStateOf(if (bookKey == null || privateReading) MangaPigment.Original else {
+        val saved = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).getString(bookKey, null)
+        MangaPigment.entries.firstOrNull { it.key == saved } ?: MangaPigment.Original
+    })
+        private set
+
+    fun select(value: MangaPigment) {
+        pigment = value
+        if (bookKey == null || privateReading) return
+        val edit = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).edit()
+        if (value == MangaPigment.Original) edit.remove(bookKey) else edit.putString(bookKey, value.key)
+        edit.apply()
+    }
+
     var settings by mutableStateOf(ReaderPrefs.mangaImageSettings(context))
         private set
     var open by mutableStateOf(false)
@@ -42,14 +68,22 @@ internal class MangaImageControls(private val context: Context) {
         val next = value.bounded()
         if (next == settings) return
         settings = next
-        ReaderPrefs.setMangaImageSettings(context, next)
+        if (!privateReading) ReaderPrefs.setMangaImageSettings(context, next)
     }
 }
 
 @Composable
-internal fun rememberMangaImageControls(): MangaImageControls {
+internal fun rememberMangaImageControls(source: String? = null, comicId: String? = null): MangaImageControls {
     val context = LocalContext.current
-    return remember(context) { MangaImageControls(context) }
+    val privateReading = LocalPrivateReading.current
+    return remember(context, source, comicId, privateReading) {
+        val key = if (source != null && comicId != null) {
+            val provider = Uri.encode(OfflineStore.canonicalMangaSource(source))
+            val edition = Uri.encode(OfflineStore.canonicalMangaId(source, comicId))
+            "manga_pigment:$provider:$edition"
+        } else null
+        MangaImageControls(context, key, privateReading)
+    }
 }
 
 @Composable
@@ -65,6 +99,22 @@ internal fun MangaImageSettingsButton(controls: MangaImageControls, onScan: (() 
         title = { Text("漫画图像设置") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (controls.hasBook) {
+                    Text("本书色阶")
+                    Column(Modifier.selectableGroup()) {
+                        for (pair in MangaPigment.entries.chunked(2)) Row(Modifier.fillMaxWidth()) {
+                            for (value in pair) {
+                                val selected = controls.pigment == value
+                                Row(Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .selectable(selected, role = Role.RadioButton) { controls.select(value) },
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = selected, onClick = null)
+                                    Text(value.label, modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 if (onScan != null) TextButton(
                     onClick = { controls.open = false; onScan() }, modifier = Modifier.testTag("manga_scan_open")
                 ) { Text("扫描页增强与对比") }
@@ -88,7 +138,7 @@ internal fun MangaImageSettingsButton(controls: MangaImageControls, onScan: (() 
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { controls.update(defaults) }) { Text("一键恢复") } },
+        dismissButton = { TextButton(onClick = { controls.update(defaults); controls.select(MangaPigment.Original) }) { Text("一键恢复") } },
         confirmButton = { TextButton(onClick = { controls.open = false }) { Text("完成") } },
     )
 }

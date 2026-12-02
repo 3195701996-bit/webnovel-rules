@@ -2,12 +2,14 @@ package com.webnovel.mobile
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -18,7 +20,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidColorFilter
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -27,7 +30,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -164,7 +166,7 @@ internal fun PanelGuideButton(guide: MangaPanelGuide, index: Int, onOpen: () -> 
 
 @Composable
 internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int) -> Int,
-    ep: EngineEndpoint?, rtl: Boolean, filter: ColorFilter?, seek: (Int) -> Unit) {
+    ep: EngineEndpoint?, rtl: Boolean, filter: ColorFilter?, pigment: MangaPigment, seek: (Int) -> Unit) {
     if (guide.slot !in 0 until count) return
     val ctx = LocalContext.current
     val slot = guide.slot
@@ -231,15 +233,14 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
                 }, contentAlignment = Alignment.Center) {
                     if (bitmap != null) {
                         val crop = panels.getOrNull(index)?.pixels(bitmap) ?: Rect(0, 0, bitmap.width, bitmap.height)
-                        val image = remember(bitmap) { bitmap.asImageBitmap() }
+                        val paint = remember(filter) { Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = filter?.asAndroidColorFilter() } }
                         Canvas(Modifier.fillMaxSize().testTag("panel_pixels").semantics { contentDescription = position }) {
                             val scale = minOf(size.width / crop.width(), size.height / crop.height())
                             val dest = IntSize((crop.width() * scale).roundToInt().coerceAtLeast(1),
                                 (crop.height() * scale).roundToInt().coerceAtLeast(1))
-                            drawImage(image, srcOffset = IntOffset(crop.left, crop.top),
-                                srcSize = IntSize(crop.width(), crop.height()), dstSize = dest,
-                                dstOffset = IntOffset((size.width.toInt() - dest.width) / 2, (size.height.toInt() - dest.height) / 2),
-                                colorFilter = filter)
+                            val x = ((size.width.toInt() - dest.width) / 2).toFloat()
+                            val y = ((size.height.toInt() - dest.height) / 2).toFloat()
+                            pigment.draw(drawContext.canvas.nativeCanvas, bitmap, crop, RectF(x, y, x + dest.width, y + dest.height), paint)
                         }
                     }
                 }

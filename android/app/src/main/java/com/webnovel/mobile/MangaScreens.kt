@@ -1681,7 +1681,7 @@ fun MangaReaderScreen(
     var background by remember { mutableStateOf(ReaderPrefs.mangaBackground(ctx)) }
     var choosingPrefetch by remember { mutableStateOf(false) }
     var choosingBackground by remember { mutableStateOf(false) }
-    val imageControls = rememberMangaImageControls()
+    val imageControls = rememberMangaImageControls(source, comicId)
     val scan = remember(loadedChapterId, pages) { ScanDisplay() }
     DisposableEffect(scan) { onDispose { scan.apply(null) } }
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -2239,7 +2239,7 @@ fun MangaReaderScreen(
                         }, enhance = { enhanceScan(ep, it) }, onApply = { i -> controlsVisible = false; seekPage(i + 1) })
                     }
                     MangaPanelDialog(guide, p.count, { slot -> p.originalPage(slot + 1) }, ep, rtl,
-                        imageControls.filter) { slot -> readerSeekPage = slot + 1 }
+                        imageControls.filter, imageControls.pigment) { slot -> readerSeekPage = slot + 1 }
                     val guidedSlot = guide.slot
                     LaunchedEffect(guidedSlot, guide.displayed[guidedSlot]) {
                         if (guide.displayed[guidedSlot] != null && pageNo != guidedSlot + 1) {
@@ -2401,7 +2401,7 @@ fun MangaReaderScreen(
                         }
                     }
                     val tapPage by rememberUpdatedState<(Int) -> Unit> { if (zoom == 1f) turnPage(it, animate = true) }
-                    MangaMagnifierViewport(magnifierEnabled, loader, imageFilter = imageControls.filter,
+                    MangaMagnifierViewport(magnifierEnabled, loader, imageFilter = imageControls.filter, pigment = imageControls.pigment,
                         contentModifier = Modifier.fillMaxSize()
                             .interruptMangaHandsFree(handsFree)
                             .semantics {
@@ -2476,7 +2476,7 @@ fun MangaReaderScreen(
                                                 val matte = rememberMangaMatte(background, state.result.drawable)
                                                 SubcomposeAsyncImageContent(Modifier.fillMaxSize().background(matte)
                                                     .mangaLensPage(lensPages, state.result, fit = true),
-                                                    colorFilter = imageControls.filter)
+                                                    painter = pigmentPagePainter(state, imageControls.pigment), colorFilter = imageControls.filter)
                                             },
                                             loading = {
                                                 Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -2573,7 +2573,7 @@ fun MangaReaderScreen(
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth().onSizeChanged { size ->
                                         if (size.width > 0 && size.height > 0) pageRatios[i] = size.width.toFloat() / size.height
                                     }.background(matte).mangaLensPage(lensPages, state.result, fit = false),
-                                        colorFilter = imageControls.filter)
+                                        painter = pigmentPagePainter(state, imageControls.pigment), colorFilter = imageControls.filter)
                                 },
                                 loading = {
                                     Box(placeholder, Alignment.Center) {

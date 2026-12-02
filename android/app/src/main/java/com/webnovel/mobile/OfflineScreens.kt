@@ -805,7 +805,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         return
     }
     var magnifierEnabled by rememberSaveable(source, comicId) { mutableStateOf(false) }
-    val imageControls = rememberMangaImageControls()
+    val imageControls = rememberMangaImageControls(source, comicId)
     val handsFree = rememberMangaHandsFree(catalog, current?.id)
     val handPrefs = rememberMangaHandPreferences()
     val turnPrefs = rememberMangaTurnPreferences()
@@ -873,7 +873,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
             }
         }
-        MangaPanelDialog(guide, images.size, { i -> i + 1 }, panelEndpoint, rtl, imageControls.filter, ::seekSlot)
+        MangaPanelDialog(guide, images.size, { i -> i + 1 }, panelEndpoint, rtl, imageControls.filter, imageControls.pigment, ::seekSlot)
         val scan = remember(images) { ScanDisplay() }
         DisposableEffect(scan) { onDispose { scan.apply(null) } }
         if (scan.slot >= 0) MangaScanComparison(scan, images.size,
@@ -984,7 +984,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 }
                 MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
-                    imageFilter = imageControls.filter,
+                    imageFilter = imageControls.filter, pigment = imageControls.pigment,
                     contentModifier = Modifier.fillMaxSize()
                         .scrollingReaderController(listState, guide.slot < 0 && !handsFree.menu && !imageControls.open && !turnDialog &&
                             !timelineOpen && !toolsOpen && !tocOpen && images.isNotEmpty(), shortcuts = turnSettings,
@@ -1035,11 +1035,15 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                                     MarkDecodedPage(index, decoded)
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
                                         .mangaLensPage(lensPages, state.result, fit = false),
-                                        colorFilter = imageControls.filter)
+                                        painter = pigmentPagePainter(state, imageControls.pigment), colorFilter = imageControls.filter)
                                 },
                                 loading = {
-                                    Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
-                                        Alignment.Center) {
+                                    // Keep the requested page at the top while decoding. Backfilling
+                                    // a shorter placeholder with the preceding long strip changes the anchor.
+                                    val placeholder = if (entryPage > 1 && index == entryPage - 1)
+                                        Modifier.fillMaxWidth().fillParentMaxHeight()
+                                    else Modifier.fillMaxWidth().aspectRatio(0.7f)
+                                    Box(placeholder, Alignment.Center) {
                                         androidx.compose.material3.CircularProgressIndicator(
                                             strokeWidth = 2.dp)
                                     }

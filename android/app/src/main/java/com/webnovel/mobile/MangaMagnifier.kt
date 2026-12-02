@@ -99,7 +99,7 @@ internal fun Modifier.mangaLensPage(pages: MangaLensPages?, result: SuccessResul
 @Composable
 internal fun MangaMagnifierViewport(
     enabled: Boolean, loader: ImageLoader, modifier: Modifier = Modifier,
-    imageFilter: ColorFilter?, contentModifier: Modifier, content: @Composable (MangaLensPages?) -> Unit,
+    imageFilter: ColorFilter?, pigment: MangaPigment, contentModifier: Modifier, content: @Composable (MangaLensPages?) -> Unit,
 ) {
     val pages = remember(enabled) { if (enabled) MangaLensPages() else null }
     var focus by remember(pages) { mutableStateOf<LensFocus?>(null) }
@@ -155,7 +155,7 @@ internal fun MangaMagnifierViewport(
             val density = LocalDensity.current
             val window = with(density) { mangaLensWindow(active.point.x, active.point.y,
                 size.width, size.height, 128.dp.roundToPx(), 16.dp.toPx()) }
-            MangaLensImage(active, window, loader, imageFilter)
+            MangaLensImage(active, window, loader, imageFilter, pigment)
         }
     }
 }
@@ -217,7 +217,7 @@ private suspend fun readLensTiles(file: File, diameter: Float, focus: () -> Lens
  * original file/cached response on IO. The reader never requests an extra network copy. */
 @OptIn(coil.annotation.ExperimentalCoilApi::class)
 @Composable
-private fun MangaLensImage(focus: LensFocus, window: LensRect, loader: ImageLoader, imageFilter: ColorFilter?) {
+private fun MangaLensImage(focus: LensFocus, window: LensRect, loader: ImageLoader, imageFilter: ColorFilter?, pigment: MangaPigment) {
     val latest by rememberUpdatedState(focus)
     var tile by remember(focus.page) { mutableStateOf<LensTile?>(null) }
     LaunchedEffect(focus.page, window.width, loader) {
@@ -247,7 +247,7 @@ private fun MangaLensImage(focus: LensFocus, window: LensRect, loader: ImageLoad
         drawCircle(Color.DarkGray)
         val projection = mangaLensProjection(focus.u, focus.v, focus.image, window.width)
         fun draw(bitmap: Bitmap, rect: LensRect) {
-            drawContext.canvas.nativeCanvas.drawBitmap(bitmap, null,
+            pigment.draw(drawContext.canvas.nativeCanvas, bitmap, null,
                 RectF(rect.left, rect.top, rect.right, rect.bottom), paint)
         }
         draw(focus.page.bitmap, projection)
