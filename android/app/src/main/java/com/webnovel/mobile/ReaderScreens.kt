@@ -154,6 +154,7 @@ fun BookDetailScreen(
     var showReadingPosition by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showRetention by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showOriginalRecovery by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showBuddyNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
     var exportNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showReaderEdition by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -439,6 +440,7 @@ fun BookDetailScreen(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                                 OutlinedButton(onClick = openCatalog, modifier = Modifier.heightIn(min = 48.dp)) { Text("查看目录") }
                                 NovelRecapButton { showRecap = true }
+                                TextButton(onClick = { showBuddyNotes = true }, modifier = Modifier.testTag("buddy_detail")) { Text("离线共读") }
                                 onMindMap?.let { MindMapEntry(it) }
                                 BookActivityEntry(onActivity?.let { open -> { open(d.name) } })
                                 val first = catalog.firstOrNull()
@@ -534,6 +536,7 @@ fun BookDetailScreen(
                 })
         }
     }
+    if (showBuddyNotes) BuddyNotesDialog(gateway, ep, bookKey, null, catalog) { showBuddyNotes = false }
     if (showRecap) NovelRecapDialog(bookKey, gateway, ep.port) { showRecap = false }
     if (exportNotes) {
         val api = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
@@ -739,6 +742,7 @@ fun NovelReaderScreen(
     var crawling by remember { mutableStateOf(false) }
     var crawlMsg by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
+    var buddyChapter by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var audioPairUrl by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var publisherChapter by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var publisherNarration by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -1326,7 +1330,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = audioPairUrl == null && parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = buddyChapter == null && audioPairUrl == null && parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1357,6 +1361,9 @@ fun NovelReaderScreen(
                     },
                     onPreview = { item -> showToc = false; preview = item.index to item.url },
                     onDailyPlan = { closeNavigation(); showDailyPlan = true },
+                    onBuddyNotes = c?.takeIf { it.downloaded && it.url.isNotBlank() && !privateReading }?.let { ch ->
+                        { closeNavigation(); buddyChapter = ch.url }
+                    },
                     onAudioPair = c?.takeIf { it.downloaded && it.url.isNotBlank() && !privateReading }?.let { currentChapter ->
                         { closeNavigation(); audioPairUrl = currentChapter.url }
                     },
@@ -1369,6 +1376,7 @@ fun NovelReaderScreen(
                     },
                 )
             }
+            buddyChapter?.let { BuddyNotesDialog(gateway, ep, bookKey, it, localRows) { buddyChapter = null } }
             audioPairUrl?.let { NovelAudioPair(gateway, ep, bookKey, it, c?.revision.orEmpty()) { audioPairUrl = null } }
             parallelEntry?.let { encoded ->
                 ParallelReadingDialog(ep, bookKey, remember(encoded) { ParallelCursor.parse(JSONObject(encoded)) }, prefs) {
@@ -1816,6 +1824,7 @@ private fun TocOverlay(
     onPreview: (ChapterItem) -> Unit,
     onPublicationPick: (PublicationAnchor) -> Unit,
     onDailyPlan: () -> Unit,
+    onBuddyNotes: (() -> Unit)?,
     onAudioPair: (() -> Unit)?,
     onPublisherLayout: (() -> Unit)?,
 ) {
@@ -1837,7 +1846,7 @@ private fun TocOverlay(
         importedEpub = d?.localImport == true && d.originalFormat == "epub"
         if (d == null) error = "目录加载失败：HTTP ${r.code}" else {
             chapters = if (localCatalog) d.chapters.localNovelRows() else d.chapters
-            if (localCatalog) onRows(chapters)
+            onRows(chapters)
         }
     }
     LaunchedEffect(bookKey, attempt, ep) {
@@ -1864,6 +1873,7 @@ private fun TocOverlay(
                     }
                 }
             }
+            if (onBuddyNotes != null) TextButton(onClick = onBuddyNotes, modifier = Modifier.testTag("buddy_reader")) { Text("离线共读") }
             if (onAudioPair != null) TextButton(onClick = onAudioPair, modifier = Modifier.testTag("audio_pair_entry")) { Text("配对本地音轨") }
             if (importedEpub && onPublisherLayout != null) TextButton(onClick = onPublisherLayout,
                 modifier = Modifier.padding(horizontal = WnSpace.sm).testTag("publisher_layout_entry")) { Text("出版排版与脚注") }
