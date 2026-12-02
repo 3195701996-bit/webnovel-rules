@@ -260,6 +260,14 @@
 {% include 'related_dialog.html' %}
 {% include 'novel_cleaning_rules.html' %}
 {% include 'novel_cleaning_batches.html' %}
+<dialog id="repeated-footers" class="novel-cleaning" aria-labelledby="repeated-title">
+  <h2 id="repeated-title" tabindex="-1">查找重复页脚</h2>
+  <p data-summary></p>
+  <nav data-pages aria-label="审核分页"></nav>
+  <div class="novel-cleaning-content" data-content></div>
+  <p role="status"></p>
+  <div class="novel-cleaning-actions" data-actions></div>
+</dialog>
 {% include 'edition_links.html' %}
 {% include 'work_retention.html' %}
 {% include 'reading_position.html' %}
@@ -272,6 +280,7 @@
 <script src="/static/js/novel_cleaning.js"></script>
 <script src="/static/js/novel_cleaning_rules.js"></script>
 <script src="/static/js/novel_cleaning_batches.js"></script>
+<script src="/static/js/novel_repeated_footers.js"></script>
 <script src="/static/js/novel_recovery.js"></script>
 {% include 'epub_update.html' %}
 {% include 'novel_volume_export.html' %}
@@ -878,7 +887,7 @@ if (KEY) {
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   const openBatches = mountCleaningBatches(KEY, requestJSON, loadLibraryMode);
   $('#clean-batches-open').onclick = () => openBatches();
-  mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules, openBatches});
+  mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules, mountFooters: mountRepeatedFooters, openBatches});
   mountNovelRecovery({button: $('#recovery-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   mountReaderExport({openVolumes:bindNovelVolumeExport(KEY, requestJSON), openUpdate:bindEpubUpdate(KEY), button: $('#reader-export-btn'), key: KEY, request: requestJSON, name: () => $('#title').textContent});
   loadLibraryMode();

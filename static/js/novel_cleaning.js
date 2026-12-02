@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  root.mountNovelCleaning = function ({button, key, request, reload, mountRules, openBatches}) {
+  root.mountNovelCleaning = function ({button, key, request, reload, mountRules, mountFooters, openBatches}) {
     const make = tag => document.createElement(tag);
     const dialog = make('dialog');
     dialog.className = 'novel-cleaning';
@@ -25,6 +25,12 @@
     let preview = null, keep = new Set(), offset = 0, seq = 0, writing = false;
     let stale = false;
     const refresh = action(tools, '重新预览本书', scan);
+    if (mountFooters) {
+      const openFooters = mountFooters(path + '/repeated', request, openBatches, () => {
+        scan(); reload().catch(() => {});
+      });
+      action(tools, '查找重复页脚', openFooters).setAttribute('aria-haspopup', 'dialog');
+    }
     if (openBatches) action(tools, '清洗批次', () => openBatches(null, scan));
     if (mountRules) {
       let rulesChanged = false;

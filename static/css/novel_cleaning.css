@@ -66,3 +66,35 @@
   .reader-edition > .novel-cleaning-content { flex-shrink:1; min-height:0; overscroll-behavior:contain; }
   .reader-edition > [role="status"] { margin:8px 0; max-height:18dvh; overflow:auto; overflow-wrap:anywhere; }
 }
+
+#repeated-footers[open] {
+  display:flex; flex-direction:column; gap:.6rem; width:min(44rem,calc(100% - 16px));
+  max-height:94dvh; overflow:auto; padding:clamp(12px,3vw,24px);
+}
+#repeated-footers :is(h2,h3,p) { margin:0; overflow-wrap:anywhere; }
+#repeated-footers h3 { font-size:1rem; }
+#repeated-footers > :not([data-content]) { flex:none; }
+#repeated-footers > :empty { display:none; }
+#repeated-footers [data-summary] { max-height:14dvh; overflow:auto; }
+#repeated-footers [data-content] { min-height:0; max-height:none; overscroll-behavior:contain; }
+#repeated-footers [data-pages] { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; }
+#repeated-footers [data-pages] button { min-height:44px; padding:.35rem .6rem; }
+#repeated-footers button { overflow-wrap:anywhere; font:inherit; }
+#repeated-footers button:disabled { opacity:.5; }
+#repeated-footers button:not(:disabled), #repeated-footers label { cursor:pointer; }
+#repeated-footers [data-pages] button, #repeated-footers .candidate {
+  border:1px solid var(--border); border-radius:.4rem; background:var(--bg); color:var(--text);
+}
+#repeated-footers .candidate { display:grid; gap:.2rem; width:100%; text-align:start; margin-bottom:.4rem; }
+#repeated-footers .hit { padding:.65rem 0; border-bottom:1px solid var(--border); }
+#repeated-footers .context { white-space:pre-wrap; margin:.25rem 0; line-height:1.5; }
+#repeated-footers .context mark { background:var(--accent-soft); color:var(--text); font-weight:650; }
+#repeated-footers label { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; }
+#repeated-footers input { width:1.15rem; height:1.15rem; margin:0; }
+#repeated-footers .novel-cleaning-actions { gap:.35rem; }
+#repeated-footers [data-apply]:enabled { background:var(--accent); color:var(--on-accent); }
+@media(max-width:480px) {
+  #repeated-footers [data-pages]:not(:empty) { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #repeated-footers [data-pages] span { grid-column:1/-1; }
+  #repeated-footers .novel-cleaning-actions button { padding:.35rem .55rem; }
+}

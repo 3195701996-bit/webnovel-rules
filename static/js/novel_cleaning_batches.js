@@ -166,7 +166,8 @@ function mountCleaningBatches(key, request, reload) {
   });
   dialog.addEventListener('close', () => {
     ++seq;
-    opener?.focus({preventScroll:true});
+    // The native dialog normally restores focus before this queued event; respect subsequent keyboard navigation.
+    if (document.activeElement === document.body) opener?.focus({preventScroll:true});
     if (changed) { reload().catch(() => {}); onChange?.(); }
   });
   return (id, callback) => {
