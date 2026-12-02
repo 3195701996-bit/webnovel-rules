@@ -137,7 +137,7 @@
 | 049 | 可深化 | 高级小说排版 | 已有字号、行距、主题；可增加段距、页边距、字重及对齐。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[KOReader](https://github.com/koreader/koreader#readme) | Web 和 Android 已支持四项设置。[验收](4.0.0-development.md#小说正文排版) |
 | 050 | 缺少入口 | 阅读标尺与逐段聚焦 | 可突出当前一行或一段，弱化周围文字。 | [Readest](https://github.com/Readest/readest#readme) | [双端已验收，含 Android 磁盘阅读入口](4.0.0-development.md#小说行标尺与段落聚焦) |
 | 051 | 缺少入口 | 小说语音朗读与睡眠定时 | 可选择声音、语速，定时停读，方便睡前或通勤继续听。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Foliate](https://github.com/johnfactotum/foliate#readme)、[LNReader](https://github.com/LNReader/lnreader/releases) | [双端已验证本机朗读、恢复与定时停止](4.0.0-development.md#听读小说和定时停止) |
-| 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | [已核对 EPUB 原件、40 个旁白片段和 AAC 跳播](api/epub-narration.md)，阅读器交互联调中 |
+| 052 | 缺少入口 | 有声旁白与文本同步 | 配对有声文件或 EPUB 媒体叠加层，播放时高亮对应文字。 | [Readest](https://github.com/Readest/readest#readme) | [出版 EPUB 旁白](api/epub-narration.md)；[普通小说手动 / WebVTT 配对音轨，Chrome 和 Android 模拟器已实测](api/novel-audio-pair.md) |
 | 053 | 缺少入口 | 阅读中查词与离线词典 | 长按词语查释义，可加载本地词典包，断网也能使用。 | [KOReader](https://github.com/koreader/koreader#readme)、[Readest](https://github.com/Readest/readest#readme) | [Chrome 长按选词、离线查词与中断恢复](../tests/test_offline_dictionary_web.py) · [Android 导入 StarDict 后从本地正文查词](../android/app/src/androidTest/java/com/webnovel/mobile/ReaderDictionaryDeviceTest.kt)，已在手机与平板宽度模拟器验证 |
 | 054 | 缺少入口 | 原文与译文对照 | 支持书籍级翻译并并列显示原文。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | 待核验 |
 | 055 | 缺少入口 | 两本书或两个版本对读 | 用户自己指定两个文档并排查看，例如连载版和修订版。 | [Readest](https://github.com/Readest/readest#readme) | [Web 与 Android 已验同名版本对读、独立段落、宽窄屏与冲突恢复](api/parallel-reading.md) |

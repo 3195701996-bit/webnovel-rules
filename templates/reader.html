@@ -700,6 +700,12 @@ let tocView = null;
 
 const STORE_KEY = 'reader:' + KEY;
 
+document.getElementById('audio-pair-open')?.addEventListener('click', () => {
+  if (displayedChapter?.downloaded && displayedChapter.url) {
+    document.querySelector('#novel-speech [data-close]').click();
+    location.assign('/novel-audio-pair?' + new URLSearchParams({key:KEY, chapter_url:displayedChapter.url, revision:displayedChapter.revision}));
+  }
+});
 // C03: 显式章节参数（详情页点章进入）——入口章优先级：?ch=N > 续读历史 > 首个已下载章
 const CH_PARAM = parseInt(new URLSearchParams(location.search).get('ch'), 10) || 0;
 let _chParamPending = CH_PARAM;   // 仅首次进入生效；init 重入（重爬刷新目录）不重复跳转

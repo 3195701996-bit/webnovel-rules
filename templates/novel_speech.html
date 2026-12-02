@@ -1,6 +1,7 @@
 <dialog id="novel-speech" aria-labelledby="speech-heading">
   <header><h2 id="speech-heading">朗读</h2><button class="btn" type="button" data-close>关闭并停止</button></header>
   <button class="btn" id="narration-open" type="button" aria-haspopup="dialog" aria-controls="publisher-layout" hidden>同步旁白</button>
+  {% if not private %}<button class="btn" id="audio-pair-open" type="button">配对本地音轨</button>{% endif %}
   <p data-position></p>
   <blockquote data-excerpt></blockquote>
   <label><span id="speech-voice-label">声音</span><select data-voice aria-describedby="speech-voice-help" aria-labelledby="speech-voice-label"></select></label>

@@ -739,6 +739,7 @@ fun NovelReaderScreen(
     var crawling by remember { mutableStateOf(false) }
     var crawlMsg by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
+    var audioPairUrl by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var publisherChapter by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var publisherNarration by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showPrefs by remember { mutableStateOf(false) }
@@ -1325,7 +1326,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = audioPairUrl == null && parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1356,6 +1357,9 @@ fun NovelReaderScreen(
                     },
                     onPreview = { item -> showToc = false; preview = item.index to item.url },
                     onDailyPlan = { closeNavigation(); showDailyPlan = true },
+                    onAudioPair = c?.takeIf { it.downloaded && it.url.isNotBlank() && !privateReading }?.let { currentChapter ->
+                        { closeNavigation(); audioPairUrl = currentChapter.url }
+                    },
                     onPublisherLayout = c?.url?.takeIf { it.isNotBlank() }?.let { url ->
                         { closeNavigation(); publisherChapter = url }
                     },
@@ -1365,6 +1369,7 @@ fun NovelReaderScreen(
                     },
                 )
             }
+            audioPairUrl?.let { NovelAudioPair(gateway, ep, bookKey, it, c?.revision.orEmpty()) { audioPairUrl = null } }
             parallelEntry?.let { encoded ->
                 ParallelReadingDialog(ep, bookKey, remember(encoded) { ParallelCursor.parse(JSONObject(encoded)) }, prefs) {
                     parallelEntry = null
@@ -1811,6 +1816,7 @@ private fun TocOverlay(
     onPreview: (ChapterItem) -> Unit,
     onPublicationPick: (PublicationAnchor) -> Unit,
     onDailyPlan: () -> Unit,
+    onAudioPair: (() -> Unit)?,
     onPublisherLayout: (() -> Unit)?,
 ) {
     var preview by rememberSaveable { mutableStateOf(false) }
@@ -1858,6 +1864,7 @@ private fun TocOverlay(
                     }
                 }
             }
+            if (onAudioPair != null) TextButton(onClick = onAudioPair, modifier = Modifier.testTag("audio_pair_entry")) { Text("配对本地音轨") }
             if (importedEpub && onPublisherLayout != null) TextButton(onClick = onPublisherLayout,
                 modifier = Modifier.padding(horizontal = WnSpace.sm).testTag("publisher_layout_entry")) { Text("出版排版与脚注") }
             if (pages.isNotEmpty() || landmarks.isNotEmpty()) {

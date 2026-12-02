@@ -1,0 +1,17 @@
+:root { color-scheme: light dark; font: 100%/1.6 system-ui,sans-serif; }
+body { margin:0; background:Canvas; color:CanvasText; }
+main { max-width:45rem; margin:auto; padding:1rem clamp(1rem,4vw,2.5rem) 4rem; }
+h1 { font-size:1.65rem; margin:.5rem 0 0; } h2 { font-size:1.2rem; }
+header p, #message { margin:.4rem 0; } #reload { margin-bottom:1rem; }
+audio, select, textarea { display:block; width:100%; max-width:100%; box-sizing:border-box; }
+audio { margin:1rem 0 .4rem; } select,button,input,textarea { font:inherit; }
+button,select,summary { min-height:2.75rem; } button { padding:.25rem .75rem; cursor:pointer; }
+summary { cursor:pointer; align-content:center; font-weight:600; }
+details { padding:.5rem 0; border-bottom:1px solid GrayText; }
+label { display:block; } input { max-width:100%; box-sizing:border-box; }
+.buttons { display:flex; gap:.4rem; flex-wrap:wrap; margin:.6rem 0; }
+.times { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.5rem; margin:.8rem 0; }
+.times input { width:100%; padding:.35rem; } ol { padding-left:2rem; }
+li { margin:.25rem 0; } li button { text-align:start; width:100%; border:1px solid transparent; background:none; color:inherit; overflow-wrap:anywhere; }
+li button[aria-current] { border-color:#976500; background:#ffe3a0; color:#211800; }
+li small { display:block; opacity:.8; } button:focus-visible,summary:focus-visible { outline:3px solid Highlight; }

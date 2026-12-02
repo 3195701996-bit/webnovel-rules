@@ -80,6 +80,7 @@ from server import manga_volume_export
 from server import download_links
 from server import task_mail_api
 from server import audiobooks
+from server import novel_audio_pair
 from server import mihon_import
 from server import book_activity, manga_merged_catalog, manga_source_migration, reading_position
 from server import manga_read_lists
@@ -116,6 +117,7 @@ app.register_blueprint(manga_volume_export.bp)
 app.register_blueprint(download_links.bp)
 app.register_blueprint(task_mail_api.bp)
 app.register_blueprint(audiobooks.bp)
+app.register_blueprint(novel_audio_pair.bp)
 app.register_blueprint(mihon_import.bp)
 app.register_blueprint(book_activity.bp)
 app.register_blueprint(reading_position.bp)

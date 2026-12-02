@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>配对本地音轨</title><link rel="stylesheet" href="/static/novel_audio_pair.css">
+<script src="/static/js/novel_audio_pair.js" defer></script></head>
+<body><main>
+<header><a id="back" hidden>返回本章</a><h1>配对本地音轨</h1><p id="chapter"></p></header>
+<p id="message" role="status" aria-live="polite">正在读取本地正文…</p><button type="button" id="reload">重新载入</button>
+<section id="workspace" hidden>
+<label>本地音轨 <select id="tracks"></select></label>
+<details><summary>导入本地音频</summary><label>选择 MP3 或 M4B <input id="upload" type="file" accept=".mp3,.m4b,audio/mpeg,audio/mp4"></label>
+<p id="preview"></p><button id="confirm-track" disabled>确认导入音轨</button></details>
+<audio id="audio" controls preload="metadata" aria-label="音轨播放器"></audio>
+<div class="buttons"><button id="prev">上一标时段</button><button id="play">播放配对</button><button id="next">下一标时段</button></div>
+<details id="edit"><summary>逐段标时与更换配对</summary>
+<p>选择原文段落，在播放器中定位起止点，也可直接输入毫秒。更换音轨后需重新标时。</p>
+<label>原文段落 <select id="paragraph"></select></label>
+<div class="times"><label>起点（毫秒） <input type="number" min="0" step="1" id="start"></label><button id="mark-start">取当前起点</button>
+<label>终点（毫秒） <input type="number" min="1" step="1" id="end"></label><button id="mark-end">取当前终点</button></div>
+<div class="buttons"><button id="mark">记下本段</button><button id="unmark">移除本段标时</button><button id="save">保存配对</button></div>
+<details><summary>导入 WebVTT 时标</summary><p>每个片段填写一个完整原文段落。相同原文可在时间行前用 p:段号 指定，段号从 1 开始。</p>
+<label>选择 WebVTT <input type="file" id="vtt-file" accept=".vtt,text/vtt"></label>
+<label>WebVTT 内容 <textarea id="vtt" rows="5"></textarea></label><button id="vtt-save">核对并保存时标</button></details>
+</details>
+<button id="remove" hidden>撤销本章配对</button>
+<h2>本章原文</h2><ol id="lines"></ol></section>
+</main></body></html>
