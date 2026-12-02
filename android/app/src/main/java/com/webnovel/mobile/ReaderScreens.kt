@@ -149,6 +149,8 @@ fun BookDetailScreen(
     var checking by remember { mutableStateOf(false) }
     // 净化预检结果（dry-run）：确认前不写盘
     var cleaning by remember { mutableStateOf(false) }
+    var repeatedFooters by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var initialBatch by rememberSaveable(bookKey) { mutableStateOf("") }
     var batchHistory by rememberSaveable(bookKey) { mutableStateOf(false) }
     var cleanPreview by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var showReplacementRules by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -403,7 +405,9 @@ fun BookDetailScreen(
                                 }
                                 TextButton(onClick = ::previewCleaning, enabled = !cleaning && !checking,
                                     modifier = Modifier.testTag("reclean_button")) { Text(if (cleaning) "统计中…" else "净化正文") }
-                                TextButton({ batchHistory = true }, enabled = !cleaning,
+                                TextButton({ repeatedFooters = true }, enabled = !cleaning && !checking,
+                                    modifier = Modifier.testTag("repeated_footers")) { Text("查找重复页脚") }
+                                TextButton({ initialBatch = ""; batchHistory = true }, enabled = !cleaning,
                                     modifier = Modifier.testTag("reclean_history")) { Text("历次清洗") }
                                 TextButton(onClick = { showReplacementRules = true }, enabled = !cleaning,
                                     modifier = Modifier.testTag("novel_replacement_rules")) { Text("正文替换规则") }
@@ -548,7 +552,11 @@ fun BookDetailScreen(
         val api = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
         NoteExportDialog(api) { exportNotes = false }
     }
-    if (batchHistory) CleaningBatchesDialog(gateway, ep.port, bookKey,
+    if (repeatedFooters) RepeatedFootersDialog(gateway, ep.port, bookKey,
+        onClose = { repeatedFooters = false },
+        onBatches = { id -> repeatedFooters = false; initialBatch = id; batchHistory = true },
+        onExport = { repeatedFooters = false; showReaderEdition = true })
+    if (batchHistory) CleaningBatchesDialog(gateway, ep.port, bookKey, initialBatch = initialBatch,
         onChanged = { reload() }, close = { batchHistory = false })
     cleanPreview?.let { o ->
         NovelCleaningDialog(o, bookKey, ep.port, gateway, onDismiss = { cleanPreview = null }) { keep ->

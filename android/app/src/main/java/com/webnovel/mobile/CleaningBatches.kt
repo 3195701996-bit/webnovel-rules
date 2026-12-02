@@ -34,8 +34,8 @@ private fun digestShort(row: JSONObject, key: String) = row.optString(key).take(
 
 @Composable
 internal fun CleaningBatchesDialog(gateway: EngineGateway, port: Int, book: String,
-                                   onChanged: () -> Unit, close: () -> Unit) {
-    val (batch, setBatch) = rememberSaveable(book) { mutableStateOf("") }
+                                   initialBatch: String = "", onChanged: () -> Unit, close: () -> Unit) {
+    val (batch, setBatch) = rememberSaveable(book, initialBatch) { mutableStateOf(initialBatch) }
     val (chapter, setChapter) = rememberSaveable(book, batch) { mutableStateOf("") }
     val (page, setPage) = rememberSaveable(chapter) { mutableIntStateOf(0) }
     // Only frozen batch positions enter the saved Activity state. Restore sends the snapshot's chapter IDs.
