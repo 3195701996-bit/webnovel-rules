@@ -7,6 +7,7 @@ lxml>=5.0,<7           # 同时提供 lxml.cssselect（规则引擎 CSS 选择�
 cssselect>=1.2,<2
 tinycss2>=1.4,<2        # 本地 EPUB 出版版式的 CSS 解析
 Pillow>=10.0,<14        # 本地 EPUB 插图校验与漫画图片处理
+pypdfium2>=5,<6        # 桌面 PDF 原页渲染，Android 使用系统 PdfRenderer
 jsonpath-ng>=1.6,<2
 
 # ── 可选能力（缺失时代码有降级分支，非硬依赖）──

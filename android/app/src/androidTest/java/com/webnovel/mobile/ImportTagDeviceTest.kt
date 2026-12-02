@@ -150,7 +150,7 @@ class ImportTagDeviceTest {
     private fun openFile(doc: Document) {
         root()
         tag("nav_shelf").performClick()
-        val importButton = hasText("导入 TXT、EPUB 或 CBZ / CBR") and hasClickAction()
+        val importButton = hasText("导入 TXT、EPUB 或 CBZ / CBR、PDF") and hasClickAction()
         wait(importButton or hasText("已缓存"))
         if (!visible(importButton)) tap("已缓存")
         wait(importButton).performClick()

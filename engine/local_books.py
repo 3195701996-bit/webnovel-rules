@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from .app_utils import cache_key_of, now_iso
-from . import import_tags
+from . import import_tags, local_pdf
 
 
 _LEGACY_HEADING = re.compile(
@@ -105,8 +105,8 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None, tag_s
     """Prepare outside the scanned shelf and publish a complete directory by rename."""
     name = Path(filename.replace('\\', '/')).name
     fmt = Path(name).suffix.lower().lstrip('.')
-    if fmt not in ('txt', 'epub'):
-        raise ValueError('请选择 TXT 或 EPUB 小说文件')
+    if fmt not in ('txt', 'epub', 'pdf'):
+        raise ValueError('请选择 TXT、EPUB 或 PDF 文件')
     books = Path(books_dir)
     books.mkdir(parents=True, exist_ok=True)
     title = display_title or Path(name).stem.strip() or '本地小说'
@@ -117,10 +117,12 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None, tag_s
         digest = hashlib.sha256()
         with original.open('wb') as dest:
             while chunk := stream.read(256 * 1024):
+                if fmt == "pdf" and dest.tell() + len(chunk) > local_pdf.MAX_BYTES:
+                    raise ValueError("PDF 文件不能超过 128 MiB")
                 digest.update(chunk)
                 dest.write(chunk)
         identity = digest.hexdigest()
-        key = 'local_' + identity
+        key = ('local_pdf_' if fmt == 'pdf' else 'local_') + identity
         final = books / key
 
         def existing():
@@ -131,7 +133,10 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None, tag_s
         if final.is_dir() and (final / '_state.json').is_file():
             return existing()
         book = {'name': title, 'author': ''}
-        if fmt == 'epub':
+        if fmt == 'pdf':
+            page_count = local_pdf.inspect(original)
+            chapters = []  # PDF pages are views of the original, not cached text chapters.
+        elif fmt == 'epub':
             from .epub_import import read_epub
             chapters, book = read_epub(original, stage, identity)
             book['name'] = book['name'] or title
@@ -142,6 +147,8 @@ def import_local_novel(books_dir, filename, stream, *, display_title=None, tag_s
                  'chapters': chapters, 'completed': [c['url'] for c in chapters], 'failed': {},
                  'updated_at': now_iso(), 'local_import': {'format': fmt, 'sha256': identity, 'filename': name}}
         origin = import_tags.record_intake(stage, tag_source, tag_type or fmt)
+        if fmt == 'pdf':
+            state['local_import']['page_count'] = page_count
         if fmt == 'txt':
             state['local_import']['heading_version'] = 2
         (stage / '_state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')

@@ -141,6 +141,7 @@ object OfflineStore {
                 // `lastIndex` 字段。此前写成 `if (lastIndex in 1..chapterCount …)`
                 // 实际比较的是"字符串长度-1 是否 ≤ 章数"，几乎恒为假
                 // ——"读到…"这段**从来没有显示过**（2026-09-18 用 JVM 单测抓到）。
+                if (isLocalPdf(key)) return "PDF · 共 ${chapterCount} 页"
                 val idx = lastIndex
                 return buildString {
                     append(if (author.isBlank()) "佚名" else author)
@@ -222,6 +223,13 @@ object OfflineStore {
             if (!dir.isDirectory) continue
             val state = readJson(File(dir, "_state.json")) ?: continue
             val info = novelDisplayInfo(dir, state)
+            if (isLocalPdf(dir.name)) {
+                val pages = state.optJSONObject("local_import")?.optInt("page_count") ?: 0
+                if (pages in 1..4096 && File(dir, "original.pdf").isFile) {
+                    out.add(OfflineNovel(dir.name, info.optString("name"), "", pages, pages, 0, ""))
+                }
+                continue
+            }
             val catalog = OfflineNovelCatalog(dir, state)
             val downloadedIdx = catalog.downloaded.keys.toList()
             if (downloadedIdx.isEmpty() && !catalog.hasAmbiguousLegacyCache) continue

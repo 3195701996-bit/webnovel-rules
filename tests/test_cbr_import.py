@@ -82,7 +82,7 @@ def test_chrome_file_picker_bad_then_real_rar_and_offline_resume(
 
     def pick(path):
         with page.expect_file_chooser() as chooser:
-            page.get_by_text("导入 TXT、EPUB 或 CBZ / CBR", exact=True).click()
+            page.get_by_text("导入 TXT、EPUB 或 CBZ / CBR、PDF", exact=True).click()
         chooser.value.set_files(str(path))
 
     source = tmp_path / "海图.cbr"

@@ -1631,7 +1631,7 @@ def api_book_detail(book_key):
         "stale_completed": stale,
         "local_import": bool(imported),
         "web_capture": provenance(Path(d) / "original.txt") if original_format == "txt" else None,
-        "original_format": original_format if original_format in ("txt", "epub") else None,
+        "original_format": original_format if original_format in ("txt", "epub", "pdf") else None,
         "txt_chapter_rule": imported.get("chapter_rule", {"kind": "default"})
                             if original_format == "txt" else None,
         "publisher_accessibility": detail_accessibility(d, info, imported),
@@ -1863,14 +1863,14 @@ def api_original_local_book(book_key):
     directory = os.path.join(BOOKS_DIR, book_key)
     state = load_book_state(os.path.join(directory, "_state.json")) or {}
     imported = state.get("local_import")
-    if not isinstance(imported, dict) or imported.get("format") not in ("txt", "epub"):
+    if not isinstance(imported, dict) or imported.get("format") not in ("txt", "epub", "pdf"):
         abort(404)
     fmt = imported["format"]
     path = os.path.join(directory, "original." + fmt)
     from server.imported_file import original_file
     name = imported.get("filename") or (str((state.get("book") or {}).get("name") or "book") + "." + fmt)
     return original_file(path, imported.get("sha256"), str(name),
-                         "application/epub+zip" if fmt == "epub" else "application/octet-stream")
+                         {"epub": "application/epub+zip", "pdf": "application/pdf"}.get(fmt, "application/octet-stream"))
 
 
 @bp.get("/api/books/<book_key>/publisher-layout")

@@ -38,7 +38,7 @@ data class NovelItem(
         else -> "未下载"
     }
     val progressLabel: String
-        get() = if (readNote.isNotBlank()) readNote else if (started) {
+        get() = if (isLocalPdf(key)) "PDF · 共 ${total} 页" else if (readNote.isNotBlank()) readNote else if (started) {
             val where = readName.ifBlank { "第 $readIdx 章" }
             "读到 $where" + if (readPct > 0) " · 本章 $readPct%" else ""
         } else if (downloadComplete) "已下载 · $done/$total 章" else "已下载 $done/$total 章"

@@ -30,7 +30,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -57,10 +57,19 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class Panel(val x: Double, val y: Double, val w: Double, val h: Double) {
+internal data class Panel(val x: Double, val y: Double, val w: Double, val h: Double) {
     fun pixels(b: Bitmap) = Rect(floor(x * b.width).toInt(), floor(y * b.height).toInt(),
         ceil((x + w) * b.width).toInt().coerceAtMost(b.width),
         ceil((y + h) * b.height).toInt().coerceAtMost(b.height))
+}
+
+internal fun fitPageViewport(size: Size, crop: Rect): RectF {
+    val scale = minOf(size.width / crop.width(), size.height / crop.height())
+    val width = (crop.width() * scale).roundToInt().coerceAtLeast(1)
+    val height = (crop.height() * scale).roundToInt().coerceAtLeast(1)
+    val x = ((size.width.toInt() - width) / 2).toFloat()
+    val y = ((size.height.toInt() - height) / 2).toFloat()
+    return RectF(x, y, x + width, y + height)
 }
 
 private val panelClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
@@ -244,12 +253,7 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
                         val crop = panels.getOrNull(index)?.pixels(bitmap) ?: Rect(0, 0, bitmap.width, bitmap.height)
                         val paint = remember(filter) { Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = filter?.asAndroidColorFilter() } }
                         Canvas(Modifier.fillMaxSize().testTag("panel_pixels").semantics { contentDescription = position }) {
-                            val scale = minOf(size.width / crop.width(), size.height / crop.height())
-                            val dest = IntSize((crop.width() * scale).roundToInt().coerceAtLeast(1),
-                                (crop.height() * scale).roundToInt().coerceAtLeast(1))
-                            val x = ((size.width.toInt() - dest.width) / 2).toFloat()
-                            val y = ((size.height.toInt() - dest.height) / 2).toFloat()
-                            pigment.draw(drawContext.canvas.nativeCanvas, bitmap, crop, RectF(x, y, x + dest.width, y + dest.height), paint)
+                            pigment.draw(drawContext.canvas.nativeCanvas, bitmap, crop, fitPageViewport(size, crop), paint)
                         }
                     }
                 }

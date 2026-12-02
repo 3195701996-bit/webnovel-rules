@@ -214,7 +214,7 @@
     <a class="btn small" href="/library/file-health">检查漫画文件</a>
     </nav>
     <div class="shell-links">
-  <label class="shelf-import">导入 TXT、EPUB 或 CBZ / CBR <input id="local-book-file" type="file" disabled accept=".txt,.epub,.cbz,.cbr,application/vnd.comicbook-rar,application/vnd.rar,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <label class="shelf-import">导入 TXT、EPUB 或 CBZ / CBR、PDF <input id="local-book-file" type="file" disabled accept=".pdf,application/pdf,.txt,.epub,.cbz,.cbr,application/vnd.comicbook-rar,application/vnd.rar,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
   <small>CBR 会生成本地 CBZ 阅读副本。</small>
   <a class="btn small" href="/library?tab=downloaded#media-folder">从本机文件夹导入</a>
   {% if tab == 'downloaded' %}<a class="btn small" href="/library?view=anthology{% if private %}&amp;private=1{% endif %}">合订 EPUB</a>{% endif %}
@@ -894,7 +894,7 @@ async function loadBooks() {
       </div>
       <div class="meta">
         ${b.has_update ? '<span class="tag err" style="background:rgba(224,92,92,.15);color:#ff9d9d;">🔔 有更新</span>' : ''}
-        <span>${esc(b.author || '佚名')}</span><span>${b.done}/${b.total} 章</span>
+        <span>${esc(b.author || '佚名')}</span><span>${b.pdf_pages ? 'PDF · '+b.pdf_pages+' 页' : b.done+'/'+b.total+' 章'}</span>
       </div>
       <div class="tags">
         ${b.failed ? `<span class="tag err">${b.failed} 章失败</span>` : ''}
@@ -905,7 +905,7 @@ async function loadBooks() {
           ? `📖 读到 <b>${esc(b.read_name || ('第 ' + b.read_idx + ' 章'))}</b>` +
             `${b.read_pct ? ` · 本章 ${b.read_pct}%` : ''}` +
             `<span class="read-sub">${b.read_ratio}%</span>`
-          : `<span class="read-none">📖 未读</span>`}
+          : b.pdf_pages ? '' : `<span class="read-none">📖 未读</span>`}
       </div>
       <div class="bar read" title="阅读进度 ${b.read_ratio}%"><i style="width:${b.read_ratio}%"></i></div>
       <div class="bar" title="下载进度 ${b.percent}%"><i style="width:${b.percent}%"></i></div>

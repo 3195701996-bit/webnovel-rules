@@ -46,7 +46,7 @@ class LocalCbrDeviceTest {
         val name = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)!!.use {
             assertTrue(it.moveToFirst()); it.getString(0)
         }
-        ui.onNodeWithText("导入 TXT、EPUB 或 CBZ / CBR").performScrollTo().performClick()
+        ui.onNodeWithText("导入 TXT、EPUB 或 CBZ / CBR、PDF").performScrollTo().performClick()
         ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots","显示根目录","显示根文件夹") }
         ui.pickDownloadsRoot()
         ui.pickDocumentNode { it.text?.toString() == name }
@@ -82,7 +82,7 @@ class LocalCbrDeviceTest {
         try {
             ui.waitUntil(45_000) { ui.onAllNodesWithTag("nav_shelf").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("nav_shelf").performClick()
-            val importLabel = "导入 TXT、EPUB 或 CBZ / CBR"
+            val importLabel = "导入 TXT、EPUB 或 CBZ / CBR、PDF"
             ui.waitUntil(30_000) { ui.onAllNodesWithText(importLabel).fetchSemanticsNodes().isNotEmpty() ||
                 ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() }
             if (ui.onAllNodesWithText(importLabel).fetchSemanticsNodes().isEmpty()) ui.onNodeWithText("已缓存").performClick()

@@ -745,6 +745,7 @@ private fun HomeScaffold(
             val ready = ep
             val readerGateway = if (entry is PrivateReading && ready != null) rememberPrivateReaderClient(ready) else gateway
             when {
+                pdfBookKey(top) != null -> PdfColumnReader(requireNotNull(pdfBookKey(top)), entry is PrivateReading, pop)
                 top == Dest.Vocabulary -> VocabularyReview("", standalone = true, close = pop)
                 top == Dest.ExcerptTopics -> ExcerptTopicsScreen(gateway, ready, pop) { push(it) }
                 top is Dest.TopicOriginal -> TopicOriginalScreen(top, gateway, ready, pop) { push(Dest.ExcerptTopics) }
@@ -1698,7 +1699,7 @@ private fun ShelfNovelRow(n: NovelItem, onClick: () -> Unit) {
                             .border(1.dp, badgeColor, WnPillShape)
                             .padding(horizontal = 6.dp, vertical = 1.dp))
                 }
-                Text("${n.author.ifBlank { "佚名" }} · ${n.done}/${n.total} 章",
+                if (!isLocalPdf(n.key)) Text("${n.author.ifBlank { "佚名" }} · ${n.done}/${n.total} 章",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

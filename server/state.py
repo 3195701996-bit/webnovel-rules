@@ -932,7 +932,11 @@ def _scan_books():
         chapters = state.get("chapters", [])
         failed = state.get("failed", {}) or {}
         total = len(chapters)
-        if total == 0:
+        imported = state.get("local_import") or {}
+        pdf_pages = imported.get("page_count", 0) if isinstance(imported, dict) and imported.get("format") == "pdf" else 0
+        if type(pdf_pages) is not int or not 1 <= pdf_pages <= 4096:
+            pdf_pages = 0
+        if not total and not pdf_pages:
             # 爬取中断残留（从未成功获取目录）：不在书籍列表展示
             continue
         # 已完成 = 有缓存的章节数（缓存即真实数据；失败章节无缓存不计入）
@@ -944,6 +948,9 @@ def _scan_books():
         done = sum(1 for c in chapters
                    if _cache_key(c.get('url', '')) in _cache_files)
         done = min(done, total)
+        if pdf_pages:
+            total = pdf_pages
+            done = total if os.path.isfile(os.path.join(d, "original.pdf")) else 0
         # R30: 最近阅读时间戳来自全局阅读进度 book_progress.json
         # 2026-09-13: 一并带出**阅读进度**（读到第几章/章内百分比/章名）——
         # 书库为每本小说标注进度（与"下载进度 percent"是两件事）
@@ -976,6 +983,7 @@ def _scan_books():
                            if (total and _ridx) else 0),   # 章级进度 %
             "has_txt": os.path.exists(os.path.join(d, "book.txt")),
             "local_import": bool(state.get("local_import")),
+            "pdf_pages": pdf_pages,
             # 自动追更标记：最近一次检查发现有缺失/新章节。
             # **只在书已下完时亮徽标**——未下完的书缺失章节是"还没下完"，
             # 不是"有更新"（第二轮报告：未下完书误亮 🔔 有更新）

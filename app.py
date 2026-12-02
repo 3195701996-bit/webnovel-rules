@@ -114,6 +114,8 @@ from server import source_rule_editor, novel_recap
 from server import private_reading, reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
+from server import pdf_reader
+app.register_blueprint(pdf_reader.bp)
 app.register_blueprint(_novel_api.bp)
 app.register_blueprint(novel_calendar.bp)
 app.register_blueprint(novel_annotations.bp)
@@ -889,6 +891,8 @@ def tasks_page():
 def reader(book_key):
 
     book_key = _safe_seg(book_key, "书籍")
+    if pdf_reader.is_pdf(book_key):
+        return pdf_reader.reader(book_key)
     return private_reading.render_reader("reader.html", book_key=book_key)
 
 
@@ -907,6 +911,9 @@ def novel_detail_page():
     """小说详情页（对齐漫画详情设计）：
     书库模式 ?key=xxx → /api/books/<key>（章节+下载状态）
     搜索模式 ?source_uid=&book_url=&name= → /api/search-detail（下载入口）"""
+    key = request.args.get("key", "")
+    if pdf_reader.is_pdf(key):
+        return pdf_reader.reader(key)
     return private_reading.render_reader("novel_detail.html")
 
 

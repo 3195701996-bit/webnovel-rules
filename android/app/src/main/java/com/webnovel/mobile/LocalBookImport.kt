@@ -42,10 +42,10 @@ internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGate
         }
     }
     Column {
-        OutlinedButton(onClick = { picker.launch(arrayOf("text/plain", "application/epub+zip", "application/vnd.comicbook+zip",
+        OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "application/epub+zip", "application/vnd.comicbook+zip",
             "application/x-cbz", "application/vnd.comicbook-rar", "application/x-cbr", "application/vnd.rar",
             "application/x-rar", "application/x-rar-compressed", "application/rar", "application/zip", "application/octet-stream")) }, enabled = !busy) {
-            Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ / CBR")
+            Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ / CBR、PDF")
         }
         Text("CBR 会生成本地 CBZ 阅读副本。")
         MediaFolderEntry(context, endpoint, gateway, onImported, refreshShelf)
