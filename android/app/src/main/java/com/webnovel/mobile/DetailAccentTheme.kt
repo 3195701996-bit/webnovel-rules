@@ -203,6 +203,7 @@ internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> 
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
             TextButton(onClick = onBack) { Text("← 返回") }
             book?.let {
+                ReadingPageTitle(ActivityBook("manga", comic, source), it.title)
                 Text(it.title, style = MaterialTheme.typography.headlineSmall)
                 Text(it.label)
                 Text(badge, Modifier.testTag("disk_manga_unread"))

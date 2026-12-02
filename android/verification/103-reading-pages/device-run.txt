@@ -1,0 +1,20 @@
+#103 Android 原生阅读页验收 · 2026-12-02
+
+使用专用 Android 15 / API 35 模拟器 ReaderPages103，测试均从本机自建书架、作品详情和阅读器进入。
+手机为 1080 × 2340，440 dpi。平板为 1600 × 1200，260 dpi。测试使用同一份调试 APK。
+小说为含 120 条自编测线记录的《潮滩测量手记》，漫画为仪器测试在本机生成的两页图。
+
+ReadingPagesDeviceTest，手机、平板各 OK (2 tests)
+· 小说的书库键为 pages103-survey-a。滚到第 45 站并再滚动 15 像素，保留章节 URL、内容版本、段落下标 44 和偏移 15。
+· 从书架打开 mangadex / pages103-comic，停在第一话的原第 2 页。列表标出当前漫画，切回小说后恢复原段落和偏移。后台作品的正文节点退出界面。
+· 同名第二版 pages103-survey-b 通过作者“南岸复核组”进入。无痕阅读前后普通阅读页存档逐字相同，设置中没有普通阅读页入口。
+· 第二版按返回键回到详情，再打开时，列表能区分两个书库键。关闭选中的第二版会回到第一版第 45 站。关闭后台页继续当前阅读，关闭最后一页回到书架。
+· 在阅读页列表打开时启用“立即锁定”并重建 Activity。锁定页出现，标题、正文、阅读页列表全部退出语义树，窗口具有 FLAG_SECURE。
+
+普通桌面入口冷启动，手机
+1. 运行 novelAndComicSwitchCloseReturnAndRestart，pagesStage=prepare，OK (1 test)。两个阅读页保留。
+2. 从 MAIN / LAUNCHER 打开应用，进程 PID 7951。对 com.webnovel.mobile 执行 force-stop，pidof 确认进程已消失。
+3. 再由 MAIN / LAUNCHER 打开，系统报告 COLD，PID 8084。停止前后，系统 UI 树中第 45 站的屏幕边界均为 [55,344][1025,439]。cold-reader.png 为重新启动后的屏幕。
+4. 同一用例 pagesStage=restored，OK (1 test)。核对小说 15 像素偏移，并从实际阅读器切回漫画，进度显示 2/2 页。
+
+相邻回归 MangaTocCurrentChapterUiTest，OK (2 tests)。

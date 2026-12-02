@@ -321,6 +321,7 @@ fun BookDetailScreen(
     BackHandler(enabled = toolsExpanded) { toolsExpanded = false }
     DetailAccentScaffold(DetailCover.Novel(bookKey), revision = showReaderEdition to detail?.coverAsset) { pad ->
         val d = detail
+        if (d != null) ReadingPageTitle(ActivityBook("novel", bookKey), d.name)
         val record = progress
         val localStart = if (localCatalog) catalog.localResume(record) else null
         val resume = if (localCatalog) localStart?.index else d?.resumeIndex(record)?.takeIf { catalog.isNotEmpty() }
@@ -779,6 +780,7 @@ fun NovelReaderScreen(
     var landing by remember { mutableStateOf<ReaderLanding?>(null) }
     var preview by rememberSaveable(bookKey) { mutableStateOf<Pair<Int, String>?>(null) }
     var posPct by rememberSaveable(bookKey) { mutableIntStateOf(startPct) }
+    if (!loading && chapter?.downloaded == true) ReportNovelPage(bookKey, chapter.index, chapter.url, posPct, chapter.name)
     val cache = remember(bookKey) { LruCache<Int, ReaderChapter>(6) }
     var loadGeneration by remember(bookKey) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -1581,7 +1583,7 @@ private fun ChapterBody(
         val units = restorePct.coerceIn(0, 100).toLong() * paras.size
         val target = position?.anchor?.paragraph?.plus(1)
             ?: if (restorePct > 0) 1 + (units / 100).toInt() else 0
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
+        val listState = rememberPageList(bookKey, c, 1, target, canRestore = position == null, visible = readingVisible)
         val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
         var positioned by remember { mutableStateOf(position == null) }
         val display by rememberUpdatedState(rememberHanParagraphs(paras, c.images.keys, han, rules,
@@ -1955,6 +1957,7 @@ private fun PrefsOverlay(
                     verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onClose, modifier = Modifier.readerInitialFocus()) { Text("关闭") }
                     Text("阅读设置", color = WnColors.ink, style = MaterialTheme.typography.titleMedium)
+                    ReaderPagesEntry(onClose)
                 }
             }
             HorizontalDivider(color = WnColors.line)

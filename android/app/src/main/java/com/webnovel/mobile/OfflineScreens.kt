@@ -146,6 +146,7 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
         catalog to catalog.savedStart()
     }) { (catalog, resume) ->
         val rows = if (localCatalog) catalog.downloaded.values.toList() else catalog.recordedRows
+        ReadingPageTitle(ActivityBook("novel", bookKey), catalog.title)
         DetailAccentScaffold(DetailCover.Novel(bookKey), topBar = { TopAppBar(title = { Text(catalog.title, maxLines = 1) },
             navigationIcon = { TextButton(onClick = onBack) { Text("← 返回") } }) }) { padding ->
             LazyColumn(Modifier.padding(padding).fillMaxSize().testTag("book_detail_list"),
@@ -370,6 +371,7 @@ internal fun OfflineNovelContent(
     var speechOpen by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     val chapter = current?.snapshot?.chapter
+    ReadingPageTitle(ActivityBook("novel", novelKey), catalog.title)
     val rows = remember(catalog) { catalog.downloaded.values.toList() }
     val visibleRow = remember(catalog, chapter) { rows.indexOf(chapter?.diskRow?.let(catalog::resolve)) }
 
@@ -596,6 +598,7 @@ private fun OfflineNovelSettingsButton(onClick: () -> Unit) {
 private fun OfflineNovelSettingsDialog(guide: NovelGuideSettings, han: NovelHanSettings, aliases: NovelAliasSettings, onClose: () -> Unit) {
     AlertDialog(onDismissRequest = onClose,
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            ReaderPagesEntry(onClose)
             NovelHanControls(han)
             NovelAliasEditor(aliases)
             NovelGuideControls(guide)
@@ -644,9 +647,13 @@ private fun OfflineNovelChapterBody(
     val paragraphs = remember(chapter) { NovelReadingTime.bodyParagraphs(chapter.content, chapter.name) }
     val percentIndex = (startPct.coerceIn(0, 100).toLong() * paragraphs.size / 100).toInt()
     val target = (position?.anchor?.paragraph ?: percentIndex.coerceAtMost(paragraphs.lastIndex)).coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = target)
+    val listState = rememberPageList(novelKey, chapter, 0, target, canRestore = position == null, visible = visible)
     var lookupSelection by rememberSaveable(novelKey, chapter.url) { mutableStateOf<DictionarySelection?>(null) }
     val readingVisible = visible && lookupSelection == null
+    if (readingVisible && listState.layoutInfo.visibleItemsInfo.isNotEmpty()) {
+        val pct = if (paragraphs.isEmpty()) 0 else (100L * listState.firstVisibleItemIndex / paragraphs.size).toInt()
+        ReportNovelPage(novelKey, chapter.index, chapter.url, pct, chapter.name)
+    }
     if (readingVisible) RememberOfflineWidgetPosition(novelKey, false, chapter.url, chapter.name, listState, paragraphs.size)
     lookupSelection?.let { ReaderDictionaryDialog(it,null) { lookupSelection = null } }
     val layouts = remember(chapter) { mutableStateMapOf<Int, TextLayoutResult>() }
@@ -853,6 +860,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             }
         }
         val currentSlot = anchoredSlot ?: listState.firstVisibleItemIndex
+        if (current != null && currentSlot in images.indices) {
+            ReportMangaPage(source, comicId, chapterIdx, current.id, current.label, currentSlot + 1)
+        }
         fun seekSlot(target: Int) {
             if (target !in images.indices) return
             handsFree.stop()

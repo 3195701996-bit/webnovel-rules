@@ -2214,6 +2214,9 @@ fun MangaReaderScreen(
                 }
                 else -> key(source, comicId, localCatalog, d.readingChapters[chapterIndex].id, paged, showSpreads, chapterLoadGeneration) {
                     val ch = d.readingChapters[chapterIndex]
+                    if (userNavigated && loadedChapterId == ch.id && !awaitingBookmarkedPage) {
+                        ReportMangaPage(source, comicId, chapterIndex, ch.id, ch.label, liveOriginalPage, d.title)
+                    }
                     if (scan.slot >= 0 && loadedChapterId == ch.id) {
                         MangaScanComparison(scan, p.count, { i -> p.originalPage(i + 1) }, loader, read = { i, file ->
                             val shown = pageRequest(d.source, d.comicId, ch.id, p, i).data.toString()

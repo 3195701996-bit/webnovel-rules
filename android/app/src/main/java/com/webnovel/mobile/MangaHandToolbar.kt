@@ -69,6 +69,7 @@ internal fun MangaToolbarDialog(prefs: MangaHandPreferences, dismiss: () -> Unit
         title = { Text("阅读工具") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                ReaderPagesEntry(dismiss)
                 TextButton(onClick = onTurnSettings) { Text("翻页与快捷键") }
                 Text("操作栏布局", style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {

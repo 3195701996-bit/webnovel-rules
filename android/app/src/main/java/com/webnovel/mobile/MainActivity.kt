@@ -618,8 +618,17 @@ private fun HomeScaffold(
     onShortcutHandled: (ReaderShortcutRequest) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val stack = rememberSaveable(saver = DestStackSaver) { mutableStateListOf<Dest>() }
     val context = LocalContext.current
+    val readingPages = remember(context) { ReadingPages(context) }
+    val stack = rememberSaveable(saver = DestStackSaver) {
+        mutableStateListOf<Dest>().also { routes -> readingPages.launchPage(context)?.let(routes::add) }
+    }
+    var pageListOpen by remember { mutableStateOf(false) }
+    val foreground = stack.lastOrNull()
+    DisposableEffect(foreground) {
+        readingPages.enter(foreground)
+        onDispose { }
+    }
     LaunchedEffect(gateway, ep) {
         if (ep != null) ExcerptVault.changes.collect {
             try { ExcerptVault.sync(context, gateway, ep.port) }
@@ -675,6 +684,26 @@ private fun HomeScaffold(
         }
     }
 
+    fun switchPage(page: ReadingPage?) {
+        pageListOpen = false
+        stack.forEachIndexed { i, dest -> stateHolder.removeState(entryKey(dest, i)) }
+        readingPages.enter(page?.dest)
+        stack.clear()
+        tab = 0
+        if (page != null) stack.add(page.dest)
+    }
+    if (pageListOpen && foreground !is PrivateReading) {
+        ReadingPagesDialog(readingPages, foreground?.pageBook(), switch = { page ->
+            if (page.book == foreground?.pageBook()) pageListOpen = false else switchPage(page)
+        }, close = { page ->
+            val index = readingPages.pages.indexOf(page)
+            readingPages.close(page.book)
+            if (page.book == foreground?.pageBook()) {
+                switchPage(readingPages.pages.getOrNull(index) ?: readingPages.pages.lastOrNull())
+            }
+        }, shelf = { switchPage(null) }, dismiss = { pageListOpen = false })
+    }
+
     if (shortcut != null) {
         key(shortcut) {
             ReaderShortcutEntry(gateway, ep, shortcut) { dest ->
@@ -706,7 +735,11 @@ private fun HomeScaffold(
     if (stack.isNotEmpty()) {
         BackHandler { pop() }
         val entry = stack.last()
-        stateHolder.BookReaderEntry(entryKey(entry, stack.lastIndex), entry, pop) {
+        val controls = remember(entry, readingPages) {
+            if (entry is PrivateReading) null else PageControls(readingPages, entry,
+                readingPages.resume(entry)) { pageListOpen = true }
+        }
+        stateHolder.BookReaderEntry(entryKey(entry, stack.lastIndex), entry, pop, controls) {
             val top = if (entry is PrivateReading) entry.reader else entry
             val ready = ep
             val readerGateway = if (entry is PrivateReading && ready != null) rememberPrivateReaderClient(ready) else gateway
@@ -727,8 +760,10 @@ private fun HomeScaffold(
                 top is Dest.OfflineNovel ->
                     OfflineNovelReaderScreen(top.key, top.index, onBack = pop, startRow = top.row, startPct = top.pct)
                 ready == null && top is Dest.Novel && top.localCatalog ->
-                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop, restoreProgress = !top.reread,
+                    OfflineNovelReaderScreen(top.key, top.index, onBack = pop, restoreProgress = !top.reread && controls?.restoring != true,
                         startRow = OfflineStore.OfflineNovelRow(top.index, top.url, ""), startPct = top.pct)
+                ready == null && top is Dest.Manga && top.localCatalog && top.trusted && top.startChapterId.isNotBlank() ->
+                    OfflineMangaReaderScreen(top.source, top.comicId, loader, top.startChapterId, top.page, onBack = pop)
                 top is Dest.OfflineManga ->
                     OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, panelEndpoint = ready, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
@@ -867,6 +902,7 @@ private fun HomeScaffold(
     }
 
     ReaderRootScaffold(tab, onSelectTab = { tab = it }, actions = {
+        if (tab == 0) TextButton(onClick = { pageListOpen = true }, modifier = Modifier.testTag("shelf_pages")) { Text("阅读页") }
         if (tab == 0 && ep == null) TextButton(onClick = { push(Dest.ExcerptTopics) }) { Text("摘录主题") }
         if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
         if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
