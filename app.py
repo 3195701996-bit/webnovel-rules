@@ -79,6 +79,7 @@ from server.state import (DATA_DIR, BOOKS_DIR, TASKS_DIR,          # noqa: F401
                           _check_jobs, _dir_size)  # 部分为测试兼容 re-export
 from server import novel_api as _novel_api
 from server import novel_calendar, novel_annotations
+from server import catalog_match
 from server import manga_metadata
 from server import manga_comicinfo
 from server import manga_volume_export
@@ -116,6 +117,7 @@ app.register_blueprint(novel_annotations.bp)
 app.register_blueprint(reader_han.bp)
 app.register_blueprint(manga_source_packages.bp)
 app.register_blueprint(_manga_api.bp)
+app.register_blueprint(catalog_match.bp)
 app.register_blueprint(manga_metadata.bp)
 app.register_blueprint(manga_comicinfo.bp)
 app.register_blueprint(manga_volume_export.bp)

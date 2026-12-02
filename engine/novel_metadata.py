@@ -4,23 +4,28 @@ import json
 import os
 
 from .app_utils import atomic_write, text_write_lock
+from .epub_assets import ASSET_NAME
 
 FILENAME = '_metadata.json'
 
 
 def _valid_record(saved, book_url):
-    return (isinstance(saved, dict) and type(saved.get('version')) is int
-            and saved.get('version') == 1 and isinstance(book_url, str) and bool(book_url)
-            and saved.get('book_url') == book_url
-            and isinstance(saved.get('metadata'), dict)
-            and bool(saved['metadata'])
-            and not set(saved['metadata']) - {'name', 'author'}
-            and all(isinstance(value, str) and len(value) <= 300
-                    for value in saved['metadata'].values())
-            and bool(saved['metadata'].get('name', '').strip()))
+    if not isinstance(saved, dict):
+        return False
+    manual = saved.get('metadata')
+    external = saved.get('catalog_fields', {})
+    limits = {'name': 300, 'author': 300, 'intro': 8000, 'epub_cover': 70}
+    return (type(saved.get('version')) is int and saved['version'] == 1 and bool(book_url)
+            and saved.get('book_url') == book_url and isinstance(manual, dict)
+            and isinstance(external, dict) and not set(manual) - {'name', 'author'}
+            and not set(external) - limits.keys()
+            and all(isinstance(v, str) and len(v) <= 300 for v in manual.values())
+            and (bool(manual.get('name', '').strip()) or (not manual and bool(external)))
+            and all(isinstance(v, str) and v.strip() and len(v) <= limits[k] for k, v in external.items())
+            and ('epub_cover' not in external or bool(ASSET_NAME.fullmatch(external['epub_cover']))))
 
 
-def overlay_metadata(state_path, state):
+def overlay_metadata(state_path, state, *, include_catalog=True):
     if not isinstance(state, dict) or not isinstance(state.get('book'), dict):
         return state
     try:
@@ -33,6 +38,8 @@ def overlay_metadata(state_path, state):
             return state
         fields = {key: value for key, value in fields.items()
                   if key in ('name', 'author') and isinstance(value, str) and value.strip()}
+        if include_catalog:
+            fields.update(saved.get('catalog_fields', {}))
         return dict(state, book=dict(state['book'], **fields))
     except (OSError, ValueError, TypeError, AttributeError):
         return state
@@ -77,7 +84,17 @@ def save_metadata(state_path, revision, fields):
         if os.path.islink(sidecar):
             raise ValueError('元数据记录不能是符号链接')
         # Preserve previously confirmed fields, even if this preview changes only one.
-        merged = {key: info.get(key, '') for key in ('name', 'author')}
+        with open(state_path, encoding='utf-8') as stream:
+            original = overlay_metadata(state_path, json.load(stream), include_catalog=False)['book']
+        merged = {key: original.get(key, '') for key in ('name', 'author')}
         merged.update(fields)
-        atomic_write(sidecar, {'version': 1, 'book_url': info['book_url'], 'metadata': merged})
+        # A later source repair supersedes external values only for the fields it confirms.
+        saved = {'version': 1, 'book_url': info['book_url'], 'metadata': merged}
+        if os.path.isfile(sidecar):
+            with open(sidecar, encoding='utf-8') as stream:
+                external = json.load(stream).get('catalog_fields', {})
+            remaining = {k: v for k, v in external.items() if k not in fields}
+            if remaining:
+                saved['catalog_fields'] = remaining
+        atomic_write(sidecar, saved)
         return merged

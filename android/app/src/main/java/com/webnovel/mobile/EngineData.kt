@@ -458,6 +458,7 @@ data class BookDetail(
     val sourceUid: String = "",
     val bookUrl: String = "",
     val contentTopics: List<ContentTopic> = sourceTopics(tags),
+    val coverAsset: String? = null,
 ) {
     val canAdjustTxtChapters: Boolean get() = localImport && originalFormat == "txt"
 
@@ -1062,6 +1063,9 @@ object EngineData {
                 },
                 unavailable = publisher?.optBoolean("unavailable") == true,
             ),
+            coverAsset = (o.opt("cover_asset") as? String)?.takeIf {
+                Regex("[a-f0-9]{64}\\.(png|jpg|gif|webp)").matches(it)
+            },
             chapters = chapters,
         )
     }

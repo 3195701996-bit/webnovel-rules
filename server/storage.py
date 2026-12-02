@@ -478,7 +478,7 @@ def _clear_chapter_caches(state_path, only, selected, deleted, kept, notes):
     """Read, remove and publish under the caller's book catalog lock."""
     freed = 0
     directory = state_path.parent
-    state = load_book_state(str(state_path)) or {}
+    state = load_book_state(str(state_path), include_catalog=False) or {}
     chapters = state.get("chapters", []) or []
     failed = dict(state.get("failed") or {})
     if only is not None and not isinstance(only, str):

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -158,6 +159,7 @@ fun BookDetailScreen(
     var showRecap by rememberSaveable(bookKey) { mutableStateOf(false) }
     var exportNotes by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showReaderEdition by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var showCatalogMatch by rememberSaveable { mutableStateOf(false) }
     var showMetadata by rememberSaveable(bookKey) { mutableStateOf(false) }
     var showTxtChapters by rememberSaveable(bookKey) { mutableStateOf(false) }
     var toolsExpanded by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -317,7 +319,7 @@ fun BookDetailScreen(
     }
 
     BackHandler(enabled = toolsExpanded) { toolsExpanded = false }
-    DetailAccentScaffold(DetailCover.Novel(bookKey), revision = showReaderEdition) { pad ->
+    DetailAccentScaffold(DetailCover.Novel(bookKey), revision = showReaderEdition to detail?.coverAsset) { pad ->
         val d = detail
         val record = progress
         val localStart = if (localCatalog) catalog.localResume(record) else null
@@ -392,6 +394,7 @@ fun BookDetailScreen(
                             NovelToolGroup("正文与书库维护") {
                                 ReadingPositionEntry { showReadingPosition = true }
                                 if (d.chapters.any { it.downloaded }) RetentionEntry { showRetention = true }
+                                TextButton(onClick = { showCatalogMatch = true }) { Text("匹配外部书目") }
                                 if (!localCatalog && !d.localImport) {
                                     TextButton(onClick = ::checkForUpdates, enabled = !checking) { Text(if (checking) "检查中…" else "检查更新") }
                                     if (missingCount > 0) TextButton(onClick = ::downloadMissing) { Text("下载缺失章节（$missingCount）") }
@@ -422,6 +425,10 @@ fun BookDetailScreen(
                     NovelDetailPanes(information = { openCatalog ->
                         Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg, vertical = WnSpace.sm)) {
                             TextButton(onClick = onBack) { Text("← 返回") }
+                            d.coverAsset?.let { asset ->
+                                coil.compose.AsyncImage(java.io.File(OfflineStore.runtimeDir(ctx), "books/$bookKey/assets/$asset"),
+                                    "本地版本封面", Modifier.size(64.dp, 88.dp))
+                            }
                             NovelSummary(d, record, if (localCatalog) catalog.size else null, introExpanded) { introExpanded = !introExpanded }
                             Spacer(Modifier.height(WnSpace.sm))
                             if (!record?.note.isNullOrBlank()) Text(record?.note.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -512,6 +519,7 @@ fun BookDetailScreen(
                 onApplied = { showTxtChapters = false; reload() })
         }
     }
+    if (showCatalogMatch) CatalogMatchDialog(gateway, ep, bookKey, null, { showCatalogMatch = false }) { reload() }
     if (showMetadata) {
         NovelMetadataDialog(bookKey, ep.port, gateway, onClose = { showMetadata = false }, onChanged = { reload() })
     }

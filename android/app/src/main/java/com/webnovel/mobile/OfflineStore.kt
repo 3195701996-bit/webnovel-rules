@@ -191,6 +191,13 @@ object OfflineStore {
                 if (value is String && value.isNotBlank()) info.put(field, value)
             }
         }
+        if (metadata?.opt("version") == 1 && bookUrl.isNotBlank() && metadata.optString("book_url") == bookUrl) {
+            val external = metadata.optJSONObject("catalog_fields")
+            for ((field, limit) in mapOf("name" to 300, "author" to 300, "intro" to 8000)) {
+                val value = external?.opt(field)
+                if (value is String && value.isNotBlank() && value.length <= limit) info.put(field, value)
+            }
+        }
         return info
     }
 

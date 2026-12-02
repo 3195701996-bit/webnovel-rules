@@ -1,0 +1,19 @@
+<dialog id="catalog-match" aria-labelledby="catalog-match-title">
+  <h2 id="catalog-match-title">匹配外部书目</h2>
+  <p>向 Open Library 查询。只发送填写的 ISBN，或书名和作者。</p>
+  <fieldset>
+    <form class="catalog-search">
+      <label>ISBN<input name="isbn" maxlength="24" placeholder="ISBN-10 或 ISBN-13"></label>
+      <label>书名<input name="title" maxlength="300"></label>
+      <label>作者<input name="author" maxlength="300"></label>
+      <button type="submit">搜索书目</button>
+    </form>
+    <section data-results aria-label="候选版本"></section>
+    <section data-preview aria-label="字段预览"></section>
+    <button type="button" data-apply hidden>应用选中字段</button>
+  </fieldset>
+  <p data-status role="status"></p>
+  <button type="button" data-undo hidden>恢复匹配前资料</button>
+  <button type="button" data-cancel-undo hidden>保留当前资料</button>
+  <button type="button" data-close>关闭</button>
+</dialog>

@@ -1735,7 +1735,7 @@ def api_book_chapter_retry(book_key, idx):
     book_key = _safe_seg(book_key, "书籍")
     """重新爬取单个章节（失败章节手动重爬）。同步执行，返回新内容。"""
     d = os.path.join(BOOKS_DIR, book_key)
-    state = load_book_state(os.path.join(d, "_state.json"))
+    state = load_book_state(os.path.join(d, "_state.json"), include_catalog=False)
     if not state:
         abort(404, "书籍不存在")
     if state.get("local_import"):
@@ -2006,7 +2006,7 @@ def api_book_chapter(book_key, idx):
             try:
                 from engine.txt_catalog import catalog_change
                 with catalog_change(Path(d)):
-                    latest = load_book_state(state_path) or {}
+                    latest = load_book_state(state_path, include_catalog=False) or {}
                     done = list(latest.get("completed") or [])
                     if entry["url"] in done and not chapter_cache_valid(cp):
                         done.remove(entry["url"])

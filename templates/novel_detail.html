@@ -122,6 +122,7 @@
 <link rel="stylesheet" href="/static/css/detail_accent.css">
 <link rel="stylesheet" href="/static/css/work_retention.css">
 <link rel="stylesheet" href="/static/css/reading_position.css">
+<link rel="stylesheet" href="/static/css/catalog_match.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -193,6 +194,7 @@
         <a class="op-btn" id="original-file" hidden download>保存导入原文件</a>
         <button class="op-btn" id="reader-export-btn" type="button">导出电子书</button>
         <button class="op-btn" id="metadata-btn" type="button">刷新书名与作者</button>
+        <button class="op-btn" id="catalog-match-open" type="button" aria-haspopup="dialog">匹配外部书目</button>
         <button class="op-btn danger" id="del-btn">🗑 删除</button>
       </div>
     </div>
@@ -278,6 +280,8 @@
 <script src="/static/js/novel_volume_export.js"></script>
 <script src="/static/js/epub_update.js"></script>
 <script src="/static/js/reader_export.js"></script>
+{% include 'catalog_match.html' %}
+<script src="/static/js/catalog_match.js"></script>
 <script src="/static/js/novel_metadata.js"></script>
 <script src="/static/js/novel_txt_chapters.js"></script>
 <script src="/static/js/novel_recap.js"></script>
@@ -466,7 +470,8 @@ async function loadLibraryMode() {
     const asset = d.cover_asset ? bookPath + '/assets/' + encodeURIComponent(d.cover_asset) : '';
     setCover(asset, asset || bookPath + '/local-cover');
     $('#book-progress').textContent = '';
-    if (d.intro) { $('#intro-text').textContent = d.intro; $('#intro').style.display = ''; }
+    $('#intro-text').textContent = d.intro || '';
+    $('#intro').style.display = d.intro ? '' : 'none';
     const info = [];
     if (d.total) info.push('<span class="info-item">共 ' + d.total + ' 章</span>');
     if (d.done !== undefined) info.push('<span class="info-item">已下载 ' + d.done + ' 章</span>');
@@ -870,6 +875,7 @@ async function loadSearchDetail(src, gen, signal, work, fromLink) {
 
 const configureTxtChapters = KEY ? mountNovelTxtChapters(KEY) : null;
 if (KEY) {
+  mountCatalogMatch("/api/books/" + encodeURIComponent(KEY) + "/catalog-match", loadLibraryMode);
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
   const openBatches = mountCleaningBatches(KEY, requestJSON, loadLibraryMode);
   $('#clean-batches-open').onclick = () => openBatches();

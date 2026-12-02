@@ -171,6 +171,7 @@
 <link rel="stylesheet" href="/static/css/work_retention.css">
 <link rel="stylesheet" href="/static/css/reading_position.css">
 <link rel="stylesheet" href="/static/css/manga_source_migration.css">
+<link rel="stylesheet" href="/static/css/catalog_match.css">
 </head>
 <body class="reader-shell shell-child">
 {% from 'reader_shell_nav.html' import work_parent %}
@@ -321,6 +322,7 @@
     <button type="button" class="op-btn" id="edition-button" aria-haspopup="dialog" hidden>作品版本</button>
     <button type="button" class="op-btn" id="related-button" aria-haspopup="dialog" hidden>相似作品</button>
     <button class="op-btn" type="button" id="edit-manga-metadata" aria-haspopup="dialog" disabled>编辑漫画资料</button>
+    <button class="op-btn" id="catalog-match-open" type="button" aria-haspopup="dialog">匹配外部书目</button>
     <a class="op-btn" id="reading-status" hidden>阅读状态</a>
     <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
   </div>
@@ -466,6 +468,8 @@
 <script src="/static/js/private_reading.js"></script>
 <script src="/static/js/detail_accent.js"></script>
 {% include 'content_advisories.html' %}
+{% include 'catalog_match.html' %}
+<script src="/static/js/catalog_match.js"></script>
 <script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
 <script src="/static/js/manga_local_manager.js"></script>
@@ -1125,6 +1129,7 @@ if (!SOURCE || !CID) {
   mountMangaVolumeExport($('#export-volumes'), $('#volume-export'), SOURCE, CID);
   mountMangaMetadataCbz($('#export-metadata-cbz'), $('#metadata-cbz'), SOURCE, CID, () => detail);
   mountMangaEinkExport($('#export-eink'), $('#eink-export'), SOURCE, CID, () => detail);
+  mountCatalogMatch("/api/manga/" + encodeURIComponent(SOURCE) + "/" + encodeURIComponent(CID) + "/catalog-match", load);
   mountMangaPersonalMetadata({
     button: $('#edit-manga-metadata'), dialog: $('#manga-metadata'),
     path: '/api/manga/' + encodeURIComponent(SOURCE) + '/' + encodeURIComponent(CID) + '/personal-metadata',

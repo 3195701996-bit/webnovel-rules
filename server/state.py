@@ -874,7 +874,7 @@ _book_state_cache = _OrderedDict()   # path -> (file fingerprint, data)
 _book_state_lock = threading.Lock()
 
 
-def load_book_state(path, default=None):
+def load_book_state(path, default=None, *, include_catalog=True):
     """带解析缓存的 _state.json 读取（语义同 load_json，失败返回 default）。
     返回的是共享对象——调用方只读；需要修改的调用方（单章重爬）改完
     落盘后必须 invalidate_book_state。"""
@@ -890,7 +890,7 @@ def load_book_state(path, default=None):
         if ent is not None and ent[0] == fp:
             _book_state_cache.move_to_end(path)
             from engine.novel_metadata import overlay_metadata
-            return overlay_metadata(path, ent[1])
+            return overlay_metadata(path, ent[1], include_catalog=include_catalog)
     data = load_json(path, default)
     with _book_state_lock:
         _book_state_cache[path] = (fp, data)
@@ -898,7 +898,7 @@ def load_book_state(path, default=None):
         while len(_book_state_cache) > _BOOK_STATE_CACHE_MAX:
             _book_state_cache.popitem(last=False)
     from engine.novel_metadata import overlay_metadata
-    return overlay_metadata(path, data)
+    return overlay_metadata(path, data, include_catalog=include_catalog)
 
 
 def invalidate_book_state(path):

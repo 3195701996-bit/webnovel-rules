@@ -1,0 +1,10 @@
+#catalog-match {box-sizing:border-box;width:min(36rem,96vw);max-height:88dvh;overflow:auto;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:1rem}
+#catalog-match fieldset {border:0;padding:0;min-width:0}
+#catalog-match label {display:block;margin:.4rem 0}
+#catalog-match input:not([type=checkbox]),#catalog-match textarea {display:block;box-sizing:border-box;width:100%;padding:.6rem;font:inherit}
+#catalog-match button {min-height:48px;margin:.2rem;padding:.4rem .8rem;cursor:pointer}
+#catalog-match p {white-space:pre-wrap;overflow-wrap:anywhere}
+#catalog-match article {padding:.5rem 0;border-top:1px solid var(--border)}
+#catalog-match [hidden] {display:none}
+#catalog-match img {max-width:8rem;max-height:11rem;object-fit:contain}
+#catalog-match::backdrop {background:#0008}

@@ -923,7 +923,7 @@ class CrawlTask:
         bd = self.book.to_dict() if self.book else {}
         bd['source_uid'] = self.source.get('uid', '')
         from .novel_metadata import overlay_metadata
-        bd = overlay_metadata(self.state_file, {'book': bd})['book']
+        bd = overlay_metadata(self.state_file, {'book': bd}, include_catalog=False)['book']
         if self.book:
             self.book.name = bd.get('name', self.book.name)
             self.book.author = bd.get('author', self.book.author)
@@ -962,7 +962,7 @@ class CrawlTask:
             with open(self.state_file, encoding='utf-8') as f:
                 st = json.load(f)
             from .novel_metadata import overlay_metadata
-            st = overlay_metadata(self.state_file, st)
+            st = overlay_metadata(self.state_file, st, include_catalog=False)
             self._added_at_ms = st.get('added_at_ms')
             self._activity_initialized = True
             self.book = Book(self.source, st['book'].get('book_url', self.book_url))

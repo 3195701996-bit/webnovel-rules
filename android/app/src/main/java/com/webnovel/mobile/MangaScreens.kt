@@ -355,6 +355,7 @@ fun MangaDetailScreen(
     var showSourceMigration by rememberSaveable(source, comicId, localCatalog) { mutableStateOf(false) }
     var showReadingPosition by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showRetention by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var showCatalogMatch by rememberSaveable { mutableStateOf(false) }
     var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showEinkExport by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -848,6 +849,7 @@ fun MangaDetailScreen(
                                         TextButton(onClick = { open(shelfManga(d.title, source, comicId, localCatalog, d.author, d.tags)) }) { Text("书架分组") }
                                     }
                                     WorkTagButton(gateway, ep, ActivityBook.manga(source, d.comicId.ifBlank { comicId }))
+                                    TextButton(onClick = { showCatalogMatch = true }) { Text("匹配外部书目") }
                                     TextButton(onClick = { showMetadata = true }) { Text("编辑漫画资料") }
                                 }
                                 if (d.downloadedCount > 0 || d.partialDownloaded.isNotEmpty()) ReadingPositionEntry { showReadingPosition = true }
@@ -1371,6 +1373,7 @@ fun MangaDetailScreen(
     }
     if (showMetadataCbz) MangaMetadataCbzDialog(gateway, ep, source, detail?.comicId ?: comicId,
         detail?.title.orEmpty(), onDismiss = { showMetadataCbz = false }, onSave = ::saveExport)
+    if (showCatalogMatch) CatalogMatchDialog(gateway, ep, comicId, source, { showCatalogMatch = false }) { MangaReadCache.invalidateMetadata(source, comicId); reload() }
     if (showMetadata) detail?.let { current ->
         MangaPersonalMetadataDialog(gateway, ep, source, comicId, current, loader, localCatalog,
             onDismiss = { showMetadata = false }, onSaved = {
