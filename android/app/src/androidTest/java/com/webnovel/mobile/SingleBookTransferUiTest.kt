@@ -15,7 +15,7 @@ class SingleBookTransferUiTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     private fun click(text: String) {
-        rule.waitUntil(45_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(45_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
         rule.onAllNodesWithText(text).onLast().performClick()
     }
 
@@ -44,10 +44,15 @@ class SingleBookTransferUiTest {
             rule.closeNovelTools()
             click("← 返回")
             assertTrue(dir.deleteRecursively())
-            rule.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText("导入单书转移包"))
+            // Returning to a populated shelf can select Recents; removing its only book opens the empty shelf.
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithText("导入单书转移包").fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()
+            }
+            if (rule.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()) click("已缓存")
             click("导入单书转移包")
             rule.pickDocumentNode { it.text?.toString() == name }
-            rule.waitUntil(30_000) { rule.onAllNodesWithText("确认后加入本机书库。").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(30_000) { rule.onAllNodesWithText("确认后加入本机书库。").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             assertFalse(dir.exists())
             click("确认导入")
             rule.waitUntil(30_000) { chapter.isFile && rule.onAllNodesWithText("开始阅读").fetchSemanticsNodes().isNotEmpty() }
