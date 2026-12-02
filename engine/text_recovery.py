@@ -49,8 +49,17 @@ def rule_original(book_dir, filename, current):
         return current, None
     except (ValueError, OSError) as exc:
         raise ValueError('章节的规则版本记录无法读取，请检查备份') from exc
+    pointer = origin
+    if isinstance(origin, dict):
+        pairs = origin.get('edges')
+        if (set(origin) != {'original', 'edges'} or not isinstance(pairs, list)
+                or any(not isinstance(pair, list) or len(pair) != 2 or pair[0] not in ('章首', '章末')
+                       or not isinstance(pair[1], str) or not re.fullmatch(r'[a-f0-9]{64}', pair[1])
+                       for pair in pairs)):
+            raise ValueError('章节的边界文字记录无法核对')
+        pointer = origin['original']
     try:
-        record = _read_archive(book_dir, origin)
+        record = _read_archive(book_dir, pointer)
     except FileNotFoundError as exc:
         raise ValueError('这版章节的清洗前原件缺失，请检查备份') from exc
     if record.get('filename') != filename:

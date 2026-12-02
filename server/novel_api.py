@@ -2530,6 +2530,51 @@ def api_cleaning_batches(book_key, batch=None, ident=None):
     return response
 
 
+@bp.get("/api/books/<book_key>/reclean/repeated")
+@bp.get("/api/books/<book_key>/reclean/repeated/<group>")
+@bp.post("/api/books/<book_key>/reclean/repeated")
+@_serialize_catalog_change
+def api_book_repeated_lines(book_key, group=None):
+    from engine import cleaning_batches, repeated_footers
+    from engine.cleaning_rules import ReviewError
+
+    key = _safe_seg(book_key, "书籍")
+    directory = Path(BOOKS_DIR) / key
+    if directory.is_symlink():
+        return _err_json("书籍路径异常", 409)
+    state = load_book_state(str(directory / "_state.json"))
+    if not state:
+        abort(404, "书籍不存在")
+    chapters = state.get("chapters") or []
+    try:
+        if request.method == "POST":
+            request.max_content_length = 2 << 20
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise ReviewError("请选择已核对的重复文字")
+            result = repeated_footers.apply(directory, chapters, data.get("revision"),
+                                            data.get("group"), data.get("exclude"))
+            result["txt_rebuilt"] = False
+            if result["changed"]:
+                rebuilt, error = _rebuild_book_txt_local(key, str(directory), chapters)
+                result["txt_rebuilt"] = rebuilt
+                cleaning_batches.export_result(directory, result["batch_id"], error)
+                if not rebuilt:
+                    result["failed"].append({"index": 0, "reason": "全文导出需要从清洗批次重试"})
+        else:
+            page = request.args.get("page", "1")
+            if not re.fullmatch(r"[1-9][0-9]{0,8}", page):
+                raise ReviewError("页码无效")
+            result = repeated_footers.listing(directory, chapters, int(page), group, request.args.get("revision"))
+    except ReviewError as exc:
+        return _err_json(str(exc), exc.status)
+    except (ValueError, OSError):
+        return _err_json("章节或清洗存档无法读取，请检查本机文件后重试", 409)
+    response = jsonify(result)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.route("/api/books/<book_key>/reclean/recovery")
 def api_book_reclean_recovery(book_key):
     """只返回原文存档身份/可恢复状态，不返回原文正文。"""

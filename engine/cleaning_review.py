@@ -100,6 +100,11 @@ def _proposal(directory, chapter, raw, config, trace=None):
         trace[:0] = [f"自定义规则 {i}（命中 {n} 处）" for i, n in enumerate(hits, 1) if n]
     if retained:
         after = raw
+    elif isinstance(origin, dict):
+        # Reapplying an edited source rule starts from its first original.
+        # Replay only the boundary lines explicitly confirmed on this edition.
+        from .chapter_edges import trim_edges
+        after = trim_edges(after, chapter, origin["edges"])
     return after, retained, hits, origin
 
 
