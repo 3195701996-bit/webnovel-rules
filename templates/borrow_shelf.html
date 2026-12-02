@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>临时借阅书架</title>
+{% if mode == 'setup' %}<script src="/static/js/borrow_guard.js"></script>{% endif %}
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+main {overflow-wrap:anywhere;max-width:44rem;margin:auto;padding:1rem}
+nav, form, article {margin-block:1rem}
+label {display:block;padding-block:.4rem} button {padding:.5rem .85rem}
+ul {padding-inline-start:0;list-style:none} li {padding:.4rem 0}
+[data-work] img {width:3rem;height:4rem;object-fit:contain;vertical-align:middle;margin-right:.7rem}
+article {line-height:1.85} article img {max-width:100%;display:block;margin:auto}
+</style>
+</head><body><main>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+{% if mode == 'setup' %}
+<a href="/library?view=settings">返回设置</a><h1>临时借阅书架</h1>
+{% if enabled %}<form method="post" autocomplete="off">
+<fieldset><legend>选择借出的已下载作品</legend>
+{% for id, work in choices.items() %}<label><input type="checkbox" name="works" value="{{ id }}">
+{{work.title}} · {{'漫画' if work.source else '小说'}} · {{work.hint}} <small>{{work.key}}</small></label>
+{% else %}<p>还没有可借出的已下载作品。</p>{% endfor %}</fieldset>
+<p>请确认访问密码仅由机主掌握。当前浏览器将切换为只读借阅书架，结束借阅需要再次输入密码。</p>
+<label>机主访问密码 <input type="password" name="password" required autocomplete="off"></label>
+<input type="hidden" name="ready" id="ready"><button id="begin" disabled>开始借阅</button>
+<noscript>请允许此浏览器运行脚本，以便同时切换已打开的书库标签页。</noscript></form>
+<script>
+try {
+  localStorage.setItem('borrow-view-change', String(Date.now()));
+  document.querySelector('#ready').value = '1';
+  document.querySelector('#begin').disabled = false;
+} catch { document.querySelector('#begin').after('请允许此浏览器同步标签页后再开始借阅。'); }
+</script>
+{% else %}<p>请先在 Web 服务配置机主独自保管的访问密码，再选择借出的作品。</p>{% endif %}
+{% elif mode == 'shelf' %}
+<h1>临时借阅书架</h1><label>搜索借阅作品 <input id="search" type="search" autocomplete="off"></label>
+<button id="history" type="button" aria-pressed="false">本次阅读记录</button>
+<ul>{% for work in works %}<li data-work="{{loop.index}}" data-name="{{work.title}}">
+<a href="{{url_for('borrow.book',number=loop.index)}}"><img onerror="this.hidden=true" alt="{{work.title}}封面" src="{{url_for('borrow.cover',number=loop.index)}}">{{work.title}}</a>
+</li>{% endfor %}</ul><p id="empty" hidden>没有匹配的借阅作品</p>
+<details{% if error %} open{% endif %}><summary>机主结束借阅</summary>
+<form action="{{url_for('borrow.end')}}" method="post" autocomplete="off">
+<label>机主访问密码 <input type="password" name="password" required autocomplete="off"></label>
+<button>验证并结束借阅</button></form></details>
+<script>
+localStorage.setItem('borrow-view-change', String(Date.now()));
+const visited = JSON.parse(sessionStorage.getItem('borrow-history-' + {{history_id|tojson}}) || '[]');
+const search = document.querySelector('#search'), historyButton = document.querySelector('#history');
+function filterWorks() {
+  let count = 0;
+  for (const row of document.querySelectorAll('[data-work]')) {
+    row.hidden = !row.dataset.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()) ||
+      (historyButton.getAttribute('aria-pressed') === 'true' && !visited.includes(Number(row.dataset.work)));
+    if (!row.hidden) count++;
+  }
+  document.querySelector('#empty').hidden = count > 0;
+}
+historyButton.onclick = () => {
+  historyButton.setAttribute('aria-pressed', historyButton.getAttribute('aria-pressed') !== 'true');
+  historyButton.textContent = historyButton.getAttribute('aria-pressed') === 'true' ? '全部借阅作品' : '本次阅读记录';
+  filterWorks();
+};
+search.oninput = filterWorks;
+filterWorks();
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+</script>
+{% elif mode == 'book' %}
+<a href="{{url_for('borrow.shelf')}}">返回借阅书架</a><h1>{{work.title}}</h1>
+<ul>{% for ident, label in chapters %}<li><a href="{{url_for('borrow.chapter',number=number,ident=ident)}}">{{label}}</a></li>
+{% else %}<li>这部作品的离线内容已不可用。</li>{% endfor %}</ul>
+{% else %}
+<nav><a href="{{url_for('borrow.book',number=number)}}">返回借阅目录</a> · <a href="{{url_for('borrow.shelf')}}">返回借阅书架</a></nav>
+<h1>{{title}}</h1><article>
+{% for page in pages %}<img loading="lazy" alt="第 {{loop.index}} 页" src="{{url_for('borrow.picture',number=number,ident=ident,page=page)}}">{% endfor %}
+{% for line in lines %}{% if images.get(line) is mapping and images[line].file %}
+<img loading="lazy" alt="{{images[line].alt or '插图'}}" src="{{url_for('borrow.illustration',number=number,name=images[line].file)}}">
+{% else %}<p>{{line}}</p>{% endif %}{% endfor %}</article>
+<script>
+const key = 'borrow-history-' + {{history_id|tojson}};
+const historyRows = JSON.parse(sessionStorage.getItem(key) || '[]');
+if (!historyRows.includes({{number}})) sessionStorage.setItem(key, JSON.stringify([...historyRows, {{number}}]));
+</script>
+{% endif %}
+</main></body></html>

@@ -86,6 +86,7 @@ from server import manga_volume_export
 from server import download_links
 from server import task_mail_api
 from server import audiobooks
+from server import borrow_shelf
 from server import novel_audio_pair
 from server import mihon_import
 from server import book_activity, manga_merged_catalog, manga_source_migration, reading_position
@@ -125,6 +126,7 @@ app.register_blueprint(download_links.bp)
 app.register_blueprint(task_mail_api.bp)
 app.register_blueprint(audiobooks.bp)
 app.register_blueprint(novel_audio_pair.bp)
+app.register_blueprint(borrow_shelf.bp)
 app.register_blueprint(mihon_import.bp)
 app.register_blueprint(book_activity.bp)
 app.register_blueprint(reading_position.bp)
@@ -625,40 +627,43 @@ def _auth_ok():
     return request.cookies.get("wr_auth") == _auth_token
 
 
+def _verify_owner_password(password):
+    ip = request.remote_addr or "?"
+    with _lock:
+        now = time.time()
+        _prune_login_attempts(now)
+        attempt = _login_attempts.get(ip) or {"fails": 0, "locked_until": 0}
+        if attempt["locked_until"] > now:
+            wait = int(attempt["locked_until"] - now) + 1
+            return f"尝试次数过多，请 {wait} 秒后重试", 429
+        if _auth_enabled and password and hashlib.sha256(("wr" + password).encode()).hexdigest() == _auth_token:
+            _login_attempts.pop(ip, None)
+            return "", 200
+        fails = attempt["fails"] + 1
+        attempt.update(fails=fails, ts=now)
+        if fails >= 5 and fails % 5 == 0:
+            attempt["locked_until"] = now + min(1800, 60 * (2 ** (min(fails, 30) // 5 - 1)))
+        _login_attempts[ip] = attempt
+        return "密码错误", 401
+
+
+def _owner_cookie(response):
+    response.set_cookie("wr_auth", _auth_token, max_age=30 * 86400, httponly=True, samesite="Lax")
+    return response
+
+
+app.config["BORROW_AUTH"] = (lambda: _auth_enabled, _verify_owner_password, _owner_cookie)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login_page():
     if not _auth_enabled:
         return redirect("/")
     if request.method == "POST":
-        # 登录速率限制：按 IP 记失败次数，5 次失败锁定 60s，
-        # 之后每累计 5 次失败锁定时间翻倍（上限 30 分钟），防爆破
-        _ip = request.remote_addr or "?"
-        with _lock:
-            _prune_login_attempts(time.time())   # P3-4: 记录前清理过期/超限条目
-            _rec = _login_attempts.get(_ip) or {"fails": 0, "locked_until": 0,
-                                                "ts": 0}
-        if _rec["locked_until"] > time.time():
-            _wait = int(_rec["locked_until"] - time.time()) + 1
-            return render_template("login.html",
-                                   error=f"尝试次数过多，请 {_wait} 秒后重试"), 429
-        pwd = (request.form.get("password") or "").strip()
-        if pwd and hashlib.sha256(("wr" + pwd).encode()).hexdigest() == _auth_token:
-            with _lock:
-                _login_attempts.pop(_ip, None)
-            resp = redirect("/")
-            resp.set_cookie("wr_auth", _auth_token, max_age=30 * 86400,
-                            httponly=True, samesite="Lax")
-            return resp
-        with _lock:
-            _rec = _login_attempts.get(_ip) or {"fails": 0, "locked_until": 0,
-                                                "ts": 0}
-            _rec["fails"] += 1
-            _rec["ts"] = time.time()
-            if _rec["fails"] >= 5 and _rec["fails"] % 5 == 0:
-                _rec["locked_until"] = time.time() + min(
-                    1800, 60 * (2 ** (_rec["fails"] // 5 - 1)))
-            _login_attempts[_ip] = _rec
-        return render_template("login.html", error="密码错误"), 401
+        error, status = _verify_owner_password((request.form.get("password") or "").strip())
+        if error:
+            return render_template("login.html", error=error), status
+        return _owner_cookie(redirect("/"))
     return render_template("login.html", error="")
 
 
@@ -740,8 +745,13 @@ def _before_request():
     # R35: 跨站写操作拦截（CSRF）
     if request.method in _UNSAFE_METHODS and not _same_origin_ok():
         return jsonify({"error": "跨站请求被拒绝", "code": "CSRF_BLOCKED"}), 403
+    if not _is_mobile():
+        restricted = borrow_shelf.guard()
+        if restricted is not None:
+            return restricted
     # OPDS 的两条只读路由由其蓝图强制校验专用凭据；管理界面和 API 走原有站点登录。
-    if not _auth_enabled or request.path == "/login" or opds_publish.reader_request():
+    if (not _auth_enabled or request.path == "/login" or opds_publish.reader_request()
+            or getattr(g, "borrow_guest", False)):
         pass
     elif not _auth_ok():
         if request.path.startswith("/api/"):
@@ -756,6 +766,8 @@ def _before_request():
 
 @app.after_request
 def _after_request(response):
+    if _auth_enabled and not _is_mobile():
+        borrow_shelf.protect_browser_history(response)
     if request.path.startswith('/static/'):
         return response
     # P1-2: 图片类路径（阅读期每页一请求）豁免请求日志——与 Werkzeug 日志
