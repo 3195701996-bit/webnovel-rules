@@ -865,7 +865,12 @@ def novel_detail_page():
     """小说详情页（对齐漫画详情设计）：
     书库模式 ?key=xxx → /api/books/<key>（章节+下载状态）
     搜索模式 ?source_uid=&book_url=&name= → /api/search-detail（下载入口）"""
-    return render_template("novel_detail.html")
+    return private_reading.render_reader("novel_detail.html")
+
+
+@app.get("/books/<book_key>/buddy-notes")
+def novel_buddy_notes_page(book_key):
+    return private_reading.render_reader("novel_buddy_notes.html", book_key=_safe_seg(book_key, "书籍"))
 
 
 @app.get("/books/<book_key>/notes/mind-map")

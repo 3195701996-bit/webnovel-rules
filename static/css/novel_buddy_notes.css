@@ -1,0 +1,31 @@
+.buddy { max-width:74rem; margin:auto; padding:1rem clamp(.85rem,3vw,2.5rem) 3rem; overflow-wrap:anywhere; }
+.buddy [data-reader-parent], .buddy .shortcuts a { display:inline-flex; align-items:center; min-height:44px; }
+.buddy header { padding:.65rem 0; }
+.buddy h1 { font-size:clamp(1.65rem,3vw,2.1rem); }
+.buddy h2 { font-size:1.2rem; margin:0 0 .7rem; }
+.buddy fieldset { min-width:0; border:0; padding:0; }
+.buddy .shortcuts, .buddy .actions { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.buddy .shortcuts { column-gap:1.35rem; margin-bottom:1rem; border-bottom:1px solid var(--border); }
+.buddy-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:clamp(1rem,3vw,2.5rem); align-items:start; }
+.buddy-tools { display:grid; gap:1rem; }
+.buddy section { padding:1rem; border:1px solid var(--border); border-radius:var(--radius); scroll-margin-block:1rem; }
+.buddy label { display:block; font-weight:600; }
+.buddy input[type=file], .buddy select, .buddy textarea { width:100%; min-width:0; max-width:100%; font:inherit; color:inherit; margin:.3rem 0 .65rem; }
+.buddy select, .buddy textarea { border:1px solid var(--border); border-radius:var(--radius-sm); padding:.5rem; background:var(--bg); }
+.buddy select, .buddy .btn, .buddy input::file-selector-button { min-height:44px; }
+.buddy input::file-selector-button { margin-inline-end:.6rem; }
+.buddy textarea { display:block; resize:vertical; }
+.buddy .hint, .buddy #book-title, .buddy .byline { color:var(--text-secondary); }
+.buddy .hint, .buddy #counts { margin-bottom:.7rem; }
+.buddy [role=status]:not(:empty), .buddy #preview { margin-block:.6rem; }
+.buddy #preview .actions { margin-top:.6rem; }
+.buddy ul { list-style:none; }
+.buddy li { border-top:1px solid var(--border); padding:.8rem 0; }
+.buddy .byline { font-size:.9rem; }
+.buddy .body-text { white-space:pre-wrap; margin:.25rem 0; }
+.buddy .actions label { display:inline-flex; align-items:center; gap:.5rem; min-height:44px; font-weight:400; cursor:pointer; }
+.buddy .actions input { width:1.1rem; height:1.1rem; }
+.buddy li .actions { justify-content:space-between; }
+@media(max-width:800px) {
+  .buddy-layout { grid-template-columns:minmax(0,1fr); }
+}

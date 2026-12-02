@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>离线共读留言</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/novel_buddy_notes.css">
+</head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+{% set catalog = request.args.get('catalog') %}
+<main class="buddy" id="shell-main" tabindex="-1" data-key="{{ book_key }}">
+  {% if request.args.get('origin') == 'reader' %}
+  <a data-reader-parent href="{{ url_for('reader', book_key=book_key, catalog=catalog, ch=request.args.get('ch'), chapter_url=request.args.get('chapter_url'), private='1' if private else none) }}">返回阅读器</a>
+  {% else %}
+  <a data-reader-parent href="{{ url_for('novel_detail_page', key=book_key, catalog=catalog, private='1' if private else none) }}">返回作品</a>
+  {% endif %}
+  <header><h1>离线共读留言</h1><p id="book-title"></p></header>
+  {% if private %}
+  <p>当前为无痕阅读。请从普通阅读的作品详情打开共读留言。</p>
+  {% else %}
+  <p class="hint">读过对应的原文片段后，就能看到朋友留在那里的留言。</p>
+  <p id="load-status" role="status">正在读取本书留言…</p>
+  <button type="button" class="btn" id="retry" hidden>重新读取留言</button>
+  <fieldset id="workspace" aria-label="本书共读留言" hidden>
+    <nav class="shortcuts" aria-label="共读操作"><a href="#compose">写留言</a><a href="#receive">导入文件</a><a href="#messages">查看与导出</a></nav>
+    <div class="buddy-layout">
+      <div class="buddy-tools">
+        <section id="compose"><h2>写给同版本的朋友</h2>
+          <form id="write-form">
+            <label for="position">我读过的位置</label>
+            <select id="position" required></select>
+            <nav class="actions" id="position-pages" aria-label="已读位置分页" hidden>
+              <button class="btn" id="prev" type="button">上一页</button><span id="page-number"></span>
+              <button class="btn" id="next" type="button">下一页</button>
+            </nav>
+            <p id="position-help" class="hint"></p><p id="selected-position" class="hint" hidden></p>
+            <label for="note">留言正文</label>
+            <textarea id="note" rows="3" required></textarea>
+            <button type="submit" class="btn primary" id="save" disabled>保存到本机</button>
+            <p role="status" id="write-status"></p>
+          </form>
+        </section>
+        <section id="receive"><h2>导入朋友的留言</h2>
+          <label for="file">从本机选择 JSON 文件（最多 512 KiB）</label>
+          <input type="file" id="file" accept=".json,application/json">
+          <p id="file-status" role="status"></p>
+          <div id="preview" hidden><p id="preview-counts"></p><div class="actions">
+            <button class="btn primary" id="confirm" type="button">确认导入</button>
+            <button class="btn" id="cancel" type="button">取消</button>
+          </div></div>
+        </section>
+      </div>
+      <section id="messages"><h2>本书留言</h2>
+        <p id="counts"></p>
+        <ul id="items" aria-label="已解锁留言"></ul>
+        <p class="hint" id="export-help">勾选自己写的留言，保存为 JSON 后可自行交给朋友。每次最多 128 条。</p>
+        <button type="button" class="btn" id="export" disabled>导出所选留言</button>
+        <p role="status" id="list-status"></p>
+      </section>
+    </div>
+  </fieldset>
+  {% endif %}
+</main>
+<script src="/static/js/reader_child_parent.js"></script>
+{% if not private %}<script src="/static/js/common.js"></script><script src="/static/js/novel_buddy_notes.js"></script>{% endif %}
+</body></html>
