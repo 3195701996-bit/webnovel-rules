@@ -103,6 +103,7 @@ from server import content_advisories, discovery_feed, edition_links, rss_api, s
 from server import saved_searches as _saved_searches
 from server import web_capture
 from server import import_tag_rules
+from server import assistant_access, assistant_mcp
 from server import auto_backups, favorite_schedule, offline_dictionaries
 from server import shelves as _shelves
 from server import home_libraries
@@ -137,6 +138,7 @@ app.register_blueprint(_net_api.bp)
 app.register_blueprint(import_tag_rules.bp)
 app.register_blueprint(offline_dictionaries.bp)
 app.register_blueprint(favorite_schedule.bp)
+app.register_blueprint(assistant_access.bp)
 app.register_blueprint(auto_backups.bp)
 app.register_blueprint(_shelves.bp)
 app.register_blueprint(_saved_searches.bp)
@@ -1126,7 +1128,7 @@ _RUNTIME = _runtime_mod.RuntimeController(
                       ("load_persisted_state", _load_persisted_state),
                       ("repair_transactions", _boot_recover_repair_transactions),
                       ("recover_tasks", _recover_tasks)),
-    shutdown_hooks=(("mark_interrupted", _on_runtime_stop),),
+    shutdown_hooks=(("assistant_mcp", assistant_mcp.shutdown), ("mark_interrupted", _on_runtime_stop)),
     workers={"prewarm": _worker_prewarm,
              "manga-stats-verify": _worker_manga_stats_verify,
              "auto-follow": _worker_auto_follow,

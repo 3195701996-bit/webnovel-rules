@@ -195,7 +195,7 @@
 | 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) | [双端每日分钟目标与历史连续记录已验证](4.0.0-development.md#实际阅读时长与每日目标) |
 | 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) | [Web 与 Android 已验授权 Markdown 目录、增量同步、手工修改保护与原文回链](api/excerpt-vault.md) |
 | 095 | 缺少入口 | 与好友分享读书想法 | 按用户选择分享读物、阅读想法与评论，社区范围和隐私开关可单独设计。 | [微信读书](https://cdn.weread.qq.com/app/weread_user_agreement_android.html) | 已退出 · 个人书库范围 |
-| 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | 待核验 |
+| 096 | 缺少入口 | 把阅读库接入个人 AI 工具 | 通过标准接口向用户自己的助手开放授权范围内的书库检索和笔记。 | [Reader 自部署版](https://github.com/hectorqin/reader#readme) | [本人本机 MCP 逐版及逐条笔记授权](api/assistant-mcp.md) |
 | 097 | 缺少入口 | 自托管用户用量配额 | 为不同用户设置资源配额，避免家庭成员的大任务挤占共享服务。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | 已退出 · 个人书库范围 |
 | 098 | 可深化 | 离开页面后接收下载完成邮件 | 已有任务状态与手机前台服务；长任务结束可另发邮件，满足电脑自托管用户离站后的通知需求。 | [Lightnovel Crawler](https://github.com/lncrawl/lightnovel-crawler#readme) | [自托管 Web 已验小说与漫画离站投递、失败重试及重启去重](api/task-mail.md) |
 

@@ -2064,6 +2064,9 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
         SectionTitle("隐私")
         AppLockSettings()
+        ListRow("个人助手授权", "为本机 MCP 客户端选择书目和笔记", Modifier.testTag("assistant_access")) {
+            onOpen(Dest.Web("/settings/assistant", "个人助手授权"))
+        }
         AdvisoryPreferencesButton(gateway, ep)
         SectionTitle("高级 · 诊断")
         val s = summary

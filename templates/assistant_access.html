@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>个人助手授权</title><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+main.assistant{max-width:48rem;margin:auto;padding:1rem 1rem 6rem;overflow-wrap:anywhere}.assistant h2{margin-top:1.4rem}.assistant label,.assistant summary{display:block;padding:.5rem 0}.assistant fieldset{margin:1rem 0;padding:1rem}.assistant textarea,.assistant input[type=search]{box-sizing:border-box;width:100%;padding:.6rem}.assistant textarea{font-family:monospace}.assistant small{display:block;color:var(--text-secondary)}.assistant ul{padding-inline-start:1.4rem}
+</style></head><body class="reader-shell">
+{% if not mobile %}{% set destination='settings' %}{% include 'reader_shell_nav.html' %}{% endif %}
+<main class="assistant" id="shell-main"><h1>个人助手授权</h1>
+{% macro route(action) %}{{ url_for('assistant_access.' ~ action, mobile=mobile) }}{% endmacro %}
+{% macro name(b) %}{{ b.title }}{% if b.author %} · {{ b.author }}{% endif %} · {{ b.kind }} · {{ b.id[:12] }}{% endmacro %}
+{% if problem %}<p role="alert">{{ problem }}</p><a class="btn" href="{{ route('settings') }}">返回授权设置</a>
+{% elif conn %}
+<h2>本次授权范围</h2><p>可检索下列版本的书名和作者，笔记仅开放勾选时的摘录与批注。</p>
+<ul>{% for p in conn.scope %}<li>{{ name(p.book) }}{% if p.notes %}<ul>{% for n in p.notes %}<li>{{ n[2] }}</li>{% endfor %}</ul>{% else %}<small>仅书目</small>{% endif %}</li>{% endfor %}</ul>
+<p>{{ '客户端已连接' if conn.session else '等待客户端连接' }} · 剩余约 {{ remaining }} 分钟</p>
+{% if client_config %}<h2>连接本机客户端</h2><p>在这台设备的客户端中添加 Streamable HTTP 服务，并填写下面的地址和请求头。凭据仅在本页显示。客户端若将工具结果交给云模型，所选内容可能离开本机。</p>
+<label>服务地址<input readonly value="{{ conn.url }}"></label>
+<details><summary>显示请求头和客户端配置</summary><label>Authorization 请求头<input readonly value="Bearer {{ secret }}"></label>
+<label>客户端配置示例<textarea id="config" rows="10" readonly>{{ client_config|tojson(indent=2) }}</textarea></label>
+<button class="btn" type="button" id="copy">复制配置</button><span role="status" id="copied"></span></details>{% endif %}
+<form action="{{ route('revoke') }}" method="post"><input name="connection" type="hidden" value="{{ conn.id }}"><button class="btn">撤销本次授权</button></form>
+<a href="{{ route('settings') }}">刷新连接状态</a>
+{% elif review %}
+<form action="{{ route('connect') }}" method="post"><input name="draft" type="hidden" value="{{ draft }}">
+<h2>核对作品和笔记</h2><p>这些版本将开放书名和作者。可逐条勾选要分享的笔记，每条包含章名、原文摘录和批注。其他笔记继续私有。</p>
+{% for b in review %}<fieldset><legend>{{ name(b) }}</legend>
+{% for n in notes[b.id] %}<label><input type="checkbox" name="note" value="{{ b.id }}/{{ n.id }}/{{ n.revision }}"> {{ n.title }} · {{ n.quote }}{% if n.note %}<small>{{ n.note }}</small>{% endif %}</label>{% else %}<small>仅书目，没有可选笔记</small>{% endfor %}</fieldset>{% endfor %}
+<label>授权时长 <select name="minutes">{% for m in (5,15,30,60) %}<option value="{{ m }}" {{ 'selected' if m == 15 }}>{{ m }} 分钟</option>{% endfor %}</select></label>
+<button class="btn">允许一次客户端连接</button> <a href="{{ route('settings') }}">取消</a></form>
+{% else %}
+<p>为本机自选的 MCP 客户端开放指定书目。每次允许一个连接，可随时撤销。请在运行书库的同一设备上配置支持自定义请求头的客户端。</p>
+{% if books %}<form action="{{ route('review') }}" method="post"><label>筛选书名或作者<input type="search" id="filter"></label>
+<fieldset><legend>选择作品版本</legend>{% for b in books %}<label class="edition"><input type="checkbox" name="edition" value="{{ b.id }}"> {{ name(b) }}</label>{% endfor %}</fieldset><button class="btn">核对权限</button></form>
+{% else %}<p>本机没有可授权的小说版本或已导入 CBZ。</p>{% endif %}
+{% endif %}</main>
+<script>
+const filter = document.getElementById('filter');
+if (filter) {
+  filter.oninput = () => {
+    const query = filter.value.toLocaleLowerCase();
+    for (const row of document.querySelectorAll('.edition')) {
+      row.style.display = row.textContent.toLocaleLowerCase().includes(query) ? '' : 'none';
+    }
+  };
+}
+const copy = document.getElementById('copy');
+if (copy) {
+  copy.onclick = async () => {
+    const box = document.getElementById('config');
+    const status = document.getElementById('copied');
+    try {
+      await navigator.clipboard.writeText(box.value);
+      status.textContent = '已复制';
+    } catch {
+      box.focus();
+      box.select();
+      status.textContent = '请复制已选中的配置';
+    }
+  };
+}
+</script></body></html>
