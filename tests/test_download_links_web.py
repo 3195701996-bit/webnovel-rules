@@ -55,7 +55,10 @@ def drop_uris(page, text):
     session = page.context.new_cdp_session(page)
     data = {"items": [{"mimeType": "text/uri-list", "data": text},
                       {"mimeType": "text/plain", "data": "链接显示名称"}], "dragOperationsMask": 1}
-    box = page.locator("#download-links summary").bounding_box()
+    target = page.locator("#download-links summary")
+    # A long list of background jobs can place the target below the viewport.
+    target.hover()
+    box = target.bounding_box()
     for kind in ("dragEnter", "dragOver", "drop"):
         session.send("Input.dispatchDragEvent", {"type": kind, "x": box["x"] + 25, "y": box["y"] + 10, "data": data})
     session.detach()
