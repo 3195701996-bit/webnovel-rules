@@ -1656,7 +1656,7 @@ def api_spread_cbz(comic_id):
 
 @bp.route("/api/manga/<source>/<comic_id>")
 def api_manga_detail(source, comic_id, *, local_catalog=None):
-    def _ensure_identity(_payload):
+    def _ensure_identity(_payload, *, local_download_snapshot=None):
         """兜底：任何详情响应都必须带 source 与 comic_id（客户端据此查阅读进度）。
 
         历史教训（0.63.1）：quick 路径只给 "id"，客户端 comic_id 读成空串 →
@@ -1686,20 +1686,24 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
             # Canonicalize every response, including fresh/stale cache hits, so an
             # upgrade fixes existing catalogs without deleting downloads or caches.
             from engine.manga.download_manager import _sort_chapters
-            _old_ids = [str(c.get("id") or "") for c in
-                        list(_payload.get("volumes") or []) + list(_payload.get("chapters") or [])]
+            _old_ids = None
+            if "resume" in _payload:
+                _old_ids = [c.get("id") for field in ("volumes", "chapters")
+                            for c in _payload.get(field) or ()]
             for field in ("volumes", "chapters"):
                 if field in _payload and source != CBZ_SOURCE:
-                    _payload[field] = _sort_chapters(list(_payload.get(field) or []))
-            _new_ids = [str(c.get("id") or "") for c in
-                        list(_payload.get("volumes") or []) + list(_payload.get("chapters") or [])]
-            if _new_ids != _old_ids:
+                    rows = _payload[field]
+                    _payload[field] = _sort_chapters(rows) if rows else []
+            _catalog = list(_payload.get("volumes") or ()) + list(_payload.get("chapters") or ())
+            if _old_ids is not None and _old_ids != [c.get("id") for c in _catalog]:
                 _payload.pop("resume", None)
-            # downloaded 只反映当前可读的本地实盘，不能信任详情缓存里旧快照的
-            # downloaded 字段；下载/删除后重新打开详情，状态必须即时与磁盘一致。
-            _catalog = (list(_payload.get("volumes") or []) +
-                        list(_payload.get("chapters") or []))
-            if _catalog:
+            # Only the local directory builder has verified this request's disk state.
+            # Cached online metadata must still be reconciled against current files.
+            if local_download_snapshot is not None:
+                _complete, _partial = local_download_snapshot
+                _payload["downloaded"] = list(_complete)
+                _payload["partial_downloaded"] = sorted(_partial - _complete)
+            elif _catalog:
                 try:
                     _payload["downloaded"] = list(
                         _downloaded_ids_for_chapters(source, comic_id, _catalog))
@@ -1713,9 +1717,7 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
             if "chapters" in _payload and "resume" not in _payload:
                 try:
                     # 阅读器的稳定目录顺序：可阅读整卷在前，单章在后。
-                    _ch = list(_payload.get("volumes") or []) + \
-                        list(_payload.get("chapters") or [])
-                    _res = _resume_payload(source, comic_id, _ch,
+                    _res = _resume_payload(source, comic_id, _catalog,
                                            set(_payload.get("downloaded") or []))
                     if _res is not None:
                         _payload["resume"] = _res
@@ -1853,20 +1855,19 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
             _chs = _li.get("chapters") or []
             if _chs:
                 # 有持久下载且仍有可读页的章节可在本地打开，缺页状态单独展示。
-                _downloaded = list(_downloaded_ids_for_chapters(source, comic_id, _chs))
-                # 必须无条件按实盘映射结果过滤。空结果表示没有任何章节可证明已
-                # 下载；旧逻辑仅在结果非空时过滤，会把 _info.json 中全部目录项误
-                # 展示为本地可读（尤其是章节 ID 迁移/映射失效时）。
-                _local_ids = set(_downloaded) | _partial_downloaded_ids_for_chapters(source, comic_id, _chs)
-                _chs = [c for c in _chs if str(c.get("id")) in _local_ids]
-                from engine.manga.download_manager import _sort_chapters as _sc
-                from engine.manga.download_manager import _is_volume_only as _vo
-                _ch_sorted = _sc([{"id": c.get("id"), "name": c.get("name"),
-                                   "group": c.get("group", "")} for c in _chs])
-                _volumes = [c for c in _ch_sorted if _vo(c.get("name") or "")]
-                _episodes = [c for c in _ch_sorted if not _vo(c.get("name") or "")]
-                if source == "komga":
-                    _volumes, _episodes = _sc(_chs), []
+                _downloaded = set(_downloaded_ids_for_chapters(source, comic_id, _chs))
+                _partial = set(_partial_downloaded_ids_for_chapters(source, comic_id, _chs))
+                _local_ids = _downloaded | _partial
+                from engine.manga.download_manager import _is_volume_only
+                _volumes, _episodes = [], []
+                for c in _chs:
+                    if str(c.get("id")) not in _local_ids:
+                        continue
+                    if source == "komga":
+                        _volumes.append(c)  # Preserve the server's komga_order field.
+                    else:
+                        unit = {"id": c.get("id"), "name": c.get("name"), "group": c.get("group", "")}
+                        (_volumes if _is_volume_only(unit["name"] or "") else _episodes).append(unit)
                 _quick = {
                     # 0.63.1：**必须同时给 comic_id**。客户端用 (source, comic_id) 去
                     # /api/manga/history 里找阅读进度；此前 quick 路径只给 "id"，
@@ -1882,7 +1883,6 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
                     "source_name": source_name,
                     "chapters": _episodes,
                     "volumes": _volumes,
-                    "downloaded": _downloaded,
                     "quick": True,
                     "local_only": True,
                 }
@@ -1909,7 +1909,7 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
                 # 书库里的漫画几乎全走它。此前它**绕过** `_ensure_identity`，于是
                 # 身份字段与续读解析（resume）在这条路径上全都不生效——服务端的续读
                 # 修复对"已下载的漫画"等于没做（实测：详情响应里根本没有 resume）。
-                return jsonify(_ensure_identity(_quick))
+                return jsonify(_ensure_identity(_quick, local_download_snapshot=(_downloaded, _partial)))
         except Exception:
             pass
     # R49i: 适配器不存在(如 copymanga APP 已停用)但有本地数据 → 直接返回本地结构

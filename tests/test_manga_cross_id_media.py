@@ -251,6 +251,44 @@ def test_independent_partial_sees_filled_gap_during_active_download(roots, activ
     assert state._scan_partial_downloaded_chapters(SOURCE, COMIC) == ["old"]
 
 
+def test_local_detail_maps_the_full_manifest_once_and_sorts_each_visible_group_once(roots, monkeypatch):
+    import app
+    from engine.manga import download_manager
+    from server import manga_api
+
+    downloads, _ = roots
+    for attr in ("MANGA_DOWNLOADS_DIR", "MANGA_CACHE_DIR"):
+        monkeypatch.setattr(manga_api, attr, getattr(state, attr))
+    base = downloads / SOURCE / COMIC
+    rows = [row("ch42", "第42話"), row("ch41", "第41話"),
+            row("missing", "第40話"), row("v2", "第02卷"), row("v1", "第01卷")]
+    write_json(base / "_info.json", {"chapters": rows})
+    for item in rows:
+        if item["id"] != "missing":
+            page(base / item["id"], 0, b"page")
+    counts = {}
+    def track(owner, name, entries):
+        original = getattr(owner, name)
+        counts[name] = []
+        def wrapped(*args):
+            counts[name].append(tuple(c["id"] for c in args[entries]))
+            return original(*args)
+        monkeypatch.setattr(owner, name, wrapped)
+    track(manga_api, "_downloaded_ids_for_chapters", 2)
+    track(manga_api, "_partial_downloaded_ids_for_chapters", 2)
+    track(download_manager, "_sort_chapters", 0)
+    result = app.app.test_client().get(f"/api/manga/{SOURCE}/{COMIC}?catalog=local")
+    assert result.status_code == 200
+    data = result.get_json()
+    assert [c["id"] for c in data["volumes"]] == ["v1", "v2"]
+    assert [c["id"] for c in data["chapters"]] == ["ch41", "ch42"]
+    assert set(data["downloaded"]) == {"v1", "v2", "ch41", "ch42"}
+    full_manifest = tuple(c["id"] for c in rows)
+    assert counts["_downloaded_ids_for_chapters"] == [full_manifest]
+    assert counts["_partial_downloaded_ids_for_chapters"] == [full_manifest]
+    assert counts["_sort_chapters"] == [("v2", "v1"), ("ch42", "ch41")]
+
+
 def test_active_detail_request_scans_once_per_response(roots, active_download, monkeypatch):
     import app
     from server import manga_api
