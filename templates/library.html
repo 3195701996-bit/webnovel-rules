@@ -110,6 +110,7 @@
 @media (max-width:520px) { .favorite-manga-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,144px),1fr)); gap:10px; } }
 </style>
 <link rel="stylesheet" href="/static/css/reader_shell.css">
+{% if tab == 'downloaded' and not pending %}<link rel="stylesheet" href="/static/css/media_folder.css">{% endif %}
 </head>
 <body class="reader-shell">
 {% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
@@ -136,6 +137,7 @@
   <section aria-label="本地小说"{% if tab != 'downloaded' %} hidden{% endif %}>
     <nav class="shell-links" aria-label="文件状态"><a href="/library?tab=downloaded"{% if not pending %} aria-current="page"{% endif %}>本机可读</a>
     <a href="/library?tab=downloaded&amp;scope=pending"{% if pending %} aria-current="page"{% endif %}>未完成与待核验记录</a></nav>
+    {% if tab == 'downloaded' and not pending %}{% include 'media_folder.html' %}{% endif %}
     <div class="section-title shell-links"><h2 class="shelf-heading">小说</h2>
     <button class="btn small" id="btn-books-refresh" aria-label="刷新小说书库" title="刷新小说书库" style="font-size:.78rem;">🔄</button>
     <select id="book-sort" class="sort-select" onchange="setBookSort(this.value)" title="排序方式"
@@ -208,6 +210,7 @@
     </nav>
     <div class="shell-links">
   <label class="shelf-import">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" disabled accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <a class="btn small" href="/library?tab=downloaded#media-folder">从本机文件夹导入</a>
   <a class="btn small" href="/opds">在线书目</a>
   <a class="btn small" href="/transfer">导入单书转移包</a>
   <a class="btn small" href="/library?tab=downloaded#audiobooks">导入有声书</a>
@@ -220,6 +223,8 @@
 
 <script src="/static/js/common.js"></script>
 <script src="/static/js/audiobooks.js"></script>
+<script src="/static/js/local_media_import.js"></script>
+{% if tab == 'downloaded' and not pending %}<script defer src="/static/js/media_folder_store.js"></script><script defer src="/static/js/media_folder.js"></script>{% endif %}
 <script defer src="/static/js/favorite_notifications.js"></script>
 <script src="/static/js/library_recent.js"></script>
 <script src="/static/js/library_favorite_undo.js"></script>
@@ -998,11 +1003,7 @@ localBookFile.addEventListener('change', async event => {
   status.textContent = '正在导入…';
   try {
     const isComic = /\.cbz$/i.test(file.name);
-    const route = isComic ? '/api/manga/import' : '/api/books/import';
-    const response = await fetch(route + '?filename=' + encodeURIComponent(file.name),
-      {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file});
-    const result = await response.json();
-    if (!response.ok || result.ok !== true) throw new Error(result.error || '无法导入文件');
+    const result = await localMediaImport.book(file);
     status.textContent = result.created ? '已加入书架。' : '这本书已在书架中。';
     const link = document.createElement('a');
     link.href = isComic ? favoriteMangaDetailUrl(result, true, activeShelfTab) : '/novel_detail?key=' + encodeURIComponent(result.key);

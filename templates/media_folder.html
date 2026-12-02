@@ -1,0 +1,27 @@
+<details id="media-folder">
+  <summary>接入本机文件夹 <span id="mf-badge"></span></summary>
+  <p>扫描所选文件夹和子目录中的 TXT、EPUB、CBZ、MP3、M4B。勾选文件并确认后才会导入书架。</p>
+  <p id="mf-root"></p>
+  <div class="mf-actions">
+    <button class="btn" type="button" id="mf-pick" disabled>选择文件夹</button>
+    <label id="mf-once" hidden>选择本次扫描的文件夹 <input type="file" webkitdirectory multiple></label>
+    <button class="btn" type="button" id="mf-grant" hidden>恢复读取授权</button>
+    <button class="btn" type="button" id="mf-refresh" hidden>重新扫描</button>
+    <button class="btn" type="button" id="mf-remove" hidden>移除绑定</button>
+    <button class="btn" type="button" id="mf-stop" hidden>停止扫描</button>
+  </div>
+  <p id="mf-status" role="status"></p>
+  <div id="mf-review" hidden>
+    <div class="mf-actions">
+      <label>显示 <select id="mf-filter"><option value="pending">待审核与失败</option><option value="all">全部扫描结果</option></select></label>
+      <button class="btn" type="button" id="mf-page-select">勾选本页待审核文件</button>
+      <button class="btn" type="button" id="mf-clear">取消勾选</button>
+    </div>
+    <ul id="mf-list" aria-label="文件审核"></ul>
+    <nav class="mf-actions" id="mf-pages" aria-label="扫描结果分页">
+      <button type="button" class="btn" id="mf-prev">上一页</button><span></span>
+      <button type="button" class="btn" id="mf-next">下一页</button>
+    </nav>
+    <button type="button" class="btn primary" id="mf-import" disabled>导入所选文件</button>
+  </div>
+</details>
