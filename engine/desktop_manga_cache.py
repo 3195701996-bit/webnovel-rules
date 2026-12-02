@@ -13,9 +13,6 @@ import sys
 import tempfile
 import uuid
 
-from engine.app_utils import atomic_write, atomic_write_text, remove_tree
-from engine.txt_catalog import catalog_change
-
 DEFAULT = "default"
 
 
@@ -145,6 +142,8 @@ class CacheLocations:
 
     @contextmanager
     def locked(self):
+        from engine.txt_catalog import catalog_change
+
         self.control.mkdir(parents=True, exist_ok=True, mode=0o700)
         directory(self.control)
         with catalog_change(self.control):
@@ -157,9 +156,13 @@ class CacheLocations:
             return {"grants": {}, "active": DEFAULT, "pending": None, "bound": DEFAULT, "notice": ""}
 
     def save(self, state):
+        from engine.app_utils import atomic_write
+
         atomic_write(self.record, state)
 
     def grant(self, folder, label):
+        from engine.app_utils import atomic_write_text
+
         root = Path(folder).expanduser().resolve(strict=True)
         directory(root)
         if root == self.data or self.data in root.parents:
@@ -331,6 +334,7 @@ class CacheLocations:
                     if workspace.exists():
                         try:
                             check_workspace(workspace)
+                            from engine.app_utils import remove_tree
                             remove_tree(workspace)
                         except (OSError, ValueError):
                             notice += "未能清理未提交的副本，已保留该目录。"

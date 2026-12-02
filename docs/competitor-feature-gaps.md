@@ -172,7 +172,7 @@
 | 077 | 缺少入口 | 制作订阅源的离线电子期刊 | 把多个新闻或文章源按规则编排成电子书，离线读一期。 | [calibre](https://manual.calibre-ebook.com/news.html) | [双端制作、系统保存与断网翻章已验证](4.0.0-development.md#把多个订阅编成一期离线电子书) |
 | 078 | 可深化 | 导入其他阅读器的收藏与备份 | 已有本产品配置和进度备份；外部收藏可带来源匹配、增量导入及失败报告。兼容范围依导入格式而定。 | [HakuNeko](https://hakuneko.download/docs/interface/)、[Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server#readme) | [Web 与 Android 已实测 Mihon 备份，保留跳读、分组和续读页](api/mihon-import.md) |
 | 079 | 可深化 | 多轮清洗版本比较与回退 | 目前有原文存档和条件恢复；可在一轮批处理前建立检查点，之后比较不同版本并按批次回退。 | [calibre](https://manual.calibre-ebook.com/news.html)、[专项文档](https://manual.calibre-ebook.com/edit.html#checkpoints) | [共享、Web 与 Android 已测多批版本比较、逐章冲突和恢复重试](4.0.0-development.md#清洗批次检查点) |
-| 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 已验自选本机目录、迁移、授权丢失回退与离线续读](../android/verification/080-manga-cache-location/README.md)，可移除存储卡待硬件验证 |
+| 080 | 可深化 | 读者自选漫画缓存目录 | 已有缓存上限和清理；可让用户选择存储位置，并明确旧缓存如何迁移。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 已验自选本机目录、迁移、授权丢失回退与离线续读](../android/verification/080-manga-cache-location/README.md) · [桌面 APFS 与 exFAT 迁移、重启及掉盘恢复](api/desktop-manga-cache.md)，Android 可移除存储卡待硬件验证 |
 
 ### 多设备、服务与阅读生活
 
