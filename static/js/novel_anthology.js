@@ -5,7 +5,7 @@
   const nameCounts = new Map();
   let busy = false;
   function identity(book) {
-    const suffix = book.key.slice(-8);
+    const suffix = nameCounts.get(book.name) > 1 ? '版本 ' + book.key.slice(-8) : '';
     return [book.author, suffix].filter(Boolean).join(' · ');
   }
   function update() {
@@ -26,7 +26,7 @@
         const button = document.createElement('button');
         button.className = 'btn small';
         button.textContent = caption;
-        button.setAttribute('aria-label', caption + name);
+        button.setAttribute('aria-label', caption + name + (nameCounts.get(name) > 1 ? ' ' + identity(books.get(key)) : ''));
         button.disabled = busy || !selected[index + delta];
         button.onclick = () => {
           selected.splice(index, 1);
@@ -47,6 +47,8 @@
       for (const book of (await response.json()).books.filter(b => b.done > 0)) {
         books.set(book.key, book);
         nameCounts.set(book.name, (nameCounts.get(book.name) || 0) + 1);
+      }
+      for (const book of books.values()) {
         const label = document.createElement('label');
         const box = document.createElement('input');
         box.type = 'checkbox';

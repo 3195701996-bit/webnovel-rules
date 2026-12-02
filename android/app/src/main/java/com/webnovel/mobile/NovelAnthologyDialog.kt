@@ -75,13 +75,13 @@ internal fun NovelAnthologyDialog(ep: EngineEndpoint, novels: List<NovelItem>, d
                 val i = selected.indexOf(key)
                 val name = byKey[key]?.name ?: "已移除的作品"
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val label = if (name in duplicateNames) "$name · ${key.takeLast(8)}" else name
+                    val label = if (name in duplicateNames) "$name · 版本 ${key.takeLast(8)}" else name
                     Text("${i + 1}. $label", Modifier.weight(1f))
                     for ((delta, caption) in listOf(-1 to "上移", 1 to "下移")) {
                         TextButton(onClick = {
                             selected = ArrayList(selected).apply { removeAt(i); add(i + delta, key) }
                         }, enabled = editable && i + delta in selected.indices,
-                            modifier = Modifier.semantics { contentDescription = caption + name }) { Text(caption) }
+                            modifier = Modifier.semantics { contentDescription = caption + label }) { Text(caption) }
                     }
                 }
             }
@@ -94,7 +94,8 @@ internal fun NovelAnthologyDialog(ep: EngineEndpoint, novels: List<NovelItem>, d
                     Checkbox(checked = book.key in selected, onCheckedChange = null)
                     Column(Modifier.padding(start = 8.dp)) {
                         Text(book.name)
-                        Text(listOf(book.author, book.key.takeLast(8), "${book.done}/${book.total} 章").filter { it.isNotBlank() }.joinToString(" · "),
+                        val version = if (book.name in duplicateNames) "版本 ${book.key.takeLast(8)}" else ""
+                        Text(listOf(book.author, version, "${book.done}/${book.total} 章").filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
