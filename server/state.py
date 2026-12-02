@@ -2032,8 +2032,13 @@ def _save_cover_bytes(source, comic_id, data):
             atomic_write_image(p, data)
         except BadImageError:
             return None
+        from server.manga_file_receipts import cover_result
+        cover_result(source, comic_id, None)
         return p
     except Exception as _e:
+        if isinstance(_e, OSError):
+            from server.manga_file_receipts import cover_result
+            cover_result(source, comic_id, ext)
         print(f"[manga-cover] {source}/{comic_id} 封面落盘失败: "
               f"{type(_e).__name__}: {_e}", flush=True)
         return None

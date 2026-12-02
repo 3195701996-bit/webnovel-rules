@@ -1,0 +1,8 @@
+.file-health { width: min(48rem, 100%); margin: 0 auto; padding: 1.5rem; box-sizing: border-box; }
+.file-health section { margin-block: 1.75rem; }
+.file-health ul { list-style: none; margin: 0; padding: 0; }
+.file-health li { padding: 1rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.file-health li p { margin: .35rem 0 .7rem; }
+.file-health li button, .file-health li a { margin-right: .5rem; }
+.file-health [hidden] { display: none; }
+.file-health li img { display: block; max-width: min(100%, 16rem); max-height: 12rem; object-fit: contain; margin-block: .5rem; }

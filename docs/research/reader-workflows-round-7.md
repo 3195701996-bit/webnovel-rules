@@ -44,6 +44,8 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 <a id="r145"></a>
 **145 · 从书架一次找出坏档，并在原位置恢复阅读。** CLU 汇总加载失败的漫画，区分源文件损坏与缩略图缓存无法写入，替换前校验新文件。本项目已有逐章修图和事务恢复，可以增加全库问题列表，并允许从自己的完好副本恢复。验收准备一个损坏 CBZ、一个缺单页的在线章节和一册只有封面缓存写入失败的好书。桌面定位三种原因；Android 接收中断的修复并重开。好书不应出现删档建议，失败的替换保留旧文件；修好后从原页和原书签读起。与 075 的相同内容比对分开。[现有逐章修复](../../server/manga_api.py) · [原有恢复测试](../../tests/test_repair_transaction.py) · [CLU 修复流程与失败处理](https://github.com/allaboutduncan/clu-comics/pull/572)
 
+共享引擎与桌面 Chrome 已完成三种原因定位、副本校验、跨进程恢复和原页书签回读。Android 原生流程待验。[实现与验收](../api/library-file-health.md)
+
 <a id="r146"></a>
 **146 · 书架上的合订本，到底覆盖了哪些单期。** Issuarr 提供系列缺期与合订本馆藏报告。本项目可以关联同一作品的版本、标持有和首选副本；还缺卷与具体期号的收录映射。验收已知系列 1–6，持有单期 1、2、4 和明确收录 2–4 的合订本。Web 只报缺 5、6，点 2 可选两个副本，点 3 找到合订本；Android 断网仍可打开本地对应内容。映射没有出版社目录或读者确认时显示「待核对」。015 的书单和 138 的版本关系各保留原编号。[版本管理](../../server/edition_links.py) · [Issuarr 馆藏报告](https://github.com/issuarr/issuarr/blob/adfcbc95ccd8099f5331a435da3fcf3ffd31e7da/README.md#L70-L73) · [作者列出的导入、缺口与导出](https://github.com/Leemotheyer/ComicReadListManager/blob/5b4acf7e92bafd102df372fdf815c3b984619f2d/README.md#L5-L15)
 

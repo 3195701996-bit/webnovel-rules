@@ -2226,6 +2226,9 @@ def _manga_local_page_indexes(directories):
 
 
 def _offline_page_urls(source, comic_id, chapter_id, downloaded_only):
+    from server.manga_file_receipts import reader_version
+    repair = reader_version(source, comic_id, chapter_id)
+    suffix = "&repair=" + repair if repair else ""
     prefix = f"/api/manga/{source}/{comic_id}/chapter/{chapter_id}/img/"
     replica = _manga_reader_replica(source, comic_id, chapter_id)
     if replica:
@@ -2233,12 +2236,12 @@ def _offline_page_urls(source, comic_id, chapter_id, downloaded_only):
         # even when another transport supplied different bytes for that index.
         identity = "\0".join(replica.directories).encode()
         version = hashlib.sha256(identity).hexdigest()[:16]
-        return [(i + 1, f"{prefix}{i}?catalog=local&copy={version}") for i in range(replica.page_count)]
+        return [(i + 1, f"{prefix}{i}?catalog=local&copy={version}{suffix}") for i in range(replica.page_count)]
     permanent = _manga_local_page_indexes(
         _manga_read_local_dirs(source, comic_id, chapter_id, downloaded_only=True))
     available = permanent if downloaded_only else _manga_local_page_indexes(
         _manga_read_local_dirs(source, comic_id, chapter_id))
-    return [(i + 1, f"{prefix}{i}?catalog={'local' if i in permanent else 'cached'}")
+    return [(i + 1, f"{prefix}{i}?catalog={'local' if i in permanent else 'cached'}{suffix}")
             for i in sorted(available)]
 
 
@@ -2373,10 +2376,15 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
     chapter_id = _safe_seg(chapter_id, "章节")
     _local_only = source == CBZ_SOURCE or request.args.get("catalog") == "local"
 
+    from server.manga_file_receipts import reader_version
+    repair = reader_version(source, comic_id, chapter_id)
+
     def _img_url(index):
         url = (f"/api/manga/{source}/{comic_id}"
                f"/chapter/{chapter_id}/img/{index}")
-        return url + ("?catalog=local" if _local_only else "")
+        if _local_only:
+            return url + "?catalog=local" + ("&repair=" + repair if repair else "")
+        return url + ("?repair=" + repair if repair else "")
     if source == CBZ_SOURCE:
         info = _cbz_info(comic_id)
         chapter = next((c for c in info["chapters"] if c["id"] == chapter_id), None)

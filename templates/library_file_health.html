@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>检查漫画文件 · 书架</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<link rel="stylesheet" href="/static/css/library_file_health.css"></head>
+<body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main id="shell-main" class="file-health">
+<a href="/library?tab=downloaded">← 已下载书架</a>
+<h1>检查漫画文件</h1>
+<p>检查已下载漫画的原包、阅读页和封面缓存。选定自己的副本后，可以先校验，再确认替换。</p>
+<button type="button" id="check-files" class="btn primary">检查整座漫画书架</button>
+<p id="health-status" role="status"></p>
+<section id="pending-section" hidden><h2>待确认的替换</h2><ul id="pending-files"></ul></section>
+<section id="issues-section" hidden><h2>检查结果</h2><ul id="file-issues"></ul></section>
+<ul id="repaired-files" aria-label="本次修复"></ul>
+</main>
+<script src="/static/js/library_file_health.js" defer></script></body></html>
