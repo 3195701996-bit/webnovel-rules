@@ -190,7 +190,7 @@
 | 088 | 缺少入口 | 与专用阅读设备互通阅读状态 | 在 Kobo 或 KOReader 设备间同步进度，具体协议和注释支持视实现。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Readest](https://github.com/Readest/readest#readme)、[专项文档](https://wiki.kavitareader.com/guides/features/kobo-sync/) | 待核验 |
 | 089 | 缺少入口 | 家庭成员独立书架与访问范围 | 不同账号各有进度，可按库、年龄或标签授权；当前 Web 的访问认证与个人档案不同。 | [Komga](https://github.com/gotson/komga#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
 | 090 | 缺少入口 | 接入现有身份提供方 | 自托管用户可用 OIDC 等方式登录，统一管理家庭或组织账号。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Kavita](https://github.com/Kareadita/Kavita#readme) | 待核验 |
-| 091 | 缺少入口 | 外部书目服务补齐元数据 | 按标识或标题从目录服务拉取封面、简介等并允许校订。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | 待核验 |
+| 091 | 双端已验 | 外部书目服务补齐元数据 | 按标识或标题从目录服务拉取封面、简介等并允许校订。 | [BookLore](https://github.com/booklore-app/booklore#readme)、[Calibre-Web](https://github.com/janeczku/calibre-web#readme) | [逐版核对、按字段采用与撤销，已验 Web 和 Android 正常入口](api/catalog-match.md#验收) |
 | 092 | 缺少入口 | 真实阅读时长与习惯统计 | 按日、周或年查看时长和热力图；当前收藏未读数可保留独立含义。 | [Anx Reader](https://github.com/Anxcye/anx-reader#readme) | [双端前台、离线与日历已验证](4.0.0-development.md#实际阅读时长与每日目标) |
 | 093 | 缺少入口 | 每日阅读目标与连续记录 | 设置每日阅读时长或年度读书目标，查看达标天数。 | [Apple 图书](https://support.apple.com/zh-cn/guide/iphone/iph6013e96f4/27/ios/27) | [双端每日分钟目标与历史连续记录已验证](4.0.0-development.md#实际阅读时长与每日目标) |
 | 094 | 缺少入口 | 将摘录接入个人知识库 | 把读书笔记同步到 Obsidian 或 Notion，后续可按出处回查。 | [BookFusion](https://www.bookfusion.com/features) | [Web 与 Android 已验授权 Markdown 目录、增量同步、手工修改保护与原文回链](api/excerpt-vault.md) |

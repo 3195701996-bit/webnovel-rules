@@ -23,3 +23,11 @@ Web 和 Android 的小说、漫画详情均可从「更多工具 → 匹配外�
 | restore | revision | 更新后的本地状态及 kept，列出保留后续编辑的字段 |
 
 候选、翻页与预览令牌绑定目标作品和操作，15 分钟有效。字段名为 `title`、`author`、`description`、`cover`。修订变化、令牌过期或没有可安全还原的字段返回 409。输入错误返回 400，上游不可用返回 503。恢复点记录在引擎当前书库；本接口提供该处最近一次匹配的撤销。
+
+## 验收
+
+固定版本 `3129b200`。已从 Open Library 查到 Jane Austen《Pride and Prejudice》，Penguin Books，2003 年，ISBN 9780141439518，出版版本 OL3700132M。按书名与作者检索时，核对了同作 1946 年 Fine Editions Press 等其他版本。[公开版本记录](https://openlibrary.org/books/OL3700132M)
+
+Chrome 在 1180 像素小说详情用真实 ISBN 取回并解码封面，采用校订书名与封面，重开详情后恢复。320 像素漫画详情用合成同名版本走同一路径。另验按书名与作者搜索、从 1950 版返回候选改看 2003 版、默认清空勾选及取消无写入。[浏览器回归](../../tests/test_catalog_match_web.py)
+
+API 35 专用 320 dp 模拟器在小说和漫画详情分别查询同一真实 ISBN，勾选简介与封面，读回保存结果及未选中的书名，关闭重开后确认恢复。设备经专用回环转发使用主机的网络出口。固定版实查两轮，每轮 2/2；重放之前抓取的公开响应另测 2/2。查错 ISBN、预览过期、同名异版、并发校订、部分恢复和恢复记录中断均有定向回归。[设备操作](../../android/app/src/androidTest/java/com/webnovel/mobile/CatalogMatchDeviceTest.kt) · [共享回归](../../tests/test_catalog_match.py)
