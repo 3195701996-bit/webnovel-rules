@@ -2262,6 +2262,9 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
         ChapterNoticeControl(gateway, ep)
         Spacer(Modifier.height(12.dp))
         SectionTitle("家庭书库")
+        ListRow("阅读器邮箱", "设置电子书收件地址和发件服务器") {
+            onOpen(Dest.Web("/settings/reader-mail", "阅读器邮箱"))
+        }
         ListRow("发布 OPDS", "选择可供本机其他阅读器获取的版本",
             modifier = Modifier.testTag("opds_publish_entry")) { onOpen(Dest.OpdsPublish) }
 

@@ -76,6 +76,39 @@ def mailbox(value):
     return value
 
 
+TRANSPORT = ("host", "port", "security", "sender", "username", "password")
+
+
+def transport_config(old, data):
+    cfg = {field: old[field] for field in TRANSPORT}
+    for field in ("host", "security", "sender", "username"):
+        cfg[field] = text_value(data.get(field, "")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9.:\-]+", cfg["host"]):
+        raise ValueError("请输入 SMTP 主机名或 IP 地址")
+    port = data.get("port")
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("SMTP 端口须在 1 到 65535 之间")
+    cfg["port"] = port
+    if cfg["security"] not in {"starttls", "tls", "loopback"}:
+        raise ValueError("请选择 SMTP 连接方式")
+    cfg["sender"] = mailbox(cfg["sender"])
+    identity = ("host", "port", "security", "username")
+    # A masked password may only be reused with the exact same server and account.
+    password = text_value(data.get("password", ""), 1024)
+    if password or any(old[k] != cfg[k] for k in identity):
+        cfg["password"] = password
+    if cfg["security"] == "loopback":
+        try:
+            local = ipaddress.ip_address(cfg["host"]).is_loopback
+        except ValueError:
+            local = False
+        if not local or cfg["username"] or cfg["password"]:
+            raise ValueError("本机明文中继仅支持回环 IP 和免认证连接")
+    if bool(cfg["username"]) != bool(cfg["password"]):
+        raise ValueError("认证需要同时填写账号和密码")
+    return cfg
+
+
 def configure(root, data):
     if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
         raise ValueError("请选择是否启用邮件提醒")
@@ -84,32 +117,8 @@ def configure(root, data):
         old = config(db)
         cfg = {**old, "enabled": data["enabled"]}
         if cfg["enabled"]:
-            for field in ("host", "security", "sender", "recipient", "username"):
-                cfg[field] = text_value(data.get(field, "")).strip()
-            if not re.fullmatch(r"[A-Za-z0-9.:\-]+", cfg["host"]):
-                raise ValueError("请输入 SMTP 主机名或 IP 地址")
-            port = data.get("port")
-            if type(port) is not int or not 1 <= port <= 65535:
-                raise ValueError("SMTP 端口须在 1 到 65535 之间")
-            cfg["port"] = port
-            if cfg["security"] not in {"starttls", "tls", "loopback"}:
-                raise ValueError("请选择 SMTP 连接方式")
-            for field in ("sender", "recipient"):
-                cfg[field] = mailbox(cfg[field])
-            identity = ("host", "port", "security", "username")
-            # A masked password may only be reused with the exact same server and account.
-            password = text_value(data.get("password", ""), 1024)
-            if password or any(old[k] != cfg[k] for k in identity):
-                cfg["password"] = password
-            if cfg["security"] == "loopback":
-                try:
-                    local = ipaddress.ip_address(cfg["host"]).is_loopback
-                except ValueError:
-                    local = False
-                if not local or cfg["username"] or cfg["password"]:
-                    raise ValueError("本机明文中继仅支持回环 IP 和免认证连接")
-            if bool(cfg["username"]) != bool(cfg["password"]):
-                raise ValueError("认证需要同时填写账号和密码")
+            cfg.update(transport_config(old, data))
+            cfg["recipient"] = mailbox(text_value(data.get("recipient", "")).strip())
         if not cfg["enabled"] or cfg["recipient"] != old["recipient"]:
             db.execute("""UPDATE notices SET state='cancelled', error=?, updated=?
                         WHERE state IN ('waiting','pending','failed','uncertain')""",
@@ -239,6 +248,10 @@ def deliver(cfg, row):
     message["Message-ID"] = f"<{row['id']}@task-mail.local>"
     message["Date"] = formatdate(localtime=True)
     message.set_content(row["body"] + "\n\n任务：" + row["task"])
+    send_message(cfg, message)
+
+
+def send_message(cfg, message):
     opts = {"host": cfg["host"], "port": cfg["port"], "timeout": 8}
     if cfg["security"] == "tls":
         conn = smtplib.SMTP_SSL(**opts, context=ssl.create_default_context())
@@ -251,7 +264,11 @@ def deliver(cfg, row):
             conn.login(cfg["username"], cfg["password"])
         try:
             conn.send_message(message)
-        except (smtplib.SMTPServerDisconnected, TimeoutError, ConnectionError) as exc:
+        except OSError as exc:
+            # SMTP response exceptions also subclass OSError. A negative server
+            # reply is definitive; a dropped transport during DATA is ambiguous.
+            if isinstance(exc, smtplib.SMTPException) and not isinstance(exc, smtplib.SMTPServerDisconnected):
+                raise
             raise Unconfirmed from exc
         # A successful DATA response acknowledges delivery to this SMTP relay.
         with suppress(smtplib.SMTPException, OSError):

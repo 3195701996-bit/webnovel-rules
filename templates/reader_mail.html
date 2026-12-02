@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ '发送到阅读器' if book else '阅读器邮箱' }}</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<style>
+main{max-width:42rem;margin:auto;padding:1rem;overflow-wrap:anywhere}h1{font-size:1.55rem}
+section,details,form{margin:1rem 0}label{display:block;margin:.7rem 0}input,select{display:block;width:100%;padding:.55rem;font:inherit;box-sizing:border-box}
+summary{cursor:pointer}button,summary{min-height:44px}p{margin:.65rem 0}
+</style></head><body><main>
+<h1>{{ '发送到阅读器' if book else '阅读器邮箱' }}</h1>
+{% if not error and request.args.get('saved') in ('address','transport') %}<p role="status">{{ '阅读器邮箱已保存。' if request.args.saved == 'address' else 'SMTP 设置已保存。' }}</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if report %}
+<section><h2>{{ title }}</h2><p>{{ fmt|upper }} 阅读副本 · {{ report.exported_count }} {{ "页" if fmt == "cbz" else "章" }}{% if report.missing_count %} · 本地缺失 {{ report.missing_count }} 章{% endif %}{% if report.omitted_count %} · 已排除 {{ report.omitted_count }} 章{% endif %}</p>
+{% if fmt != "cbz" %}<p>{{ '按清洗规则导出' if options.clean == '1' else '保留原文' }}{% if options.omit_promotions == '1' %} · 排除推广独立页{% endif %}{% if options.vertical == '1' %} · 竖排{% endif %}</p>{% endif %}
+{% if fmt == "cbz" %}<p>附件包含所选本地漫画页及 ComicInfo 书目信息，需要接收端支持 CBZ。</p>{% endif %}
+<p>阅读器邮箱：{{ address or '尚未设置' }}</p><p>发件邮箱：{{ cfg.sender or '尚未设置' }}</p>
+{% if last and last.detail %}<p role="status">{{ last.detail }}</p>{% endif %}
+{% if address and cfg.host and report.exported_count and (not last or last.state not in ('accepted','unconfirmed')) %}
+<form method="post"><input type="hidden" name="action" value="send"><input type="hidden" name="confirm" value="{{ confirm }}">
+<button class="btn primary" type="submit">{{ '确认重试投递' if last and last.state == 'failed' else '确认发送这份副本' }}</button></form>
+{% elif not address or not cfg.host %}<p>请先保存阅读器邮箱和 SMTP 设置，再确认发送。</p>{% endif %}</section>
+{% endif %}
+<details {% if not address or not book %}open{% endif %}><summary>设置阅读器邮箱</summary>
+<form method="post"><input type="hidden" name="action" value="address"><input type="hidden" name="settings_version" value="{{ settings_version }}">
+<label>接收阅读副本的邮箱<input name="address" type="email" value="{{ address }}" autocomplete="off"></label>
+<button type="submit" class="btn">保存阅读器邮箱</button></form></details>
+<details {% if not cfg.host %}open{% endif %}><summary>共享 SMTP 设置</summary>
+<p>此发件服务器也供下载任务邮件提醒使用。保存会更新两处使用的连接。</p>
+<form method="post" autocomplete="off"><input type="hidden" name="action" value="transport"><input type="hidden" name="settings_version" value="{{ settings_version }}">
+<label>SMTP 主机<input name="host" required value="{{ cfg.host }}"></label>
+<label>端口<input name="port" type="number" required min="1" max="65535" value="{{ cfg.port }}"></label>
+<label>连接方式<select name="security">{% for val,label in [('starttls','STARTTLS'),('tls','TLS 直连'),('loopback','本机免认证中继')] %}<option value="{{ val }}" {% if val == cfg.security %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>发件邮箱<input name="sender" type="email" required value="{{ cfg.sender }}"></label>
+<label>认证账号<input name="username" value="{{ cfg.username }}"></label>
+<label>SMTP 密码<input name="password" type="password" autocomplete="new-password"></label>
+{% if cfg.has_password %}<p>已保存密码。服务器、端口、连接方式和账号相同时可留空沿用。</p>{% endif %}
+<button type="submit" class="btn">保存 SMTP 设置</button></form></details>
+</main></body></html>

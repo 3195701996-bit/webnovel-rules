@@ -12,12 +12,15 @@ from engine import config, task_mail
 from server import runtime, state
 from server.net_api import _is_loopback
 
+from server import reader_mail
+
 bp = Blueprint("task_mail", __name__)
+bp.register_blueprint(reader_mail.bp)
 
 
 @bp.before_request
 def owner():
-    if config.IS_MOBILE:
+    if config.IS_MOBILE and request.blueprint == bp.name:
         abort(404)
     if not (_is_loopback() or getattr(g, "authenticated_owner", False)):
         return jsonify(error="请从自托管主机或登录后的浏览器管理邮件提醒"), 403

@@ -9,6 +9,15 @@ function mountMangaMetadataCbz(trigger, dialog, source, comicId, getDetail) {
   const submit = form.querySelector('[type=submit]');
   const cancel = form.querySelector('[data-cancel]');
   const status = form.querySelector('[role=status]');
+  const mail = document.createElement('button');
+  mail.type = 'button';
+  mail.textContent = '发送到阅读器';
+  fields.append(mail);
+  mail.onclick = () => {
+    const query = new URLSearchParams({direction: direction.value});
+    if (scope.value) query.set('chapter_id', scope.value);
+    location.assign('/reader-mail/comic/' + encodeURIComponent(source) + '/' + encodeURIComponent(comicId) + '?' + query);
+  };
   let controller;
   let downloadFrame;
 

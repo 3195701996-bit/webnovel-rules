@@ -244,20 +244,21 @@ open class EngineGateway private constructor(private val appContext: Context, pr
      * 该 Cookie 只由服务端读取，前端不依赖它，故不牺牲功能。
      * 不加 Secure：连接是本机回环 http://127.0.0.1，加 Secure 会导致 Cookie 根本不被发送。
      */
-    suspend fun installCookie(ep: EngineEndpoint): Boolean =
+    suspend fun installCookie(ep: EngineEndpoint): Boolean = withContext(Dispatchers.Main.immediate) {
         suspendCancellableCoroutine { cont ->
             val cm = CookieManager.getInstance()
             cm.setAcceptCookie(true)
             try {
                 cm.setCookie(ep.origin, "$COOKIE_NAME=${ep.token}; Path=/; HttpOnly; SameSite=Lax") {
-                    cm.flush()
-                    cont.resume(true)
+                    if (it) cm.flush()
+                    cont.resume(it)
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "写 Cookie 失败: ${t.javaClass.simpleName}")
                 cont.resume(false)
             }
         }
+    }
 
     /** GET：读接口（书架、目录、章节正文）。 */
     override suspend fun httpText(port: Int, path: String, auth: Boolean): HttpText =

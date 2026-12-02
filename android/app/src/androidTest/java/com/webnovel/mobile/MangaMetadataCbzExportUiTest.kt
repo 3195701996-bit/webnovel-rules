@@ -71,8 +71,8 @@ class MangaMetadataCbzExportUiTest {
 
     private val plates by lazy { (1..4).map(::sheet) }
 
-    private fun openDialog(originalDirection: String, partialOnly: Boolean = false, splitVolume: Boolean = false) {
-        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+    private fun openDialog(originalDirection: String, partialOnly: Boolean = false, splitVolume: Boolean = false, qaPackage: String = ".inboxqa") {
+        check(ctx.packageName.endsWith(qaPackage) && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         engine = EngineGateway(ctx)
         val ep = (runBlocking { engine.connect() } as EngineState.Ready).endpoint
         loader = engineImageLoader(ctx, ep)
@@ -114,6 +114,22 @@ class MangaMetadataCbzExportUiTest {
         ui.onNode(detail).performScrollToNode(hasTestTag("manga_detail_more"))
         ui.onNodeWithTag("manga_detail_more").performClick()
         ui.onNodeWithText("导出带书目信息的 CBZ").performScrollTo().performClick()
+    }
+
+    @Test fun readerMailConfirmsOnlySelectedLocalChapter() {
+        org.junit.Assume.assumeTrue(ctx.packageName.endsWith(".readermailqa") &&
+            Shell.run("getprop ro.boot.qemu.avd_name").trim() == "ReaderMail087")
+        openDialog("rtl", qaPackage = ".readermailqa")
+        val options = hasTestTag("metadata_cbz_options")
+        ui.onNode(options).performScrollToNode(hasText("第7话"))
+        ui.onNode(hasText("第7话") and hasAnyAncestor(options)).performClick()
+        ui.onNode(options).performScrollToNode(hasText("发送到阅读器"))
+        ui.onNode(hasText("发送到阅读器") and hasAnyAncestor(options)).performClick()
+        ui.waitUntil("核对指定漫画章节与实际页数", 25_000) {
+            val web = readerMailPage() ?: return@waitUntil false
+            readerMailScript(web, "document.body.innerText.includes('CBZ 阅读副本 · 1 页') && " +
+                "document.querySelector('h2')?.textContent.includes('第7话')") == "true"
+        }
     }
 
     private fun export(label: String?, direction: String?, checkArchive: (ZipFile) -> Unit) {

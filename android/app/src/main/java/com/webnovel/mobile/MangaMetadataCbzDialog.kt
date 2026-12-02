@@ -52,12 +52,20 @@ internal fun MangaMetadataCbzDialog(
     val selected = complete.firstOrNull { it.id == chapterId }
     val imported = source == "local_cbz"
     val canSave = if (chapterId == null) imported || complete.isNotEmpty() else selected != null
+    var mail by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    if (mail) {
+        val path = Uri.Builder().appendPath("reader-mail").appendPath("comic").appendPath(source).appendPath(comicId)
+            .appendQueryParameter("direction", direction).apply { selected?.let { appendQueryParameter("chapter_id", it.id) } }
+        ReaderMailDialog("/" + path.toString().trimStart('/')) { mail = false }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("导出带书目信息的 CBZ") },
         text = {
             LazyColumn(Modifier.testTag("metadata_cbz_options")) {
                 item {
+                    TextButton(onClick = { mail = true }, enabled = canSave) { Text("发送到阅读器") }
                     Text("阅读方向", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((value, label) in listOf("auto" to "原书", "ltr" to "左至右", "rtl" to "右至左")) {

@@ -34,6 +34,7 @@ fun ReaderEditionDialog(
     var omit by rememberSaveable(bookKey) { mutableStateOf(false) }
     var vertical by rememberSaveable(bookKey) { mutableStateOf(false) }
     var format by rememberSaveable(bookKey) { mutableStateOf("txt") }
+    var mail by rememberSaveable(bookKey) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var status by remember { mutableStateOf("先预览，再保存；不会修改原文缓存或原始TXT。") }
@@ -41,6 +42,10 @@ fun ReaderEditionDialog(
     val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}" +
         (if (format == "epub") "&vertical=${if (vertical) 1 else 0}" else "")
     var sourceIssue by remember(base, options) { mutableStateOf<JSONObject?>(null) }
+    if (mail) {
+        ReaderMailDialog("/reader-mail/${Uri.encode(bookKey)}?format=$format&$options") { mail = false }
+        return
+    }
     val preview = report
     var checking by remember(preview) { mutableStateOf(false) }
     var broken by remember(preview) { mutableStateOf(false) }
@@ -137,6 +142,8 @@ fun ReaderEditionDialog(
                         }, label = { Text(label) }, modifier = Modifier.testTag("reader_edition_format_$value"))
                     }
                 }
+                TextButton(onClick = { mail = true }, enabled = !busy && !checking,
+                    modifier = Modifier.testTag("reader_mail_open")) { Text("发送到阅读器") }
                 if (format == "epub") {
                     TextButton(enabled = !busy && !checking, onClick = {
                         ctx.startActivity(Intent(ctx, EpubUpdateActivity::class.java).putExtra("key", bookKey)

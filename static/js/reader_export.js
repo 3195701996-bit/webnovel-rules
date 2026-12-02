@@ -36,6 +36,11 @@
     volumes.setAttribute('aria-haspopup', 'dialog'); volumes.className = 'op-btn';
     controls.append(volumes);
     volumes.onclick = () => openVolumes({format:format.value, clean:clean.checked, omit:omit.checked, vertical:vertical.checked});
+    const mail = makeButton('发送到阅读器');
+    controls.append(mail);
+    mail.onclick = () => {
+      root.location.assign('/reader-mail/' + encodeURIComponent(key) + '?format=' + format.value + '&' + options());
+    };
     const base = () => '/api/books/' + encodeURIComponent(key) + '/' + format.value;
     let busy = false, report = null, inspection = null, failedCheck = false;
     const options = () => `clean=${clean.checked ? 1 : 0}&omit_promotions=${omit.checked ? 1 : 0}` +
@@ -44,7 +49,7 @@
     function sync() {
       epubOptions.hidden = format.value !== 'epub';
       for (const b of [button, close, preview, clean, omit, format, vertical]) b.disabled = busy;
-      volumes.disabled = update.disabled = busy || !!inspection;
+      mail.disabled = volumes.disabled = update.disabled = busy || !!inspection;
       preview.disabled = busy || !!inspection;
       save.disabled = busy || !!inspection || failedCheck || !report;
     }
