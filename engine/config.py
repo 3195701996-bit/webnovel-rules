@@ -106,12 +106,25 @@ CHECK_KEYWORDS = ["剑来", "斗破苍穹", "赘婿", "诡秘之主", "凡人修
 MANGA_DIR = os.path.join(DATA_DIR, "manga")
 
 
+def _desktop_cache_directory():
+    from engine.desktop_manga_cache import locations
+    registry = locations(os.path.abspath(DATA_DIR))
+    if registry.record.exists():
+        registry.start(apply_pending=False)
+    return registry.directory if registry.directory != str(registry.default) else None
+
+
+_DESKTOP_CACHE = None if IS_MOBILE else _desktop_cache_directory()
+
+
 def manga_cache_dir(manga_dir):
-    """Android validates the selected volume before starting its embedded engine."""
+    """Use the process binding only for this library’s manga directory."""
     if IS_MOBILE and os.path.abspath(manga_dir) == MANGA_DIR:
         selected = os.environ.get("WR_MOBILE_MANGA_CACHE")
         if selected:
             return selected
+    if _DESKTOP_CACHE and os.path.abspath(manga_dir) == os.path.abspath(MANGA_DIR):
+        return _DESKTOP_CACHE
     return os.path.join(manga_dir, "_cache")
 
 

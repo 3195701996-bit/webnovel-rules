@@ -45,6 +45,11 @@ def _purge_pycache():
 if not _DEFER_INIT:
     _purge_pycache()
 
+# Bind the cache before any adapter or download worker captures its directory.
+if (os.environ.get("WR_PROFILE") or "desktop").strip().lower() != "mobile":
+    from engine.desktop_manga_cache import locations
+    locations(os.path.abspath(os.environ.get("WR_DATA_DIR") or os.path.join(HUB_DIR, "data"))).start()
+
 from engine.source_mgr import load_all
 from engine.crawler import SourceCrawler
 from engine.urlsec import (url_is_public as _urlsec_url_is_public,

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -150,6 +151,18 @@ def _parse_words(s):
 def book_key_of(source_uid, book_url):
     h = hashlib.md5(book_url.encode()).hexdigest()[:10]
     return f"{source_uid}_{h}"
+
+
+def remove_tree(path):
+    """Remove a tree even when the filesystem removes paired entries together."""
+    def handle_error(_function, _path, error):
+        if not isinstance(error, FileNotFoundError):
+            raise error
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=handle_error)
+    else:
+        shutil.rmtree(path, onerror=lambda func, name, info: handle_error(func, name, info[1]))
 
 
 def atomic_write(path, data):

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>漫画临时缓存位置 · 存储设置</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.cache-settings{max-width:52rem;margin:auto;padding:1.25rem}.cache-settings section{margin:1.5rem 0}
+.cache-settings fieldset{border:1px solid var(--border);border-radius:.7rem;padding:1rem;margin:1rem 0}
+.cache-settings label{display:flex;align-items:center;gap:.6rem;min-height:2.8rem}
+.cache-settings small,.cache-settings code{display:block;overflow-wrap:anywhere}
+.cache-settings summary{cursor:pointer}.cache-settings [role=alert]{font-weight:600}
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
+<main class="cache-settings" id="shell-main" tabindex="-1">
+<a href="/library?view=settings">← 返回设置</a>
+<h1>漫画临时缓存位置</h1>
+<p>选择在线阅读漫画时存放临时图片和索引的位置。小说、阅读进度及离线下载继续存放在书库中。</p>
+{% for loc in status.locations if loc.id == status.bound %}
+<section><h2>当前使用</h2><strong>{{ loc.name }}</strong><code>{{ loc.path }}</code>
+{% if not loc.available %}<p role="alert">磁盘当前不可用。请停止服务并重新接入磁盘，或重启以回退到可用位置。</p>{% endif %}</section>
+{% endfor %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if status.notice %}<p role="status">{{ status.notice }}</p>{% endif %}
+{% if status.pending %}
+<section><h2>待重启切换</h2>
+{% for loc in status.locations if loc.id == status.pending.target %}<p>{{ loc.name }} · {{ '复制已有缓存' if status.pending.copy else '仅切换位置' }}</p><code>{{ loc.path }}</code>{% endfor %}
+<form method="post"><input type="hidden" name="action" value="cancel"><input type="hidden" name="token" value="{{ status.pending.token }}"><button type="submit" class="btn">取消切换</button></form></section>
+{% else %}
+<form method="post">
+<input type="hidden" name="current" value="{{ status.bound }}">
+<fieldset><legend>目标位置</legend>
+{% for loc in status.locations %}
+<label><input type="radio" name="location" value="{{ loc.id }}" required {% if not loc.selectable %}disabled{% endif %}>
+<span>{{ loc.name }}{% if not loc.available %} · 磁盘不可用{% elif loc.free is not none %} · 可用 {{ loc.free|filesizeformat(true) }}{% endif %}<small>{{ loc.path }}</small></span></label>
+{% endfor %}
+</fieldset>
+<fieldset><legend>已有缓存</legend>
+<label><input type="radio" name="mode" value="copy" checked>复制到目标位置，逐文件核对并保留原件</label>
+<label><input type="radio" name="mode" value="switch">仅切换位置，保留原位置的缓存</label>
+</fieldset>
+<p>保存后请完全停止并重新启动服务。复制会在启动时完成；如遇同名文件内容冲突，页面会显示原因。</p>
+<button class="btn primary" type="submit" {% if not status.locations|selectattr('selectable')|list %}disabled{% endif %}>保存切换计划</button>
+</form>
+{% endif %}
+<details><summary>如何添加磁盘位置</summary>
+<p>在服务器上打开项目目录，用运行服务的账号执行下列命令，把目录和名称替换成实际值。使用自定义书库时，请使用服务相同的 WR_DATA_DIR。</p>
+<code>python -m engine.desktop_manga_cache "/path/to/disk" --name "漫画缓存盘"</code>
+<p>授权完成后刷新本页即可选择。服务在该目录内创建本书库专用的缓存子目录。</p></details>
+</main></body></html>

@@ -16,10 +16,10 @@ import os
 import re
 import shutil
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from engine import txt_catalog
-from engine.app_utils import cache_key_of, chapter_cache_valid, file_fingerprint
+from engine.app_utils import cache_key_of, chapter_cache_valid, file_fingerprint, remove_tree
 from engine.config import (
     BOOKS_DIR,
     DATA_DIR,
@@ -323,7 +323,7 @@ def _rm_path(p, deleted, kept, label):
     if os.path.isdir(p):
         size = _dir_bytes(p)
         try:
-            shutil.rmtree(p, ignore_errors=False)
+            remove_tree(p)
         except Exception as e:                      # noqa: BLE001
             kept.append({"what": label, "reason": f"{type(e).__name__}: {e}"})
             return 0
@@ -403,8 +403,23 @@ def clear(target):
         notes.append("已下载的小说章节与漫画图片未受影响")
 
     elif scope == "manga_cache":
-        src = (target.get("source") or "").strip()
-        cid = (target.get("comic_id") or "").strip()
+        from engine.book_transfer import segment
+        try:
+            src = segment(target["source"]) if "source" in target else ""
+            cid = segment(target["comic_id"]) if "comic_id" in target else ""
+            if (cid and not src) or any(":" in part for part in (src, cid)):
+                raise ValueError("漫画缓存标识无效")
+            if os.name == "nt" and any(part.rstrip(" .") != part or PureWindowsPath(part).is_reserved()
+                                       for part in (src, cid)):
+                raise ValueError("漫画缓存标识无效")
+            base = Path(MANGA_CACHE_DIR)
+            candidates = [base, base / src]
+            if cid:
+                candidates.extend([base / src / cid, base / src / (cid + "_imgs.json")])
+            if any(path.is_symlink() for path in candidates):
+                raise ValueError("缓存目录或文件已改为链接")
+        except ValueError as error:
+            return {"ok": False, "error": str(error), "freed_bytes": 0}
         running = _running_manga_tasks()
         busy = {k for k in running if (not src or k[0] == src)}
         if busy:
