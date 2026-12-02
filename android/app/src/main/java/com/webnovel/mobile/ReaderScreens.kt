@@ -399,6 +399,7 @@ fun BookDetailScreen(
                                 TextButton(onClick = { showCatalogMatch = true }) { Text("匹配外部书目") }
                                 if (!localCatalog && !d.localImport) {
                                     TextButton(onClick = ::checkForUpdates, enabled = !checking) { Text(if (checking) "检查中…" else "检查更新") }
+                                    if (d.bookUrl.isNotBlank()) RecentChaptersEntry(gateway, ep, bookKey)
                                     if (missingCount > 0) TextButton(onClick = ::downloadMissing) { Text("下载缺失章节（$missingCount）") }
                                     TextButton(onClick = { showMetadata = true }, enabled = !checking && !cleaning,
                                         modifier = Modifier.testTag("novel_metadata_button")) { Text("刷新书名与作者") }
