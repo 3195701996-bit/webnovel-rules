@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>合订 EPUB · 我的书架</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+main { max-width:42rem; margin:auto; padding:1rem; overflow-wrap:anywhere }
+section { margin:1.2rem 0 }
+h1 { font-size:1.6rem } h2 { font-size:1.1rem }
+#books label, #order li { display:flex; align-items:center; gap:.55rem; min-height:46px; border-bottom:1px solid var(--border) }
+#order { padding:0; list-style:none } #order span { flex:1; min-width:0 }
+#books small { color:var(--text-secondary); display:block }
+input[type=text] { display:block; padding:.6rem; width:100%; box-sizing:border-box; font:inherit }
+button.btn { min-height:44px } #order button { flex:none }
+</style></head><body><main>
+<a href="/library?tab=downloaded{% if private %}&amp;private=1{% endif %}">返回已下载书架</a>
+<h1>合订 EPUB</h1><p>选择至少两本本地小说。导入的 EPUB 保留原书目录和脚注，其他小说收录已下载的章节。</p>
+<label>合订本名称<input id="name" type="text" value="小说合订本" maxlength="100"></label>
+<section><h2>选择小说</h2><div id="books"></div></section>
+<section><h2>合订顺序</h2><ol id="order"></ol></section>
+<button class="btn" id="save" disabled>保存 EPUB</button>
+<p role="status" id="notice"></p></main><script src="/static/js/novel_anthology.js"></script></body></html>
