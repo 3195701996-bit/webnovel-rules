@@ -23,6 +23,8 @@
 
 **共享引擎验收（12 月 2 日）。** 在单本书的 100 章样本中选中一组推广后，实际导出的 TXT 和 EPUB 都保留 100 个顺序正确的章节标题与 12 处誓词，选中的 80 处推广全部移除。按批次恢复后逐章比对，原始换行和全部文字均一致。另测同一句出现在正文中、跨书使用预览、两次同时确认和写入中断后的恢复重试。[导出与恢复回归](../../tests/test_repeated_footers.py)
 
+桌面 Chrome 和 320 像素宽触屏页面都从小说详情进入。确认前可以逐处查看上下文、跨页勾选，初次进入选中 0 处。批量移除后实读两种导出文件，恢复后重新导出，80 处原页脚和 12 处誓词均可读回。另测单独勾选末处，前 79 处保留。[浏览器验收](../../tests/test_repeated_footers_web.py)
+
 <a id="r143"></a>
 **143 · 翻下一话之前，知道剧情会从 10 跳到 13。** Tsumiru 在跨缺号章节前提供提示和取消。当前目录比较已有稳定 ID 和本地缺失判断，章末还能跳到未读，但来源本身可能只返回头尾几话。验收同卷 9、10、13、13.5 和番外：两端在 10 末页显示可能缺 11–12，取消后 13 仍未读。再分别用筛选隐藏、只下载了 10 和 13、目录没拉全、跨卷重新编号复核。须区分原因；证据不足时允许查看完整目录。117 仍负责补读目录中已存在的漏章。[目录差异](../../engine/manga/catalog_diff.py) · [Tsumiru 发行说明](https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.4.0) · [取消和继续](https://github.com/Suwayomi/Suwayomi-Tsumiru/blob/2756f1aad5b4b3100a7f40c6ce123bc242646599/lib/src/features/manga_book/presentation/reader/widgets/reader_chapter_gap_warning.dart#L34-L48) · [MANGA Plus FAQ，There is a missing chapter](https://mangaplus.shueisha.co.jp/faq/eng/)
 
