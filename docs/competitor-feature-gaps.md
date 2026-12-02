@@ -107,7 +107,7 @@
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 028 | 单端缺口 | Android 漫画双页并读 | Web 已经支持双页；平板和横屏手机还需要原生对页显示。阅读顺序和奇数末页应有验收。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [已测宽屏双页与方向](4.0.0-development.md#本地漫画与双页阅读验收) |
-| 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [共享识别已验横排、跨行、斜格及独幅回退，双端逐格操作联调中](api/guided-panels.md) |
+| 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [实图识别与方向](api/guided-panels.md) · [Chrome 逐格、回退及原页进度](../tests/test_manga_guided_web.py) · [Android 断网手机与宽屏](../android/verification/029-guided-panels/README.md) |
 | 030 | 缺少入口 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) | 待核验 |
 | 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 | 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，按住图幅放大局部](4.0.0-development.md#漫画局部放大镜) |
@@ -208,7 +208,7 @@
 | 099 | 可深化 | 封面或个人调色板驱动的界面 | 现有固定主题可覆盖常用场景；可选择随作品封面改变详情配色，并保留固定主题选项。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端同名版本、固定配色与离线回退已验证](4.0.0-development.md#作品详情跟随本地封面配色) |
 | 100 | 缺少入口 | 宽幅封面的完整展示 | 宽幅海报可切换到全景视图，避免只看到竖向裁切的一部分。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端已验收，漫画宽封面完整展示](4.0.0-development.md#漫画宽封面全景) |
 | 101 | 可深化 | 长按作品就地操作 | 当前可从详情页收藏或取消；从发现、搜索等列表长按即可直接更改收藏。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [双端搜索、分类和订阅列表的就地操作已验收](4.0.0-development.md#在作品列表中收藏与加入稍后读) |
-| 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | 待核验 |
+| 102 | 可深化 | 显示跨作品后台操作的整体进度 | 已有单任务状态、下载列表和源自检；还可用同一进度提示展示书架刷新或恢复备份到了哪一步。 | [Komikku（Android）](https://github.com/komikku-app/komikku#readme) | [Web 书库检查和恢复进度](../tests/test_background_operations.py) · [Android 下载页与配置恢复](../android/app/src/androidTest/java/com/webnovel/mobile/BackgroundOperationsDeviceTest.kt)，进度保留在本次服务运行期间 |
 | 103 | 缺少入口 | 应用内并行打开多本作品 | 多标签或多窗口保存各自的位置，方便在不同书之间查阅；Web 浏览器自身可开标签。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | 待核验 |
 | 104 | 缺少入口 | 应用锁 | 可单独锁住阅读应用，避免共用设备时打开即可查看私人书架。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [Android 已验系统 PIN 和指纹、最近任务保护及深链接恢复](../android/tools/verify_app_lock.py) |
 | 105 | 缺少入口 | 手机桌面阅读小组件 | 从桌面直接看到最近阅读、追更结果或本地漫画，点作品即可阅读。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | [系统桌面已添加，离线点击、同名版本及卡片尺寸已验](4.0.0-development.md#android-桌面续读小组件) |
@@ -249,7 +249,7 @@
 | 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | [双端已验收按书发音与保留原文](4.0.0-development.md#给本书设置朗读发音) |
 | 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | [已接入 Android 耳机按键、锁屏媒体会话与同句续听](../android/app/src/androidTest/java/com/webnovel/mobile/PocketSpeechDeviceTest.kt)，实体蓝牙与真实来电待验 |
 | 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | [双端显示名、原文书签与导出已验](4.0.0-development.md#小说阅读时使用个人译名) |
-| 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) | [共享与 Web 已验本地导入、章标跳转与毫秒续听](api/audiobooks.md) |
+| 127 | 缺少 | 把已有的有声书带入同一书架 | 从本地导入 MP3/M4B，记住音频播放时间；有内嵌章节的样本需能按章切换。已有 EPUB 旁白对齐属于另一项能力。 | [PocketBook Reader 可播放的有声格式](https://pocketbook.ch/en-ch/app) | [共享与 Web 本地导入、章标跳转及续听](api/audiobooks.md) · [Android 文件选择与实际播放验收](../android/app/src/androidTest/java/com/webnovel/mobile/AudiobookDeviceTest.kt) |
 | 128 | 缺少 | 在获得授权的前提下打开受保护的借阅电子书 | 当前导入器能识别加密正文。正式接入需评估授权阅读组件、账户、还书与离线到期流程，列入远期选型。 | [PocketBook Reader 支持的授权格式](https://pocketbook.ch/en-ch/app) | 待核验 |
 | 129 | 可深化 | 移走文件，几个月后重新下载，仍能回到旧进度 | 本地导入按内容摘要识别同一文件。原有代码会在第 501 本小说和第 201 部漫画的写入时淘汰一批旧记录。候选版已修正，另外还需验证内容改版或多设备副本时如何让用户认领旧位置。 | [ReadEra 的重下载续读](https://readera.org/) · [进度持久化回归](../tests/test_progress_atomic_update.py) | [已测两书库转移、Chrome 续读、Android 手机与平板布局的离线续读和未读数](4.0.0-development.md#找回另一份文件中的续读位置) |
 
@@ -276,7 +276,7 @@
 |---|---|---|---|---|---|
 | 134 | 缺少入口 | 一章有两万字，每天只想读一小段 | 在原目录之外给自己的 EPUB 生成每日阅读份额，保存到段落锚点。调字号、暂停计划、导出原文件后，原章名和顺序仍可核对。与 114 的按时长选整章可分别验收。Serial Reader 自有书导入在 FAQ 中标为测试功能。 | [Serial Reader 自有书与每日分期](https://www.serialreader.org/faqs/) | [双端每日份额、原文落点与原件导出已验](4.0.0-development.md#把自己的-epub-分成每天一段) |
 | 135 | 缺少入口 | 积压了十期，想从漏掉的第一期重新安排日程 | 将下一次推送移到第一份未读内容，重排未来日期。用跳过两期且回读过一期的记录验证，已读集合和原始书目更新日期各自保留。依赖 134 的个人计划。 | [Serial Reader 重新安排连载](https://www.serialreader.org/blog/v3-update-goodreads-rewind/) | [双端重排及逐书提醒已验](4.0.0-development.md#从第一份漏读内容重排日程) |
-| 136 | 缺少入口 | 朋友读到第 30 章，我刚到第 12 章，也想一起交流 | 用阅读位置控制共读留言显隐。重排目录和跳读时按章身份核对；给不同版本用同一百分比解锁会提前暴露内容。先做离线分享样机，再决定多人服务。 | [StoryGraph 共读发布记录](https://roadmap.thestorygraph.com/changelog/buddy-reads-) · [开发者对进度与显隐的说明](https://roadmap.thestorygraph.com/requests-ideas/posts/buddy-read-progress) | 待核验 |
+| 136 | 缺少入口 | 朋友读到第 30 章，我刚到第 12 章，也想一起交流 | 用阅读位置控制共读留言显隐。重排目录和跳读时按章身份核对；给不同版本用同一百分比解锁会提前暴露内容。先做离线分享样机，再决定多人服务。 | [StoryGraph 共读发布记录](https://roadmap.thestorygraph.com/changelog/buddy-reads-) · [开发者对进度与显隐的说明](https://roadmap.thestorygraph.com/requests-ideas/posts/buddy-read-progress) | [已验同版离线交换、跳读与补读](api/buddy-reading.md) · [Chrome 实际阅读解锁、预览与取消](../tests/test_novel_buddy_notes_web.py)，Android 待验 |
 | 137 | 缺少入口 | 暂停或弃读一本书，想保留之前实际读到的内容 | 单独保存阅读意愿。用户可把暂停书移出当前在读列表，继续查找它、翻看旧章或恢复阅读。验收时检查进度、已读集合与本地文件，避免把暂停误作取消收藏或删除下载。 | [Hardcover 暂停作品仍可记录进度](https://hardcover.app/blog/hardcover-report-for-october-2026) · [StoryGraph 已读页数与弃读状态](https://apps.apple.com/us/app/storygraph-reading-tracker/id1570489264) | [双端已验收，暂停、弃读、回读和恢复](4.0.0-development.md#暂停弃读与恢复阅读) |
 | 138 | 可深化 | 同一作品同时有单行本和合订本，想记住我持有哪一版 | 现有本地文件可各自拥有身份，缺少可见的作品与版本关系。由用户关联版本、标明持有版本并指定阅读副本；换封面和切换副本后仍保留两套不同的页码。适合漫画卷与单话合收的场景。 | [Hardcover 持有版本与版本关注](https://hardcover.app/blog/hardcover-report-for-november-2026) | [双端已验收，含独立进度和冷启动](4.0.0-development.md#单行本与合订本的版本管理) |
 | 139 | 缺少入口 | 浏览作品时希望提前知道是否含自己想避开的题材 | 书目卡按个人选择提示，并标明依据来自出版者、读者还是个人备注；无资料的作品显示信息未知。分类、搜索、详情分别验收，记录偏好不必向外部服务提交阅读史。 | [StoryGraph 内容偏好与提示](https://roadmap.thestorygraph.com/changelog/disliked-topics-and-content-types-in-recommendations) | [双端已验收](4.0.0-development.md#按版本查看题材提示) · [书架检索](../tests/test_shelf_catalog.py) |
