@@ -1131,26 +1131,10 @@ fun BackupScreen(
         }
         scope.launch {
             busy = true; msg = "正在恢复（会先校验整份备份）…"
-            val stopped = runCatching { gateway.stopEngine() }.getOrDefault(false)
-            msg = if (!stopped) {
-                "无法确认本机引擎已停止，未修改任何数据；请重试，或关闭应用后再恢复。"
-            } else try {
-                val r = Backup.restore(ctx, uri)
-                val restarted = runCatching { gateway.connect() }.getOrNull()
-                val ready = restarted is EngineState.Ready
-                if (ready) {
-                    "恢复完成：写入 ${r.restored} 个文件" +
-                        (if (r.skipped > 0) "，跳过 ${r.skipped} 个（备份里缺失）" else "") +
-                        "（备份时间 ${r.createdAt}），本机引擎已重启。"
-                } else {
-                    "数据已恢复并通过校验（${r.restored} 个文件，备份时间 ${r.createdAt}），" +
-                        "但本机引擎未能重启；返回首页点击‘重试连接’后生效。"
-                }
-            } catch (t: Throwable) {
-                val restarted = runCatching { gateway.connect() }.getOrNull()
-                val restartHint = if (restarted is EngineState.Ready) "引擎已重新启动。"
-                    else "引擎也未能重启，请返回首页点击‘重试连接’。"
-                "恢复失败：${t.message ?: t.javaClass.simpleName}。$restartHint"
+            msg = try {
+                restoreFromVerifiedArchive(ctx, gateway, uri)
+            } catch (e: Exception) {
+                "恢复失败：${e.localizedMessage ?: e.javaClass.simpleName}"
             }
             busy = false
         }

@@ -183,10 +183,12 @@ object Backup {
         plan: List<Pair<File, ByteArray>>,
         transactionDir: File,
         ops: RestoreFileOps = SystemRestoreFileOps,
+        progress: (String, Int, Int?) -> Unit = { _, _, _ -> },
     ) {
         if (!transactionDir.mkdirs()) throw IOException("无法创建恢复事务暂存目录")
         val staged = mutableListOf<Triple<File, File, File?>>()
         try {
+            progress("正在准备恢复文件", 0, plan.size)
             plan.forEachIndexed { index, (target, bytes) ->
                 val stagedNew = File(transactionDir, "$index.new")
                 ops.write(stagedNew, bytes)
@@ -211,6 +213,7 @@ object Backup {
             }
             var attempted = 0
             try {
+                progress("正在写入恢复文件", 0, staged.size)
                 staged.forEachIndexed { index, (target, stagedNew, oldSnapshot) ->
                     target.parentFile?.let { parent ->
                         if (!parent.isDirectory && !parent.mkdirs()) {
@@ -231,7 +234,9 @@ object Backup {
                         ops.delete(replacement)
                         throw IOException("无法提交恢复文件：${target.name}")
                     }
+                    progress("正在写入恢复文件", index + 1, staged.size)
                 }
+                progress("正在确认恢复事务", staged.size, staged.size)
                 val markerTemp = File(transactionDir, "committed.tmp")
                 java.io.FileOutputStream(markerTemp).use {
                     it.write(RESTORE_COMMITTED_MARKER.toByteArray(Charsets.UTF_8))
@@ -241,6 +246,7 @@ object Backup {
                     throw IOException("无法持久化恢复事务提交标记")
                 }
             } catch (commitFailure: Throwable) {
+                progress("正在回滚恢复事务", 0, null)
                 val rollbackFailures = mutableListOf<String>()
                 staged.take(attempted).asReversed().forEach { (target, _, oldSnapshot) ->
                     try {
@@ -545,11 +551,11 @@ object Backup {
      * 从备份恢复。任何一步不满足就整体失败（不部分恢复）；
      * 写入过程异常会回滚已改动的文件。
      */
-    suspend fun restore(ctx: Context, uri: Uri): RestoreReport = withContext(Dispatchers.IO) {
+    suspend fun restore(ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit = { _, _, _ -> }): RestoreReport = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val checked = readArchive(ctx, uri)
             val transaction = File(dataDir(ctx), ".restore-${java.util.UUID.randomUUID()}")
-            commitRestorePlan(checked.files, transaction)
+            commitRestorePlan(checked.files, transaction, progress = progress)
             RestoreReport(checked.files.size, checked.preview.skipped, checked.preview.createdAt)
         }
     }

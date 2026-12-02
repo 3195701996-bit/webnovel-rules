@@ -124,6 +124,7 @@ internal fun DownloadsScreen(
             Text("管理进行中的任务、暂停项和已完成记录。后台任务不会因离开页面而停止。",
                 style = MaterialTheme.typography.bodySmall, color = WnColors.inkDim,
                 modifier = Modifier.padding(top = WnSpace.xs, bottom = WnSpace.md))
+            BackgroundOperationsButton(gateway, ep)
             TextButton(onClick = { showLinks = true }) { Text("粘贴作品链接") }
             OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                 label = { Text("查找任务（作品名或漫画源）") },

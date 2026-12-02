@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -84,6 +85,7 @@ open class EngineGateway private constructor(private val appContext: Context, pr
             EngineGateway(context.applicationContext, privateReading).also { it.endpoint = ep }
     }
 
+    internal val restoreReconnects = MutableSharedFlow<EngineState>(extraBufferCapacity = 1)
     private val gen = AtomicInteger(0)
     @Volatile private var binder: LocalServerService.LocalBinder? = null
     private val connectionLock = Any()

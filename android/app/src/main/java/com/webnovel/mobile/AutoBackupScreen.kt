@@ -1,6 +1,5 @@
 package com.webnovel.mobile
 
-import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
@@ -17,23 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-
-internal suspend fun restoreFromVerifiedArchive(ctx: Context, gateway: EngineGateway, uri: Uri): String =
-    withContext(NonCancellable) {
-        if (!gateway.stopEngine()) error("无法确认本机引擎已停止，请重试")
-        val restarted: Boolean
-        val result = try {
-            Backup.restore(ctx, uri)
-        } finally {
-            restarted = gateway.connect() is EngineState.Ready
-            if (restarted) FavoriteScheduleWake.foreground(ctx)
-        }
-        "恢复完成：写入 ${result.restored} 个文件，跳过 ${result.skipped} 个。" +
-            if (restarted) "本机引擎已重启。" else "请回到书架重新连接引擎。"
-    }
 
 @Composable
 internal fun AutoBackupScreen(gateway: EngineGateway, close: () -> Unit) {
@@ -113,7 +96,7 @@ internal fun AutoBackupScreen(gateway: EngineGateway, close: () -> Unit) {
                 p.entries.filterNot { it.startsWith("sources/") }.take(25).forEach { Text(it) }
                 if (p.skipped > 0) Text("缺失 ${p.skipped} 个文件，将跳过。")
                 Button({ val id = selected; act {
-                    val result = AutoBackups.withPoint(ctx, id) { restoreFromVerifiedArchive(ctx, gateway, it) }
+                    val result = restoreFromPoint(ctx, gateway, id)
                     selected = ""
                     result
                 } }, enabled = !busy, modifier = Modifier.testTag("backup_point_confirm")) { Text("确认恢复这些数据") }

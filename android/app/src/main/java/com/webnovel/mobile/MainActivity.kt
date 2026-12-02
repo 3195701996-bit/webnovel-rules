@@ -161,6 +161,9 @@ internal fun ReaderApp(gateway: EngineGateway, shortcut: ReaderShortcutRequest? 
         scope.launch { engine = gateway.connect { stage = it } }
     }
 
+    LaunchedEffect(gateway) {
+        gateway.restoreReconnects.collect { engine = it }
+    }
     LaunchedEffect(Unit) {
         engine = try {
             gateway.connect { stage = it }
@@ -906,6 +909,7 @@ private fun HomeScaffold(
                         }
                         2 -> if (ep == null) {
                             Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center) {
+                                BackgroundOperationsButton(gateway, null)
                                 Text("下载队列需要本机引擎",
                                     style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.height(6.dp))
