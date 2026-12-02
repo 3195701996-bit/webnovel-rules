@@ -34,6 +34,10 @@ def survey(libraries, monkeypatch):
     def seed(numbers, *, local=(), partial=False, groups=None):
         rows = [{"id": n, "name": "番外" if n == "extra" else f"第{n}话",
                  "group": (groups or {}).get(n, "第一卷")} for n in numbers]
+        for row in rows:
+            row["release"] = {"chapter": row["id"] if row["id"] != "extra" else "",
+                              "volume": "1" if row["group"] == "第一卷" else "2",
+                              "language": "zh", "groups": [], "published_at": ""}
         data = {"id": key, "comic_id": key, "source": "mangadex", "title": "海岸测量图册",
                 "chapters": rows, "volumes": []}
         if partial:

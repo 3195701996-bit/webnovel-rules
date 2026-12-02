@@ -34,6 +34,8 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 <a id="r143"></a>
 **143 · 翻下一话之前，知道剧情会从 10 跳到 13。** Tsumiru 在跨缺号章节前提供提示和取消。当前目录比较已有稳定 ID 和本地缺失判断，章末还能跳到未读，但来源本身可能只返回头尾几话。验收同卷 9、10、13、13.5 和番外：两端在 10 末页显示可能缺 11–12，取消后 13 仍未读。再分别用筛选隐藏、只下载了 10 和 13、目录没拉全、跨卷重新编号复核。须区分原因；证据不足时允许查看完整目录。117 仍负责补读目录中已存在的漏章。[目录差异](../../engine/manga/catalog_diff.py) · [Tsumiru 发行说明](https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.4.0) · [取消和继续](https://github.com/Suwayomi/Suwayomi-Tsumiru/blob/2756f1aad5b4b3100a7f40c6ce123bc242646599/lib/src/features/manga_book/presentation/reader/widgets/reader_chapter_gap_warning.dart#L34-L48) · [MANGA Plus FAQ，There is a missing chapter](https://mangaplus.shueisha.co.jp/faq/eng/)
 
+**双端验收（12 月 2 日）。** Chrome 与 Android 15 从作品详情打开第 10 话，用章末按钮、阅读区快捷键确认跳号。取消后在持久记录中核对第 10 话仍是当前位置、第 13 话仍未读。筛选隐藏 11、12 时仍按原目录翻话；仅下载 10、13 时显示本地可读范围，来源目录未全时保留不确定提示。13.5、番外和新卷重新编号均正常打开。飞行模式下，纯文件阅读器能查看本机记录的未下载章节。[测试、截图与适用边界](../../android/verification/143-chapter-gap/README.md)
+
 <a id="r144"></a>
 **144 · 一话多个翻译组，只追自己选的发布。** MangaDex 适配器会取多种语言的章节，现有阅读器使用发布 ID，书签可以区分重名行。参照两款下载器，可增加单书的语言、首选翻译组和「缺组时等待／允许同语言替代」。给同一话放入两个简中译本和一个英文译本。Web 连查两次只通知、下载首选版一次；Android 重开保留选择，首选缺话时按已选策略处理，手动打开另一版也能回到该版的书签。来源缺少译组字段时显示未知。关联 022、138。[MangaDex 适配器](../../engine/manga/mangadex.py) · [桌面下载器语言与翻译组](https://mangadownloader.cat/docs/cli/#language-and-scanlation-group) · [mansuf 分组筛选](https://github.com/mansuf/mangadex-downloader/blob/a0c28102bcb3e18c478044cc08bdd82bc3d3a884/docs/cli_usage/advanced/scanlator_group_filter.md#L1-L14) · [缺组时的回退选项，见 Group related](https://mangadex-dl.mansuf.link/en/v3.0.0/cli_ref/cli_options.html)
 

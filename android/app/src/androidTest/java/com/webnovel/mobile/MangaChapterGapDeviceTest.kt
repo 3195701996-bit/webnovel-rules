@@ -53,8 +53,19 @@ class MangaChapterGapDeviceTest {
         dir.listFiles().orEmpty().filter { it.isDirectory }.forEach { it.deleteRecursively() }
         val rows = JSONArray()
         for ((i, id) in names.withIndex()) {
-            rows.put(JSONObject().put("id", id).put("name", when (id) { "extra" -> "番外"; "restart" -> "第1话"; else -> "第${id}话" })
-                .put("group", groups[id] ?: "第一卷"))
+            val group = groups[id] ?: "第一卷"
+            val name = when (id) {
+                "extra" -> "番外"
+                "restart" -> "第1话"
+                else -> "第${id}话"
+            }
+            val row = JSONObject().put("id", id).put("name", name).put("group", group)
+            if (source == "mangadex") {
+                row.put("release", JSONObject().put("chapter", if (id == "extra") "" else id)
+                    .put("volume", if (group == "第一卷") "1" else "2")
+                    .put("language", "zh").put("groups", JSONArray()).put("published_at", ""))
+            }
+            rows.put(row)
             if (id in available) File(dir, id).apply { mkdirs() }.resolve("0000.jpg").writeBytes(SelfTestComic.makeJpeg(i))
         }
         val manifest = File(dir, "_info.json")
@@ -91,7 +102,9 @@ class MangaChapterGapDeviceTest {
     }
     private fun keyNext() = ControllerInput.press(KeyEvent.KEYCODE_BUTTON_R1)
     private fun screenshot() {
-        val picture = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.waitForIdle(300, 5_000)
+        val picture = automation.takeScreenshot()
         try {
             File(ctx.cacheDir, "gap-143.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG,100,it) }
         } finally { picture.recycle() }
