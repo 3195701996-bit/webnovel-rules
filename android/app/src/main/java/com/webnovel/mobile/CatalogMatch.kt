@@ -34,15 +34,16 @@ private fun JSONObject.editionLine(): String {
 
 @Composable
 internal fun CatalogMatchDialog(gateway: EngineGateway, ep: EngineEndpoint, key: String, source: String?, close: () -> Unit, changed: () -> Unit) {
-    var busy by remember(key, source) { mutableStateOf(false) }
-    Dialog(onDismissRequest = { if (!busy) close() }) {
-        CatalogMatchContent(gateway, ep, key, source, busy, { busy = it }, close, changed)
+    val running = remember(key, source) { mutableStateOf(false) }
+    Dialog(onDismissRequest = { if (!running.value) close() }) {
+        CatalogMatchContent(gateway, ep, key, source, running, close, changed)
     }
 }
 
 @Composable
-private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key: String, source: String?, busy: Boolean,
-                                setBusy: (Boolean) -> Unit, close: () -> Unit, changed: () -> Unit) {
+private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key: String, source: String?, running: MutableState<Boolean>,
+                                close: () -> Unit, changed: () -> Unit) {
+    var busy by running
     val path = if (source == null) bookPath(key, "/catalog-match") else mangaPath(source, key, "/catalog-match")
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -58,7 +59,7 @@ private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key:
     var local by remember { mutableStateOf<JSONObject?>(null) }
     var confirmUndo by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    val scroll = rememberScrollState()
+    val scroll = key(preview?.optString("token"), items) { rememberScrollState() }
 
     fun result(r: HttpText): JSONObject {
         val data = runCatching { JSONObject(r.body) }.getOrNull()
@@ -76,11 +77,11 @@ private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key:
     }
     fun run(task: suspend () -> Unit) {
         if (busy) return
-        setBusy(true)
+        busy = true
         scope.launch {
             try { task() } catch (e: CancellationException) { throw e }
             catch (e: Exception) { status = e.message ?: "请重试" }
-            finally { setBusy(false) }
+            finally { busy = false }
         }
     }
     fun list(data: JSONObject) {
@@ -123,14 +124,14 @@ private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key:
                             status = "正在读取此版本…"
                             val data = sendCatalog(JSONObject().put("action","preview").put("candidate",row.getString("candidate")))
                             edits.clear(); selected.clear(); preview = data
-                            status = data.optString("notice").ifBlank { "仅应用勾选的字段。" }; scroll.scrollTo(0)
+                            status = data.optString("notice").ifBlank { "仅应用勾选的字段。" }
                         } }) { Text("预览此版") }
                         TextButton(enabled = !busy, onClick = { run {
                             list(sendCatalog(JSONObject().put("action","editions").put("candidate",row.getString("candidate"))))
                         } }) { Text("同作其他版本") }
                     }
                     if (nextPage.isNotEmpty()) TextButton(enabled = !busy, onClick = { run {
-                        list(sendCatalog(JSONObject().put("action","editions").put("page",nextPage))); scroll.scrollTo(0)
+                        list(sendCatalog(JSONObject().put("action","editions").put("page",nextPage)))
                     } }) { Text("下一页版本") }
                     if (local == null && !busy && status.isNotBlank()) TextButton(onClick = { run {
                         local = result(gateway.httpText(ep.port, path)); status = ""
@@ -190,7 +191,7 @@ private fun CatalogMatchContent(gateway: EngineGateway, ep: EngineEndpoint, key:
                             .put("fields",JSONArray(keys.toList())).put("edits",JSONObject(edits.filterKeys { it in keys })))
                         preview = null; items = emptyList(); nextPage = ""
                         status = if (local?.optBoolean("unchanged") == true) "选中字段已相同。" else "已应用选中字段。"
-                        changed(); scroll.scrollTo(0)
+                        changed()
                     } }) { Text("应用选中字段") }
                 }
             }
