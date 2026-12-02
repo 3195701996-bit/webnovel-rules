@@ -1,4 +1,5 @@
 """Private feed subscriptions and their offline text, separate from the user's books."""
+import json
 import os
 import re
 import sqlite3
@@ -8,9 +9,9 @@ from tempfile import SpooledTemporaryFile
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from flask import Blueprint, jsonify, render_template, request, send_file
+from flask import Blueprint, Response, jsonify, render_template, request, send_file
 
-from engine import rss
+from engine import rss, rss_opml
 from server import state
 from server.rss_issue import IssueError, IssueRules, make_issue
 
@@ -211,11 +212,29 @@ def subscriptions():
 def subscribe():
     data = request.get_json(silent=True)
     _require_object(data)
-    url = rss.subscription_url(data.get("url"))
-    with _database() as db:
+    row, added = _subscribe(rss.subscription_url(data.get("url")))
+    return jsonify(feed=row, added=added), 201 if added else 200
+
+
+def _opml_table(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS opml_folders (
+        feed TEXT NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+        folder TEXT NOT NULL, alias TEXT NOT NULL, PRIMARY KEY(feed,folder)) WITHOUT ROWID""")
+
+
+def _store_folders(db, fid, locations):
+    if locations:
+        _opml_table(db)
+        db.executemany("INSERT OR IGNORE INTO opml_folders VALUES(?,?,?)",
+                       ((fid, json.dumps(item["folders"], ensure_ascii=False), item["title"]) for item in locations))
+
+
+def _subscribe(url, locations=()):
+    with _database(write=bool(locations)) as db:
         existing = db.execute("SELECT id FROM feeds WHERE url=?", (url,)).fetchone()
         if existing:
-            return jsonify(feed=_feed(db, existing["id"]), added=False)
+            _store_folders(db, existing["id"], locations)
+            return _feed(db, existing["id"]), False
     title, items = rss.fetch(url)
     with _database(write=True, issue=True) as db:
         fid = uuid4().hex
@@ -226,7 +245,46 @@ def subscribe():
             _store(db, fid, title, items)
         else:
             fid = db.execute("SELECT id FROM feeds WHERE url=?", (url,)).fetchone()["id"]
-        return jsonify(feed=_feed(db, fid), added=bool(inserted)), 201 if inserted else 200
+        _store_folders(db, fid, locations)
+        return _feed(db, fid), bool(inserted)
+
+
+@bp.get("/rss/opml")
+def opml_page():
+    return render_template("rss_opml.html")
+
+
+@bp.post("/api/rss/opml/preview")
+def opml_preview():
+    if request.content_length and request.content_length > rss_opml.MAX_BYTES:
+        raise ValueError("请选择 1 MiB 以内的 OPML 文件")
+    result = rss_opml.parse(request.stream.read(rss_opml.MAX_BYTES + 1))
+    with _database() as db:
+        existing = {r["url"] for r in db.execute("SELECT url FROM feeds")}
+    for item in result["items"]:
+        item["subscribed"] = item["url"] in existing
+    return jsonify(result)
+
+
+@bp.post("/api/rss/opml/import")
+def opml_import():
+    if request.content_length and request.content_length > rss_opml.MAX_BYTES:
+        raise ValueError("订阅分组超过上限")
+    data = request.get_json(silent=True)
+    _require_object(data)
+    row, added = _subscribe(rss.subscription_url(data.get("url")), rss_opml.locations(data.get("locations")))
+    return jsonify(feed=row, added=added), 201 if added else 200
+
+
+@bp.get("/api/rss/opml/export")
+def opml_export():
+    with _database(write=True) as db:
+        _opml_table(db)
+        rows = db.execute("""SELECT f.url,f.title,g.folder,g.alias FROM feeds f
+            LEFT JOIN opml_folders g ON f.id=g.feed ORDER BY g.folder,f.title,f.url""")
+        raw = rss_opml.export(rows)
+    return Response(raw, mimetype="text/x-opml",
+                    headers={"Content-Disposition": 'attachment; filename="subscriptions.opml"', "Cache-Control": "no-store"})
 
 
 @bp.route("/api/rss/<fid>/refresh", methods=["POST"])

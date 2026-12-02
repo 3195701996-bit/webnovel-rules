@@ -90,7 +90,7 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 
 | 原项 | 本地现状与建议验收 | 一手对照 |
 |---|---|---|
-| 007 · RSS 订阅迁移 | 现有接口按单源添加。给 Web 和 Android 同一份带文件夹、重复 URL 与失效源的 OPML，预览分组、按项确认、可重试失败项；再导出去另一阅读器比对。 | [订阅接口](../../server/rss_api.py) · [Miniflux 导入导出](https://github.com/miniflux/v2/blob/a5ff7e7430ac37b1586fc1497ce640cf74ac258c/README.md#L15) |
+| 007 · RSS 订阅迁移 | Web 与 Android 已实现分组预览、勾选、只重试失败项和 OPML 导出。Chrome 和 Android API 35 系统选档实测同一地址出现在两个分组时只订阅一次，导出保留两条分组路径。另用 sfeed 2.4 的导入器从导出文件读回两份订阅地址。[Web 与接口测试](../../tests/test_rss_opml.py) · [Android 选档与导出](../../android/app/src/androidTest/java/com/webnovel/mobile/RssOpmlUiTest.kt) | [订阅接口](../../server/rss_api.py) · [Miniflux 导入导出](https://github.com/miniflux/v2/blob/a5ff7e7430ac37b1586fc1497ce640cf74ac258c/README.md#L15) |
 | 008 · 选区收存 | 现有稍后读可存链接。从浏览器只选一段正文，Web 和 Android 离线重开应只见选段与来源。手机浏览器只给链接时明确显示保存范围。 | [Readeck 开发者的选区说明](https://addons.mozilla.org/en-US/firefox/addon/readeck/) · [Obsidian Web Clipper 选区变量](https://obsidian.md/help/web-clipper/variables) |
 | 025 · 查更日期的依据 | 查更收件箱已有实际快照。区分出版方预告、按历史估算、最近成功检查；上游改期时替换旧预告，日期到了还没出章时不增加未读。 | [MANGA Plus FAQ，When are comics updated?](https://mangaplus.shueisha.co.jp/faq/eng/) · [Mihon 的预计日期与误差](https://mihon.app/docs/faq/updates/upcoming#why-are-my-chapter-updates-on-the-wrong-day) |
 | 035 · 避免侧边误翻 | Web 漫画分页可设仅滑动，Android 横向分页仍有侧边点按处理。两端开「仅滑动」后边缘各点五次都留在原页，滑动正常，小中央区域仍可唤栏，重开仍生效。 | [Web 分页](../../templates/manga_reader.html) · [Android 分页](../../android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt) · [Kobo 防误翻设置](https://help.kobo.com/hc/en-us/articles/21346752946839-Prevent-accidental-page-turns-while-reading) |

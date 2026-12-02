@@ -120,6 +120,7 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
     val request = remember(api) { RssRequest() }
     var feeds by remember(api) { mutableStateOf<List<RssFeed>?>(null) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var outlineOpen by rememberSaveable { mutableStateOf(false) }
     var issueOpen by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf("") }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,6 +135,10 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
     LaunchedEffect(api) { load() }
 
     BackHandler(onBack = back)
+    if (outlineOpen) {
+        RssOutlineScreen(gateway, ep) { outlineOpen = false; scope.launch { load() } }
+        return
+    }
     if (issueOpen) {
         RssIssueScreen(ep, feeds.orEmpty()) { reloadList ->
             issueOpen = false
@@ -173,6 +178,7 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
                                     notice = if (added) "已添加订阅" else "已订阅此信息源"
                                 } }
                             }) { Text("添加订阅") }
+                        OutlinedButton({ outlineOpen = true }, enabled = !request.busy) { Text("迁移订阅") }
                         OutlinedButton({ issueOpen = true }, Modifier.testTag("rss_issue_open"),
                             enabled = rows.isNotEmpty() && !request.busy) { Text("制作离线期刊") }
                     }

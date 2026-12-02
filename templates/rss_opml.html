@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>迁移 RSS 订阅</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reader_shell.css"><link rel="stylesheet" href="/static/css/web_capture.css">
+<style>
+#rows {list-style:none; padding:0}
+#rows li {padding:.65rem 0; border-block-end:1px solid var(--border)}
+#rows label {display:flex; align-items:center; gap:.65rem; margin:0; min-height:44px}
+#rows input[type=checkbox] {width:1.25rem; min-height:1.25rem; height:1.25rem; padding:0; flex:none}
+#rows p {margin:.15rem 0; color:var(--muted)}
+#rows small, #rows [role=status] {display:block}
+#actions:not([hidden]) {display:flex; flex-wrap:wrap; gap:.5rem}
+</style></head><body class="reader-shell shell-child">{% set destination = 'discover' %}{% include 'reader_shell_nav.html' %}
+<main class="capture" id="shell-main" tabindex="-1"><a href="/rss">← RSS 订阅</a><h1>迁移 RSS 订阅</h1>
+<p><a class="btn" href="/api/rss/opml/export" download>导出我的 OPML</a></p>
+<label>选择 OPML 文件<input type="file" id="file" accept=".opml,.xml,text/x-opml,text/xml,application/xml"></label>
+<p role="status" id="count"></p><div id="actions" hidden><button class="btn" id="select" type="button">全选</button>
+<button class="btn" id="import" type="button">导入所选</button><button class="btn" id="stop" type="button" hidden>停止导入</button></div><ul id="rows"></ul>
+</main><script src="/static/js/rss_opml.js" defer></script></body></html>
