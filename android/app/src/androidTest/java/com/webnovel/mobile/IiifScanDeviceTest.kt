@@ -102,6 +102,9 @@ class IiifScanDeviceTest {
             see("已保存大图的画布：2、4")
             verifyFiles()
             assertTrue("离线重开不调用馆方服务", source.get("calls")!!.asList().isEmpty())
+            see("选择要离线保存的原页").performTouchInput { click() }
+            see("保存选页大图")
+            click("关闭")
             screenshot(File(ctx.cacheDir, "scan149.png"))
         } finally {
             ui.activityRule.scenario.close()

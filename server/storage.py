@@ -18,7 +18,7 @@ import shutil
 import time
 from pathlib import Path, PureWindowsPath
 
-from engine import txt_catalog
+from engine import iiif, txt_catalog
 from engine.app_utils import cache_key_of, chapter_cache_valid, file_fingerprint, remove_tree
 from engine.config import (
     BOOKS_DIR,
@@ -126,6 +126,9 @@ def _manga_download_items():
     if not os.path.isdir(MANGA_DOWNLOADS_DIR):
         return items
     for src in sorted(os.listdir(MANGA_DOWNLOADS_DIR)):
+        if src == "iiif":
+            scans = iiif.Library(DATA_DIR, MANGA_DOWNLOADS_DIR)
+            titles.update({(src, book["key"]): book["title"] for book in scans.list_books()})
         sdir = os.path.join(MANGA_DOWNLOADS_DIR, src)
         if not os.path.isdir(sdir):
             continue
@@ -135,8 +138,11 @@ def _manga_download_items():
                 continue
             images = 0
             for _root, _dirs, files in os.walk(cdir):
-                images += sum(1 for f in files if f.lower().endswith(
-                    (".jpg", ".jpeg", ".png", ".webp", ".gif")))
+                if src == "iiif":
+                    images += sum(1 for f in files if f.endswith(".img") and scans.receipt(Path(_root) / f))
+                else:
+                    images += sum(1 for f in files if f.lower().endswith(
+                        (".jpg", ".jpeg", ".png", ".webp", ".gif")))
             items.append({
                 "source": src, "comic_id": cid,
                 "title": titles.get((src, cid)) or cid,

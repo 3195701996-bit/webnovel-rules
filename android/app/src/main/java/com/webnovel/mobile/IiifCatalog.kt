@@ -1,5 +1,7 @@
 package com.webnovel.mobile
 
+import android.graphics.Rect
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,9 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -56,8 +61,12 @@ internal fun IiifCatalog(gateway: EngineGateway, ep: EngineEndpoint, initial: St
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { message = e.message.orEmpty() }
     }
-    Dialog(onDismissRequest = ::leave, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
+    val frame = Rect().also { LocalView.current.getWindowVisibleDisplayFrame(it) }
+    val windowHeight = with(LocalDensity.current) { frame.height().coerceAtLeast(1).toDp() }
+    Dialog(onDismissRequest = ::leave, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        SideEffect { window.setLayout(MATCH_PARENT, MATCH_PARENT) }
+        Surface(Modifier.fillMaxWidth().heightIn(max = windowHeight).fillMaxHeight()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
                 TextButton(onClick = ::leave, enabled = !busy) { Text(if (key.isEmpty()) "返回在线书目" else "返回我的扫描册") }
                 if (key.isNotEmpty()) ScanReader(gateway, ep, key)

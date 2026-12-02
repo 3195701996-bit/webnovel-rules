@@ -74,6 +74,25 @@ def test_save_exact_pixels_progress_reorder_missing_and_corruption(collection):
     assert upstream.calls == []
 
 
+def test_storage_shows_named_scan_and_only_verified_downloads(collection, monkeypatch):
+    from server import storage
+
+    client, root, _ = collection
+    monkeypatch.setattr(storage, "DATA_DIR", str(root))
+    monkeypatch.setattr(storage, "MANGA_LIBRARY_FILE", str(root / "manga/_library.json"))
+    monkeypatch.setattr(storage, "MANGA_DOWNLOADS_DIR", str(root / "manga/downloads"))
+    key = client.post("/api/iiif/open", json={"url": survey.URL}).json["key"]
+    book = "/api/iiif/books/" + key
+    pages = client.get(book).json["pages"]
+    for i in (1, 3):
+        assert client.post(book + "/pages/" + pages[i]["key"] + "/save").status_code == 200
+    item, = storage._manga_download_items()
+    assert (item["title"], item["source"], item["images"]) == (survey.TITLE, "iiif", 2)
+    damaged, *_ = (root / "manga/downloads/iiif").rglob("*.img")
+    damaged.write_bytes(b"")
+    assert storage._manga_download_items()[0]["images"] == 1
+
+
 def test_bad_manifest_keeps_previous(collection):
     client, root, upstream = collection
     key = client.post("/api/iiif/open", json={"url": survey.URL}).json["key"]
@@ -166,5 +185,5 @@ def test_chrome_opds_original_label_zoom_save_thumbnail_and_reopen(collection, r
     expect(select).to_have_value("3")
     assert page.locator("#scan").evaluate("img => img.naturalWidth") == 450
     if path := os.environ.get("WR_IIIF_SCREENSHOT"):
-        page.screenshot(path=path)
+        page.screenshot(path=path, full_page=True)
     assert upstream.calls == []
