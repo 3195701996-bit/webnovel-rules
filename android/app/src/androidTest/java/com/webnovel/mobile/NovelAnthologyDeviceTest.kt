@@ -72,6 +72,16 @@ class NovelAnthologyDeviceTest {
                 val labels = toc.getElementsByTagName("span")
                 assertEquals(listOf("乙卷灯记","甲卷灯记"), (0 until labels.length).map { labels.item(it).textContent })
             }
+            node(hasText("关闭") and hasClickAction()).performClick()
+            for (short in listOf("甲","乙")) {
+                ui.openCachedNovel(short + "卷灯记")
+                ui.novelInfoNode(hasTestTag("novel_detail_read")).performClick()
+                node(hasText(short + "卷的岸灯。"))
+                node(hasContentDescription(short + "卷灯色"))
+                ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                node(hasTestTag("book_detail_list"))
+                ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            }
             originals.forEach { (key, raw) ->
                 assertArrayEquals(raw, File(root, "$key/original.epub").readBytes())
                 assertTrue(runBlocking { gateway.httpText(ep.port, bookPath(key, "/chapter/1")) }.parsed().getString("content").contains("岸灯"))
@@ -81,7 +91,10 @@ class NovelAnthologyDeviceTest {
             Shell.run("rm -f $download")
             Shell.run("svc data enable")
             Shell.run("svc wifi enable")
-            originals.keys.forEach { File(root,it).deleteRecursively() }
+            originals.keys.forEach {
+                ReadingPages(ctx).close(ActivityBook("novel", it))
+                File(root,it).deleteRecursively()
+            }
             gateway.close()
         }
     }

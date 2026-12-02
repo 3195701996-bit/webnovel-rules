@@ -77,8 +77,9 @@ def test_shelf_sort_and_download_in_chrome(shelf, reader_browser, tmp_path):
     saved.value.save_as(output)
     assert_content(output.read_bytes())
     for key, short in zip(keys, '甲乙'):
-        chapter = client.get('/api/books/' + key + '/chapter/1').json
-        assert short + '卷的岸灯。' in chapter['content']
+        page.goto(f'{base}/reader/{key}?ch=1&catalog=local&private=1')
+        expect(page.locator('#paper')).to_contain_text(short + '卷的岸灯。')
+        expect(page.locator('#paper img')).to_have_attribute('alt', short + '卷灯色')
     assert snapshot(root) == before
 
 
