@@ -60,7 +60,9 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 **148 · 把书库里的几本独立小说合成一本可带走的 EPUB。** EpubMerge 支持多书排序及保留各书原目录。项目有分组目录写入及 RSS 编刊，可复用；还需要处理不同书中同名图片、同名章节和站内锚点。用甲、乙两本各有「序章」和名为 cover.jpg 的不同插图。Web 排为乙→甲，Android 导出相同选择，外部阅读器断网能按「书名→原章」找到正确插图及脚注。两份原件仍可单独阅读。关联 015、072、077、138。[目录写入](../../engine/epub_export.py) · [订阅编刊](../../server/rss_issue.py) · [EpubMerge 合书、排序和目录选项](https://github.com/JimmXinu/EpubMerge/blob/8cc76632722a94abc2ad08ff0f5cbda83ffb96eb/README.md#L9-L25)
 
 <a id="r149"></a>
-**149 · 直接打开数字图书馆提供的扫描册。** Mirador 可按书页、画廊或滚动方式显示 IIIF 清单；清单用稳定的画布 ID 表示页，可带原页标。当前 OPDS 支持取得可导入的电子书和漫画，尚未找到按 IIIF 清单阅读的入口。验收选择有封面、无页码扉页和印刷页码的扫描本。Web 读到指定原页、缩放；Android 保存选页，断网重开回到同一画布。缩略图可读但大图取不到时分别标状态；只有完整取到的范围才能承诺离线。印刷页标可复用 130，来源取证见后面的样本。[现有取书入口](../../server/opds_api.py) · [Mirador](https://projectmirador.org/) · [IIIF 图书示例](https://iiif.io/api/cookbook/recipe/0009-book-1/)
+**149 · 直接打开数字图书馆提供的扫描册。** Mirador 可按书页、画廊或滚动方式显示 IIIF 清单；清单用稳定的画布 ID 表示页，可带原页标。本轮调研时，OPDS 已支持取得电子书和漫画，按 IIIF 清单阅读仍待实现。验收选择有封面、无页码扉页和印刷页码的扫描本。Web 读到指定原页、缩放；Android 保存选页，断网重开回到同一画布。缩略图可读但大图取不到时分别标状态；只有完整取到的范围才能承诺离线。印刷页标可复用 130，来源取证见后面的样本。[现有取书入口](../../server/opds_api.py) · [Mirador](https://projectmirador.org/) · [IIIF 图书示例](https://iiif.io/api/cookbook/recipe/0009-book-1/)
+
+**149 双端验收（12 月 2 日）。** 从书架的在线书目打开自编测绘扫描册，能区分两张同标「42」的原页。选存画布 2、4、5 时，第 5 页仅缩略图可读，离线范围为 2、4。Chrome 和独立 API 35 模拟器均从本机大图恢复到第 4 个画布；Android 强制停止后重开，访问馆方次数为零。[实测记录与截图](../../android/verification/149-iiif/README.md)
 
 ## 阅读辅助和家庭书库
 

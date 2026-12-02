@@ -67,7 +67,7 @@ internal fun IiifCatalog(gateway: EngineGateway, ep: EngineEndpoint, initial: St
         val window = (LocalView.current.parent as DialogWindowProvider).window
         SideEffect { window.setLayout(MATCH_PARENT, MATCH_PARENT) }
         Surface(Modifier.fillMaxWidth().heightIn(max = windowHeight).fillMaxHeight()) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
                 TextButton(onClick = ::leave, enabled = !busy) { Text(if (key.isEmpty()) "返回在线书目" else "返回我的扫描册") }
                 if (key.isNotEmpty()) ScanReader(gateway, ep, key)
                 else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
