@@ -74,6 +74,23 @@ def _layout(path, stamp, name, markers):
     return document["revision"], limits
 
 
+def current_layout(directory, key, entry, index):
+    """Resolve the current revision and text-only paragraph bounds under the reader lock."""
+    path = directory / (key + ".cache")
+    with text_write_lock(path):
+        stamp = _stamp(path)
+        return (
+            _layout(
+                path,
+                stamp,
+                loc.chapter_name(entry, index),
+                frozenset(image_markers(entry)),
+            )
+            if stamp
+            else None
+        )
+
+
 def _positions(passages, limits):
     positions = []
     for item in passages:
@@ -108,20 +125,7 @@ def record(directory, state, url, revision, passages):
     key = cache_key_of(url)
     if key in loc.ambiguous_cache_keys(urls):
         raise loc.LocationError("多个章节共用同一份正文，无法确认片段。", 409)
-    path = directory / (key + ".cache")
-    entry = chapters[index - 1]
-    with text_write_lock(path):
-        stamp = _stamp(path)
-        layout = (
-            _layout(
-                path,
-                stamp,
-                loc.chapter_name(entry, index),
-                frozenset(image_markers(entry)),
-            )
-            if stamp
-            else None
-        )
+    layout = current_layout(directory, key, chapters[index - 1], index)
     if not layout or layout[0] != revision:
         raise loc.LocationError("本地正文版本已变化，请重新打开章节。", 409)
     spans = _positions(passages, layout[1])
