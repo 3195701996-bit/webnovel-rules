@@ -72,7 +72,9 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 **Web 与 Android 已验证。** Web 在键盘正文模式按 Alt + Shift + I，Android 从当前段落的读屏操作中选择「播报当前位置」。同屏有纸书 41、42 两个页标时，光标在 42 后的段落，两端均报告 42，保留焦点和滚动位置。Web 另测无页标、同一位置有相互冲突的页标和旧修订页标，均只报可核实的章段。Chrome 已核对无障碍树，Android API 35 模拟器启用 TalkBack 后已核对系统实际发出的播报文本。[键盘与无障碍树测试](../../tests/test_reader_publication_navigation_web.py) · [Android 真实 EPUB 与系统无障碍操作](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicationNavigationEngineUiTest.kt)
 
 <a id="r151"></a>
-**151 · 手机上按正确栏序读双栏 PDF。** KOReader 和 PocketBook 的栏模式会从左栏底端接到右栏顶端。本地书库当前以 TXT、EPUB、CBZ 为主，依赖 062 先有可靠的 PDF 导入和原页显示。验收两页双栏带跨栏图表；窄屏 Web 与 Android 竖屏均按左上、左下、右上、右下、次页左上前进，后退及临时看整页后回到原栏。第一阶段可让读者选栏数，不把复杂杂志的自动栏序作为已解决能力。[本地书导入](../../engine/local_books.py) · [KOReader 手册第 23 页](https://koreader.rocks/koreader-user-guide.pdf#page=23) · [PocketBook Pro 612 手册 · Zoom / Columns](https://support.pocketbook-int.com/fw/612/ww/2.1.2/manual/User_Guide_PocketBook_612_EN.pdf#page=64)
+**151 · 手机上按正确栏序读双栏 PDF。** KOReader 和 PocketBook 的栏模式会从左栏底端接到右栏顶端。本轮调研时本地书库以 TXT、EPUB、CBZ 为主，依赖 062 先有可靠的 PDF 导入和原页显示。验收两页双栏带跨栏图表；窄屏 Web 与 Android 竖屏均按左上、左下、右上、右下、次页左上前进，后退及临时看整页后回到原栏。第一阶段可让读者选栏数，不把复杂杂志的自动栏序作为已解决能力。[本地书导入](../../engine/local_books.py) · [KOReader 手册第 23 页](https://koreader.rocks/koreader-user-guide.pdf#page=23) · [PocketBook Pro 612 手册 · Zoom / Columns](https://support.pocketbook-int.com/fw/612/ww/2.1.2/manual/User_Guide_PocketBook_612_EN.pdf#page=64)
+
+**151 双端验收（12 月 2 日）。** 书架支持导入本地 PDF 并保留原件。360 像素宽 Chrome 和 360 dp 宽 Android 竖屏均按次序走过两页八栏，跨页后退，临时查看完整水深折线并返回原栏，重开后继续同一栏。[实测、样本和截图](../../android/verification/151-pdf-columns/README.md)
 
 <a id="r152"></a>
 **152 · 将生词连同读过的原句留到以后复习。** KOReader 可保存词与语境，并按复习结果安排下次出现；Kindle 也能按书看例句。依赖 053 的查词和现有原文锚点。验收同一词分别出现在两本书里，读者只收藏其中一句；Web 查回该句，Android 离线选择「忘了」或「记得」，分别核对下次到期时间，复习和回读均不覆盖正在看的章节。[段落定位](../../engine/novel_locations.py) · [KOReader · Review words / Word context](https://github.com/koreader/koreader/wiki/Vocabulary-builder#review-words) · [Kindle Paperwhite 手册 · Vocabulary Builder](https://kindle.s3.amazonaws.com/UserGuide/Paperwhite_V2/Kindle_Paperwhite_V2_UserGuide_AU.pdf#page=25)
