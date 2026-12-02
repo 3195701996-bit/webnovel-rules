@@ -13,7 +13,7 @@
 | 工作范围 | 新增候选 |
 |---|---|
 | 追更、离线、内容质量 | [140 提前备好整话](research/reader-workflows-round-7.md#r140) · [141 原址旧章修订](research/reader-workflows-round-7.md#r141) · [142 跨章推广页脚](research/reader-workflows-round-7.md#r142) · [143 翻章前提示跳号](research/reader-workflows-round-7.md#r143) · [144 单书译组偏好](research/reader-workflows-round-7.md#r144) · [145 书架坏档定位和替换](research/reader-workflows-round-7.md#r145) |
-| 书目与导出 | [146 合订本收录范围](research/reader-workflows-round-7.md#r146) · [147 沿下一章生成目录](research/reader-workflows-round-7.md#r147) · [148 多作品合订 EPUB](research/reader-workflows-round-7.md#r148) · [149 图书馆扫描册](research/reader-workflows-round-7.md#r149) |
+| 书目与导出 | [146 合订本收录范围](research/reader-workflows-round-7.md#r146) · [147 沿下一章生成目录](research/reader-workflows-round-7.md#r147) · [148 多作品合订 EPUB](research/reader-workflows-round-7.md#r148)（[双端已验](../android/verification/148-novel-anthology/README.md)） · [149 图书馆扫描册](research/reader-workflows-round-7.md#r149) |
 | 阅读辅助与家庭书库 | [150 读屏时报告当前位置](research/reader-workflows-round-7.md#r150) · [151 PDF 按栏阅读](research/reader-workflows-round-7.md#r151) · [152 原句生词复习](research/reader-workflows-round-7.md#r152) · [153 家庭到书申请（已退出）](research/reader-workflows-round-7.md#r153) |
 
 ## 从实际使用出发
