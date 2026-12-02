@@ -9,3 +9,27 @@ MANGA_DETAIL_SCALE chapters=1000 warm_api_ms=25 json_parse_ms=16 response_bytes=
 MANGA_DETAIL_SCALE chapters=1000 repeated_tap_to_ready_ms=[546, 439, 433, 393, 398, 395, 375, 332, 340, 307, 311, 329, 291, 319, 307, 303, 324, 325, 287, 290] device=V2304A api=36
 MANGA_DETAIL_SCALE chapters=1000 read_to_verified_page_ms=328
 OK (1 test)
+
+Android 收藏单书查询与后台目录解析
+MANGA_DETAIL_SCALE chapters=100 first_tap_to_ready_ms=393 device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=100 warm_api_ms=8 json_parse_ms=6 response_bytes=8332
+MANGA_DETAIL_SCALE chapters=100 repeated_tap_to_ready_ms=[335, 379, 301, 293, 293, 214, 273, 265, 240, 249, 260, 252, 241, 241, 248, 231, 238, 228, 225, 235] device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=100 read_to_verified_page_ms=281
+OK (1 test)
+MANGA_DETAIL_SCALE chapters=1000 first_tap_to_ready_ms=688 device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=1000 warm_api_ms=25 json_parse_ms=15 response_bytes=81235
+MANGA_DETAIL_SCALE chapters=1000 repeated_tap_to_ready_ms=[476, 471, 451, 386, 377, 360, 340, 342, 339, 356, 307, 336, 317, 305, 323, 317, 304, 296, 293, 275] device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=1000 read_to_verified_page_ms=291
+OK (1 test)
+
+Android 调整加共享引擎单次本地核对和排序
+MANGA_DETAIL_SCALE chapters=100 first_tap_to_ready_ms=327 device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=100 warm_api_ms=6 json_parse_ms=1 response_bytes=8332
+MANGA_DETAIL_SCALE chapters=100 repeated_tap_to_ready_ms=[284, 317, 310, 300, 289, 236, 242, 271, 256, 254, 250, 244, 228, 233, 217, 228, 224, 187, 227, 282] device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=100 read_to_verified_page_ms=290
+OK (1 test)
+MANGA_DETAIL_SCALE chapters=1000 first_tap_to_ready_ms=644 device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=1000 warm_api_ms=18 json_parse_ms=13 response_bytes=81235
+MANGA_DETAIL_SCALE chapters=1000 repeated_tap_to_ready_ms=[515, 414, 445, 369, 353, 364, 344, 367, 291, 292, 296, 316, 295, 301, 299, 266, 287, 287, 288, 311] device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=1000 read_to_verified_page_ms=319
+OK (1 test)

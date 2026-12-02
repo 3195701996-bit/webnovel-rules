@@ -171,8 +171,7 @@ internal suspend fun recentManga(source: String, comic: String, cursor: MangaSho
                                  get: suspend (String) -> HttpText): ShortcutResult {
     suspend fun detail(local: Boolean): MangaDetail? {
         val response = get(mangaPath(source, comic, if (local) "?catalog=local" else ""))
-        if (!response.ok) return null
-        return EngineData.mangaDetail(response.body)?.takeIf {
+        return response.readMangaDetail()?.takeIf {
             OfflineStore.matchesMangaHistoryKey("$source:$comic", it.source, it.comicId)
         }
     }

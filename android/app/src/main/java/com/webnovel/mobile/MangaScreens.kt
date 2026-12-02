@@ -105,10 +105,12 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** 漫画相关路径：source / comic_id / chapter_id 都可能是非 ASCII，必须转义 */
@@ -344,6 +346,7 @@ fun MangaDetailScreen(
     val membership = remember(gateway, ep) { mutableStateOf<Boolean?>(null) }
     var favoritedState by membership
     var favoriteBusy by remember(gateway, ep) { mutableStateOf(false) }
+    var membershipReadFailed by remember(gateway, ep) { mutableStateOf(false) }
     var favoriteRevision by remember { mutableIntStateOf(0) }
     val undoFavorite = favoriteUndoModel(ep)
     val favoriteWriter = remember(gateway, ep) { gateway.favoriteUndoWriter(ep) }
@@ -409,14 +412,24 @@ fun MangaDetailScreen(
         }
     }
 
-    fun applyFavoriteResponse(response: HttpText, d: MangaDetail, revision: Int, undoRevision: Int) {
-        if (favoriteRevision != revision || favoriteBusy || undoRevision != undoFavorite.revision) return
-        val favorites = if (response.ok) EngineData.mangaFavoritesOrNull(response.body) else null
-        favoritedState = favorites?.any {
-            sameMangaIdentitySource(it.identitySource, d.identitySource.ifBlank { source }) &&
-                it.comicId == d.comicId.ifBlank { comicId }
-        }
-        if (favorites == null) {
+    suspend fun refreshFavorite(d: MangaDetail, revision: Int, undoRevision: Int) {
+        val target = FavoriteEdition(d.identitySource.ifBlank { source }, d.comicId.ifBlank { comicId })
+        var response = gateway.httpText(ep.port, target.path)
+        val saved = if (response.code == 404 || response.code == 405) {
+            // Older companion engines only expose membership through the full list.
+            response = gateway.httpText(ep.port, "/api/manga/favorites")
+            if (response.ok) withContext(Dispatchers.Default) {
+                EngineData.mangaFavoritesOrNull(response.body)?.any {
+                    it.comicId == target.comicId && sameMangaIdentitySource(it.identitySource, target.source)
+                }
+            } else null
+        } else if (response.ok) {
+            runCatching { JSONObject(response.body).opt("favorite") as? Boolean }.getOrNull()
+        } else null
+        if (favoriteRevision != revision || favoriteBusy || undoFavorite.revision != undoRevision) return
+        favoritedState = saved
+        membershipReadFailed = saved == null
+        if (saved == null) {
             actionMsg = "收藏状态读取失败：" + EngineData.httpErrorMessage(response.body,
                 fallback = if (response.ok) "响应格式异常" else "HTTP ${response.code}")
         }
@@ -436,22 +449,22 @@ fun MangaDetailScreen(
             val undoRevision = undoFavorite.revision
             val hD = if (localCatalog) null else
                 async { gateway.httpText(ep.port, mangaBookHistoryPath(source, comicId)) }
-            val favD = if (localCatalog) null else
-                async { gateway.httpText(ep.port, "/api/manga/favorites") }
             val t0 = System.currentTimeMillis()
             val catalogSuffix = if (localCatalog) "?catalog=local" else ""
             var r = gateway.httpText(ep.port, mangaPath(source, comicId, catalogSuffix))
-            var d = if (r.ok) EngineData.mangaDetail(r.body) else null
+            var d = r.readMangaDetail()
             if (d == null && System.currentTimeMillis() - t0 < 12_000) {
                 kotlinx.coroutines.delay(1500)
                 r = gateway.httpText(ep.port, mangaPath(source, comicId, catalogSuffix))
-                d = if (r.ok) EngineData.mangaDetail(r.body) else null
+                d = r.readMangaDetail()
             }
             if (d == null) {
                 error = "读取漫画详情失败：HTTP ${r.code}" +
                     if (r.body.isNotBlank()) " · ${EngineData.httpErrorMessage(r.body)}" else ""
             } else {
-                detail = d
+                val currentDetail = d
+                detail = currentDetail
+                launch { refreshFavorite(currentDetail, membershipRevision, undoRevision) }
                 if (localCatalog) {
                     val resume = d.resume
                     readIdx = if (resume?.hasRecord == true) {
@@ -463,16 +476,9 @@ fun MangaDetailScreen(
                         )
                     } else -1
                     prestage(d, readIdx)
-                    val localDetail = d
-                    // 收藏状态是非关键元数据，后台加载，不能挡住本地目录与阅读入口。
-                    launch {
-                        val fav = gateway.httpText(ep.port, "/api/manga/favorites")
-                        applyFavoriteResponse(fav, localDetail, membershipRevision, undoRevision)
-                    }
                     loading = false
                     return@launch
                 }
-                applyFavoriteResponse(favD!!.await(), d, membershipRevision, undoRevision)
                 // 阅读位置取自历史（与网页端同一份 _history.json）。
                 // 用**本页请求用的** source/comicId 匹配，而不是响应里回显的那两个字段：
                 // 服务端历史详情有四条返回路径，历史上 quick 路径只给 "id" 不给 "comic_id"，
@@ -522,7 +528,7 @@ fun MangaDetailScreen(
         val changed = undoFavorite.revision
         if (changed > 0) {
             val revision = ++favoriteRevision
-            applyFavoriteResponse(gateway.httpText(ep.port, "/api/manga/favorites"), current, revision, changed)
+            refreshFavorite(current, revision, changed)
         }
     }
 
@@ -736,6 +742,14 @@ fun MangaDetailScreen(
                                 )
                             }
                             TextButton(onClick = {
+                                if (membershipReadFailed) {
+                                    membershipReadFailed = false
+                                    actionMsg = null
+                                    val revision = ++favoriteRevision
+                                    val undoRevision = undoFavorite.revision
+                                    scope.launch { refreshFavorite(d, revision, undoRevision) }
+                                    return@TextButton
+                                }
                                 if (favoritedState == true) {
                                     favoriteRevision++
                                     actionMsg = null
@@ -765,9 +779,10 @@ fun MangaDetailScreen(
                                         favoriteBusy = false
                                     }
                                 }
-                            }, enabled = favoritedState != null && !favoriteBusy && !undoFavorite.busy(edition) && autoDownload?.saving != true) {
+                            }, enabled = (favoritedState != null || membershipReadFailed) && !favoriteBusy && !undoFavorite.busy(edition) && autoDownload?.saving != true) {
                                 Text(when {
                                     favoriteBusy || undoFavorite.busy(edition) -> "处理中…"
+                                    membershipReadFailed -> "重试读取收藏"
                                     favoritedState == true -> "取消收藏"
                                     else -> "收藏"
                                 })
@@ -1109,8 +1124,6 @@ fun MangaDetailScreen(
                                      modifier = Modifier.padding(horizontal = WnSpace.lg))
                                 if (it.startsWith("阅读历史暂不可读")) {
                                     TextButton(onClick = { reload() }) { Text("重试读取历史") }
-                                } else if (it.startsWith("收藏状态读取失败")) {
-                                    TextButton(onClick = { reload() }) { Text("重试读取收藏") }
                                 }
                             }
                             // 下载任务实时状态：章级/图级进度 + 暂停/继续（数据全部来自
@@ -1921,12 +1934,12 @@ fun MangaReaderScreen(
             val catalogSuffix = if (localCatalog) "?catalog=local" else ""
             var r = gateway.httpText(ep.port, mangaPath(source, comicId, catalogSuffix))
             lastCode = r.code
-            var d = if (r.ok) EngineData.mangaDetail(r.body) else null
+            var d = r.readMangaDetail()
             if (d == null && System.currentTimeMillis() - t0 < 12_000) {
                 delay(1500)
                 r = gateway.httpText(ep.port, mangaPath(source, comicId, catalogSuffix))
                 lastCode = r.code
-                d = if (r.ok) EngineData.mangaDetail(r.body) else null
+                d = r.readMangaDetail()
             }
             detail = d
             if (d != null) MangaReadCache.putDetail(source, comicId, d, localCatalog)

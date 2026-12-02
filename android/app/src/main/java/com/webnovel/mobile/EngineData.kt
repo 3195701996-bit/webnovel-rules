@@ -1,8 +1,14 @@
 package com.webnovel.mobile
 
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** Large catalogs must not decode on the UI thread that opens the reader. */
+internal suspend fun HttpText.readMangaDetail(): MangaDetail? =
+    if (ok) withContext(Dispatchers.Default) { EngineData.mangaDetail(body) } else null
 
 /** 小说条目（/api/books）：含**阅读进度**字段（读到第几章/章内百分比） */
 data class NovelItem(

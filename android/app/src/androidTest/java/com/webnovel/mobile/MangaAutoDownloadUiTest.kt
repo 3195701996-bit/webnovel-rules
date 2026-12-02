@@ -69,11 +69,21 @@ class MangaAutoDownloadUiTest {
         val settings = mutableMapOf<Edition, HttpText>()
         val reads = mutableListOf<Edition>()
         val writes = mutableListOf<Pair<Edition, Boolean>>()
+        var membershipResponse: HttpText? = null
+        val membershipReads = mutableListOf<Edition>()
+        var fullListReads = 0
+        var detailsRead = 0
         var nextRead: (suspend () -> HttpText)? = null
         var nextWrite: ((Edition, Boolean) -> HttpText)? = null
 
         override suspend fun httpText(port: Int, path: String, auth: Boolean): HttpText {
+            val membership = editions.find { it.favoritePath == path }
+            if (membership != null) {
+                membershipReads.add(membership)
+                return membershipResponse ?: HttpText(200, JSONObject().put("favorite", membership in favorites).toString())
+            }
             if (path == "/api/manga/favorites") {
+                fullListReads++
                 return HttpText(200, JSONObject().put("favorites", JSONArray(favorites.map { it.row() })).toString())
             }
             if (path.startsWith("/api/manga/history?")) return HttpText(200, """{"history":[]}""")
@@ -88,6 +98,7 @@ class MangaAutoDownloadUiTest {
                 return once?.invoke() ?: settings[edition] ?: setting()
             }
             val book = editions.single { mangaPath(it.source, it.id) == path.substringBefore('?') }
+            detailsRead++
             val chapters = JSONArray().put(JSONObject().put("id", "traverse").put("name", "导线闭合复测"))
             return HttpText(200, book.row().put("chapters", chapters).put("downloaded", JSONArray().put("traverse"))
                 .put("local_only", path.contains("catalog=local")).toString())
@@ -176,6 +187,42 @@ class MangaAutoDownloadUiTest {
         find(hasText("开启后，下次检查成功时会记住当前目录，以后只下载新章。")).performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("同名待核", substring = true).assertDoesNotExist()
         ui.onNodeWithText("已有任务可在下载页管理", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun retryOnlyReadsTheSelectedEditionAndKeepsTheCatalogOpen() {
+        open(local = true) {
+            favorites.add(east)
+            membershipResponse = HttpText(200, """{"favorite":"false"}""")
+        }
+        find(hasText("重试读取收藏") and isEnabled())
+        ui.onNodeWithTag("manga_read_primary").assertIsEnabled()
+        ui.runOnIdle {
+            assertEquals(listOf(east), gateway.membershipReads)
+            assertEquals(0, gateway.fullListReads)
+            gateway.membershipResponse = null
+        }
+        find(hasText("重试读取收藏") and isEnabled()).performScrollTo().performClick()
+        find(hasText("取消收藏") and isEnabled())
+        ui.runOnIdle {
+            assertEquals(listOf(east, east), gateway.membershipReads)
+            assertEquals(1, gateway.detailsRead)
+            assertEquals(0, gateway.fullListReads)
+            assertTrue(east in gateway.favorites)
+        }
+    }
+
+    @Test fun olderEngineReadsFullListIfMembershipEndpointIsMissing() {
+        open {
+            favorites.add(west)
+            membershipResponse = HttpText(405, "{}")
+        }
+        find(hasText("收藏") and isEnabled())
+        select(west)
+        find(hasText("取消收藏") and isEnabled())
+        ui.runOnIdle {
+            assertEquals(listOf(east, west), gateway.membershipReads)
+            assertEquals(2, gateway.fullListReads)
+        }
     }
 
     @Test fun optInIsPerEditionAndRefavoritingStartsOff() {
