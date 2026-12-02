@@ -216,13 +216,22 @@ def _imported_engine_keys(tree, body_vars):
                for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
                and node.module and node.module.startswith("engine.")
                for name in node.names}
+    modules = {name.asname or name.name: "engine." + name.name
+               for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "engine"
+               for name in node.names}
     for call in ast.walk(tree):
-        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id not in imports:
+        if not isinstance(call, ast.Call):
+            continue
+        func = call.func
+        if isinstance(func, ast.Name) and func.id in imports:
+            module, name = imports[func.id]
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in modules:
+            module, name = modules[func.value.id], func.attr
+        else:
             continue
         for index, arg in enumerate(call.args):
             if not isinstance(arg, ast.Name) or arg.id not in body_vars:
                 continue
-            module, name = imports[call.func.id]
             with open(os.path.join(ROOT, *module.split(".")) + ".py", encoding="utf-8") as f:
                 functions = ast.parse(f.read()).body
             for fn in functions:

@@ -21,6 +21,19 @@ internal data class BookMindMap(val title: String, val chapters: List<MapChapter
 private fun JSONArray.strings() = List(length()) { getString(it) }
 private fun <T> JSONArray.objects(read: (JSONObject) -> T) = List(length()) { read(getJSONObject(it)) }
 
+internal data class MindMapSelection(val edition: String, val chapters: List<String>, val topics: List<String>) {
+    fun toJson(): JSONObject = JSONObject().put("edition", edition)
+        .put("chapters", JSONArray(chapters)).put("topics", JSONArray(topics))
+
+    companion object {
+        fun restore(saved: String): MindMapSelection {
+            val json = JSONObject(saved)
+            return MindMapSelection(json.getString("edition"), json.getJSONArray("chapters").strings(),
+                json.getJSONArray("topics").strings())
+        }
+    }
+}
+
 internal class NovelMindMapApi(private val gateway: MangaSearchGateway, private val port: Int, key: String) {
     private val path = bookPath(key)
     suspend fun catalog(page: Int, query: String): MapCatalog {
@@ -32,9 +45,9 @@ internal class NovelMindMapApi(private val gateway: MangaSearchGateway, private 
             })
     }
 
-    suspend fun generate(spec: String): BookMindMap {
-        val data = gateway.httpPost(port, "$path/mind-map", spec).parsed()
-        val edition = JSONObject(spec).getString("edition")
+    suspend fun generate(selection: MindMapSelection): BookMindMap {
+        val data = gateway.httpPost(port, "$path/mind-map", selection.toJson().toString()).parsed()
+        val edition = selection.edition
         check(data.getBoolean("ok") && data.getString("edition") == edition) { "作品版本已变化，请重新选章。" }
         return BookMindMap(data.getString("title"), data.getJSONArray("chapters").objects { row ->
             val url = row.getString("url")

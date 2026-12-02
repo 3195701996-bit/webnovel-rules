@@ -403,3 +403,18 @@ def route():
 """).body[0]
     assert T._handler_keys(tree, {}, "POST") == {"source_uid", "book_url", "edition"}
     assert T.server_routes()["/api/search-toc"][0] == {"source_uid", "book_url"}
+
+
+def test_mind_map_request_verifies_selection_in_both_directions():
+    path = "/api/books/*/mind-map"
+    required = {"edition", "chapters", "topics"}
+    route = T.server_routes()[path]
+    calls = [call for call in T.client_calls() if call[3] == path]
+    assert route[0] == required
+    assert len(calls) == 1
+    call = calls[0]
+    assert call[5:7] == (required, True)
+    for key in required:
+        changed = (*call[:5], required - {key}, *call[6:])
+        problems, unresolved, _ = T.compare({path: route}, [changed], optional={})
+        assert not unresolved and any(key in problem for problem in problems)

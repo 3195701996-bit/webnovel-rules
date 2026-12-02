@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -21,8 +22,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.UUID
 
 @Composable
@@ -31,10 +30,14 @@ internal fun MindMapEntry(open: () -> Unit, enabled: Boolean = true) {
         modifier = Modifier.heightIn(min = 48.dp).testTag("mind_map_entry")) { Text("读书思维导图") }
 }
 
+private val mindMapSelectionSaver = Saver<MindMapSelection?, String>(
+    save = { it?.toJson()?.toString() }, restore = { MindMapSelection.restore(it) },
+)
+
 @Composable
 internal fun NovelMindMapScreen(gateway: EngineGateway, ep: EngineEndpoint, key: String, back: () -> Unit) {
     val api = remember(gateway, ep, key) { NovelMindMapApi(gateway, ep.port, key) }
-    var spec by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    var spec by rememberSaveable(key, stateSaver = mindMapSelectionSaver) { mutableStateOf<MindMapSelection?>(null) }
     val selection = rememberSaveableStateHolder()
     val request = spec
     if (request == null) {
@@ -95,7 +98,7 @@ internal fun NovelMindMapScreen(gateway: EngineGateway, ep: EngineEndpoint, key:
 }
 
 @Composable
-private fun MapSelection(api: NovelMindMapApi, back: () -> Unit, generate: (String) -> Unit) {
+private fun MapSelection(api: NovelMindMapApi, back: () -> Unit, generate: (MindMapSelection) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var edition by rememberSaveable { mutableStateOf("") }
@@ -137,8 +140,7 @@ private fun MapSelection(api: NovelMindMapApi, back: () -> Unit, generate: (Stri
             TextButton(onClick = { selected = arrayListOf() }, enabled = selected.isNotEmpty()) { Text("清空") }
             Button(enabled = catalog != null && selected.isNotEmpty() && terms.size <= 8, onClick = {
                 focus.clearFocus()
-                generate(JSONObject().put("edition", edition).put("chapters", JSONArray(selected))
-                    .put("topics", JSONArray(terms)).toString())
+                generate(MindMapSelection(edition, selected.toList(), terms))
             }) { Text("生成导图") }
         }
         if (message.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
