@@ -22,3 +22,7 @@ Web 从漫画阅读器的「阅读设置 → 对白气泡」进入。Android 在
 两端用 David Revoy《Pepper&Carrot》英文第 1 话第 2 页核对原图。上方气泡为 “ha... perfect.”，中间气泡为 “NO! Don’t even think about it.”。验收依据作者逐页对白稿，标点允许随 OCR 有差异。外部样图仅用于本地验收，截图包含原作局部和定位框。[作者发布页与对白稿](https://www.peppercarrot.com/en/webcomic/ep01_Potion-of-Flight.html) · [署名与授权](https://www.peppercarrot.com/en/about/index.html)
 
 常规回归自行生成带对白的页图。公开实图的 SHA-256 为 `7696832a48b3cd75a2c8faef7827e0abe69cce987b28aea6a60865955f0ed803`。本机有对应样图、Chrome 本地英文声音和 Tesseract 英文数据时，通过 `WR_DIALOGUE_QA_PAGE` 指向该图，可复查真实声音的 start/end 顺序。原生设备测试使用独立 QA 包和模拟器；公开图放其私有缓存的 `pepper-p2.jpg`。英文对白用系统回调核对，中文对白在纯磁盘阅读器核对，无需外部识别服务。[共享回归](../../tests/test_manga_dialogue.py) · [浏览器回归](../../tests/test_manga_dialogue_web.py) · [Android 设备回归](../../android/app/src/androidTest/java/com/webnovel/mobile/MangaDialogueDeviceTest.kt)
+
+固定提交 `75e77bf0` 实测，Chrome 158 与 API 35、320 dp 的 Android 均从漫画阅读器打开原页，依次读出上方和中间气泡。Chrome 收到两对真实本机声音 start/end；Android 收到第一处开始、第二处开始及本页完成，第二处仅在第一处的系统完成回调中发起。两端均读回原图和同一原页进度。手机断开移动数据与 Wi-Fi，纯磁盘入口另验横排简体中文。Chrome 也验证了简体中文；繁体、横排日文可选，实际读音和效果取决于已安装的识别包与声音。
+
+定向 Python 与真实浏览器 19 项通过，Android 设备 3 项通过，本地单元测试 313 项通过。两端声读验收使用英文声音，简体中文验收覆盖识别、导航和返回。

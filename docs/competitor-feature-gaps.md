@@ -108,7 +108,7 @@
 |---|---|---|---|---|---|
 | 028 | 单端缺口 | Android 漫画双页并读 | Web 已经支持双页；平板和横屏手机还需要原生对页显示。阅读顺序和奇数末页应有验收。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [已测宽屏双页与方向](4.0.0-development.md#本地漫画与双页阅读验收) |
 | 029 | 缺少入口 | 漫画逐格导读 | 手机自动定位并依次放大画格；比整页缩放更适合密集分镜。Panels 此功能属于 Premium。 | [Panels](https://guides.panels.app/read-content/panels-view)、[OpenComic](https://github.com/ollm/OpenComic#readme) | [实图识别与方向](api/guided-panels.md) · [Chrome 逐格、回退及原页进度](../tests/test_manga_guided_web.py) · [Android 断网手机与宽屏](../android/verification/029-guided-panels/README.md) |
-| 030 | 缺少入口 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) | 待核验 |
+| 030 | 双端已验 | 对白气泡导航及朗读 | 可按气泡跳转、提取文字并听读。Seeneva 的文字识别有语言与画风限制。 | [Seeneva](https://github.com/seeneva/seeneva-reader-android#readme) | [原页气泡导航、双端本机有序朗读和阅读进度读回](api/manga-dialogue.md#实图与回归) |
 | 031 | 缺少入口 | 漫画画内翻译 | 可让识别后的译文显示在原图位置。VeneraX 将这项能力标作实验功能。 | [VeneraX](https://github.com/Kyosee/VeneraX#readme) | 待核验 |
 | 032 | 可深化 | 移动放大镜阅读小字 | 已有双指整页缩放；可单独放大局部并保留整页构图。 | [OpenComic](https://github.com/ollm/OpenComic#readme)、[NeeView](https://github.com/neelabo/NeeView#readme) | [双端已验收，按住图幅放大局部](4.0.0-development.md#漫画局部放大镜) |
 | 033 | 缺少入口 | 识别条漫后切换阅读模式 | 已有横向和纵向阅读；可根据作品自动选择条漫排版。 | [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY#readme) | [双端自动识别、手动覆盖及双页落点已验](4.0.0-development.md#漫画单手操作和自动条漫排版) |
