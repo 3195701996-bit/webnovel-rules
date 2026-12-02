@@ -1,0 +1,9 @@
+<dialog id="manga-dialogue" aria-labelledby="dialogue-title">
+  <header><h2 id="dialogue-title">对白气泡</h2><button type="button" data-close>返回原页</button></header>
+  <label>识别语言 <select data-language><option value="en">英语</option><option value="zh">简体中文</option><option value="zh-Hant">繁体中文</option><option value="ja">日语（横排）</option></select></label>
+  <canvas aria-label="当前页与选中的对白位置"></canvas>
+  <button type="button" data-overview hidden>查看整页</button>
+  <p data-position></p><p data-text></p><p role="status"></p>
+  <footer><button data-prev>上一处</button><button data-next>下一处</button>
+  <button data-play>从此朗读</button><button data-retry hidden>重新识别</button></footer>
+</dialog>

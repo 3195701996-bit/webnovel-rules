@@ -1,0 +1,10 @@
+#manga-dialogue {box-sizing:border-box;margin:auto;width:min(36rem,96vw);max-height:96dvh;overflow:auto;padding:1rem;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:14px}
+#manga-dialogue::backdrop {background:#000b}
+#manga-dialogue header,#manga-dialogue footer {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+#manga-dialogue header {justify-content:space-between}
+#manga-dialogue h2 {font-size:1.15rem}
+#manga-dialogue canvas {display:block;max-width:100%;max-height:43dvh;margin:.55rem auto;object-fit:contain}
+#manga-dialogue p {overflow-wrap:anywhere;margin:.4rem 0}
+#manga-dialogue button,#manga-dialogue select {min-height:48px;border:1px solid var(--border);border-radius:8px;padding:.4rem .7rem;color:inherit;background:var(--bg-elevated);font:inherit}
+#manga-dialogue button:disabled {opacity:.5}
+#manga-dialogue [hidden] {display:none}

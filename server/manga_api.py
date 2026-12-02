@@ -167,6 +167,27 @@ def selectable_sources(caps, include=""):
     return [s for s in list_adapters() if not (s["key"] == "copymanga" and web_ok and include != s["key"])], web_ok
 
 
+@bp.post("/api/manga/dialogue")
+def api_manga_dialogue():
+    from engine.manga import dialogue
+    if request.mimetype not in {"image/jpeg", "image/png"}:
+        return jsonify(ok=False, error="需当前页的 JPEG 或 PNG 图像"), 415
+    if (request.content_length or 0) > dialogue.MAX_BYTES:
+        return jsonify(ok=False, error="识别图像超过 4 MiB"), 413
+    raw = request.stream.read(dialogue.MAX_BYTES + 1)
+    if len(raw) > dialogue.MAX_BYTES:
+        return jsonify(ok=False, error="识别图像超过 4 MiB"), 413
+    try:
+        items = dialogue.recognize(raw, request.args.get("lang", "en"), request.args.get("direction", "ltr"))
+    except (ValueError, OSError) as exc:
+        return jsonify(ok=False, error="无法读取当前页 · " + str(exc)), 400
+    except dialogue.Unavailable as exc:
+        return jsonify(ok=False, error=str(exc)), 503
+    response = jsonify(ok=True, items=items)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.post("/api/manga/panels")
 def api_manga_panels():
     from engine.manga import guided_panels

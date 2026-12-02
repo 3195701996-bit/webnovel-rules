@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/manga_auto_read.css">
 <link rel="stylesheet" href="/static/css/manga_guided.css">
+<link rel="stylesheet" href="/static/css/manga_dialogue.css">
 <link rel="stylesheet" href="/static/css/manga_scan_preview.css">
 <style>
 .reader-top { display:flex; align-items:center; gap:10px; padding:10px 14px; position:fixed; top:0; left:0; right:0; background:var(--bg); z-index:70; border-bottom:1px solid var(--border); transform:translateY(0); transition:transform 200ms ease; }
@@ -266,6 +267,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
         <button type="button" class="st-btn" id="magnifier-toggle" aria-pressed="false"
           aria-describedby="magnifier-help">局部放大镜</button>
       </div>
+      <button id="dialogue-open" class="st-btn" type="button" aria-haspopup="dialog">对白气泡</button>
       <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
       <div class="st-row"><span class="st-label">阅读模式</span>
         <div class="st-opt" id="guided-mode-options">
@@ -458,6 +460,8 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_turn_settings.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
 <script src="/static/js/manga_reader_strip.js"></script>
+{% include 'manga_dialogue.html' %}
+<script src="/static/js/manga_dialogue.js"></script>
 <script src="/static/js/manga_reader_guided.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
@@ -1107,6 +1111,8 @@ function checkOriginalPageNumbers(numbers, count) {
 async function gotoChapter(i, explicit, manifest = null) {
   if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   if (i !== chIdx && chIdx >= 0 && chapters.length) saveProgress();  // 切换前保存当前进度
+  const dialogue = document.getElementById('manga-dialogue');
+  if (dialogue.open) dialogue.close();
   chapterRequest?.abort();
   if (settings.mode === 'guided') mangaPanelGuide.clear();
   readingPriority?.select(chapters[i].id, LOCAL_CATALOG || (reloadedReader && !chapterChosen));

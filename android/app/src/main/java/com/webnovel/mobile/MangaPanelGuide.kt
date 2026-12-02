@@ -126,6 +126,7 @@ private suspend fun recognize(ctx: Context, ep: EngineEndpoint?, bitmap: Bitmap,
 
 /** Retain only images actually composed by the reader. Leaving the viewport drops the reference. */
 internal class MangaPanelGuide {
+    var dialogueSlot by mutableIntStateOf(-1)
     var slot by mutableIntStateOf(-1)
         private set
     var fromEnd by mutableStateOf(false)
@@ -162,11 +163,19 @@ internal class MangaPanelGuide {
 internal fun PanelGuideButton(guide: MangaPanelGuide, index: Int, onOpen: () -> Unit) {
     TextButton(onClick = { onOpen(); guide.start(index) }, enabled = guide.displayed[index] != null,
         modifier = Modifier.testTag("panel_guide_open")) { Text("逐格导读") }
+    TextButton(onClick = { onOpen(); guide.dialogueSlot = index }, enabled = guide.displayed[index] != null,
+        modifier = Modifier.testTag("dialogue_open")) { Text("对白气泡") }
 }
 
 @Composable
 internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int) -> Int,
     ep: EngineEndpoint?, rtl: Boolean, filter: ColorFilter?, pigment: MangaPigment, seek: (Int) -> Unit) {
+    val dialogue = guide.dialogueSlot
+    if (dialogue in 0 until count) {
+        val image = guide.displayed[dialogue]
+        if (image == null) LaunchedEffect(dialogue) { guide.dialogueSlot = -1 }
+        else MangaDialogueDialog(image, original(dialogue), rtl) { guide.dialogueSlot = -1 }
+    }
     if (guide.slot !in 0 until count) return
     val ctx = LocalContext.current
     val slot = guide.slot
