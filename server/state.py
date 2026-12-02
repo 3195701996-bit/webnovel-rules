@@ -18,6 +18,7 @@ from flask import jsonify, g, request, abort, has_request_context
 
 from engine import task_mail
 from engine.novel_locations import resume_position
+from engine.recent_chapters import ReviewUnavailable, review as review_recent_chapters
 from engine.source_mgr import (get_by_uid, find_source)
 from engine.crawler import SourceCrawler, CrawlTask
 from engine.app_utils import (now_iso, _norm, _group_key, _parse_time,
@@ -1179,6 +1180,30 @@ def _toc_fetch_bounded(src, book_url, *, count_only=False):
     return future.result(), not creator
 
 
+def _run_recent_check(book_key, limit):
+    path = os.path.join(BOOKS_DIR, book_key, "_state.json")
+    job_key = (book_key, "recent")
+    try:
+        if os.path.islink(os.path.dirname(path)) or os.path.islink(path):
+            raise ReviewUnavailable("本地目录已更换，请重新打开作品")
+        stamp = file_fingerprint(os.stat(path))
+        state = load_book_state(path) or {}
+        if state.get("local_import") or not (state.get("book") or {}).get("book_url"):
+            raise ReviewUnavailable("本地文件没有可复查的在线书源")
+        uid = state["book"].get("source_uid") or book_key.rsplit("_", 1)[0]
+        source = get_by_uid(uid)
+        if not source:
+            raise ReviewUnavailable("本书原书源已失效，请检查书源后重试")
+        result = review_recent_chapters(os.path.dirname(path), state, SourceCrawler(source), limit, stamp)
+        job = dict(status="done", **result)
+    except Exception as error:
+        print(f"[recent-check] {book_key}: {type(error).__name__}: {error}", flush=True)
+        message = str(error) if isinstance(error, ReviewUnavailable) else "复查失败，请稍后重试"
+        job = dict(status="error", message=message, error=message)
+    with _lock:
+        _check_jobs[job_key] = dict(ts=now_iso(), **job)
+
+
 def _run_check_update(book_key):
     """后台线程：真正执行检查更新（get_book → get_toc → 对比 → 创建任务）"""
     try:
@@ -1260,7 +1285,7 @@ def _run_check_update(book_key):
                     ("、".join(x for x in (
                         (f"发现 {len(all_missing)} 个缺失章节" if all_missing
                          else "已是最新，无缺失章节"),
-                        ("目录未取全（撞分页上限），可能仍有新章未检出" if _toc_partial
+                        ("目录未取全，可能仍有新章未检出" if _toc_partial
                          else ""),
                         ("源站目录本次不可达，新章未核对" if _toc_failed else ""),
                     ) if x)),

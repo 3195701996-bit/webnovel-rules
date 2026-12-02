@@ -53,7 +53,7 @@ from server.state import (
     SEARCH_CACHE_VERSION, _cache_ok, _err_response, _err_json,
     _search_cache_save, _toc_cache_save,
     _save_task, _log, _create_task, _launch_task, _task_snapshot,
-    _run_check_update, _clean_book, _build_groups, _scan_books,
+    _run_check_update, _run_recent_check, _clean_book, _build_groups, _scan_books,
     _clean_caches, _toc_fetch_bounded,
     _safe_str_arg, _safe_seg,
     load_book_state, invalidate_book_state,
@@ -2676,16 +2676,30 @@ def api_book_check_update(book_key):
     # 判定「已有检查」与登记 job 必须在同一临界区：拆成两个 with _lock 时，
     # 两个并发请求都能越过 status != "checking" 判定、各自登记并各起一个
     # worker（双跑、结果互相覆盖）。
+    mode = request.args.get("mode", "")
+    if mode not in ("", "recent"):
+        return _err_json("检查方式无效", 400)
+    recent = mode == "recent"
+    limit = request.args.get("limit", "3")
+    if recent and limit not in ("3", "5", "10"):
+        return _err_json("请选择最近 3、5 或 10 章", 400)
+    job_key = (book_key, "recent") if recent else book_key
     job = {"status": "checking", "new_chapters": 0, "retry_failed": 0,
            "task_id": None, "message": "检查中…", "error": "",
            "ts": now_iso()}
+    if recent:
+        job["limit"] = int(limit)
     with _lock:
-        exist = _check_jobs.get(book_key)
+        exist = _check_jobs.get(job_key)
         if exist and exist.get("status") == "checking":
+            if recent and exist.get("limit") != int(limit):
+                return _err_json("另一个范围的复查正在进行，请稍后重试", 409)
             return jsonify({"ok": True, "checking": True,
                             "message": "已有检查在进行中"}), 202
-        _check_jobs[book_key] = job
-    th = threading.Thread(target=_run_check_update, args=(book_key,),
+        _check_jobs[job_key] = job
+    worker = _run_recent_check if recent else _run_check_update
+    args = (book_key, int(limit)) if recent else (book_key,)
+    th = threading.Thread(target=worker, args=args,
                           daemon=True, name=f"check-{book_key[:16]}")
     try:
         th.start()
@@ -2694,7 +2708,7 @@ def api_book_check_update(book_key):
         # checking，后续请求恒返回 202「已有检查在进行中」且无法重试。
         # 置为 error（与 _run_check_update 的失败态一致）后即可重试。
         with _lock:
-            _check_jobs[book_key] = {
+            _check_jobs[job_key] = {
                 "status": "error", "new_chapters": 0, "retry_failed": 0,
                 "task_id": None, "message": "检查任务启动失败",
                 "error": "检查任务启动失败", "ts": now_iso()}
@@ -2708,7 +2722,7 @@ def api_book_check_status(book_key):
     book_key = _safe_seg(book_key, "书籍")
     """轮询检查更新状态"""
     with _lock:
-        job = _check_jobs.get(book_key)
+        job = _check_jobs.get((book_key, "recent") if request.args.get("mode") == "recent" else book_key)
     if not job:
         return jsonify({"ok": False, "status": "none",
                         "message": "没有进行中的检查"}), 404

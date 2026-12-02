@@ -591,12 +591,14 @@ class SourceCrawler:
                 _toc_errors += 1
                 print(f"  ⚠ 目录页请求失败（{_toc_errors}/3）: {type(_te).__name__} {str(_te)[:50]}", flush=True)
                 if _toc_errors >= 3:
+                    self.toc_truncated = True
                     print("  ⛔ 目录获取连续失败，使用已获取的章节", flush=True)
                     break
                 wait = min(2.0 * _toc_errors, max(0.0, end - time.monotonic()))
                 if wait > 0:
                     time.sleep(wait)
                 if time.monotonic() >= end:
+                    self.toc_truncated = True
                     break
                 continue
             # P0-3：目录页只解析一次，chapterList/nextTocUrl/分页链接探测
@@ -619,12 +621,15 @@ class SourceCrawler:
                     while frontier and guard < 8 and len(_visited_toc_pages) < budget:
                         guard += 1
                         batch = frontier[: max(0, budget - len(_visited_toc_pages))]
+                        if len(batch) < len(frontier):
+                            self.toc_truncated = True
                         fetched = self._fetch_toc_pages_parallel(
                             [u for _, u in batch], timeout, deadline=end)
                         frontier = []
                         for pno, pu in batch:
                             ph = fetched.get(pu)
                             if not ph:
+                                self.toc_truncated = True
                                 continue
                             # P0-3：并发抓回的分页同样只解析一次
                             pdoc = parse_rule_document(ph)
@@ -637,6 +642,8 @@ class SourceCrawler:
                                    len(_visited_toc_pages) < budget:
                                     _visited_toc_pages.add(mu)
                                     frontier.append((mno, mu))
+                    if frontier:
+                        self.toc_truncated = True
                     break  # 迭代收集完成，目录获取结束
             if not nxt or nxt == url:
                 break
@@ -666,6 +673,7 @@ class SourceCrawler:
                 if wait > 0:
                     time.sleep(wait)  # 目录翻页固定间隔（默认关闭）
             if time.monotonic() >= end:
+                self.toc_truncated = True
                 break
         # 多页目录：按页码稳定排序恢复正确章序（并发抓取会打乱追加顺序）
         if page_map and len(set(page_map.values())) > 1:

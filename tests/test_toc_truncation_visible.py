@@ -101,3 +101,11 @@ def test_check_update_cap_is_toc_page_cap():
     assert "max_pages=30" not in body, "不得再写死 30 页"
     assert "toc_truncated" in body, "必须读取截断标记并如实告知用户"
     assert "可能仍有新章未检出" in body, "撞上限时不能只说'已是最新'"
+
+
+def test_missing_directory_page_is_not_a_complete_tail(monkeypatch):
+    import time
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    crawler = _crawler({_Book.book_url: _toc_html(1)})
+    assert len(crawler.get_toc(_Book())) == 2
+    assert crawler.toc_truncated
