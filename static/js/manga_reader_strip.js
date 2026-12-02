@@ -40,7 +40,7 @@ const mangaStripHint = (() => {
 
   function eligible(imgs) {
     return imgs && !decided && !fixedMode && !window._bookPageDirection && !imgs.doublePages?.length &&
-      settings.mode !== 'scroll' && imgs === window._curImgs && _curChId === chapters[chIdx]?.id;
+      settings.mode !== 'guided' && settings.mode !== 'scroll' && imgs === window._curImgs && _curChId === chapters[chIdx]?.id;
   }
 
   function switchLayout(mode) {
@@ -55,7 +55,8 @@ const mangaStripHint = (() => {
       pg0 = imgs.pageNumbers?.[slot] ?? slot + 1;
       const decoded = mode === 'scroll' ? Array.from(document.querySelectorAll('#stage .page-img'))
         .filter(img => img.complete && img.naturalWidth) : [];
-      renderChapter(imgs, chapters[chIdx].name, mode === 'scroll');
+      if (mode === 'guided' && old === 'scroll') readerPageWindow.retainDisplayed(slot);
+      renderChapter(imgs, chapters[chIdx].name, mode === 'scroll' || mode === 'guided' || old === 'guided');
       if (mode === 'scroll') {
         // A CDN page may be non-cacheable. Reparent the decoded leaves before the
         // normal scroll window requests any visible pages.
@@ -167,5 +168,5 @@ const mangaStripHint = (() => {
     refresh();
   }
 
-  return {bindBook, setTags, seen, manual, setAuto, toggleBookMode};
+  return {bindBook, setTags, seen, manual, setAuto, toggleBookMode, switchLayout};
 })();

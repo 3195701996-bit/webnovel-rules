@@ -83,6 +83,12 @@ const readerPageWindow = (() => {
     return img;
   }
 
+  // A decoded scroll page can still be mounted after leaving the prefetch window.
+  function retainDisplayed(index) {
+    const img = document.getElementById('manga-page-' + index);
+    if (img?.complete && img.naturalWidth) visible.set(index, img);
+  }
+
   function display(img, url) {
     const preview = window.mangaScanPreview?.appliedURL(img);
     if (preview && img.src !== preview) img.src = preview;
@@ -107,5 +113,5 @@ const readerPageWindow = (() => {
     schedule();
   }
 
-  return {claim, display, refresh, schedule, reset, configure};
+  return {claim, retainDisplayed, display, refresh, schedule, reset, configure};
 })();

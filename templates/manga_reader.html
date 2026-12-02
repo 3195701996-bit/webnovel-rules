@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/style.css">
 <link rel="stylesheet" href="/static/css/manga_auto_read.css">
+<link rel="stylesheet" href="/static/css/manga_guided.css">
 <link rel="stylesheet" href="/static/css/manga_scan_preview.css">
 <style>
 .reader-top { display:flex; align-items:center; gap:10px; padding:10px 14px; position:fixed; top:0; left:0; right:0; background:var(--bg); z-index:70; border-bottom:1px solid var(--border); transform:translateY(0); transition:transform 200ms ease; }
@@ -254,10 +255,11 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
       </div>
       <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
       <div class="st-row"><span class="st-label">阅读模式</span>
-        <div class="st-opt">
+        <div class="st-opt" id="guided-mode-options">
           <button class="st-btn" data-mode="scroll" onclick="setMode('scroll')">滚动</button>
           <button class="st-btn" data-mode="paged" onclick="setMode('paged')">单页</button>
           <button class="st-btn" data-mode="double" onclick="setMode('double')">双页</button>
+          <button type="button" class="st-btn" data-mode="guided" onclick="setMode('guided')">逐格导读</button>
         </div>
       </div>
       <div class="st-row"><label for="strip-auto" class="st-label">识别条漫后自动连续阅读</label>
@@ -361,6 +363,10 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 </div>
 
 <div class="reader-bottom hidden" id="reader-bottom" aria-label="阅读进度">
+  <div id="guided-tools" hidden>
+    <span id="guided-position" aria-hidden="true"></span>
+    <button id="guided-exit" type="button" onclick="mangaPanelGuide.switchMode(false)">返回整页</button>
+  </div>
   <button id="reader-prev-page" type="button" title="上一页">上一页</button>
   <div class="reader-progress">
     <button type="button" class="timeline-open" aria-label="阅读时间线" aria-haspopup="dialog"><span>时间线</span><span class="reader-progress-label" id="reader-page-label">1 / 1</span></button>
@@ -431,6 +437,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_turn_settings.js"></script>
 <script src="/static/js/manga_reader_navigation.js"></script>
 <script src="/static/js/manga_reader_strip.js"></script>
+<script src="/static/js/manga_reader_guided.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
@@ -643,8 +650,8 @@ function syncReaderProgress() {
     slider.setAttribute('aria-valuetext', label);
   }
   if (chapterLabel) chapterLabel.textContent = chapters[chIdx]?.name || '';
-  if (prev) prev.disabled = state.current <= 1;
-  if (next) next.disabled = state.current >= state.total;
+  if (prev) prev.disabled = state.current <= 1 && !(settings.mode === 'guided' && mangaPanelGuide.canStep(-1));
+  if (next) next.disabled = state.current >= state.total && !(settings.mode === 'guided' && mangaPanelGuide.canStep(1));
 }
 // Map the previewed screen to its original page even in filtered and two-page views.
 function pageProgressLabel(position, total, visibleSlot) {
@@ -892,7 +899,7 @@ window.addEventListener('resize', () => {
   _readerResizeTimer = setTimeout(() => {
     _readerResizeTimer = null;
     if (loading) return;  // 新章仍在加载时不能把上一章的图片重绘成当前章。
-    if (generationBeforeResize !== _curGen || modeBeforeResize !== settings.mode) return;
+    if (generationBeforeResize !== _curGen || modeBeforeResize !== settings.mode || settings.mode === 'guided') return;
     if (settings.mode === 'scroll' && (window._curImgs || []).length) {
       if (seekBeforeResize !== _seekGeneration) return;
       seekReaderProgress(pageBeforeResize);
@@ -1059,6 +1066,7 @@ async function gotoChapter(i, explicit, manifest = null) {
   if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   if (i !== chIdx && chIdx >= 0 && chapters.length) saveProgress();  // 切换前保存当前进度
   chapterRequest?.abort();
+  if (settings.mode === 'guided') mangaPanelGuide.clear();
   readingPriority?.select(chapters[i].id, LOCAL_CATALOG || (reloadedReader && !chapterChosen));
   loading = true;
   _curChId = '';
@@ -1491,7 +1499,7 @@ function setBookDirection(value) {
     imgs.rtl = value === 'auto' ? imgs.originalRtl : value === 'rtl';
     if (settings.mode !== 'scroll') {
       pg0 = window._curImgs?.pageNumbers?.[_pageIdx] ?? (_pageIdx + 1);
-      renderChapter(imgs, chapters[chIdx]?.name || '');
+      renderChapter(imgs, chapters[chIdx]?.name || '', settings.mode === 'guided');
     }
   }
   syncSettingsUI();
@@ -1554,8 +1562,13 @@ function syncSettingsUI() {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  document.querySelectorAll('.st-btn[data-mode]').forEach(b =>
-    b.classList.toggle('active', b.dataset.mode === settings.mode));
+  document.querySelectorAll('.st-btn[data-mode]').forEach(b => {
+    const active = b.dataset.mode === settings.mode;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  const guided = settings.mode === 'guided';
+  document.getElementById('strip-book-mode').disabled = guided;
   document.querySelectorAll('.st-btn[data-bright]').forEach(b =>
     b.classList.toggle('active', b.dataset.bright === settings.bright));
   document.querySelectorAll('.st-btn[data-flip]').forEach(button => {
@@ -1570,6 +1583,11 @@ function syncSettingsUI() {
   document.getElementById('bright-val').textContent = settings.brightVal + '%';
 }
 function setMode(m) {
+  if (m === 'guided') {
+    if (settings.mode !== 'guided') mangaPanelGuide.switchMode(true);
+    return;
+  }
+  if (settings.mode === 'guided') mangaPanelGuide.switchMode(false, m);
   if (mangaStripHint.manual(m)) return;
   defaultReaderMode = m;
   if (m === settings.mode) { saveSettings(); return; }
@@ -1714,7 +1732,8 @@ function renderPaged(imgs, chName, gen, chId) {
   showPage(view, imgs, per, gen, chId);
 }
 
-function showPage(view, imgs, per, gen, chId) {
+function showPage(view, imgs, per, gen, chId, fromEnd = false) {
+  if (settings.mode === 'guided') mangaPanelGuide.clear();
   // 冻结本屏所属渲染代/章节：切章后旧屏的 onload/onerror/延迟代理/滚动定时器一律失效
   const _gen = (gen === undefined ? _curGen : gen);
   const _chid = (chId === undefined ? _curChId : chId);
@@ -1739,7 +1758,13 @@ function showPage(view, imgs, per, gen, chId) {
     img.onload = () => {
       if (_gen !== _curGen || !img.isConnected) return;
       ph.remove();
-      mangaStripHint.seen(imgs, idx + i, img);
+      if (settings.mode === 'guided') {
+        // A warm image can load synchronously before the screen indicator and edge buttons exist.
+        queueMicrotask(() => {
+          if (settings.mode === 'guided' && _gen === _curGen && img.isConnected && _pageIdx === idx)
+            mangaPanelGuide.display(img, view, imgs, idx, _gen, fromEnd);
+        });
+      } else mangaStripHint.seen(imgs, idx + i, img);
       readerPageWindow.schedule();
       readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
     };
@@ -1779,12 +1804,15 @@ function showPage(view, imgs, per, gen, chId) {
   let ind = view.querySelector('.page-ind');
   if (!ind) { ind = document.createElement('div'); ind.className = 'page-ind'; view.appendChild(ind); }
   ind.textContent = screenNo + ' / ' + totalScreens;
+  if (settings.mode === 'guided') ind.setAttribute('role', 'status');
   // 本章末屏 → 展示章节导航（滚动到底部）
-  if (end === imgs.length && imgs.length > 0) {
+  if (end === imgs.length && imgs.length > 0 && settings.mode !== 'guided') {
     setTimeout(() => {
       if (_gen !== _curGen || anchor !== _pageIdx || !view.isConnected) return;
       window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
     }, 120);
+  } else if (settings.mode === 'guided') {
+    window.scrollTo({top:0, behavior:'instant'});
   } else {
     window.scrollTo(0, 0);
   }
@@ -1799,8 +1827,9 @@ function mountReaderPageZones(view, index, count, per, rtl) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'page-zone ' + side;
-    button.setAttribute('aria-label', step < 0 ? '上一页' : '下一页');
-    button.disabled = step < 0 ? index <= 0 : index >= count - 1;
+    const guided = settings.mode === 'guided';
+    button.setAttribute('aria-label', (step < 0 ? '上一' : '下一') + (guided ? '格' : '页'));
+    button.disabled = (step < 0 ? index <= 0 : index >= count - 1) && !(guided && mangaPanelGuide.canStep(step));
     button.onclick = event => {
       if (event.defaultPrevented || readerNavigationCovered() || loading) return;
       if (event.detail > 0) {
@@ -1826,6 +1855,7 @@ function refreshReaderPageZones() {
 }
 
 function flipPage(delta) {
+  if (settings.mode === 'guided' && (loading || readerNavigationCovered() || mangaPanelGuide.step(delta))) return;
   const view = document.querySelector('.page-view');
   if (!view) return;
   const imgs = window._curImgs || [];
@@ -1835,7 +1865,7 @@ function flipPage(delta) {
   const next = layout.screen[_pageIdx] + Math.sign(delta);
   if (next < 0 || next >= layout.starts.length) return;
   _pageIdx = layout.starts[next];
-  showPage(view, imgs, per, _curGen, _curChId);
+  showPage(view, imgs, per, _curGen, _curChId, delta < 0);
   scheduleProgressSave();     // 翻页模式同理：位置一变就写（实时）
 }
 
@@ -2006,8 +2036,12 @@ function readerCenterEvent(event) {
     draggingProgress = false;
     window.scheduleReaderControlsHide();
   });
-  prev.addEventListener('click', () => seekReaderProgress(readerProgressState().current - 1));
-  next.addEventListener('click', () => seekReaderProgress(readerProgressState().current + 1));
+  function stepPosition(delta) {
+    if (settings.mode === 'guided') flipPage(delta);
+    else seekReaderProgress(readerProgressState().current + delta);
+  }
+  prev.addEventListener('click', () => stepPosition(-1));
+  next.addEventListener('click', () => stepPosition(1));
   window.addEventListener('scroll', () => {
     syncReaderProgress();
     window.scheduleReaderControlsHide();
