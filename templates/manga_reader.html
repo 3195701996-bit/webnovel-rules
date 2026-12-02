@@ -208,6 +208,13 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   #reader-download-row { border-top:1px solid var(--border); padding-top:8px; margin-top:8px; }
   #reader-download-row .nav-btn { width:100%; }
 }
+#half-spreads { width:min(26rem,90vw); max-height:85dvh; overflow:auto; }
+#half-spreads fieldset {border:0;padding:0}
+#half-spreads :is(button,input,select) {min-height:48px}
+#half-spreads input {width:5em}
+.half-preview {display:flex;justify-content:center;margin-block:1em}
+.half-preview figure {margin:0;max-width:50%;text-align:center}
+.half-preview img {display:block;height:min(22vh,9rem);max-width:100%;object-fit:contain}
 </style>
 {% if not private %}<link rel="stylesheet" href="/static/css/work_tabs.css">{% endif %}
 <link rel="stylesheet" href="/static/css/manga_reader_hand_layout.css">
@@ -267,6 +274,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
         <button type="button" class="st-btn" id="magnifier-toggle" aria-pressed="false"
           aria-describedby="magnifier-help">局部放大镜</button>
       </div>
+      <button id="half-open" class="st-btn" type="button" hidden>拼接相邻半页</button>
       <button id="dialogue-open" class="st-btn" type="button" aria-haspopup="dialog">对白气泡</button>
       <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
       <div class="st-row"><span class="st-label">阅读模式</span>
@@ -448,6 +456,16 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <button class="btn small mark-retry" type="button">刷新</button>
   </fieldset>
 </dialog>
+<dialog id="half-spreads" aria-labelledby="half-title">
+  <h2 id="half-title">拼接相邻半页</h2>
+  <fieldset><label>起始原页 <input type="number" min="1" step="1"></label>
+    <label>原页排列 <select><option value="left">前一页在左</option><option value="right">前一页在右</option></select></label>
+    <div class="half-preview"><figure><img><figcaption></figcaption></figure><figure><img><figcaption></figcaption></figure></div>
+    <p>只调整阅读和标记版导出的排列。原件和原页码保留。</p>
+    <p role="status"></p><button class="join-save btn">保存拼接</button>
+    <button class="join-remove btn" hidden>拆开两页</button><button class="join-close btn">取消</button>
+  </fieldset>
+</dialog>
 <div id="stage" class="scroll-stage" tabindex="-1"></div>
 <figure id="reader-lens" aria-hidden="true" hidden><canvas></canvas><figcaption>2.5×</figcaption></figure>
 
@@ -455,6 +473,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/common.js"></script>
 <script src="/static/js/reader_timeline.js"></script>
 <script src="/static/js/manga_page_marks.js"></script>
+<script src="/static/js/manga_half_spreads.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_offline_reserve.js"></script>
 <script src="/static/js/manga_reading_priority.js"></script>
@@ -1111,7 +1130,7 @@ function clearHistoryLoadError() {
 
 function chapterManifestUrl(id, localOnly = LOCAL_CATALOG) {
   return `/api/manga/${SOURCE}/${encodeURIComponent(CID)}/chapter/${encodeURIComponent(id)}/urls`
-    + (localOnly ? '?catalog=local&prefetch=0' : '?prefetch=0');
+    + (localOnly ? '?catalog=local&prefetch=0' : '?prefetch=0') + (SOURCE === 'local_cbz' ? '&joined=1' : '');
 }
 function checkOriginalPageNumbers(numbers, count) {
   if (numbers && (!Array.isArray(numbers) || numbers.length !== count ||
@@ -1176,7 +1195,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     imgs.expectedCount = d.partial_local ? d.expected_count : 0;
     checkOriginalPageNumbers(imgs.pageNumbers, imgs.length);
     const original = pg0 || imgs.pageNumbers?.[0] || 1;
-    const slot = imgs.pageNumbers ? imgs.pageNumbers.indexOf(original) + 1 : original;
+    const slot = mangaOriginalSlot(imgs, imgs.pageNumbers, original) + 1;
     if (slot < 1 || slot > imgs.length) {
       _curChId = ''; window._curImgs = []; loading = false;
       if (mangaTabEntry) window.showReaderRecoveryControls();
@@ -1290,7 +1309,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   const u = item && typeof item === 'object' ? (item.url || '') : item;
   const img = readerPageWindow.claim(idx);
   img.loading = 'eager';
-  img.alt = 'p' + (idx+1);
+  img.alt = item?.joined_first ? '拼接原第 ' + item.joined_first + '、' + (item.joined_first + 1) + ' 页' : 'p' + (idx+1);
   img.id = 'manga-page-' + idx;
   // 源站 CDN 图片需带 Referer 防盗链 → 用 no-referrer 策略（部分源需要 referer）
   if (item && typeof item === 'object' && !item.local) {
@@ -1818,6 +1837,7 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
     ph.textContent = '第 ' + (idx + i + 1) + '/' + imgs.length + ' 页 加载中…';
     const img = readerPageWindow.claim(idx + i);
     img.className = 'page-img';
+    img.alt = item?.joined_first ? '拼接原第 ' + item.joined_first + '、' + (item.joined_first + 1) + ' 页' : '原第 ' + (imgs.pageNumbers?.[idx + i] ?? idx + i + 1) + ' 页';
     img.id = 'manga-page-' + (idx + i);
     if (item && typeof item === 'object' && !item.local) img.referrerPolicy = 'no-referrer';
     img.onload = () => {
@@ -1983,6 +2003,7 @@ window.readerWorkTabs?.bindReader(mangaTabWork, () => {
   if (slot < 0 || slot >= imgs.length) return null;
   return {chapter_id:chapter.id, page:imgs.pageNumbers?.[slot] ?? slot + 1, title:chapter.name};
 });
+bindHalfSpreads();
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
   $('#stage').innerHTML = '<div class="chap-banner">缺少作品信息。<a href="/manga">返回漫画浏览</a></div>';

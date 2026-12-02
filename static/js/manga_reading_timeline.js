@@ -34,7 +34,7 @@
       if (!Array.isArray(images) || !images.length) throw Error('此话没有可读页。');
       const numbers = same ? images.pageNumbers : manifest.page_numbers;
       checkOriginalPageNumbers(numbers, images.length);
-      const slot = numbers ? numbers.indexOf(original) : original - 1;
+      const slot = mangaOriginalSlot(images, numbers, original);
       if (!Number.isSafeInteger(slot) || slot < 0 || slot >= images.length) throw Error('原第 ' + original + ' 页当前不可读。');
       close();
       if (!same) { jumpChapter(index, original, manifest); return; }

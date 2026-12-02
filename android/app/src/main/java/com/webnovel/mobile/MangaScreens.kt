@@ -119,6 +119,7 @@ internal fun mangaPath(source: String, comicId: String, suffix: String = ""): St
 
 private fun readerChapterUrls(source: String, comicId: String, chapterId: String, localCatalog: Boolean) =
     mangaPath(source, comicId, "/chapter/${Uri.encode(chapterId)}/urls?prefetch=0") +
+        (if (source == "local_cbz") "&joined=1" else "") +
         if (localCatalog) "&catalog=local" else ""
 
 private fun mangaBookHistoryPath(source: String, comicId: String) =
@@ -1835,7 +1836,7 @@ fun MangaReaderScreen(
             awaitingBookmarkedPage = false
             missingOriginal = if (slot == null) target else null
             pageNo = slot ?: 1
-            pages = list
+            pages = list.anchored(target)
             staleReason = readerStaleProcessingReason(list)
             chapterIndex = idx
             loading = false
@@ -1851,7 +1852,7 @@ fun MangaReaderScreen(
             beginLoad()
             val hit = cache[ch.id]?.takeIf { readerCacheMatchesCatalog(it, localCatalog) }
                 ?: MangaReadCache.getUrls(d.source, d.comicId, ch.id, localCatalog)
-            if (hit != null && hit.pageNumbers.isEmpty() && matchesChapter(hit)) {
+            if (d.source != "local_cbz" && hit != null && hit.pageNumbers.isEmpty() && matchesChapter(hit)) {
                 cache[ch.id] = hit
                 commitChapter(hit)
                 return true
@@ -2034,6 +2035,24 @@ fun MangaReaderScreen(
             ) { Text("下一话") }
         }
     }
+    var halfOpen by rememberSaveable { mutableStateOf(false) }
+    val joinPages = pages
+    if (halfOpen && joinPages != null && !loading) {
+        val id = loadedChapterId
+        val pairs = joinPages.entries.filter { it.joinedFirst > 0 }.associate { it.joinedFirst to it.firstSide }
+        val anchor = joinPages.originalPage(pageNo)
+        MangaHalfSpreads(anchor, joinPages.count + pairs.size, pairs, rtl, loader,
+            image = { n -> joinPages.imageUrl(ep.imagePort, source, comicId, id, n - 1) },
+            close = { halfOpen = false }) { first, side, previous ->
+            val body = JSONObject().put("first", first).put("side", side).put("previous", previous ?: JSONObject.NULL)
+            val response = gateway.httpPost(ep.port,
+                "/api/manga/local_cbz/${Uri.encode(comicId)}/chapter/${Uri.encode(id)}/half-spreads", body.toString())
+            check(response.ok) { runCatching { JSONObject(response.body).getString("error") }.getOrDefault("保存失败") }
+            MangaReadCache.invalidate(source, comicId)
+            halfOpen = false
+            scope.launch { loadChapter(chapterIndex, explicitPage = anchor) }
+        }
+    }
     val readingTools: @Composable () -> Unit = {
         FlowRow {
             if (handPrefs.hand == MangaToolbarHand.Default) {
@@ -2071,6 +2090,9 @@ fun MangaReaderScreen(
                 toolsOpen = false
                 scan.slot = pageNo - 1
             }) else null)
+            if (source == "local_cbz" && joinPages != null && !loading) {
+                TextButton(onClick = { handsFree.stop(); toolsOpen = false; halfOpen = true }) { Text("拼接相邻半页") }
+            }
             PanelGuideButton(guide, pageNo - 1) {
                 handsFree.stop()
                 toolsOpen = false
@@ -2345,7 +2367,7 @@ fun MangaReaderScreen(
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
                     val pageVisible = if (guide.slot >= 0) guide.displayed[guide.slot] != null else visible.any { settled[it] == true }
                     val chapterVisible = !leaving && !loading && loadedChapterId == ch.id &&
-                        !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
+                        !halfOpen && !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
                         scan.slot < 0 && !imageControls.open && pageVisible
                     VisibleReading("manga", chapterVisible)
@@ -2467,7 +2489,7 @@ fun MangaReaderScreen(
                                         } else SubcomposeAsyncImage(
                                             model = displayPage(d.source, d.comicId, ch.id, p, i),
                                             imageLoader = loader,
-                                            contentDescription = "第 ${i + 1} 页",
+                                            contentDescription = p.pageDescription(i),
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier.weight(1f).fillMaxHeight().background(WnColors.bg),
                                             success = { state ->
@@ -2558,7 +2580,7 @@ fun MangaReaderScreen(
                             } else SubcomposeAsyncImage(
                                 model = displayPage(d.source, d.comicId, ch.id, p, i),
                                 imageLoader = loader,
-                                contentDescription = "第 ${i + 1} 页",
+                                contentDescription = p.pageDescription(i),
                                 contentScale = ContentScale.FillWidth,
                                 // 不强制宽高比：页面按**图片原始比例**排版。
                                 // 以前写死 aspectRatio(0.7f)，长图会被裁掉一截（实测比例断言已覆盖）。
@@ -2750,6 +2772,8 @@ fun MangaReaderScreen(
                     if (stop.chapter.id == id) {
                         val slot = checkNotNull(p.slotForPage(original)) { "原第 ${original} 页当前不可读，已保留当前位置。" }
                         userNavigated = true
+                        pages = p.anchored(original)
+                        liveOriginalPage = original
                         seekPage(slot)
                         showTimeline = false
                     } else if (loadChapter(idx, explicitPage = original, saveCurrent = true, verifyBeforeMoving = true)) {

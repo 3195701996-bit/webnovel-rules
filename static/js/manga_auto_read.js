@@ -51,7 +51,7 @@
   }
   function endMessage() {
     const imgs = window._curImgs;
-    return imgs.partialLocal || imgs.pageNumbers?.at(-1) > imgs.length ? '已到本地可读末页' : '已到章末';
+    return imgs.partialLocal || (!imgs.some(e => e.joined_first) && imgs.pageNumbers?.at(-1) > imgs.length) ? '已到本地可读末页' : '已到章末';
   }
   function nextScreen() {
     if (!canAdvance()) return;

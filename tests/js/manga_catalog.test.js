@@ -432,7 +432,7 @@ assert.match(androidManga, /readerCacheMatchesCatalog\(pages: MangaChapterPages,
   'Android URL metadata must match the exact catalog mode that produced it');
 assert.match(androidManga, /cache\[ch\.id\]\?\.takeIf \{ readerCacheMatchesCatalog\(it, localCatalog\) \}/,
   'Android reader must reject complete-catalog URL metadata on a local-only read');
-assert.match(androidManga, /\/urls\?prefetch=0"\)\s*\+\s*if \(localCatalog\) "&catalog=local"/,
+assert.match(androidManga, /\/urls\?prefetch=0"\)\s*\+\s*\(if \(source == "local_cbz"\) "&joined=1" else ""\)\s*\+\s*if \(localCatalog\) "&catalog=local"/,
   'Android chapter manifests must opt out of server prewarming and preserve local-only mode');
 assert.match(androidManga, /readerChapterUrls\(source, comicId, ch\.id, localCatalog\)/,
   'detail prestaging must use the reader manifest policy');

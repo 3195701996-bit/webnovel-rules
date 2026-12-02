@@ -1672,7 +1672,7 @@ def api_spread_cbz(comic_id):
     stream = TemporaryFile()
     try:
         with open_original(directory / "original.cbz", cid) as original:
-            write_spread_cbz(original, stream, info)
+            write_spread_cbz(original, stream, info, directory)
         size = stream.tell()
         if size > MAX_ARCHIVE:
             raise ValueError("标记版文件超出 CBZ 导入上限")
@@ -2326,6 +2326,42 @@ def api_manga_chapter(source, comic_id, chapter_id):
         return _err_response(e, 500, _img_fail_hint(e))
 
 
+def _half_spread_chapter(comic_id, chapter_id):
+    cid = _safe_comic_id(CBZ_SOURCE, comic_id)
+    info = _cbz_info(cid)
+    chapter = next((ch for ch in info["chapters"] if ch["id"] == chapter_id), None)
+    if not chapter:
+        abort(404, "本地漫画没有这一章")
+    return Path(MANGA_DOWNLOADS_DIR, CBZ_SOURCE, cid, chapter_id), chapter["download_page_count"]
+
+
+@bp.post("/api/manga/local_cbz/<comic_id>/chapter/<chapter_id>/half-spreads")
+def api_edit_half_spread(comic_id, chapter_id):
+    from engine.manga.half_spreads import set_pair
+    directory, count = _half_spread_chapter(comic_id, chapter_id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err_json("需要拼接选择", 400)
+    try:
+        set_pair(directory, count, data.get("first"), data.get("side"), data.get("previous"))
+    except (ValueError, OSError) as exc:
+        return _err_json(str(exc), 409)
+    return jsonify(ok=True)
+
+
+@bp.get("/api/manga/local_cbz/<comic_id>/chapter/<chapter_id>/half-spread/<int:first>/<side>")
+def api_half_spread_image(comic_id, chapter_id, first, side):
+    from engine.manga.half_spreads import joined_file
+    from flask import send_file
+    directory, count = _half_spread_chapter(comic_id, chapter_id)
+    if not 1 <= first < count or side not in ("left", "right"):
+        abort(404)
+    path = joined_file(directory, first, side)
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="image/png", conditional=True)
+
+
 @bp.route("/api/manga/<source>/<comic_id>/chapter/<chapter_id>/urls")
 def api_manga_chapter_urls(source, comic_id, chapter_id):
 
@@ -2347,10 +2383,14 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         indexes = _manga_local_page_indexes([directory])
         if set(indexes) != set(range(chapter["download_page_count"])):
             return _err_json("本章本地页缺失，请重新导入原漫画文件", 404)
-        return jsonify(images=[{"local": True, "url": _img_url(i)} for i in sorted(indexes)],
-                       count=len(indexes), source=source, comic_id=comic_id, chapter_id=chapter_id,
-                       local_only=True, page_direction=info["page_direction"],
-                       double_pages=chapter_spreads(Path(directory).parent, info, chapter))
+        wide = chapter_spreads(Path(directory).parent, info, chapter)
+        result = dict(images=[{"local": True, "url": _img_url(i)} for i in sorted(indexes)],
+                      count=len(indexes), double_pages=wide)
+        if request.args.get("joined") == "1":
+            from engine.manga.half_spreads import project
+            result = project(Path(directory), len(indexes), wide, _img_url)
+        return jsonify(**result, source=source, comic_id=comic_id, chapter_id=chapter_id,
+                       local_only=True, page_direction=info["page_direction"])
     replica = _manga_reader_replica(source, comic_id, chapter_id)
     _known0 = None
     """章节图片批量接口：一次返回全部图片加载方式

@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import androidx.activity.compose.setContent
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -283,12 +284,130 @@ class LocalCbzInferredSpreadUiTest {
         ui.tapReaderCenterAndShowControls()
         ui.onNodeWithTag("reader_progress_label").assertTextContains("5/5页", substring = true)
         ui.onNodeWithText("本书页序 · 右开").assertExists()
-        ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithContentDescription("返回").performClick()
         readFromDetail("继续阅读", partial = true)
         frame(5, 4)
         rotate(false)
         frame(5)
         progress(5)
+    }
+
+    private fun openHalves() {
+        if (ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty()) ui.tapReaderCenterAndShowControls()
+        ui.onNodeWithText("拼接相邻半页").performScrollTo().performClick()
+    }
+
+    private fun captureEvidence(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("spreadEvidence") != "1") return
+        val bmp = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        try {
+            File(ctx.cacheDir, "spread-$name.png").outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally { bmp.recycle() }
+    }
+
+    private fun joinedFrame(left: Int, right: Int) {
+        ui.waitUntil("合页应完整呈现原第 $left、$right 页及接缝", 20_000) {
+            if (ui.onAllNodesWithTag(pager).fetchSemanticsNodes().size != 1) return@waitUntil false
+            val pixels = ui.onNodeWithTag(pager).captureToImage().toPixelMap()
+            val width = min(pixels.width.toFloat(), pixels.height * 480f / height)
+            val y = pixels.height / 2
+            listOf(-.25f to left, -.02f to left, .02f to right, .25f to right).all { (x, n) ->
+                pixels[(pixels.width / 2 + x * width).toInt(), y].toArgb() == scans[n - 1].left
+            }
+        }
+    }
+
+    @Test fun explicitHalvesPreservePhysicalOrderAndSecondPageProgress() {
+        importAtlas()
+        enter()
+        frame(2, 1)
+        turn(left = true)
+        frame(3)
+        turn(left = true)
+        frame(5, 4)
+        rotate(false)
+        frame(4)
+        turn(left = true)
+        frame(5)
+        progress(5)
+        openHalves()
+        ui.onNode(hasSetTextAction()).performTextReplacement("4")
+        ui.onNodeWithText("前一页在左").performClick()
+        ui.onNodeWithText("保存拼接").performClick()
+        joinedFrame(4, 5)
+        captureEvidence("phone-left")
+        progress(5)
+        rotate(true)
+        joinedFrame(4, 5)
+        openHalves()
+        ui.onNodeWithText("前一页在右").performClick()
+        ui.onNodeWithText("保存拼接").performClick()
+        joinedFrame(5, 4)
+        captureEvidence("wide-right")
+        if (ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty()) ui.tapReaderCenterAndShowControls()
+        ui.onNodeWithContentDescription("返回").performClick()
+        readFromDetail("继续阅读", partial = true)
+        joinedFrame(5, 4)
+        rotate(false)
+        joinedFrame(5, 4)
+        openHalves()
+        ui.onNodeWithText("拆开两页").performScrollTo().performClick()
+        frame(5)
+        progress(5)
+        assertManifest(5, listOf(2))
+    }
+
+    @Test fun diskOnlyReaderJoinsAndRestoresTheSecondOriginalWithoutHttp() {
+        importAtlas()
+        rotate(false)
+        val loader = coil.ImageLoader(ctx)
+        try {
+            fun diskReader() {
+                ui.activityRule.scenario.onActivity { activity ->
+                    activity.setContent {
+                        OfflineMangaReaderScreen(source, requireNotNull(comicId), loader, chapter, 2,
+                            panelEndpoint = null, onBack = {})
+                    }
+                }
+            }
+            fun cursor() {
+                ui.waitUntil("文件阅读器应保留原第 2 页", 15_000) {
+                    WidgetDiskReading.latest(OfflineStore.runtimeDir(ctx))?.record?.optString("pos")?.endsWith(" P2") == true
+                }
+            }
+            fun tools() {
+                ui.onNodeWithText("操作栏布局").performClick()
+                ui.onNodeWithText("拼接相邻半页").performScrollTo().performClick()
+            }
+            diskReader()
+            ui.waitUntil(20_000) { ui.onAllNodesWithText("操作栏布局").fetchSemanticsNodes().isNotEmpty() }
+            cursor()
+            tools()
+            ui.onNode(hasSetTextAction()).performTextReplacement("1")
+            ui.onNodeWithText("前一页在右").performClick()
+            ui.onNodeWithText("保存拼接").performClick()
+            val spread = ui.onNodeWithContentDescription("1-right.png")
+            fun diskFrame() {
+                ui.waitUntil(20_000) {
+                    if (ui.onAllNodesWithContentDescription("1-right.png").fetchSemanticsNodes().size != 1) return@waitUntil false
+                    val pixels = spread.captureToImage().toPixelMap()
+                    pixels[pixels.width / 4, pixels.height / 2].toArgb() == scans[1].left &&
+                        pixels[3 * pixels.width / 4, pixels.height / 2].toArgb() == scans[0].left
+                }
+                cursor()
+            }
+            diskFrame()
+            ui.activityRule.scenario.recreate()
+            diskReader()
+            diskFrame()
+            captureEvidence("disk-right")
+            tools()
+            ui.onNodeWithText("拆开两页").performScrollTo().performClick()
+            ui.waitUntil("拆开后应看见原第 2 页", 15_000) {
+                ui.onAllNodesWithContentDescription("0001.png").fetchSemanticsNodes().isNotEmpty()
+            }
+            cursor()
+        } finally { loader.shutdown() }
     }
 
     @Test fun legacyOriginalRecoversPanoramaAndHonorsPageOverrides() {

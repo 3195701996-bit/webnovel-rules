@@ -344,7 +344,7 @@ def _marked_xml(root, count, spreads):
     return xml
 
 
-def write_spread_cbz(original, out, info):
+def write_spread_cbz(original, out, info, directory=None):
     """Create a portable edition, keeping the publisher's image bytes, names and other metadata."""
     from lxml import etree
 
@@ -364,9 +364,17 @@ def write_spread_cbz(original, out, info):
         if meta is None and info.get('title'):
             etree.SubElement(root, 'Title').text = info['title']
         xml = _marked_xml(root, len(images), spreads)
-        members = src.infolist()
+        names, replacements, removed = {}, {}, set()
+        if directory is not None:
+            from .half_spreads import portable_leaves
+            # _marked_xml populated the source page indices on this root.
+            names, replacements, removed = portable_leaves(images, catalog, directory, root)
+            if removed:
+                xml = etree.tostring(root, encoding='UTF-8', xml_declaration=True)
+        members = [e for e in src.infolist() if e not in removed]
         if (len(members) + (meta is None) > 20000
-                or sum(e.file_size for e in members if e is not meta) + len(xml) > MAX_ARCHIVE):
+                or sum(replacements[e].stat().st_size if e in replacements else e.file_size
+                       for e in members if e is not meta) + len(xml) > MAX_ARCHIVE):
             raise ValueError('添加跨页标记后超出漫画包导入上限')
         with ZipFile(out, 'w') as dest:
             dest.comment = src.comment
@@ -376,7 +384,8 @@ def write_spread_cbz(original, out, info):
                 if entry is meta:
                     dest.writestr(copy(entry), xml)
                 else:
-                    with src.open(entry) as reader, dest.open(copy(entry), 'w') as writer:
+                    source = replacements[entry].open('rb') if entry in replacements else src.open(entry)
+                    with source as reader, dest.open(copy(names.get(entry, entry)), 'w') as writer:
                         shutil.copyfileobj(reader, writer, 256 * 1024)
             if meta is None:
                 dest.writestr('ComicInfo.xml', xml)

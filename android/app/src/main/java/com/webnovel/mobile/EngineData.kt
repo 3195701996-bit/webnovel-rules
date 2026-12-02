@@ -679,8 +679,19 @@ data class MangaChapterPages(
 ) {
     fun originalPage(slot: Int): Int = pageNumbers.getOrNull(slot - 1) ?: slot
 
+    fun pageDescription(index: Int): String {
+        val first = entries.getOrNull(index)?.joinedFirst ?: 0
+        return if (first > 0) "拼接原第 ${first}、${first + 1} 页" else "第 ${originalPage(index + 1)} 页"
+    }
+
+    fun anchored(original: Int): MangaChapterPages {
+        val slot = entries.indexOfFirst { it.joinedFirst > 0 && original in it.joinedFirst..it.joinedFirst + 1 }
+        if (slot < 0 || pageNumbers.getOrNull(slot) == original) return this
+        return copy(pageNumbers = pageNumbers.toMutableList().apply { set(slot, original) })
+    }
+
     fun slotForPage(original: Int): Int? = if (pageNumbers.isEmpty()) original.takeIf { it in 1..count }
-        else pageNumbers.binarySearch(original).takeIf { it >= 0 }?.plus(1)
+        else anchored(original).pageNumbers.binarySearch(original).takeIf { it >= 0 }?.plus(1)
 
     /** 图片字节统一走本机 img 端点（本地已下载直接读盘，未下载才回源） */
     fun imageUrl(port: Int, source: String, comicId: String, chapterId: String, index: Int): String =
@@ -693,6 +704,8 @@ data class MangaPageEntry(
     val url: String,
     val local: Boolean,
     val lazy: Boolean,
+    val joinedFirst: Int = 0,
+    val firstSide: String = "",
 )
 
 /** 阅读位置（GET/POST /api/books/<key>/progress，全局 book_progress.json） */
@@ -1246,6 +1259,7 @@ object EngineData {
                 url = e.optString("url"),
                 local = e.optBoolean("local"),
                 lazy = e.optBoolean("lazy"),
+                joinedFirst = e.optInt("joined_first"), firstSide = e.optString("first_side"),
             )
         }
         if (entries.isEmpty() || entries.size != o.optInt("count")) return null

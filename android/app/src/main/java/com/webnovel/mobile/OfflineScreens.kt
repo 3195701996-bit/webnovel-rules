@@ -796,8 +796,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     var visited by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val chapterIdx = remember(chapterId, chapters) { if (chapterId == null) 0 else chapters.indexOfFirst { it.id == chapterId } }
     val current = chapters.getOrNull(chapterIdx)
-    val images = catalog.chapters.getOrNull(chapterIdx)?.second.orEmpty()
-    if (chapterId != null && (current == null || entryPage !in 1..images.size)) {
+    val originals = catalog.chapters.getOrNull(chapterIdx)?.second.orEmpty()
+    if (chapterId != null && (current == null || entryPage !in 1..originals.size)) {
         Column(Modifier.fillMaxSize().padding(WnSpace.lg), verticalArrangement = Arrangement.Center) {
             Text("上次阅读的章节或页图已移除。")
             TextButton(onClick = onBack) { Text("返回书架") }
@@ -837,9 +837,26 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     }
     BackHandler(onBack = ::leaveReader)
     // Title, visible pages and navigation controls must switch chapters together.
-    key(current?.id) {
+    var joinRevision by rememberSaveable(current?.id) { mutableIntStateOf(0) }
+    var pendingOriginal by rememberSaveable(current?.id) { mutableStateOf<Int?>(null) }
+    val leaves = if (source == "local_cbz") {
+        val result by key(current?.id, joinRevision, originals) {
+            produceState<Result<List<DiskSpread>>?>(null) {
+                value = withContext(Dispatchers.IO) { runCatching { diskSpreads(originals) } }
+            }
+        }
+        if (result == null) { Text("正在读取本地页序…"); return }
+        if (result!!.isFailure) { Text("无法读取本地拼接记录"); return }
+        result!!.getOrThrow()
+    } else remember(originals) { originals.mapIndexed { i, f -> DiskSpread(f, i + 1) } }
+    key(current?.id, joinRevision) {
+        val images = remember(leaves) { leaves.map { it.file } }
+        val initialSlot = leaves.indexOfFirst { it.includes(entryPage) }.coerceAtLeast(0)
+        var anchor by rememberSaveable { mutableIntStateOf(entryPage) }
+        fun originalAt(slot: Int): Int = leaves.getOrNull(slot)?.let { if (it.includes(anchor)) anchor else it.first } ?: slot + 1
+        var halfOpen by rememberSaveable { mutableStateOf(false) }
         val turnScope = rememberCoroutineScope()
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialSlot)
         val guide = remember(images) { MangaPanelGuide() }
         val rtl = remember(source, comicId, catalog) {
             when (ReaderPrefs.bookDirection(ctx, source, comicId)) {
@@ -859,9 +876,21 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 }
             }
         }
+        // A saved LazyListState can predate the edit and describe a different set of screens.
+        LaunchedEffect(pendingOriginal, leaves) {
+            val target = pendingOriginal ?: return@LaunchedEffect
+            val slot = leaves.indexOfFirst { it.includes(target) }
+            if (slot >= 0) {
+                listState.scrollToItem(slot)
+                anchor = target
+                soughtSlot = slot
+                seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }
+            pendingOriginal = null
+        }
         val currentSlot = anchoredSlot ?: listState.firstVisibleItemIndex
-        if (current != null && currentSlot in images.indices) {
-            ReportMangaPage(source, comicId, chapterIdx, current.id, current.label, currentSlot + 1)
+        if (current != null && pendingOriginal == null && currentSlot in images.indices) {
+            ReportMangaPage(source, comicId, chapterIdx, current.id, current.label, originalAt(currentSlot))
         }
         fun seekSlot(target: Int) {
             if (target !in images.indices) return
@@ -873,15 +902,15 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
             }
         }
-        MangaPanelDialog(guide, images.size, { i -> i + 1 }, panelEndpoint, rtl, imageControls.filter, imageControls.pigment, ::seekSlot)
+        MangaPanelDialog(guide, images.size, ::originalAt, panelEndpoint, rtl, imageControls.filter, imageControls.pigment, ::seekSlot)
         val scan = remember(images) { ScanDisplay() }
         DisposableEffect(scan) { onDispose { scan.apply(null) } }
         if (scan.slot >= 0) MangaScanComparison(scan, images.size,
-            number = { i -> images[i].nameWithoutExtension.toIntOrNull()?.plus(1) ?: i + 1 }, loader = loader,
+            number = ::originalAt, loader = loader,
             read = { i, out -> copyOfflineScan(images[i], out) },
             enhance = { enhanceOfflineScan(ctx, it) },
             onApply = { i -> turnScope.launch { listState.scrollToItem(i) } })
-        if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx) {
+        if (current != null && pendingOriginal == null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx, ::originalAt) {
             if (guide.slot < 0) anchoredSlot
             else if (guide.displayed[guide.slot] != null) guide.slot else -1
         }
@@ -912,7 +941,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val imageInView by remember(listState, images) {
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
-        VisibleReading("manga", (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
+        VisibleReading("manga", (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !halfOpen && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -1040,7 +1069,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                                 loading = {
                                     // Keep the requested page at the top while decoding. Backfilling
                                     // a shorter placeholder with the preceding long strip changes the anchor.
-                                    val placeholder = if (entryPage > 1 && index == entryPage - 1)
+                                    val placeholder = if (initialSlot > 0 && index == initialSlot)
                                         Modifier.fillMaxWidth().fillParentMaxHeight()
                                     else Modifier.fillMaxWidth().aspectRatio(0.7f)
                                     Box(placeholder, Alignment.Center) {
@@ -1063,7 +1092,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             }
         }
         if (timelineOpen && current != null) {
-            ReadingTimelineDialog(current.id, listState.firstVisibleItemIndex + 1,
+            ReadingTimelineDialog(current.id, originalAt(currentSlot),
                 load = { diskMangaTimeline(OfflineStore.runtimeDir(ctx), source, comicId, catalog) },
                 close = { timelineOpen = false }) { stop ->
                 val target = checkNotNull(chapters.indexOfFirst { it.id == stop.chapter.id }.takeIf { it >= 0 }) { "目标章节已移除。" }
@@ -1072,7 +1101,10 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 val file = files.getOrNull(page - 1)
                 check(file != null && OfflineStore.pageIndex(file.name) == page - 1 &&
                     withContext(Dispatchers.IO) { OfflineStore.isReadableImage(file) }) { "目标原页已不可读，已保留当前位置。" }
-                if (target == chapterIdx) listState.scrollToItem(page - 1)
+                if (target == chapterIdx) {
+                    anchor = page
+                    seekSlot(leaves.indexOfFirst { it.includes(page) })
+                }
                 else {
                     openChapter(target)
                     entryPage = page
@@ -1080,8 +1112,21 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 timelineOpen = false
             }
         }
+        if (halfOpen) MangaHalfSpreads(originalAt(currentSlot), originals.size,
+            leaves.filter { it.side.isNotEmpty() }.associate { it.first to it.side }, rtl, loader,
+            image = { n -> originals[n - 1] }, close = { halfOpen = false }) { first, side, previous ->
+            val original = originalAt(currentSlot)
+            editDiskSpread(ctx, originals, first, side, previous)
+            MangaReadCache.invalidate(source, comicId)
+            entryPage = original
+            pendingOriginal = original
+            joinRevision++
+        }
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
             onTurnSettings = { turnDialog = true }, layoutActions = {
+            if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); halfOpen = true }) {
+                Text("拼接相邻半页")
+            }
             PanelGuideButton(guide, currentSlot.coerceAtMost(images.lastIndex)) {
                 handsFree.stop()
                 toolsOpen = false

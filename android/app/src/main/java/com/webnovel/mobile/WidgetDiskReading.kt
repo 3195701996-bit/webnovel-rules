@@ -80,23 +80,25 @@ internal object WidgetDiskReading {
 
 @Composable
 internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter: String, label: String,
-                                          list: LazyListState, count: Int, chapterIndex: Int = 0, selectedSlot: () -> Int? = { null }) {
+                                          list: LazyListState, count: Int, chapterIndex: Int = 0, originalPage: (Int) -> Int = { it + 1 }, selectedSlot: () -> Int? = { null }) {
     if (LocalPrivateReading.current) return
     val ctx = LocalContext.current
+    val original = androidx.compose.runtime.rememberUpdatedState(originalPage)
     val selected = androidx.compose.runtime.rememberUpdatedState(selectedSlot)
     LaunchedEffect(ctx, key, chapter, list, count, chapterIndex) {
         if (count == 0) return@LaunchedEffect
         snapshotFlow {
             val guided = selected.value()
-            if (list.isScrollInProgress || list.layoutInfo.visibleItemsInfo.isEmpty()) null
+            val slot = if (list.isScrollInProgress || list.layoutInfo.visibleItemsInfo.isEmpty()) null
             else if (guided != null) guided.takeIf { it in 0 until count }
             else if (manga && key.startsWith("komga:") && !list.canScrollForward &&
                 (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) count - 1
             else list.firstVisibleItemIndex.takeIf { it in 0 until count }
+            slot?.let { if (manga) original.value(it) else it }
         }.filterNotNull().collect { index ->
             // Round up to reproduce this paragraph under the reader's floor(pct * count / 100).
             val row = if (manga) JSONObject().put("chapter_id", chapter).put("chapter_label", label)
-                .put("pos", EngineData.mangaPos(label, index + 1))
+                .put("pos", EngineData.mangaPos(label, index))
             else JSONObject().put("chapter_url", chapter).put("name", label)
                 .put("pct", ((index * 100L + count - 1) / count).coerceAtMost(100).toInt())
             withContext(Dispatchers.IO) {

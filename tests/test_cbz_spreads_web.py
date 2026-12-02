@@ -20,6 +20,7 @@ def chart(number):
     for y in range(20, 180, 20):
         draw.line((0, y, width, y), fill="#c2d2d3")
     draw.line([(8, 110), (width // 2, 40 + number * 8), (width - 9, 96)], fill="#215461", width=3)
+    draw.rectangle((width // 2 - 16, 72, width // 2 + 16, 108), fill=(20 * number, 130, 72))
     draw.text((12, 12), f"Tide survey {number}", fill="#183440")
     draw.rectangle((0, 0, 7, 179), fill="red")
     draw.rectangle((width - 8, 0, width - 1, 179), fill="blue")
@@ -245,3 +246,85 @@ def test_more_actions_becomes_available_with_delayed_book_details(imported_atlas
     page.screenshot(path=tmp_path / "cbz-export-actions.png")
     assert download_cbz(page, "保存原 CBZ") == raw
     assert console_errors == []
+
+
+def edit_pair(page, first, action, side=None):
+    top = page.locator("#reader-top")
+    if "hidden" in top.get_attribute("class").split():
+        size = page.viewport_size
+        page.mouse.click(size["width"] / 2, size["height"] / 2)
+    top.locator("#settings-btn").click()
+    page.get_by_role("button", name="拼接相邻半页").click()
+    dialog = page.get_by_role("dialog", name="拼接相邻半页")
+    dialog.get_by_label("起始原页").fill(str(first))
+    if side:
+        dialog.get_by_label("原页排列").select_option(side)
+    dialog.get_by_role("button", name=action).click()
+    expect(dialog).not_to_be_visible()
+
+
+def verify_seam(img, order):
+    img.evaluate("el => el.decode()")
+    with Image.open(BytesIO(img.screenshot())) as frame:
+        w, h = frame.size
+        for fraction, n in zip((.25, .75), order):
+            rgb = frame.getpixel((round(w * fraction), h // 2))
+            assert rgb[:3] == (20 * n, 130, 72)
+        assert frame.getpixel((w // 2 - 3, h // 2))[:3] == (0, 0, 255)
+        assert frame.getpixel((w // 2 + 3, h // 2))[:3] == (255, 0, 0)
+
+
+def test_explicit_halves_remain_one_screen_in_both_orders_and_export(atlas, tmp_path):
+    page, originals = atlas()
+    page.set_viewport_size({"width": 390, "height": 770})
+    assert_screen(page, originals, [1], "1 / 7 页")
+    for n in range(2, 6):
+        turn(page)
+        assert_screen(page, originals, [n], f"{n} / 7 页")
+    assert_screen(page, originals, [5], "5 / 7 页")
+    edit_pair(page, 4, "保存拼接", "left")
+    img = page.locator(".page-view img")
+    expect(page.locator("#reader-page-label")).to_have_text("4 / 6 页 · 原第 5 页")
+    verify_seam(img, [4, 5])
+    page.screenshot(path=tmp_path / "phone-p4-p5.png")
+    parts = urlsplit(page.url)
+    query = dict(parse_qsl(parts.query), pg="5")
+    page.goto(urlunsplit(parts._replace(query=urlencode(query))))
+    expect(page.locator("#reader-page-label")).to_have_text("4 / 6 页 · 原第 5 页")
+    verify_seam(img, [4, 5])
+    base = img.evaluate("el => el.currentSrc").split("/chapter/")[0]
+    original = page.request.get(base + "/original").body()
+    page.set_viewport_size({"width": 1180, "height": 770})
+    expect(page.locator("#reader-page-label")).to_have_text("3 / 5 屏 · 原第 5 页")
+    settings_choice(page, "右开")
+    verify_seam(img, [4, 5])
+    edit_pair(page, 4, "保存拼接", "right")
+    verify_seam(img, [5, 4])
+    page.screenshot(path=tmp_path / "desktop-p5-p4.png")
+    turn(page)
+    assert_screen(page, originals, [6], "4 / 5 屏 · 原第 6 页")
+    turn(page, "上一页")
+    verify_seam(img, [5, 4])
+    output = page.request.get(base + "/spread-cbz")
+    assert output.ok
+    (tmp_path / "survey-joined.cbz").write_bytes(output.body())
+    (tmp_path / "survey-original.cbz").write_bytes(original)
+    with ZipFile(BytesIO(output.body())) as book:
+        pages = sorted(n for n in book.namelist() if n.endswith(".png"))
+        assert len(pages) == 6
+        with Image.open(book.open(pages[3])) as joined:
+            assert joined.size == (240, 180)
+            assert [joined.getpixel((x, 90))[:3] for x in (60, 180)] == [(100, 130, 72), (80, 130, 72)]
+        assert [book.read(pages[i]) for i in (0, 1, 2, 4, 5)] == [originals[i] for i in (0, 1, 2, 5, 6)]
+        xml = ElementTree.fromstring(book.read("ComicInfo.xml"))
+        assert [int(n.get("Image")) for n in xml.findall("Pages/Page") if n.get("DoublePage") == "true"] == [2, 3, 4]
+    page.set_viewport_size({"width": 390, "height": 770})
+    expect(page.locator("#reader-page-label")).to_contain_text("/ 6 页")
+    settings_choice(page, "滚动")
+    scroll_image = page.locator('#stage img[src*="/half-spread/"]')
+    scroll_image.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    verify_seam(scroll_image, [5, 4])
+    edit_pair(page, 4, "拆开两页")
+    settings_choice(page, "单页")
+    assert page.request.get(base + "/original").body() == original
+    expect(page.locator("#reader-page-label")).to_contain_text("/ 7 页")
