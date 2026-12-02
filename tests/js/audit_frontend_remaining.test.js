@@ -327,7 +327,8 @@ async function testMangaDetail() {
 // ═══════════ 3. manga_reader.html 渲染代际 + 冻结所属章 ═══════════
 const READER = read('templates/manga_reader.html');
 // 仅抽取被测的真实函数（原样），并补上它们依赖的顶层声明
-const RC_DECL = `let _renderGen = 0;
+const RC_DECL = `const mangaTabEntry = null;
+let _renderGen = 0;
 let _curGen = 0;
 let _curChId = '';
 let chapterRequest = null;
@@ -357,7 +358,7 @@ const RC_MOUNT = slice(READER,
 const RC_CHAPTER = slice(READER,
   '\nfunction renderChapter(', '\nfunction renderPaged');
 const RC_SHOWPAGE = slice(READER,
-  'function showPage(view, imgs, per, gen, chId) {', '\nfunction flipPage');
+  '\nfunction showPage(', '\nfunction flipPage');
 const RC_PAGEBOUNDARY = slice(READER,
   'function readerSpreadLayout(imgs, per) {', '\nfunction syncReaderProgress');
 const RC_GOTO = slice(READER,
