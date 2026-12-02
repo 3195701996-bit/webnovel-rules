@@ -48,8 +48,7 @@ class LocalCbrDeviceTest {
         }
         ui.onNodeWithText("导入 TXT、EPUB 或 CBZ / CBR").performScrollTo().performClick()
         ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots","显示根目录","显示根文件夹") }
-        ui.pickDocumentNode { n -> n.text?.toString() in setOf("Downloads","下载","下载内容") &&
-            generateSequence(n) { it.parent }.any { it.viewIdResourceName?.substringAfterLast('/') == "roots_list" } }
+        ui.pickDownloadsRoot()
         ui.pickDocumentNode { it.text?.toString() == name }
     }
 

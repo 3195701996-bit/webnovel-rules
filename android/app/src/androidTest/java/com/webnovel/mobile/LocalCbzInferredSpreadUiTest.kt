@@ -442,7 +442,7 @@ class LocalCbzInferredSpreadUiTest {
                 it.className == "android.widget.ImageButton" && it.contentDescription?.toString() in
                     setOf("Show roots", "显示根目录", "显示根文件夹")
             }
-            ui.pickDocumentNode { it.text?.toString() in setOf("Downloads", "下载", "下载内容") }
+            ui.pickDownloadsRoot()
         }
         ui.pickDocumentNode { it.viewIdResourceName == "android:id/button1" ||
             it.text?.toString()?.lowercase() in setOf("save", "保存") }
