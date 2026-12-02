@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
@@ -21,6 +22,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,6 +32,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import coil.request.SuccessResult
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -169,7 +173,11 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
         if (guide.lastShown >= 0 && guide.lastShown != guide.slot) seek(guide.lastShown)
         guide.select(-1)
     }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val frame = Rect().also { LocalView.current.getWindowVisibleDisplayFrame(it) }
+    val windowHeight = with(LocalDensity.current) { frame.height().coerceAtLeast(1).toDp() }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        SideEffect { window.setLayout(MATCH_PARENT, MATCH_PARENT) }
         key(slot, bitmap, rtl, ep) {
             var panels by remember { mutableStateOf(emptyList<Panel>()) }
             var index by remember { mutableIntStateOf(0) }
@@ -199,7 +207,7 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
             val move by rememberUpdatedState(::step)
             val imageFocus = remember { FocusRequester() }
             LaunchedEffect(imageFocus) { imageFocus.requestFocus() }
-            Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().testTag("panel_guide")
+            Column(Modifier.fillMaxWidth().heightIn(max = windowHeight).fillMaxHeight().background(Color.Black).safeDrawingPadding().testTag("panel_guide")
                 .onPreviewKeyEvent { event ->
                     val delta = when (event.key) {
                         Key.PageDown -> 1

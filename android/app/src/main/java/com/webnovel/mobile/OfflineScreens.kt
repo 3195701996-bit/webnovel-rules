@@ -841,14 +841,29 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 else -> catalog.rightToLeft
             }
         }
-        var guideAnchor by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
-        MangaPanelDialog(guide, images.size, { i -> (OfflineStore.pageIndex(images[i].name) ?: i) + 1 },
-            panelEndpoint, rtl, imageControls.filter) { target ->
-            turnScope.launch {
-                listState.scrollToItem(target)
-                guideAnchor = Triple(target, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        var soughtSlot by remember { mutableIntStateOf(0) }
+        var seekViewport by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val anchoredSlot by remember(listState) {
+            derivedStateOf {
+                soughtSlot.takeIf {
+                    val anchor = seekViewport
+                    anchor != null && listState.firstVisibleItemIndex == anchor.first &&
+                        listState.firstVisibleItemScrollOffset == anchor.second
+                }
             }
         }
+        val currentSlot = anchoredSlot ?: listState.firstVisibleItemIndex
+        fun seekSlot(target: Int) {
+            if (target !in images.indices) return
+            handsFree.stop()
+            turnScope.launch {
+                listState.scrollToItem(target)
+                // The last short page can be visible without reaching the top of the viewport.
+                soughtSlot = target
+                seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            }
+        }
+        MangaPanelDialog(guide, images.size, { i -> i + 1 }, panelEndpoint, rtl, imageControls.filter, ::seekSlot)
         val scan = remember(images) { ScanDisplay() }
         DisposableEffect(scan) { onDispose { scan.apply(null) } }
         if (scan.slot >= 0) MangaScanComparison(scan, images.size,
@@ -857,9 +872,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             enhance = { enhanceOfflineScan(ctx, it) },
             onApply = { i -> turnScope.launch { listState.scrollToItem(i) } })
         if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx) {
-            if (guide.slot >= 0) (if (guide.displayed[guide.slot] != null) guide.slot else -1) else guideAnchor?.takeIf {
-                it.second == listState.firstVisibleItemIndex && it.third == listState.firstVisibleItemScrollOffset
-            }?.first
+            if (guide.slot < 0) anchoredSlot
+            else if (guide.displayed[guide.slot] != null) guide.slot else -1
         }
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
@@ -917,28 +931,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             )
         }, bottomBar = {
             if (handPrefs.hand != MangaToolbarHand.Default) {
-                val scope = rememberCoroutineScope()
-                // A short final image can be fully visible without becoming the first visible item.
-                var selected by remember { mutableIntStateOf(0) }
-                var seekViewport by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-                val toolbarPage by remember(listState) {
-                    derivedStateOf {
-                        val first = listState.firstVisibleItemIndex
-                        val atTarget = seekViewport?.let { (index, offset) ->
-                            index == first && offset == listState.firstVisibleItemScrollOffset
-                        } == true
-                        if (atTarget) selected else first + 1
-                    }
-                }
-                fun seekPage(target: Int) {
-                    if (target !in 1..images.size) return
-                    handsFree.stop()
-                    scope.launch {
-                        listState.scrollToItem(target - 1)
-                        selected = target
-                        seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-                    }
-                }
+                val toolbarPage = currentSlot + 1
+                fun seekPage(target: Int) = seekSlot(target - 1)
                 MangaHandToolbar(handPrefs, toolbarPage, images.size, false,
                     { handsFree.stop(); tocOpen = true }, ::seekPage, { handsFree.stop(); toolsOpen = true },
                     openTimeline = { handsFree.stop(); timelineOpen = true }) {
@@ -1074,7 +1068,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         }
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
             onTurnSettings = { turnDialog = true }, layoutActions = {
-            PanelGuideButton(guide, listState.firstVisibleItemIndex.coerceAtMost(images.lastIndex)) {
+            PanelGuideButton(guide, currentSlot.coerceAtMost(images.lastIndex)) {
                 handsFree.stop()
                 toolsOpen = false
             }

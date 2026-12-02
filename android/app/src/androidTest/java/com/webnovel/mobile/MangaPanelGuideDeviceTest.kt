@@ -62,6 +62,23 @@ class MangaPanelGuideDeviceTest {
         }
         return ui.onAllNodes(m)[0]
     }
+    private fun visible(m: SemanticsMatcher): SemanticsNodeInteraction {
+        val node = waitFor(m)
+        try {
+            ui.waitUntil(3000) { node.isDisplayed() }
+        } catch (e: ComposeTimeoutException) {
+            val n = node.fetchSemanticsNode()
+            throw AssertionError("$m boundsRoot=${n.boundsInRoot} boundsWindow=${n.boundsInWindow}\n" +
+                ui.onAllNodes(isRoot()).printToString(), e)
+        }
+        return node
+    }
+    private fun captureSynthetic(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        File(ctx.cacheDir, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shot.recycle()
+    }
     private fun click(label: String) = waitFor(hasText(label) and hasClickAction() and isEnabled()).performClick()
     private fun guide() = waitFor(hasTestTag("panel_guide_open") and isEnabled()).performScrollTo().performClick()
     private fun position(p: Int, i: Int, n: Int = 2) = waitFor(hasText("第 ${p} 页 · 第 ${i}/${n} 格")).assertIsDisplayed()
@@ -116,7 +133,7 @@ class MangaPanelGuideDeviceTest {
         click("下一格"); position(1,2); centerPixel(red)
         assertEquals(1,captures.size)
         click("下一格")
-        waitFor(hasText("未识别到画格，显示整页")).assertIsDisplayed()
+        visible(hasText("未识别到画格，显示整页"))
         waitFor(hasText("第 3 页")).assertIsDisplayed()
         ui.waitUntil(5000) { fixture.historyWrites.any { it.optString("pos").endsWith("P3") } }
         click("上一格"); position(1,2); centerPixel(red)
@@ -150,7 +167,7 @@ class MangaPanelGuideDeviceTest {
         }
         ui.waitUntil(6000) { captures.isNotEmpty() }
         click("下一格")
-        waitFor(hasText("未识别到画格，显示整页")).assertIsDisplayed()
+        visible(hasText("未识别到画格，显示整页"))
         held.countDown()
         waitFor(hasText("第 3 页")).assertIsDisplayed()
         ControllerInput.press(KeyEvent.KEYCODE_BACK)
@@ -199,7 +216,7 @@ class MangaPanelGuideDeviceTest {
                     crops.add(raster())
                     click("下一格")
                 }
-                waitFor(hasText("未识别到画格，显示整页")).assertIsDisplayed()
+                visible(hasText("未识别到画格，显示整页"))
                 waitFor(hasText("第 3 页")).assertIsDisplayed()
                 crops.add(raster())
                 click("返回整页")
@@ -229,12 +246,24 @@ class MangaPanelGuideDeviceTest {
             waitFor(hasContentDescription("0000.jpg"))
             click("操作栏布局"); guide()
             position(1,1); centerPixel(blue)
+            visible(hasText("下一格") and hasClickAction())
+            captureSynthetic("guide-rtl")
             ui.onNodeWithTag("panel_pixels").performTouchInput { swipeRight() }
             position(1,2); centerPixel(red)
             click("下一格")
-            waitFor(hasText("未识别到画格，显示整页")).assertIsDisplayed()
+            visible(hasText("未识别到画格，显示整页"))
+            visible(hasText("上一格") and hasClickAction())
+            captureSynthetic("guide-full-page")
             click("返回整页")
-            waitFor(hasContentDescription("0001.jpg")).assertIsDisplayed()
+            visible(hasContentDescription("0001.jpg"))
+            ui.waitUntil(5000) { WidgetDiskReading.latest(OfflineStore.runtimeDir(ctx))?.let {
+                it.key == "${book.sourceKey}:${book.comicIdValue}" && it.record.optString("pos").endsWith("P2")
+            } == true }
+            click("操作栏布局"); guide()
+            visible(hasText("未识别到画格，显示整页"))
+            visible(hasText("第 2 页"))
+            click("上一格"); position(1,2); centerPixel(red)
+            click("返回整页")
         } finally { book.cleanup() }
     }
 }
