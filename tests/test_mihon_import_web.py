@@ -33,6 +33,30 @@ def open_import(base, page, parent):
     expect(page.get_by_role('heading', name='导入其他阅读器备份')).to_be_visible()
 
 
+def test_backup_selected_before_import_script_is_ready(reader_browser, libraries):
+    _, use = libraries
+    use('early-selection')
+    base, page = reader_browser
+    page.goto(base + '/library?tab=recent')
+    held, requests = [], []
+    page.route('**/static/js/mihon_import.js', lambda route: held.append(route))
+    page.on('request', lambda req: requests.append(urlsplit(req.url).path) if PATH in req.url else None)
+    with page.expect_request('**/static/js/mihon_import.js'):
+        page.get_by_role('link', name='导入其他阅读器备份').click()
+    try:
+        picker = page.get_by_label('选择 Mihon 备份')
+        with page.expect_file_chooser() as chooser:
+            picker.press('Enter')
+        chooser.value.set_files(str(SAMPLE))
+        assert picker.evaluate('(input) => input.files[0].name') == SAMPLE.name
+        assert requests == []
+    finally:
+        held[0].continue_()
+    expect(page.get_by_role('status')).to_contain_text('预览完成')
+    expect(button(page, '确认导入（0 部）')).to_be_disabled()
+    assert requests == [PATH + 'preview']
+
+
 def multipart(request):
     with closing(EnvironBuilder(method='POST', input_stream=BytesIO(request.post_data_buffer),
                                 content_type=request.headers['content-type'])) as env:

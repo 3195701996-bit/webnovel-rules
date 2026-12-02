@@ -202,4 +202,5 @@
   el('select-none').onclick = () => { selected.clear(); render(); };
   el('prev').onclick = () => { page--; render(); };
   el('next').onclick = () => { page++; render(); };
+  if (fileInput.files.length) inspect();
 })();
