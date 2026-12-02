@@ -755,6 +755,7 @@ internal fun OfflineMangaReaderScreen(
     loader: ImageLoader,
     startChapterId: String? = null,
     startPage: Int = 1,
+    panelEndpoint: EngineEndpoint? = null,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -773,14 +774,14 @@ internal fun OfflineMangaReaderScreen(
                 }
             }
         }
-        OfflineMangaContent(source, comicId, catalog, history, loader, startChapterId, startPage, onRetryHistory = { attempt++ }, onBack = onBack)
+        OfflineMangaContent(source, comicId, catalog, history, loader, startChapterId, startPage, panelEndpoint, onRetryHistory = { attempt++ }, onBack = onBack)
     }
 }
 
 @Composable
 private fun OfflineMangaContent(source: String, comicId: String, catalog: OfflineStore.MangaFileCatalog, history: Result<Set<String>>?,
                                 loader: ImageLoader, startChapterId: String?, startPage: Int,
-                                onRetryHistory: () -> Unit, onBack: () -> Unit) {
+                                panelEndpoint: EngineEndpoint?, onRetryHistory: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val chapters = catalog.readingChapters
     var chapterId by rememberSaveable { mutableStateOf(startChapterId) }
@@ -832,6 +833,22 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     key(current?.id) {
         val turnScope = rememberCoroutineScope()
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = entryPage - 1)
+        val guide = remember(images) { MangaPanelGuide() }
+        val rtl = remember(source, comicId, catalog) {
+            when (ReaderPrefs.bookDirection(ctx, source, comicId)) {
+                "rtl" -> true
+                "ltr" -> false
+                else -> catalog.rightToLeft
+            }
+        }
+        var guideAnchor by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+        MangaPanelDialog(guide, images.size, { i -> (OfflineStore.pageIndex(images[i].name) ?: i) + 1 },
+            panelEndpoint, rtl, imageControls.filter) { target ->
+            turnScope.launch {
+                listState.scrollToItem(target)
+                guideAnchor = Triple(target, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            }
+        }
         val scan = remember(images) { ScanDisplay() }
         DisposableEffect(scan) { onDispose { scan.apply(null) } }
         if (scan.slot >= 0) MangaScanComparison(scan, images.size,
@@ -839,7 +856,11 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             read = { i, out -> copyOfflineScan(images[i], out) },
             enhance = { enhanceOfflineScan(ctx, it) },
             onApply = { i -> turnScope.launch { listState.scrollToItem(i) } })
-        if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx)
+        if (current != null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx) {
+            if (guide.slot >= 0) (if (guide.displayed[guide.slot] != null) guide.slot else -1) else guideAnchor?.takeIf {
+                it.second == listState.firstVisibleItemIndex && it.third == listState.firstVisibleItemScrollOffset
+            }?.first
+        }
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
         var panOffset by remember { mutableStateOf(Offset.Zero) }
@@ -867,7 +888,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val imageInView by remember(listState, images) {
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
-        VisibleReading("manga", imageInView && scan.slot < 0 && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
+        VisibleReading("manga", (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -961,7 +982,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
                     imageFilter = imageControls.filter,
                     contentModifier = Modifier.fillMaxSize()
-                        .scrollingReaderController(listState, !handsFree.menu && !imageControls.open && !turnDialog &&
+                        .scrollingReaderController(listState, guide.slot < 0 && !handsFree.menu && !imageControls.open && !turnDialog &&
                             !timelineOpen && !toolsOpen && !tocOpen && images.isNotEmpty(), shortcuts = turnSettings,
                             onChapter = { openChapter(chapterIdx + it) },
                             onMenu = {
@@ -999,13 +1020,14 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                             // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
                             SubcomposeAsyncImage(
                                 model = scan.applied?.takeIf { it.slot == index }?.let {
-                                    ImageRequest.Builder(ctx).data(it.enhanced).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
-                                } ?: ImageRequest.Builder(ctx).data(f).build(),
+                                    ImageRequest.Builder(ctx).data(it.enhanced).allowHardware(false).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
+                                } ?: ImageRequest.Builder(ctx).data(f).allowHardware(false).build(),
                                 imageLoader = loader,
                                 contentDescription = f.name,
                                 contentScale = ContentScale.FillWidth,
                                 modifier = Modifier.fillMaxWidth().background(WnColors.bg),
                                 success = { state ->
+                                    guide.Track(index, state.result)
                                     MarkDecodedPage(index, decoded)
                                     SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
                                         .mangaLensPage(lensPages, state.result, fit = false),
@@ -1051,7 +1073,12 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             }
         }
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
-            onTurnSettings = { turnDialog = true }) { chapterButtons() }
+            onTurnSettings = { turnDialog = true }, layoutActions = {
+            PanelGuideButton(guide, listState.firstVisibleItemIndex.coerceAtMost(images.lastIndex)) {
+                handsFree.stop()
+                toolsOpen = false
+            }
+        }) { chapterButtons() }
         if (turnDialog) MangaTurnDialog(turnPrefs) { turnDialog = false }
         if (tocOpen) {
             AlertDialog(onDismissRequest = { tocOpen = false }, title = { Text("本地目录") },

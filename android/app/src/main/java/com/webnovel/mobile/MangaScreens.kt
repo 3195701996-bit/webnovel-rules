@@ -1699,6 +1699,7 @@ fun MangaReaderScreen(
     DisposableEffect(priorityQueue) {
         onDispose { openRequest++ }
     }
+    val guide = remember(chapterLoadGeneration, pages) { MangaPanelGuide() }
     val handsFree = rememberMangaHandsFree(source, comicId, localCatalog, chapterLoadGeneration, paged, showSpreads)
     val handsFreeAvailable = !loading && error == null && !entryUnavailable && missingOriginal == null &&
         !rebuilding && (pages?.count ?: 0) > 0 && zoom == 1f && readerSeekPage == 0 && !progressSliderDragging &&
@@ -2053,6 +2054,11 @@ fun MangaReaderScreen(
                 toolsOpen = false
                 scan.slot = pageNo - 1
             }) else null)
+            PanelGuideButton(guide, pageNo - 1) {
+                handsFree.stop()
+                toolsOpen = false
+                controlsVisible = false
+            }
             TextButton(onClick = { toolsOpen = false; stripSettingsOpen = true }) { Text("条漫识别") }
             MangaPrefetchMenu(prefs.mangaPrefetchPages, choosingPrefetch, { choosingPrefetch = it }) {
                 prefs = prefs.copy(mangaPrefetchPages = it)
@@ -2213,6 +2219,16 @@ fun MangaReaderScreen(
                             readScanOriginal(ep, loader, shown, local, file)
                         }, enhance = { enhanceScan(ep, it) }, onApply = { i -> controlsVisible = false; seekPage(i + 1) })
                     }
+                    MangaPanelDialog(guide, p.count, { slot -> p.originalPage(slot + 1) }, ep, rtl,
+                        imageControls.filter) { slot -> readerSeekPage = slot + 1 }
+                    val guidedSlot = guide.slot
+                    LaunchedEffect(guidedSlot, guide.displayed[guidedSlot]) {
+                        if (guide.displayed[guidedSlot] != null && pageNo != guidedSlot + 1) {
+                            userNavigated = true
+                            pageNo = guidedSlot + 1
+                            saveProgress(chapterIndex, pageNo)
+                        }
+                    }
                     val renderedRequest = chapterLoadGeneration
                     val strip = remember { MangaStripEvidence(d.tags) }
                     val canSuggestStrip = paged && direction == "auto" && stripChoice == null &&
@@ -2250,9 +2266,11 @@ fun MangaReaderScreen(
                         if (paged) pagerState.scrollToPage(screenForPage[target])
                         else listState.scrollToItem(target)
                         if (readerSeekPage != requested) return@LaunchedEffect
-                        userNavigated = true
-                        pageNo = target + 1
-                        saveProgress(chapterIndex, pageNo)
+                        if (guide.slot < 0) {
+                            userNavigated = true
+                            pageNo = target + 1
+                            saveProgress(chapterIndex, pageNo)
+                        }
                         // A newer thumb position may arrive during the history POST, before
                         // its LaunchedEffect starts. Keep that seek pending for the reader.
                         if (readerSeekPage == requested) readerSeekPage = 0
@@ -2267,7 +2285,7 @@ fun MangaReaderScreen(
                         // 一路都在"等停"，只有停顿那一刻才真正落盘，中途卡死/被杀就丢进度。
                         var lastAt = 0L
                         flow.collect { pos ->
-                            if (!progressSliderDragging && readerSeekPage == 0) {
+                            if (!progressSliderDragging && readerSeekPage == 0 && guide.slot < 0) {
                                 pageNo = if (!paged) (pos + 1).coerceAtMost(p.count)
                                     else if (pageNo - 1 in spreads[pos]) pageNo
                                     else spreads[pos].first + 1
@@ -2305,10 +2323,11 @@ fun MangaReaderScreen(
                         }
                     }
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
+                    val pageVisible = if (guide.slot >= 0) guide.displayed[guide.slot] != null else visible.any { settled[it] == true }
                     val chapterVisible = !leaving && !loading && loadedChapterId == ch.id &&
                         !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
-                        scan.slot < 0 && !imageControls.open && visible.any { settled[it] == true }
+                        scan.slot < 0 && !imageControls.open && pageVisible
                     VisibleReading("manga", chapterVisible)
                     if (onVisibleDecodedChapter != null && chapterVisible) {
                         ReadListPageDisplayed(ch.id, onVisibleDecodedChapter)
@@ -2316,7 +2335,7 @@ fun MangaReaderScreen(
                     val window by remember(listState, pagerState, reversedOnScreen) {
                         derivedStateOf {
                             if (loading || loadedChapterId != ch.id || progressSliderDragging || readerSeekPage != 0 ||
-                                !visible.all { it in settled }) IntRange.EMPTY
+                                guide.slot >= 0 || !visible.all { it in settled }) IntRange.EMPTY
                             else mangaPrefetchWindow(visible, p.count, prefs.mangaPrefetchPages)
                         }
                     }
@@ -2374,7 +2393,7 @@ fun MangaReaderScreen(
                                     })
                                 }
                             }
-                            .readerController(!showTimeline && !showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
+                            .readerController(guide.slot < 0 && !showTimeline && !showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
                                 !choosingDirection && !handsFree.menu && !imageControls.open && !toolsOpen && !turnDialog && !stripSettingsOpen,
                                 paged = paged, rtl = rtl, requestFocus = !controlsVisible, shortcuts = turnSettings,
                                 onPage = { turnPage(it) },
@@ -2432,6 +2451,7 @@ fun MangaReaderScreen(
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier.weight(1f).fillMaxHeight().background(WnColors.bg),
                                             success = { state ->
+                                                guide.Track(i, state.result)
                                                 MarkMangaPageSettled(i, settled, ::pageShown)
                                                 if (canSuggestStrip) strip.TrackPage(p.originalPage(i + 1), state.result.drawable)
                                                 val matte = rememberMangaMatte(background, state.result.drawable)
@@ -2524,6 +2544,7 @@ fun MangaReaderScreen(
                                 // 以前写死 aspectRatio(0.7f)，长图会被裁掉一截（实测比例断言已覆盖）。
                                 modifier = Modifier.fillMaxWidth().background(WnColors.bg),
                                 success = { state ->
+                                    guide.Track(i, state.result)
                                     MarkMangaPageSettled(i, settled, ::pageShown)
                                     val matte = rememberMangaMatte(background, state.result.drawable)
                                     if (background == MangaPageBackground.Adaptive) DisposableEffect(i, matte) {
@@ -2593,7 +2614,7 @@ fun MangaReaderScreen(
                     }
                     val confirmedAtAnchor = stripPrefs.automatic && stripPrefs.confirmedChapter == shapeChapter &&
                         strip.isTallBody(p.originalPage(pageNo))
-                    if (canSuggestStrip && (strip.reason.isNotEmpty() || confirmedAtAnchor) && !pagerState.isScrollInProgress &&
+                    if (guide.slot < 0 && canSuggestStrip && (strip.reason.isNotEmpty() || confirmedAtAnchor) && !pagerState.isScrollInProgress &&
                         pageNo - 1 in spreads[pagerState.currentPage] &&
                         spreads[pagerState.currentPage].all { strip.isDisplayed(p.originalPage(it + 1)) } &&
                         !showToc && !showPageMarks &&

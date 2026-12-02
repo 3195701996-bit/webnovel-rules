@@ -560,6 +560,7 @@ object OfflineStore {
         val chapters: List<Pair<String, List<File>>>,
         private val labels: Map<String, String>,
         private val aliases: Map<String, String>,
+        val rightToLeft: Boolean = false,
     ) {
         val readingChapters by lazy {
             chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), "") }
@@ -680,6 +681,7 @@ object OfflineStore {
             val dir: File,
             val metadata: Map<String, MangaChapterMetadata>,
             val legacyCache: Boolean,
+            val direction: String?,
         )
         data class Candidate(val root: MangaRoot, val pages: List<File>)
 
@@ -690,7 +692,8 @@ object OfflineStore {
                 File(MangaCacheLocation.rootFor(rootDir), "$alias/$comicId") to true,
             ).mapNotNull { (dir, legacyCache) ->
                 if (!dir.isDirectory) return@mapNotNull null
-                MangaRoot(alias, dir, chapterMetadata(dir), legacyCache)
+                val manifest = readJson(File(dir, "_info.json"))
+                MangaRoot(alias, dir, chapterMetadata(dir, manifest), legacyCache, manifest?.optString("page_direction"))
             }
         }
         // Use one persisted catalog where available, but gather media from both legacy roots.
@@ -769,7 +772,8 @@ object OfflineStore {
             { metadata[it.first]?.ordinal ?: Int.MAX_VALUE },
             { it.first },
         ))
-        return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById)
+        val direction = roots.firstNotNullOfOrNull { it.direction?.takeIf { d -> d == "rtl" || d == "ltr" } }
+        return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById, direction == "rtl")
     }
 
     private data class MangaChapterMetadata(
@@ -783,11 +787,9 @@ object OfflineStore {
     )
 
     /** Use the persisted source catalog for both completeness checks and volume-first reading. */
-    private fun chapterMetadata(comicDir: File): Map<String, MangaChapterMetadata> {
-        val manifest = File(comicDir, "_info.json")
-        if (!manifest.isFile) return emptyMap()
+    private fun chapterMetadata(comicDir: File, manifest: JSONObject?): Map<String, MangaChapterMetadata> {
         return try {
-            val rows = JSONObject(manifest.readText(Charsets.UTF_8)).optJSONArray("chapters")
+            val rows = manifest?.optJSONArray("chapters")
                 ?: return emptyMap()
             buildMap {
                 for (i in 0 until rows.length()) {

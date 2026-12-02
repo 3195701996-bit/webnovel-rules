@@ -64,7 +64,7 @@ private fun LayoutOption(label: String, selected: Boolean, choose: () -> Unit) {
 
 @Composable
 internal fun MangaToolbarDialog(prefs: MangaHandPreferences, dismiss: () -> Unit, onTurnSettings: () -> Unit,
-                               tools: @Composable () -> Unit = {}) {
+                               layoutActions: @Composable () -> Unit = {}, tools: @Composable () -> Unit = {}) {
     AlertDialog(onDismissRequest = dismiss,
         title = { Text("阅读工具") },
         text = {
@@ -76,6 +76,7 @@ internal fun MangaToolbarDialog(prefs: MangaHandPreferences, dismiss: () -> Unit
                         LayoutOption(it.label, prefs.hand == it) { prefs.choose(it) }
                     }
                 }
+                layoutActions()
                 if (prefs.hand != MangaToolbarHand.Default) {
                     Text("操作栏大小", style = MaterialTheme.typography.titleSmall)
                     Column(Modifier.selectableGroup()) {

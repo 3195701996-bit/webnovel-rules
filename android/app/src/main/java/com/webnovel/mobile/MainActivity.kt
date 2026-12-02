@@ -727,7 +727,7 @@ private fun HomeScaffold(
                     OfflineNovelReaderScreen(top.key, top.index, onBack = pop, restoreProgress = !top.reread,
                         startRow = OfflineStore.OfflineNovelRow(top.index, top.url, ""), startPct = top.pct)
                 top is Dest.OfflineManga ->
-                    OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, onBack = pop)
+                    OfflineMangaReaderScreen(top.source, top.comicId, loader, top.chapterId, top.page, panelEndpoint = ready, onBack = pop)
                 // 阅读排版不依赖引擎：离线时也要能改（设置页在离线模式下只给它入口）
                 top is BookActivityPage -> BookActivityScreen(top, gateway, ready, pop, onRetry)
                 top == Dest.ReadingStats || top == Dest.ReadingGoal -> ReadingStatsScreen(gateway, ready, pop, goals = top == Dest.ReadingGoal)

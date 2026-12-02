@@ -22,6 +22,7 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
     val root = "/api/manga/$source/$book"
     val requests = CopyOnWriteArrayList<Uri>()
     val failManifests = AtomicInteger()
+    @Volatile var panelResponse: ((Uri, String, ByteArray) -> String)? = null
     val historyWrites = CopyOnWriteArrayList<JSONObject>()
     @Volatile var holdManifest = ""
     val releaseManifest = CountDownLatch(1)
@@ -72,9 +73,11 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
         val input = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
         val request = input.readLine() ?: return
         var contentLength = 0
+        var contentType = ""
         while (true) {
             val line = input.readLine()
             if (line.isNullOrEmpty()) break
+            if (line.startsWith("Content-Type:", true)) contentType = line.substringAfter(':').trim()
             if (line.startsWith("Content-Length:", true)) contentLength = line.substringAfter(':').trim().toInt()
         }
         val payload = ByteArray(contentLength) { input.read().toByte() }
@@ -88,6 +91,8 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
         val heldManifest = holdManifest.isNotEmpty() && path == "$root/chapter/$holdManifest/urls"
         if (heldManifest) releaseManifest.await()
         val body = when {
+            path == "/api/manga/panels" && panelResponse != null ->
+                panelResponse!!.invoke(uri, contentType, payload).toByteArray()
             path == "$root/bookmarks" -> """{"ok":true,"items":[{"id":"b2","chapter_id":"b","label":"B","page":2,"note":"B 校样"}]}""".toByteArray()
             path == "/api/manga/history" && request.startsWith("POST ") -> {
                 historyWrites += JSONObject(payload.toString(Charsets.UTF_8))

@@ -80,13 +80,16 @@ internal object WidgetDiskReading {
 
 @Composable
 internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter: String, label: String,
-                                          list: LazyListState, count: Int, chapterIndex: Int = 0) {
+                                          list: LazyListState, count: Int, chapterIndex: Int = 0, selectedSlot: () -> Int? = { null }) {
     if (LocalPrivateReading.current) return
     val ctx = LocalContext.current
+    val selected = androidx.compose.runtime.rememberUpdatedState(selectedSlot)
     LaunchedEffect(ctx, key, chapter, list, count, chapterIndex) {
         if (count == 0) return@LaunchedEffect
         snapshotFlow {
+            val guided = selected.value()
             if (list.isScrollInProgress || list.layoutInfo.visibleItemsInfo.isEmpty()) null
+            else if (guided != null) guided.takeIf { it in 0 until count }
             else if (manga && key.startsWith("komga:") && !list.canScrollForward &&
                 (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) count - 1
             else list.firstVisibleItemIndex.takeIf { it in 0 until count }
