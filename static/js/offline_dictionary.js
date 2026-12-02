@@ -8,6 +8,22 @@ function bindOfflineDictionary() {
   const list = el('[data-installed]'), results = el('[data-results]'), next = el('[data-next]');
   const api = '/api/offline-dictionaries';
   let catalog = [], connected = false, busy = false, selected = '', originalRange;
+  let sourceSelection, bookKey, sourceWord;
+  const saveWord = el('[data-save-word]'), savedWordStatus = el('[data-save-status]');
+  saveWord.onclick = async () => {
+    const item = sourceWord;
+    if (!item) return;
+    saveWord.disabled = true;
+    try {
+      const response = await fetch('/api/books/' + encodeURIComponent(bookKey) + '/vocabulary', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(item)});
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw Error(data.error || '生词保存失败，请重试。');
+      if (sourceWord === item) savedWordStatus.textContent = data.created ? '已收藏这个词和原句。' : '这处原句已在生词本中。';
+    } catch (e) {
+      if (sourceWord === item) { savedWordStatus.textContent = e.message; saveWord.disabled = false; }
+    }
+  };
   let generation = 0, nextOffset = null, lastQuery, refreshGeneration = 0;
 
   async function request(path, options) {
@@ -151,7 +167,7 @@ function bindOfflineDictionary() {
   el('[data-refresh]').onclick = () => manage(async () => '');
   search.onsubmit = e => { e.preventDefault(); lookup(); };
   chosen.onchange = () => lookup();
-  word.oninput = () => { generation++; next.hidden = true; results.replaceChildren(); status.textContent = ''; };
+  word.oninput = () => { saveWord.hidden = !sourceWord || word.value !== selected; generation++; next.hidden = true; results.replaceChildren(); status.textContent = ''; };
   next.onclick = () => lookup(true);
   chip.onmousedown = e => e.preventDefault();
   async function open() {
@@ -161,6 +177,13 @@ function bindOfflineDictionary() {
     next.hidden = true;
     status.textContent = '正在读取词典…';
     word.value = selected;
+    const point = sourceSelection?.();
+    sourceWord = point?.quote && point.start.paragraph === point.end.paragraph && [...point.quote].length <= 255
+      ? {url:point.url, revision:point.chapter_revision, paragraph:point.start.paragraph,
+         start:point.start.offset, quote:point.quote} : null;
+    saveWord.hidden = !sourceWord;
+    saveWord.disabled = false;
+    savedWordStatus.textContent = '';
     chip.parentElement.hidden = true;
     panel.showModal(); word.focus({preventScroll:true});
     try { await refresh(); if (panel.open) await lookup(); }
@@ -180,5 +203,8 @@ function bindOfflineDictionary() {
     }
     originalRange = null;
   });
-  return {updateSelection};
+  return {updateSelection, setSourceSelection(key, provider) {
+    bookKey = key; sourceSelection = provider;
+    el('[data-vocabulary]').href = '/vocabulary?book=' + encodeURIComponent(key);
+  }};
 }

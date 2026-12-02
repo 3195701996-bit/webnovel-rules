@@ -251,7 +251,10 @@ internal fun OfflineShelfContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
         }
-        if (onStats != null) item { ReadingStatsEntries(onStats) }
+        if (onStats != null) item {
+            ReadingStatsEntries(onStats)
+            OutlinedButton(onClick = { onStats(Dest.Vocabulary) }) { Text("生词本") }
+        }
         if (data.isEmpty) {
             item {
                 Text("本地还没有已下载的内容。等引擎恢复后可以在书架/详情页下载，之后即使引擎不可用也能在这里读。",
@@ -747,7 +750,9 @@ private fun OfflineNovelChapterBody(
                         onTextLayout = { layouts[index] = it },
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
                             .novelGuideMark(index, selection, ink)
-                            .dictionarySelection(display.paragraphs[index].text, { layouts[index] }, { lookupSelection = it }))
+                            .dictionarySelection(display.paragraphs[index].text, { layouts[index] }, { word ->
+                                lookupSelection = word.withSource(novelKey, chapter, index, display.paragraphs[index])
+                            }))
                 }
             }
         }

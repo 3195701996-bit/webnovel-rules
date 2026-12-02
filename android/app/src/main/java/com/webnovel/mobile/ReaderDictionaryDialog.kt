@@ -70,6 +70,7 @@ private fun definitionParts(text: String): List<String> = buildList {
 @Composable
 internal fun ReaderDictionaryDialog(seed: DictionarySelection, ep: EngineEndpoint?, close: () -> Unit) {
     val library: DictionaryLibrary = viewModel()
+    var reviewing by rememberSaveable(seed) { mutableStateOf(false) }
     val store = library.store
     var page by rememberSaveable(seed) { mutableStateOf("lookup") }
     var word by rememberSaveable(seed) { mutableStateOf(seed.word) }
@@ -115,6 +116,10 @@ internal fun ReaderDictionaryDialog(seed: DictionarySelection, ep: EngineEndpoin
     fun choose(id: String) { selected = id; store.preferred = id; offset = 0; page = "lookup" }
     val rangeText = seed.text.substring(minOf(anchor,focus),maxOf(anchor,focus)).trim()
     val meanings = remember(result) { result?.entries.orEmpty().map { it to definitionParts(it.definition) } }
+    if (reviewing) {
+        VocabularyReview(seed.source?.book.orEmpty()) { reviewing = false }
+        return
+    }
     Dialog(onDismissRequest = ::back) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(.86f).padding(14.dp)) {
@@ -155,6 +160,7 @@ internal fun ReaderDictionaryDialog(seed: DictionarySelection, ep: EngineEndpoin
                                 Text(word,Modifier.testTag("dictionary_word"),style = MaterialTheme.typography.headlineSmall)
                                 Text(installed.find { it.id == selected }?.let { "${it.name} · ${it.id.take(10)}" } ?: "全部本机词典")
                                 TextButton(onClick = { page = "select" }) { Text("调整选词") }
+                                VocabularyActions(seed, anchor, focus, word) { reviewing = true }
                                 when {
                                     loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                                     problem.isNotEmpty() -> Unit

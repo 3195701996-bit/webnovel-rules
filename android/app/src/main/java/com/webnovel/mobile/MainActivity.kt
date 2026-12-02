@@ -368,6 +368,7 @@ internal sealed interface Dest {
     data class ShelfSearch(val groupJson: String = "") : Dest
     data class MindMap(val key: String) : Dest
     data object ShelfReadText : Dest
+    data object Vocabulary : Dest
     data object ExcerptTopics : Dest
     data class TopicOriginal(val key: String, val id: String, val revision: String) : Dest
     data object ShortChapters : Dest
@@ -432,6 +433,7 @@ internal fun destKey(d: Dest): String = when (d) {
     is Dest.ShelfSearch -> "ShelfSearch:" + d.groupJson
     is Dest.MindMap -> encodeDest(d)
     Dest.ShelfReadText -> "ShelfReadText"
+    Dest.Vocabulary -> "Vocabulary"
     Dest.ExcerptTopics -> "ExcerptTopics"
     is Dest.TopicOriginal -> encodeDest(d)
     Dest.ShortChapters -> "ShortChapters"
@@ -497,6 +499,7 @@ internal fun encodeDest(dest: Dest): String {
         is Dest.ShelfSearch -> value.put("type", "shelf_search").put("group", dest.groupJson)
         is Dest.MindMap -> value.put("type", "mind_map").put("key", dest.key)
         Dest.ShelfReadText -> value.put("type", "shelf_read_text")
+        Dest.Vocabulary -> value.put("type", "vocabulary")
         Dest.ExcerptTopics -> value.put("type", "excerpt_topics")
         is Dest.TopicOriginal -> value.put("type", "topic_original").put("key", dest.key).put("id", dest.id).put("revision", dest.revision)
         Dest.ShortChapters -> value.put("type", "short_chapters")
@@ -565,6 +568,7 @@ internal fun decodeDest(encoded: String): Dest? = runCatching {
         "shelf_search" -> Dest.ShelfSearch(value.optString("group"))
         "mind_map" -> Dest.MindMap(value.getString("key"))
         "shelf_read_text" -> Dest.ShelfReadText
+        "vocabulary" -> Dest.Vocabulary
         "excerpt_topics" -> Dest.ExcerptTopics
         "topic_original" -> Dest.TopicOriginal(value.getString("key"), value.getString("id"), value.getString("revision"))
         "short_chapters" -> Dest.ShortChapters
@@ -671,7 +675,7 @@ private fun HomeScaffold(
             if (closed is Dest.Audio || closed is PrivateReading || closed is Dest.Novel || closed is Dest.Manga || closed is Dest.MangaDetail || closed is Dest.ReplaySearch ||
                 (closed is Dest.OfflineNovel && closed.row != null) ||
                 (closed is Dest.OfflineManga && (closed.chapterId != null || closed.reread)) ||
-                closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics ||
+                closed is Dest.SourceRules || closed is Dest.TopicOriginal || closed == Dest.ExcerptTopics || closed == Dest.Vocabulary ||
                 closed == Dest.ShortChapters || closed is Dest.ShortChapter || closed == Dest.LibraryDuplicates || closed == Dest.Rss || closed is Dest.HomeLibraries ||
                 closed is MergedMangaCatalog || closed is BookActivityPage || closed is ReadListPage || closed is ReadListVolume ||
                 closed is Dest.EditionLinks || closed is Dest.ShelfSearch || closed == Dest.ShelfReadText || closed is Dest.MindMap ||
@@ -741,6 +745,7 @@ private fun HomeScaffold(
             val ready = ep
             val readerGateway = if (entry is PrivateReading && ready != null) rememberPrivateReaderClient(ready) else gateway
             when {
+                top == Dest.Vocabulary -> VocabularyReview("", standalone = true, close = pop)
                 top == Dest.ExcerptTopics -> ExcerptTopicsScreen(gateway, ready, pop) { push(it) }
                 top is Dest.TopicOriginal -> TopicOriginalScreen(top, gateway, ready, pop) { push(Dest.ExcerptTopics) }
                 top == Dest.ShortChapters -> ShortChapterScreen(gateway, ready, onBack = pop,
@@ -891,7 +896,7 @@ private fun HomeScaffold(
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
                     is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop, onOpenLocal = push)
                     is PrivateReading, is BookActivityPage, Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
-                    Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
+                    Dest.Vocabulary, Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
             }
         }
@@ -1501,6 +1506,7 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Column(verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
                                         OutlinedButton(onClick = { onOpen(ReadListPage()) }) { Text("阅读清单") }
+                                        OutlinedButton(onClick = { onOpen(Dest.Vocabulary) }) { Text("生词本") }
                                         OutlinedButton(onClick = { onOpen(Dest.ExcerptTopics) }) { Text("摘录主题") }
                                         OutlinedButton(onClick = { onOpen(Dest.MangaInbox) },
                                             modifier = Modifier.testTag("open_manga_inbox")) { Text("追更收件箱") }

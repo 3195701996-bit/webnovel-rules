@@ -224,6 +224,21 @@ class ReaderDictionaryDeviceTest {
         unchanged(online,top)
         Log.i("Dictionary053","SAF four files; airplane mode; loopback install; normalized fullwidth query; page 2; returned y=$top")
 
+        openWithEngineStopped()
+        val disk = "offline_novel_body"
+        val old = lookup(disk,"quay")
+        wait(hasText("初版 港义 7\n<b>照录</b>")).assertIsDisplayed()
+        shot("停机读别名")
+        tag("dictionary_manage").performClick()
+        tag("dictionary_install").assertIsNotEnabled()
+        wait(hasText("本机引擎已离线",substring=true)).assertIsDisplayed()
+        tap("返回查词")
+        unchanged(disk,old,systemBack = true)
+        assertFalse(runBlocking { gateway.httpText(ep.port,"/api/books").ok })
+        Log.i("Dictionary053","Component disabled; loopback unavailable before and after reading; .syn -> Harbor ordinal 6; returned y=$old")
+    }
+
+    private fun openWithEngineStopped() {
         ui.activityRule.scenario.close()
         runBlocking { assertTrue(gateway.stopEngine()) }
         val changed = CountDownLatch(1)
@@ -250,17 +265,39 @@ class ReaderDictionaryDeviceTest {
         tag("offline_shelf").performScrollToNode(hasText(book.title))
         tap(book.title)
         tag("disk_resume").performClick()
-        val disk = "offline_novel_body"
-        val old = lookup(disk,"quay")
-        wait(hasText("初版 港义 7\n<b>照录</b>")).assertIsDisplayed()
-        shot("停机读别名")
-        tag("dictionary_manage").performClick()
-        tag("dictionary_install").assertIsNotEnabled()
-        wait(hasText("本机引擎已离线",substring=true)).assertIsDisplayed()
+    }
+
+    @Test fun offlineVocabularyKeepsOriginalSentenceAndSchedulesBothAnswers() {
+        airplane()
+        openWithEngineStopped()
+        val before = lookup("offline_novel_body", "quay")
+        tap("收藏选词和原句")
+        wait(hasText("已收藏这个词和原句。"))
+        tap("打开生词本")
+        wait(hasText("待复习 1 条，共 1 条。"))
+        tap("回看原句")
+        wait(hasText("第 13 段 · " + line))
+        val request = org.json.JSONObject().put("book", book.bookKey).put("due", false).put("page", 1)
+        fun onlyCard() = runBlocking {
+            vocabularyRequest(ctx, "list", request).getJSONArray("items").getJSONObject(0)
+        }
+        val now = System.currentTimeMillis() / 1000
+        tap("忘了")
+        wait(hasText("待复习 0 条，共 1 条。"))
+        val forgot = onlyCard()
+        assertEquals("quay", forgot.getString("word"))
+        assertEquals(line, forgot.getString("sentence"))
+        assertTrue(forgot.getLong("due_at") in now + 600..System.currentTimeMillis() / 1000 + 600)
+        tap("待复习")
+        tap("记得")
+        ui.waitUntil(10_000) { onlyCard().getInt("version") == 3 }
+        assertTrue(onlyCard().getLong("due_at") in now + 86400..System.currentTimeMillis() / 1000 + 86400)
+        tap("移出生词本")
+        tap("确认移除")
+        wait(hasText("待复习 0 条，共 0 条。"))
         tap("返回查词")
-        unchanged(disk,old,systemBack = true)
-        assertFalse(runBlocking { gateway.httpText(ep.port,"/api/books").ok })
-        Log.i("Dictionary053","Component disabled; loopback unavailable before and after reading; .syn -> Harbor ordinal 6; returned y=$old")
+        unchanged("offline_novel_body", before)
+        assertFalse(runBlocking { gateway.httpText(ep.port, "/api/books").ok })
     }
 
     @Test fun duplicateBrokenAndSameNameEditionsPreserveInstalledDefinitions() {

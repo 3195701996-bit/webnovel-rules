@@ -3,6 +3,9 @@
   <form data-search><label>查询文字 <input name="word" required autocomplete="off"></label>
     <label>词典 <select name="dictionary"><option value="">全部词典</option></select></label>
     <button type="submit">查释义</button></form>
+  <div><button type="button" data-save-word hidden>收藏选词和原句</button>
+    <a data-vocabulary href="/vocabulary" target="_blank" rel="noopener">打开生词本</a></div>
+  <p role="status" data-save-status></p>
   <p role="status" data-status></p><ol data-results></ol>
   <button type="button" data-next hidden>更多释义</button>
   <details data-manage><summary>管理离线词典</summary>

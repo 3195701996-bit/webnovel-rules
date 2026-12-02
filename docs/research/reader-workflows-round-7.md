@@ -73,6 +73,8 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 <a id="r152"></a>
 **152 · 将生词连同读过的原句留到以后复习。** KOReader 可保存词与语境，并按复习结果安排下次出现；Kindle 也能按书看例句。依赖 053 的查词和现有原文锚点。验收同一词分别出现在两本书里，读者只收藏其中一句；Web 查回该句，Android 离线选择「忘了」或「记得」，分别核对下次到期时间，复习和回读均不覆盖正在看的章节。[段落定位](../../engine/novel_locations.py) · [KOReader · Review words / Word context](https://github.com/koreader/koreader/wiki/Vocabulary-builder#review-words) · [Kindle Paperwhite 手册 · Vocabulary Builder](https://kindle.s3.amazonaws.com/UserGuide/Paperwhite_V2/Kindle_Paperwhite_V2_UserGuide_AU.pdf#page=25)
 
+**Web 与 Android 已验证。** 从正文选中词语后可保存所在句，按书查看、回看原句、选择复习结果或移除该条记录。实测同一词在两本书和同章多处出现，只保存选中的那一处。Chrome 从书架与查词窗口都能进入生词本。Android API 35 模拟器关闭网络并停用引擎服务，直接在阅读器保存和复习；选择「忘了」后十分钟到期，「记得」后一天到期，退出仍在同一阅读位置。原文变动且无法唯一定位时仍保留原句。[来源与复习回归](../../tests/test_vocabulary.py) · [Android 离线操作](../../android/app/src/androidTest/java/com/webnovel/mobile/ReaderDictionaryDeviceTest.kt)
+
 <a id="r153"></a>
 
 **范围更新（12 月 2 日）**　本项仅保留为竞品研究记录，家庭成员申请与审批已退出项目。

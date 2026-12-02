@@ -7,7 +7,7 @@ import sqlite3
 from flask import Blueprint, jsonify, render_template, request
 
 from engine import novel_annotations as marks
-from engine import annotation_archive, annotation_topics, book_transfer
+from engine import annotation_archive, annotation_topics, book_transfer, vocabulary
 from engine.novel_locations import LocationError
 from engine.txt_catalog import CatalogConflict, catalog_change
 from server import novel_api, state
@@ -49,7 +49,7 @@ def _body():
 
 
 @contextmanager
-def _book(key):
+def _book(key, *, annotations=True):
     directory = Path(novel_api.BOOKS_DIR) / state._safe_seg(key, "书籍")
     if directory.is_symlink() or not directory.is_dir():
         raise LocationError("本机没有这本书", 404)
@@ -59,10 +59,11 @@ def _book(key):
             data = None if path.is_symlink() else state.load_book_state(str(path))
             if not isinstance(data, dict) or not isinstance(data.get("chapters"), list):
                 raise LocationError("无法读取本书的本地目录", 409)
-            try:
-                annotation_archive.adopt(directory, data)
-            except book_transfer.TransferError as exc:
-                raise LocationError(str(exc), exc.status) from exc
+            if annotations:
+                try:
+                    annotation_archive.adopt(directory, data)
+                except book_transfer.TransferError as exc:
+                    raise LocationError(str(exc), exc.status) from exc
             yield directory, data
     except CatalogConflict as exc:
         raise LocationError("本书目录已变化，请刷新后核对", 409) from exc
@@ -170,3 +171,44 @@ def excerpt_vault_page():
 @bp.get("/annotations/topics")
 def topic_page():
     return render_template("annotation_topics.html")
+
+
+@bp.get("/vocabulary")
+def vocabulary_page():
+    return render_template("vocabulary.html")
+
+
+@bp.get("/api/vocabulary")
+def vocabulary_list():
+    page = request.args.get("page", "1")
+    if not page.isascii() or not page.isdigit() or len(page) > 7:
+        raise LocationError("页码无效")
+    return jsonify(ok=True, **vocabulary.listing(state.DATA_DIR, book=request.args.get("book", ""),
+                                                  due_only=request.args.get("due") == "1", page=int(page)))
+
+
+@bp.post("/api/books/<book_key>/vocabulary")
+def vocabulary_add(book_key):
+    with _book(book_key, annotations=False) as (directory, book):
+        card, created = vocabulary.remember(state.DATA_DIR, directory, book, _body())
+    return jsonify(ok=True, card=card, created=created), 201 if created else 200
+
+
+@bp.post("/api/vocabulary/<ident>/review")
+def vocabulary_review(ident):
+    data = _body()
+    card = vocabulary.grade(state.DATA_DIR, ident, data.get("result"), data.get("version"))
+    return jsonify(ok=True, card=card)
+
+
+@bp.post("/api/vocabulary/<ident>/remove")
+def vocabulary_remove(ident):
+    vocabulary.remove(state.DATA_DIR, ident, _body().get("version"))
+    return jsonify(ok=True)
+
+
+@bp.get("/api/vocabulary/<ident>/original")
+def vocabulary_original(ident):
+    card = vocabulary.get(state.DATA_DIR, ident)
+    with _book(card["book_key"], annotations=False) as (directory, book):
+        return jsonify(ok=True, **vocabulary.original(card, directory, book))

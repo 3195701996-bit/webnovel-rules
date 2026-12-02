@@ -90,6 +90,7 @@ function bindNovelAnnotations({dictionary, key, chapter, lines, projectionAt, be
     return match.quote.length ? {...anchor, start, end, quote:match.quote} : null;
   }
 
+  dictionary.setSourceSelection?.(key, selection);
   let dismissedRange;
   function showChip() {
     selectionFrame = 0;

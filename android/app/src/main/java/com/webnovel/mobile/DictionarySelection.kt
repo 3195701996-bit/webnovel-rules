@@ -11,7 +11,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import java.io.Serializable
 
 /** A bounded window of the displayed paragraph. All selection offsets here are UTF-16. */
-internal data class DictionarySelection(val text: String, val start: Int, val end: Int) : Serializable {
+internal data class DictionarySelection(val text: String, val start: Int, val end: Int,
+    val windowStart: Int = 0, val source: VocabularySource? = null,
+) : Serializable {
     val word get() = text.substring(start,end)
     companion object {
         fun at(layout: TextLayoutResult, glyph: Int): DictionarySelection? {
@@ -24,7 +26,7 @@ internal data class DictionarySelection(val text: String, val start: Int, val en
             val left = text.offsetByCodePoints(start,-minOf(192,text.codePointCount(0,start)))
             val boundedEnd = text.offsetByCodePoints(start,minOf(255,text.codePointCount(start,end)))
             val right = text.offsetByCodePoints(boundedEnd,minOf(192,text.codePointCount(boundedEnd,text.length)))
-            return DictionarySelection(text.substring(left,right),start-left,boundedEnd-left)
+            return DictionarySelection(text.substring(left,right),start-left,boundedEnd-left,left)
         }
     }
 }

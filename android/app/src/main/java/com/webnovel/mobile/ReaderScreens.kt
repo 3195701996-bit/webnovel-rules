@@ -1754,9 +1754,9 @@ private fun ChapterBody(
                         style = prefs.novelTextStyle(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = prefs.paragraphGap)
                             .novelGuideMark(n + 1, selection, colors.fg)
-                            .dictionarySelection(paragraph.text, { layouts[n + 1] }, { lookupSelection = it },
+                            .dictionarySelection(paragraph.text, { layouts[n + 1] }, { lookupSelection = it.withSource(bookKey, c, n, paragraph) },
                                 if (onReference == null) null else { glyph, word ->
-                                    selectReference?.invoke(n, display.paragraphs[n].sourceOffset(glyph), word)
+                                    selectReference?.invoke(n, paragraph.sourceOffset(glyph), word.withSource(bookKey, c, n, paragraph))
                                 }),
                     )
                 }
