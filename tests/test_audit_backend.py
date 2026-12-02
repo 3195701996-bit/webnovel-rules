@@ -982,6 +982,11 @@ def test_favorites_update_thread_start_failure_resets_state(monkeypatch, client,
     assert response.status_code == 500
     state = client.get("/api/manga/favorites/check-updates/status").get_json()
     assert not state["running"] and state["failed"] == 1
+    assert state["checked"] == 0 and state["error"] == "启动收藏检查失败"
+    operations = client.get("/api/background-operations").get_json()["operations"]
+    row = next(item for item in operations if item["label"] == "漫画收藏检查")
+    assert (row["state"], row["step"]) == ("failed", state["error"])
+    assert (row["done"], row["failed"], row["total"]) == (0, 0, 1)
 
 
 @pytest.mark.parametrize("route,body", [

@@ -4676,6 +4676,7 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
         with _manga_favorites_check_lock:
             if generation == _manga_favorites_check_generation:
                 _manga_favorites_check_state["running"] = False
+                _manga_favorites_check_state["failed"] = len(items)
                 _manga_favorites_check_state["error"] = "启动收藏检查失败"
                 _manga_favorites_check_state["finished_at"] = time.time()
         return _err_response(e, 500, "收藏更新检查启动失败")

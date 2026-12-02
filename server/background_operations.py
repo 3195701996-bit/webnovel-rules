@@ -70,8 +70,11 @@ def listing():
         fav = manga_api._manga_favorites_check_state
         if fav["started_at"]:
             current = [fav["current"]] if fav.get("current") else []
+            # The polling API counts every unstarted favorite as failed on a thread-start error.
+            # The operations view counts failures among works actually checked.
+            checked_failures = min(fav["checked"], fav["failed"])
             rows.append(shelf_row("favorites-" + str(manga_api._manga_favorites_check_generation),
-                                  "漫画收藏检查", fav["running"], fav["checked"], fav["total"], fav["failed"],
+                                  "漫画收藏检查", fav["running"], fav["checked"], fav["total"], checked_failures,
                                   current, fav.get("error")))
     with _restore_lock:
         rows.extend(dict(row) for row in reversed(_restores.values()))
