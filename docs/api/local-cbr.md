@@ -28,6 +28,6 @@ RAR 和 RAR5 解码文件采用两条款 BSD 许可。整个库还含其他宽�
 | Android 15 / API 35，arm64 隔离 AVD | 飞行模式、关闭 Wi-Fi 和移动数据。经系统「下载」文件选择器先选坏包再选样书，核对输入字节。删除选入的临时样书，翻页，等待机内引擎写入 P2，退出阅读器后「继续阅读」，用实际屏幕像素确认第 2 页，再翻到第 3 页。[Android 实图](../../android/verification/063-local-cbr/android-page2.png) |
 | 共享导入接口 | 按输出页顺序比对三个 SHA-256，导出 CBZ 再校验；重复导入返回同一身份。真实加密包、单独首卷、缺少后续记录的包和错选的 ZIP 均被拒绝。缺少桌面解码库时仍可导入 CBZ。 |
 
-桌面测试运行 `python -m pytest tests/test_cbr_import.py tests/test_cbz_import.py tests/test_cbz_spreads_web.py`。Android 选择器为 `com.webnovel.mobile.LocalCbrDeviceTest#pickerRejectsBrokenFileAndResumesSelectedComicWithoutNetwork`，要求临时 AVD 名称 `ReaderCbr063`、测试包后缀 `.cbrqa` 与飞行模式。测试使用系统文件选择器和真正的压缩页数据。
+桌面测试运行 `python -m pytest tests/test_cbr_import.py tests/test_cbz_import.py tests/test_cbz_spreads_web.py`。Android 选择器为 `com.webnovel.mobile.LocalCbrDeviceTest#pickerRejectsBrokenFileAndResumesSelectedComicWithoutNetwork`，要求临时 AVD 名称 `ReaderCbr063`、测试包后缀 `.cbrqa` 与飞行模式。每个选择器从空的临时测试包开始。用 Gradle 初始化脚本在 androidComponents.finalizeDsl 中给 debug 构建设置 applicationIdSuffix，再构建 assembleDebug 和 assembleDebugAndroidTest。Android 的既有 CBZ 跨页续读、旧版原包恢复和系统文件选择器导出也分别复跑。[构建身份与测试日志](../../android/verification/063-local-cbr/run.txt)
 
 双端整本验收使用 RAR5。RAR4 在桌面抽查了上游单卷样本的解码。其他桌面系统、实体设备、旧式固实压缩和超大画册峰值资源占用未验。

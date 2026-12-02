@@ -23,3 +23,11 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.pickDocumentNode(ma
     }
 }
 
+
+// Downloads can also be the current toolbar title. Select the row in the roots drawer.
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.pickDownloadsRoot() {
+    pickDocumentNode { node ->
+        node.text?.toString() in setOf("Downloads", "下载", "下载内容") &&
+            generateSequence(node) { it.parent }.any { it.viewIdResourceName?.substringAfterLast('/') == "roots_list" }
+    }
+}

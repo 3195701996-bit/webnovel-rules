@@ -1,0 +1,74 @@
+#063 本地验收摘录
+2026-12-02，合成样书与临时书库。
+
+集成测试版本
+c7065da0a16d19e3bc57506bafd83850d065e615
+
+Chromium channel=chrome / macOS 27.2 / 系统 libarchive 3.7.4
+Google Chrome 158.0.8127.91
+..........................                                               [100%]
+26 passed in 45.93s
+
+Android 构建
+BUILD SUCCESSFUL in 2m 54s
+81 actionable tasks: 27 executed, 54 up-to-date
+
+APK 内构建身份、随包文件及 SHA-256
+revision=c7065da0a16d19e3bc57506bafd83850d065e615
+dirty=clean
+versionName=4.0.0
+versionCode=180
+lib/arm64-v8a/libreader_cbr_archive.so 1123272 bytes 1889b0e761e31ef42157983818f5db664a0e7706b022847b429e98b508ea939b
+assets/licenses/libarchive.txt 117500 bytes 679446523dd7e1ded4029d4857eeeba22d43885dec0f94fd351f3f6d15df3de8
+
+ReaderCbr063 / SDK、ABI、飞行模式、Wi-Fi
+35
+arm64-v8a
+1
+Wifi is disabled
+Wifi scanning is only available when wifi is enabled
+
+LocalCbrDeviceTest#pickerRejectsBrokenFileAndResumesSelectedComicWithoutNetwork
+com.webnovel.mobile.LocalCbrDeviceTest:.
+
+Time: 13.68
+
+OK (1 test)
+
+LocalCbzInferredSpreadUiTest#detailSavesMarkedCbzAndUnmodifiedOriginalThroughDocumentsUi
+com.webnovel.mobile.LocalCbzInferredSpreadUiTest:.
+
+Time: 19.089
+
+OK (1 test)
+
+LocalCbzInferredSpreadUiTest#inferredPanoramaAndFollowingRtlPairKeepPhysicalPageThroughRotationAndReopen
+com.webnovel.mobile.LocalCbzInferredSpreadUiTest:.
+
+Time: 13.704
+
+OK (1 test)
+
+LocalCbzInferredSpreadUiTest#legacyOriginalRecoversPanoramaAndHonorsPageOverrides
+com.webnovel.mobile.LocalCbzInferredSpreadUiTest:.
+
+Time: 8.725
+
+OK (1 test)
+
+样书与上游发行包 SHA-256
+beaad08c41c6ae42a0c0c954dda5a940d9df86e460732a57c53df2f4035cd4f6  harbor.cbr
+a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2  libarchive-3.8.11.tar.xz
+
+补充解码抽查（Android 中文成员路径，桌面 RAR4 上游夹具）
+locale=C.UTF-8
+header=0, path=港湾/图1.png
+libarchive upstream fixture test_read_format_rar_subblock.rar input e871277670529329cc2c06f178ced453c560d03fd26c76614f42ef9c06b50af0
+test.txt b'test text document\r\n' 5a5f16e01faf8adf92eb4499a2d3e93010c4b41dbb7f698f4a8466d9f58e6dd2
+
+首轮功能提交 2bb00168 的请求和返回契约
+写接口 98 个 · 调用点 161 个 · 未解析 body 0 个 · 发现问题 0 个
+核对接口 28 个 · 空列表/缺层级跳过 6 处 · 发现问题 0 个
+
+构建边界
+离线 Gradle 复用已有 QA 的 Python 依赖产物，应用、共享引擎、测试与 CBR 原生库均由源码构建。
