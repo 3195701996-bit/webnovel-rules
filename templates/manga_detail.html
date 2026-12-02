@@ -689,7 +689,9 @@ async function loadReadingHistory() {
     }
     errorBox.style.display = 'none';
     readingHistoryReady = true;
-    continueBtn.disabled = chapters.length === 0;
+    const missingConfirmed = savedIndex < 0 && resume?.by === 'missing_confirmed_id';
+    continueBtn.disabled = chapters.length === 0 || missingConfirmed;
+    if (missingConfirmed) continueBtn.textContent = '续读话不在当前目录';
     if (chapters.length === 0) continueBtn.textContent = '暂无可继续阅读的章节';
   } catch (error) {
     errorText.textContent = `阅读记录暂不可用：${String(error.message || error)}。为避免错误续读，继续阅读已暂停。`;

@@ -6,7 +6,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
+import com.chaquo.python.PyObject
+import com.chaquo.python.Python
 import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
@@ -14,7 +15,7 @@ import java.io.File
 import java.util.UUID
 import kotlin.math.abs
 
-/** Ordinary providers with the same comic ID. Only transient reader media exists on the target. */
+/** Online source migration, native first download and local playback on an isolated emulator. */
 class MangaSourceMigrationDeviceTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val inst get() = InstrumentationRegistry.getInstrumentation()
@@ -25,11 +26,10 @@ class MangaSourceMigrationDeviceTest {
     private val key = "estuary-" + UUID.randomUUID().toString().take(8)
     private val old = "baozi"
     private val target = "mangadex"
-    private val cache get() = File(root, "manga/_cache/$target/$key")
+    private lateinit var survey: PyObject
+    private val targetFolder get() = File(root, "manga/downloads/$target/$key")
     private val oldTitle = "河口航记 · 旧版 $key"
     private val newTitle = "河口航记 · 新版 $key"
-    private val names = mapOf("n1" to "第1话 海堤", "n2" to "第2话", "n3" to "第3话 河口",
-        "other3" to "第3话 支流", "n5" to "第5话 返航")
     private val pageColor = Color.rgb(221, 57, 153)
 
     private fun post(path: String, body: JSONObject) = runBlocking { gateway.httpPost(ep.port, path, body.toString()).parsed() }
@@ -57,28 +57,17 @@ class MangaSourceMigrationDeviceTest {
         check(context.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
         MangaFavoriteStartupCheck.claim(ep.instanceId)
-        assertTrue(cache.mkdirs())
-        val chapters = JSONArray()
-        for ((id, name) in names) {
-            chapters.put(JSONObject().put("id", id).put("name", name))
-            if (id == "other3") continue
-            val pages = File(cache, id).apply { mkdir() }
-            val urls = JSONArray()
-            for (p in 1..3) {
-                urls.put("https://example.invalid/$id/$p")
-                val image = Bitmap.createBitmap(200, 600, Bitmap.Config.ARGB_8888)
-                image.eraseColor(if (id == "n3" && p == 3) pageColor else Color.rgb(43, 65 + 30 * p, 70))
-                File(pages, "000${p - 1}.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                image.recycle()
-            }
-            File(cache, id + "_imgs.json").writeText(JSONObject().put("v", 2).put("urls", urls).toString())
-        }
-        File(cache, "_info_full.json").writeText(JSONObject().put("ts", System.currentTimeMillis() / 1000.0)
-            .put("data", base(target).put("id", key).put("chapters", chapters)).toString())
-        read(old, "a", names.getValue("n1"), 0, 2)
+        val py = Python.getInstance()
+        val module = py.getModule("types").callAttr("ModuleType", "estuary_source_021")
+        val code = inst.context.assets.open("manga_source_migration/harbour.py").bufferedReader().use { it.readText() }
+        py.getModule("builtins").callAttr("exec", code, module.get("__dict__"))
+        survey = module.callAttr("Survey", key, newTitle, oldTitle)
+        read(old, "a", "第1话 海堤", 0, 2)
         read(old, "x", "海域附图", 8, 1)
+        read(old, "v", "第3卷", 1, 2)
+        read(old, "s", "第3话 番外", 4, 2)
         read(old, "c", "第03話 潮位", 2, 3)
-        read(target, "n5", names.getValue("n5"), 4, 1)
+        read(target, "n5", "5: 返航", 4, 1)
         post("/api/manga/favorites", base(old))
         ui.activityRule.scenario.recreate()
         ui.openCachedShelf()
@@ -94,6 +83,8 @@ class MangaSourceMigrationDeviceTest {
         ui.activityRule.scenario.close()
         if (::ep.isInitialized) {
             gateway.close()
+            for (source in listOf(old, target)) ReadingPages(context).close(ActivityBook("manga", key, source))
+            if (::survey.isInitialized) survey.callAttr("close")
             for (name in listOf("_history.json", "_favorites.json")) {
                 val f = File(root, "manga/$name")
                 if (f.isFile) {
@@ -103,7 +94,6 @@ class MangaSourceMigrationDeviceTest {
                     f.writeText(json.toString())
                 }
             }
-            cache.deleteRecursively()
         }
     }
 
@@ -113,7 +103,7 @@ class MangaSourceMigrationDeviceTest {
     }
     private fun chooseOne() {
         panel(hasTestTag("migration_row:id:a")).performClick()
-        panel(hasText("名称相同", substring = true) and hasClickAction()).performClick()
+        panel(hasText("1: 海堤", substring = true) and hasClickAction()).performClick()
         panel(hasText("迁入这条已读记录") and hasClickAction()).performClick()
         click("选好这一话")
     }
@@ -143,15 +133,20 @@ class MangaSourceMigrationDeviceTest {
 
     @Test fun subsetAndIndependentCursorOpenTheActualThirdPage() {
         val original = stored(old).toString()
+        val originalFiles = survey.callAttr("old_digest").toString()
         val favorites = fav()
-        assertEquals(setOf("a", "x", "c"), readSet(stored(old)))
+        assertEquals(setOf("a", "v", "s", "x", "c"), readSet(stored(old)))
         assertEquals(setOf("n5"), readSet(stored(target)))
         panel(hasTestTag("migration_row:id:x")).assertIsNotEnabled()
+        panel(hasTestTag("migration_row:id:s")).assertIsNotEnabled()
+        panel(hasTestTag("migration_row:id:v")).performClick()
+        panel(hasText("第3卷", substring = true) and hasClickAction()).assertExists()
+        wait(hasText("返回选择") and hasClickAction()).performClick()
         chooseOne()
         panel(hasTestTag("migration_row:id:c")).performClick()
-        panel(hasText("第3话 支流", substring = true) and hasClickAction()).performClick()
+        panel(hasText("3: 河口 · Vol.1", substring = true) and hasClickAction()).performClick()
         panel(hasText("迁入原页码") and hasClickAction()).assertIsNotEnabled()
-        panel(hasText("第3话 河口", substring = true) and hasClickAction()).performClick()
+        panel(hasText("3: 河口 · Vol.2", substring = true) and hasClickAction()).performClick()
         panel(hasText("迁入原页码") and hasClickAction()).performClick()
         click("选好这一话")
         click("核对所选记录（2）")
@@ -176,19 +171,69 @@ class MangaSourceMigrationDeviceTest {
         click("返回详情")
         wait(hasTestTag("detail_pane_title") and hasText("更多操作"))
         pressDetailBack()
-        wait(hasTestTag("manga_read_primary")).performScrollTo().assertTextContains("第3话 河口", substring = true).performClick()
+        download("other3")
+        survey.callAttr("verify_download", "other3")
+        returnToCachedCopy()
+        wait(hasTestTag("manga_read_primary")).assertIsNotEnabled()
+        wait(hasTestTag("manga_resume_note")).assertTextContains("已确认的续读话不在当前目录", substring = true)
+        assertEquals(merged.toString(), stored(target).toString())
+        shot("同名话尚未补齐")
+        wait(hasText("查看完整目录") and hasClickAction()).performScrollTo().performClick()
+        download("n3")
+        survey.callAttr("verify_download", "other3,n3")
+        assertEquals(merged.toString(), stored(target).toString())
+        survey.put("offline", true)
+        returnToCachedCopy()
+        wait(hasTestTag("manga_read_primary")).performScrollTo().assertTextContains("3: 河口", substring = true).performClick()
         wait(hasContentDescription("第 3 页")).assertIsDisplayed()
         shot("第3话第3页", verifyPage = true)
         ui.waitUntil(15_000) { !stored(target).optBoolean("position_claimed") }
         assertEquals(setOf("n1", "n3", "n5"), readSet(stored(target)))
         assertEquals(original, stored(old).toString())
-        assertEquals(favorites, fav())
+        assertEquals(JSONObject(favorites).getJSONObject("$old:$key").toString(),
+            JSONObject(fav()).getJSONObject("$old:$key").toString())
+        assertEquals(originalFiles, survey.callAttr("old_digest").toString())
+        assertEquals("[]", survey.get("network_after_disconnect").toString())
+    }
+
+    private fun download(id: String) {
+        wait(hasText("下载") and hasClickAction()).performScrollTo().performClick()
+        fun find(m: SemanticsMatcher): SemanticsNodeInteraction {
+            val list = wait(hasTestTag("manga_detail_list"))
+            list.performScrollToNode(m)
+            return ui.onNode(m and hasAnyAncestor(hasTestTag("manga_detail_list")))
+        }
+        find(hasTestTag("detail_chapter:$id")).performClick()
+        find(hasTestTag("download_selected")).assertTextContains("1 话", substring = true).performClick()
+        val path = "/api/manga/download/status?source=$target&cid=$key"
+        var status = JSONObject()
+        ui.waitUntil("下载任务结束：$id", 60_000) {
+            status = runBlocking { gateway.httpText(ep.port, path).parsed() }
+            status.optString("status") == "error" || status.optString("status") == "done" && File(targetFolder, id).listFiles().orEmpty().size >= 3
+        }
+        assertEquals(status.toString(), "done", status.optString("status"))
+    }
+
+    private fun returnToCachedCopy() {
+        // Leave the download pane, full detail and any earlier detail on the native back stack.
+        for (depth in 0 until 6) {
+            if (ui.onAllNodes(hasTestTag("shelf_cached_list")).fetchSemanticsNodes().isNotEmpty() ||
+                ui.onAllNodes(hasText("书架") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()) break
+            pressDetailBack()
+            ui.waitForIdle()
+        }
+        ui.openCachedShelf()
+        val book = hasTestTag("manga_cached:$target:$key")
+        ui.waitUntil("本地书架列出下载的版本", 30_000) {
+            runCatching { ui.onNodeWithTag("shelf_cached_list").performScrollToNode(book) }.isSuccess
+        }
+        ui.onNode(book).performClick()
     }
 
     @Test fun changedTargetDiscardsStaleReviewAndKeepsNewPosition() {
         chooseOne()
         click("核对所选记录（1）")
-        read(target, "n2", names.getValue("n2"), 1, 2)
+        read(target, "n2", "2", 1, 2)
         val newer = stored(target).toString()
         click("确认迁入")
         panel(hasText("请重新核对。", substring = true))

@@ -15,6 +15,7 @@ import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -33,6 +34,9 @@ class NovelSourceMigrationDeviceTest {
     private fun key(edition: String) = searchNovelKey(uid(edition), url(edition))
     private fun ref(edition: String) = JSONObject().put("source_uid", uid(edition)).put("book_url", url(edition))
     private fun folder(edition: String) = File(root, "books/" + key(edition))
+    private fun oldFiles() = folder("old").walkTopDown().filter { it.isFile }.associate {
+        it.relativeTo(folder("old")).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
+    }
     private fun stored(edition: String) = JSONObject(File(root, "book_progress.json").readText()).getJSONObject(key(edition))
     private fun post(path: String, data: JSONObject) = runBlocking { gateway.httpPost(ep.port, path, data.toString()).parsed() }
     private fun get(path: String) = runBlocking { gateway.httpText(ep.port, path).parsed() }
@@ -89,7 +93,10 @@ class NovelSourceMigrationDeviceTest {
                     for (edition in listOf("old", "new")) rows.remove(key(edition))
                     f.writeText(rows.toString())
                 }
-                for (edition in listOf("old", "new")) folder(edition).deleteRecursively()
+                for (edition in listOf("old", "new")) {
+                    ReadingPages(ctx).close(ActivityBook("novel", key(edition)))
+                    folder(edition).deleteRecursively()
+                }
             }
             gateway.close()
         }
@@ -131,6 +138,8 @@ class NovelSourceMigrationDeviceTest {
 
     private fun move(revision: String) {
         val original = stored("old").toString()
+        val files = oldFiles()
+        assertTrue(files.isNotEmpty())
         val delayOld = revision == "reordered"
         search(delayOld)
         fun open(edition: String) {
@@ -213,6 +222,7 @@ class NovelSourceMigrationDeviceTest {
             } finally { image.recycle() }
         }
         assertTrue(folder("old").isDirectory && folder("new").isDirectory)
+        assertEquals(files, oldFiles())
         assertEquals(original, stored("old").toString())
     }
 

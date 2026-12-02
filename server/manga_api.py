@@ -1283,8 +1283,7 @@ def _merge_identity_values(rows, *, retain_current_read=False):
     merged = {}
     read_ids = []
     read_ids_seen = set()
-    read_rows = []
-    read_keys = set()
+    read_rows = {}
     if len(rows) > 1:
         rows = sorted(rows, key=lambda pair: _safe_timestamp(pair[1].get("ts")))
     for i, (_, value) in enumerate(rows):
@@ -1318,13 +1317,15 @@ def _merge_identity_values(rows, *, retain_current_read=False):
             if not isinstance(record, dict):
                 continue
             identity = _read_record_key(record)
-            if identity[1] and identity not in read_keys:
-                read_keys.add(identity)
-                read_rows.append(dict(record))
+            if identity[1]:
+                if identity not in read_rows:
+                    read_rows[identity] = dict(record)
+                elif record.get("confirmed_id"):
+                    read_rows[identity]["confirmed_id"] = True
     if read_ids or any("read_chapter_ids" in value for _, value in rows):
         merged["read_chapter_ids"] = read_ids
     if read_rows or any("read_chapters" in value for _, value in rows):
-        merged["read_chapters"] = read_rows
+        merged["read_chapters"] = list(read_rows.values())
     return merged
 
 
@@ -1360,6 +1361,7 @@ def _manga_read_id_set(history, chapters):
     if not isinstance(records, list):
         records = []
     records = [r for r in records if isinstance(r, dict)]
+    confirmed = {str(r.get("id")) for r in records if r.get("confirmed_id") and r.get("id")}
     # Older history stored only the most recently read chapter's identity.
     latest_id = str(history.get("chapter_id") or "")
     latest_label = str(history.get("chapter_label") or _pos_chapter_label(
@@ -1372,7 +1374,7 @@ def _manga_read_id_set(history, chapters):
         old_id = str(record.get("id") or "")
         if old_id:
             known.add(old_id)
-            if old_id in current_ids:
+            if old_id in current_ids or old_id in confirmed:
                 # Exact identity remains authoritative even if its label changed.
                 continue
         if record.get("label"):
@@ -1457,6 +1459,13 @@ def _resolve_reading_position(chapters, rec, downloaded=None):
         for i, c in enumerate(_chs):
             if str(c.get("id") or "") == _rid:
                 return _hit(i, "chapter_id", True)
+        # A partial first download can contain another chapter with the very same name.
+        if _rec.get("position_claimed") or any(
+            isinstance(r, dict) and r.get("id") == _rid and r.get("confirmed_id")
+            for r in _rec.get("read_chapters") or []
+        ):
+            out.update(by="missing_confirmed_id", note="已确认的续读话不在当前目录，请补齐该话或手动选择其他章节。")
+            return out
     if _rlabel:
         key = _label_key(_rlabel)
         matches = [i for i, c in enumerate(_chs) if _label_key(_label_of(c)) == key]
@@ -4039,13 +4048,15 @@ def api_manga_history_save():
         _read_label = chapter_label or _pos_chapter_label(pos)
         if chapter_id or _read_label:
             _record = {"id": chapter_id, "label": _read_label}
+            if chapter_id and _prev.get("position_claimed") and chapter_id == _prev.get("chapter_id"):
+                _record["confirmed_id"] = True
             _record_key = _read_record_key(_record)
             _existing = next((i for i, r in enumerate(_read_chapters)
                               if _read_record_key(r) == _record_key), None)
             if _existing is None:
                 _read_chapters.append(_record)
             else:
-                _read_chapters[_existing] = _record
+                _read_chapters[_existing].update(_record)
         updated = {"idx": idx, "pos": pos, "title": title or _prev.get("title") or comic_id,
                      # 章名兜底：客户端没给 chapter_label 时，从 pos 里取
                      "chapter_id": chapter_id,

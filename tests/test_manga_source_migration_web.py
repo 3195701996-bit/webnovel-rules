@@ -167,3 +167,41 @@ def test_first_read_set_without_cursor_and_choices_across_pages(migration_librar
     expect(page.locator("#chapters .chap-item.read")).to_have_count(1)
     new = service.stored()["mangadex:estuary"]
     assert new["read_chapter_ids"] == ["n1"] and "idx" not in new and "chapter_id" not in new
+
+
+def test_local_shelf_with_only_a_same_name_sibling_waits_for_confirmed_id(migration_library, reader_browser):
+    import json
+
+    client, root, path, _ = migration_library
+    catalog = json.loads(path.read_bytes())
+    chapters = catalog["data"]["chapters"]
+    for chapter in chapters:
+        if chapter["id"] == "other3":
+            chapter["name"] = "第3话 河口"
+    path.write_text(json.dumps(catalog))
+    review = service.post(client, "preview").json
+    chosen = service.select("c", "n3")
+    assert service.post(client, "apply", revision=review["revision"], selected=[chosen],
+                        cursor={**chosen, "position": "start"}).status_code == 200
+    directory = root / "manga/downloads/mangadex/estuary"
+    sibling = directory / "other3"
+    sibling.mkdir(parents=True)
+    (directory / "_info.json").write_text(json.dumps(catalog["data"]))
+    (sibling / "0000.png").write_bytes(png("green"))
+    before = service.stored()
+    base, page = reader_browser
+    page.goto(base + "/manga_detail?source=mangadex&id=estuary&catalog=local")
+    expect(page.locator("#continue-btn")).to_have_text("续读话不在当前目录")
+    expect(page.locator("#continue-btn")).to_be_disabled()
+    expect(page.locator("#history-pos")).to_contain_text("已确认的续读话不在当前目录")
+    expect(page.locator("#chapters .chap-item.read")).to_have_count(0)
+    wanted = directory / "n3"
+    wanted.mkdir()
+    (wanted / "0000.png").write_bytes(png("blue"))
+    page.reload()
+    expect(page.locator("#continue-btn")).to_have_text("继续阅读")
+    expect(page.locator("#chapters .chap-item.read")).to_have_count(1)
+    assert service.stored() == before
+    page.locator("#continue-btn").click()
+    page.wait_for_url("**/manga_reader?**")
+    page.wait_for_function("[...document.querySelectorAll('#stage img')].some(i=>i.naturalWidth && i.src.includes('/n3/img/0'))")

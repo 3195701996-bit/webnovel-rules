@@ -10,7 +10,7 @@ from flask import Blueprint, jsonify
 
 from engine.app_utils import InvalidProgressStore, read_progress_map, update_json
 from engine.book_activity import ActivityError
-from engine.manga.download_manager import _sort_chapters
+from engine.manga.download_manager import _sort_chapters, is_extra_chapter
 from engine.manga.manager import local_only_work
 from engine.manga.position import history_label, history_page
 from server import manga_api as manga
@@ -143,6 +143,18 @@ def ordinal(name):
     return manga._label_key(text) if manga._READ_PLAIN.fullmatch(text) else None
 
 
+def migration_number(chapter, source):
+    if is_extra_chapter(chapter):
+        return None
+    name = state._manga_chapter_name_key(chapter["name"])
+    # MangaDex formats its structured chapter number and title as "3: 河口".
+    if source == "mangadex":
+        number, sep, title = name.partition(": ")
+        if sep and title and manga._READ_PLAIN.fullmatch(number):
+            return manga._label_key(number)
+    return ordinal(name)
+
+
 def old_entries(work, record):
     entries = {}
 
@@ -223,9 +235,10 @@ class Comparison:
         self.names, self.numbers = defaultdict(list), defaultdict(list)
         for c in chapters:
             self.names[state._manga_chapter_name_key(c["name"])].append(c)
-            number = ordinal(c["name"])
+            number = migration_number(c, work["source"])
             if number:
                 self.numbers[number].append(c)
+        self.old_source = old_work["source"]
         self.work, self.transport = work, transport
         self.page = history_page(self.record.get("pos"))
         self.revision = position.digest(
@@ -237,7 +250,7 @@ class Comparison:
             return []
         name = state._manga_chapter_name_key(row["name"])
         exact = self.names.get(name, []) if name else []
-        numbers = self.numbers.get(ordinal(name), [])
+        numbers = self.numbers.get(migration_number(row, self.old_source), [])
         return [(c, "exact") for c in exact] + [
             (c, "number") for c in numbers if state._manga_chapter_name_key(c["name"]) != name
         ]
@@ -329,7 +342,7 @@ def apply():
                 raise position.PositionError("同一原话只能选择一次")
             mappings[choice["old_id"]] = chapter["id"]
             ids.add(chapter["id"])
-            labels["id", chapter["id"]] = {"id": chapter["id"], "label": chapter["name"]}
+            labels["id", chapter["id"]] = {"id": chapter["id"], "label": chapter["name"], "confirmed_id": True}
         if cursor is not None:
             chapter = comp.selection(cursor, "cursor")
             if mappings.setdefault(cursor["old_id"], chapter["id"]) != chapter["id"]:
