@@ -155,7 +155,7 @@
 | 编号 | 起点 | 用户能做什么 | 当前差距与适用条件 | 参考实现 | 4.0.0 验收 |
 |---|---|---|---|---|---|
 | 062 | 缺少入口 | 外部电子书入库 | 从本地文件导入 EPUB、TXT 等书，解析其目录后纳入收藏和续读。当前本地小说入口面向引擎缓存。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme)、[Anx Reader](https://github.com/Anxcye/anx-reader#readme)、[Readest](https://github.com/Readest/readest#readme) | 已测 TXT、EPUB；仍需按原项复核格式范围 |
-| 063 | 缺少入口 | 外部漫画压缩包直接阅读 | 可将现成 CBZ、CBR 等文件作为书打开，保留分页并记忆进度。现有漫画 ZIP 用于向外导出。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | 已测 CBZ；CBR 待补 |
+| 063 | 缺少入口 | 外部漫画压缩包直接阅读 | 可将现成 CBZ、CBR 等文件作为书打开，保留分页并记忆进度。现有漫画 ZIP 用于向外导出。 | [Aidoku](https://github.com/Aidoku/Aidoku#readme)、[OpenComic](https://github.com/ollm/OpenComic#readme) | CBZ 与单卷 CBR 已验（Chrome、Android 15）[范围与证据](api/local-cbr.md) |
 | 064 | 缺少入口 | 把已有文件夹接入书库 | 指定已有媒体目录，程序持续索引新增文件或让用户审核后入库，免逐本导入。 | [BookLore](https://github.com/booklore-app/booklore#readme) | [Android API 35 已验系统目录授权、五种格式逐项入库、增改重扫、撤权与冷启动读回](../android/app/src/androidTest/java/com/webnovel/mobile/MediaFoldersDeviceTest.kt)（2b6d807c） |
 | 065 | 缺少入口 | 从局域网或对象存储按需读 | 用 SMB、WebDAV、S3 等直接浏览远端私有文件，打开时取当前书或页面。 | [OpenComic](https://github.com/ollm/OpenComic#readme) | [WebDAV 双端选书、离线续读已验](api/private-dav.md)，SMB、S3 与逐页取流待实现 |
 | 066 | 可深化 | 可导入的正文替换规则 | 同源作品可复用有序的正文规则，本地书可单独配置。 | [阅读（Kilge 分支）](https://github.com/Kilge/legado#readme) | [双端验证规则导入导出、逐章核对与原文恢复](4.0.0-development.md#按书源处理正文广告) |
@@ -266,7 +266,7 @@
 | 132 | 缺少入口 | 开书前想知道出版者有无提供辅助阅读说明 | 详情展示出版物声明的无障碍摘要和特性，区分出版方声明和本机已验证的能力。无声明时显示“未提供信息”。 | [EDRLab 对无障碍元数据的支持](https://www.edrlab.org/software/thorium-reader/) | [双端已验，含出版者声明、缺省与旧书](4.0.0-development.md#开书前查看出版者无障碍信息) |
 | 133 | 缺少入口 | 听正文时跳过每页页码，查资料时仍要读出脚注 | 文字和图注继续保存在书里，根据读者选择决定是否朗读页码、脚注和图像描述。测试同一章在两套偏好下都能从原段续听。依赖第 051 项。 | [EasyReader 朗读与导航选项](https://yourdolphin.com/EasyReader-App/Features) | [Web 和 Android 模拟器已测分角色朗读、同段恢复和本机语音](api/publication-reading.md) |
 
-4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。CBR 和分成两张原图的半页拼接仍待补齐。[双端开发与验收记录](4.0.0-development.md)
+4.0.0 先把图片、跨页、书内导航目标和稳定的阅读位置保存好。上述四项供后续排期，朗读偏好需在基础听读可用后验收。第 028、034、043、063 项已有部分验收结果，其中两端均可按书调整翻页方向，导入时可识别同一张原图中的未标记跨页，并导出标记版副本。单卷 CBR 已完成双端离线回读验收。分成两张原图的半页拼接仍待补齐。[双端开发与验收记录](4.0.0-development.md)
 
 ## 第五轮对照：读者暂时放下了一本书
 

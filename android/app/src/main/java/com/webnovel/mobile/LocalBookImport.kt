@@ -43,9 +43,11 @@ internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGate
     }
     Column {
         OutlinedButton(onClick = { picker.launch(arrayOf("text/plain", "application/epub+zip", "application/vnd.comicbook+zip",
-            "application/x-cbz", "application/zip", "application/octet-stream")) }, enabled = !busy) {
-            Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ")
+            "application/x-cbz", "application/vnd.comicbook-rar", "application/x-cbr", "application/vnd.rar",
+            "application/x-rar", "application/x-rar-compressed", "application/rar", "application/zip", "application/octet-stream")) }, enabled = !busy) {
+            Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ / CBR")
         }
+        Text("CBR 会生成本地 CBZ 阅读副本。")
         MediaFolderEntry(context, endpoint, gateway, onImported, refreshShelf)
         OpdsCatalogButton(gateway, endpoint, onImported)
         BookTransferButton(gateway, endpoint, onImported = onImported)
@@ -62,17 +64,18 @@ internal suspend fun importDocument(context: Context, endpoint: EngineEndpoint, 
         importNamedDocument(context, endpoint, uri, displayName)
     }
 
-// Some file providers append .zip when advertising a CBZ or EPUB as application/zip.
+// Providers may append the extension associated with the container MIME type.
 internal fun localImportName(displayName: String): String {
     val unwrapped = displayName.substringBeforeLast('.', displayName)
-    return if (displayName.endsWith(".zip", ignoreCase = true) &&
+    val zipAlias = displayName.endsWith(".zip", ignoreCase = true) &&
         (unwrapped.endsWith(".cbz", ignoreCase = true) || unwrapped.endsWith(".epub", ignoreCase = true))
-    ) unwrapped else displayName
+    val rarAlias = displayName.endsWith(".rar", ignoreCase = true) && unwrapped.endsWith(".cbr", ignoreCase = true)
+    return if (zipAlias || rarAlias) unwrapped else displayName
 }
 
 internal suspend fun importNamedDocument(context: Context, endpoint: EngineEndpoint, uri: Uri, displayName: String): Dest {
     val name = localImportName(displayName)
-    val isComic = name.endsWith(".cbz", ignoreCase = true)
+    val isComic = name.endsWith(".cbz", ignoreCase = true) || name.endsWith(".cbr", ignoreCase = true)
     val collection = if (isComic) "manga" else "books"
     val data = uploadDocument(context, endpoint, uri, "/api/$collection/import?filename=${Uri.encode(name)}")
     if (!data.optBoolean("ok")) throw IOException(data.optString("error", "导入失败"))
