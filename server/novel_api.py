@@ -1479,6 +1479,34 @@ def api_books():
     return jsonify({"books": _scan_books()})
 
 
+@bp.get("/api/novel-anthology.epub")
+def api_novel_anthology():
+    from engine.novel_anthology import build_anthology
+
+    keys = request.args.getlist("book")
+    if len(keys) < 2 or len(set(keys)) != len(keys):
+        return jsonify(error="请至少选择两本不同的本地小说"), 400
+    for key in keys:
+        _safe_seg(key, "书籍")
+    title = request.args.get("title", "小说合订本").strip()
+    if not title or len(title) > 100 or any(ord(c) < 32 for c in title):
+        return jsonify(error="请填写 1 至 100 字的合订本名称"), 400
+    try:
+        artifact = build_anthology(BOOKS_DIR, keys, title, load_book_state)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 422
+    try:
+        filename = re.sub(r'[/\\:*?"<>|]', "_", title).strip(". ") or "小说合订本"
+        response = send_file(artifact, mimetype="application/epub+zip", as_attachment=True,
+                             download_name=filename + ".epub", conditional=False, etag=False)
+        response.content_length = os.fstat(artifact.fileno()).st_size
+        response.cache_control.no_store = True
+        return response
+    except BaseException:
+        artifact.close()
+        raise
+
+
 def _reading_option(key, default, lower, upper):
     raw = request.args.get(key, str(default))
     if not re.fullmatch(r"[0-9]{1,10}", raw) or not lower <= int(raw) <= upper:
