@@ -9,9 +9,14 @@
 """
 from flask import Blueprint, jsonify, request
 
-from server import storage
+from server import background_operations, storage
 
 bp = Blueprint("storage", __name__)
+
+
+@bp.get("/api/background-operations")
+def background_status():
+    return background_operations.listing()
 
 
 @bp.route("/api/storage")

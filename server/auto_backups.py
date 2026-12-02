@@ -18,7 +18,7 @@ from io import BytesIO
 from flask import Blueprint, abort, jsonify, render_template, request, send_file
 
 from engine import config
-from server import backup_archive as archive, backup_restore, state
+from server import backup_archive as archive, backup_restore, background_operations, state
 
 bp = Blueprint("auto_backups", __name__)
 DEFAULT = {"enabled": False, "time": "03:00", "keep": 7}
@@ -186,6 +186,9 @@ def startup():
 
 def protect_interrupted_restore():
     # External WSGI hosts can serve before the runtime's startup hook is called.
+    # The task shell and its in-memory status never read the files being restored.
+    if request.endpoint in ("tasks_page", "storage.background_status") and request.method in ("GET", "HEAD"):
+        return
     if config.IS_MOBILE or not (Path(state.DATA_DIR) / backup_restore.JOURNAL).exists():
         return
     try:
@@ -262,8 +265,11 @@ def apply(ident):
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or body.get("confirm") != ident:
         abort(400, "请选择并确认一个恢复点")
-    with writer() as db:
-        count = backup_restore.restore(Path(state.DATA_DIR), Path(config.SOURCES_DIR), archive.unpack(point(db, ident)))
+    with background_operations.restoring(reason) as progress:
+        with writer() as db:
+            progress("正在校验恢复点")
+            payload = archive.unpack(point(db, ident))
+            count = backup_restore.restore(Path(state.DATA_DIR), Path(config.SOURCES_DIR), payload, progress)
     return jsonify(ok=True, restored=count)
 
 

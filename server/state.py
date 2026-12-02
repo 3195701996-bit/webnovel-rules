@@ -3592,6 +3592,7 @@ _manga_check_state = {"running": False, "batch_id": "", "total": 0, "results": [
 
 
 _manga_check_lock = threading.Lock()
+_manga_check_current = {}
 
 
 # R55: copymanga_web 渲染章节列表短缓存(10min)——网页渲染 ~10-30s/部,
@@ -3682,6 +3683,19 @@ def _manga_check_worker(items):
     # P3-3: executor 构建 / submit / wait / shutdown 全部纳入最外层 try——
     # 此前 ex/submit 在 try 之外，构建失败或 submit 抛错会直接跳过 finally，
     # running 永久 True，一键检查从此恒定 409。
+    batch = _manga_check_state.get("batch_id")
+
+    def check(index, item):
+        with _manga_check_lock:
+            if _manga_check_state.get("batch_id") == batch and _manga_check_state["running"]:
+                _manga_check_current[index] = item[2]
+        try:
+            return _one(item)
+        finally:
+            with _manga_check_lock:
+                if _manga_check_state.get("batch_id") == batch:
+                    _manga_check_current.pop(index, None)
+
     fresh = {}
     ex = None
     _futs = []
@@ -3689,7 +3703,7 @@ def _manga_check_worker(items):
         _dl = time.time() + 360   # R56: 整体 deadline 用 wait 周期检查(见书源 worker 注)
         try:
             ex = _cf.ThreadPoolExecutor(max_workers=3)
-            _futs = [ex.submit(_one, it) for it in items]
+            _futs = [ex.submit(check, index, item) for index, item in enumerate(items)]
             while _futs and time.time() < _dl:
                 _done, _futs = _cf.wait(_futs, timeout=5,
                                         return_when=_cf.FIRST_COMPLETED)
@@ -3704,6 +3718,8 @@ def _manga_check_worker(items):
                             "source": r["source"], "title": r["title"], "missing": ids}
                     with _manga_check_lock:
                         _manga_check_state["results"].append(r)
+                        if r.get("error"):
+                            _manga_check_state["failed"] = _manga_check_state.get("failed", 0) + 1
         finally:
             for f in _futs:
                 f.cancel()
@@ -3715,6 +3731,9 @@ def _manga_check_worker(items):
             _mcache.clear()
             _mcache.update({key: dict(row, ts=now) for key, row in fresh.items()})
             _manga_check_state["running"] = False
+            _manga_check_current.clear()
+            if len(_manga_check_state["results"]) < len(items):
+                _manga_check_state["error"] = "检查未全部完成，请重试未核对的作品"
             _manga_check_state["finished_at"] = time.time()
 
 

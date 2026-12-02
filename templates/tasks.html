@@ -15,6 +15,11 @@
 <main id="shell-main" class="container" tabindex="-1">
   <h1 class="section-title">下载进度</h1>
   <p class="page-sub">小说与漫画的下载、暂停、恢复和失败重试，都可以在这里继续处理。</p>
+  <details id="background-operations" open>
+    <summary>后台任务</summary>
+    <p role="status">正在读取后台进度…</p>
+    <ul data-jobs></ul>
+  </details>
   {% include 'download_links.html' %}
   <div class="task-filters">
     <label class="task-query-label">查找任务（作品名或漫画源）
@@ -43,6 +48,7 @@
 </main>
 
 <script src="/static/js/common.js"></script>
+<script src="/static/js/background_operations.js"></script>
 <script src="/static/js/download_task_filters.js"></script>
 <script>
 function fmtEta(sec) {

@@ -3684,7 +3684,8 @@ def api_manga_library_check_updates():
         # 构建 items 之后才写，两个并发请求都能越过 running==False 判定、
         # 各起一个 worker 双写 results。
         _mcache.clear()
-        _manga_check_state.update(running=True, total=0, started_at=0.0, batch_id=uuid.uuid4().hex)
+        _manga_check_state.update(running=True, total=0, started_at=0.0, batch_id=uuid.uuid4().hex,
+                                  failed=0, error="", enumerated=False)
         _manga_check_state["results"] = []
         _manga_check_state["finished_at"] = 0.0
     # items 准备（json.load / _manga_dl.status / 书库类型）与 Thread.start 同处
@@ -3696,10 +3697,10 @@ def api_manga_library_check_updates():
         try:
             with open(MANGA_LIBRARY_FILE, encoding="utf-8") as _f:
                 lib = json.load(_f)
-        except Exception:
+        except FileNotFoundError:
             lib = []
         if not isinstance(lib, list):
-            lib = []
+            raise ValueError("书库索引格式无效")
         for x in lib:
             if not isinstance(x, dict) or x.get("status") != "done":
                 continue
@@ -3712,20 +3713,20 @@ def api_manga_library_check_updates():
             if _manga_dl.status(_manga_dl_key(src, cid)).get("status") in \
                     ("running", "queued", "paused"):
                 continue
-            items.append((src, cid, x.get("title") or cid))
+            items.append((src, cid, str(x.get("title") or cid)))
         if not items:
             with _manga_check_lock:
-                _manga_check_state.update(running=False, total=0,
+                _manga_check_state.update(running=False, total=0, enumerated=True,
                                           finished_at=time.time())
             return jsonify({"ok": True, "total": 0, "results": []})
         with _manga_check_lock:
-            _manga_check_state.update(total=len(items), started_at=time.time())
+            _manga_check_state.update(total=len(items), started_at=time.time(), enumerated=True)
         threading.Thread(target=_manga_check_worker, args=(items,),
                          daemon=True).start()
     except Exception as e:
         # items 准备 / 线程启动失败：必须复位 running，否则一键检查从此恒定 409
         with _manga_check_lock:
-            _manga_check_state["running"] = False
+            _manga_check_state.update(running=False, error="读取书库或启动检查失败", finished_at=time.time())
         return _err_response(e, 500, "检查任务启动失败")
     return jsonify({"started": True, "total": len(items)})
 
@@ -4639,6 +4640,9 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
 
     def _work():
         for src, cid in items:
+            title = next((row["title"] for _, row in identities[(src, cid)] if row.get("title")), cid)
+            with _manga_favorites_check_lock:
+                _manga_favorites_check_state["current"] = str(title)
             result = check_favorite_catalog(src, cid, identities[(src, cid)])
             with _manga_favorites_check_lock:
                 _manga_favorites_check_state["checked"] += 1
@@ -4654,7 +4658,7 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
         _manga_favorites_check_generation += 1
         generation = _manga_favorites_check_generation
         _manga_favorites_check_state.update({
-            "running": True, "total": len(items), "checked": 0,
+            "running": True, "total": len(items), "checked": 0, "current": "", "error": "",
             "succeeded": 0, "failed": 0, "started_at": time.time(),
             "finished_at": 0.0,
         })
@@ -4664,7 +4668,7 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
         finally:
             with _manga_favorites_check_lock:
                 if generation == _manga_favorites_check_generation:
-                    _manga_favorites_check_state["running"] = False
+                    _manga_favorites_check_state.update(running=False, current="")
                     _manga_favorites_check_state["finished_at"] = time.time()
     try:
         threading.Thread(target=_run, daemon=True).start()
@@ -4672,7 +4676,7 @@ def api_manga_favorites_check_updates(source=None, comic_id=None):
         with _manga_favorites_check_lock:
             if generation == _manga_favorites_check_generation:
                 _manga_favorites_check_state["running"] = False
-                _manga_favorites_check_state["failed"] = len(items)
+                _manga_favorites_check_state["error"] = "启动收藏检查失败"
                 _manga_favorites_check_state["finished_at"] = time.time()
         return _err_response(e, 500, "收藏更新检查启动失败")
     return jsonify({"ok": True, "started": len(items)})

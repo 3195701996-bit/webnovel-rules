@@ -131,7 +131,8 @@ def replace_target(new, target_path):
     sync_dir(target_path.parent)
 
 
-def restore(data, sources, payload):
+def restore(data, sources, payload, progress=lambda *args: None):
+    progress("正在准备恢复文件", 0, len(payload))
     journal = journal_path(data)
     token = uuid4().hex
     books = [json.loads(raw)["key"] for name, raw in payload.items() if name.startswith("novel_annotations/")]
@@ -168,15 +169,19 @@ def restore(data, sources, payload):
                 sync_dir(path.parent)
             write_new(journal / "prepared", b"1")
             sync_dir(journal)
+            progress("正在写入恢复文件", 0, len(rows))
             for index, row in enumerate(rows):
                 path = target(data, sources, row["name"])
                 if digest(path) != row["old"]:
                     raise ValueError("现有数据已变化，请重新选择恢复点")
                 replace_target(siblings(path, token, index)[0], path)
+                progress("正在写入恢复文件", index + 1, len(rows))
+            progress("正在确认恢复事务", len(rows), len(rows))
             write_new(journal / "commit.tmp", b"1")
             os.replace(journal / "commit.tmp", journal / "committed")
             sync_dir(journal)
         except Exception as exc:
+            progress("正在核对并回滚恢复事务")
             if not finish(data, sources, plan):
                 raise RolledBack("已回滚") from exc
         else:
