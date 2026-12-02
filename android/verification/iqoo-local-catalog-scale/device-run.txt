@@ -1,0 +1,11 @@
+MANGA_DETAIL_SCALE chapters=100 first_tap_to_ready_ms=405 device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=100 warm_api_ms=9 json_parse_ms=3 response_bytes=8332
+MANGA_DETAIL_SCALE chapters=100 repeated_tap_to_ready_ms=[404, 475, 378, 366, 323, 340, 330, 313, 337, 274, 273, 271, 285, 275, 269, 261, 260, 237, 259, 247] device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=100 read_to_verified_page_ms=349
+OK (1 test)
+
+MANGA_DETAIL_SCALE chapters=1000 first_tap_to_ready_ms=713 device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=1000 warm_api_ms=25 json_parse_ms=16 response_bytes=81235
+MANGA_DETAIL_SCALE chapters=1000 repeated_tap_to_ready_ms=[546, 439, 433, 393, 398, 395, 375, 332, 340, 307, 311, 329, 291, 319, 307, 303, 324, 325, 287, 290] device=V2304A api=36
+MANGA_DETAIL_SCALE chapters=1000 read_to_verified_page_ms=328
+OK (1 test)

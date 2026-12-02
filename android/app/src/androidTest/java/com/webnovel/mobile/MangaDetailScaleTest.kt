@@ -1,6 +1,10 @@
 package com.webnovel.mobile
 
+import android.os.Bundle
 import android.os.SystemClock
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -71,6 +75,14 @@ class MangaDetailScaleTest {
         return SystemClock.elapsedRealtime() - startedAt
     }
 
+    private fun report(metrics: String) {
+        val line = "MANGA_DETAIL_SCALE chapters=$chapterCount $metrics"
+        println(line)
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("manga_detail_scale", line)
+        })
+    }
+
     private fun measureCatalogApi() {
         val gateway = EngineGateway(rule.activity.applicationContext)
         val ready = runBlocking { gateway.connect() } as? EngineState.Ready
@@ -88,8 +100,29 @@ class MangaDetailScaleTest {
         check(detail.readingChapters.size == chapterCount) {
             "本地目录解析数量异常：${detail.readingChapters.size}"
         }
-        println("MANGA_DETAIL_SCALE chapters=$chapterCount warm_api_ms=$endpointMs " +
+        report("warm_api_ms=$endpointMs " +
             "json_parse_ms=$parseMs response_bytes=${response.body.toByteArray().size}")
+    }
+
+    private fun measureFirstPage() {
+        val start = SystemClock.elapsedRealtime()
+        rule.onNodeWithTag("manga_read_primary").performClick()
+        rule.waitUntil(30_000) {
+            rule.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty()
+        }
+        val pixels = rule.onNodeWithContentDescription("第 1 页").captureToImage().toPixelMap()
+        val elapsed = SystemClock.elapsedRealtime() - start
+        // The fixture is a blue gradient. Check the actual drawn image so a
+        // loading placeholder or an empty page cannot satisfy the timing probe.
+        val reds = (1..8).mapNotNull { row ->
+            val color = pixels[pixels.width / 2, pixels.height * row / 10]
+            val r = (color.red * 255).toInt()
+            val g = (color.green * 255).toInt()
+            val b = (color.blue * 255).toInt()
+            r.takeIf { r in 34..167 && g > r && b >= g + 38 }
+        }
+        assertTrue("首张漫画尚未显示夹具中的渐变图", reds.distinct().size >= 3)
+        report("read_to_verified_page_ms=$elapsed")
     }
 
     @Test
@@ -98,7 +131,7 @@ class MangaDetailScaleTest {
         // the detail API before this point would warm the very path we measure.
         val firstMs = openFromCachedShelf()
         val device = "device=${android.os.Build.MODEL} api=${android.os.Build.VERSION.SDK_INT}"
-        println("MANGA_DETAIL_SCALE chapters=$chapterCount first_tap_to_ready_ms=$firstMs $device")
+        report("first_tap_to_ready_ms=$firstMs $device")
         assertTrue("长目录首次打开超过 15 秒：${TimeUnit.MILLISECONDS.toSeconds(firstMs)}s", firstMs < 15_000)
         measureCatalogApi()
 
@@ -109,7 +142,8 @@ class MangaDetailScaleTest {
             }
             openFromCachedShelf()
         }
-        println("MANGA_DETAIL_SCALE chapters=$chapterCount repeated_tap_to_ready_ms=$samples $device")
+        report("repeated_tap_to_ready_ms=$samples $device")
         assertTrue("长目录重复打开超过 15 秒：$samples", samples.all { it < 15_000 })
+        measureFirstPage()
     }
 }
