@@ -107,6 +107,7 @@ from server import assistant_access, assistant_mcp
 from server import auto_backups, favorite_schedule, offline_dictionaries, reading_sync
 from server import shelves as _shelves
 from server import home_libraries
+from server import iiif_api as _iiif_api
 from server import opds_api as _opds_api
 from server.source_repository_api import bp as _source_repository_bp
 from server import source_rule_editor, novel_recap
@@ -158,6 +159,7 @@ app.register_blueprint(_source_repository_bp)
 app.register_blueprint(source_rule_editor.bp)
 app.register_blueprint(novel_recap.bp)
 app.register_blueprint(_opds_api.bp)
+app.register_blueprint(_iiif_api.bp)
 app.register_blueprint(home_libraries.bp)
 
 

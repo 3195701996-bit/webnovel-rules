@@ -499,6 +499,12 @@ def _book(title, authors, links, base, languages=None, description=""):
         url = address(base, link.get("href"))
         if mime == "application/zip" and urlsplit(url).path.lower().endswith(".cbz"):
             fmt = "cbz"
+        media_type = str(link.get("type", "")).lower()
+        if url and mime == "application/ld+json" and (
+            "iiif.io/api/presentation/" in media_type or "manifest" in rel
+        ) and (not rel or any(r in (ACQUIRE, ACQUIRE + "/open-access", "manifest", "alternate") for r in rel)):
+            choices.append(dict(title=_text(link.get("title")) or "IIIF 扫描册", url=url, format="iiif", sample=False))
+            continue
         if not url or not fmt or not any(r in (ACQUIRE, ACQUIRE + "/open-access", ACQUIRE + "/sample") for r in rel):
             continue
         label = _text(link.get("title")) or fmt.upper()

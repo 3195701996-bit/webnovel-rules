@@ -22,7 +22,7 @@ import java.util.Locale
 private fun JSONArray?.objects(): List<JSONObject> =
     (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
 
-private fun HttpText.catalogData(): JSONObject {
+internal fun HttpText.catalogData(): JSONObject {
     val data = runCatching { JSONObject(body) }.getOrNull()
     if (!ok || data == null) error(data?.optString("error")?.ifBlank { null } ?: "读取书目失败（HTTP $code）")
     return data
@@ -52,6 +52,11 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
     var acquiring by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val holder = rememberSaveableStateHolder()
+    var scan by rememberSaveable { mutableStateOf<String?>(null) }
+    scan?.let { initial ->
+        IiifCatalog(gateway, ep, initial) { scan = null }
+        return
+    }
     fun visit(url: String, query: String = "") {
         val request = Uri.Builder().appendQueryParameter("url", url.trim()).appendQueryParameter("query", query).build().toString()
         if (request != current) history = ArrayList(history + request)
@@ -87,6 +92,7 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                 holder.SaveableStateProvider(current) {
                     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (current.isEmpty()) {
+                            item { OutlinedButton(onClick = { scan = "" }) { Text("数字图书馆扫描册") } }
                             items(result?.optJSONArray("catalogs").objects()) { item ->
                                 OutlinedButton(onClick = { visit(item.getString("url")) }) { Text(item.getString("title")) }
                             }
@@ -147,6 +153,10 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                     val files = book.optJSONArray("files").objects()
                                     if (files.isEmpty()) Text("此项暂无可直接导入的版本")
                                     for (file in files) {
+                                        if (file.optString("format") == "iiif") {
+                                            TextButton(onClick = { scan = file.getString("url") }) { Text("打开扫描册") }
+                                            continue
+                                        }
                                         OutlinedButton(enabled = !acquiring, onClick = {
                                             acquiring = true; message = ""
                                             scope.launch {

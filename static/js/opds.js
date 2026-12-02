@@ -47,6 +47,10 @@
     const choices = document.createElement('div'); choices.className = 'actions'; row.append(choices);
     const status = document.createElement('span'); status.setAttribute('role','status'); row.append(status);
     for (const file of book.files) {
+      if (file.format === 'iiif') {
+        choices.append(link('打开扫描册', '/iiif?' + new URLSearchParams({manifest:file.url})));
+        continue;
+      }
       const button = document.createElement('button'); button.className = 'btn';
       button.textContent = (file.sample ? '下载试读 · ' : '加入书架 · ') + [file.title, file.size_label].filter(Boolean).join(' · ');
       button.onclick = async () => {
