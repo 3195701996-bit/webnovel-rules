@@ -245,7 +245,7 @@
 
 | 编号 | 入表状态 | 用户想做什么 | 本项目的差距与验收方法 | 一手依据 | 4.0.0 验收 |
 |---|---|---|---|---|---|
-| 123 | 缺少 | 把手机借给别人，只展示选中的几本书 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。用于同一设备临时借阅，使用机主自己的书目。 | [ReadEra 儿童模式](https://readera.org/) | 待核验 |
+| 123 | 缺少 | 把手机借给别人，只展示选中的几本书 | 本地选择可看的书，以简化书架进入；测试搜索、历史和系统返回路径，确认私人书名与封面不会出现。用于同一设备临时借阅，使用机主自己的书目。 | [ReadEra 儿童模式](https://readera.org/) | [Android API 35 与 Chrome 已验选书、封面、历史搜索隔离、返回与进程重开、机主验证退出](../android/verification/123-borrow-shelf/README.md) |
 | 124 | 缺少 | 让朗读器读对人名和多音字 | 给某本书添加发音替换，试读一句，核对屏幕、搜索和导出都保留原字。这个操作与改写正文的清洗规则用途不同。 | [Librera 发音规则](https://librera.mobi/faq/tts-replacements/) · [FBReader Premium 朗读](https://fbreader.org/android/reading-aloud) | [双端已验收按书发音与保留原文](4.0.0-development.md#给本书设置朗读发音) |
 | 125 | 缺少 | 把手机放回口袋，用耳机控制听读 | 实现朗读后验证蓝牙播放和暂停、来电中断、重新连接后恢复同一句；尤其关注锁屏之后的行为。 | [Moon+ Reader Pro 耳机与蓝牙按键](https://moondownload.com/faq.html) | [已接入 Android 耳机按键、锁屏媒体会话与同句续听](../android/app/src/androidTest/java/com/webnovel/mobile/PocketSpeechDeviceTest.kt)，实体蓝牙与真实来电待验 |
 | 126 | 缺少 | 只在阅读时使用自己习惯的角色译名 | 允许给某本译作设置显示名称，关闭后显示原文；复核正文检索、书签摘录和原书导出的含义。 | [Moon+ Reader Pro 名称替换](https://moondownload.com/faq.html) | [双端显示名、原文书签与导出已验](4.0.0-development.md#小说阅读时使用个人译名) |
