@@ -260,6 +260,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <link rel="stylesheet" href="/static/css/novel_speech.css">
 <link rel="stylesheet" href="/static/css/novel_reader_tools.css">
 <link rel="stylesheet" href="/static/css/reader_timeline.css">
+{% if not private %}<link rel="stylesheet" href="/static/css/work_tabs.css">{% endif %}
 {% if private %}<link rel="stylesheet" href="/static/css/private_reading.css">
 <meta name="referrer" content="same-origin">
 <script>globalThis.readerPrivate = true;</script>{% endif %}
@@ -293,6 +294,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
     <button class="btn" type="button" data-keyboard-read>键盘阅读正文</button>
     <button class="btn" id="locations-open" type="button">书签与正文查找</button>
     <div id="publication-entries">
+    {% if not private %}<button class="btn small" data-work-tabs-open type="button" aria-controls="work-tabs" aria-haspopup="dialog">作品页签</button>{% endif %}
       <button class="btn small" id="annotations-open" type="button" aria-controls="novel-annotations" aria-haspopup="dialog"
         aria-keyshortcuts="Alt+Shift+N" title="划线笔记（Alt+Shift+N）">划线笔记</button>
       <button class="btn small" id="references-open" type="button" aria-haspopup="dialog" aria-controls="novel-references">段落引用</button>
@@ -641,6 +643,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   </footer>
 </dialog>
 {% include 'reader_timeline.html' %}
+{% if not private %}{% include "work_tabs.html" %}{% endif %}
 <script src="/static/js/common.js"></script>
 <script src="/static/js/reader_timeline.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
@@ -824,6 +827,29 @@ async function init() {
   };
   _renderTocList();
   publication.refresh();
+  if (workTabEntry) {
+    const entry = workTabEntry;
+    workTabEntry = null;
+    if (entry.missing) {
+      requireChapterChoice('这个作品页签已关闭，请从目录选择章节。');
+      return;
+    }
+    if (entry.position) {
+      const p = entry.position;
+      const matches = BOOK.chapters.filter(ch => ch.url === p.url);
+      requireChapterChoice('正在核对页签保存的原文…');
+      try {
+        const hasAnchor = Number.isInteger(p.offset) ||
+          (Number.isFinite(p.fraction) && p.fraction >= 0 && p.fraction <= 1);
+        if (matches.length !== 1 || !p.url || !p.revision || !Number.isInteger(p.paragraph) ||
+            p.paragraph < -1 || !hasAnchor) throw Error('原章节或位置无法唯一定位');
+        await readJump({...p, index:matches[0].index}, () => true, closeReaderToc, {restoreTab:true});
+      } catch (error) {
+        requireChapterChoice('无法恢复页签位置，请从目录选择章节。' + error.message);
+      }
+      return;
+    }
+  }
   if (readTextEntry !== null) {
     const token = readTextEntry;
     readTextEntry = null;
@@ -1054,6 +1080,7 @@ function savePos() {
   // 保存 章节+章内滚动百分比（节流调用）
   const pos = _currentPos();
   if (!pos) return;
+  window.readerWorkTabs?.save();
   try { localStorage.setItem(STORE_KEY, JSON.stringify(pos)); } catch (e) {}
   // 服务器同步（跨设备不丢；节流由调用方保证）
   // 进度未读到之前不写服务器：否则"读取失败→回退第 1 章"会把两端进度一起改坏
@@ -1447,7 +1474,7 @@ function readJump(...args) {
   const pending = beginJump();
   return recapReader.duringJump(pending, () => readChapterJump(pending, ...args));
 }
-async function readChapterJump(pending, target, active, close, {selection, chapterStart = false, verifyRange} = {}) {
+async function readChapterJump(pending, target, active, close, {selection, chapterStart = false, verifyRange, restoreTab = false} = {}) {
   const current = () => pending() && active();
   const stale = '目标位置已变更，请刷新阅读器后重新选择';
   const local = localCatalog ? readerCatalog.localTarget(target.index, target.url) : null;
@@ -1483,6 +1510,11 @@ async function readChapterJump(pending, target, active, close, {selection, chapt
     window._chCache.invalidate(ch.index);
     currentIdx = ch.index;
     renderChapter(ch);
+  }
+  if (restoreTab) {
+    // The reader tools observer sets the visible top edge of a newly opened chapter.
+    await Promise.resolve();
+    if (!current()) return;
   }
   if (!chapterStart) {
     readerLayout.place(target, true);
@@ -1921,6 +1953,14 @@ window.novelSpeech = bindNovelSpeech({book:KEY, chapter:() => displayedChapter,
 const isMapEntry = new URLSearchParams(location.search).has('map_hit');
 let readTextEntry = new URLSearchParams(location.search).get(isMapEntry ? 'map_hit' : 'read_hit');
 let topicAnnotation = new URLSearchParams(location.search).get('annotation');
+function novelTabWork() {
+  return {kind:'novel', key:KEY, title:BOOK?.name || KEY, local:localCatalog};
+}
+let workTabEntry = window.readerWorkTabs?.entry(novelTabWork());
+window.readerWorkTabs?.bindReader(novelTabWork, () => {
+  if (!_progressReady || chapterSeek.previewing() || !displayedChapter || $('#paper').hasAttribute('aria-busy')) return null;
+  return chapterPosition(readerLayout.reflowPosition());
+});
 init();
 </script>
 {% if not private %}<script src="/static/js/book_activity_sessions.js"></script>

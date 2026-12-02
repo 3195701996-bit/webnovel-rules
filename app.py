@@ -843,7 +843,7 @@ def diagnostics_page():
 
 @app.route("/library")
 def library_page():
-    return render_template("library.html", desktop_settings=not _IS_MOBILE)
+    return private_reading.render_reader("library.html", desktop_settings=not _IS_MOBILE)
 
 
 @app.route("/tasks_page")

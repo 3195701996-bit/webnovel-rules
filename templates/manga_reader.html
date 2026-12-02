@@ -208,6 +208,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   #reader-download-row .nav-btn { width:100%; }
 }
 </style>
+{% if not private %}<link rel="stylesheet" href="/static/css/work_tabs.css">{% endif %}
 <link rel="stylesheet" href="/static/css/manga_reader_hand_layout.css">
 <link rel="stylesheet" href="/static/css/reader_timeline.css">
 {% if private %}<link rel="stylesheet" href="/static/css/private_reading.css">
@@ -390,6 +391,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <button class="close" aria-label="关闭目录" onclick="toggleToc(false)">✕</button>
   </div>
   <div style="padding:8px 12px;border-bottom:1px solid var(--border);">
+    {% if not private %}<button class="btn small" data-work-tabs-open type="button" aria-controls="work-tabs" aria-haspopup="dialog">作品页签</button>{% endif %}
     <input id="toc-search" placeholder="🔍 搜索章节…" style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:.82rem;"
       oninput="renderToc(this.value)">
   </div>
@@ -443,6 +445,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/reader_gamepad.js"></script>
 {% if private %}<script src="/static/js/private_reading.js"></script><script>bindPrivateReaderExit();</script>
 {% elif not from_list %}<script src="/static/js/work_parent.js"></script>{% endif %}
+{% if not private %}{% include "work_tabs.html" %}{% endif %}
 <script src="/static/js/manga_reader_hand_layout.js"></script>
 <script>
 const params = new URLSearchParams(location.search);
@@ -458,6 +461,17 @@ if (!globalThis.readerPrivate && SOURCE === 'komga' && /^[a-f0-9]{32}~/.test(CID
   });
 }
 let TITLE = params.get('title') || '';
+function mangaTabWork() {
+  return {kind:'manga', source:SOURCE, key:CID, title:TITLE || CID, local:LOCAL_CATALOG};
+}
+const mangaTabEntry = window.readerWorkTabs?.entry(mangaTabWork());
+if (mangaTabEntry?.position) {
+  const p = mangaTabEntry.position;
+  if (p.chapter_id && Number.isSafeInteger(p.page) && p.page > 0) {
+    params.set('chapter_id', p.chapter_id);
+    params.set('pg', String(p.page));
+  } else mangaTabEntry.missing = true;
+}
 let readerCover = '';
 // URL 显式指定章节（详情页点任意一话/从目录带 ch 参数, ch=0 即第 1 话）
 // → 优先; 只有完全不带 ch 参数(如书库直开)才恢复上次位置。
@@ -788,6 +802,7 @@ function saveProgress() {
   // 服务器历史未读到 → 不写（防"读取失败回退"覆盖两端进度）；联网后重试读取
   if (!_histReady) return;
   if (_resumeInexact) return;
+  window.readerWorkTabs?.save();
   const payload = {source: SOURCE, comic_id: CID, idx: chIdx,
     chapter_id: (chapters[chIdx].id || ''),
     chapter_label: (chapters[chIdx].name || ''),
@@ -950,6 +965,12 @@ async function loadDetail() {
     mangaStripHint.setTags(d.tags);
     readerCover = d.cover || '';
     _resume = d.resume || null;
+    if (mangaTabEntry?.missing) {
+      setReadingCatalog(d);
+      await restoreProgress();
+      if (!chapterChosen) $('#stage').textContent = '无法恢复作品页签，请从目录选择章节。';
+      return;
+    }
     if (!_urlChExplicit) {
       if (_resume && _resume.note) showResumeNote(_resume.note);
       setReadingCatalog(d);
@@ -978,6 +999,8 @@ async function loadDetail() {
     }
   } catch (e) {
     $('#stage').innerHTML = '<div class="chap-banner">加载失败: ' + esc(e.message || e) + '</div>';
+  } finally {
+    if (mangaTabEntry && !loading && !window._curImgs?.length) window.showReaderRecoveryControls();
   }
 }
 
@@ -1119,6 +1142,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     const slot = imgs.pageNumbers ? imgs.pageNumbers.indexOf(original) + 1 : original;
     if (slot < 1 || slot > imgs.length) {
       _curChId = ''; window._curImgs = []; loading = false;
+      if (mangaTabEntry) window.showReaderRecoveryControls();
       const first = imgs.pageNumbers?.[0] || 1;
       $('#stage').innerHTML = '<div class="chap-banner">原第 ' + original + ' 页当前不可读。<br><button class="ch-nav-btn" id="open-available-page">从原第 ' + first + ' 页阅读</button></div>';
       $('#open-available-page').onclick = () => { _resumeInexact = false; pg0 = first; gotoChapter(i, true); };
@@ -1165,6 +1189,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     $('#stage').innerHTML = '<div class="chap-banner">章节加载失败' + (e && e.name === 'AbortError' ? '（请求超时）' : '') + ': ' + esc(e.message || e) + '<br><small>可 <a href="javascript:gotoChapter(chIdx, false)">点击重试</a> 或 <a href="javascript:location.reload()">刷新页面</a></small></div>';
   }
   loading = false;
+  if (mangaTabEntry && !window._curImgs?.length) window.showReaderRecoveryControls();
 }
 document.addEventListener('visibilitychange', () => {
   // 切后台/锁屏：手机端最可靠的保存时机（beacon 保证送出）
@@ -1884,6 +1909,7 @@ function readerChapterUrl(i, initialPage = 1) {
     + '&chapter_id=' + encodeURIComponent(chapter.id) + '&pg=' + (initialPage ?? 0)
     + '&title=' + encodeURIComponent(TITLE || chapter.name || '')
     + (LOCAL_CATALOG ? '&catalog=local' : '')
+    + (globalThis.readerWorkTabs?.query() || '')
     + (globalThis.readerPrivate && params.get('read_list') && params.get('list_entry')
       ? '&' + new URLSearchParams({read_list:params.get('read_list'), list_entry:params.get('list_entry')}) : '')
     + (globalThis.readerPrivate ? '&private=1' + location.hash : '');
@@ -1909,6 +1935,13 @@ function downloadCurrent() {
   const c = chapters[chIdx];
   location.href = `/manga_download?source=${encodeURIComponent(SOURCE)}&cid=${encodeURIComponent(CID)}&title=${encodeURIComponent(TITLE || '')}&cover=${encodeURIComponent(readerCover)}&ch=${encodeURIComponent(c.name || '')}&chid=${encodeURIComponent(c.id || '')}&mode=single`;
 }
+window.readerWorkTabs?.bindReader(mangaTabWork, () => {
+  const chapter = chapters[chIdx], imgs = window._curImgs;
+  if (!_histReady || _resumeInexact || loading || !_curChId || chapter?.id !== _curChId || !imgs?.length) return null;
+  const slot = settings.mode === 'scroll' ? currentPage() - 1 : _pageIdx;
+  if (slot < 0 || slot >= imgs.length) return null;
+  return {chapter_id:chapter.id, page:imgs.pageNumbers?.[slot] ?? slot + 1, title:chapter.name};
+});
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
   $('#stage').innerHTML = '<div class="chap-banner">缺少作品信息。<a href="/manga">返回漫画浏览</a></div>';
@@ -1961,6 +1994,12 @@ function readerCenterEvent(event) {
     topBar.classList.toggle('hidden', hidden);
     bottomBar.classList.toggle('hidden', hidden);
   }
+  let recovering = false;
+  window.showReaderRecoveryControls = () => {
+    recovering = true;
+    cancelHide();
+    setHidden(false);
+  };
   window.hideReaderControls = () => { cancelHide(); setHidden(true); };
   function overlayOpen() {
     return document.getElementById('toc-panel').classList.contains('show')
@@ -1968,6 +2007,8 @@ function readerCenterEvent(event) {
   }
   window.scheduleReaderControlsHide = function() {
     cancelHide();
+    if (recovering && !window._curImgs?.length) return;
+    recovering = false;
     if (isHidden || draggingProgress || overlayOpen()) return;
     if (document.activeElement?.matches('#reader-top :focus-visible, #reader-bottom :focus-visible')) return;
     hideTimer = setTimeout(() => { hideTimer = null; setHidden(true); }, IDLE_HIDE_MS);

@@ -1,0 +1,16 @@
+<dialog id="work-tabs" aria-labelledby="work-tabs-title">
+  <header><h2 id="work-tabs-title">作品页签</h2><button type="button" class="btn" data-dismiss autofocus>返回</button></header>
+  <section data-reader-actions hidden>
+    <button type="button" class="btn" data-pin>固定当前作品</button>
+    <a class="btn" href="/library?tab=downloaded&amp;work_tabs=1">去书架选作品</a>
+  </section>
+  <form data-shelf-actions hidden>
+    <label>书架作品<select name="work" required></select></label>
+    <label>目录范围<select name="scope"><option value="local">本地目录</option><option value="full">完整目录</option></select></label>
+    <button class="btn" type="submit">固定到页签</button>
+    <button class="btn" type="button" data-reload>刷新书目</button>
+  </form>
+  <p role="status" aria-live="polite"></p>
+  <ul aria-label="已固定的作品"></ul>
+</dialog>
+<script src="/static/js/work_tabs.js"></script>
