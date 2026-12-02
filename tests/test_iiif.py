@@ -148,6 +148,25 @@ def test_composite_and_region_are_not_reported_as_a_full_canvas():
     assert all(not p["image"] and p["thumb"] for p in pages[:2])
 
 
+def test_canvas_size_checks_preview_when_body_dimensions_are_absent(collection):
+    _, root, _ = collection
+    lib = iiif.Library(root, root / "manga/downloads")
+    raw = survey.manifest()
+    canvas = raw["items"][0]
+    body = canvas["items"][0]["items"][0]["body"]
+    body.pop("width")
+    body.pop("height")
+    body["id"] = survey.BASE + "thumb/front"
+    page = iiif.parse(json.dumps(raw), survey.URL)["pages"][0]
+    with pytest.raises(ValueError, match="小于清单画布"):
+        lib.image(page)
+    body["id"] = survey.BASE + "image/cover"
+    page = iiif.parse(json.dumps(raw), survey.URL)["pages"][0]
+    assert lib.image(page)[0] == survey.plate("cover")
+    body.update(id=canvas["thumbnail"][0]["id"], width=90, height=120)
+    assert not iiif.parse(json.dumps(raw), survey.URL)["pages"][0]["image"]
+
+
 def test_chrome_opds_original_label_zoom_save_thumbnail_and_reopen(collection, reader_browser):
     from playwright.sync_api import expect
     _, _, upstream = collection

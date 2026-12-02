@@ -118,10 +118,13 @@ def parse(data, base):
         image, body = painting(row, v3, base, cid)
         thumb = image_link(row.get("thumbnail") or body.get("thumbnail"), base, True)
         dims = [body.get(k) if type(body.get(k)) is int and body[k] > 0 else 0 for k in ("width", "height")]
-        if image == thumb and not all(dims):
+        canvas_size = [row.get(k) if type(row.get(k)) is int and row[k] > 0 else 0 for k in ("width", "height")]
+        minimum = [0 if declared else canvas for declared, canvas in zip(dims, canvas_size)]
+        if image == thumb and (not all(dims) or any(d < c for d, c in zip(dims, canvas_size))):
             image = ""
+        revision = [image, dims, minimum] if any(minimum) else [image, dims]
         pages.append(dict(id=cid, key=digest(cid), label=label(row.get("label")), image=image, thumb=thumb,
-                          size=dims, revision=digest(json.dumps([image, dims]))))
+                          size=dims, minimum=minimum, revision=digest(json.dumps(revision))))
     mid = identifier(obj)
     if not isinstance(mid, str) or not mid.strip():
         raise ValueError("清单缺少作品标识")
@@ -177,7 +180,7 @@ class Library:
             stat = path.stat()
             if (info["bytes"], info["mtime"], info["ctime"]) == (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns):
                 return info
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             pass
         return None
 
@@ -209,6 +212,8 @@ class Library:
         fmt, w, h = page_info(data, page["label"] or "扫描页", FORMATS)
         if not thumb and any(expected and actual != expected for actual, expected in zip((w, h), page["size"])):
             raise ValueError("图像尺寸与清单声明的大图不符")
+        if not thumb and any(actual < floor for actual, floor in zip((w, h), page.get("minimum", ()))):
+            raise ValueError("图像小于清单画布，无法确认已取得大图")
         return data, FORMATS[fmt]
 
     def save(self, key, page):

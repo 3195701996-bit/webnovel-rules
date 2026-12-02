@@ -8,6 +8,7 @@ import com.chaquo.python.Python
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -44,7 +45,7 @@ class IiifScanDeviceTest {
     }
     @Test fun originalCanvasSelectedDownloadsAndOfflineReopen() {
         val ctx = inst.targetContext
-        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         val phase = InstrumentationRegistry.getArguments().getString("scanPhase").orEmpty()
         val gateway = EngineGateway(ctx)
         val ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
