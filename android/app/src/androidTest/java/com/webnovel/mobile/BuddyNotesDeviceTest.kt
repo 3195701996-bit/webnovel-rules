@@ -56,7 +56,12 @@ class BuddyNotesDeviceTest {
         ui.onAllNodes(hasText(secret, substring = true), useUnmergedTree = true).assertCountEquals(0)
         ui.onAllNodes(hasContentDescription(secret, substring = true), useUnmergedTree = true).assertCountEquals(0)
     }
-    private fun capture(name: String) {
+    private fun capture(name: String, visibleText: String) {
+        ui.onNodeWithText(visibleText).assertIsDisplayed()
+        ui.waitForIdle()
+        // Dialogs and DocumentsUI have separate surfaces. Let the system finish their transition.
+        inst.uiAutomation.waitForIdle(500, 5000)
+        android.os.SystemClock.sleep(400)
         val bitmap = inst.uiAutomation.takeScreenshot()
         try { File(ctx.getExternalFilesDir(null), "buddy136-$name.png").outputStream().use {
             assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -127,7 +132,7 @@ class BuddyNotesDeviceTest {
             } finally { privateClient.close() }
             preview()
             at(hasText("可见 0 条，待解锁 1 条"))
-            noSecret(); capture("确认前")
+            noSecret(); capture("确认前", "确认接收共读文件")
             assertEquals(0, report(recipient).getInt("locked"))
             tap("取消")
             preview()
@@ -138,7 +143,7 @@ class BuddyNotesDeviceTest {
             at(hasText("待解锁留言 1 条")); noSecret()
             // The confirmation imported the previewed bytes even though the provider changed.
             tap("接收共读文件"); picker(false)
-            at(hasTestTag("buddy_status") and hasText("文件格式", substring = true))
+            at(hasTestTag("buddy_status") and hasText("共读 JSON 文件", substring = true))
             noSecret()
             Shell.run("cp $download/original $documentPath")
             preview()
@@ -162,7 +167,7 @@ class BuddyNotesDeviceTest {
             detailEntry()
             at(hasText("待解锁留言 1 条")); noSecret()
             assertEquals(0, report(recipient).getJSONArray("items").length())
-            capture("跳读重排仍锁定")
+            capture("跳读重排仍锁定", "待解锁留言 1 条")
             tap("返回"); back(); ui.openCachedNovel(recipientTitle)
             readChapter(names[1]); awaitPosition(recipient, urls[1], lines[1])
             readerEntry(); at(hasText("待解锁留言 0 条"))
@@ -171,7 +176,7 @@ class BuddyNotesDeviceTest {
             assertFalse(only.getBoolean("own"))
             assertEquals(names[1], only.getString("chapter"))
             ui.onAllNodesWithText("选入文件").assertCountEquals(0)
-            capture("读到原文后")
+            capture("读到原文后", secret)
             tap("删除"); tap("确认删除"); at(hasText("暂无可显示的留言。"))
         } finally {
             ui.activityRule.scenario.close()

@@ -23,7 +23,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -57,7 +56,7 @@ internal fun BuddyNotesDialog(gateway: EngineGateway, ep: EngineEndpoint, book: 
     var deleting by remember { mutableStateOf<BuddyMessage?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val operations = remember { Mutex() }
     suspend fun refresh() {
         page = null
@@ -77,21 +76,20 @@ internal fun BuddyNotesDialog(gateway: EngineGateway, ep: EngineEndpoint, book: 
         if (position !in fresh.positions) position = null
         page = fresh
     }
-    fun run(action: suspend () -> Unit) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            operations.withLock {
-                busy = true
-                message = ""
-                try { action() }
-                catch (e: CancellationException) { throw e }
-                catch (e: Exception) { message = e.localizedMessage ?: "操作失败，请重试。" }
-                finally { busy = false }
-            }
+    suspend fun perform(action: suspend () -> Unit) {
+        operations.withLock {
+            busy = true
+            message = ""
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = e.localizedMessage ?: "操作失败，请重试。" }
+            finally { busy = false }
         }
     }
-    LaunchedEffect(visit) {
+    fun run(action: suspend () -> Unit) { scope.launch { perform(action) } }
+    LaunchedEffect(api, visit) {
         if (files.visit != visit) files.reset(visit)
-        run { refresh() }
+        withContext(Dispatchers.Main.immediate) { perform { refresh() } }
     }
     fun leave() { files.reset(""); close() }
     fun goBack() {
