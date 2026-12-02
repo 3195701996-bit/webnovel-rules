@@ -1,4 +1,28 @@
-function bindMangaImageSettings(settings, saveSettings) {
+function bindMangaImageSettings(settings, saveSettings, paletteBookKey) {
+  const palette = document.getElementById('image-palette');
+  const inkStops = new Map([
+    ['cyanotype', [0x08172f, 0x163962, 0x337b9f, 0x8dbcca, 0xf6f1df]],
+    ['amber', [0x211526, 0x60334b, 0xa3584a, 0xe0a261, 0xfff2cb]],
+    ['jade', [0x10252c, 0x255549, 0x59916b, 0xadca9d, 0xf5f1da]],
+  ]);
+  function applyInk() {
+    const stops = inkStops.get(palette.value);
+    if (!stops) return;
+    for (const [channel, shift] of [['r', 16], ['g', 8], ['b', 0]]) {
+      const values = stops.map(rgb => ((rgb >> shift) & 255) / 255);
+      document.getElementById('image-ink-' + channel).setAttribute('tableValues', values.join(' '));
+    }
+  }
+  function saveInk() {
+    if (paletteBookKey) {
+      try {
+        if (palette.value) localStorage.setItem(paletteBookKey, palette.value);
+        else localStorage.removeItem(paletteBookKey);
+      } catch (_) { /* Display controls also work with storage disabled. */ }
+    }
+    applyInk();
+    apply();
+  }
   const contrast = document.getElementById('image-contrast');
   const saturation = document.getElementById('image-saturation');
   const invert = document.getElementById('image-invert');
@@ -22,10 +46,13 @@ function bindMangaImageSettings(settings, saveSettings) {
     const color = contrast.valueAsNumber >= 100
       ? `${saturationFilter} ${contrastFilter}`
       : `${contrastFilter} ${saturationFilter}`;
-    const filter = adjusted ? `${color} invert(${invert.checked ? 1 : 0})` : 'none';
+    const filters = [];
+    if (inkStops.has(palette.value)) filters.push('url("#reader-ink-palette")');
+    if (adjusted) filters.push(`${color} invert(${invert.checked ? 1 : 0})`);
+    const filter = filters.join(' ') || 'none';
     document.body.style.setProperty('--manga-image-filter', filter);
     // The transparent part of a lens crop shows the unfiltered matte behind the canvas.
-    document.body.toggleAttribute('data-image-adjusted', adjusted);
+    document.body.toggleAttribute('data-image-adjusted', filter !== 'none');
   }
 
   function save() {
@@ -41,12 +68,19 @@ function bindMangaImageSettings(settings, saveSettings) {
       save();
     });
   }
+  let storedInk;
+  try { if (paletteBookKey) storedInk = localStorage.getItem(paletteBookKey); } catch (_) {}
+  palette.value = inkStops.has(storedInk) ? storedInk : '';
+  applyInk();
+  palette.addEventListener('change', saveInk);
   invert.checked = settings.imageInvert === true;
   invert.addEventListener('change', save);
   reset.addEventListener('click', () => {
     for (const {input} of sliders) input.value = input.defaultValue;
     invert.checked = false;
-    save();
+    palette.value = '';
+    saveInk();
+    saveSettings();
   });
   apply();
 }

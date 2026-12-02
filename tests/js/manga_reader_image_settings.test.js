@@ -6,7 +6,7 @@ const {test} = require('node:test');
 const reader = fs.readFileSync('templates/manga_reader.html', 'utf8');
 const scriptName = 'manga_reader_image_settings.js';
 const script = fs.readFileSync('static/js/' + scriptName, 'utf8');
-const init = reader.match(/const SETTINGS_KEY = [\s\S]+?bindMangaImageSettings\(settings, saveSettings\);/)[0];
+const init = reader.match(/const SETTINGS_KEY = [\s\S]+?bindMangaImageSettings\(settings, saveSettings, paletteBookKey\);/)[0];
 const storageKey = 'manga_reader_settings';
 
 function openReader(storage) {
@@ -36,7 +36,7 @@ function openReader(storage) {
     body: {style:{setProperty:(name, value) => properties.set(name, value)},
       toggleAttribute:(name, enabled) => flags.set(name, enabled)},
   };
-  vm.runInNewContext(script + '\n' + init, {document, localStorage:storage});
+  vm.runInNewContext(script + '\n' + init, {document, localStorage:storage, SOURCE:'local_cbz', CID:'atlas', IDENTITY_SOURCE:s => s});
   return {get:id => controls.get('image-' + id), filter:() => properties.get('--manga-image-filter'),
     adjusted:() => flags.get('data-image-adjusted')};
 }

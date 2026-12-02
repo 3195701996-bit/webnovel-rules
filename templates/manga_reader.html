@@ -216,6 +216,18 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script>globalThis.readerPrivate = true;</script>{% endif %}
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
+  <defs>
+    <filter id="reader-ink-palette" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/>
+      <feComponentTransfer>
+        <feFuncR id="image-ink-r" type="table" tableValues="0 1"/>
+        <feFuncG id="image-ink-g" type="table" tableValues="0 1"/>
+        <feFuncB id="image-ink-b" type="table" tableValues="0 1"/>
+      </feComponentTransfer>
+    </filter>
+  </defs>
+</svg>
 {% if private %}<span class="private-indicator">无痕阅读</span>{% endif %}
 {% set src = request.args.get('source') %}
 {% set cid = request.args.get('cid') %}
@@ -326,6 +338,13 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
           <span class="percent" id="image-saturation-value" aria-hidden="true">100%</span>
           <input type="range" id="image-saturation" min="0" max="200" step="1" value="100">
           <button type="button" class="st-btn" id="image-saturation-reset" aria-label="恢复饱和度至 100%">恢复</button>
+        </div>
+        <div class="st-row">
+          <label class="st-label" for="image-palette">黑白页着色</label>
+          <select id="image-palette">
+            <option value="">原图</option><option value="cyanotype">蓝晒</option>
+            <option value="amber">琥珀</option><option value="jade">青玉</option>
+          </select>
         </div>
         <div class="st-row">
           <label class="st-label invert-label" for="image-invert"><input type="checkbox" id="image-invert">负片反相</label>
@@ -1453,7 +1472,9 @@ function saveSettings() {
   const stored = {...settings, mode:defaultReaderMode};
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(stored)); } catch(e) {}
 }
-bindMangaImageSettings(settings, saveSettings);
+const paletteBookKey = !globalThis.readerPrivate && SOURCE && CID
+  ? 'manga_ink:' + JSON.stringify([IDENTITY_SOURCE(SOURCE), CID]) : null;
+bindMangaImageSettings(settings, saveSettings, paletteBookKey);
 const syncTurnSettings = bindMangaTurnSettings(settings, saveSettings, refreshReaderPageZones);
 const fixedBackgrounds = new Map([['default', ''], ['black', '#000'], ['gray', '#555']]);
 if (!fixedBackgrounds.has(settings.background) && settings.background !== 'adaptive') settings.background = 'default';
