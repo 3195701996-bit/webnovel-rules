@@ -776,7 +776,6 @@ fun NovelReaderScreen(
     var landing by remember { mutableStateOf<ReaderLanding?>(null) }
     var preview by rememberSaveable(bookKey) { mutableStateOf<Pair<Int, String>?>(null) }
     var posPct by rememberSaveable(bookKey) { mutableIntStateOf(startPct) }
-    if (!loading && chapter?.downloaded == true) ReportNovelPage(bookKey, chapter.index, chapter.url, posPct, chapter.name)
     val cache = remember(bookKey) { LruCache<Int, ReaderChapter>(6) }
     var loadGeneration by remember(bookKey) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -1487,6 +1486,9 @@ fun NovelReaderScreen(
             }
         }
     }
+    // Keep conditional page reporting after the remembered reader state. Loading the first
+    // chapter must retain the local catalogue that supplies the previous and next buttons.
+    if (!loading && chapter?.downloaded == true) ReportNovelPage(bookKey, chapter.index, chapter.url, posPct, chapter.name)
 }
 
 @Composable
