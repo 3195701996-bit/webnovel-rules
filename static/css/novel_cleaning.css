@@ -98,3 +98,10 @@
   #repeated-footers [data-pages] span { grid-column:1/-1; }
   #repeated-footers .novel-cleaning-actions button { padding:.35rem .55rem; }
 }
+
+#recent-chapters[open] { display:flex; flex-direction:column; gap:.65rem; max-height:92dvh; }
+#recent-chapters :is(h2,p) { margin:0; }
+#recent-chapters select { min-height:44px; font:inherit; }
+#recent-chapters [data-rows] { min-height:0; overscroll-behavior:contain; }
+#recent-chapters section { padding:.6rem 0; border-top:1px solid var(--border); }
+#recent-chapters section p { white-space:pre-wrap; }

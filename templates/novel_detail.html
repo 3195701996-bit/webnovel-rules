@@ -184,6 +184,7 @@
       <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
       <div class="ops-row" id="ops-row" style="display:none;">
         <button class="op-btn" id="check-btn">↻ 检查更新</button>
+        <button class="op-btn" id="recent-chapters-open" type="button" aria-haspopup="dialog" hidden>复查最近章节</button>
         <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
         <button class="op-btn" id="clean-btn" type="button">清洗预览</button>
         <button class="op-btn" id="txt-chapters-btn" type="button" aria-haspopup="dialog" hidden>调整分章</button>
@@ -258,6 +259,17 @@
   </div>
 </dialog>
 {% include 'related_dialog.html' %}
+<dialog class="novel-cleaning" id="recent-chapters" aria-labelledby="recent-title">
+  <h2 id="recent-title">复查最近章节</h2>
+  <label>复查本地目录末尾
+    <select aria-label="复查范围"><option value="3">3 章</option><option value="5">5 章</option><option value="10">10 章</option></select>
+  </label>
+  <p>联网核对这些章节，并查看书源末尾同样范围内的新增章。保留已下载版本。</p>
+  <p role="status"></p>
+  <div class="novel-cleaning-content" data-rows></div>
+  <div class="novel-cleaning-actions"><button type="button" data-close>关闭</button><button type="button" data-start>开始复查</button></div>
+</dialog>
+<script src="/static/js/novel_recent_chapters.js"></script>
 {% include 'novel_cleaning_rules.html' %}
 {% include 'novel_cleaning_batches.html' %}
 <dialog id="repeated-footers" class="novel-cleaning" aria-labelledby="repeated-title">
@@ -500,6 +512,7 @@ async function loadLibraryMode() {
     const originalFile = $('#original-file');
     originalFile.hidden = !d.original_format;
     if (d.original_format) originalFile.href = '/api/books/' + encodeURIComponent(KEY) + '/original';
+    $('#recent-chapters-open').hidden = !!d.local_import || localCatalog || !d.book_url;
     $('#check-btn').onclick = () => checkUpdate(KEY);
     $('#missing-btn').onclick = async (ev) => {
       // C01: 服务端拒绝/断网/错误页如实提示，不假成功；按钮 finally 恢复
@@ -885,6 +898,7 @@ const configureTxtChapters = KEY ? mountNovelTxtChapters(KEY) : null;
 if (KEY) {
   mountCatalogMatch("/api/books/" + encodeURIComponent(KEY) + "/catalog-match", loadLibraryMode);
   mountNovelMetadata({button: $('#metadata-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode});
+  mountRecentChapters(KEY, requestJSON);
   const openBatches = mountCleaningBatches(KEY, requestJSON, loadLibraryMode);
   $('#clean-batches-open').onclick = () => openBatches();
   mountNovelCleaning({button: $('#clean-btn'), key: KEY, request: requestJSON, reload: loadLibraryMode, mountRules: mountNovelCleaningRules, mountFooters: mountRepeatedFooters, openBatches});
