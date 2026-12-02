@@ -827,6 +827,32 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         entryPage = 1
         chapterId = target.id
     }
+    var gapPrompt by remember(chapterIdx, catalog) { mutableStateOf<MangaGapPrompt?>(null) }
+    var recordedOpen by remember { mutableStateOf(false) }
+    fun requestChapter(index: Int) {
+        val target = chapters.getOrNull(index) ?: return
+        if (gapPrompt != null) return
+        val gap = mangaChapterGap(chapters, chapterIdx, index)
+        if (gap == null) openChapter(index) else {
+            handsFree.stop()
+            toolsOpen = false
+            gapPrompt = MangaGapPrompt(gap, target.label) { openChapter(index) }
+        }
+    }
+    gapPrompt?.let {
+        MangaGapDialog(it, local = true, incomplete = false, dismiss = { gapPrompt = null },
+            catalog = { recordedOpen = true })
+    }
+    if (recordedOpen) {
+        val readable = remember(chapters) { chapters.mapTo(HashSet()) { it.id } }
+        AlertDialog(onDismissRequest = { recordedOpen = false }, title = { Text("完整目录 · 本机记录") },
+            text = { LazyColumn {
+                items(catalog.recordedChapters.size) { i ->
+                    val row = catalog.recordedChapters[i]
+                    Text(row.label + if (row.id in readable) " · 本地可读" else " · 未下载")
+                }
+            } }, confirmButton = { TextButton(onClick = { recordedOpen = false }) { Text("关闭") } })
+    }
     fun leaveReader() {
         // The shell retains saveable destination state on pop. End this session on either back action.
         handsFree.stop()
@@ -928,10 +954,10 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                 OutlinedButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0,
                     modifier = Modifier.weight(1f)) { Text("上一话") }
-                OutlinedButton(onClick = { openChapter(chapterIdx + 1) },
+                OutlinedButton(onClick = { requestChapter(chapterIdx + 1) },
                     enabled = chapterIdx < chapters.size - 1,
                     modifier = Modifier.weight(1f)) { Text("下一话") }
-                TextButton(onClick = { nextUnread?.let(::openChapter) }, enabled = nextUnread != null,
+                TextButton(onClick = { nextUnread?.let(::requestChapter) }, enabled = nextUnread != null,
                     modifier = Modifier.weight(1f).testTag("offline_manga_next_unread")) {
                     Text(if (history?.isSuccess == true && nextUnread == null) "后续无未读" else "下一条未读")
                 }
@@ -941,7 +967,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val imageInView by remember(listState, images) {
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
-        VisibleReading("manga", (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !halfOpen && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
+        VisibleReading("manga", gapPrompt == null && !recordedOpen && (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !halfOpen && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(
@@ -1016,8 +1042,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     imageFilter = imageControls.filter, pigment = imageControls.pigment,
                     contentModifier = Modifier.fillMaxSize()
                         .scrollingReaderController(listState, guide.slot < 0 && !handsFree.menu && !imageControls.open && !turnDialog &&
-                            !timelineOpen && !toolsOpen && !tocOpen && images.isNotEmpty(), shortcuts = turnSettings,
-                            onChapter = { openChapter(chapterIdx + it) },
+                            !timelineOpen && !toolsOpen && !tocOpen && !recordedOpen && gapPrompt == null && images.isNotEmpty(), shortcuts = turnSettings,
+                            onChapter = { requestChapter(chapterIdx + it) },
                             onMenu = {
                                 handsFree.stop()
                                 if (handPrefs.hand == MangaToolbarHand.Default) handsFree.menu = true else toolsOpen = true

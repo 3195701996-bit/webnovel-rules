@@ -568,9 +568,14 @@ object OfflineStore {
         private val labels: Map<String, String>,
         private val aliases: Map<String, String>,
         val rightToLeft: Boolean = false,
+        private val groups: Map<String, String> = emptyMap(),
     ) {
         val readingChapters by lazy {
-            chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), "") }
+            chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty()) }
+        }
+        val recordedChapters by lazy {
+            val known = labels.map { (id, label) -> MangaChapter(stableId(id), label, groups[id].orEmpty()) }
+            (known + readingChapters).distinctBy { it.id }
         }
         private val localIds by lazy { chapters.mapTo(HashSet()) { it.first } }
         // Include undownloaded manifest rows when deciding whether an old label is unique.
@@ -780,7 +785,8 @@ object OfflineStore {
             { it.first },
         ))
         val direction = roots.firstNotNullOfOrNull { it.direction?.takeIf { d -> d == "rtl" || d == "ltr" } }
-        return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById, direction == "rtl")
+        return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById, direction == "rtl",
+            metadata.mapValues { it.value.group })
     }
 
     private data class MangaChapterMetadata(
@@ -791,6 +797,7 @@ object OfflineStore {
         val sortNumber: Double,
         val sortVolume: Double,
         val sortName: String,
+        val group: String,
     )
 
     /** Use the persisted source catalog for both completeness checks and volume-first reading. */
@@ -814,6 +821,7 @@ object OfflineStore {
                         sortNumber = sort.second,
                         sortVolume = sort.third,
                         sortName = name,
+                        group = row.optString("group"),
                     ))
                 }
             }

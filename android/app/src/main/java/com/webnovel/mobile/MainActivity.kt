@@ -837,7 +837,8 @@ private fun HomeScaffold(
                         top.index, top.page, loader, onBack = pop,
                         startTrusted = top.trusted, resumeNote = top.note,
                         startChapterId = top.startChapterId, startLabel = top.startLabel,
-                        localCatalog = top.localCatalog, requireChapterId = top.requireChapterId)
+                        localCatalog = top.localCatalog, requireChapterId = top.requireChapterId,
+                        onFullCatalog = { push(Dest.MangaDetail(top.source, top.comicId)) })
                     is Dest.Explore -> ExploreScreen(gateway, ready, loader, push, onBack = pop)
                     is Dest.HomeLibraries -> HomeLibraryScreen(gateway, ready, top, push, pop)
                     is Dest.MangaSources -> MangaSourceListScreen(gateway, ready, push, onBack = pop)

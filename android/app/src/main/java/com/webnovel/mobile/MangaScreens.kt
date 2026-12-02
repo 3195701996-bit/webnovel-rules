@@ -1587,6 +1587,7 @@ fun MangaReaderScreen(
     onVisibleDecodedChapter: ((String) -> Unit)? = null,
     readListControls: (@Composable () -> Unit)? = null,
     requireChapterId: Boolean = false,
+    onFullCatalog: (() -> Unit)? = null,
 ) = key(source, comicId, localCatalog) {
     ReadingScreenAwake()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -1907,11 +1908,28 @@ fun MangaReaderScreen(
     val unreadEnabled = !loading && hasFollowingChapter && (
         historyState == MangaReadHistoryState.Failed ||
             (historyState == MangaReadHistoryState.Ready && nextUnread != null))
-    fun stepChapter(step: Int) {
-        val target = chapterIndex + step
-        if (loading || detail?.readingChapters?.getOrNull(target) == null) return
+    var gapPrompt by remember(catalog, chapterIndex) { mutableStateOf<MangaGapPrompt?>(null) }
+    fun requestChapter(target: Int, firstAvailable: Boolean = false) {
+        val chapter = catalog.getOrNull(target) ?: return
+        if (loading || gapPrompt != null) return
         handsFree.stop()
-        scope.launch { loadChapter(target, saveCurrent = true) }
+        val open: () -> Unit = {
+            scope.launch { loadChapter(target, firstAvailable = firstAvailable, saveCurrent = true) }
+        }
+        val gap = mangaChapterGap(catalog, chapterIndex, target)
+        if (gap == null) open() else gapPrompt = MangaGapPrompt(gap, chapter.label, open)
+    }
+    fun stepChapter(step: Int) = requestChapter(chapterIndex + step)
+
+    gapPrompt?.let { prompt ->
+        MangaGapDialog(prompt, localCatalog || detail?.localOnly == true, detail?.catalogIncomplete == true,
+            dismiss = { gapPrompt = null },
+            catalog = {
+                if (!privateReading && source != "local_cbz" && onFullCatalog != null) onFullCatalog()
+                else showToc = true
+            },
+            catalogLabel = if ((privateReading || onFullCatalog == null) && localCatalog && source != "local_cbz")
+                "查看本地目录" else "查看完整目录")
     }
 
     fun openNextUnread() {
@@ -1920,7 +1938,7 @@ fun MangaReaderScreen(
             return
         }
         val target = nextUnread ?: return
-        scope.launch { loadChapter(target, firstAvailable = true, saveCurrent = true) }
+        requestChapter(target, firstAvailable = true)
     }
 
     // 同作品的完整/本地目录是两种不同阅读会话；切换时取消旧加载并取对应目录。
@@ -2366,7 +2384,7 @@ fun MangaReaderScreen(
                     }
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
                     val pageVisible = if (guide.slot >= 0) guide.displayed[guide.slot] != null else visible.any { settled[it] == true }
-                    val chapterVisible = !leaving && !loading && loadedChapterId == ch.id &&
+                    val chapterVisible = gapPrompt == null && !leaving && !loading && loadedChapterId == ch.id &&
                         !halfOpen && !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
                         scan.slot < 0 && !imageControls.open && pageVisible
@@ -2435,7 +2453,7 @@ fun MangaReaderScreen(
                                     })
                                 }
                             }
-                            .readerController(guide.slot < 0 && !showTimeline && !showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
+                            .readerController(gapPrompt == null && guide.slot < 0 && !showTimeline && !showToc && !showPageMarks && !choosingBackground && !choosingPrefetch &&
                                 !choosingDirection && !handsFree.menu && !imageControls.open && !toolsOpen && !turnDialog && !stripSettingsOpen,
                                 paged = paged, rtl = rtl, requestFocus = !controlsVisible, shortcuts = turnSettings,
                                 onPage = { turnPage(it) },
@@ -2637,10 +2655,7 @@ fun MangaReaderScreen(
                             Spacer(Modifier.height(16.dp))
                             Row(Modifier.fillMaxWidth().background(bg), horizontalArrangement = Arrangement.Center) {
                                 OutlinedButton(
-                                    onClick = {
-                                        userNavigated = true
-                                        stepChapter(1)
-                                    },
+                                    onClick = { stepChapter(1) },
                                     enabled = chapterIndex + 1 < d.readingChapters.size,
                                 ) { Text("下一话") }
                                 OutlinedButton(onClick = ::openNextUnread, enabled = unreadEnabled,

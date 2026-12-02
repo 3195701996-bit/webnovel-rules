@@ -613,6 +613,7 @@ data class MangaDetail(
     val originalTitle: String? = null,
     val originalDescription: String? = null,
     val contentTopics: List<ContentTopic> = mangaSourceTopics(source, tags),
+    val catalogIncomplete: Boolean = false,
 ) {
     /** 阅读目录：卷漫画没有普通 chapters，卷本身就是可下载/可阅读单元。 */
     val readingChapters: List<MangaChapter> by lazy(LazyThreadSafetyMode.NONE) {
@@ -1189,6 +1190,8 @@ object EngineData {
             }
         }
         return MangaDetail(
+            catalogIncomplete = o.optString("warning").isNotBlank() || o.optBoolean("offline") ||
+                o.optBoolean("gone") || o.optBoolean("fallback") || !o.optBoolean("catalog_complete", true),
             source = o.optString("source"),
             // 0.64.0：**身份一律取 `comic_id`**（服务端四条返回路径都已兜底给出），
             // 只有旧包缺字段时才退回 "id"。此前固定读 "id"：源的 `d.id` 与请求用的

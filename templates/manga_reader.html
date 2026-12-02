@@ -11,6 +11,13 @@
 <link rel="stylesheet" href="/static/css/manga_dialogue.css">
 <link rel="stylesheet" href="/static/css/manga_scan_preview.css">
 <style>
+#chapter-gap { width:min(28rem,calc(100% - 2rem)); margin:auto; padding:1.25rem;
+  color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:12px; }
+#chapter-gap::backdrop { background:rgba(0,0,0,.60); }
+#chapter-gap h2 { margin:0; font-size:1.12rem; }
+#chapter-gap p { margin:.75rem 0 1rem; line-height:1.55; overflow-wrap:anywhere; }
+#chapter-gap form { display:flex; gap:.5rem; flex-wrap:wrap; }
+#chapter-gap .btn { min-height:44px; }
 .reader-top { display:flex; align-items:center; gap:10px; padding:10px 14px; position:fixed; top:0; left:0; right:0; background:var(--bg); z-index:70; border-bottom:1px solid var(--border); transform:translateY(0); transition:transform 200ms ease; }
 .reader-top.hidden { transform:translateY(-100%); }
 .reader-top .back { display:inline-grid; place-items:center; min-width:48px; min-height:48px; text-decoration:none; color:var(--text); font-size:1.2rem; }
@@ -432,6 +439,15 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   <div class="toc-list" id="toc-list" tabindex="-1" role="group" aria-label="章节目录"></div>
 </div>
 
+<dialog id="chapter-gap" aria-labelledby="chapter-gap-title" aria-describedby="chapter-gap-note">
+  <h2 id="chapter-gap-title">跨话前确认</h2>
+  <p id="chapter-gap-note"></p>
+  <form method="dialog">
+    <button class="btn" value="cancel" autofocus>取消</button>
+    <button class="btn" value="catalog">查看完整目录</button>
+    <button class="btn" value="continue">继续阅读</button>
+  </form>
+</dialog>
 <dialog id="scan-preview" aria-labelledby="scan-title">
   <header><h2 id="scan-title">扫描页增强</h2><button class="btn" type="button" id="scan-close" autofocus>关闭</button></header>
   <div class="scan-actions"><span id="scan-page"></span>
@@ -485,6 +501,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_reader_guided.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
+<script src="/static/js/manga_chapter_gap.js"></script>
 <script src="/static/js/reader_gamepad.js"></script>
 {% if private %}<script src="/static/js/private_reading.js"></script><script>bindPrivateReaderExit();</script>
 {% elif not from_list %}<script src="/static/js/work_parent.js"></script>{% endif %}
@@ -1075,7 +1092,10 @@ function detailApiUrl() {
     + (LOCAL_CATALOG ? '?catalog=local' : '');
 }
 
+let gapCatalogScope = '';
 function setReadingCatalog(detail) {
+  gapCatalogScope = detail.local_only ? 'local' :
+    detail.warning || detail.offline || detail.gone || detail.fallback || detail.catalog_complete === false ? 'partial' : '';
   reserveOnlineCatalog = !detail.local_only && !detail.offline && !detail.gone;
   reserveReader?.configured(detail.offline_reserve_enabled);
   // 与详情页、APK 和服务端 resume.index 共用顺序：卷在前，单章在后。
@@ -1426,7 +1446,7 @@ function handleReaderNavigationKey(e) {
       if (from < 0) return;
     }
     const index = from + (next ? 1 : -1);
-    if (index >= 0 && index < chapters.length) jumpChapter(index);
+    if (index >= 0 && index < chapters.length) jumpChapter(index, 1, null, from);
     else if (!loading && _curChId && settings.mode === 'scroll') window.scrollTo(0, next ? document.body.scrollHeight : 0);
     return;
   }
@@ -1476,7 +1496,7 @@ function renderToc(filter) {
     btn.onclick = () => { toggleToc(false); jumpChapter(i); };
     list.appendChild(btn);
   });
-  document.getElementById('toc-count').textContent = '共 ' + chapters.length + ' 话';
+  document.getElementById('toc-count').textContent = '共 ' + chapters.length + ' 话' + (kw ? ' · 已筛选，翻话沿用原目录顺序' : '');
   // 当前章节滚动到可视区
   const active = list.querySelector('.toc-item.active');
   if (active) active.scrollIntoView({block:'center'});
@@ -1744,7 +1764,7 @@ function renderChapterNavigation(chName) {
       ' onclick="jumpChapter(chIdx-1)">← 上一话</button>' +
     '<span class="ch-nav-name">' + esc(chName) + '</span>' +
     '<button class="ch-nav-btn" id="' + prefix + '-next" ' + (chIdx >= chapters.length - 1 ? 'disabled' : '') +
-      ' onclick="jumpChapter(chIdx+1)">下一话 →</button>' +
+      ' onclick="jumpChapter(chIdx+1, 1, null, chIdx)">下一话 →</button>' +
     '<button class="ch-nav-btn" id="next-unread" aria-describedby="unread-status">下一条未读</button>' +
     '<p class="ch-nav-status" id="unread-status" role="status"></p>';
   $('#stage').appendChild(nav);
@@ -1769,7 +1789,7 @@ function updateUnreadNavigation() {
     target < 0 ? '当前目录后面没有可读的未读章节' : '';
   button.onclick = target < 0 ? null : () => {
     const startAtAvailablePage = LOCAL_CATALOG && partialChapterIds.has(String(chapters[target].id));
-    jumpChapter(target, startAtAvailablePage ? null : 1);
+    jumpChapter(target, startAtAvailablePage ? null : 1, null, chIdx);
   };
 }
 
@@ -1975,7 +1995,48 @@ function readerChapterUrl(i, initialPage = 1) {
       ? '&' + new URLSearchParams({read_list:params.get('read_list'), list_entry:params.get('list_entry')}) : '')
     + (globalThis.readerPrivate ? '&private=1' + location.hash : '');
 }
-function jumpChapter(i, initialPage = 1, manifest = null) {
+function confirmChapterGap(range, targetLabel, proceed) {
+  const dialog = $('#chapter-gap');
+  if (dialog.open) return;
+  const scope = LOCAL_CATALOG || gapCatalogScope === 'local' ? '本地目录只列出可读章节。' :
+    gapCatalogScope === 'partial' ? '来源目录可能不完整。' : '当前目录的话号不连续。';
+  $('#chapter-gap-note').textContent = scope + '可能缺少第 ' + range + ' 话。要继续至「' + targetLabel + '」吗？';
+  dialog.querySelector('[value=catalog]').textContent = globalThis.readerPrivate && LOCAL_CATALOG && SOURCE !== 'local_cbz' ? '查看本地目录' : '查看完整目录';
+  dialog.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const action = event.submitter?.value;
+    dialog.close();
+    if (action === 'continue') proceed();
+    if (action !== 'catalog') return;
+    if (SOURCE === 'local_cbz' || globalThis.readerPrivate) {
+      $('#toc-search').value = '';
+      toggleToc(true);
+    } else {
+      const url = new URL('/manga_detail', location.origin);
+      url.searchParams.set('source', SOURCE);
+      url.searchParams.set('id', CID);
+      location.assign(url.pathname + url.search + (globalThis.readerWorkTabs?.query() || ''));
+    }
+  };
+  dialog.showModal();
+}
+
+function jumpChapter(i, initialPage = 1, manifest = null, from = null) {
+  if (from !== null) {
+    const range = mangaChapterGap(chapters, from, i);
+    if (range) {
+      const entry = chapters[from], target = chapters[i], start = chIdx;
+      confirmChapterGap(range, target.name || target.id, () => {
+        if ((chIdx === start || chIdx === from) &&
+            chapters[from]?.id === entry.id && chapters[i]?.id === target.id) {
+          jumpChapter(i, initialPage, manifest);
+        } else {
+          showResumeNote('当前章节已变化，请重新选择下一话。');
+        }
+      });
+      return;
+    }
+  }
   if (i < 0 || i >= chapters.length || (loading && i === chIdx)) return;
   const chapterUrl = readerChapterUrl(i, initialPage);
   if (!chapterUrl) { showResumeNote('章节缺少可用标识，请返回刷新目录；未打开其他章节。'); return; }
@@ -2180,7 +2241,7 @@ bindReaderGamepad({
     if (horizontal && settings.mode !== 'scroll' && window._curImgs.rtl) delta = -delta;
     $(delta < 0 ? '#reader-prev-page' : '#reader-next-page').click();
   },
-  chapter(delta) { jumpChapter(chIdx + delta); },
+  chapter(delta) { jumpChapter(chIdx + delta, 1, null, chIdx); },
   back() { $('#work-parent').click(); }
 });
 
