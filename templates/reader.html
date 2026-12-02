@@ -269,7 +269,8 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 {% if private %}<span class="private-indicator">无痕阅读</span>{% endif %}
 <button type="button" id="reveal-reader-tools" hidden>显示阅读工具</button>
 <button type="button" class="btn" data-keyboard-read id="keyboard-reading-entry">从当前位置键盘阅读正文</button>
-<p id="keyboard-reading-help" hidden>↑↓ 移段，←→ 移字，Home / End 到段首或段末。按住 Shift 选文，Alt + Shift + N 划线或查看笔记，Alt + Shift + D 查词，Esc 退出键盘阅读。</p>
+<p id="keyboard-reading-help" hidden>↑↓ 移段，←→ 移字，Home / End 到段首或段末。按住 Shift 选文，Alt + Shift + N 划线或查看笔记，Alt + Shift + D 查词，Alt + Shift + I 播报当前位置，Esc 退出键盘阅读。</p>
+<span id="keyboard-reading-position" role="status" aria-live="polite" aria-atomic="true"></span>
 <span id="keyboard-reading-caret" aria-hidden="true" hidden></span>
 <header class="topbar novel-reader-header">
   <a class="btn{% if private %} private-exit{% endif %}" id="work-parent" data-reader-back
@@ -1825,7 +1826,7 @@ annotations = bindNovelAnnotations({
   }
 });
 bindNovelKeyboardReading({layout:readerLayout, guide:readingGuide, projectionAt, closeToc:closeReaderToc,
-  navigation:() => _gotoSeq});
+  navigation:() => _gotoSeq, chapter:() => displayedChapter, pageLabel:publication.pageLabel});
 bindNovelLocations({
   key: KEY, beginJump, getHanMode, getAliasRules,
   visible() {

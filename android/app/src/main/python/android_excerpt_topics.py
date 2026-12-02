@@ -4,17 +4,7 @@ from pathlib import Path
 
 from engine import annotation_archive as archive
 from engine import annotation_topics, novel_annotations as marks
-from engine.novel_metadata import overlay_metadata
-
-
-def _book(directory):
-    state_file = directory / "_state.json"
-    if directory.is_symlink() or state_file.is_symlink() or not state_file.is_file():
-        raise ValueError("原版本已移除")
-    state = json.loads(state_file.read_text(encoding="utf-8"))
-    if not isinstance(state.get("chapters"), list):
-        raise ValueError("原版本目录不可用")
-    return overlay_metadata(str(state_file), state)
+from android_local_edition import load as _book
 
 
 def _has_backup(directory, state):

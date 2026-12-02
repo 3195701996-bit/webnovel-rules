@@ -308,3 +308,43 @@ def test_jump_and_return_follow_verified_urls_through_toc_reorder(reader):
     page.get_by_role('button', name='返回跳转前位置').click()
     visible_target(page, -1)
     expect(page.locator('#chapter-list .current')).to_have_text('2. 调查记录 1')
+
+
+@pytest.mark.parametrize("labels,expected", [
+    ([(0, "41"), (1, "42")], "调查记录 1，纸书第 42 页，第 3 段"),
+    ([(0, "41"), (1, "42"), (1, "42a")], "调查记录 1，第 3 段"),
+    ([], "调查记录 1，第 3 段"),
+])
+def test_announce_at_keyboard_caret_and_continue_same_sentence(reader, labels, expected):
+    page, start, nav, payloads, _, _ = reader
+    ch = payloads[1]
+    ch["content"] = "\n".join([ch["name"], "第一页末句。", "第二页开头。", "第二页继续这一句。"])
+    nav["pages"] = [dict(label=label, index=1, url=ch["url"], revision=ch["revision"], paragraph=p)
+                    for p, label in labels]
+    nav["pages"].append(dict(label="错页", index=1, url=ch["url"], revision="old", paragraph=2))
+    start()
+    page.locator("#keyboard-reading-entry").press("Enter")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
+    para = page.locator("#paper .body > p").nth(2)
+    expect(para).to_be_focused()
+    expect(page.locator("#paper .body > p").first).to_be_in_viewport()
+    offset = page.evaluate("getSelection().focusOffset")
+    assert offset == 1
+    page.keyboard.press("Alt+Shift+i")
+    expect(page.locator("#keyboard-reading-position")).to_have_text(expected)
+    session = page.context.new_cdp_session(page)
+    try:
+        tree = session.send("Accessibility.getFullAXTree")["nodes"]
+        live = next(n for n in tree if n.get("role", {}).get("value") == "status" and any(
+            p["name"] == "atomic" and p["value"]["value"] for p in n.get("properties", [])) and any(
+                child.get("name", {}).get("value") == expected and child["nodeId"] in n.get("childIds", [])
+                for child in tree))
+        assert any(p["name"] == "live" and p["value"]["value"] == "polite" for p in live["properties"])
+    finally:
+        session.detach()
+    expect(para).to_be_focused()
+    assert page.evaluate("getSelection().focusOffset") == offset
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("getSelection().focusOffset") == offset + 1

@@ -1,8 +1,7 @@
 """The offline reader and the embedded HTTP reader share one personal card store."""
 import json
-from pathlib import Path
 
-from android_excerpt_topics import _book
+from android_local_edition import directory_in, load
 from engine import vocabulary
 from engine.txt_catalog import catalog_change
 
@@ -19,13 +18,9 @@ def perform(root, action, raw):
     elif action in ("save", "original"):
         card = vocabulary.get(root, data["id"]) if action == "original" else None
         key = card["book_key"] if card else data["book"]
-        if not key or key.startswith(".") or Path(key).name != key:
-            raise ValueError("本地作品标识无效")
-        directory = Path(root) / "books" / key
-        if directory.is_symlink() or not directory.is_dir():
-            raise ValueError("本地原书已移除，收藏时的原句仍可复习")
+        directory = directory_in(root, key)
         with catalog_change(directory):
-            book = _book(directory)
+            book = load(directory)
             if card:
                 value = vocabulary.original(card, directory, book)
             else:

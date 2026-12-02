@@ -23,3 +23,5 @@ body[data-novel-tools-hidden] #keyboard-reading-help { bottom:max(.4rem,env(safe
     color:HighlightText; background:Highlight;
   }
 }
+
+#keyboard-reading-position { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }

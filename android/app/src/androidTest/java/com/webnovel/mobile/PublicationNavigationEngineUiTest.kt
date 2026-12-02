@@ -1,6 +1,11 @@
 package com.webnovel.mobile
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.UiAutomation
 import android.net.Uri
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -56,6 +61,14 @@ class PublicationNavigationEngineUiTest {
                 click(entry)
                 waitForBody(target)
                 assertEquals("目的段落应在阅读边缘", readingEdge, top(target), 1.5f)
+                if (section == "纸书页码") {
+                    body.performScrollToIndex(25)
+                    waitForBody(NavigationEpub.observation(25))
+                    waitForBody(NavigationEpub.observation(28))
+                    val before = top(NavigationEpub.observation(25))
+                    assertAnnouncement(NavigationEpub.observation(28), "观测结果，纸书第 42 页，第 28 段")
+                    assertEquals(before, top(NavigationEpub.observation(25)), .1f)
+                }
                 click("返回原阅读位置")
                 waitForBody(origin)
                 assertEquals("应恢复跳转前的段落及偏移", clippedOrigin, top(origin), 1.5f)
@@ -78,6 +91,34 @@ class PublicationNavigationEngineUiTest {
                 }
             }
         }
+    }
+
+    private fun assertAnnouncement(paragraph: String, expected: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val previous = automation.serviceInfo
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+        }
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.text?.toString() == paragraph) return node
+            return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it)) }
+        }
+        fun target() = find(automation.rootInActiveWindow)
+        try {
+            rule.waitUntil("正文段落可被读屏器聚焦", 8000) { target() != null }
+            assertTrue("系统动作: " + target()?.actionList, target()?.actionList?.any { it.label == "播报当前位置" } == true)
+            val node = checkNotNull(target())
+            rule.waitUntil("系统启用触摸探索并聚焦所选段落", 8000) {
+                target()?.let { it.isAccessibilityFocused || it.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) } == true
+            }
+            val action = node.actionList.single { it.label == "播报当前位置" }
+            val event = automation.executeAndWaitForEvent({ assertTrue(node.performAction(action.id)) }, {
+                it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT && expected in it.text.map(CharSequence::toString)
+            }, 12000)
+            assertTrue(event.text.contains(expected))
+            assertTrue(target()?.isAccessibilityFocused == true)
+        } finally { automation.serviceInfo = previous }
     }
 
     private fun waitFor(matcher: SemanticsMatcher) {
@@ -140,13 +181,14 @@ internal object NavigationEpub {
             entry("nav.xhtml", xhtml("导航", """<nav epub:type="toc"><h1>目录</h1><ol>
                 <li><a href="intro.xhtml">前言</a></li><li><a href="body.xhtml">$BODY_TITLE</a></li></ol></nav>
                 <nav epub:type="page-list"><h2>纸书页码</h2><ol>
-                <li><a href="body.xhtml#p42">42</a></li></ol></nav>
+                <li><a href="body.xhtml#p41">41</a></li><li><a href="body.xhtml#p42">42</a></li></ol></nav>
                 <nav epub:type="landmarks"><h2>地标</h2><ol>
                 <li><a epub:type="bodymatter" href="body.xhtml">正文起点</a></li></ol></nav>"""))
             val intro = (1..50).joinToString("") { "<p>${preface(it)}</p>" }
             entry("intro.xhtml", xhtml("前言", """<section epub:type="preface"><h1>前言</h1>$intro</section>"""))
             val observations = (1..50).joinToString("") {
-                val marker = if (it == 27) """<span id="p42" epub:type="pagebreak" role="doc-pagebreak" aria-label="42"/>""" else ""
+                val label = when (it) { 25 -> "41"; 27 -> "42"; else -> null }
+                val marker = label?.let { page -> """<span id="p$page" epub:type="pagebreak" role="doc-pagebreak" aria-label="$page"/>""" }.orEmpty()
                 "<p>$marker${observation(it)}</p>"
             }
             entry("body.xhtml", xhtml(BODY_TITLE,

@@ -1573,6 +1573,7 @@ private fun ChapterBody(
     onNext: () -> Unit,
 ) {
     val selectReference by rememberUpdatedState(onReference)
+    val reportPosition = rememberSpokenPosition(bookKey, c)
     var lookupSelection by rememberSaveable(c.url, c.index) { mutableStateOf<DictionarySelection?>(null) }
     lookupSelection?.let { ReaderDictionaryDialog(it,dictionaryEndpoint) { lookupSelection = null } }
     val paras = remember(c) { c.paragraphs }
@@ -1757,7 +1758,7 @@ private fun ChapterBody(
                             .dictionarySelection(paragraph.text, { layouts[n + 1] }, { lookupSelection = it.withSource(bookKey, c, n, paragraph) },
                                 if (onReference == null) null else { glyph, word ->
                                     selectReference?.invoke(n, paragraph.sourceOffset(glyph), word.withSource(bookKey, c, n, paragraph))
-                                }),
+                                }, reportPosition = { reportPosition(n) }),
                     )
                 }
                 item {

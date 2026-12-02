@@ -1,10 +1,12 @@
 // Keyboard positions use the same original UTF-16 boundaries as readerLayout.
 // The annotation editor reads the native Selection and validates its source.
-function bindNovelKeyboardReading({layout, guide, projectionAt, closeToc, navigation}) {
+function bindNovelKeyboardReading({layout, guide, projectionAt, closeToc, navigation, chapter, pageLabel}) {
   const paper = document.querySelector('#paper');
   const help = document.querySelector('#keyboard-reading-help');
   const caret = document.querySelector('#keyboard-reading-caret');
   const dialogs = [...document.querySelectorAll('#novel-annotations,#word-dictionary')];
+  const report = document.querySelector('#keyboard-reading-position');
+  let announcement = 0;
   let body, anchor, head, focused, noteNavigation, frame;
 
   function canRead(index) {
@@ -69,6 +71,8 @@ function bindNovelKeyboardReading({layout, guide, projectionAt, closeToc, naviga
     if (body && !frame) frame = requestAnimationFrame(drawCaret);
   }
   function release() {
+    ++announcement;
+    report.textContent = '';
     focused?.removeAttribute('aria-describedby');
     body = focused = head = anchor = null;
     noteNavigation = undefined;
@@ -138,6 +142,21 @@ function bindNovelKeyboardReading({layout, guide, projectionAt, closeToc, naviga
 
   for (const button of document.querySelectorAll('[data-keyboard-read]')) button.addEventListener('click', enter);
   paper.addEventListener('keydown', event => {
+    if (body?.isConnected && event.target === focused && !event.defaultPrevented && !event.repeat &&
+        !event.isComposing && event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey && event.code === 'KeyI') {
+      event.preventDefault();
+      const current = chapter(), source = head, ticket = ++announcement;
+      if (!current?.downloaded || !source) return;
+      report.textContent = '';
+      pageLabel(current, source.paragraph).then(label => {
+        requestAnimationFrame(() => {
+          if (announcement !== ticket || chapter() !== current || head !== source || document.activeElement !== focused) return;
+          report.textContent = [current.name, label && '纸书第 ' + label + ' 页',
+            '第 ' + (source.paragraph + 1) + ' 段'].filter(Boolean).join('，');
+        });
+      });
+      return;
+    }
     if (!body?.isConnected || event.target !== focused || event.defaultPrevented || event.isComposing ||
         event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') {

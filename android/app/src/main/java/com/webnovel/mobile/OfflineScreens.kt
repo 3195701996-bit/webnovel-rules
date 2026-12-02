@@ -648,6 +648,7 @@ private fun OfflineNovelChapterBody(
     onPositioned: ((PublicationPosition?) -> Unit)? = null, startPct: Int = 0,
 ) {
     val paragraphs = remember(chapter) { NovelReadingTime.bodyParagraphs(chapter.content, chapter.name) }
+    val reportPosition = rememberSpokenPosition(novelKey, chapter)
     val percentIndex = (startPct.coerceIn(0, 100).toLong() * paragraphs.size / 100).toInt()
     val target = (position?.anchor?.paragraph ?: percentIndex.coerceAtMost(paragraphs.lastIndex)).coerceAtLeast(0)
     val listState = rememberPageList(novelKey, chapter, 0, target, canRestore = position == null, visible = visible)
@@ -752,7 +753,7 @@ private fun OfflineNovelChapterBody(
                             .novelGuideMark(index, selection, ink)
                             .dictionarySelection(display.paragraphs[index].text, { layouts[index] }, { word ->
                                 lookupSelection = word.withSource(novelKey, chapter, index, display.paragraphs[index])
-                            }))
+                            }, reportPosition = { reportPosition(index) }))
                 }
             }
         }

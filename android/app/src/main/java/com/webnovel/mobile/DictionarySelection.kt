@@ -34,6 +34,7 @@ internal data class DictionarySelection(val text: String, val start: Int, val en
 internal fun Modifier.dictionarySelection(
     text: String, layout: () -> TextLayoutResult?, lookup: (DictionarySelection) -> Unit,
     reference: ((Int, DictionarySelection) -> Unit)? = null,
+    reportPosition: (() -> Boolean)? = null,
 ): Modifier {
     fun choose(at: Int, direct: Boolean): Boolean {
         val measured = layout()?.takeIf { it.layoutInput.text.text == text } ?: return false
@@ -52,6 +53,9 @@ internal fun Modifier.dictionarySelection(
         })
     }.semantics {
         onLongClick(label = if (reference == null) "选择文字查词" else "引用、划线或查词") { choose(0,false) }
-        customActions = listOf(CustomAccessibilityAction("选择文字查词") { choose(0,true) })
+        customActions = buildList {
+            add(CustomAccessibilityAction("选择文字查词") { choose(0,true) })
+            if (reportPosition != null) add(CustomAccessibilityAction("播报当前位置", reportPosition))
+        }
     }
 }

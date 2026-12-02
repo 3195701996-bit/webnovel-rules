@@ -12,7 +12,7 @@ function bindPublicationNavigation({key, read, closeToc}) {
   const retry = document.querySelector('#publication-retry');
   const triggers = [...sidebar.querySelectorAll('[data-list]')];
   const batch = 40;
-  let catalog = null, loading = false, generation = 0;
+  let catalog = null, pending = null, generation = 0;
   let kind, filtered, start;
   let intent = 0;
 
@@ -23,24 +23,38 @@ function bindPublicationNavigation({key, read, closeToc}) {
       && Number.isInteger(item.paragraph) && item.paragraph >= -1;
   }
 
-  async function load() {
-    if (catalog || loading) return;
+  function load() {
+    if (catalog || pending) return pending;
     const ticket = generation;
-    loading = true;
     retry.hidden = true;
-    try {
-      const response = await fetch('/api/books/' + encodeURIComponent(key) + '/publication-navigation',
-        {cache:'no-store'});
-      if (!response.ok) throw Error('出版物导航读取失败');
-      const data = await response.json();
-      if (ticket !== generation) return;
-      catalog = {pages:data.pages.filter(valid), landmarks:data.landmarks.filter(valid)};
-      for (const button of triggers) button.hidden = !catalog[button.dataset.list].length;
-    } catch {
-      if (ticket === generation) retry.hidden = false;
-    } finally {
-      if (ticket === generation) loading = false;
+    pending = (async () => {
+      try {
+        const response = await fetch('/api/books/' + encodeURIComponent(key) + '/publication-navigation',
+          {cache:'no-store'});
+        if (!response.ok) throw Error('出版物导航读取失败');
+        const data = await response.json();
+        if (ticket !== generation) return;
+        catalog = {pages:data.pages.filter(valid), landmarks:data.landmarks.filter(valid)};
+        for (const button of triggers) button.hidden = !catalog[button.dataset.list].length;
+      } catch {
+        if (ticket === generation) retry.hidden = false;
+      } finally {
+        if (ticket === generation) pending = null;
+      }
+    })();
+    return pending;
+  }
+
+  async function pageLabel(chapter, paragraph) {
+    await load();
+    let nearest = -2, labels = new Set();
+    for (const item of catalog?.pages || []) {
+      if (item.url !== chapter.url || item.revision !== chapter.revision || item.index !== chapter.index ||
+          item.paragraph > paragraph || item.paragraph < nearest) continue;
+      if (item.paragraph > nearest) { nearest = item.paragraph; labels.clear(); }
+      labels.add(item.label);
     }
+    return labels.size === 1 ? [...labels][0] : '';
   }
 
   function refresh() {
@@ -48,7 +62,7 @@ function bindPublicationNavigation({key, read, closeToc}) {
     ++intent;
     if (dialog.open) dialog.close();
     catalog = null;
-    loading = false;
+    pending = null;
     for (const button of triggers) button.hidden = true;
     retry.hidden = true;
     if (matchMedia('(min-width:769px)').matches || sidebar.closest('.reader-side').classList.contains('open')) load();
@@ -128,5 +142,5 @@ function bindPublicationNavigation({key, read, closeToc}) {
   earlier.onclick = () => { ++intent; start -= batch; draw(); list.querySelector('button').focus(); };
   later.onclick = () => { ++intent; start += batch; draw(); list.querySelector('button').focus(); };
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
-  return {refresh, load};
+  return {refresh, load, pageLabel};
 }

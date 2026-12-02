@@ -69,6 +69,8 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 <a id="r150"></a>
 **150 · 用读屏器问「我读到哪里了」，播完从原句继续。** Thorium 和 Victor Reader 有主动报告当前位置的操作。项目已有 EPUB 页标导航和段落定位。验收同屏有纸书第 41 和 42 页标，读屏光标在 42 后的第二句而屏幕顶部仍是 41。Web 键盘配读屏器、Android 用 TalkBack 调用，播出当前章与 42，再继续原句；TXT 没有印刷页码时只播可证实的位置。关联 110、130、131。[出版物导航](../../engine/publication_navigation.py) · [Thorium 快捷键 · SpeakReaderInfoWhereAmI](https://github.com/edrlab/thorium-reader/wiki/Keyboard-shortcuts#:~:text=SpeakReaderInfoWhereAmI) · [Victor Reader Stream 手册 §3.9](https://www.humanware.com/wp-content/uploads/2024/11/Victor-Reader-Stream-User-Guide.html#_Toc178090793)
 
+**Web 与 Android 已验证。** Web 在键盘正文模式按 Alt + Shift + I，Android 从当前段落的读屏操作中选择「播报当前位置」。同屏有纸书 41、42 两个页标时，光标在 42 后的段落，两端均报告 42，保留焦点和滚动位置。Web 另测无页标、同一位置有相互冲突的页标和旧修订页标，均只报可核实的章段。Chrome 已核对无障碍树，Android API 35 模拟器启用 TalkBack 后已核对系统实际发出的播报文本。[键盘与无障碍树测试](../../tests/test_reader_publication_navigation_web.py) · [Android 真实 EPUB 与系统无障碍操作](../../android/app/src/androidTest/java/com/webnovel/mobile/PublicationNavigationEngineUiTest.kt)
+
 <a id="r151"></a>
 **151 · 手机上按正确栏序读双栏 PDF。** KOReader 和 PocketBook 的栏模式会从左栏底端接到右栏顶端。本地书库当前以 TXT、EPUB、CBZ 为主，依赖 062 先有可靠的 PDF 导入和原页显示。验收两页双栏带跨栏图表；窄屏 Web 与 Android 竖屏均按左上、左下、右上、右下、次页左上前进，后退及临时看整页后回到原栏。第一阶段可让读者选栏数，不把复杂杂志的自动栏序作为已解决能力。[本地书导入](../../engine/local_books.py) · [KOReader 手册第 23 页](https://koreader.rocks/koreader-user-guide.pdf#page=23) · [PocketBook Pro 612 手册 · Zoom / Columns](https://support.pocketbook-int.com/fw/612/ww/2.1.2/manual/User_Guide_PocketBook_612_EN.pdf#page=64)
 
