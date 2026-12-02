@@ -1,0 +1,124 @@
+(() => {
+  'use strict';
+  const id = key => document.getElementById(key);
+  const api = '/api/private-files';
+  let root = null, path = [], generation = 0, selected = null, committing = false;
+  const status = msg => { id('status').textContent = msg; };
+  async function call(url, method = 'GET', data) {
+    const res = await fetch(url, {method, cache:'no-store',
+      ...(data ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {})});
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw Error(json.error || '请求失败，请重试');
+    return json;
+  }
+  function button(label, action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = label; b.onclick = action;
+    return b;
+  }
+  function row(list, ...children) {
+    const li = document.createElement('li'); li.append(...children); list.append(li);
+  }
+  function cancelUrl(token) { return api + '/transfers/' + token + '/cancel'; }
+  async function cancel() {
+    if (committing) return;
+    const job = selected;
+    selected = null; id('selection').hidden = true;
+    if (job?.token) await call(cancelUrl(job.token), 'POST');
+  }
+  id('cancel').onclick = async () => {
+    try { await cancel(); status('已取消，作品未加入书架'); }
+    catch (e) { status('未收到取消回执：' + e.message); }
+  };
+  window.addEventListener('pagehide', () => {
+    if (!committing && selected?.token) navigator.sendBeacon(cancelUrl(selected.token));
+    if (!committing) { selected = null; id('selection').hidden = true; }
+  });
+
+  async function choose(file) {
+    if (committing || selected) return;
+    const job = {token:null};
+    selected = job; id('open').hidden = true; status('');
+    id('selection').hidden = false; id('chosen').textContent = file.name;
+    id('publish').hidden = true; id('step').textContent = '正在取回所选文件…';
+    try {
+      const result = await call(api + '/' + root.id + '/select', 'POST',
+        {path:[...path, file.name], size:file.size, etag:file.etag});
+      job.token = result.token;
+      if (selected !== job) { await call(cancelUrl(job.token), 'POST'); return; }
+      const ready = await call(api + '/transfers/' + job.token + '/fetch', 'POST');
+      if (selected !== job) return;
+      id('step').textContent = '已取回 ' + ready.bytes + ' 字节，可加入本地书架离线阅读。';
+      id('publish').hidden = false;
+    } catch (e) {
+      if (selected === job) { id('selection').hidden = true; selected = null; status(e.message); }
+    }
+  }
+  id('publish').onclick = async () => {
+    if (!selected?.token || committing) return;
+    committing = true; id('cancel').disabled = id('publish').disabled = true;
+    try {
+      const saved = await call(api + '/transfers/' + selected.token + '/import', 'POST');
+      const dest = saved.source ? '/manga_detail?' + new URLSearchParams({source:saved.source,id:saved.key,catalog:'local'})
+        : '/novel_detail?' + new URLSearchParams({key:saved.key,catalog:'local'});
+      id('open').href = dest; id('open').hidden = false;
+      selected = null; id('selection').hidden = true;
+      status(saved.created ? '已加入本地书架' : '书架已有相同副本，已保留阅读进度');
+    } catch (e) { status(e.message); }
+    finally { committing = false; id('cancel').disabled = id('publish').disabled = false; }
+  };
+
+  function render(items) {
+    id('browser').hidden = false; id('path').textContent = [root.name,...path].join(' / ');
+    id('up').disabled = !path.length; id('files').replaceChildren();
+    for (const item of items) row(id('files'), button((item.folder ? '目录 · ' : '取回 · ') + item.name,
+      () => item.folder ? browse(root,[...path,item.name]) : choose(item)));
+    status(items.length ? '' : '此目录没有可浏览的文件夹或支持的作品。');
+  }
+  async function browse(location, next) {
+    if (committing) return;
+    const turn = ++generation;
+    try {
+      await cancel();
+      if (generation !== turn) return;
+      root = location; path = next;
+      id('open').hidden = id('browser').hidden = true; status('正在读取目录…');
+      const result = await call(api + '/' + root.id + '/browse', 'POST', {path});
+      if (generation === turn) render(result.items);
+    } catch (e) { if (generation === turn) status(e.message); }
+  }
+  id('up').onclick = () => browse(root,path.slice(0,-1));
+  id('reload').onclick = () => browse(root,path);
+  async function locations() {
+    const data = await call(api);
+    const list = id('locations'); list.replaceChildren();
+    for (const item of data.items) row(list, button(item.name, () => browse(item,[])), button('移除 ' + item.name, async () => {
+      if (committing || !window.confirm('移除保存的位置及凭据？已入架的作品仍可阅读。')) return;
+      try {
+        if (root?.id === item.id) {
+          ++generation; await cancel(); root = null; path = []; id('browser').hidden = true;
+        }
+        await call(api + '/' + item.id,'DELETE'); await locations(); status('位置已移除');
+      } catch (e) { status(e.message); }
+    }));
+    if (!data.items.length) { list.textContent = '暂无已授权的位置'; id('add').open = true; }
+  }
+  id('connect').onsubmit = async event => {
+    event.preventDefault();
+    if (committing) return;
+    const form = event.target, save = form.querySelector('button');
+    if (save.disabled) return;
+    const turn = ++generation;
+    const data = Object.fromEntries(new FormData(form));
+    form.elements.password.value = ''; save.disabled = true; status('正在验证授权目录…');
+    try {
+      const added = await call(api,'POST',data);
+      await locations(); form.reset(); id('add').open = false;
+      if (generation === turn) {
+        await cancel(); root = added; path = []; id('open').hidden = true; render(added.items);
+      }
+    } catch (e) { status(e.message); }
+    finally { save.disabled = false; }
+  };
+  locations().catch(e => status(e.message));
+})();

@@ -1,0 +1,211 @@
+"""Read one owner-authorized DAV tree. Requests are assembled from decoded segments."""
+import base64
+from contextlib import contextmanager, nullcontext
+import http.client
+import ipaddress
+import re
+import ssl
+import time
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree as ET
+
+N = "{DAV:}"
+FORMATS = {".epub", ".txt", ".cbz"}
+MAX_FILE = 128 << 20
+PROPERTIES = b'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/></d:prop></d:propfind>'
+
+
+class DavError(ValueError):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def segments(value):
+    if not isinstance(value, list) or len(value) > 64:
+        raise DavError("目录路径无效")
+    for part in value:
+        if (not isinstance(part, str) or not 1 <= len(part) <= 255 or part in (".", "..")
+                or any(c in "/\\%?#" or not c.isprintable() for c in part)):
+            raise DavError("目录名或文件名含不支持的路径字符")
+    return value
+
+
+def decoded(path):
+    if not path or path == "/":
+        return []
+    if "//" in path or re.search("%(?![0-9a-fA-F]{2})", path):
+        raise DavError("DAV 路径编码无效")
+    try:
+        return segments([unquote(p, errors="strict") for p in path.strip("/").split("/")])
+    except UnicodeError:
+        raise DavError("DAV 路径必须使用 UTF-8") from None
+
+
+def split(value):
+    if (not isinstance(value, str) or not 0 < len(value) <= 4096 or value.startswith("//")
+            or any(c in "\\?#" or not c.isprintable() for c in value) or value != value.strip()):
+        raise DavError("DAV 地址无效")
+    try:
+        url = urlsplit(value)
+        if url.username is not None or url.password is not None:
+            raise DavError("请在独立的凭据栏填写账号和密码")
+        if url.netloc:
+            _ = url.port
+        return url
+    except ValueError:
+        raise DavError("DAV 地址或端口无效") from None
+
+
+def origin(url):
+    host = (url.hostname or "").lower()
+    if url.scheme not in ("http", "https") or not host or url.port == 0:
+        raise DavError("请输入完整的 HTTPS 目录地址")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if "%" in host or (ip is None and not re.fullmatch(r"[a-z0-9.-]+", host)):
+        raise DavError("DAV 主机名无效")
+    if url.scheme == "http" and not (ip and ip.is_loopback):
+        raise DavError("使用账号访问网络目录需要 HTTPS；仅回环 IP 可用 HTTP")
+    return url.scheme, host, url.port or (443 if url.scheme == "https" else 80)
+
+
+class Directory:
+    def __init__(self, address, username, password):
+        url = split(address)
+        self.origin = origin(url)
+        self.root = decoded(url.path)
+        if (not all(isinstance(s, str) and 0 < len(s) <= 1024 and s.isprintable() for s in (username, password))
+                or ":" in username):
+            raise DavError("请填写有效的 DAV 账号和密码")
+        self.auth = "Basic " + base64.b64encode((username + ":" + password).encode()).decode()
+
+    @contextmanager
+    def request(self, method, path, etag="", monitor=None):
+        scheme, host, port = self.origin
+        if scheme == "https":
+            context = ssl.create_default_context()
+            if not context.get_ca_certs():
+                import certifi
+                context.load_verify_locations(cafile=certifi.where())
+            conn = http.client.HTTPSConnection(host, port, timeout=8, context=context)
+        else:
+            conn = http.client.HTTPConnection(host, port, timeout=8)
+        listing = method == "PROPFIND"
+        target = "/" + "/".join(quote(part, safe="") for part in self.root + segments(path))
+        if listing and not target.endswith("/"):
+            target += "/"
+        headers = {"Authorization": self.auth, "Accept-Encoding": "identity"}
+        if listing:
+            headers.update(Depth="1", **{"Content-Type": "application/xml; charset=utf-8"})
+        elif etag:
+            headers["If-Match"] = strong_tag(etag)
+        try:
+            conn.connect()
+            with monitor(conn.sock) if monitor else nullcontext():
+                conn.request(method, target, PROPERTIES if listing else None, headers)
+                res = conn.getresponse()
+                if 300 <= res.status < 400:
+                    raise DavError("DAV 返回重定向，请直接配置最终目录地址", 409)
+                if res.status in (401, 403):
+                    raise DavError("DAV 拒绝访问，请检查账号、密码和文件权限", 403)
+                if res.status == 412:
+                    raise DavError("文件版本已变化，请刷新目录后重新选择", 409)
+                if res.status != (207 if listing else 200):
+                    raise DavError(f"DAV 请求未完成（HTTP {res.status}）", 502)
+                if res.getheader("Content-Encoding", "identity").lower() != "identity":
+                    raise DavError("不支持压缩传输编码", 502)
+                yield res
+        except (OSError, http.client.HTTPException):
+            raise DavError("DAV 连接中断或证书验证失败，请检查地址并重试", 502) from None
+        finally:
+            conn.close()
+
+    def member(self, href, current):
+        loc = split(href)
+        if loc.scheme or loc.netloc:
+            if origin(loc) != self.origin:
+                raise DavError("目录响应包含其他服务器的项目", 502)
+        parts = decoded(loc.path)
+        if not loc.scheme and not loc.path.startswith("/"):
+            parts = current + parts
+        if parts == current:
+            return None
+        if parts[:-1] != current:
+            raise DavError("目录响应包含当前目录之外的项目", 502)
+        return parts[-1]
+
+    def browse(self, path):
+        current = self.root + segments(path)
+        with self.request("PROPFIND", path) as res:
+            raw = b"".join(blocks(res, 2 << 20, 25))
+        try:
+            xml = raw.decode("utf-8-sig")
+            if "<!DOCTYPE" in xml or "<!ENTITY" in xml or "\x00" in xml:
+                raise DavError("DAV 目录 XML 格式不受支持", 502)
+            doc = ET.fromstring(xml)
+        except (UnicodeError, ET.ParseError):
+            raise DavError("无法解析 DAV 目录清单", 502) from None
+        if doc.tag != N + "multistatus" or len(doc) > 2001:
+            raise DavError("DAV 目录格式无效或项目过多", 502)
+        rows = {}
+        collection = False
+        for entry in doc.findall(N + "response"):
+            name = self.member(entry.findtext(N + "href"), current)
+            props = {}
+            for stat in entry.findall(N + "propstat"):
+                if re.fullmatch(r"HTTP/\d(?:\.\d)? 200(?: .*)?", stat.findtext(N + "status", "")):
+                    props.update((el.tag, el) for el in stat.findall(N + "prop/*"))
+            kind = props.get(N + "resourcetype")
+            if kind is None:
+                continue
+            if any(child.tag != N + "collection" for child in kind):
+                continue
+            folder = kind.find(N + "collection") is not None
+            if name is None:
+                collection = folder
+                continue
+            if name in rows:
+                raise DavError("DAV 清单存在重复文件名", 502)
+            if folder or extension(name) in FORMATS:
+                tag = props.get(N + "getetag")
+                size = props.get(N + "getcontentlength")
+                size = size.text if size is not None else ""
+                rows[name] = dict(name=name, folder=folder, etag=strong_tag(tag.text if tag is not None else ""),
+                                  size=int(size) if re.fullmatch(r"[0-9]{1,16}", size or "") else None)
+        if not collection:
+            raise DavError("所选位置没有可验证的 DAV 目录", 502)
+        return sorted(rows.values(), key=lambda r: (not r["folder"], r["name"].casefold()))
+
+
+def strong_tag(tag):
+    return tag if isinstance(tag, str) and re.fullmatch(r'"[!#-~]{0,200}"', tag) else ""
+
+
+def extension(name):
+    return "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+
+
+def blocks(res, limit, seconds):
+    raw = res.getheader("Content-Length")
+    if raw is not None and not re.fullmatch(r"[0-9]{1,16}", raw):
+        raise DavError("DAV 返回无效的文件长度", 502)
+    expected = int(raw) if raw is not None else None
+    if expected is not None and expected > limit:
+        raise DavError("目录或文件超过大小限制", 413)
+    total = 0
+    deadline = time.monotonic() + seconds
+    while True:
+        if time.monotonic() > deadline:
+            raise DavError("DAV 读取超时", 504)
+        chunk = res.read1(64 << 10)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise DavError("目录或文件超过大小限制", 413)
+        yield chunk
+    if expected is not None and total != expected:
+        raise DavError("DAV 数据未取完整，请重新取回", 502)

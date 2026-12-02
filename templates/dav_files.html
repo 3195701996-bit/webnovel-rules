@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>私有文件 · WebDAV</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.dav{max-width:48rem;margin:auto;padding:1rem;overflow-wrap:anywhere}.dav h1{font-size:1.5rem}.dav label,.dav li{display:block;margin:.7rem 0}.dav input{display:block;box-sizing:border-box;width:100%;padding:.55rem}.dav ul{padding:0}.dav section,.dav details{margin:1rem 0}.dav button,.dav summary{min-height:44px;white-space:normal}.dav [role=status]{margin:.8rem 0}
+</style></head><body class="reader-shell">{% if not request.args.get('mobile') %}{% set destination='browse' %}{% include 'reader_shell_nav.html' %}{% endif %}
+<main class="dav" id="shell-main"><h1>私有文件</h1>
+<details id="add"><summary>添加 WebDAV 位置</summary><form id="connect" autocomplete="off">
+<label>位置名称<input name="name" required maxlength="100"></label><label>授权目录地址<input type="url" name="url" required placeholder="https://dav.example/books/"></label>
+<label>账号<input name="username" required></label><label>密码或应用专用密码<input name="password" type="password" required autocomplete="new-password"></label>
+<button class="btn" type="submit">验证并保存位置</button></form></details>
+<section><h2>已保存的位置</h2><ul id="locations"></ul></section>
+<section id="browser" hidden><h2 id="path"></h2><button class="btn" id="up">上一级</button> <button class="btn" id="reload">刷新目录</button>
+<ul id="files"></ul></section>
+<section id="selection" hidden><h2 id="chosen"></h2><p id="step"></p><button class="btn" id="publish" hidden>加入书架</button> <button class="btn" id="cancel">取消取回</button></section>
+<p role="status" aria-live="polite" id="status"></p><a class="btn" id="open" hidden>打开本地作品</a>
+</main><script src="/static/js/dav_files.js"></script></body></html>

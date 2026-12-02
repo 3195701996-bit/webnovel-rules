@@ -1,0 +1,277 @@
+"""Owner-only remote directories and cancellable staging of one selected work."""
+from contextlib import closing, contextmanager, suppress
+import json
+import os
+from pathlib import Path
+import socket
+import sqlite3
+from threading import Lock
+import time
+from uuid import uuid4
+
+from flask import Blueprint, g, jsonify, make_response, render_template, request
+
+from engine import private_dav as dav
+from engine.local_books import import_local_novel
+from server import state
+from server.net_api import _is_loopback
+
+bp = Blueprint("dav_files", __name__)
+TTL = 15 * 60
+_active_sockets = {}
+_socket_lock = Lock()
+
+
+@bp.before_request
+def owner():
+    if not (_is_loopback() or g.get("authenticated_owner")):
+        raise dav.DavError("请从本机或登录后的站点管理私有目录", 403)
+
+
+@bp.after_request
+def private(response):
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.errorhandler(dav.DavError)
+def invalid(exc):
+    return jsonify(error=str(exc)), exc.status
+
+
+@bp.errorhandler(OSError)
+@bp.errorhandler(sqlite3.Error)
+def storage(_exc):
+    return jsonify(error="无法读写本地私有目录设置或暂存文件"), 503
+
+
+def directory():
+    return Path(state.DATA_DIR) / "private-dav"
+
+
+def staged(token):
+    return directory() / (token + ".part")
+
+
+@contextmanager
+def db():
+    folder = directory()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = folder / "connections.sqlite3"
+    os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+    with closing(sqlite3.connect(path, timeout=15)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA secure_delete=ON")
+        conn.execute("""CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,name TEXT NOT NULL,
+                     url TEXT NOT NULL, username TEXT NOT NULL, password TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS transfers(id TEXT PRIMARY KEY,root TEXT NOT NULL,
+                     path TEXT NOT NULL,etag TEXT NOT NULL,size INTEGER,state TEXT NOT NULL,
+                     result TEXT,expires REAL NOT NULL)""")
+        yield conn
+
+
+def discard(conn, where, values):
+    ids = [r["id"] for r in conn.execute("SELECT id FROM transfers WHERE " + where, values)]
+    for token in ids:
+        staged(token).unlink(missing_ok=True)
+    conn.execute("DELETE FROM transfers WHERE " + where, values)
+    return ids
+
+
+def collect(conn):
+    discard(conn, "expires < ?", (time.time(),))
+
+
+def lookup(conn, key):
+    row = conn.execute("SELECT * FROM roots WHERE id=?", (key,)).fetchone()
+    if not row:
+        raise dav.DavError("位置已移除", 404)
+    return dav.Directory(row["url"], row["username"], row["password"])
+
+
+def body():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise dav.DavError("请填写有效的目录或文件")
+    return data
+
+
+@bp.get("/private-files")
+def page():
+    return render_template("dav_files.html")
+
+
+@bp.route("/api/private-files", methods=["GET", "POST"])
+def roots():
+    if request.method == "POST":
+        data = body()
+        name = data.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 100 or not name.isprintable():
+            raise dav.DavError("请填写位置名称")
+        client = dav.Directory(data.get("url"), data.get("username"), data.get("password"))
+        items = client.browse([])
+        ident = uuid4().hex
+        with db() as conn:
+            conn.execute("INSERT INTO roots VALUES(?,?,?,?,?)",
+                         (ident, name.strip(), data["url"], data["username"], data["password"]))
+        return jsonify(id=ident, name=name.strip(), items=items), 201
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        collect(conn)
+        return jsonify(items=[dict(row) for row in conn.execute("SELECT id,name FROM roots ORDER BY name,id")])
+
+
+@bp.delete("/api/private-files/<key>")
+def forget(key):
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        tokens = discard(conn, "root=?", (key,))
+        conn.execute("DELETE FROM roots WHERE id=?", (key,))
+    for token in tokens:
+        interrupt(token)
+    return jsonify(ok=True)
+
+
+@bp.post("/api/private-files/<key>/browse")
+def browse(key):
+    path = dav.segments(body().get("path"))
+    with db() as conn:
+        client = lookup(conn, key)
+    return jsonify(items=client.browse(path))
+
+
+@bp.post("/api/private-files/<key>/select")
+def select(key):
+    data = body()
+    path = dav.segments(data.get("path"))
+    if not path or dav.extension(path[-1]) not in dav.FORMATS:
+        raise dav.DavError("请选择 TXT、EPUB 或 CBZ 文件")
+    size = data.get("size")
+    if size is not None and (type(size) is not int or not 0 <= size <= dav.MAX_FILE):
+        raise dav.DavError("所选文件超过 128 MiB 或长度无效", 413)
+    tag = data.get("etag", "")
+    if tag != dav.strong_tag(tag):
+        raise dav.DavError("文件版本无效")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        lookup(conn, key)
+        collect(conn)
+        if conn.execute("SELECT count(*) FROM transfers WHERE state != 'imported'").fetchone()[0] >= 8:
+            raise dav.DavError("已有暂存文件，请取消或完成后重试", 429)
+        token = uuid4().hex
+        conn.execute("INSERT INTO transfers VALUES(?,?,?,?,?,'selected',NULL,?)",
+                     (token, key, json.dumps(path), tag, size, time.time() + TTL))
+    return jsonify(token=token), 201
+
+
+def transfer(conn, token):
+    row = conn.execute("SELECT * FROM transfers WHERE id=? AND expires>=?", (token, time.time())).fetchone()
+    if not row:
+        raise dav.DavError("取回已取消或已过期，请重新选择", 410)
+    return row
+
+
+@contextmanager
+def track_socket(token, sock):
+    with _socket_lock:
+        _active_sockets[token] = sock
+    try:
+        # Cancellation may have committed while the TCP connection was opening.
+        with db() as conn:
+            transfer(conn, token)
+        yield
+    finally:
+        with _socket_lock:
+            _active_sockets.pop(token, None)
+
+
+def interrupt(token):
+    with _socket_lock:
+        sock = _active_sockets.get(token)
+        if sock is not None:
+            with suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+
+
+@bp.post("/api/private-files/transfers/<token>/fetch")
+def fetch(token):
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = transfer(conn, token)
+        if row["state"] != "selected":
+            raise dav.DavError("当前取回已开始，请重新核对状态", 409)
+        client = lookup(conn, row["root"])
+        conn.execute("UPDATE transfers SET state='loading' WHERE id=?", (token,))
+        output = staged(token).open("xb")
+    try:
+        with output, client.request("GET", json.loads(row["path"]), row["etag"],
+                                    monitor=lambda sock: track_socket(token, sock)) as res:
+            if row["etag"] and res.getheader("ETag") != row["etag"]:
+                raise dav.DavError("文件版本与目录不符，请刷新目录", 409)
+            if row["size"] is None and res.getheader("Content-Length") is None and not res.chunked:
+                raise dav.DavError("服务器未提供可核对的文件边界，请检查 DAV 服务", 502)
+            media = res.getheader("Content-Type", "").partition(";")[0].strip().lower()
+            if media in ("text/html", "application/xhtml+xml"):
+                raise dav.DavError("服务器返回了网页，请检查文件权限", 422)
+            last_check = 0
+            with db() as watch:
+                for chunk in dav.blocks(res, dav.MAX_FILE, 120):
+                    if time.monotonic() - last_check >= .15:
+                        transfer(watch, token)
+                        last_check = time.monotonic()
+                    output.write(chunk)
+            size = output.tell()
+            if not size or row["size"] is not None and size != row["size"]:
+                raise dav.DavError("文件为空或与所选版本长度不符，请刷新目录", 409)
+        with db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            transfer(conn, token)
+            conn.execute("UPDATE transfers SET state='ready' WHERE id=?", (token,))
+        return jsonify(bytes=size)
+    except Exception:
+        with db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            transfer(conn, token)
+            discard(conn, "id=?", (token,))
+        raise
+
+
+@bp.post("/api/private-files/transfers/<token>/cancel")
+def cancel(token):
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM transfers WHERE id=? AND state='imported'", (token,)).fetchone():
+            raise dav.DavError("此文件已经加入书架", 409)
+        discard(conn, "id=?", (token,))
+    interrupt(token)
+    return jsonify(ok=True)
+
+
+@bp.post("/api/private-files/transfers/<token>/import")
+def publish(token):
+    from server import manga_api, novel_api
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = transfer(conn, token)
+        if row["state"] == "imported":
+            return jsonify(json.loads(row["result"]))
+        if row["state"] != "ready":
+            raise dav.DavError("请先取回完整文件", 409)
+        name = json.loads(row["path"])[-1]
+        with staged(token).open("rb") as stream:
+            if stream.read(512).lstrip().lower().startswith((b"<!doctype html", b"<html")):
+                raise dav.DavError("取回的是网页，请重新选择作品", 422)
+            stream.seek(0)
+            if dav.extension(name) == ".cbz":
+                response = make_response(manga_api.import_cbz_stream(name, stream, tag_source="webdav"))
+                if response.status_code >= 400:
+                    return response
+                result = response.get_json()
+            else:
+                try:
+                    result = dict(ok=True, **import_local_novel(novel_api.BOOKS_DIR, name, stream, tag_source="webdav"))
+                except ValueError as exc:
+                    raise dav.DavError(str(exc), 422) from exc
+        conn.execute("UPDATE transfers SET state='imported',result=? WHERE id=?", (json.dumps(result), token))
+    staged(token).unlink(missing_ok=True)
+    return jsonify(result)

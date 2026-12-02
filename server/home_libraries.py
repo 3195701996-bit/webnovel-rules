@@ -4,10 +4,11 @@ import sqlite3
 from flask import Blueprint, g, jsonify, render_template, request
 
 from engine import komga_client, komga_progress
-from server import state
+from server import dav_files, state
 from server.net_api import _is_loopback
 
 bp = Blueprint("home_libraries", __name__)
+bp.register_blueprint(dav_files.bp)
 PAGE_SIZE = 24
 
 

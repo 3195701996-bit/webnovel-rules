@@ -892,7 +892,7 @@ private fun HomeScaffold(
                     Dest.AutoTagRules -> AutoTagRulesScreen(gateway, ready, pop)
                     is Dest.Backup -> BackupScreen(gateway, ready,
                         appVersion = BuildConfig.VERSION_NAME, onBack = pop)
-                    is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop)
+                    is Dest.Web -> ReaderWebView(gateway, ready, top.path, top.title, onBack = pop, onOpenLocal = push)
                     is PrivateReading, is BookActivityPage, Dest.ReadingStats, Dest.ReadingGoal, is Dest.OfflineNovel, is Dest.OfflineManga, is Dest.ReaderPrefs,
                     Dest.ExcerptTopics, is Dest.TopicOriginal, Dest.ShortChapters, is Dest.ShortChapter -> Unit
                 }
@@ -1884,6 +1884,9 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
         item { ListRow("发现订阅", "查看已订阅的搜索与分类") { onOpen(Dest.DiscoveryFeed) } }
         item { ListRow("RSS 订阅", "阅读自己添加的 RSS 或 Atom 信息源", Modifier.testTag("rss_open")) { onOpen(Dest.Rss) } }
         item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
+        item { ListRow("私有文件 · WebDAV", "浏览授权目录，取回所选作品", Modifier.testTag("private_dav")) {
+            onOpen(Dest.Web("/private-files", "私有文件"))
+        } }
         item { SectionTitle("发现漫画") }
         item { ListRow("家庭书库", "连接 Komga，浏览账号可访问的书库", Modifier.testTag("home_library_open")) {
             onOpen(Dest.HomeLibraries())
@@ -2342,7 +2345,7 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: String,
-                          title: String, onBack: () -> Unit) {
+                          title: String, onBack: () -> Unit, onOpenLocal: (Dest) -> Unit) {
     val sourceFileChooser = rememberMangaSourceFileChooser(ep.origin)
     var cookieReady by remember { mutableStateOf(false) }
 
@@ -2369,6 +2372,16 @@ private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: Stri
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                                 val u = req.url
+                                if (path == "/private-files" && u.scheme == "http" && u.host == "127.0.0.1" &&
+                                    u.port == ep.port && req.isForMainFrame) {
+                                    if (u.path == "/novel_detail") u.getQueryParameter("key")?.let {
+                                        onOpenLocal(Dest.Detail(it, localCatalog = true)); return true
+                                    }
+                                    if (u.path == "/manga_detail" && u.getQueryParameter("source") == "local_cbz")
+                                        u.getQueryParameter("id")?.let {
+                                            onOpenLocal(Dest.MangaDetail("local_cbz", it, localCatalog = true)); return true
+                                        }
+                                }
                                 if (u.host == "127.0.0.1" || u.host == "localhost") return false
                                 return try {
                                     ctx.startActivity(android.content.Intent(
