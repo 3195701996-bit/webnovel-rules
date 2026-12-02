@@ -21,6 +21,8 @@
 <a id="r142"></a>
 **142 · 整本书找出反复出现的推广页脚。优先。** Trafilatura 支持跨文档重复片段检测。当前清洗器有人工整理的推广规则和章内重复块清理，复查流程逐章运行。可用重复频率、章首章末位置给读者列候选，展示上下文，由读者选择删除范围。验收在 100 章中插入 80 处此前未知的同款页脚，再放入 12 处作者刻意重复的誓词。Web 批量确认、Android 抽看首末命中并应用，两端导出均要保留 12 处正文、清除 80 处页脚，并能恢复原书。这样能检查漏删和误删。关联 066、079。[章内清洗](../../engine/cleaner.py) · [清洗复查](../../engine/cleaning_review.py) · [Trafilatura 段落去重与缓存作用域](https://github.com/adbar/trafilatura/blob/f2345ea79039820140c667c5e842856544f9b011/docs/deduplication.rst#L22-L56)
 
+**共享引擎验收（12 月 2 日）。** 在单本书的 100 章样本中选中一组推广后，实际导出的 TXT 和 EPUB 都保留 100 个顺序正确的章节标题与 12 处誓词，选中的 80 处推广全部移除。按批次恢复后逐章比对，原始换行和全部文字均一致。另测同一句出现在正文中、跨书使用预览、两次同时确认和写入中断后的恢复重试。[导出与恢复回归](../../tests/test_repeated_footers.py)
+
 <a id="r143"></a>
 **143 · 翻下一话之前，知道剧情会从 10 跳到 13。** Tsumiru 在跨缺号章节前提供提示和取消。当前目录比较已有稳定 ID 和本地缺失判断，章末还能跳到未读，但来源本身可能只返回头尾几话。验收同卷 9、10、13、13.5 和番外：两端在 10 末页显示可能缺 11–12，取消后 13 仍未读。再分别用筛选隐藏、只下载了 10 和 13、目录没拉全、跨卷重新编号复核。须区分原因；证据不足时允许查看完整目录。117 仍负责补读目录中已存在的漏章。[目录差异](../../engine/manga/catalog_diff.py) · [Tsumiru 发行说明](https://github.com/Suwayomi/Suwayomi-Tsumiru/releases/tag/v1.4.0) · [取消和继续](https://github.com/Suwayomi/Suwayomi-Tsumiru/blob/2756f1aad5b4b3100a7f40c6ce123bc242646599/lib/src/features/manga_book/presentation/reader/widgets/reader_chapter_gap_warning.dart#L34-L48) · [MANGA Plus FAQ，There is a missing chapter](https://mangaplus.shueisha.co.jp/faq/eng/)
 
