@@ -1,0 +1,19 @@
+#145 桌面和共享层隔离验收
+
+50f4f35926c90e41f06fccfa55b40aef232fcd65
+Google Chrome 158.0.8127.91
+macOS 27.2，Python 3.12.13，Chrome 1180 × 770，仅允许临时书库的回环地址。
+
+python -m pytest tests/test_library_file_health.py tests/test_repair_transaction.py tests/test_cbz_import.py tests/test_manga_download_integrity.py tests/test_manga_cover_offline.py tests/test_manga_cover_proxy.py tests/test_cbr_import.py
+........................................................................ [ 67%]
+..................................                                       [100%]
+106 passed in 25.03s
+
+写接口 102 个 · 调用点 165 个 · 未解析 body 0 个 · 发现问题 0 个
+核对接口 28 个 · 空列表/缺层级跳过 6 处 · 发现问题 0 个
+
+三个引擎进程分别暂存后退出（41）、改名后退出（42）、重开后确认为 already_healthy（0）。
+封面写入使用不可写的临时目录复现。Chrome 从书架选取副本，检查四部、定位三类问题；修复后从原第 2 页续读并由个人书签跳到第 3 页。
+
+9b187d00d204422d552d40f5c2579f0d2e7892ac79bb00d35853a5990f45174e  desktop-issues.png
+385f7dbce2e740d9b6bc26680da1a52b07ea530f3f5e6ee9d6b4ab0619d08644  restored-bookmark.png
