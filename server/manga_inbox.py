@@ -82,6 +82,9 @@ def validate_snapshot(data, subscription):
     retired = data.get("retired", {})
     if not isinstance(retired, dict) or any(not isinstance(name, str) for name in retired.values()):
         raise ValueError("历史章节记录无法读取")
+    slots = data.get("release_slots", {})
+    if not isinstance(slots, dict) or any(not isinstance(cid, str) for cid in slots.values()):
+        raise ValueError("译本章节记录无法读取")
     return data if data.get("subscription") == subscription else {}
 
 
@@ -92,13 +95,17 @@ def notification_ids(snapshot, epoch):
     return {v for v in ids if isinstance(v, str)} if isinstance(ids, list) else set()
 
 
-def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notification_epoch=None):
+def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notification_epoch=None,
+                  release_revision="", allow_empty=False):
     """Called under the favorites write lock, after rechecking subscription membership."""
     try:
         previous = load_snapshot(path, subscription)
     except ValueError:
         shutil.copyfile(path, path.with_suffix(".damaged-" + uuid.uuid4().hex + ".json"))
         previous = {}
+    if previous.get("release_revision", "") != release_revision:
+        previous = {}
+    old_slots = dict(previous.get("release_slots", {}))
     current = {}
     conflicting_ids = set()
     for row in chapters:
@@ -106,11 +113,13 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notific
             continue
         cid = str(row["id"])
         chapter = {"id": cid, "name": row.get("name") or "", "group": row.get("group") or ""}
+        if row.get("release_slot"):
+            chapter["release_slot"] = row["release_slot"]
         existing = current.setdefault(cid, chapter)
         if (existing is not chapter and (name_key(existing["name"]) != name_key(chapter["name"])
                 or existing["group"] != chapter["group"])):
             conflicting_ids.add(cid)
-    if not current:
+    if not current and not allow_empty:
         raise ValueError("来源目录为空，已保留上次检查结果")
     old = previous.get("chapters", [])
     old_ids = {row["id"] for row in old}
@@ -127,15 +136,24 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notific
         title_count[key] = title_count.get(key, 0) + 1
     epoch = notification_epoch or previous.get("notification_epoch")
     eligible = notification_ids(previous, epoch)
-    if old_ids:
+    if previous:
         for key, row in current.items():
             if key in conflicting_ids and key in added:
                 added[key] = ["review", added[key][1]]
+            slot = row.get("release_slot")
+            if slot and slot in old_slots:
+                former = old_slots[slot]
+                if former != key and former in added:
+                    added[key] = added.pop(former)
+                    if former in eligible:
+                        eligible.remove(former)
+                        eligible.add(key)
+                continue
             if key in old_ids:
                 continue
             # Two source IDs with the same title require a reader's review.
             name = name_key(row["name"])
-            ambiguous = key in conflicting_ids or (name and (name in old_names or title_count[name] > 1))
+            ambiguous = key in conflicting_ids or (not slot and name and (name in old_names or title_count[name] > 1))
             kind = "review" if ambiguous else "new"
             added[key] = [kind, checked_at]
             if notification_epoch and kind == "new":
@@ -143,6 +161,11 @@ def save_snapshot(path, subscription, chapters, checked_at, name_key, *, notific
     retired = {key: name for key, name in retired.items() if key not in current}
     path.parent.mkdir(parents=True, exist_ok=True)
     snapshot = {"subscription": subscription, "chapters": list(current.values()), "added": added, "retired": retired}
+    if release_revision:
+        snapshot["release_revision"] = release_revision
+    if allow_empty:
+        old_slots.update({row["release_slot"]: row["id"] for row in current.values() if row.get("release_slot")})
+        snapshot["release_slots"] = old_slots
     if epoch and eligible:
         snapshot.update(notification_epoch=epoch, notification_ids=sorted(eligible),
                         notification_revision=uuid.uuid4().hex)

@@ -1702,13 +1702,13 @@ def _sort_split_chapters(chapters):
     from engine.manga.komga import KomgaBook
     if chapters and isinstance(chapters[0], KomgaBook):
         return [], [book.row() for book in chapters]
+    from engine.manga.base import chapter_row
+    ch_sorted = [chapter_row(chapter) for chapter in chapters]
     try:
         from engine.manga.download_manager import _sort_chapters
-        ch_sorted = _sort_chapters(
-            [{"id": c.id, "name": c.name, "group": c.group} for c in chapters])
+        ch_sorted = _sort_chapters(ch_sorted)
     except Exception:
-        ch_sorted = [{"id": c.id, "name": c.name, "group": c.group}
-                     for c in chapters]
+        pass
     volumes, episodes = [], []
     try:
         from engine.manga.download_manager import _is_volume_only
@@ -2078,7 +2078,7 @@ def _manga_save_checked_catalog(source, comic_id, chapters):
     from engine.manga.base import Chapter
     episodes, volumes = _sort_split_chapters([
         Chapter(id=str(row["id"]), name=str(row.get("name") or ""),
-                group=str(row.get("group") or ""))
+                group=str(row.get("group") or ""), release=row.get("release") or {})
         for row in chapters if isinstance(row, dict) and row.get("id")])
     if not episodes and not volumes:
         return
@@ -2157,7 +2157,7 @@ def _manga_cached_chapters(source, comic_id, *, fresh=False):
                         _episodes, _volumes = _sort_split_chapters([
                             Chapter(id=str(row.get("id") or ""),
                                     name=str(row.get("name") or ""),
-                                    group=str(row.get("group") or ""))
+                                    group=str(row.get("group") or ""), release=row.get("release") or {})
                             for row in _episodes if isinstance(row, dict)
                         ])
                     except Exception:
@@ -2636,10 +2636,13 @@ class _MangaChapterIndex:
     def __init__(self, rows):
         self.name_by_id = {}
         self.id_by_name = {}
+        self.release_ids = set()
         for row in rows:
             chapter_id = str(row.get("id") or "") if isinstance(row, dict) else ""
             if not chapter_id:
                 continue
+            if row.get("release") or row.get("release_slot"):
+                self.release_ids.add(chapter_id)
             name = _manga_chapter_name_key(row.get("name"))
             previous = self.name_by_id.setdefault(chapter_id, "")
             if row.get("local_archive") or (name and previous not in ("", name)):
@@ -2651,6 +2654,8 @@ class _MangaChapterIndex:
 
     def legacy_id(self, chapter_id, saved):
         """Resolve one current ID only when both catalogs give a one-to-one match."""
+        if chapter_id in self.release_ids:
+            return None
         name = self.name_by_id.get(chapter_id)
         if not name or self.id_by_name.get(name) != chapter_id:
             return None
@@ -3525,8 +3530,8 @@ def _manga_check_one(source, comic_id, force_refresh=False):
                 announced = ""
             release_fields["publisher_next_date"] = announced
             _update_time = str(getattr(d, "update_time", "") or "")
-            cur_chapters = [{"id": c.id, "name": c.name,
-                             "group": getattr(c, "group", "")} for c in d.chapters]
+            from engine.manga.base import chapter_row
+            cur_chapters = [chapter_row(c) for c in d.chapters]
             if source in ("copymanga", "copymanga_web"):
                 _web_chlist_set("copymanga_web", comic_id, cur_chapters)
         # 卷是有效阅读单元，更新比较也必须保留；未读数按真实目录身份差集计算。

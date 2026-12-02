@@ -99,6 +99,14 @@ class Chapter:
     name: str = ""         # 章节名（如"第1話"）
     group: str = ""        # 分组（卷/话组），空为无分组
     url: str = ""          # 章节页地址
+    release: dict = field(default_factory=dict, kw_only=True)
+
+
+def chapter_row(chapter):
+    row = {"id": chapter.id, "name": chapter.name, "group": getattr(chapter, "group", "")}
+    if getattr(chapter, "release", None):
+        row["release"] = chapter.release
+    return row
 
 
 @dataclass

@@ -17,7 +17,7 @@ import traceback
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from .base import MangaError  # R67: 必须模块级导入——函数内局部 import 在
+from .base import MangaError, chapter_row  # R67: 必须模块级导入——函数内局部 import 在
 # 走缓存章节路径时不执行，538 行 raise MangaError 会抛 UnboundLocalError，
 # 把所有图片获取失败误记成章节失败（实测渣女沒渣報 34 章全灭）
 from .manager import adapter_class, local_only_work
@@ -1422,7 +1422,7 @@ class DownloadManager:
                     try:
                         _detail = ad.comic_info(comic_id)
                         chapters = [c.row() if source == "komga" else
-                                    {"id": c.id, "name": c.name, "group": c.group} for c in _detail.chapters]
+                                    chapter_row(c) for c in _detail.chapters]
                     except Exception as _e1:
                         print(f"[manga-dl] worker {key} 源章节失败: {_e1}，尝试降级渠道", flush=True)
                         chapters = None
@@ -1434,8 +1434,7 @@ class DownloadManager:
                                 if _web:
                                     _detail = _web.comic_info(comic_id)
                                     fallback_catalog = True
-                                    chapters = [{"id": c.id, "name": c.name, "group": c.group}
-                                                for c in _detail.chapters]
+                                    chapters = [chapter_row(c) for c in _detail.chapters]
                             except Exception as _e2:
                                 print(f"[manga-dl] worker {key} 网页降级失败: {_e2}", flush=True)
                         if not chapters:

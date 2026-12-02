@@ -282,3 +282,17 @@ def test_full_during_commit_marker_restores_original(library, monkeypatch):
     assert response.status_code == 503 and "已回滚" in response.json["error"]
     verify_library(client, group, progress, False)
     assert not backup_restore.journal_path(data).exists()
+
+
+def test_restore_mangadex_preferences_without_a_favorite(library):
+    from server import manga_releases
+    client, data, *_ = library
+    favorites = data / "manga" / "_favorites.json"
+    pref = {"language": "zh", "group_id": "preferred", "allow_fallback": True}
+    first = manga_releases.write(favorites, "atlas", pref)
+    backup_id = client.post("/api/backups").json["last_success"]["id"]
+    backup = backup_archive.unpack(client.get(f"/api/backups/{backup_id}/file").data)
+    assert json.loads(backup["manga/_release_preferences.json"])["atlas"]["revision"] == first
+    manga_releases.write(favorites, "atlas", manga_releases.defaults())
+    assert client.post(f"/api/backups/{backup_id}/restore", json={"confirm": backup_id}).json["ok"]
+    assert manga_releases.read(favorites, "mangadex", "atlas") == (pref, first)

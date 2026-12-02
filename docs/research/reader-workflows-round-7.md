@@ -37,6 +37,8 @@ Android 15 模拟器从本地文件导入 100 章样书，通过系统文件选�
 <a id="r144"></a>
 **144 · 一话多个翻译组，只追自己选的发布。** MangaDex 适配器会取多种语言的章节，现有阅读器使用发布 ID，书签可以区分重名行。参照两款下载器，可增加单书的语言、首选翻译组和「缺组时等待／允许同语言替代」。给同一话放入两个简中译本和一个英文译本。Web 连查两次只通知、下载首选版一次；Android 重开保留选择，首选缺话时按已选策略处理，手动打开另一版也能回到该版的书签。来源缺少译组字段时显示未知。关联 022、138。[MangaDex 适配器](../../engine/manga/mangadex.py) · [桌面下载器语言与翻译组](https://mangadownloader.cat/docs/cli/#language-and-scanlation-group) · [mansuf 分组筛选](https://github.com/mansuf/mangadex-downloader/blob/a0c28102bcb3e18c478044cc08bdd82bc3d3a884/docs/cli_usage/advanced/scanlator_group_filter.md#L1-L14) · [缺组时的回退选项，见 Group related](https://mangadex-dl.mansuf.link/en/v3.0.0/cli_ref/cli_options.html)
 
+**144 共享层验收（12 月 2 日）。** 逐书保存语言、翻译组和缺组策略。用含两个简中译本和一个英文译本的同话目录，连续检查两次，持久队列只收到一次首选发布，通知只生成一条。允许替代时，首选版晚到会更新原通知的打开目标，已经入队的章节跳过，尚在等待的任务改用首选版。缓存重载、个人配置备份恢复后保留选择，完整目录仍能按各发布 ID 打开。已从 MangaDex 公共接口核对语言与翻译组字段；上述更新时序使用可控样本复现。[译本与下载回归](../../tests/test_manga_release_preferences.py) · [备份恢复](../../tests/test_auto_backups.py)
+
 <a id="r145"></a>
 **145 · 从书架一次找出坏档，并在原位置恢复阅读。** CLU 汇总加载失败的漫画，区分源文件损坏与缩略图缓存无法写入，替换前校验新文件。本项目已有逐章修图和事务恢复，可以增加全库问题列表，并允许从自己的完好副本恢复。验收准备一个损坏 CBZ、一个缺单页的在线章节和一册只有封面缓存写入失败的好书。桌面定位三种原因；Android 接收中断的修复并重开。好书不应出现删档建议，失败的替换保留旧文件；修好后从原页和原书签读起。与 075 的相同内容比对分开。[现有逐章修复](../../server/manga_api.py) · [原有恢复测试](../../tests/test_repair_transaction.py) · [CLU 修复流程与失败处理](https://github.com/allaboutduncan/clu-comics/pull/572)
 

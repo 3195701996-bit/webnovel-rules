@@ -301,7 +301,9 @@ object Backup {
     private const val MAX_TOTAL_BYTES = 64 * 1024 * 1024
 
     /** 白名单：相对数据目录的路径。目录项按前缀匹配 sources/ 下的 .json */
+    private const val RELEASE_PREFERENCES = "manga/_release_preferences.json"
     private val FIXED_FILES = listOf(
+        RELEASE_PREFERENCES,
         "book_progress.json", "novel_bookmarks.json", "novel_cleaning_exceptions.json", "personal_shelves.json", "saved_searches.json", "source_groups.json", "reading_status.json", "manga/_bookmarks.json", "manga/_library.json", "manga/_history.json", "manga/_favorites.json",
     )
 
@@ -321,6 +323,7 @@ object Backup {
         "manga/_history.json（漫画阅读历史）",
         "manga/_favorites.json（漫画收藏与更新基准）",
         "manga/_subscriptions/（逐章追更记录）",
+        "$RELEASE_PREFERENCES（作品语言和首选翻译组）",
         "$PERSONAL_DIR/（漫画个人显示名、简介、版本身份、修订号及可选封面，单张最多 4 MiB）",
     )
     private val EXCLUDES = listOf(
@@ -458,6 +461,7 @@ object Backup {
                 }
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (path == RELEASE_PREFERENCES) validateReleasePreferences(staged.readBytes())
             if (personal) validatePersonalBackup(path, staged.readBytes())
             snapshots += StagedFile(path, staged, size, hash)
         }
@@ -678,6 +682,7 @@ object Backup {
             if (expect.isNotEmpty() && sha256(bytes) != expect) {
                 throw IOException("备份内容校验失败（SHA-256 不一致）：$path")
             }
+            if (path == RELEASE_PREFERENCES) validateReleasePreferences(bytes)
             if (path == "source_groups.json") validateSourceGroupBackup(bytes)
             if (personal) validatePersonalBackup(path, bytes)
             val target = restoreTarget(dir, path)
@@ -801,6 +806,29 @@ private fun strictBackupObject(bytes: ByteArray, flat: Boolean = false): JSONObj
         require(reader.peek() == JsonToken.END_DOCUMENT)
     }
     return JSONObject(text)
+}
+
+private fun validateReleasePreferences(bytes: ByteArray) {
+    try {
+        validateReleasePreferenceSchema(strictBackupObject(bytes))
+    } catch (e: Exception) {
+        throw IOException("备份中的漫画译本偏好格式异常", e)
+    }
+}
+
+internal fun validateReleasePreferenceSchema(records: JSONObject) {
+    for (id in records.keys()) {
+        require(id.isNotEmpty())
+        val entry = records.getJSONObject(id)
+        require((entry.get("revision") as? String)?.matches(Regex("[a-f0-9]{32}")) == true)
+        val pref = entry.getJSONObject("preference")
+        require(pref.keys().asSequence().toSet() == setOf("language", "group_id", "allow_fallback"))
+        val language = pref.get("language") as String
+        val group = pref.get("group_id") as String
+        require(language.matches(Regex("(?:[a-z]{2,3}(?:-[a-z0-9]{2,8})*)?")))
+        require(group.matches(Regex("[A-Za-z0-9_-]{0,128}")) && (group.isEmpty() || language.isNotEmpty()))
+        require(pref.get("allow_fallback") is Boolean)
+    }
 }
 
 /** Validate the bytes the engine will read. Keep recoverable numeric member names intact for it. */

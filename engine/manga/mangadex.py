@@ -161,7 +161,8 @@ class MangaDex(MangaAdapter):
         offset = 0
         while True:
             feed = _get(_endpoint(f"/manga/{comic_id}/feed", limit=500, offset=offset,
-                                  **{"translatedLanguage[]": ["zh", "zh-hk", "en"], "order[chapter]": "asc"}))
+                                  **{"translatedLanguage[]": ["zh", "zh-hk", "en"], "order[chapter]": "asc",
+                                     "includes[]": "scanlation_group"}))
             rows = feed["data"]
             if feed["offset"] != offset or not rows and offset < feed["total"]:
                 raise MangaError("MangaDex 目录分页不完整，请重新检查")
@@ -174,7 +175,14 @@ class MangaDex(MangaAdapter):
                 number = attrs.get("chapter") or "Oneshot"
                 title = f"{number}: {attrs['title']}" if attrs.get("title") else number
                 volume = f"Vol.{attrs['volume']}" if attrs.get("volume") else "No Volume"
-                chapters.append(Chapter(id=identifier, name=title, group=volume))
+                groups = []
+                for rel in row.get("relationships") or []:
+                    if rel.get("type") == "scanlation_group" and rel.get("id"):
+                        groups.append({"id": rel["id"], "name": (rel.get("attributes") or {}).get("name") or ""})
+                release = {"chapter": str(attrs.get("chapter") or ""), "volume": str(attrs.get("volume") or ""),
+                           "language": attrs.get("translatedLanguage") or "", "groups": groups,
+                           "published_at": attrs.get("publishAt") or ""}
+                chapters.append(Chapter(id=identifier, name=title, group=volume, release=release))
             offset += len(rows)
             if offset >= feed["total"]:
                 return chapters

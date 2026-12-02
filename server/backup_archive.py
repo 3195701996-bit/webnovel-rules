@@ -11,7 +11,7 @@ from pathlib import Path
 
 from engine import annotation_archive, source_mgr
 from engine.app_utils import _json_lock
-from server import manga_metadata, source_groups
+from server import manga_metadata, manga_releases, source_groups
 
 MIB = 1024 * 1024
 TOTAL = 64 * MIB
@@ -21,7 +21,7 @@ FIXED = {
     "saved_searches.json": "已保存的搜索", "source_groups.json": "来源分组",
     "reading_status.json": "阅读状态", "manga/_bookmarks.json": "漫画书签",
     "manga/_library.json": "漫画书库", "manga/_history.json": "漫画进度",
-    "manga/_favorites.json": "漫画收藏",
+    "manga/_favorites.json": "漫画收藏", f"manga/{manga_releases.FILE}": "漫画译本偏好",
 }
 FOLDERS = {"sources": "书源配置", "manga/_subscriptions": "逐章追更",
            "manga/_personal_metadata": "漫画个人资料与自选封面", "novel_annotations": "小说划线与批注"}
@@ -68,6 +68,8 @@ def validate(name, raw):
         manga_metadata.validate_record(obj, source, comic)
         if manga_metadata.record_path(source, comic).name != Path(name).name:
             raise ValueError("漫画个人资料版本不匹配")
+    elif name == f"manga/{manga_releases.FILE}":
+        manga_releases.validate_store(obj)
     elif name == "source_groups.json":
         if not isinstance(obj, dict):
             raise ValueError("来源分组格式异常")
@@ -96,7 +98,7 @@ def record_locks(library=True):
     # Favorites and subscription snapshots share the JSON lock. Completed comic
     # downloads publish their library under the manager lock instead.
     from server import manga_api
-    locks = [source_mgr._WRITE_LOCK]
+    locks = [manga_api.manga_auto_download.lock, source_mgr._WRITE_LOCK]
     if library:
         locks.append(manga_api._manga_dl._lock)
     locks.append(_json_lock)

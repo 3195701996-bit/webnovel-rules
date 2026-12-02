@@ -56,10 +56,12 @@ def _sync(db, favorite_file, favorites, epoch):
             event = snapshot["added"].get(chapter_id)
             if chapter_id not in eligible or not event or event[0] != "new":
                 continue
-            event_id = hashlib.sha256(json.dumps([sub, chapter_id], ensure_ascii=False).encode()).hexdigest()
+            identity = ([sub, snapshot["release_revision"], row["release_slot"]]
+                        if row.get("release_slot") else [sub, chapter_id])
+            event_id = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
             db.execute("""insert into events(event_id,sub,chapter_id,label,idx,visible)
                           values (?,?,?,?,?,1) on conflict(event_id) do update set
-                          label=excluded.label,idx=excluded.idx,visible=1""",
+                          chapter_id=excluded.chapter_id,label=excluded.label,idx=excluded.idx,visible=1""",
                        (event_id, sub, chapter_id, row["name"] or chapter_id, idx))
         db.execute("insert or replace into catalogs values (?,?)", (sub, stamp))
 

@@ -32,7 +32,7 @@ from engine.config import (manga_cache_dir, MANGA_DIR, MANGA_LIBRARY_FILE, MANGA
                            MANGA_DETAIL_CACHE_TTL, MANGA_PAGE_SIZE)
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
-from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata, manga_offline_reserve
+from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata, manga_offline_reserve, manga_releases
 from server.manga_favorite_undo import validate_favorites as _validate_favorites
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
@@ -1379,7 +1379,7 @@ def _manga_read_id_set(history, chapters):
                 continue
         if record.get("label"):
             unresolved.append(record)
-    if not unresolved:
+    if not unresolved or any(row.get("release_slot") or row.get("release") for row in chapters):
         return known
 
     # Ordinary reading with stable IDs needs no title normalization. Construct
@@ -2003,7 +2003,10 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
                         _cdata["volumes"] = list(checked.get("volumes") or [])
                         _cdata.pop("resume", None)
                 _age = time.time() - _cached.get("ts", 0)
-                if _age < MANGA_DETAIL_CACHE_TTL:
+                legacy_editions = (source == "mangadex" and not _local_catalog
+                                   and not any(c.get("release") for field in ("chapters", "volumes")
+                                               for c in _cdata.get(field) or []))
+                if _age < MANGA_DETAIL_CACHE_TTL and not legacy_editions:
                     _cdata = dict(_cdata)
                     _cdata["integrity"] = _integrity_summary(source, comic_id)
                     return jsonify(_ensure_identity(_cdata))
@@ -4389,12 +4392,19 @@ def api_manga_favorites():
                 continue
         _cached_detail = (max(_detail_snapshots, key=lambda row: row[0])[1]
                           if _detail_snapshots else {})
-        unread_count, first = _favorite_unread(h, all_chapters)
+        try:
+            pref, _ = manga_releases.read(MANGA_FAV_FILE, identity_source, cid)
+        except (OSError, ValueError) as exc:
+            return _err_response(exc, 503, "译本偏好暂时无法读取")
+        tracked = manga_releases.select(all_chapters, pref)
+        unread_count, first = _favorite_unread(h, tracked)
         if not all_chapters:
             unread_count = int(v.get("unread_count") or 0)
-        latest = latest_main_chapter(all_chapters)
-        latest_id = str(latest.get("id") or "") if latest else v.get("latest_chapter_id", "")
-        latest_label = latest.get("name", "") if latest else v.get("latest_chapter_label", "")
+        latest = latest_main_chapter(tracked)
+        latest_id = str(latest.get("id") or "") if latest else ""
+        latest_label = latest.get("name", "") if latest else ""
+        if not all_chapters:
+            latest_id, latest_label = v.get("latest_chapter_id", ""), v.get("latest_chapter_label", "")
         local_stats = _manga_stats_get(src, cid)
         if local_stats is None:
             _manga_stats_request(src, cid)
@@ -4600,6 +4610,88 @@ def api_manga_inbox():
     return response
 
 
+def _save_favorite_snapshot(source, cid, saved, chapters, checked_at, history, pref, revision):
+    subscription = saved.get("inbox_subscription") or uuid.uuid4().hex
+    path = manga_inbox.snapshot_path(MANGA_FAV_FILE, source, cid, subscription)
+    tracked = manga_releases.select(chapters, pref)
+    snapshot = manga_inbox.save_snapshot(path, subscription, tracked, checked_at, _label_key,
+        notification_epoch=favorite_notifications.local_epoch(MANGA_FAV_FILE),
+        release_revision=revision, allow_empty=bool(pref["language"]))
+    saved["inbox_subscription"] = subscription
+    saved["estimated_next_date"] = manga_inbox.estimated_next_date(snapshot)
+    if snapshot.get("notification_revision"):
+        saved["notification_revision"] = snapshot["notification_revision"]
+    else:
+        saved.pop("notification_revision", None)
+    saved["unread_count"] = _favorite_unread(history, tracked)[0]
+    if revision:
+        latest = latest_main_chapter(tracked) or {}
+        saved.update(latest_chapter_id=str(latest.get("id") or ""), latest_chapter_label=latest.get("name") or "")
+    return snapshot
+
+
+@bp.route("/api/manga/mangadex/<comic_id>/release-preference", methods=["GET", "PUT"])
+def api_manga_release_preference(comic_id):
+    source = "mangadex"
+    cid = _safe_comic_id(source, comic_id)
+    if request.method == "GET" and request.args.get("refresh") == "1":
+        path = os.path.join(MANGA_CACHE_DIR, source, cid, "_info_full.json")
+        detail, error = _detail_fetch_singleflight(source, cid, lambda: _refresh_detail_cache(source, cid, path))
+        if error or not detail or detail.get("gone"):
+            return _err_json("暂时无法刷新译本目录，请稍后重试", 502)
+    with manga_auto_download.lock:
+        try:
+            pref, revision = manga_releases.read(MANGA_FAV_FILE, source, cid)
+            chapters = _manga_cached_chapters(source, cid)
+            languages = manga_releases.options(chapters)
+            if request.method == "PUT":
+                try:
+                    new = manga_releases.preference(request.get_json(silent=True))
+                except ValueError as exc:
+                    return _err_json(str(exc), 400)
+                if new != pref:
+                    groups = {r["id"]: {g["id"] for g in r["groups"]} for r in languages}
+                    lang, group = new["language"], new["group_id"]
+                    if lang and lang != pref["language"] and lang not in groups:
+                        return _err_json("当前目录中没有这个语言", 400)
+                    if group and (lang, group) != (pref["language"], pref["group_id"]) and group not in groups.get(lang, ()):
+                        return _err_json("当前目录中没有这个译组", 400)
+                    pref = new
+                    revision = manga_releases.write(MANGA_FAV_FILE, cid, new)
+                # Establish the new tracking baseline immediately from a known catalog.
+                # Repeating a save also repairs an interrupted write across the two files.
+                if revision and languages:
+                    favorites = read_progress_map(MANGA_FAV_FILE)
+                    member = _manga_identity_record(favorites, source, cid)
+                    if member:
+                        sub = member.get("inbox_subscription")
+                        path = manga_inbox.snapshot_path(MANGA_FAV_FILE, source, cid, sub)
+                        previous = manga_inbox.load_snapshot(path, sub)
+                        if previous.get("release_revision") != revision:
+                            history = _manga_identity_record(_favorite_check_history(), source, cid)
+                            snapshot = None
+                            def baseline(current):
+                                nonlocal snapshot
+                                entry = _manga_identity_record(current, source, cid)
+                                if entry:
+                                    snapshot = _save_favorite_snapshot(source, cid, entry, chapters,
+                                                                       time.time(), history, pref, revision)
+                                    return _store_canonical_identity(current, source, cid, entry)
+                                return current
+                            update_json(MANGA_FAV_FILE, baseline, {}, require_mapping=True)
+                            if snapshot:
+                                _dispatch_favorite_chapters(source, cid, snapshot)
+                        elif sub:
+                            policy = manga_auto_download.read(_favorite_policy_path(source, cid, sub))
+                            if policy and policy.get("release_revision", "") != revision:
+                                _dispatch_favorite_chapters(source, cid, previous)
+            response = jsonify(preference=pref, languages=languages)
+            response.cache_control.no_store = True
+            return response
+        except (OSError, ValueError) as exc:
+            return _err_response(exc, 503, "译本偏好暂时无法读取或保存")
+
+
 def _favorite_policy_path(source, cid, subscription):
     snapshot = manga_inbox.snapshot_path(MANGA_FAV_FILE, manga_identity_source(source), cid, subscription)
     return manga_auto_download.policy_path(snapshot)
@@ -4701,7 +4793,7 @@ def _favorite_check_history():
 
 
 def check_favorite_catalog(src, cid, original_rows, receipt=None):
-    def save_result(fields, chapters=None):
+    def save_result(fields, chapters=None, history=None):
         snapshot = None
         def merge(current):
             nonlocal snapshot
@@ -4715,18 +4807,10 @@ def check_favorite_catalog(src, cid, original_rows, receipt=None):
             original = _merge_identity_values(original_rows)
             if saved.get("ts") != original.get("ts"):
                 return current
-            if chapters is not None:
-                subscription = saved.get("inbox_subscription") or uuid.uuid4().hex
-                path = manga_inbox.snapshot_path(MANGA_FAV_FILE, src, cid, subscription)
-                snapshot = manga_inbox.save_snapshot(path, subscription, chapters, fields["checked_at"], _label_key,
-                    notification_epoch=favorite_notifications.local_epoch(MANGA_FAV_FILE))
-                saved["inbox_subscription"] = subscription
-                saved["estimated_next_date"] = manga_inbox.estimated_next_date(snapshot)
-                if snapshot.get("notification_revision"):
-                    saved["notification_revision"] = snapshot["notification_revision"]
-                else:
-                    saved.pop("notification_revision", None)
             saved.update(fields)
+            if chapters is not None:
+                pref, revision = manga_releases.read(MANGA_FAV_FILE, src, cid)
+                snapshot = _save_favorite_snapshot(src, cid, saved, chapters, fields["checked_at"], history, pref, revision)
             if fields.get("last_check_error"):
                 saved["last_check_failed_at"] = time.time()
             else:
@@ -4734,9 +4818,10 @@ def check_favorite_catalog(src, cid, original_rows, receipt=None):
                 saved.pop("last_check_failed_at", None)
             channel = saved.get("transport_source")
             return _store_canonical_identity(current, channel if channel in manga_source_aliases(src) else src, cid, saved)
-        update_json(MANGA_FAV_FILE, merge, {}, require_mapping=True)
-        if snapshot is not None:
-            _dispatch_favorite_chapters(src, cid, snapshot)
+        with manga_auto_download.lock:
+            update_json(MANGA_FAV_FILE, merge, {}, require_mapping=True)
+            if snapshot is not None:
+                _dispatch_favorite_chapters(src, cid, snapshot)
         return snapshot is not None
 
     try:
@@ -4772,7 +4857,7 @@ def check_favorite_catalog(src, cid, original_rows, receipt=None):
             chapter_models = [Chapter(
                 id=str(c.get("id") or ""),
                 name=str(c.get("name") or ""),
-                group=str(c.get("group") or ""),
+                group=str(c.get("group") or ""), release=c.get("release") or {},
             ) for c in all_chapters if c.get("id")]
             episodes, volumes = _sort_split_chapters(chapter_models)
             catalog_time = time.time()
@@ -4789,17 +4874,16 @@ def check_favorite_catalog(src, cid, original_rows, receipt=None):
                   f"{type(_catalog_error).__name__}", flush=True)
             save_result({"last_check_error": "本地目录保存失败，请检查存储空间后重试"})
             return "failed"
-        unread, _ = _favorite_unread(h, all_chapters)
         fields = {"latest_chapter_id": str(r.get("latest_chapter_id") or ""),
                   "latest_chapter_label": str(r.get("latest") or ""),
-                  "unread_count": unread, "checked_at": time.time()}
+                  "checked_at": time.time()}
         if r.get("update_time"):
             fields["update_time"] = str(r["update_time"])
         if receipt:
             fields["schedule_receipt"] = receipt
         if "publisher_next_date" in r:
             fields["publisher_next_date"] = r["publisher_next_date"]
-        return "succeeded" if save_result(fields, list(volumes) + list(episodes)) else "skipped"
+        return "succeeded" if save_result(fields, list(volumes) + list(episodes), h) else "skipped"
     except Exception as _check_error:
         print(f"[manga-favorites] 收藏更新检查失败 {src}/{cid}: "
               f"{type(_check_error).__name__}", flush=True)

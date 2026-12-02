@@ -45,18 +45,29 @@ def view(policy, available, check_error=""):
 
 def deliver(path, policy, snapshot, label_key, downloaded, enqueue):
     """Journal newly detected IDs before dispatch. A replay checks the local media again."""
+    revision = snapshot.get("release_revision", "")
+    if policy.get("release_revision", "") != revision:
+        policy = dict(new_policy(), release_revision=revision)
     events = snapshot["added"]
     observed = set(policy["observed"])
     chapters = snapshot["chapters"]
     # Keep the opt-in baseline even when the inbox has to rebuild a damaged
     # snapshot and a group disappears from the source for one check.
     retired = snapshot.get("retired", {})
-    seen_now = {row["id"] for row in chapters} | events.keys() | retired.keys()
+    tracking_releases = "release_slots" in snapshot
+    editions = {row.get("release_slot") or row["id"]: row["id"] for row in chapters}
+    if tracking_releases:
+        # Journal a chapter once, while resolving its chosen release ID at queue handoff.
+        events = {slot: events[cid] for slot, cid in editions.items() if cid in events}
+        retired = {slot: slot for slot in snapshot["release_slots"] if slot not in editions}
+    seen_now = editions.keys() | events.keys() | retired.keys()
     # A renamed chapter keeps its old label reserved. Even after an inbox
     # rebuild, reissuing that label under a different ID needs manual review.
     owners = dict(policy.get("label_owners", {}))
-    labels = {row["id"]: label_key(row["name"]) for row in chapters}
-    for records in (labels, {cid: label_key(name) for cid, name in retired.items()}):
+    labels = ({slot: slot for slot in editions} if tracking_releases else
+              {row["id"]: label_key(row["name"]) for row in chapters})
+    retired_labels = retired if tracking_releases else {cid: label_key(name) for cid, name in retired.items()}
+    for records in (labels, retired_labels):
         for cid, label in records.items():
             if label and owners.setdefault(label, cid) != cid:
                 owners[label] = ""
@@ -73,8 +84,9 @@ def deliver(path, policy, snapshot, label_key, downloaded, enqueue):
                 and events.get(cid, [""])[0] == "new" and owners.get(label) == cid]
     if eligible:
         complete = downloaded(chapters)
-        eligible = [cid for cid in eligible if cid not in complete]
-    current = dict(policy, observed=sorted(observed | seen_now), label_owners=owners, pending=eligible,
+        eligible = [key for key in eligible if editions[key] not in complete]
+    missing = [key for key in policy["pending"] if tracking_releases and key not in editions]
+    current = dict(policy, observed=sorted(observed | seen_now), label_owners=owners, pending=eligible + missing,
                    last_error=policy["last_error"] if eligible else "")
     if current != policy:
         atomic_write(path, current)
@@ -82,11 +94,11 @@ def deliver(path, policy, snapshot, label_key, downloaded, enqueue):
         return
 
     try:
-        status = enqueue(eligible)
+        status = enqueue([editions[key] for key in eligible])
     except Exception:
         status = "unavailable"
     if status == "accepted":
-        atomic_write(path, dict(current, pending=[], last_error=""))
+        atomic_write(path, dict(current, pending=missing, last_error=""))
     else:
         message = ("已有下载任务，待下次检查重试" if status == "busy"
                    else "新章未能加入下载，待下次检查重试")
