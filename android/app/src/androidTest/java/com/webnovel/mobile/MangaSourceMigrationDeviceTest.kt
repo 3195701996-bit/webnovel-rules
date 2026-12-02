@@ -66,6 +66,7 @@ class MangaSourceMigrationDeviceTest {
         read(old, "x", "海域附图", 8, 1)
         read(old, "v", "第3卷", 1, 2)
         read(old, "s", "第3话 番外", 4, 2)
+        read(old, "night", "3: 番外 夜测", 5, 2)
         read(old, "c", "第03話 潮位", 2, 3)
         read(target, "n5", "5: 返航", 4, 1)
         post("/api/manga/favorites", base(old))
@@ -101,9 +102,9 @@ class MangaSourceMigrationDeviceTest {
         val action = hasText(label) and hasClickAction()
         if (label == "返回详情") wait(action).performClick() else panel(action).performClick()
     }
-    private fun chooseOne() {
-        panel(hasTestTag("migration_row:id:a")).performClick()
-        panel(hasText("1: 海堤", substring = true) and hasClickAction()).performClick()
+    private fun chooseRead(id: String, caption: String) {
+        panel(hasTestTag("migration_row:id:$id")).performClick()
+        panel(hasText(caption, substring = true) and hasClickAction()).performClick()
         panel(hasText("迁入这条已读记录") and hasClickAction()).performClick()
         click("选好这一话")
     }
@@ -135,21 +136,20 @@ class MangaSourceMigrationDeviceTest {
         val original = stored(old).toString()
         val originalFiles = survey.callAttr("old_digest").toString()
         val favorites = fav()
-        assertEquals(setOf("a", "v", "s", "x", "c"), readSet(stored(old)))
+        assertEquals(setOf("a", "v", "s", "night", "x", "c"), readSet(stored(old)))
         assertEquals(setOf("n5"), readSet(stored(target)))
         panel(hasTestTag("migration_row:id:x")).assertIsNotEnabled()
         panel(hasTestTag("migration_row:id:s")).assertIsNotEnabled()
-        panel(hasTestTag("migration_row:id:v")).performClick()
-        panel(hasText("第3卷", substring = true) and hasClickAction()).assertExists()
-        wait(hasText("返回选择") and hasClickAction()).performClick()
-        chooseOne()
+        chooseRead("v", "第3卷")
+        chooseRead("night", "3: 番外 夜测")
+        chooseRead("a", "1: 海堤")
         panel(hasTestTag("migration_row:id:c")).performClick()
         panel(hasText("3: 河口 · Vol.1", substring = true) and hasClickAction()).performClick()
         panel(hasText("迁入原页码") and hasClickAction()).assertIsNotEnabled()
         panel(hasText("3: 河口 · Vol.2", substring = true) and hasClickAction()).performClick()
         panel(hasText("迁入原页码") and hasClickAction()).performClick()
         click("选好这一话")
-        click("核对所选记录（2）")
+        click("核对所选记录（4）")
         panel(hasText("海堤 →", substring = true)).assertExists()
         panel(hasText("潮位 →", substring = true)).assertExists()
         panel(hasText("确认迁入") and hasClickAction()).assertIsDisplayed()
@@ -161,7 +161,7 @@ class MangaSourceMigrationDeviceTest {
         Shell.run("input tap ${center.x.toInt()} ${center.y.toInt()}")
         panel(hasText("续读位置已更新。", substring = true))
         val merged = stored(target)
-        assertEquals(setOf("n1", "n5"), readSet(merged))
+        assertEquals(setOf("n1", "n5", "vol", "side"), readSet(merged))
         assertEquals("n3", merged.getString("chapter_id"))
         assertTrue(merged.getString("pos").endsWith(" P3"))
         assertTrue(merged.getBoolean("position_claimed"))
@@ -188,7 +188,7 @@ class MangaSourceMigrationDeviceTest {
         wait(hasContentDescription("第 3 页")).assertIsDisplayed()
         shot("第3话第3页", verifyPage = true)
         ui.waitUntil(15_000) { !stored(target).optBoolean("position_claimed") }
-        assertEquals(setOf("n1", "n3", "n5"), readSet(stored(target)))
+        assertEquals(setOf("n1", "n3", "n5", "vol", "side"), readSet(stored(target)))
         assertEquals(original, stored(old).toString())
         assertEquals(JSONObject(favorites).getJSONObject("$old:$key").toString(),
             JSONObject(fav()).getJSONObject("$old:$key").toString())
@@ -231,7 +231,7 @@ class MangaSourceMigrationDeviceTest {
     }
 
     @Test fun changedTargetDiscardsStaleReviewAndKeepsNewPosition() {
-        chooseOne()
+        chooseRead("a", "1: 海堤")
         click("核对所选记录（1）")
         read(target, "n2", "2", 1, 2)
         val newer = stored(target).toString()
@@ -240,7 +240,7 @@ class MangaSourceMigrationDeviceTest {
         assertEquals(newer, stored(target).toString())
         panel(hasText("重新读取") and hasClickAction()).performClick()
         panel(hasText("核对所选记录（0）")).assertIsNotEnabled()
-        chooseOne()
+        chooseRead("a", "1: 海堤")
         click("核对所选记录（1）")
         click("确认迁入")
         panel(hasText("已保留目标续读位置。", substring = true))

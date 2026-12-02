@@ -55,7 +55,8 @@ class Survey:
         base = Path(state.MANGA_DOWNLOADS_DIR)
         self.old, self.new = base / "baozi" / key, base / "mangadex" / key
         self.old.mkdir(parents=True)
-        old_rows = [("a", "第1话 海堤"), ("c", "第03話 潮位"), ("v", "第3卷"), ("s", "第3话 番外"), ("x", "海域附图")]
+        old_rows = [("a", "第1话 海堤"), ("c", "第03話 潮位"), ("v", "第3卷"), ("s", "第3话 番外"),
+                    ("night", "3: 番外 夜测"), ("x", "海域附图")]
         (self.old / "_info.json").write_text(json.dumps({
             "id": key, "source": "baozi", "title": old_title,
             "chapters": [{"id": i, "name": name, "download_page_count": 3} for i, name in old_rows],
