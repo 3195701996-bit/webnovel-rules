@@ -100,6 +100,8 @@ class RecentChaptersDeviceTest {
             waitFor(hasText("校订说明已补录。"))
             assertArrayEquals(old41, cache(41).readBytes())
         } finally {
+            ui.activityRule.scenario.close()
+            ReadingPages(ctx).close(ActivityBook("novel", key))
             book.callAttr("close")
             if (previous == null) store.delete() else store.writeBytes(previous)
         }

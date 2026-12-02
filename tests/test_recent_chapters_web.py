@@ -34,14 +34,15 @@ def test_recent_chapters_round_trip(harbor, tmp_path, width):
     base, page, book = harbor
     page.set_viewport_size(dict(width=width, height=800))
     reader = f"{base}/reader/{book.key}"
-    detail = f"{base}/novel_detail?key={book.key}"
     api = f"{base}/api/books/{book.key}"
     cache40, cache41 = (book.cache(i).read_bytes() for i in (40, 41))
     page.goto(reader + "?ch=40")
     dialog = search(page, book.quote)
     dialog.get_by_role("button", name="保存书签").click()
     expect(dialog.get_by_role("status")).to_contain_text("1 枚书签")
-    page.goto(detail)
+    page.goto(base + "/library?tab=downloaded")
+    page.get_by_role("link", name=book.title, exact=True).click()
+    page.get_by_role("link", name="查看完整目录").click()
     open_novel_tools(page)
     page.get_by_role("button", name="复查最近章节").press("Enter")
     dialog = page.get_by_role("dialog", name="复查最近章节")
