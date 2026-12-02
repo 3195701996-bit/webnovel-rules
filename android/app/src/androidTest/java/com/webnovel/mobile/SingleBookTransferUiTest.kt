@@ -62,6 +62,8 @@ class SingleBookTransferUiTest {
                 rule.onAllNodesWithText(SelfTestBook.CHAPTER1_BODY_1, substring = true).fetchSemanticsNodes().isNotEmpty()
             }
         } finally {
+            rule.activityRule.scenario.close()
+            ReadingPages(ctx).close(ActivityBook("novel", book.bookKey))
             book.cleanup()
             // The default save root of a fresh isolated Android emulator is Downloads.
             Shell.run("rm -f /sdcard/Download/" + name)
