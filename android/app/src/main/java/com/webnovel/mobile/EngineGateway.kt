@@ -358,6 +358,11 @@ open class EngineGateway private constructor(private val appContext: Context, pr
         val c = url.openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
+            if (path == "/api/reading-sync/export" && method == "POST" && auth) {
+                val cookie = withContext(Dispatchers.Main.immediate) { CookieManager.getInstance().getCookie(url.toString()) }
+                cookie?.split(";")?.map { it.trim() }?.firstOrNull { it.startsWith("reading_backup_unlock=") }
+                    ?.let { c.setRequestProperty("Cookie", it) }
+            }
             val readingPriority = method == "POST" && path.endsWith(READING_PRIORITY_SUFFIX)
             c.connectTimeout = if (readingPriority) 2_000 else 8_000
             c.readTimeout = when {

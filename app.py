@@ -104,7 +104,7 @@ from server import saved_searches as _saved_searches
 from server import web_capture
 from server import import_tag_rules
 from server import assistant_access, assistant_mcp
-from server import auto_backups, favorite_schedule, offline_dictionaries
+from server import auto_backups, favorite_schedule, offline_dictionaries, reading_sync
 from server import shelves as _shelves
 from server import home_libraries
 from server import opds_api as _opds_api
@@ -140,6 +140,7 @@ app.register_blueprint(offline_dictionaries.bp)
 app.register_blueprint(favorite_schedule.bp)
 app.register_blueprint(assistant_access.bp)
 app.register_blueprint(auto_backups.bp)
+app.register_blueprint(reading_sync.bp)
 app.register_blueprint(_shelves.bp)
 app.register_blueprint(_saved_searches.bp)
 app.register_blueprint(discovery_feed.bp)

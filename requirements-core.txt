@@ -14,3 +14,5 @@ jsonpath-ng>=1.6,<2
 curl-cffi>=0.7,<1
 # OpenCC：繁简归一化；engine/app_utils.py 在 ImportError 时直接返回原文
 opencc-python-reimplemented>=0.1.7,<0.2
+# Authenticated encryption for local personal reading backups.
+cryptography>=42,<51

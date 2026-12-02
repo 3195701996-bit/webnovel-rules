@@ -123,22 +123,26 @@ def merge(directory, bundle):
         _insert(directory, bundle)
 
 
+def insert_item(db, edition, r):
+    p, q = r["start"], r["end"]
+    cursor = db.execute("""INSERT INTO annotations (id,edition,url,title,chapter_revision,p0,a0,p1,a1,
+               quote,before_text,after_text,color,note,revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(id) DO NOTHING""",
+               (r["id"], edition, r["url"], r["title"], r["chapter_revision"],
+                p["paragraph"], p["offset"], q["paragraph"], q["offset"], r["quote"],
+                r["before"], r["after"], r["color"], r["note"], r["revision"]))
+    if cursor.rowcount and r.get("tags"):
+        annotation_topics.write(db, r["id"], r["tags"])
+    if not cursor.rowcount and db.execute(
+            "SELECT edition FROM annotations WHERE id=?", (r["id"],)).fetchone()[0] != edition:
+        raise pack.TransferError("批注标识已属于另一个版本，请核对转移来源", 409)
+
+
 def _insert(directory, bundle):
     try:
         with marks._store(directory, write=True, create=True) as db:
             for r in bundle["items"]:
-                p, q = r["start"], r["end"]
-                cursor = db.execute("""INSERT INTO annotations (id,edition,url,title,chapter_revision,p0,a0,p1,a1,
-                           quote,before_text,after_text,color,note,revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                           ON CONFLICT(id) DO NOTHING""",
-                           (r["id"], bundle["edition"], r["url"], r["title"], r["chapter_revision"],
-                            p["paragraph"], p["offset"], q["paragraph"], q["offset"], r["quote"],
-                            r["before"], r["after"], r["color"], r["note"], r["revision"]))
-                if cursor.rowcount and r.get("tags"):
-                    annotation_topics.write(db, r["id"], r["tags"])
-                if not cursor.rowcount and db.execute(
-                        "SELECT edition FROM annotations WHERE id=?", (r["id"],)).fetchone()[0] != bundle["edition"]:
-                    raise pack.TransferError("批注标识已属于另一个版本，请核对转移来源", 409)
+                insert_item(db, bundle["edition"], r)
     except (sqlite3.Error, loc.LocationError) as exc:
         raise pack.TransferError("无法写入本书批注，已保留原记录", 409) from exc
 

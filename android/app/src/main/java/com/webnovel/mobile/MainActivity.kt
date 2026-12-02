@@ -2317,6 +2317,9 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
         ListRow("存储管理", "查看存储占用、清理缓存、核对不同作品中的相同文件") {
             onOpen(Dest.Storage)
         }
+        ListRow("私人阅读备份", "在本人设备间手动导出、核对和导入阅读记录", Modifier.testTag("reading_sync_entry")) {
+            onOpen(Dest.Web("/settings/reading-sync", "私人阅读备份"))
+        }
         ListRow("备份与恢复", "书源、阅读进度、漫画收藏（不含正文与图片）") {
             onOpen(Dest.Backup)
         }
@@ -2353,6 +2356,7 @@ internal fun retiredLibraryRoute(uri: Uri, port: Int): Boolean {
 private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: String,
                           title: String, onBack: () -> Unit, onOpenLocal: (Dest) -> Unit) {
     val sourceFileChooser = rememberMangaSourceFileChooser(ep.origin)
+    val saveReadingBackup = rememberPrivateBackupSave(gateway, ep)
     var cookieReady by remember { mutableStateOf(false) }
 
     // 复用网关唯一的 Cookie 注入实现（等待回调完成；不在此处复制一份属性串）
@@ -2384,6 +2388,12 @@ private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: Stri
                             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                                 val u = req.url
                                 if (retiredLibraryRoute(u, ep.port)) return true
+                                if (path == "/settings/reading-sync" && req.isForMainFrame &&
+                                    v.url?.let(Uri::parse)?.let { it.encodedAuthority == u.encodedAuthority && it.path == path } == true && u.scheme == "http" && u.host == "127.0.0.1" &&
+                                    u.port == ep.port && u.path == "/settings/reading-sync/save") {
+                                    saveReadingBackup(u)
+                                    return true
+                                }
                                 if (path == "/private-files" && u.scheme == "http" && u.host == "127.0.0.1" &&
                                     u.port == ep.port && req.isForMainFrame) {
                                     if (u.path == "/novel_detail") u.getQueryParameter("key")?.let {

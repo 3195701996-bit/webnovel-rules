@@ -13,20 +13,20 @@ import androidx.compose.runtime.remember
 /** Give only the local package management page access to a single user-selected document. */
 @Composable
 internal fun rememberMangaSourceFileChooser(origin: String): WebChromeClient {
-    class Selection(val page: WebView, val callback: ValueCallback<Array<Uri>>)
+    class Selection(val page: WebView, val path: String?, val callback: ValueCallback<Array<Uri>>)
     class Pending { var selection: Selection? = null }
     val pending = remember(origin) { Pending() }
     val endpoint = Uri.parse(origin)
     fun packagePage(view: WebView): Boolean {
         val uri = view.url?.let(Uri::parse) ?: return false
         return uri.scheme == endpoint.scheme && uri.encodedAuthority == endpoint.encodedAuthority &&
-            uri.path == "/manga-source-packages"
+            uri.path in setOf("/manga-source-packages", "/settings/reading-sync")
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val selection = pending.selection
         pending.selection = null
         if (selection != null) {
-            val selected = uri?.takeIf { it.scheme == "content" && packagePage(selection.page) }
+            val selected = uri?.takeIf { it.scheme == "content" && packagePage(selection.page) && selection.page.url?.let(Uri::parse)?.path == selection.path }
             selection.callback.onReceiveValue(selected?.let { arrayOf(it) })
         }
     }
@@ -45,9 +45,10 @@ internal fun rememberMangaSourceFileChooser(origin: String): WebChromeClient {
                     callback.onReceiveValue(null)
                     return true
                 }
-                pending.selection = Selection(view, callback)
+                pending.selection = Selection(view, view.url?.let(Uri::parse)?.path, callback)
                 try {
-                    launcher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    launcher.launch(if (pending.selection?.path == "/settings/reading-sync") arrayOf("*/*")
+                                    else arrayOf("application/json", "text/plain", "application/octet-stream"))
                 } catch (_: android.content.ActivityNotFoundException) {
                     pending.selection = null
                     callback.onReceiveValue(null)
