@@ -118,13 +118,17 @@ class MangaChapterGapDeviceTest {
         unread13()
     }
 
-    @Test fun incompleteSourceCancelThenAcceptAndReadSpecials() {
-        seed(listOf("9","10","13","13.5","extra"), partial = true)
+    @Test fun completeCatalogCancelThenAcceptAndReadSpecials() = verifySourceGap(false)
+    @Test fun incompleteCatalogCancelThenAcceptAndReadSpecials() = verifySourceGap(true)
+
+    private fun verifySourceGap(partial: Boolean) {
+        seed(listOf("9","10","13","13.5","extra"), partial = partial)
         shelf(true)
         node(hasTestTag("detail_chapter:10")).performScrollTo().performClick()
         at("10")
         tail()
-        node(hasText("来源目录可能不完整。可能缺少第 11–12 话", substring = true))
+        val reason = if (partial) "来源目录可能不完整" else "当前目录的话号不连续"
+        node(hasText(reason + "。可能缺少第 11–12 话", substring = true))
         node(hasText("取消")).performClick()
         unread13()
         tail()
@@ -141,6 +145,7 @@ class MangaChapterGapDeviceTest {
         shelf(true)
         node(hasTestTag("open_chapter_finder")).performClick()
         node(hasSetTextAction()).performTextInput("第10话")
+        node(hasText("翻到下一话时沿用原目录顺序", substring = true))
         ui.onNodeWithTag("find_chapter_11").assertDoesNotExist()
         node(hasTestTag("find_chapter_10")).performClick()
         at("10")

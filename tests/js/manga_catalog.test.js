@@ -182,14 +182,16 @@ for (const rule of styles.matchAll(/\.chap-list\s*\{([^}]*)\}/g)) {
     'responsive chapter-list rules must not restore nested vertical scrolling');
 }
 
-const ctx = {chapters: [], CID: 'test', window: {}};
+const reserve = [];
+const ctx = {chapters: [], CID: 'test', window: {}, reserveReader: {configured: value => reserve.push(value)}};
 vm.createContext(ctx);
 vm.runInContext(match[0], ctx);
 ctx.setReadingCatalog({
   volumes: [{id: 'v1', name: '第01卷'}],
   chapters: [{id: 'c1', name: '第01话'}],
-  downloaded: ['v1'],
+  downloaded: ['v1'], offline_reserve_enabled: true,
 });
+assert.deepEqual(reserve, [true]);
 assert.deepEqual(ctx.chapters.map(row => row.id), ['v1', 'c1']);
 assert.deepEqual([...ctx.window._dlSet], ['v1']);
 
@@ -198,7 +200,7 @@ assert.deepEqual([...ctx.window._dlSet], ['v1']);
 const orderFixture = JSON.parse(fs.readFileSync(path.join(root,
   'android/app/src/test/resources/manga_chapter_order_parity.json'), 'utf8'));
 for (const testCase of orderFixture.cases) {
-  const webContext = {chapters: [], CID: 'test', window: {}};
+  const webContext = {chapters: [], CID: 'test', window: {}, reserveReader: null};
   vm.createContext(webContext);
   vm.runInContext(match[0], webContext);
   const rowById = new Map(testCase.chapters.map(row => [row.id, row]));

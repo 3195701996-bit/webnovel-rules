@@ -35,7 +35,8 @@ fun MangaChapterFinder(rows: List<MangaChapter>, onDismiss: () -> Unit,
                 OutlinedTextField(value = query, onValueChange = { query = it },
                     singleLine = true, label = { Text("输入话名、话号或分组") },
                     modifier = Modifier.fillMaxWidth().testTag("chapter_finder_query"))
-                Text("最多显示 100 项；选择后从该章节第一页阅读。",
+                Text(if (query.isBlank()) "最多显示 100 项。选择后从该话第一页阅读。"
+                    else "最多显示 100 个匹配项。翻到下一话时沿用原目录顺序。",
                     style = MaterialTheme.typography.bodySmall)
                 if (matches.isEmpty()) Text("没有匹配的章节")
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {

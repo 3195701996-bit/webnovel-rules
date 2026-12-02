@@ -16,7 +16,7 @@ const readIds = chapters.filter((_, i) => i < 13 || (i >= 18 && i < 30)).map(row
 function reader(local = false) {
   const button = {}, status = {}, jumps = [];
   const context = vm.createContext({
-    SOURCE:'copymanga_web', CID:'sample', historyComicId:'', LOCAL_CATALOG:local,
+    reserveReader:null, SOURCE:'copymanga_web', CID:'sample', historyComicId:'', LOCAL_CATALOG:local,
     IDENTITY_SOURCE:s => s === 'copymanga_web' ? 'copymanga' : s,
     document:{getElementById:id => id === 'next-unread' ? button : status}, window:{},
     chapters:[], chIdx:0, chapterChosen:false, readSetAvailable:false, readChapterIds:new Set(),
