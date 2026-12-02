@@ -15,7 +15,7 @@ from .urlsec import url_is_public
 
 # 书源目录唯一事实源在 engine/config.py（WR_SOURCES_DIR 覆盖优先；
 # 安卓落 WR_DATA_DIR/sources 并 bootstrap 拷贝；桌面默认项目内 sources/）
-from .config import SOURCES_DIR  # noqa: F401  # 保留模块级名供测试 monkeypatch
+from .config import SOURCES_DIR, prepare_personal_sources  # noqa: F401  # 保留模块级名供测试 monkeypatch
 
 
 # R29(技术评审4.3): UID 净化——只允许安全字符，禁止路径穿越
@@ -45,6 +45,7 @@ def _source_path(uid):
     uid = _safe_uid(uid)
     if uid is None:
         raise ValueError(f"书源 UID 非法: {uid!r}")
+    prepare_personal_sources(SOURCES_DIR)
     p = os.path.join(SOURCES_DIR, f"{uid}.json")
     # 双保险：realpath 校验目标必须位于 sources 目录内（防符号链接逃逸）
     _real = os.path.realpath(p)
@@ -143,6 +144,7 @@ def load_all():
     P2-2: 指纹不变时复用进程内缓存；返回深拷贝，防调用方就地改源
     （如 set_enabled 改 enabled 字段）污染缓存"""
     global _SOURCES_CACHE, _SOURCES_FINGERPRINT
+    prepare_personal_sources(SOURCES_DIR)
     if not os.path.isdir(SOURCES_DIR):
         return []
     with _SOURCES_CACHE_LOCK:
@@ -340,6 +342,7 @@ def _source_files_with_uid(uid):
     界面显示"已停用"但原文件的 enabled 没变，用户看到的和实际生效的不一致。
     """
     out = []
+    prepare_personal_sources(SOURCES_DIR)
     if not os.path.isdir(SOURCES_DIR):
         return out
     for fn in sorted(os.listdir(SOURCES_DIR)):
@@ -658,6 +661,7 @@ def _json_dumps(d):
 def load_all_with_files():
     """[(文件名, 数据)] —— 需要按**文件**粒度操作时用（同一 uid 可能有多个文件）"""
     out = []
+    prepare_personal_sources(SOURCES_DIR)
     if not os.path.isdir(SOURCES_DIR):
         return out
     for fn in sorted(os.listdir(SOURCES_DIR)):

@@ -19,10 +19,17 @@ BOOKS_DIR = os.path.join(DATA_DIR, "books")
 TASKS_DIR = os.path.join(DATA_DIR, "tasks")
 # 独立桌面书库自带个人书源目录；原单机部署和显式指定的目录继续沿用。
 _SOURCES_OVERRIDE = os.environ.get("WR_SOURCES_DIR", "").strip()
-SOURCES_DIR = _SOURCES_OVERRIDE or os.path.join(HUB_DIR, "sources")
-if _OVERRIDE and not _SOURCES_OVERRIDE and os.environ.get("WR_PROFILE", "desktop") != "mobile":
-    from .desktop_source_seeds import initialize as _initialize_sources
-    SOURCES_DIR = _initialize_sources(DATA_DIR, SOURCES_DIR)
+_PERSONAL_SOURCES = bool(_OVERRIDE and not _SOURCES_OVERRIDE and
+                         os.environ.get("WR_PROFILE", "desktop").strip().lower() != "mobile")
+SOURCES_DIR = _SOURCES_OVERRIDE or os.path.join(DATA_DIR if _PERSONAL_SOURCES else HUB_DIR, "sources")
+
+
+def prepare_personal_sources(directory=None):
+    if _PERSONAL_SOURCES and directory in (None, SOURCES_DIR):
+        from .desktop_source_seeds import initialize
+        initialize(DATA_DIR, os.path.join(HUB_DIR, "sources"))
+
+
 CACHE_FILE_DIR = DATA_DIR
 
 # ── 运行 profile（显式声明，不做平台自动探测）──

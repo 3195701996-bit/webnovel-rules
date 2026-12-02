@@ -58,7 +58,7 @@ from engine.urlsec import (url_is_public as _urlsec_url_is_public,
 from engine.app_utils import now_iso, _read_json, _write_json
 from engine.app_utils import _norm, _group_key  # noqa: F401 测试兼容 re-export
 from engine.app_utils import _parse_time, _parse_words  # noqa: F401 同上
-from engine.config import (ST_RUNNING, ST_ERROR,
+from engine.config import (prepare_personal_sources, ST_RUNNING, ST_ERROR,
                            MANGA_LIBRARY_FILE, MANGA_CACHE_DIR,
                            IS_MOBILE as _IS_MOBILE, PROFILE as _PROFILE)
 
@@ -606,9 +606,6 @@ def _prune_login_attempts(now):
 
 
 def _auth_load():
-    from contextlib import closing
-    import sqlite3
-
     global _auth_enabled, _auth_token, _owner_password_digest
     pwd = AUTH_PASSWORD
     if not pwd:
@@ -618,9 +615,16 @@ def _auth_load():
         except FileNotFoundError:
             pass
     _auth_enabled = bool(pwd)
-    _auth_token, _owner_password_digest = "", b""
-    if not _auth_enabled:
-        return
+    _auth_token = ""
+    _owner_password_digest = hashlib.sha256(pwd.encode()).digest() if pwd else b""
+
+
+def _session_token():
+    from contextlib import closing
+    import sqlite3
+    global _auth_token
+    if _auth_token:
+        return _auth_token
     # Bind the owner cookie to this library even when two installations use the
     # same password. SQLite also serializes first-time setup across WSGI workers.
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -630,15 +634,15 @@ def _auth_load():
         key, = db.execute("SELECT key FROM owner_key WHERE id=1").fetchone()
     if not isinstance(key, bytes) or len(key) != 32:
         raise ValueError("机主验证密钥无法读取")
-    _owner_password_digest = hashlib.sha256(pwd.encode()).digest()
     _auth_token = hmac.digest(key, _owner_password_digest, "sha256").hex()
-
+    return _auth_token
 
 
 def _auth_ok():
     if not _auth_enabled:
         return True
-    return hmac.compare_digest(request.cookies.get("wr_auth", "").encode(), _auth_token.encode())
+    token = request.cookies.get("wr_auth", "")
+    return bool(token) and hmac.compare_digest(token.encode(), _session_token().encode())
 
 
 def _verify_owner_password(password):
@@ -662,7 +666,7 @@ def _verify_owner_password(password):
 
 
 def _owner_cookie(response):
-    response.set_cookie("wr_auth", _auth_token, max_age=30 * 86400, httponly=True, samesite="Lax")
+    response.set_cookie("wr_auth", _session_token(), max_age=30 * 86400, httponly=True, samesite="Lax")
     # Older candidates handed this browser to a guest. Only an owner sign-in ends that state.
     response.delete_cookie("wr_borrow")
     response.delete_cookie("wr_borrow_view")
@@ -1124,6 +1128,7 @@ _RUNTIME = _runtime_mod.RuntimeController(
     name="webnovel",
     initialize_hooks=(("purge_pycache", _purge_pycache),
                       ("restore_configuration_backup", auto_backups.startup),
+                      ("personal_sources", prepare_personal_sources),
                       ("expire_audiobook_previews", audiobooks.cleanup),
                       ("load_persisted_state", _load_persisted_state),
                       ("repair_transactions", _boot_recover_repair_transactions),

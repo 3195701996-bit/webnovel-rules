@@ -50,6 +50,8 @@ def test_two_instances_old_links_and_owner_recovery(tmp_path):
         assert other.post(b + "/login", data={"password": pw}, allow_redirects=False, timeout=5).is_redirect
         # Each instance starts with shipped sources and persists its own edits.
         sources_a, sources_b = [tmp_path / name / "sources" for name in ("a", "b")]
+        for session, base in ((owner, a), (other, b)):
+            assert session.get(base + "/api/sources", timeout=5).ok
         assert (sources_a / "zh.wikisource.org.json").is_file()
         local_rule = dict(uid="private-rule", bookSourceName="私人的规则", bookSourceUrl="https://one.example")
         (sources_a / "private-rule.json").write_text(json.dumps(local_rule))
@@ -127,3 +129,12 @@ def test_seed_copy_excludes_private_and_edited_rules_and_preserves_removals(tmp_
     assert [f.name for f in first.iterdir()] == ["public.json"]
     (first / "public.json").unlink()
     assert not list(Path(initialize(root, bundled)).iterdir())
+
+def test_import_defers_private_seeds_and_owner_key(tmp_path):
+    env = dict(os.environ, WR_DATA_DIR=str(tmp_path), WR_AUTH_PASSWORD="private-test",
+               WR_PROFILE="desktop", WR_DEFER_INIT="1", WR_DISABLE_BACKGROUND="1")
+    env.pop("WR_SOURCES_DIR", None)
+    subprocess.run([sys.executable, "-c", "import app"], env=env, check=True,
+                   cwd=Path(__file__).resolve().parents[1], timeout=30)
+    assert not (tmp_path / "sources").exists()
+    assert not (tmp_path / ".owner-session.sqlite3").exists()
