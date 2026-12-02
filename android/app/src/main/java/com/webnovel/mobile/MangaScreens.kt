@@ -733,6 +733,7 @@ fun MangaDetailScreen(
                             ) {
                                 Text(
                                     when {
+                                        res?.by == "missing_confirmed_id" -> "续读话不在当前目录"
                                         resume < 0 -> "暂无可读章节"
                                         !hasRecord -> "开始阅读"
                                         exact -> "继续阅读 ${readingChapters[resume].label}"

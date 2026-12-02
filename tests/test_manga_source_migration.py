@@ -295,3 +295,54 @@ def test_index_only_and_coincidental_cross_source_id_offer_no_target(migration_l
     assert next(r for r in p["items"] if r["cursor"])["name"] == "原目录第 3 项（只有序号）"
     assert post(client, "apply", revision=p["revision"], selected=[select("n2", "n2")]).status_code == 400
     assert stored() == rows
+
+
+def test_first_partial_download_keeps_confirmed_ids_across_duplicate_labels(migration_library):
+    from test_cbz_import import png
+
+    client, root, path, _ = migration_library
+    catalog = json.loads(path.read_bytes())
+    chapters = [
+        {"id": "wanted", "name": "3: 河口", "group": "Vol.2"},
+        {"id": "other", "name": "3: 河口", "group": "Vol.1"},
+        {"id": "side", "name": "3: 番外 夜测"},
+        {"id": "extra-group", "name": "3: 附页", "group": "番外"},
+    ]
+    catalog["data"]["chapters"] = chapters
+    path.write_text(json.dumps(catalog))
+    review = post(client, "preview").json
+    candidates = next(r for r in review["items"] if r["cursor"])["candidates"]
+    assert {r["id"] for r in candidates} == {"other", "wanted"}
+    pair = select("c", "wanted")
+    for invalid in ("vol", "side", "extra-group"):
+        assert post(client, "apply", revision=review["revision"], selected=[select("c", invalid)]).status_code == 400
+    assert post(client, "apply", revision=review["revision"], selected=[pair], cursor={**pair, "position": "start"}).status_code == 200
+    saved = stored()
+    directory = root / "manga/downloads/mangadex/estuary"
+    wrong = directory / "other"
+    wrong.mkdir(parents=True)
+    (wrong / "0000.png").write_bytes(png("green"))
+    (directory / "_info.json").write_text(json.dumps({**catalog["data"], "chapters": chapters}))
+    url = "/api/manga/mangadex/estuary?catalog=local"
+    partial = client.get(url).json
+    assert [c["id"] for c in partial["chapters"]] == ["other"]
+    assert partial["resume"]["index"] == -1 and not partial["resume"]["exact"]
+    assert partial["resume"]["record_id"] == "wanted" and not partial["resume"]["matched_id"]
+    assert manga_api._manga_read_id_set(saved["mangadex:estuary"], partial["chapters"]) == {"wanted"}
+    right = directory / "wanted"
+    right.mkdir()
+    (right / "0000.png").write_bytes(png("blue"))
+    full = client.get(url).json
+    assert full["resume"]["matched_id"] == "wanted" and full["resume"]["exact"]
+    assert stored() == saved
+
+    # Reading the chosen page consumes the claimed cursor. Its explicit identity
+    # still survives the next partial download and older records of transport aliases.
+    read(client, TARGET, "wanted", "3: 河口", 1, 0)
+    used = stored()["mangadex:estuary"]
+    assert not used.get("position_claimed")
+    partial_rows = [chapters[1]]
+    legacy = {"read_chapters": [{"id": "wanted", "label": "3: 河口"}]}
+    merged = manga_api._merge_identity_values([("old", legacy), ("new", used)])
+    assert manga_api._manga_read_id_set(merged, partial_rows) == {"wanted"}
+    assert manga_api._resolve_reading_position(partial_rows, merged)["index"] == -1

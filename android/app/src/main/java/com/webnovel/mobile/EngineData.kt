@@ -638,6 +638,7 @@ data class MangaDetail(
         if (reading.isEmpty()) return -1
         val r = resume
         if (r != null) {
+            if (r.by == "missing_confirmed_id") return -1
             // 身份优先（章节 id / 章名 / 话号），服务端下标只作兜底：详情页与阅读器
             // 可能拿到**两份不同的列表**，下标不能跨屏传递。
             val byIdentity = MangaResumeResolver.resolve(
