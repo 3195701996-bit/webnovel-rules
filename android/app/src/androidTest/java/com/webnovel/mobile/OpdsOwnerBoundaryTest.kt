@@ -32,7 +32,7 @@ class OpdsOwnerBoundaryTest {
             ui.onNodeWithText("已缓存").performClick()
         }
         ui.waitUntil(15_000) { ui.onAllNodesWithText("在线书目").fetchSemanticsNodes().isNotEmpty() }
-        for (label in listOf("导入 TXT、EPUB 或 CBZ", "导入单书转移包", "在线书目")) {
+        for (label in listOf("导入 TXT、EPUB 或 CBZ / CBR", "导入单书转移包", "在线书目")) {
             ui.onNodeWithText(label).performScrollTo().assertIsEnabled()
         }
         ui.onNodeWithText("在线书目").performClick()

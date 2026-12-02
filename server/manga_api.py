@@ -1548,7 +1548,17 @@ def _cbz_info(comic_id):
 
 @bp.post("/api/manga/import")
 def api_import_cbz():
-    return import_cbz_stream(request.args.get("filename", ""), request.stream)
+    filename = request.args.get("filename", "")
+    if filename.casefold().endswith(".cbr"):
+        from engine.manga.cbr import reading_copy
+        try:
+            with reading_copy(request.stream) as converted:
+                return import_cbz_stream(filename[:-4] + ".cbz", converted)
+        except ValueError as exc:
+            return _err_json(str(exc), 400)
+        except OSError as exc:
+            return _err_response(exc, 503, "CBR 暂存失败，请检查可用空间后重试")
+    return import_cbz_stream(filename, request.stream)
 
 
 def import_cbz_stream(filename, stream, *, tag_source="local_cbz"):

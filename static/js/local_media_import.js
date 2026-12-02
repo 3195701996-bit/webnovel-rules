@@ -7,7 +7,7 @@ const localMediaImport = (() => {
     return data;
   }
   function book(file) {
-    const route = /\.cbz$/i.test(file.name) ? '/api/manga/import' : '/api/books/import';
+    const route = /\.cb[rz]$/i.test(file.name) ? '/api/manga/import' : '/api/books/import';
     return post(route + '?filename=' + encodeURIComponent(file.name), file, {'Content-Type':'application/octet-stream'});
   }
   async function audio(file) {

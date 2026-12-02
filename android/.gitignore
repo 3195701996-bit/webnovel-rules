@@ -8,3 +8,4 @@ key.properties
 keystore.properties
 *.keystore.bak
 release-signing/
+.cxx/

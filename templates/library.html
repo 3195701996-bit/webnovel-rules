@@ -211,7 +211,8 @@
     <a class="btn small" href="/shelves">书架分组</a>
     </nav>
     <div class="shell-links">
-  <label class="shelf-import">导入 TXT、EPUB 或 CBZ <input id="local-book-file" type="file" disabled accept=".txt,.epub,.cbz,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <label class="shelf-import">导入 TXT、EPUB 或 CBZ / CBR <input id="local-book-file" type="file" disabled accept=".txt,.epub,.cbz,.cbr,application/vnd.comicbook-rar,application/vnd.rar,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <small>CBR 会生成本地 CBZ 阅读副本。</small>
   <a class="btn small" href="/library?tab=downloaded#media-folder">从本机文件夹导入</a>
   <a class="btn small" href="/opds">在线书目</a>
   <a class="btn small" href="/transfer">导入单书转移包</a>
@@ -1004,7 +1005,7 @@ localBookFile.addEventListener('change', async event => {
   input.disabled = true;
   status.textContent = '正在导入…';
   try {
-    const isComic = /\.cbz$/i.test(file.name);
+    const isComic = /\.cb[rz]$/i.test(file.name);
     const result = await localMediaImport.book(file);
     status.textContent = result.created ? '已加入书架。' : '这本书已在书架中。';
     const link = document.createElement('a');
