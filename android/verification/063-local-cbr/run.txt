@@ -72,3 +72,21 @@ test.txt b'test text document\r\n' 5a5f16e01faf8adf92eb4499a2d3e93010c4b41dbb7f6
 
 构建边界
 离线 Gradle 复用已有 QA 的 Python 依赖产物，应用、共享引擎、测试与 CBR 原生库均由源码构建。
+
+2026-12-03 · 单卷 RAR4 / RAR5 与大册
+API 35 arm64，隔离 ReaderCbr063，com.webnovel.mobile.cbrqa
+飞行模式，Wi-Fi 与移动数据关闭，Active default network: none。
+系统文件选择器分别导入 RAR4、固实 RAR4 与 RAR5 三页书。先选坏包，再选好包。三轮均 OK (1 test)。
+删除选择器临时文件，核对第 1 页像素，退出后从上次的第 2 页继续，再翻到第 3 页。
+1,024 页固实 RAR4：首次从文件选择器导入、检查原件并移除输入，通过原生进度条跳到第 1,024 页。
+屏幕背景与原页 RGB(20,200,100) 一致，本机历史记为 P1024。第一轮 OK (1 test)，27.725s。
+强制停止该测试包，再次启动，默认自动续读直接呈现同一末页，第二轮 OK (1 test)，10.644s。
+桌面组合（CBR、CBZ、跨页，含真实 Chrome）：33 passed in 79.57s。
+Chrome 选择千页书，移除输入，从进度条跳到末页，退出后从书架续读，画面与原页一致。
+共享接口校验 1,025 个归档条目的 CRC，以及第 1、9、10、99、100、512、1000、1024 页的原件字节及中心像素。
+三页样书在普通 RAR4、固实 RAR4 和 RAR5 上逐页校验散列与再次导入的书库身份。
+真实固实包最后一个成员内容损坏会拒绝入库。中文卷目录与空文件另用本地合成 RAR4 读回。
+RAR4 样本 SHA-256：
+7286ef28acf6b3de730fe0ccb55c19dbf0ee4cd59dd07a8482767a9de397df94  harbor-rar4.cbr
+0e283518e41fc0c047d867b29c563a0dfccce0d5f1c766abbf628a0eb74fb185  harbor-solid-rar4.cbr
+324bfdd37509fa71cbdd18c2613b3a70268cc270f94d1943d004c17f8d28a5a8  atlas-solid-rar4.cbr
