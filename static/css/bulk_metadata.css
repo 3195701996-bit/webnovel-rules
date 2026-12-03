@@ -1,0 +1,17 @@
+#bulk {max-width:54rem;margin:1rem auto;padding:0 1rem 3rem}
+#bulk fieldset {min-width:0;border:0;padding:0;margin:0}
+#bulk section {border-top:1px solid var(--border);padding:1rem 0}
+#bulk h1,#bulk h2,#bulk h3 {margin:.6em 0}
+#bulk h2 {font-size:1.2rem}
+#bulk button,#bulk select,#bulk input:not([type=checkbox]),#bulk textarea {max-width:100%;font:inherit;border:1px solid var(--border);border-radius:.45rem;padding:.45rem .65rem;color:inherit;background:var(--bg-2)}
+#bulk button {min-height:42px;cursor:pointer}
+#bulk button:disabled {opacity:.5;cursor:default}
+#bulk [hidden] {display:none}
+#bulk label,#bulk p,#bulk small {overflow-wrap:anywhere}
+#bulk small {display:block;color:var(--text-dim)}
+#bulk .edition,#bulk .edit {display:flex;align-items:center;gap:.65rem;padding:.5rem 0}
+#bulk .edit input[type=text],#bulk .edit textarea {flex:1}
+#bulk .actions {display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.6rem 0}
+#bulk article {padding:.65rem 0;border-top:1px solid var(--border)}
+#bulk article p {margin:.4rem 0;white-space:pre-wrap}
+#bulk [role=status] {min-height:1.5em}

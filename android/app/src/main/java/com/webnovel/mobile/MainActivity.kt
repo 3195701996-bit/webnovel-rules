@@ -1452,6 +1452,8 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                                     FlowRow {
                                         TextButton(onClick = { anthologyOpen = true }) { Text("合订 EPUB") }
                                         ShortChapterEntry { onOpen(Dest.ShortChapters) }
+                                        TextButton(onClick = { onOpen(Dest.Web("/library?view=bulk-metadata", "批量改书目")) },
+                                            modifier = Modifier.testTag("bulk_metadata_entry")) { Text("批量改书目") }
                                         AudioImportButton(audioShelf.choose)
                                     }
                                 }

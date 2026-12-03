@@ -6,6 +6,8 @@
 {% include 'short_chapters.html' %}
 {% elif request.args.get('view') == 'anthology' %}
 {% include 'novel_anthology.html' %}
+{% elif request.args.get('view') == 'bulk-metadata' %}
+{% include 'bulk_metadata.html' %}
 {% elif request.args.get('view') == 'duplicates' %}
 {% include 'library_duplicates.html' %}
 {% else %}
@@ -207,6 +209,7 @@
     <nav class="shell-links" aria-label="整理与查找">
     <a class="btn small" href="/shelves?view=search">跨书目搜索</a>
     <a class="btn small" href="/library?view=short-chapters">短章筛选</a>
+    <a class="btn small" href="/library?view=bulk-metadata">批量改书目</a>
     <a class="btn small" href="/library?view=duplicates">跨作品查重</a>
     <a class="btn small" href="/reading-status">阅读状态</a>
     <a class="btn small" href="/discovery-feed">发现订阅</a> <a class="btn small" href="/saved-searches">已保存的搜索</a>

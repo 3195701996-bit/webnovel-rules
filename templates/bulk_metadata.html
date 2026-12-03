@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>批量改书目</title><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/bulk_metadata.css"><script defer src="/static/js/bulk_metadata.js"></script>
+</head>
+<body><main class="container" id="bulk">
+<a href="/library?tab=downloaded">← 书架</a><h1>批量改书目</h1>
+<p role="status" aria-live="polite"></p>
+<fieldset id="controls">
+<section><h2>选择版本</h2>
+<label>查找版本 <input type="search" id="search" placeholder="书名、作者或版本标识"></label>
+<div id="editions"></div><div class="actions"><button id="prev">上一页</button><span id="count"></span><button id="next">下一页</button></div>
+</section>
+<section><h2>要修改的字段</h2><div id="edits"></div>
+<button id="preview" class="btn primary">预览改动</button></section>
+<section id="review" hidden><h2 id="heading">逐书预览</h2><p id="scope"></p><div id="rows"></div>
+<div class="actions"><button id="apply" class="btn primary">执行批次</button><button id="resume">继续未完成批次</button><button id="undo">撤销所选字段</button></div>
+</section>
+<section><h2>批次记录</h2><label>查看批次 <select id="history"></select></label><button id="open">打开记录</button></section>
+</fieldset></main></body></html>
