@@ -32,7 +32,7 @@ adb -s "$serial" shell am instrument -w -e class "$suite#reopenAllowFallbackAndR
 
 ## 2026-12-03 M2 集成复验
 
-集成基线为 `84734da8`。在同一 API 35 模拟器和带内嵌服务的独立包上，除以上两段外，再执行以下用例。每轮使用新样书。样本包括第 1、2 话的两组简中和英文发布，第 3 话只由船厂译组发布。
+初次集成基线为 `84734da8`，最终在主开发提交 `ade9e981` 上复验。其共享提交 `4235b1aa` 与 `a2e584ea` 的补丁一致。在同一 API 35 模拟器和带内嵌服务的独立包上，除以上两段外，再执行以下用例。每轮使用新样书。样本包括第 1、2 话的两组简中和英文发布，第 3 话只由船厂译组发布。
 
 ```sh
 adb -s "$serial" shell am instrument -w -e class "$suite#preferenceChangeInvalidatesVisibleAndInFlightDownloadPreviews" "$runner"
@@ -43,6 +43,9 @@ adb -s "$serial" shell am instrument -w -e class "$suite#preferenceChangeInvalid
 | 展开河口译组的 2 项待下载清单，在详情改选船厂译组 | 旧清单和确认按钮消失，没有创建任务。 |
 | 保留已从真实服务返回的检查结果，切回河口后才让旧结果送达 | 等旧检查协程结束，旧清单和确认按钮仍未出现。 |
 | 再生成河口的 2 项清单，通过同一本书的正式接口改选船厂，再点原确认按钮 | 详情收起清单，实际任务状态为 `idle`，下载提交为 0。 |
-| 按新的偏好重查，展开并确认船厂的 3 项 | 恰好提交 1 次，任务完成。提交与任务内的 3 个发布 ID 均属船厂，3 份本地清单各含 2 页。再次检查显示已是最新。 |
+| 在确认已核对修订号后暂缓发出请求；另一端改为河口，再改回船厂；随后放行原请求 | 发出的是预览时的原修订号。真实服务返回 HTTP 409、`stale_release_preference`，任务仍为 `idle`，源站取图为 0。界面收起清单并要求重新检查。 |
+| 按新的偏好重查，展开并确认船厂的 3 项 | 新预览与新提交的修订号一致。仅创建 1 个任务且已完成。提交与任务内的 3 个发布 ID 均属船厂，3 份本地清单各含 2 页。再次检查显示已是最新。 |
 
-确认时 Android 会重新读取该书的本地偏好。当前下载接口分开执行偏好读取和任务提交；跨客户端在两次请求之间同时写入时，没有服务端原子校验。
+MangaDex 的检查使用 `check-update?release_tracking=1`。服务端在完整目录上按偏好筛选缺章；Android 保留本次响应的 `release_revision`。点确认时先读取 `release-preference?revision_only=1`，随后在下载请求中原样带回预览修订号。服务端在同一把锁下完成核验和入队。首次未设置偏好的空字符串也是有效修订号。
+
+请求契约审计可从 Kotlin 的 PUT 调用跟到单书 `/api/manga/mangadex/*/release-preference`，并抽取 `language`、`group_id`、`allow_fallback`。设备用例通过这一入口保存，随后通过正式 GET 读回选择。下载确认携带 `title`、`cover`、`chapters` 及原 `release_revision`。

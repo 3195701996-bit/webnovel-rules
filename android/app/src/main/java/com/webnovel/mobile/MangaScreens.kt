@@ -900,6 +900,7 @@ fun MangaDetailScreen(
                                             val revision = ++updateRevision
                                             checking = true
                                             preview = null
+                                            actionMsg = null
                                             scope.launch {
                                                 try {
                                                     val fresh = gateway.checkUpdatePreview(ep.port, d)
@@ -928,16 +929,27 @@ fun MangaDetailScreen(
                                                     submittingUpdate = true
                                                     scope.launch {
                                                         try {
-                                                            if (d.source == "mangadex" &&
-                                                                gateway.cachedReleasePreference(ep.port, d.comicId) != displayed.preference) {
+                                                            val body = org.json.JSONObject().put("title", d.originalTitle ?: d.title)
+                                                                .put("cover", d.cover).put("chapters", org.json.JSONArray(missing))
+                                                            val revision = displayed.releaseRevision
+                                                            if (revision != null) {
+                                                                val path = mangaPath(d.source, d.comicId, "/release-preference?revision_only=1")
+                                                                val current = gateway.httpText(ep.port, path).parsed().requireReleaseRevision("revision")
+                                                                if (current != revision) {
+                                                                    invalidateUpdate()
+                                                                    actionMsg = "译本偏好已变化，请重新检查更新"
+                                                                    return@launch
+                                                                }
+                                                                body.put("release_revision", revision)
+                                                            }
+                                                            if (preview !== displayed) return@launch
+                                                            val rr = gateway.httpPost(ep.port, mangaPath(d.source, d.comicId, "/download"), body.toString())
+                                                            if (revision != null && rr.code == 409 &&
+                                                                runCatching { org.json.JSONObject(rr.body).optString("code") }.getOrNull() == "stale_release_preference") {
                                                                 invalidateUpdate()
                                                                 actionMsg = "译本偏好已变化，请重新检查更新"
                                                                 return@launch
                                                             }
-                                                            if (preview !== displayed) return@launch
-                                                            val body = org.json.JSONObject().put("title", d.originalTitle ?: d.title)
-                                                                .put("cover", d.cover).put("chapters", org.json.JSONArray(missing))
-                                                            val rr = gateway.httpPost(ep.port, mangaPath(d.source, d.comicId, "/download"), body.toString())
                                                             if (rr.ok) downloadStarted()
                                                             actionMsg = downloadStartMessage(rr, "已创建下载任务：缺失章节 ${missing.size} 个（见下载页）")
                                                         } catch (e: kotlinx.coroutines.CancellationException) { throw e }

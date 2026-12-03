@@ -47,7 +47,12 @@ class MangaReleasePreferenceDeviceTest {
     private val deliverCheck = CompletableDeferred<Unit>()
     private val oldCheckFinished = CompletableDeferred<Unit>()
     @Volatile private var holdCheck = false
+    @Volatile private var holdDownload = false
+    private val downloadReady = CompletableDeferred<Unit>()
+    private val deliverDownload = CompletableDeferred<Unit>()
+    private val checkedRevisions = CopyOnWriteArrayList<String>()
     private val submissions = CopyOnWriteArrayList<JSONObject>()
+    private val downloadResponses = CopyOnWriteArrayList<HttpText>()
     private val observed = CopyOnWriteArrayList<String>()
     private val root get() = "/api/manga/mangadex/$book"
     private val pref get() = "$root/release-preference"
@@ -65,13 +70,24 @@ class MangaReleasePreferenceDeviceTest {
             .putBoolean("manga_paged", true).putBoolean("manga_wide_spreads", false).commit()
         gateway = object : EngineGateway(context) {
             override suspend fun httpPost(port: Int, path: String, json: String?, auth: Boolean): HttpText {
+                if (path == "$root/download" && holdDownload) {
+                    holdDownload = false
+                    downloadReady.complete(Unit)
+                    deliverDownload.await()
+                }
                 val result = super.httpPost(port, path, json, auth)
-                if (path == "$root/download") submissions.add(JSONObject(requireNotNull(json)))
-                if (path == "$root/check-update" && holdCheck) {
-                    holdCheck = false
-                    currentCoroutineContext().job.invokeOnCompletion { oldCheckFinished.complete(Unit) }
-                    checkReturned.complete(Unit)
-                    deliverCheck.await()
+                if (path == "$root/download") {
+                    submissions.add(JSONObject(requireNotNull(json)))
+                    downloadResponses.add(result)
+                }
+                if (path == "$root/check-update?release_tracking=1" && result.ok) {
+                    checkedRevisions.add(JSONObject(result.body).getString("release_revision"))
+                    if (holdCheck) {
+                        holdCheck = false
+                        currentCoroutineContext().job.invokeOnCompletion { oldCheckFinished.complete(Unit) }
+                        checkReturned.complete(Unit)
+                        deliverCheck.await()
+                    }
                 }
                 return result
             }
@@ -287,13 +303,17 @@ class MangaReleasePreferenceDeviceTest {
             ui.onNodeWithTag("update_preview_items").assert(!hasText(other, substring = true))
             ui.onNodeWithText("下载缺失章节（$count）").assertIsEnabled()
         }
-        fun noPreview() {
+        fun noPreview(sent: Int = 0) {
             list.performScrollToNode(hasTestTag("check_update"))
             ui.onNodeWithTag("update_preview").assertDoesNotExist()
             ui.onNodeWithText("下载缺失章节（", substring = true).assertDoesNotExist()
-            assertTrue(submissions.isEmpty())
+            assertEquals(sent, submissions.size)
         }
 
+        ui.openMangaDetailTools()
+        detailAction(hasTestTag("check_update"))
+        await("未设置偏好的书也有有效的初始修订号") { checkedRevisions.isNotEmpty() }
+        assertEquals("", checkedRevisions.single())
         choose("first")
         atlas.callAttr("publish", 2)
         preview("河口译组", 2)
@@ -320,11 +340,39 @@ class MangaReleasePreferenceDeviceTest {
         assertEquals("idle", get(status).getString("status"))
 
         preview("船厂译组", 3)
+        val oldRevision = checkedRevisions.last()
+        holdDownload = true
+        detailAction(hasText("下载缺失章节（3）"))
+        await("确认前核对已通过，下载请求尚未送到服务") { downloadReady.isCompleted }
+        // Another client changes the group and then changes it back to the same value.
+        runBlocking {
+            gateway.httpPut(ep.port, pref, changed.put("group_id", "first").toString()).parsed()
+            gateway.httpPut(ep.port, pref, changed.put("group_id", "second").toString()).parsed()
+        }
+        val newRevision = get("$pref?revision_only=1").getString("revision")
+        assertNotEquals(oldRevision, newRevision)
+        deliverDownload.complete(Unit)
+        await("服务拒绝了已过期的确认请求") { downloadResponses.isNotEmpty() }
+        assertEquals(oldRevision, submissions.single().getString("release_revision"))
+        assertEquals(409, downloadResponses.single().code)
+        assertEquals("stale_release_preference", JSONObject(downloadResponses.single().body).getString("code"))
+        await("界面收起过期预览并提示重查") {
+            runCatching { list.performScrollToNode(hasText("译本偏好已变化，请重新检查更新")) }.isSuccess
+        }
+        noPreview(sent = 1)
+        assertEquals("idle", get(status).getString("status"))
+        assertEquals(0, evidence().getJSONArray("images").length())
+
+        preview("船厂译组", 3)
+        assertEquals(newRevision, checkedRevisions.last())
         detailAction(hasText("下载缺失章节（3）"))
         await("重查后的三个备用发布下载完成") { get(status).optString("status") == "done" }
         val expected = listOf("b1", "b2", "b3").map(::id).toSet()
         fun ids(rows: JSONArray) = List(rows.length(), rows::getString).toSet()
-        assertEquals(expected, ids(submissions.single().getJSONArray("chapters")))
+        assertEquals(2, submissions.size)
+        assertTrue(downloadResponses.last().ok)
+        assertEquals(newRevision, submissions.last().getString("release_revision"))
+        assertEquals(expected, ids(submissions.last().getJSONArray("chapters")))
         assertEquals(expected, ids(get(status).getJSONArray("chapters")))
         for (chapter in expected) {
             val pages = get("$root/chapter/$chapter/urls?catalog=local&prefetch=0").getJSONArray("images").rows()
@@ -340,11 +388,12 @@ class MangaReleasePreferenceDeviceTest {
             runCatching { list.performScrollToNode(hasText("已是最新")) }.isSuccess
         }
         ui.onNodeWithTag("update_preview").assertDoesNotExist()
-        assertEquals(1, submissions.size)
+        assertEquals(2, submissions.size)
     }
 
     @After fun close() {
         deliverCheck.complete(Unit)
+        deliverDownload.complete(Unit)
         ui.activityRule.scenario.close()
         if (::atlas.isInitialized) atlas.callAttr("close")
         if (::loader.isInitialized) releaseEngineImageLoader(loader)

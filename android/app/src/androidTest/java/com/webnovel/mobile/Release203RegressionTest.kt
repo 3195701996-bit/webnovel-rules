@@ -459,7 +459,9 @@ class Release203RegressionTest {
         """.trimIndent())
         rule.openCachedShelf()
         val tag = "manga_cached:${c.sourceKey}:${c.comicIdValue}"
-        rule.waitUntil(60_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(60_000) {
+            runCatching { rule.onNodeWithTag("shelf_cached_list").performScrollToNode(hasTestTag(tag)) }.isSuccess
+        }
         rule.onNodeWithTag(tag).performClick()
         rule.waitUntil(30_000) { rule.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty() }
         rule.openMangaDetailTools()

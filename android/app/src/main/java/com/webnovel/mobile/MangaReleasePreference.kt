@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -39,7 +40,7 @@ internal fun JSONObject.mangaReleaseLabel(): String {
         names.joinToString("、").ifBlank { "未知译组" }).joinToString(" · ")
 }
 
-internal data class TranslationPreference(val language: String, val group: String, val fallback: Boolean) {
+private data class TranslationPreference(val language: String, val group: String, val fallback: Boolean) {
     fun json(): String = JSONObject().put("language", language).put("group_id", group)
         .put("allow_fallback", group.isNotEmpty() && fallback).toString()
 }
@@ -62,29 +63,22 @@ private fun HttpText.releaseOptions(): ReleaseOptions {
 /** Use the engine's selector for an existing catalog. The cached policy GET performs no upstream I/O. */
 internal suspend fun MangaDetail.unreadReleaseIds(gateway: MangaSearchGateway, port: Int): Set<String>? {
     if (source != "mangadex" || localOnly) return null
-    val preference = gateway.cachedReleasePreference(port, comicId) ?: return null
+    val response = gateway.httpText(port, mangaPath(source, comicId, "/release-preference"))
+    if (response.code == 404) return null
+    val preference = response.releaseOptions().saved
     if (preference.language.isEmpty()) return null
-    return withContext(Dispatchers.Default) { preference.selectReleases(releaseRows()) }
-}
-
-internal suspend fun MangaSearchGateway.cachedReleasePreference(port: Int, book: String): TranslationPreference? {
-    val response = httpText(port, mangaPath("mangadex", book, "/release-preference"))
-    return if (response.code == 404) null else response.releaseOptions().saved
-}
-
-internal fun MangaDetail.releaseRows() = JSONArray().also { rows ->
-    for (c in readingChapters) {
-        val row = JSONObject().put("id", c.id).put("name", c.label)
-        c.releaseJson?.let { row.put("release", JSONObject(it)) }
-        rows.put(row)
+    return withContext(Dispatchers.Default) {
+        val rows = JSONArray()
+        for (c in readingChapters) {
+            val row = JSONObject().put("id", c.id)
+            c.releaseJson?.let { row.put("release", JSONObject(it)) }
+            rows.put(row)
+        }
+        val result = Python.getInstance().getModule("android_manga_releases")
+            .callAttr("tracked_ids", rows.toString(), preference.json())
+        val ids = JSONArray(result.toString())
+        (0 until ids.length()).map(ids::getString).toSet()
     }
-}
-
-internal fun TranslationPreference.selectReleases(rows: JSONArray): Set<String> {
-    val result = Python.getInstance().getModule("android_manga_releases")
-        .callAttr("tracked_ids", rows.toString(), json())
-    val ids = JSONArray(result.toString())
-    return (0 until ids.length()).map(ids::getString).toSet()
 }
 
 @Composable
@@ -107,7 +101,7 @@ private fun ReleaseSelector(label: String, selected: String, choices: Map<String
 @Composable
 internal fun MangaReleasePreferenceDialog(gateway: MangaSearchGateway, port: Int, book: String,
                                          close: (reloadCatalog: Boolean) -> Unit) {
-    val path = mangaPath("mangadex", book, "/release-preference")
+    val path = "/api/manga/mangadex/${Uri.encode(book)}/release-preference"
     val scope = rememberCoroutineScope()
     var options by remember(path) { mutableStateOf<ReleaseOptions?>(null) }
     var editedLanguage by rememberSaveable(path) { mutableStateOf<String?>(null) }
@@ -175,7 +169,9 @@ internal fun MangaReleasePreferenceDialog(gateway: MangaSearchGateway, port: Int
             error = ""
             scope.launch {
                 try {
-                    val response = gateway.httpPut(port, path, draft.json()).releaseOptions()
+                    val body = JSONObject().put("language", draft.language)
+                        .put("group_id", draft.group).put("allow_fallback", draft.fallback)
+                    val response = gateway.httpPut(port, path, body.toString()).releaseOptions()
                     check(response.saved == draft) { "保存结果与所选译本不一致" }
                     close(true)
                 } catch (e: CancellationException) { throw e }
