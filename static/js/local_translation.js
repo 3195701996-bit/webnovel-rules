@@ -1,3 +1,11 @@
+// Direct models and the supported English pivot are shared by all reader surfaces.
+export function modelPairs(from, to) {
+  const pair = from + to;
+  if (['enzh', 'zhen', 'enfr'].includes(pair)) return [pair];
+  if (pair === 'zhfr') return ['zhen', 'enfr'];
+  throw Error('没有可用的本地语言包组合');
+}
+
 // Each session owns its model buffers and can stop inference immediately when the reader closes.
 export class LocalTranslator {
   constructor() {

@@ -1,10 +1,10 @@
-import {LocalTranslator} from './local_translation.js';
+import {LocalTranslator, modelPairs} from './local_translation.js';
 
 const id = key => document.getElementById(key);
 const panel = document.querySelector('main');
 const entry = new URLSearchParams(location.hash.slice(1));
 const bookPath = '/api/books/' + encodeURIComponent(entry.get('key'));
-const labels = {zh:'中文', en:'英语', fr:'法语'};
+const labels = {zh:'简体中文', en:'英语', fr:'法语'};
 const memory = new Map();
 const groupSize = 8;
 const prefKey = 'paragraph-translation:' + entry.get('key');
@@ -21,7 +21,7 @@ async function json(url, options) {
 
 function pairs() {
   const from = id('source').value, to = id('target').value;
-  return from === 'zh' && to === 'fr' ? ['zhen', 'enfr'] : [from + to];
+  return modelPairs(from, to);
 }
 
 function targets(preferred) {

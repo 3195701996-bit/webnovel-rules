@@ -87,3 +87,15 @@ def test_real_model_alignment_chapter_switch_and_return(reader_browser, book, tm
     returned = page.evaluate("readerLayout.capture()")
     assert (returned["paragraph"], returned.get("offset")) == (anchor["paragraph"], anchor.get("offset"))
     assert all(hashlib.sha256(p.read_bytes()).hexdigest() == digest for p,digest in before.items())
+
+
+def test_changed_revision_refuses_to_reuse_the_original_paragraph(reader_browser, book):
+    from urllib.parse import urlencode
+    client, _, key = book
+    chapter = client.get(f"/api/books/{key}/chapter/1").json
+    base, page = reader_browser
+    anchor = dict(key=key, url=chapter["url"], revision="0" * 64, paragraph=12)
+    page.goto(base + "/paragraph-translation#" + urlencode(anchor))
+    expect(page.get_by_role("status")).to_contain_text("章节已修订")
+    expect(page.locator("main section")).to_have_count(0)
+    expect(page.locator("#start")).to_be_disabled()

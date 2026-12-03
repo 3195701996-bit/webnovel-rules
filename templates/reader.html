@@ -1068,7 +1068,7 @@ function _postProgress(pos, retried) {
   _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
-  if (document.querySelector('#reading-timeline[open], #novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open], #publisher-layout[open]')) return null;
+  if (document.querySelector('#paragraph-translation[open], #reading-timeline[open], #novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open], #publisher-layout[open]')) return null;
   const paper = $('#paper');
   if (!paper) return null;
   const pct = readerLayout.progress();
@@ -1440,6 +1440,7 @@ document.getElementById('translation-open').onclick = () => {
   if (!ch?.downloaded || !ch.url || !ch.revision) { toast('请先打开可定位的本地章节'); return; }
   const anchor = settingsOrigin?.ch === ch ? settingsOrigin.anchor : readerLayout.capture();
   translationOrigin = {ch, anchor};
+  savePos();
   document.getElementById('m-mask').click();
   const params = new URLSearchParams({key:KEY, url:ch.url, revision:ch.revision,
     paragraph:anchor?.paragraph ?? 0, private:globalThis.readerPrivate ? '1' : '0'});
@@ -1559,10 +1560,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 
   // 移动端目录抽屉
   function setToc(open) {
-    if (open) {
-      ++jumpIntent;
-      settingsOrigin = {ch:displayedChapter, anchor:readerLayout.capture()};
-    }
+    if (open) ++jumpIntent;
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
     if (side) side.classList.toggle('open', open);
     if (overlay) overlay.classList.toggle('active', open);
