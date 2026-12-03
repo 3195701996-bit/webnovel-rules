@@ -12,7 +12,31 @@
     const lang = language.value.split('-')[0];
     return synth?.getVoices().find(v => v.localService && v.lang.split(/[-_]/)[0] === lang);
   }
+  const originalView = $('[data-original]'), translationView = $('[data-translation]');
+  function closeTranslation() {
+    translationView.querySelector('iframe')?.remove();
+    translationView.hidden = true; originalView.hidden = false; language.disabled = false;
+  }
+  $('[data-back]').onclick = closeTranslation;
+  $('[data-translate]').onclick = () => {
+    if (!page?.pixels || !items.length) return;
+    stop();
+    const frame = document.createElement('iframe');
+    frame.title = '本页画内翻译'; frame.src = '/static/manga-translation/index.html';
+    language.disabled = true; originalView.hidden = true; translationView.hidden = false;
+    translationView.append(frame);
+  };
+  window.addEventListener('message', async event => {
+    const frame = translationView.querySelector('iframe'), here = page;
+    if (!frame || event.source !== frame.contentWindow || event.origin !== location.origin ||
+        event.data?.type !== 'dialogue-ready' || !here?.pixels) return;
+    const image = await createImageBitmap(here.pixels);
+    if (page !== here || !frame.isConnected || !dialog.open) { image.close(); return; }
+    frame.contentWindow.postMessage({type:'dialogue-page', image, items, number:here.number,
+      source:language.value === 'en' ? 'en' : 'zh'}, location.origin, [image]);
+  });
   function buttons() {
+    $('[data-translate]').disabled = !items.length || !['en','zh','zh-vert'].includes(language.value);
     prev.disabled = index === 0; next.disabled = index + 1 >= items.length;
     play.disabled = !items.length || !voice(); play.textContent = speaking ? '停止朗读' : '从此朗读';
     play.title = voice() ? '' : '需系统提供所选语言的本机声音';
@@ -94,7 +118,7 @@
     page = {number:window._curImgs?.pageNumbers?.[slot] ?? slot+1,direction:window._curImgs?.rtl ? 'rtl' : 'ltr'};
     const original = page; fullPage = false;
     toggleSettings(); dialog.showModal(); view.width=1; view.height=1;
-    if (img?.complete && img.naturalWidth) {
+    if (!loading && _curChId && chapters[chIdx]?.id === _curChId && img?.complete && img.naturalWidth) {
       const scale = Math.min(1,2048/Math.max(img.naturalWidth,img.naturalHeight));
       const pixels = document.createElement('canvas');
       pixels.width=Math.max(1,Math.round(img.naturalWidth*scale)); pixels.height=Math.max(1,Math.round(img.naturalHeight*scale));
@@ -108,7 +132,7 @@
   prev.onclick = () => move(-1); next.onclick = () => move(1);
   play.onclick = () => { if (speaking) { stop(); status.textContent = '已停止朗读'; } else { speaking = true; buttons(); say(); } };
   $('[data-close]').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => { request?.abort(); request=null; page=null; stop(); view.width=1; });
+  dialog.addEventListener('close', () => { request?.abort(); request=null; page=null; closeTranslation(); stop(); view.width=1; });
   const leave = () => { if (dialog.open) dialog.close(); };
   window.addEventListener('pagehide', leave);
   document.addEventListener('visibilitychange', () => { if (document.hidden && speaking) { stop(); status.textContent='已停止朗读'; } });

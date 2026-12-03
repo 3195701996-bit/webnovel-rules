@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>画内翻译</title><link rel="stylesheet" href="page.css"><script type="module" src="page.js"></script>
+</head>
+<body>
+<header><strong id="page">画内翻译</strong>
+<label>译成 <select id="target" disabled></select></label>
+<button id="toggle" aria-pressed="false" disabled>显示译文</button></header>
+<p role="status">正在读取本页…</p>
+<main><canvas aria-label="原页与画内译文"></canvas></main>
+<details hidden><summary>逐处查看译文</summary><ol></ol></details>
+</body></html>

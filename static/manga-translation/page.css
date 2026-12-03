@@ -1,0 +1,12 @@
+:root {color-scheme:light dark;font:1rem/1.4 system-ui,sans-serif}
+* {box-sizing:border-box} body {margin:0;padding:.35rem}
+header {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+button,select {font:inherit;min-height:42px}
+p {margin:.35rem 0;min-height:1.4em}
+canvas {display:block;max-width:100%;height:auto;margin:auto}
+ol {padding-inline-start:2rem} li {margin-block:.4rem}
+/* Keep the bitmap on the same scanline when the longer install label changes to a toggle. */
+@media (max-width:42rem) {
+  header {display:grid;grid-template-columns:auto 1fr}
+  #toggle {grid-column:1 / -1;justify-self:start}
+}

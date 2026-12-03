@@ -184,7 +184,9 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
     if (dialogue in 0 until count) {
         val image = guide.displayed[dialogue]
         if (image == null) LaunchedEffect(dialogue) { guide.dialogueSlot = -1 }
-        else MangaDialogueDialog(image, original(dialogue), rtl) { guide.dialogueSlot = -1 }
+        else key(guide, dialogue, image, original(dialogue)) {
+            MangaDialogueDialog(image, original(dialogue), rtl) { guide.dialogueSlot = -1 }
+        }
     }
     if (guide.slot !in 0 until count) return
     val ctx = LocalContext.current

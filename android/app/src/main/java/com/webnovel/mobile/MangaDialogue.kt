@@ -2,6 +2,7 @@ package com.webnovel.mobile
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.Rect
 import androidx.compose.foundation.Canvas
@@ -49,11 +50,14 @@ internal data class DialogueLine(
         get() = if (text.any { it in '\u3400'..'\u9fff' }) "zh" else "en"
 }
 
+internal data class DialoguePage(val png: ByteArray, val lines: List<DialogueLine>)
+
 private suspend fun dialogueLines(
     context: Context,
     bitmap: Bitmap,
     rtl: Boolean,
-): List<DialogueLine> =
+    vertical: Boolean,
+): DialoguePage =
     withContext(Dispatchers.IO) {
         val scale = minOf(1.0, 2048.0 / maxOf(bitmap.width, bitmap.height))
         val page =
@@ -72,13 +76,6 @@ private suspend fun dialogueLines(
                 Rect(0, 0, page.width, page.height),
                 Paint(Paint.FILTER_BITMAP_FLAG),
             )
-            val text = Tasks.await(reader.process(InputImage.fromBitmap(page, 0)))
-            val rows = JSONArray()
-            for (block in text.textBlocks) for (line in block.lines) {
-                val box = line.boundingBox ?: continue
-                if (line.text.isNotBlank())
-                    rows.put(JSONArray(listOf(box.left, box.top, box.right, box.bottom, line.text)))
-            }
             synchronized(Python::class.java) {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
             }
@@ -88,16 +85,33 @@ private suspend fun dialogueLines(
                     page.compress(Bitmap.CompressFormat.PNG, 100, it)
                     it.toByteArray()
                 }
+            val bytes = py.builtins.callAttr("bytes", png)
+            val source = if (vertical) {
+                py.getModule("engine.manga.vertical_dialogue").callAttr("mobile_sheet", bytes).asList()
+            } else null
+            val strip = source?.first()?.toJava(ByteArray::class.java)?.let {
+                requireNotNull(BitmapFactory.decodeByteArray(it, 0, it.size))
+            }
+            val text = try {
+                Tasks.await(reader.process(InputImage.fromBitmap(strip ?: page, 0)))
+            } finally { strip?.recycle() }
+            val rows = JSONArray()
+            for (block in text.textBlocks) for (line in block.lines) {
+                val box = line.boundingBox ?: continue
+                if (line.text.isNotBlank())
+                    rows.put(JSONArray(listOf(box.left, box.top, box.right, box.bottom, line.text)))
+            }
             val grouped =
                 py.getModule("engine.manga.dialogue")
                     .callAttr(
                         "mobile_groups",
-                        py.builtins.callAttr("bytes", png),
+                        bytes,
                         rows.toString(),
                         if (rtl) "rtl" else "ltr",
+                        source?.last()?.toString().orEmpty(),
                     )
             val result = JSONArray(grouped.toString())
-            List(result.length()) { i ->
+            val lines = List(result.length()) { i ->
                 val item = result.getJSONObject(i)
                 DialogueLine(
                     item.getDouble("x").toFloat(),
@@ -107,6 +121,7 @@ private suspend fun dialogueLines(
                     item.getString("text"),
                 )
             }
+            DialoguePage(png, lines)
         } finally {
             reader.close()
             page.recycle()
@@ -193,13 +208,16 @@ internal class DialoguePlayback(private val output: SpeechOutput) : SpeechEvents
 @Composable
 internal fun MangaDialogueDialog(bitmap: Bitmap, number: Int, rtl: Boolean, close: () -> Unit) {
     val ctx = LocalContext.current
+    var vertical by remember(bitmap) { mutableStateOf(false) }
+    var snapshot by remember(bitmap, vertical) { mutableStateOf<DialoguePage?>(null) }
+    var translating by remember(bitmap, number, vertical) { mutableStateOf(false) }
     val player =
-        remember(bitmap, rtl) { DialoguePlayback(AndroidNovelSpeech(ctx.applicationContext)) }
+        remember(bitmap, rtl, vertical) { DialoguePlayback(AndroidNovelSpeech(ctx.applicationContext)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var whole by remember(bitmap) { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    var recognition by remember(bitmap, attempt) { mutableStateOf("正在识别本页对白…") }
-    var failed by remember(bitmap, attempt) { mutableStateOf(false) }
+    var recognition by remember(bitmap, attempt, vertical) { mutableStateOf("正在识别本页对白…") }
+    var failed by remember(bitmap, attempt, vertical) { mutableStateOf(false) }
     DisposableEffect(player, lifecycle) {
         player.open()
         val observer = LifecycleEventObserver { _, event ->
@@ -213,7 +231,9 @@ internal fun MangaDialogueDialog(bitmap: Bitmap, number: Int, rtl: Boolean, clos
     }
     LaunchedEffect(player, attempt) {
         try {
-            player.lines = dialogueLines(ctx, bitmap, rtl)
+            val found = dialogueLines(ctx, bitmap, rtl, vertical)
+            snapshot = found
+            player.lines = found.lines
             recognition = if (player.lines.isEmpty()) "未识别到可读对白" else ""
         } catch (e: CancellationException) {
             throw e
@@ -221,6 +241,11 @@ internal fun MangaDialogueDialog(bitmap: Bitmap, number: Int, rtl: Boolean, clos
             failed = true
             recognition = "文字识别不可用，可重试或返回原页"
         }
+    }
+    val current = snapshot
+    if (translating && current != null) {
+        MangaTranslationDialog(current, number, vertical) { translating = false }
+        return
     }
     Dialog(onDismissRequest = close) {
         Surface(shape = MaterialTheme.shapes.large) {
@@ -280,7 +305,15 @@ internal fun MangaDialogueDialog(bitmap: Bitmap, number: Int, rtl: Boolean, clos
                         TextButton(onClick = { whole = !whole }) {
                             Text(if (whole) "放大对白" else "查看整页")
                         }
-                    Text("本机识别 · 横排中文、英文", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("中文竖排")
+                        Switch(checked = vertical, onCheckedChange = { vertical = it },
+                            modifier = Modifier.testTag("dialogue_vertical"))
+                    }
+                    TextButton(enabled = player.lines.isNotEmpty(), onClick = {
+                        if (player.active) player.stop("已停止朗读")
+                        translating = true
+                    }) { Text("画内翻译") }
                     Text(
                         "原第 ${number} 页" +
                             if (box == null) ""
