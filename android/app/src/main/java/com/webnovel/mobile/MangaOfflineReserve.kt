@@ -56,6 +56,11 @@ internal fun ReserveEntry(open: () -> Unit) {
 @Composable
 internal fun MangaReserveDialog(gateway: MangaSearchGateway, port: Int, source: String, book: String,
                                 readerNotice: String = "", close: () -> Unit) {
+    var budget by androidx.compose.runtime.saveable.rememberSaveable(source, book) { mutableStateOf(false) }
+    if (budget) {
+        MangaReserveBudget(gateway, port, source, book) { budget = false }
+        return
+    }
     val path = mangaPath(source, book, "/offline-reserve")
     val scope = rememberCoroutineScope()
     var status by remember(path) { mutableStateOf<ReserveStatus?>(null) }
@@ -99,6 +104,7 @@ internal fun MangaReserveDialog(gateway: MangaSearchGateway, port: Int, source: 
                     Text("自动备好后两话", Modifier.weight(1f))
                     Switch(s.enabled, onCheckedChange = null)
                 }
+                if (s.available) TextButton({ budget = true }, enabled = !saving) { Text("按字节预算备读") }
                 Text("保存位置 · ${s.storage}")
                 Text(reserveStates[s.state] ?: "正在核对备读状态")
                 if (s.requested.isNotEmpty()) Text("已备好 ${s.complete.size} / ${s.requested.size} 话")

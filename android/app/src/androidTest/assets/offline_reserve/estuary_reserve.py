@@ -40,3 +40,42 @@ class ReserveEstuary(EstuarySource):
     def first_page_path(self, cid):
         from server.state import MANGA_DOWNLOADS_DIR
         return str(Path(MANGA_DOWNLOADS_DIR, "baozi", self.book, cid, "0000.png"))
+
+    def budget_origin(self):
+        """Serve the same three authored PNGs over a real socket, with no size header on 22."""
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        from engine.manga.reserve_budget import MeteredPages
+        fixture = self
+
+        class Plates(BaseHTTPRequestHandler):
+            def do_GET(self):
+                chapter, filename = self.path.strip("/").split("/")
+                name = filename.removesuffix(".png")
+                fixture.check_online(self.path)
+                with fixture.lock:
+                    fixture.transfers.append(f"{chapter}/{name}")
+                body = fixture.pages[name]
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                if chapter != str(22 * 97):
+                    self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Plates)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.restore.callback(thread.join, 3)
+        self.restore.callback(server.server_close)
+        self.restore.callback(server.shutdown)
+        original = MeteredPages._fetch_page
+
+        def local(meter, url, headers, timeout, cancel_check):
+            assert url.startswith(fixture.image_prefix)
+            address = f"http://127.0.0.1:{server.server_port}/" + url[len(fixture.image_prefix):]
+            return original(meter, address, headers, timeout, cancel_check)
+        self.restore.enter_context(patch.object(MeteredPages, "_fetch_page", local))

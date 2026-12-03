@@ -371,6 +371,94 @@ class MangaOfflineReserveDeviceTest {
         assertFalse(firstPage(23).exists())
     }
 
+    private fun prepareBudgetSample() {
+        start(reopen = false)
+        prepareChapter20()
+        post("$base/download", JSONObject().put("chapters", JSONArray().put(id(21))))
+        await("第 21 话种子下载完成") {
+            get("/api/manga/download/status?source=baozi&cid=$book").optString("status") == "done"
+        }
+        fixture.callAttr("join_worker")
+        val middle = File(firstPage(21).parentFile, "0001.png")
+        assertTrue(middle.renameTo(File(context.cacheDir, "$book-original-middle.png")))
+        fixture.callAttr("budget_origin")
+    }
+
+    @Test fun ordinaryWindowByteComparison() {
+        prepareBudgetSample()
+        val before = evidence().ids("transfers").size
+        post(policy, JSONObject().put("enabled", true))
+        post("$policy/advance", JSONObject().put("chapter_id", id(20)).put("next_ids", JSONArray().put(id(21)).put(id(22))))
+        await("普通后两话完整") { get(policy).ids("complete") == listOf(id(21), id(22)) }
+        fixture.callAttr("join_worker")
+        val transfers = evidence().ids("transfers").drop(before)
+        assertEquals(listOf("${id(21)}/benchmark", "${id(22)}/soundings", "${id(22)}/benchmark", "${id(22)}/handover").sorted(), transfers.sorted())
+        assertEquals(25040, transfers.sumOf { plate(it.substringAfter('/')).size })
+    }
+
+    @Test fun reserveWithByteLimitAndReadAllCompleteOffline() {
+        prepareBudgetSample()
+        val before = evidence().ids("transfers").size
+        val originals = listOf(20, 21).flatMap { n ->
+            firstPage(n).parentFile!!.listFiles()!!.filter { it.extension == "png" }
+        }.associateWith { it.lastModified() to it.readBytes() }
+        val total = listOf("soundings","benchmark","handover").sumOf { plate(it).size }
+        val middle = plate("benchmark").size
+        val path = "$policy/budget?first=20&last=22"
+        mount()
+        ui.openMangaDetailTools()
+        ui.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("manga_reserve_entry"))
+        ui.onNodeWithTag("manga_reserve_entry").performClick()
+        await("目录预算入口") { ui.onAllNodesWithText("按字节预算备读").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("按字节预算备读").performScrollTo().performClick()
+        fun edit(key: String, value: String) = ui.onNodeWithTag("budget_$key").performScrollTo().performTextReplacement(value)
+        fun checkAndStart(cap: Int, floor: Long, target: String) {
+            edit("cap", cap.toString()); edit("floor", floor.toString())
+            ui.onNodeWithText("按此预算开始").assertIsNotEnabled()
+            ui.onNodeWithText("核对范围与空间").performScrollTo().performClick()
+            await("预览已核对") { runCatching { ui.onNodeWithText("按此预算开始").assertIsEnabled() }.isSuccess }
+            ui.onNodeWithText("按此预算开始").performClick()
+            await("预算结果 $target", 45) {
+                runCatching { ui.onNodeWithTag("budget_report").assert(hasText(target, substring=true))
+                    ui.onNodeWithText("按此预算开始").assertIsEnabled() }.isSuccess
+            }
+            fixture.callAttr("join_worker")
+        }
+        await("载入预算") { ui.onAllNodesWithTag("budget_report").fetchSemanticsNodes().isNotEmpty() }
+        edit("first","20"); edit("last","22")
+        assertEquals(2 * total - middle, get(path).getInt("occupied_bytes"))
+        assertEquals(middle, get(path).getInt("known_missing_bytes"))
+        assertEquals(1, get(path).getInt("unknown_chapters"))
+        checkAndStart(3*total+1, 9007199254740991L, "已达磁盘保留量")
+        assertEquals(before, evidence().ids("transfers").size)
+        checkAndStart(2*total+777, 0, "已达所选范围的字节预算")
+        val partial = get(path)
+        assertEquals(partial.toString(), middle+777, partial.getInt("transferred_bytes"))
+        assertEquals(listOf(id(20), id(21)), partial.ids("complete"))
+        assertFalse(firstPage(22).exists())
+        checkAndStart(3*total+1, 0, "连续可读 3 话")
+        assertEquals(total, get(path).getInt("transferred_bytes"))
+        assertEquals(3*total, get(path).getInt("occupied_bytes"))
+        assertEquals(listOf("${id(21)}/benchmark", "${id(22)}/soundings", "${id(22)}/soundings",
+            "${id(22)}/benchmark", "${id(22)}/handover"), evidence().ids("transfers").drop(before))
+        originals.forEach { (file, old) -> assertEquals(old.first,file.lastModified()); assertArrayEquals(old.second,file.readBytes()) }
+        val offline = evidence().ids("transfers")
+        Shell.run("cmd connectivity airplane-mode enable")
+        Shell.run("svc wifi disable")
+        try {
+            await("断网确认") { NetState.header(context) == "offline_confirmed" }
+            for (n in 20..22) {
+                visit(View(n, local = true))
+                await("本地实际显示第 ${n} 话") { id(n) in decoded }
+                turnToLast()
+            }
+            assertEquals(offline, evidence().ids("transfers"))
+        } finally {
+            Shell.run("cmd connectivity airplane-mode disable")
+            Shell.run("svc wifi enable")
+        }
+    }
+
     @After fun close() {
         ui.activityRule.scenario.close()
         if (::fixture.isInitialized) fixture.callAttr("close")
