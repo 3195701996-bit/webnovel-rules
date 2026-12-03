@@ -1952,9 +1952,10 @@ class DownloadManager:
                                     print(f"[manga-dl] 复查: 章节 {_fid} 源站取图失败"
                                           f"（风控/瞬态），留待重启续传", flush=True)
                                     continue
-                                from .downloader import _downloaded_page_indices
+                                from .downloader import _downloaded_page_indices, is_processed_dir_current
                                 _fdir = os.path.join(cache_root, _fid)
-                                _fpages = _downloaded_page_indices(_fdir)
+                                _fpages = (_downloaded_page_indices(_fdir) if is_processed_dir_current(
+                                    _fdir, ad, _fid, comic_id) else set())
                                 _expected_pages = set(range(len(_fimgs)))
                                 if _fpages == _expected_pages:
                                     from .reserve_budget import record_size_hints
@@ -1993,7 +1994,8 @@ class DownloadManager:
                                                 return
                                             if _try == 0:
                                                 time.sleep(2.0)
-                                _fpages2 = _downloaded_page_indices(_fdir)
+                                _fpages2 = (_downloaded_page_indices(_fdir) if is_processed_dir_current(
+                                    _fdir, ad, _fid, comic_id) else set())
                                 if _fpages2 == _expected_pages:
                                     from .reserve_budget import record_size_hints
                                     record_size_hints(Path(_fdir), len(_fimgs))

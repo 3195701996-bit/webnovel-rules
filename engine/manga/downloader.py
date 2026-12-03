@@ -12,6 +12,7 @@
   直写目标文件会让并发读者读到半图
 """
 from io import BytesIO
+from pathlib import Path
 import json
 import os
 import threading
@@ -93,29 +94,77 @@ def is_processed_dir_current(d, adapter, chapter_id=None, comic_id=None):
     return want <= 0 or _processed_marker_version(d, adapter) == want
 
 
-def invalidate_stale_processed_dir(d, adapter, chapter_id=None, comic_id=None):
-    """清除旧处理版本的单章图片，返回是否执行了清理。
+_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
+_PREVIOUS_PAGES = ".previous-pages"
 
-    必须在写入第一张新图前完成：若仅重下当前页就写新 marker，剩余旧页会被
-    当作当前版本直接读出。只删图片和处理标记，不触碰书库、历史或任务元数据。
-    调用方负责与同一下载器的写入互斥。
-    """
-    if is_processed_dir_current(d, adapter, chapter_id, comic_id):
-        return False
+
+def _page_backup(path):
+    return path.parent / _PREVIOUS_PAGES / ("p-" + path.stem)
+
+
+def _publish_processed_generation(target, staged, adapter, chapter, comic):
+    """Switch a stale directory only after staging a validated page, under the chapter lock."""
+    from uuid import uuid4
+    moved = []
+    published = False
     try:
-        for name in os.listdir(d):
-            if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")) \
-                    or name == PROCESS_MARKER:
-                try:
-                    os.remove(os.path.join(d, name))
-                except OSError:
-                    pass
+        for page in target.parent.iterdir():
+            if page.suffix.lower() not in _IMAGE_EXTENSIONS:
+                continue
+            bucket = _page_backup(page)
+            if page.is_symlink() or not page.is_file() or bucket.parent.is_symlink() or bucket.is_symlink():
+                raise OSError("旧页目录已变化")
+            bucket.mkdir(parents=True, exist_ok=True)
+            saved = bucket / (page.name + ".saved")
+            if os.path.lexists(saved):
+                # A stopped or interrupted migration can already own the usual backup name.
+                saved = bucket / (uuid4().hex + ".saved")
+            page.replace(saved)
+            moved.append((page, saved))
+        # The old marker still rejects reads until every previous page is out of the live namespace.
+        staged.replace(target)
+        published = True
+        mark_processed_for_dir(target.parent, adapter, chapter, comic, strict=True)
+    except BaseException:
+        if published:
+            target.unlink(missing_ok=True)
+        for original, saved in reversed(moved):
+            saved.replace(original)
+            _remove_empty_backup(saved.parent)
+        raise
+
+
+def _remove_empty_backup(bucket):
+    try:
+        bucket.rmdir()
+        bucket.parent.rmdir()
     except OSError:
         pass
-    return True
 
 
-def mark_processed_for_dir(d, adapter, chapter_id=None, comic_id=None):
+def preserved_page_bytes(folder):
+    backup = Path(folder) / _PREVIOUS_PAGES
+    if backup.is_symlink() or not backup.is_dir():
+        return 0
+    from .media_files import regular_size
+    return sum(regular_size(os.path.join(root, name)) for root, _, names in os.walk(backup)
+               for name in names if name.endswith(".saved"))
+
+
+def discard_replaced_page(path):
+    bucket = _page_backup(path)
+    if bucket.parent.is_symlink() or bucket.is_symlink() or not bucket.is_dir():
+        return
+    try:
+        # Match the page number even when its new URL uses a different image format.
+        for saved in bucket.glob("*.saved"):
+            saved.unlink(missing_ok=True)
+        _remove_empty_backup(bucket)
+    except OSError:
+        pass  # A retained copy does not invalidate the new page.
+
+
+def mark_processed_for_dir(d, adapter, chapter_id=None, comic_id=None, *, strict=False):
     """按实际作品与章节校验磁盘标记，兼容同一进程中被移除后重新下载的目录。"""
     from engine.app_utils import atomic_write
     try:
@@ -127,15 +176,19 @@ def mark_processed_for_dir(d, adapter, chapter_id=None, comic_id=None):
                     data = json.load(f) or {}
             except Exception:
                 data = {}
+        if not isinstance(data, dict):
+            data = {}
         want = chapter_process_version(adapter, chapter_id, comic_id)
-        cur = (data.get(getattr(adapter, "key", "?")) or {}).get("version")
+        entry = data.get(getattr(adapter, "key", "?"))
+        cur = entry.get("version") if isinstance(entry, dict) else None
         if cur == want:
             return
         os.makedirs(d, exist_ok=True)
         data[getattr(adapter, "key", "?")] = {"version": want, "at": time.time()}
         atomic_write(p, data)
     except Exception:
-        pass          # 标记只是"重建依据"，写失败不影响图片本身
+        if strict:
+            raise
 
 
 class ImageRequestCancelled(MangaError):
@@ -813,7 +866,6 @@ class ImageDownloader:
             _conc = 1
         self._sem = threading.Semaphore(_conc)
         self._source_gate = _source_request_gate(adapter)
-        self._lock = threading.Lock()
         self._min_interval = min_interval  # 同实例每图最小间隔秒
         self._last_dl_ts = [0.0]
         self._dl_lock = threading.Lock()
@@ -853,12 +905,14 @@ class ImageDownloader:
             ext = '.webp'
         cp = self.cache_path(comic_id, chapter_id, idx, ext)
         private_book = getattr(self.adapter, "key", None) == "komga"
-        # 混淆源的旧算法缓存即使图片头合法也可能是花图。先在下载器实例锁内
-        # 清理整章旧版本，再判断本页命中；不能只重下当前页后写新 marker。
-        with self._lock:
-            invalidate_stale_processed_dir(os.path.dirname(cp), self.adapter,
-                                           chapter_id=chapter_id, comic_id=comic_id)
-            _hit = _cached_bytes(cp, allow_small=private_book)
+        folder = os.path.dirname(cp)
+
+        def current_copy(**options):
+            if not is_processed_dir_current(folder, self.adapter, chapter_id, comic_id):
+                return None
+            return _cached_bytes(cp, **options)
+
+        _hit = current_copy(allow_small=private_book)
         if _hit is not None:
             return _hit, cp
         # ── 同图单飞：同 cache_path 只允许一个回源者，其余等它的结果 ──
@@ -875,22 +929,16 @@ class ImageDownloader:
                 _wait_ev.promote(priority)
         _pre = None
         if _leader:
-            # 清理"损坏/过小文件"只能 leader 做：跟随者此时动手会把 leader
-            # 刚写入的文件删掉（实测窄条图 <4096B 会被这样误删 → 用户报错）。
-            # 清理前再复核一次缓存：上一个 leader 可能刚好写完。
-            _pre = _cached_bytes(cp, allow_small=private_book)
-            if _pre is None and os.path.exists(cp):
-                try:
-                    os.remove(cp)   # 损坏/过小 → 重下
-                except OSError:
-                    pass
+            # A previous writer may have finished while we were joining the flight.
+            # Leave even an invalid old file in place until an atomic replacement succeeds.
+            _pre = current_copy(allow_small=private_book)
         else:
             # 跟随者：等 leader 落盘（超时只作兜底，避免被挂死链路拖住）
             _wait_ev.wait(max(_FLIGHT_WAIT_MIN, timeout * _FLIGHT_WAIT_FACTOR))
             # leader 刚写入的文件直接直出：只校验"存在 + 图片头"，不套用
             # 4096 的缓存有效性阈值——否则窄条图会被判"同图请求未成功"，
             # 明明文件已在磁盘上却对用户报错
-            _pre = _cached_bytes(cp, min_size=0)
+            _pre = current_copy(min_size=0)
             if _pre is None:
                 if _wait_ev.is_set():
                     raise MangaError("图片下载失败: 同图请求未成功")
@@ -1020,16 +1068,30 @@ class ImageDownloader:
         raise MangaError(f"图片下载失败: {last}")
 
     def _store_page(self, path, content, cancel_check, *, processed_chapter=None, comic_id=None):
-        with self._lock:
-            _check_image_cancelled(cancel_check)
-            try:
-                atomic_write_image(path, content, cancel_check=cancel_check)
-                if processed_chapter is not None:
-                    mark_processed_for_dir(os.path.dirname(path), self.adapter,
-                                           chapter_id=processed_chapter, comic_id=comic_id)
-            except OSError as exc:
-                raise StorageWriteError("本地写入失败（存储不可写或空间不足）：%s"
-                                        % (exc.strerror or type(exc).__name__)) from exc
+        from ..app_utils import text_write_lock
+        from ..txt_catalog import catalog_change
+        target = Path(path)
+        try:
+            if processed_chapter is None:
+                with text_write_lock(path):
+                    atomic_write_image(path, content, cancel_check=cancel_check)
+                return
+            # All downloader instances and processes share the chapter publication boundary.
+            with catalog_change(target.parent):
+                _check_image_cancelled(cancel_check)
+                if is_processed_dir_current(target.parent, self.adapter, processed_chapter, comic_id):
+                    atomic_write_image(path, content, cancel_check=cancel_check)
+                else:
+                    from tempfile import TemporaryDirectory
+                    with TemporaryDirectory(dir=target.parent, prefix=".incoming-") as stage:
+                        staged = Path(stage) / ".incoming-page"
+                        atomic_write_image(str(staged), content, cancel_check=cancel_check)
+                        _check_image_cancelled(cancel_check)
+                        _publish_processed_generation(target, staged, self.adapter, processed_chapter, comic_id)
+                discard_replaced_page(target)
+        except OSError as exc:
+            raise StorageWriteError("本地写入失败（存储不可写或空间不足）：%s"
+                                    % (exc.strerror or type(exc).__name__)) from exc
 
     def _note_image(self, image_url, seconds, ok):
         """把取图耗时/成败回传给适配器（宽松钩子：没有该方法的适配器不做任何事）。

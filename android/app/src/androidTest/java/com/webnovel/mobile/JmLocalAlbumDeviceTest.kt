@@ -55,10 +55,21 @@ class JmLocalAlbumDeviceTest {
             marker.writeText("""{"jm":{"version":2}}""")
             val old = runBlocking { gateway.httpText(ep.port, "$base/chapter/$id/img/0?catalog=local") }
             assertEquals(409, old.code)
-            marker.writeText("""{"jm":{"version":3}}""")
+            val staleRebuild = runBlocking { gateway.httpPost(ep.port, "$base/rebuild-images", "{}").parsed() }
+            assertEquals(1, staleRebuild.getInt("pending_pages"))
+            assertEquals(0, staleRebuild.getInt("removed_files"))
+            assertArrayEquals(original, page.readBytes())
             val py = Python.getInstance()
             val fresh = py.getModule("engine.manga.jm").callAttr("Jm", Kwarg("state_dir", ctx.cacheDir.absolutePath))
             val transfer = py.getModule("engine.manga.downloader").callAttr("ImageDownloader", fresh, work.absolutePath)
+            val failed = runCatching {
+                transfer.callAttr("get", "https://offline.example.invalid/0000.png", id, id, 0, Kwarg("timeout", 1))
+            }.exceptionOrNull()
+            assertTrue("旧处理页断网重取须明确失败", failed is com.chaquo.python.PyException)
+            assertArrayEquals(original, page.readBytes())
+            assertEquals(2, JSONObject(marker.readText()).getJSONObject("jm").getInt("version"))
+            // Independent control: a current generation already on disk renders without fetching.
+            marker.writeText("""{"jm":{"version":3}}""")
             val saved = transfer.callAttr("get", "https://offline.example.invalid/0000.png", id, id, 0).asList()
             assertArrayEquals(original, saved.first().toJava(ByteArray::class.java))
             val ids = py.getModule("json").callAttr("loads", JSONArray().put(id).toString())

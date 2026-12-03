@@ -943,7 +943,9 @@ def _rebuild_images_impl(source, comic_id=None, chapter=None, force_all=False):
     except (TypeError, ValueError):
         cur_ver = 0
     from engine.manga.downloader import PROCESS_MARKER, chapter_process_version
+    from engine.txt_catalog import catalog_change
     roots = [MANGA_CACHE_DIR, MANGA_DOWNLOADS_DIR]
+    pending_pages = 0
     removed = 0
     freed = 0
     rebuilt = []
@@ -951,54 +953,60 @@ def _rebuild_images_impl(source, comic_id=None, chapter=None, force_all=False):
     unmarked = 0
     for root in roots:
         src_root = os.path.join(root, source)
-        if not os.path.isdir(src_root):
+        if not os.path.isdir(src_root) or os.path.islink(src_root):
             continue
         for cid in sorted(os.listdir(src_root)):
             if (comic_id and cid != comic_id) or local_only_work(source, cid):
                 continue
             comic_root = os.path.join(src_root, cid)
-            if not os.path.isdir(comic_root):
+            if not os.path.isdir(comic_root) or os.path.islink(comic_root):
                 continue
             for ch in sorted(os.listdir(comic_root)):
                 d = os.path.join(comic_root, ch)
-                if not os.path.isdir(d):
+                if not os.path.isdir(d) or os.path.islink(d):
                     continue
                 if chapter and ch != chapter:
                     continue
-                marker = os.path.join(d, PROCESS_MARKER)
-                ver = None
-                if os.path.exists(marker):
-                    try:
-                        with open(marker, encoding="utf-8") as f:
-                            ver = ((json.load(f) or {}).get(getattr(ad, "key", ""))
-                                   or {}).get("version")
-                    except Exception:
-                        ver = None
-                required = chapter_process_version(ad, ch, cid)
-                if not force_all and required and ver == required:
-                    kept += 1
-                    continue
-                if ver is None and not force_all:
-                    unmarked += 1
-                targets = [f for f in os.listdir(d)
-                           if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp",
-                                                 ".gif", ".avif"))]
-                if os.path.exists(marker):
-                    targets.append(PROCESS_MARKER)
-                for f in targets:
-                    p2 = os.path.join(d, f)
-                    try:
-                        sz = os.path.getsize(p2)
-                        os.remove(p2)
-                        removed += 1
-                        freed += sz
-                    except OSError:
-                        pass
-                try:
-                    if not os.listdir(d):
-                        os.rmdir(d)
-                except OSError:
-                    pass
+                with catalog_change(Path(d)):
+                    marker = os.path.join(d, PROCESS_MARKER)
+                    ver = None
+                    if os.path.exists(marker):
+                        try:
+                            with open(marker, encoding="utf-8") as f:
+                                ver = ((json.load(f) or {}).get(getattr(ad, "key", ""))
+                                       or {}).get("version")
+                        except Exception:
+                            ver = None
+                    required = chapter_process_version(ad, ch, cid)
+                    if not force_all and required and ver == required:
+                        kept += 1
+                        continue
+                    if ver is None and not force_all:
+                        unmarked += 1
+                    targets = [f for f in os.listdir(d)
+                               if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp",
+                                                     ".gif", ".avif"))]
+                    if root == MANGA_DOWNLOADS_DIR and required > 0:
+                        # A manual rebuild must leave downloaded bytes in place until replacement succeeds.
+                        if force_all and os.path.lexists(marker):
+                            os.unlink(marker)
+                        if targets:
+                            pending_pages += len(targets)
+                            rebuilt.append(f"{cid}/{ch}")
+                        continue
+                    if os.path.exists(marker):
+                        targets.append(PROCESS_MARKER)
+                    if not targets:
+                        continue
+                    for f in targets:
+                        p2 = os.path.join(d, f)
+                        try:
+                            sz = os.path.getsize(p2)
+                            os.remove(p2)
+                            removed += 1
+                            freed += sz
+                        except OSError:
+                            pass
                 rebuilt.append(f"{cid}/{ch}")
     try:
         from server.state import _manga_stats_request
@@ -1010,9 +1018,10 @@ def _rebuild_images_impl(source, comic_id=None, chapter=None, force_all=False):
           f"{'/' + comic_id if comic_id else ''}：删 {removed} 个文件，释放 {freed} 字节，"
           f"章节 {len(rebuilt)}（当前处理版本 {cur_ver}）", flush=True)
     return {"ok": True, "removed_files": removed, "freed_bytes": freed,
-            "chapters": rebuilt, "kept": kept, "unmarked": unmarked,
+            "pending_pages": pending_pages, "chapters": rebuilt, "kept": kept, "unmarked": unmarked,
             "process_version": cur_ver,
-            "note": ("已删除旧处理版本的图片，下次阅读会重新拉取并按新算法还原"
+            "note": ("旧版下载页已保留，重新下载本话后逐页替换" if pending_pages else
+                     "已清理旧阅读缓存，下次阅读会重新获取"
                      if removed else "没有需要重建的图片缓存")}
 
 
@@ -2467,7 +2476,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                 # 处理版本判定**——否则旧算法写下的花图会被当成"完整章节"直接返回，
                 # 用户看到的是花图，而修复后的算法根本没机会跑。
                 #   · 源仍可用 → 不短路，走正常路径：客户端按源站重取，
-                #     下载器在写新页前会清掉整章旧图（见 downloader.invalidate_stale_processed_dir）；
+                #     下载器会先验证新页，再逐页替换旧图；
                 #   · 源已下线/取不到适配器 → **保留本地阅读能力**（不锁死用户已下载内容），
                 #     但如实告诉客户端"这是旧版图片缓存，需联网重新获取"。
                 _ad0 = _work_read_adapter(source, comic_id)

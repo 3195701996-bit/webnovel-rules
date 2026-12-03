@@ -133,6 +133,7 @@ def inspect(root, ids, adapter, lookup=None, *, comic_id=None):
             current = folder in loc.readable and downloader.is_processed_dir_current(
                 str(folder), adapter, cid, comic_id
             )
+            used += downloader.preserved_page_bytes(folder)
             for index, copies in local_pages(folder).items():
                 for path in copies:
                     stat = path.stat()
@@ -273,8 +274,7 @@ class MeteredPages(downloader.ImageDownloader):
         )
 
     def fetch_missing(self, url, chapter, folder, index, cancel, *, comic_id):
-        # get() may remove invalid/obsolete cache files. Budgeted filling only
-        # creates missing files and uses the ordinary source gate/transport/decoder.
+        # Budgeted filling only creates missing files, using the ordinary source gate and decoder.
         extension = Path(urlsplit(url).path).suffix.lower()
         self.destination = folder
         folder.mkdir(parents=True, exist_ok=True)
@@ -290,10 +290,17 @@ class MeteredPages(downloader.ImageDownloader):
     def _store_page(self, path, content, cancel_check, *, processed_chapter=None, comic_id=None):
         page_info(content, "备读页", FORMATS)
         folder = Path(path).parent
-        with publication_lock:
+        from contextlib import nullcontext
+        from ..txt_catalog import catalog_change
+        with publication_lock, (catalog_change(folder) if processed_chapter is not None else nullcontext()):
+            if processed_chapter is not None and not downloader.is_processed_dir_current(
+                folder, self.adapter, processed_chapter, comic_id
+            ) and local_pages(folder):
+                raise BudgetStop("已有页图的处理版本不同，已保留原文件")
             self._publish(folder, path, content, cancel_check)
-        if processed_chapter is not None:
-            downloader.mark_processed_for_dir(str(folder), self.adapter, chapter_id=processed_chapter, comic_id=comic_id)
+            if processed_chapter is not None:
+                downloader.mark_processed_for_dir(folder, self.adapter, processed_chapter, comic_id, strict=True)
+                downloader.discard_replaced_page(Path(path))
         self.occupied += len(content)
 
     def _publish(self, folder, path, content, cancel_check):

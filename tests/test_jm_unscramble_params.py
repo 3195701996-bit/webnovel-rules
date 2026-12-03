@@ -248,8 +248,8 @@ def test_rebuild_images_only_touches_stale_chapters(monkeypatch, tmp_path):
     (dl_ch / "0000.jpg").write_bytes(b"d" * 1100)
     r4 = client.post("/api/manga/jm/rebuild-images")        # 源级
     b4 = r4.get_json()
-    assert b4["removed_files"] >= 1, b4
-    assert not (dl_ch / "0000.jpg").exists(), "下载目录里的旧图片也要能重建"
+    assert b4["pending_pages"] == 1 and b4["freed_bytes"] == 0, b4
+    assert (dl_ch / "0000.jpg").read_bytes() == b"d" * 1100
 
     # 只重建指定章节（注意：上面的删除会把空的话目录一起清掉，需要重建目录）
     old_d.mkdir(parents=True, exist_ok=True)

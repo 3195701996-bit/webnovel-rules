@@ -145,3 +145,75 @@ def test_stale_marker_is_rejected_by_local_image_gateway(tmp_path):
         json.dumps({"jm": {"version": 1}}), encoding="utf-8")
 
     assert ma._serve_local_image(str(tmp_path), 0, _Ad()) is None
+
+
+@pytest.mark.parametrize("failure", ["network", "decode", "cancel", "disk", "publish", "marker"])
+def test_failed_refresh_preserves_entire_stale_chapter(tmp_path, monkeypatch, failure):
+    import json
+    chapter = tmp_path / "ep300000"
+    chapter.mkdir()
+    original = {"0000.jpg": _IMG * 2, "0001.jpg": _FIXED * 2,
+                PROCESS_MARKER: json.dumps({"jm": {"version": 1}}).encode()}
+    for name, raw in original.items():
+        (chapter / name).write_bytes(raw)
+    cancelled = False
+    def fetch(*args, **kwargs):
+        nonlocal cancelled
+        if failure == "network":
+            raise OSError("offline")
+        cancelled = failure == "cancel"
+        return _Resp(_IMG)
+    def full_disk(*args, **kwargs):
+        raise OSError("full disk")
+    monkeypatch.setattr(dl, "fetch_image_checked", fetch)
+    monkeypatch.setattr(dl, "_wait_image_retry", lambda *args: None)
+    if failure == "disk":
+        monkeypatch.setattr(dl, "atomic_write_image", full_disk)
+    if failure == "publish":
+        replace = dl.Path.replace
+        def fail_final_move(path, destination):
+            if path.name == ".incoming-page":
+                raise OSError("rename failed")
+            return replace(path, destination)
+        monkeypatch.setattr(dl.Path, "replace", fail_final_move)
+    if failure == "marker":
+        monkeypatch.setattr("engine.app_utils.atomic_write", full_disk)
+    transfer = dl.ImageDownloader(_Scrambling(boom=failure == "decode"), str(tmp_path), min_interval=0)
+    with pytest.raises(MangaError):
+        transfer.get("https://example.invalid/0.jpg", "comic1", chapter.name, 0,
+                     cancel_check=lambda: cancelled)
+    assert {p.name: p.read_bytes() for p in chapter.iterdir()} == original
+
+def test_partial_refresh_after_restart_keeps_only_unreplaced_pages(tmp_path, monkeypatch):
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from engine.manga import reserve_budget
+
+    chapter = tmp_path / "ep300000"
+    chapter.mkdir()
+    old = _IMG * 2
+    new = _FIXED * 2
+    for i in range(3):
+        (chapter / f"{i:04d}.jpg").write_bytes(old)
+    (chapter / PROCESS_MARKER).write_text(json.dumps({"jm": {"version": 1}}))
+    gate = Barrier(2)
+    def simultaneous(*args, **kwargs):
+        gate.wait(timeout=5)
+        return _Resp(_IMG)
+    monkeypatch.setattr(dl, "fetch_image_checked", simultaneous)
+    def get(page):
+        worker = dl.ImageDownloader(_Scrambling(fixed=new), str(tmp_path), min_interval=0)
+        return worker.get(f"https://example.invalid/{page}.webp", "comic1", chapter.name, page)[0]
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(get, (0, 1))) == [new, new]
+
+    assert dl._downloaded_page_indices(chapter) == {0, 1}
+    assert [p.read_bytes() for p in chapter.rglob("*.saved")] == [old]
+    assert reserve_budget.inspect(tmp_path, [chapter.name], _Scrambling(), comic_id="comic1")["occupied_bytes"] == (
+        2 * len(new) + len(old))
+    monkeypatch.setattr(dl, "fetch_image_checked", lambda *a, **kw: _Resp(_IMG))
+    assert get(2) == new
+    assert dl._downloaded_page_indices(chapter) == {0, 1, 2}
+    assert not (chapter / dl._PREVIOUS_PAGES).exists()
+    assert not list(chapter.glob("*.jpg"))

@@ -131,7 +131,8 @@ def test_jm_local_page_and_rebuild_agree_with_download_version(isolated_comic_li
     rebuilt = client.post(base + "/rebuild-images")
     assert rebuilt.status_code == 200
     assert rebuilt.json["chapters"] == ([] if valid else [album + "/" + chapter])
-    assert (directory / "0000.png").exists() == valid
+    assert rebuilt.json["pending_pages"] == (0 if valid else 1)
+    assert (directory / "0000.png").read_bytes() == data.getvalue()
 
 
 def test_cold_single_album_download_and_budget_reuse_original(isolated_comic_library, monkeypatch):

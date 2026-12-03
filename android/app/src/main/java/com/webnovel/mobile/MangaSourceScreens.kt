@@ -200,7 +200,7 @@ internal fun MangaSourceScreen(
     }
 
     /**
-     * 重建该源的图片缓存：删除**旧处理版本**的图片（阅读缓存 + 下载目录都扫），
+     * 重建该源的图片缓存：清理旧在线缓存，保留待重新获取的下载页，
      * 下次阅读/下载时按当前算法重新拉取。书库条目、收藏、历史、其它源都不动。
      *
      * 为什么需要：块还原参数算错时写进缓存的是花图，而且会被一直复用；修好算法后
@@ -220,7 +220,9 @@ internal fun MangaSourceScreen(
                 val n = o?.optInt("removed_files") ?: 0
                 val kb = ((o?.optLong("freed_bytes") ?: 0L) / 1024)
                 val chs = o?.optJSONArray("chapters")?.length() ?: 0
-                if (n == 0) "没有需要重建的图片缓存（都已是当前算法版本）"
+                val pending = o?.optInt("pending_pages") ?: 0
+                if (pending > 0) "已保留 ${pending} 张旧版下载页。重新下载对应章节后会逐页替换。"
+                else if (n == 0) "没有需要重建的图片缓存"
                 else "已重建 $chs 个章节：删除 $n 个旧图片文件（释放 ${kb}KB）；" +
                     "下次阅读会按新算法重新拉取"
             }
@@ -273,8 +275,7 @@ internal fun MangaSourceScreen(
             title = { Text("重建图片缓存") },
             text = {
                 Column(Modifier.testTag("manga_rebuild_dialog")) {
-                    Text("将删除本源**旧还原算法处理过**的图片（在线阅读缓存 + 已下载章节的图片），" +
-                        "下次阅读/下载时按当前算法重新拉取。",
+                    Text("清理旧版在线阅读缓存。已下载的旧页会保留到新页取回，重新下载对应章节即可替换。",
                         style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(6.dp))
                     Text("· 书库条目、收藏、阅读历史、下载记录都保留",
