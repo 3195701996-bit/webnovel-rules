@@ -356,6 +356,7 @@ fun MangaDetailScreen(
     MangaAutoDownloadSubscription(gateway, ep, source, comicId, membership, currentAutoDownload)
     var exporting by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var reserveOpen by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showSourceMigration by rememberSaveable(source, comicId, localCatalog) { mutableStateOf(false) }
     var showReadingPosition by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showRetention by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -874,6 +875,9 @@ fun MangaDetailScreen(
                                     TextButton(onClick = { showSourceMigration = true }) { Text("从其他来源迁入阅读记录") }
                                 }
                                 DetailSection("下载与更新")
+                                if (!localCatalog && !LocalPrivateReading.current && !d.localOnly && source != "local_cbz") {
+                                    ReserveEntry { reserveOpen = true }
+                                }
                                 if (d.downloadedCount > 0) RetentionEntry { showRetention = true }
                                 if (autoDownload != null) {
                                     MangaAutoDownloadRow(autoDownload, canEdit = !favoriteBusy && !undoFavorite.busy(edition),
@@ -1386,6 +1390,7 @@ fun MangaDetailScreen(
         MangaEinkExportDialog(gateway, ep, source, book.comicId.ifBlank { comicId }, book.title,
             onDismiss = { showEinkExport = false })
     }
+    if (reserveOpen) MangaReserveDialog(gateway, ep.port, source, comicId) { reserveOpen = false }
     if (showMetadataCbz) MangaMetadataCbzDialog(gateway, ep, source, detail?.comicId ?: comicId,
         detail?.title.orEmpty(), onDismiss = { showMetadataCbz = false }, onSave = ::saveExport)
     if (showCatalogMatch) CatalogMatchDialog(gateway, ep, comicId, source, { showCatalogMatch = false }) { MangaReadCache.invalidateMetadata(source, comicId); reload() }
@@ -1720,6 +1725,8 @@ fun MangaReaderScreen(
     var openRequest by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
     val privateReading = LocalPrivateReading.current
+    var reserveOpen by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var reserveNotice by remember { mutableStateOf("") }
     val priorityQueue = remember(gateway, ep) { MangaReadingPriorityQueue() }
     // Rotation restores the same chapter. Only suppress a hint that already reached the sender.
     var lastPriorityChapter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2097,6 +2104,9 @@ fun MangaReaderScreen(
             }
             TextButton(onClick = { toolsOpen = false; openNextUnread() }, enabled = unreadEnabled,
                 modifier = Modifier.testTag("manga_next_unread")) { Text(unreadLabel) }
+            if (!localCatalog && !privateReading && detail?.localOnly == false && source != "local_cbz") {
+                ReserveEntry { toolsOpen = false; reserveOpen = true }
+            }
             MangaHandsFreeMenu(handsFree, paged, handsFreeAvailable) {
                 toolsOpen = false
                 controlsVisible = false
@@ -2405,7 +2415,11 @@ fun MangaReaderScreen(
                         !halfOpen && !showTimeline && !showToc && !showPageMarks && !toolsOpen && !turnDialog && !stripSettingsOpen &&
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
                         scan.slot < 0 && !imageControls.open && pageVisible
-                    VisibleReading("manga", chapterVisible)
+                    VisibleReading("manga", chapterVisible && !reserveOpen)
+                    if (chapterVisible && !reserveOpen && !privateReading && !localCatalog && !d.localOnly &&
+                        source != "local_cbz" && !p.staleProcessing && renderedRequest == openRequest) {
+                        AdvanceMangaReserve(gateway, ep.port, d, chapterIndex) { reserveNotice = it }
+                    }
                     if (onVisibleDecodedChapter != null && chapterVisible) {
                         ReadListPageDisplayed(ch.id, onVisibleDecodedChapter)
                     }
@@ -2872,6 +2886,10 @@ fun MangaReaderScreen(
                 }
             }
         }
+    }
+    if (reserveOpen) MangaReserveDialog(gateway, ep.port, source, comicId, reserveNotice) {
+        reserveOpen = false
+        reserveNotice = ""
     }
     if (controlsVisible && toolsOpen) {
         MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }, onTurnSettings = { turnDialog = true }) {
