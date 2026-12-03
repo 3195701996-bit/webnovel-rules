@@ -1556,6 +1556,22 @@ private fun MarkMangaPageSettled(index: Int, settled: MutableMap<Int, Boolean>, 
 }
 
 @Composable
+private fun FailedMangaPage(index: Int, attempt: Int, modifier: Modifier, retry: () -> Unit) {
+    // A new Coil request removes the error slot while loading. The caller owns the
+    // per-page attempt so returning to this slot cannot restart the backoff budget.
+    if (attempt < 2) LaunchedEffect(index, attempt) {
+        delay(if (attempt == 0) 3000 else 8000)
+        retry()
+    }
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("第 ${index + 1} 页加载失败" + if (attempt < 2) "，自动重试中…" else "",
+            color = WnColors.danger, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = retry, modifier = Modifier.testTag("manga_page_retry_$index")) { Text("重试这一页") }
+    }
+}
+
+@Composable
 private fun rememberMangaMatte(background: MangaPageBackground, drawable: Drawable): Color =
     remember(background, drawable) {
         val argb = if (background == MangaPageBackground.Adaptive) mangaEdgeArgb(drawable) else background.fixedArgb
@@ -1745,7 +1761,7 @@ fun MangaReaderScreen(
     val cache = remember(source, comicId, localCatalog) { mutableStateMapOf<String, MangaChapterPages>() }
     // 页加载失败 → 就地**重试**（§8.C"图片失败重试"）：计数器进 ImageRequest 参数，
     // 参与 Coil 的缓存键 → 点一次就真的重新拉这张图，不必退出章节再进来。
-    val retryTick = remember { mutableStateMapOf<String, Int>() }
+    val retryTick = remember(source, comicId, localCatalog) { mutableStateMapOf<String, Int>() }
     // 注意：d / ch 只在渲染分支里可见，所以这两个助手显式接参（不靠闭包捕获）
     fun pageRequest(src: String, cid: String, chapterId: String,
                     p: MangaChapterPages, i: Int): ImageRequest {
@@ -1769,8 +1785,9 @@ fun MangaReaderScreen(
             .memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
     }
 
-    fun bumpRetry(chapterId: String, i: Int) {
-        retryTick["$chapterId:$i"] = (retryTick["$chapterId:$i"] ?: 0) + 1
+    fun retryPage(chapterId: String, index: Int, attempt: Int) {
+        val key = "$chapterId:$index"
+        if ((retryTick[key] ?: 0) == attempt) retryTick[key] = attempt + 1
     }
     val scope = rememberCoroutineScope()
     val bg = WnColors.bg
@@ -2526,31 +2543,9 @@ fun MangaReaderScreen(
                                             },
                                             error = {
                                                 MarkMangaPageSettled(i, settled)
-                                                // 失败自愈：自动退避重试 2 次（3s/8s）——多数"失败"是源站
-                                                // 临时限速，自己缓过来比请求洪水有效；手动按钮保持可见。
-                                                val autoRetried = remember(ch.id, i) { mutableIntStateOf(0) }
-                                                if (autoRetried.intValue < 2) {
-                                                    LaunchedEffect(autoRetried.intValue) {
-                                                        delay(if (autoRetried.intValue == 0) 3000 else 8000)
-                                                        autoRetried.intValue++
-                                                        bumpRetry(ch.id, i)
-                                                    }
-                                                }
-                                                Column(Modifier.fillMaxSize(),
-                                                    verticalArrangement = Arrangement.Center,
-                                                    horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(
-                                                        "第 ${i + 1} 页加载失败" +
-                                                            if (autoRetried.intValue < 2) "，自动重试中…" else "",
-                                                        color = WnColors.danger,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        textAlign = TextAlign.Center,
-                                                    )
-                                                    Spacer(Modifier.height(6.dp))
-                                                    OutlinedButton(
-                                                        onClick = { bumpRetry(ch.id, i) },
-                                                        modifier = Modifier.testTag("manga_page_retry_$i"),
-                                                    ) { Text("重试这一页") }
+                                                val attempt = retryTick["${ch.id}:$i"] ?: 0
+                                                FailedMangaPage(i, attempt, Modifier.fillMaxSize()) {
+                                                    retryPage(ch.id, i, attempt)
                                                 }
                                             },
                                         )
@@ -2623,30 +2618,9 @@ fun MangaReaderScreen(
                                 },
                                 error = {
                                     MarkMangaPageSettled(i, settled)
-                                    // 失败自愈：自动退避重试 2 次（3s/8s），手动按钮保持可见
-                                    val autoRetried = remember(ch.id, i) { mutableIntStateOf(0) }
-                                    if (autoRetried.intValue < 2) {
-                                        LaunchedEffect(autoRetried.intValue) {
-                                            delay(if (autoRetried.intValue == 0) 3000 else 8000)
-                                            autoRetried.intValue++
-                                            bumpRetry(ch.id, i)
-                                        }
-                                    }
-                                    Column(Modifier.fillMaxWidth().padding(8.dp),
-                                        verticalArrangement = Arrangement.Center,
-                                        horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            "第 ${i + 1} 页加载失败" +
-                                                if (autoRetried.intValue < 2) "，自动重试中…" else "",
-                                            color = WnColors.danger,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        OutlinedButton(
-                                            onClick = { bumpRetry(ch.id, i) },
-                                            modifier = Modifier.testTag("manga_page_retry_$i"),
-                                        ) { Text("重试这一页") }
+                                    val attempt = retryTick["${ch.id}:$i"] ?: 0
+                                    FailedMangaPage(i, attempt, Modifier.fillMaxWidth().padding(8.dp)) {
+                                        retryPage(ch.id, i, attempt)
                                     }
                                 },
                             )

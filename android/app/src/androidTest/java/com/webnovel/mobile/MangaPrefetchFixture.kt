@@ -16,9 +16,14 @@ import org.json.JSONObject
 
 /** Real HTTP requests from both EngineGateway and Coil. Each connection has its own worker,
  * so a deliberately held image cannot conceal speculative requests from the recorder. */
-internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)? = null) : Closeable {
-    val source = "fixture-technical-pages"
-    val book = "calibration"
+internal class MangaPrefetchFixture(
+    val source: String = "fixture-technical-pages",
+    val book: String = "calibration",
+    private val pageCount: Int = 24,
+    private val onlineOnly: Boolean = false,
+    private val pageImage: ((Int) -> ByteArray)? = null,
+) : Closeable {
+    @Volatile var imageStatus: ((Uri) -> Int)? = null
     val root = "/api/manga/$source/$book"
     val requests = CopyOnWriteArrayList<Uri>()
     val failManifests = AtomicInteger()
@@ -59,10 +64,10 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
     fun manifests(chapter: String) = requests.filter { it.path == "$root/chapter/$chapter/urls" }
 
     private fun manifest(chapter: String, local: Boolean): ByteArray {
-        val numbers = (1..24).map { if (sparse) 2 * it - 1 else it }
+        val numbers = (1..pageCount).map { if (sparse) 2 * it - 1 else it }
         val images = JSONArray()
         numbers.forEach { page -> images.put(JSONObject()
-            .put("url", "$root/chapter/$chapter/img/${page - 1}").put("local", local)) }
+            .put("url", "$root/chapter/$chapter/img/${page - 1}").put("local", local).put("lazy", onlineOnly)) }
         return JSONObject().put("images", images).put("count", numbers.size)
             .put("local_only", local).put("page_direction", "rtl").apply {
                 if (sparse) put("page_numbers", JSONArray(numbers))
@@ -98,7 +103,7 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
                 historyWrites += JSONObject(payload.toString(Charsets.UTF_8))
                 """{"ok":true}""".toByteArray()
             }
-            path == root -> """{"source":"$source","comic_id":"$book","title":"Calibration charts","chapters":[{"id":"a","name":"A"},{"id":"b","name":"B"}],"downloaded":["a","b"],"local_only":$local}""".toByteArray()
+            path == root -> """{"source":"$source","comic_id":"$book","title":"Calibration charts","chapters":[{"id":"a","name":"A"},{"id":"b","name":"B"}],"downloaded":${if (onlineOnly) "[]" else """["a","b"]"""},"local_only":$local}""".toByteArray()
             path.endsWith("/urls") -> {
                 if (failManifests.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
                     code = 503
@@ -107,8 +112,13 @@ internal class MangaPrefetchFixture(private val pageImage: ((Int) -> ByteArray)?
             }
             "/img/" in path || path.endsWith("/cover") -> {
                 type = "image/jpeg"
+                if ("/img/" in path) code = imageStatus?.invoke(uri) ?: 200
                 if (held) releasePage.await()
-                pageImage?.invoke(path.substringAfterLast('/').toIntOrNull() ?: 0) ?: jpeg
+                if (code == 200) pageImage?.invoke(path.substringAfterLast('/').toIntOrNull() ?: 0) ?: jpeg
+                else {
+                    type = "application/json"
+                    """{"error":"测试图暂不可用"}""".toByteArray()
+                }
             }
             else -> """{"ok":true,"favorites":[],"history":[],"status":"idle"}""".toByteArray()
         }
