@@ -269,6 +269,38 @@ def test_visible_page_retries_after_cooldown_without_reopening_chapter(grid, mon
     assert grid.manifests == [("A", {"prefetch": "0"})]
 
 
+@pytest.mark.parametrize("mode", ["paged", "scroll"])
+def test_leaving_chapter_during_image_retry(grid, monkeypatch, mode):
+    from server import manga_api
+
+    monkeypatch.setattr(manga_api, "_IMG_FAIL_COOLDOWN", 10)
+    grid.numbers = list(range(1, 8))
+    page = grid.page
+    grid.start(mode, 0, width=390)
+    page.clock.install()
+    page.route("**/chapter/A/img/7*", lambda route: route.fulfill(content_type="image/png", body=b"incomplete"))
+    page.evaluate("seekReaderProgress(7)")
+    page.wait_for_function("""() => {
+        const image = document.getElementById('manga-page-6');
+        return image && (image.dataset.retried === '1' || image.dataset.tries === '1');
+    }""")
+
+    # Hold the new manifest so the old retry expires before chapter B can render.
+    pending = []
+    page.route("**/chapter/B/urls?*", lambda route: pending.append(route), times=1)
+    page.get_by_role("button", name="下一话", exact=False).click()
+    wait_until(page, lambda: bool(pending))
+    page.clock.fast_forward(16_000)
+    expect(page.locator("#stage")).to_contain_text("加载中")
+    pending.pop().continue_()
+    page.wait_for_function("""[...document.querySelectorAll('#stage img')].some(
+        img => img.src.includes('/chapter/B/img/1') && img.naturalWidth === 300)""")
+    page.wait_for_load_state("networkidle")
+    assert grid.images.count(("A", 7)) == 1
+    expect(page.locator("#reader-chapter-label")).to_have_text("B")
+    expect(page.get_by_role("button", name="重试这一页")).to_have_count(0)
+
+
 def test_rapid_seeks_cancel_pending_visible_images(grid):
     page = grid.page
     grid.start("scroll", 0)
