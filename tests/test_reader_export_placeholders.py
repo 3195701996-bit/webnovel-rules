@@ -122,7 +122,7 @@ def test_browser_downloads_epub_before_and_after_repair(book, reader_browser, tm
         dialog.get_by_role('button', name='生成预览').click()
         expect(dialog.get_by_text(f'目录中有 {missing} 个缺章占位', exact=False)).to_be_visible()
         dialog.get_by_role('button', name='检查 EPUB 成品').click()
-        expect(dialog.get_by_role('status')).to_contain_text('成品检查通过，共 70 章')
+        expect(dialog.get_by_role('status')).to_contain_text('结构检查通过，共 70 章')
         with page.expect_download() as event:
             dialog.get_by_role('button', name='保存阅读版').click()
         path = tmp_path / filename

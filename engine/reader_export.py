@@ -243,8 +243,9 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             edition.write_manifest(archive, history, source_edition)
             archive.close()
             pages = [*exported, {'source_index': 0, 'name':'修订记录'}] if history else exported
+            accessibility = {'warnings': [], 'review': [], 'documents_checked': 0, 'documents_expected': 0} if inspect_epub else None
             issues = check_export_integrity(output, pages, collect=inspect_epub,
-                                            chapter_ids=[cid for cid, _ in epub.chapters])
+                                            chapter_ids=[cid for cid, _ in epub.chapters], accessibility=accessibility)
         if output is not None:
             output.seek(0)
         if output_format == "epub":
@@ -253,6 +254,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             digest.update(json.dumps(image_report, sort_keys=True).encode())
         if inspect_epub:
             image_report['issues'] = issues
+            image_report['accessibility'] = accessibility
             output = None  # ExitStack closes the inspected artifact, even on success.
         else:
             resources.pop_all()

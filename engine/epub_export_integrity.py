@@ -83,7 +83,8 @@ def _check_binary(archive, path, mime):
 
 
 class _Report:
-    def __init__(self, collect):
+    def __init__(self, collect, accessibility=None):
+        self.accessibility = accessibility
         self.collect = collect
         self.issues = []
         self.chapters = {}
@@ -119,6 +120,8 @@ def _check_archive(archive, chapters, report, chapter_ids):
     by_id, media, nav = _manifest(package, opf)
 
     labels = _spine_labels(package, opf, by_id, media, nav, chapters, report, chapter_ids)
+    if report.accessibility is not None:
+        report.accessibility['documents_expected'] = sum(mime == _XHTML for mime in media.values())
     origins = _check_documents(archive, media, nav, labels, seen, report)
     for path, mime in media.items():
         if mime != _XHTML:
@@ -152,6 +155,42 @@ def _spine_labels(package, opf, by_id, media, nav, chapters, report, chapter_ids
     return labels
 
 
+def _inspect_image_alternatives(doc, path, report):
+    """Review the XHTML actually delivered. Source metadata alone cannot establish accessibility."""
+    images = list(doc.iter(_HTML + 'img'))
+    audit = report.accessibility
+    audit['documents_checked'] += 1
+    if not images:
+        return
+    by_id = {node.get('id'): node for node in doc.iter() if node.get('id')}
+    hidden = set()
+    for node in doc.iter():
+        if node in hidden or node.get('aria-hidden', '').lower() == 'true' or 'hidden' in node.attrib:
+            hidden.add(node)
+            hidden.update(node)
+    chapter = report.chapters.get(path) or {}
+    def finding(group, image, message):
+        row = {'message': message, 'resource': image.get('src', ''), 'document': path}
+        if chapter.get('source_index'):
+            row['source_index'] = chapter['source_index']
+        audit[group].append(row)
+    for image in images:
+        alt = image.get('alt')
+        named_by = [' '.join(by_id[key].itertext()).strip() for key in image.get('aria-labelledby', '').split()
+                    if key in by_id]
+        name = ' '.join(filter(None, named_by)) or image.get('aria-label', '').strip() or (alt or '').strip()
+        decorative = alt == '' or image.get('role') in ('none', 'presentation')
+        if image in hidden or (decorative and not name and not image.get('title', '').strip()):
+            continue
+        name = name or image.get('title', '').strip()
+        if not name:
+            finding('warnings', image, '插图缺少文字说明')
+        elif name.casefold() in {'插图', '图片', '图像', 'image', 'picture'}:
+            finding('warnings', image, f'插图说明只有「{name}」，请补充图中信息')
+        else:
+            finding('review', image, f'核对说明是否传达图中信息：「{name}」')
+
+
 def _check_documents(archive, media, nav, labels, members, report):
     anchors, fragments, origins = {}, [], {}
     for path, mime in media.items():
@@ -166,6 +205,8 @@ def _check_documents(archive, media, nav, labels, members, report):
         if doc.tag != _HTML + 'html':
             report.problem(f'{origin} 缺少 XHTML 根元素', path)
             continue
+        if report.accessibility is not None:
+            _inspect_image_alternatives(doc, path, report)
         ids = anchors[path] = set()
         invalid_toc_links = _check_toc(doc, nav, labels, report) if path == nav else set()
         for node in doc.iter():
@@ -251,9 +292,9 @@ def _check_toc(doc, nav, labels, report):
     return invalid
 
 
-def check_export_integrity(output, chapters, *, collect=False, chapter_ids=None):
+def check_export_integrity(output, chapters, *, collect=False, chapter_ids=None, accessibility=None):
     """Downloads fail fast. A requested inspection records issues on the same checks."""
-    report = _Report(collect)
+    report = _Report(collect, accessibility)
     try:
         with ZipFile(output) as archive:
             _check_archive(archive, chapters, report, chapter_ids)

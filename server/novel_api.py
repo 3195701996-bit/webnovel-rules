@@ -2983,8 +2983,12 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     if inspect_epub:
         chapters = {row['source_index']: {**row, 'chapter_url': state['chapters'][row['source_index'] - 1]['url']}
                     for row in report['chapters']}
-        issues = [{**chapters.get(issue.get('source_index'), {}), **issue} for issue in report['issues']]
-        return jsonify(ok=True, revision=revision, passed=not issues, issues=issues,
+        def with_chapter(rows):
+            return [{**chapters.get(row.get('source_index'), {}), **row} for row in rows]
+        issues = with_chapter(report['issues'])
+        audit = report['accessibility']
+        accessibility = dict(audit, warnings=with_chapter(audit['warnings']), review=with_chapter(audit['review']))
+        return jsonify(ok=True, revision=revision, passed=not issues, issues=issues, accessibility=accessibility,
                        chapters=[] if issues else list(chapters.values()), chapter_count=len(chapters))
     try:
         response = send_file(artifact, as_attachment=True, download_name=f"{reader_book_options(book_key, state)['book_title']}-阅读版.{output_format}",

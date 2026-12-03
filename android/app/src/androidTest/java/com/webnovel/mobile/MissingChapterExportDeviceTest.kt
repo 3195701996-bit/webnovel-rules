@@ -148,7 +148,7 @@ class MissingChapterExportDeviceTest {
         option("keep_missing").performClick()
         preview(68, 2)
         option("check").performClick()
-        waitNode(hasText("成品检查通过，共 70 章。"))
+        waitNode(hasText("结构检查通过，共 70 章。"))
         button("reader_edition_confirm").performClick()
         pickerRoot(true); pickerSave()
         waitNode(hasText("已导出", substring = true))

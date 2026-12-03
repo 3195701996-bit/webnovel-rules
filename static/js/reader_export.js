@@ -91,23 +91,43 @@
               (result.passed && result.chapters.length !== result.chapter_count)) throw new Error('检查报告与预览不符');
           const rows = result.passed ? result.chapters : result.issues;
           failedCheck = !result.passed;
-          status.textContent = result.passed ? `成品检查通过，共 ${rows.length} 章。` : `成品检查发现 ${rows.length} 项问题。`;
-          let offset = 0;
-          function more() {
-            for (const row of rows.slice(offset, offset + 20)) {
-              const item = document.createElement('p');
-              item.textContent = row.message || row.heading;
-              appendChapterLink(item, row);
-              results.append(item);
+          status.textContent = result.passed ? `结构检查通过，共 ${rows.length} 章。` : `结构检查发现 ${rows.length} 项问题。`;
+          function appendRows(container, entries) {
+            let offset = 0;
+            function more() {
+              for (const row of entries.slice(offset, offset + 20)) {
+                const item = document.createElement('p');
+                item.textContent = row.message || row.heading;
+                appendChapterLink(item, row);
+                container.append(item);
+              }
+              offset += 20;
+              if (offset < entries.length) {
+                const next = makeButton('显示更多检查结果');
+                next.onclick = () => { next.remove(); more(); };
+                container.append(next);
+              }
             }
-            offset += 20;
-            if (offset < rows.length) {
-              const next = makeButton('显示更多检查结果');
-              next.onclick = () => { next.remove(); more(); };
-              results.append(next);
+            more();
+          }
+          const audit = result.accessibility;
+          if (audit && Array.isArray(audit.warnings) && Array.isArray(audit.review)) {
+            const scope = document.createElement('p');
+            const coverage = audit.documents_checked < audit.documents_expected ?
+              '部分文档无法读取。' : '';
+            scope.textContent = !audit.documents_checked ? '未能检查插图说明，请先检查 EPUB 结构。' : coverage + '插图文字说明：' + audit.warnings.length + ' 项告警，' + audit.review.length + ' 项待人工核对。';
+            results.append(scope);
+            for (const [label, entries] of [['查看告警', audit.warnings], ['核对说明与原图', audit.review]]) {
+              if (!entries.length) continue;
+              const group = document.createElement('details');
+              const summary = document.createElement('summary');
+              summary.textContent = label + '（' + entries.length + '）';
+              group.append(summary);
+              appendRows(group, entries);
+              results.append(group);
             }
           }
-          more();
+          appendRows(results, rows);
         } catch (error) {
           if (inspection !== controller) return;
           if (error.status === 409 || error.status === 400) { report = null; content.replaceChildren(); }

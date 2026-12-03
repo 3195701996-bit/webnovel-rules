@@ -53,6 +53,8 @@ fun ReaderEditionDialog(
     var checking by remember(preview) { mutableStateOf(false) }
     var broken by remember(preview) { mutableStateOf(false) }
     var inspection by remember(preview) { mutableStateOf<JSONObject?>(null) }
+    var warningsExpanded by remember(inspection) { mutableStateOf(false) }
+    var reviewExpanded by remember(inspection) { mutableStateOf(false) }
     LaunchedEffect(checking, preview) {
         if (!checking || preview == null) return@LaunchedEffect
         val revision = preview.getString("revision")
@@ -72,8 +74,8 @@ fun ReaderEditionDialog(
             }
             inspection = data
             broken = !passed
-            status = if (passed) "成品检查通过，共 ${data.getInt("chapter_count")} 章。"
-                else "成品检查发现 ${data.getJSONArray("issues").length()} 项问题。"
+            status = if (passed) "结构检查通过，共 ${data.getInt("chapter_count")} 章。"
+                else "结构检查发现 ${data.getJSONArray("issues").length()} 项问题。"
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -228,6 +230,30 @@ fun ReaderEditionDialog(
                 }
                 }
                 inspection?.takeUnless { checking }?.let { result ->
+                    result.optJSONObject("accessibility")?.let { audit ->
+                        val warnings = audit.getJSONArray("warnings")
+                        val review = audit.getJSONArray("review")
+                        val coverage = if (audit.optInt("documents_checked") < audit.optInt("documents_expected")) "部分文档无法读取。" else ""
+                        item { Text(if (audit.optInt("documents_checked") == 0) "未能检查插图说明，请先检查 EPUB 结构。" else coverage + "插图文字说明：${warnings.length()} 项告警，${review.length()} 项待人工核对。") }
+                        for ((label, entries) in listOf("查看告警" to warnings, "核对说明与原图" to review)) {
+                            if (entries.length() == 0) continue
+                            val isWarning = entries === warnings
+                            item {
+                                TextButton(onClick = {
+                                    if (isWarning) warningsExpanded = !warningsExpanded else reviewExpanded = !reviewExpanded
+                                }) { Text("$label（${entries.length()}）") }
+                            }
+                            if (if (isWarning) warningsExpanded else reviewExpanded) {
+                                items(entries.length()) { i ->
+                                    val entry = entries.getJSONObject(i)
+                                    Column {
+                                        Text(entry.getString("message"), style = MaterialTheme.typography.bodySmall)
+                                        ChapterIssueLink(entry, onOpenChapter, "reader_edition_audit_open_")
+                                    }
+                                }
+                            }
+                        }
+                    }
                     val entries = result.getJSONArray(if (result.getBoolean("passed")) "chapters" else "issues")
                     items(entries.length()) { i ->
                         val entry = entries.getJSONObject(i)
@@ -253,11 +279,11 @@ fun ReaderEditionDialog(
 }
 
 @Composable
-private fun ChapterIssueLink(entry: JSONObject, open: (Int, String) -> Unit) {
+private fun ChapterIssueLink(entry: JSONObject, open: (Int, String) -> Unit, tagPrefix: String = "reader_edition_open_") {
     val index = entry.optInt("source_index")
     val url = entry.optString("chapter_url")
     if (index > 0 && url.isNotEmpty()) {
-        TextButton(onClick = { open(index, url) }, modifier = Modifier.testTag("reader_edition_open_$index")) {
+        TextButton(onClick = { open(index, url) }, modifier = Modifier.testTag("$tagPrefix$index")) {
             Text("打开原目录第${index}项 · ${entry.optString("name")}")
         }
     }
