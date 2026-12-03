@@ -60,6 +60,8 @@ def selection(book, source=None, comic_id=None):
         return options
     fmt = request.args.get("format", "epub")
     flags = {k: request.args.get(k, v) for k, v in (("clean", "1"), ("omit_promotions", "0"), ("vertical", "0"))}
+    if "keep_missing" in request.args and request.args["keep_missing"] != "0":
+        flags["keep_missing"] = request.args["keep_missing"]
     if fmt not in {"epub", "txt"} or any(v not in {"0", "1"} for v in flags.values()) or (
             fmt == "txt" and flags["vertical"] == "1"):
         abort(400, "导出选项无效")
@@ -78,7 +80,8 @@ def edition(options, preview):
     meta = reader_book_options(key, snapshot)
     file, report = build_reader_export(str(directory), snapshot.get("chapters") or [], preview=preview,
         preserve=kept_ids(str(directory)), output_format=options["format"], clean=options["clean"] == "1",
-        omit_promotions=options["omit_promotions"] == "1", vertical=options["vertical"] == "1", **meta)
+        omit_promotions=options["omit_promotions"] == "1", keep_missing=options.get("keep_missing") == "1",
+        vertical=options["vertical"] == "1", **meta)
     return file, report, meta["book_title"]
 
 

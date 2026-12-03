@@ -23,7 +23,8 @@ function bindNovelVolumeExport(key, request) {
   function settings() {
     const formats = checked('formats');
     return {catalog, volumes:checked('volumes'), formats, clean:find('[name=clean]').checked,
-      omit_promotions:find('[name=omit]').checked, vertical:formats.includes('epub') && find('[name=vertical]').checked};
+      omit_promotions:find('[name=omit]').checked, keep_missing:find('[name=keep_missing]').checked,
+      vertical:formats.includes('epub') && find('[name=vertical]').checked};
   }
   async function load() {
     catalog = null;
@@ -80,7 +81,8 @@ function bindNovelVolumeExport(key, request) {
     const file = files[0];
     const details = document.createElement('details'), summary = document.createElement('summary');
     summary.textContent = file.label + ' · ' + files.map(f => f.format.toUpperCase()).join('、') + ' · ' + file.exported_count +
-      ' 章，缺 ' + file.missing.length + '，排除 ' + file.omitted.length;
+      ' 章，缺 ' + file.missing.length + '，排除 ' + file.omitted.length +
+      (file.placeholder_count ? '，含 ' + file.placeholder_count + ' 个缺章占位' : '');
     details.append(summary);
     const lines = [['缺正文', file.missing], ['排除推广', file.omitted], ['保留原文', file.auto_retained]];
     const add = text => { const p = document.createElement('p'); p.textContent = text; details.append(p); };
@@ -158,6 +160,7 @@ function bindNovelVolumeExport(key, request) {
   return options => {
     for (const input of dialog.querySelectorAll('[name=formats]')) input.checked = input.value === options.format;
     find('[name=clean]').checked = options.clean; find('[name=omit]').checked = options.omit;
+    find('[name=keep_missing]').checked = !!options.keepMissing;
     find('[name=vertical]').checked = options.vertical;
     dialog.showModal();
     load();

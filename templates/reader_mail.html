@@ -11,7 +11,7 @@ summary{cursor:pointer}button,summary{min-height:44px}p{margin:.65rem 0}
 {% if not error and request.args.get('saved') in ('address','transport') %}<p role="status">{{ '阅读器邮箱已保存。' if request.args.saved == 'address' else 'SMTP 设置已保存。' }}</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if report %}
-<section><h2>{{ title }}</h2><p>{{ fmt|upper }} 阅读副本 · {{ report.exported_count }} {{ "页" if fmt == "cbz" else "章" }}{% if report.missing_count %} · 本地缺失 {{ report.missing_count }} 章{% endif %}{% if report.omitted_count %} · 已排除 {{ report.omitted_count }} 章{% endif %}</p>
+<section><h2>{{ title }}</h2><p>{{ fmt|upper }} 阅读副本 · {{ report.exported_count }} {{ "页" if fmt == "cbz" else "章" }}{% if report.missing_count %} · 本地缺失 {{ report.missing_count }} 章{% endif %}{% if report.placeholder_count %} · 含 {{ report.placeholder_count }} 个缺章占位{% endif %}{% if report.omitted_count %} · 已排除 {{ report.omitted_count }} 章{% endif %}</p>
 {% if fmt != "cbz" %}<p>{{ '按清洗规则导出' if options.clean == '1' else '保留原文' }}{% if options.omit_promotions == '1' %} · 排除推广独立页{% endif %}{% if options.vertical == '1' %} · 竖排{% endif %}</p>{% endif %}
 {% if fmt == "cbz" %}<p>附件包含所选本地漫画页及 ComicInfo 书目信息，需要接收端支持 CBZ。</p>{% endif %}
 <p>阅读器邮箱：{{ address or '尚未设置' }}</p><p>发件邮箱：{{ cfg.sender or '尚未设置' }}</p>

@@ -198,7 +198,7 @@ class Edition:
         self.metadata = None
         self.changes = None
 
-    def chapter(self, url, name, body, images):
+    def chapter(self, url, name, body, images, *, placeholder=False):
         occurrence = self.occurrences[url]
         self.occurrences[url] += 1
         key = digest([url, occurrence])
@@ -208,6 +208,8 @@ class Edition:
         cid = old["cid"] if old else f"chapter-{self.serial}"
         # The exported ordinal may change after an insertion without changing the passage.
         revision = digest([name, hashlib.sha256(body.encode()).hexdigest(), images])
+        if placeholder:
+            revision = digest(["missing-chapter", revision])
         self.rows.append({"key": key, "cid": cid, "name": name, "revision": revision})
         return cid
 

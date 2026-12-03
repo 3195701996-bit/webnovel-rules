@@ -2908,8 +2908,9 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     clean = request.args.get("clean", "1")
     omit = request.args.get("omit_promotions", "0")
     revision = request.args.get("revision", "")
-    if clean not in ("0", "1") or omit not in ("0", "1"):
-        return _err_json("clean与omit_promotions必须为0或1", 400)
+    keep_missing = request.args.get("keep_missing", "0")
+    if any(flag not in ("0", "1") for flag in (clean, omit, keep_missing)):
+        return _err_json("导出选项必须为 0 或 1", 400)
     if not preview and not re.fullmatch(r'[0-9a-f]{64}', revision):
         return _err_json("请先预览阅读版，再提交预览版本导出", 400)
     vertical = request.args.get("vertical", "0")
@@ -2917,7 +2918,7 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
         return _err_json("竖排选项仅适用于 EPUB，取值为 0 或 1", 400)
     def build(snapshot, preview, inspect=False, edition=None):
         return build_reader_export(d, snapshot.get("chapters") or [], preserve=kept_ids(d),
-                                   clean=clean == "1", omit_promotions=omit == "1",
+                                   clean=clean == "1", omit_promotions=omit == "1", keep_missing=keep_missing == "1",
                                    preview=preview, inspect_epub=inspect, output_format=output_format, edition=edition,
                                    vertical=vertical == "1", **reader_book_options(book_key, snapshot))
 
@@ -3016,7 +3017,7 @@ def api_novel_volume_export(book_key, preview):
         selection = VolumeSelection(
             catalog=body.get("catalog"), volumes=body.get("volumes"), formats=body.get("formats"),
             clean=body.get("clean", True), omit_promotions=body.get("omit_promotions", False),
-            vertical=body.get("vertical", False),
+            vertical=body.get("vertical", False), keep_missing=body.get("keep_missing", False),
         )
         if not preview:
             expected = body.get("revision")

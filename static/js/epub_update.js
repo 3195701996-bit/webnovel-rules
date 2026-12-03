@@ -302,6 +302,7 @@ function bindEpubUpdate(key) {
     const params = new URLSearchParams(query);
     find('[data-options]').textContent = [params.get('clean') === '1' ? '去除广告' : '保留广告',
       params.get('omit_promotions') === '1' ? '排除推广页' : '保留推广页',
+      params.get('keep_missing') === '1' ? '原位保留缺章' : '跳过缺章',
       params.get('vertical') === '1' ? '竖排' : '横排'].join(' · ');
     dialog.showModal();
   };

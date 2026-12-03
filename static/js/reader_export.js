@@ -13,6 +13,7 @@
     }
     const clean = option('去除正文中的已知广告', true);
     const omit = option('排除明确推广独立页（仅影响本次导出）', false);
+    const keepMissing = option('在目录原位保留缺章，并注明原因', false);
     const formatLabel = document.createElement('label'); formatLabel.textContent = '文件格式 ';
     const format = document.createElement('select');
     for (const [value, label] of [['txt', 'TXT 纯文本'], ['epub', 'EPUB 电子书（含章节目录）']]) {
@@ -35,7 +36,7 @@
     const volumes = makeButton('按卷与格式导出');
     volumes.setAttribute('aria-haspopup', 'dialog'); volumes.className = 'op-btn';
     controls.append(volumes);
-    volumes.onclick = () => openVolumes({format:format.value, clean:clean.checked, omit:omit.checked, vertical:vertical.checked});
+    volumes.onclick = () => openVolumes({format:format.value, clean:clean.checked, omit:omit.checked, keepMissing:keepMissing.checked, vertical:vertical.checked});
     const mail = makeButton('发送到阅读器');
     controls.append(mail);
     mail.onclick = () => {
@@ -44,11 +45,12 @@
     const base = () => '/api/books/' + encodeURIComponent(key) + '/' + format.value;
     let busy = false, report = null, inspection = null, failedCheck = false;
     const options = () => `clean=${clean.checked ? 1 : 0}&omit_promotions=${omit.checked ? 1 : 0}` +
+      (keepMissing.checked ? '&keep_missing=1' : '') +
       (format.value === 'epub' ? `&vertical=${vertical.checked ? 1 : 0}` : '');
     const line = text => { const p = document.createElement('p'); p.textContent = text; content.append(p); };
     function sync() {
       epubOptions.hidden = format.value !== 'epub';
-      for (const b of [button, close, preview, clean, omit, format, vertical]) b.disabled = busy;
+      for (const b of [button, close, preview, clean, omit, keepMissing, format, vertical]) b.disabled = busy;
       mail.disabled = volumes.disabled = update.disabled = busy || !!inspection;
       preview.disabled = busy || !!inspection;
       save.disabled = busy || !!inspection || failedCheck || !report;
@@ -117,7 +119,7 @@
       };
     }
     function invalidate() { resetCheck(); report = null; content.replaceChildren(); status.textContent = '选项已变化，请重新预览。'; sync(); }
-    clean.onchange = omit.onchange = vertical.onchange = format.onchange = invalidate;
+    clean.onchange = omit.onchange = keepMissing.onchange = vertical.onchange = format.onchange = invalidate;
     button.onclick = () => {
       if (busy || dialog.open) return;
       resetCheck(); report = null; content.replaceChildren(); status.textContent = '先核对预览，再保存文件。'; sync(); dialog.showModal(); close.focus();
@@ -136,7 +138,9 @@
         for (const [count, rows] of [['exported_count', 'chapters'], ['omitted_count', 'omitted'], ['missing_count', 'missing']]) {
           if (!Number.isInteger(data[count]) || data[count] < 0 || !Array.isArray(data[rows]) || data[rows].length !== data[count]) throw new Error('预览数量不一致');
         }
-        if (!data.exported_count) throw new Error('没有可导出的本地正文');
+        if (keepMissing.checked && (data.keep_missing !== true || data.placeholder_count !== data.missing_count ||
+            data.available_count + data.placeholder_count !== data.exported_count)) throw new Error('缺章占位与目录数量不符');
+        if (!(data.available_count ?? data.exported_count)) throw new Error('没有可导出的本地正文');
         report = data;
         if (format.value === 'epub') showCheck(data);
         if (data.auto_retained?.length) {
@@ -167,7 +171,8 @@
         if (data.unavailable_image_count > 0) line(`另有 ${data.unavailable_image_count} 处插图仅保留文字说明。`);
         if (data.kept_count) line(`按保留设置纳入原文 ${data.kept_count} 章`);
         line(`导出 ${data.exported_count} 章 · 排除 ${data.omitted_count} 项 · 本地缺失 ${data.missing_count} 章`);
-        if (data.missing_count) line('这是部分导出；缺失章节不会补下载。');
+        if (data.placeholder_count) line(`目录中有 ${data.placeholder_count} 个缺章占位，补下载后可重新导出。`);
+        else if (data.missing_count) line('本次导出将跳过缺失章节。');
         for (const item of data.omitted.slice(0, 100)) line(`排除目录第${item.source_index}项：${item.name}`);
         for (const item of data.chapters.slice(0, 20)) line(`${item.heading}（原目录第${item.source_index}项）`);
         line('最多展示100个排除项及20个标题；上述计数包含全部章节。');

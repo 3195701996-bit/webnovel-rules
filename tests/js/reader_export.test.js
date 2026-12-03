@@ -36,10 +36,10 @@ class Element {
   await preview.onclick();
   root.fetch = async () => ({ok: true, headers: {get: () => 'text/html'}});
   await save.onclick(); assert(writableCalls === 0 && status.textContent.includes('格式与预览不符'));
-  const format = controls.children[2].children[0];
+  const format = controls.children.find(row => row.children[0]?.tag === 'select').children[0];
   format.value = 'epub'; format.onchange(); assert(save.disabled);
   await preview.onclick(); assert(previewPath.includes('/epub/preview?'));
-  const epubOptions = controls.children[3];
+  const epubOptions = controls.children.find(row => row.tag === 'div');
   assert(!epubOptions.hidden);
   const vertical = epubOptions.children[0].children[0];
   vertical.checked = true; vertical.onchange(); assert(save.disabled);

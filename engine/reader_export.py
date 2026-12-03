@@ -74,13 +74,16 @@ def reader_book_options(book_key, state):
         "page_direction": book.get("page_direction") or "",
         "book_metadata": book,
         "local_import": state.get("local_import"),
+        "failed_urls": state.get("failed") or {},
+        "completed_urls": state.get("completed") or (),
     }
 
 
 def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False, preview=False,
                         output_format="txt", book_key="", book_title="", author="", language="", page_direction="", vertical=False, preserve=frozenset(),
                         book_metadata=None, local_import=None, inspect_epub=False, edition=None,
-                        start_index=1, allow_empty_preview=False):
+                        start_index=1, allow_empty_preview=False, keep_missing=False,
+                        failed_urls=(), completed_urls=()):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
     每个导出章节按连续序号命名，原始序号/标题在清单中保留。
@@ -91,6 +94,9 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
     if inspect_epub and (preview or output_format != "epub"):
         raise ValueError("成品检查需要生成 EPUB")
     digest = hashlib.sha256(json.dumps({'format': 1, 'clean': clean, 'omit_promotions': omit_promotions}, sort_keys=True).encode())
+    if keep_missing:
+        completed_urls = frozenset(completed_urls)
+        digest.update(b"keep-missing-v1")
     if output_format == "epub":
         source_edition = edition_id(book_key, {'book': book_metadata, 'local_import': local_import})
         if edition is not None and edition.previous.get('source_edition') != source_edition:
@@ -141,34 +147,50 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
                 raw = None
             # 包括缺失位置和完整内容哈希，不只用mtime/size判断预览是否变化。
             digest.update(json.dumps([index, url, name, None if raw is None else hashlib.sha256(raw.encode()).hexdigest()], ensure_ascii=False).encode())
-            if raw is None or not raw.strip():
-                missing.append({'source_index': index, 'name': name})
-                continue
-            protected = chapter_id(chapter) in preserve
-            protected_count += int(protected)
-            review = review_chapter(name, raw)
-            if omit_promotions and review and not protected:
-                digest.update(json.dumps(['omitted', review], ensure_ascii=False, sort_keys=True).encode())
-                omitted.append({'source_index': index, 'name': name, 'reason': review['reason']})
-                continue
-            body = raw.strip()
-            # 只移除完整相等的缓存首部标题，不用前缀或局部指纹猜测正文。
-            if name:
-                while body == name or body.startswith(name + '\n') or body.startswith(name + '\r\n'):
-                    body = body[len(name):].lstrip('\r\n')
-            if clean and not protected:
-                cleaned = clean_text(body)
-                if body.strip() and not cleaned.strip():
-                    retained.append({'source_index': index, 'name': name})
+            placeholder = raw is None or not raw.strip()
+            if placeholder:
+                row = {'source_index': index, 'name': name}
+                missing.append(row)
+                if not keep_missing:
+                    continue
+                if url in failed_urls:
+                    reason, message = 'failed', '本章下载失败。'
+                elif raw is not None or url in completed_urls:
+                    reason, message = 'missing_cache', '本章的本地正文缺失。'
                 else:
-                    body = cleaned
-            if not body.strip() and not (chapter.get("title_only") and raw.strip() == name):
-                raise ValueError(f'目录第{index}项处理后没有正文，请检查缓存或导出选项')
+                    reason, message = 'not_downloaded', '本章尚无已下载的正文。'
+                row['reason'] = reason
+                body = f'{message}补下载后重新导出即可阅读。'
+                if name:
+                    body += '\n原目录标题：' + re.sub(r'\s+', ' ', name)
+            else:
+                protected = chapter_id(chapter) in preserve
+                protected_count += int(protected)
+                review = review_chapter(name, raw)
+                if omit_promotions and review and not protected:
+                    digest.update(json.dumps(['omitted', review], ensure_ascii=False, sort_keys=True).encode())
+                    omitted.append({'source_index': index, 'name': name, 'reason': review['reason']})
+                    continue
+                body = raw.strip()
+                # 只移除完整相等的缓存首部标题，不用前缀或局部指纹猜测正文。
+                if name:
+                    while body == name or body.startswith(name + '\n') or body.startswith(name + '\r\n'):
+                        body = body[len(name):].lstrip('\r\n')
+                if clean and not protected:
+                    cleaned = clean_text(body)
+                    if body.strip() and not cleaned.strip():
+                        retained.append({'source_index': index, 'name': name})
+                    else:
+                        body = cleaned
+                if not body.strip() and not (chapter.get("title_only") and raw.strip() == name):
+                    raise ValueError(f'目录第{index}项处理后没有正文，请检查缓存或导出选项')
             title = re.sub(r'\s+', ' ', name).strip()
             title = _CHAPTER_PREFIX.sub('', title).strip()
             number = len(exported) + 1
             heading = f'第{number}章' + (' ' + title if title else '')
-            images = chapter.get("images") or {}
+            if placeholder:
+                heading += ' 〔缺章〕'
+            images = {} if placeholder else (chapter.get("images") or {})
             if output_format == "txt" and images:
                 lines = []
                 for line in body.splitlines():
@@ -182,7 +204,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             text = body.replace('\r\n', '\n').replace('\r', '\n').strip().replace('\n', '\r\n')
             encoded = (heading + '\r\n\r\n' + text + '\r\n\r\n').encode('utf-8')
             digest.update(encoded)
-            if output_format == "epub" and chapter.get("unavailable_images"):
+            if output_format == "epub" and not placeholder and chapter.get("unavailable_images"):
                 expected = Counter(chapter["unavailable_images"])
                 present = Counter(line.strip() for line in body.splitlines())
                 unavailable_count += sum((expected & present).values())
@@ -203,13 +225,15 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
                     if epub is not None:
                         epub.image(filename, data)
                     included_images.add(filename)
-            cid = edition.chapter(url, name, body, images) if edition is not None else None
+            cid = edition.chapter(url, name, body, images, placeholder=placeholder) if edition is not None else None
             if epub is not None:
                 epub.chapter(heading, body, images, cid=cid)
             elif output is not None:
                 output.write(encoded)
             exported.append({'source_index': index, 'export_index': number, 'name': name, 'heading': heading})
-        if not exported and not (preview and allow_empty_preview):
+        placeholders = len(missing) if keep_missing else 0
+        available = len(exported) - placeholders
+        if not available and not (preview and allow_empty_preview):
             raise ValueError('没有可导出的本地正文章节')
         if edition is not None:
             edition.compare([book_title, author, language, page_direction, vertical, cover_file, clean, omit_promotions])
@@ -234,5 +258,6 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
             resources.pop_all()
         return output, {**image_report, 'revision': digest.hexdigest(), 'exported_count': len(exported),
                         'omitted_count': len(omitted), 'missing_count': len(missing),
+                        'keep_missing': keep_missing, 'placeholder_count': placeholders, 'available_count': available,
                         'auto_retained': retained, 'chapters': exported, 'omitted': omitted, 'missing': missing, 'kept_count': protected_count,
                         'clean': clean, 'omit_promotions': omit_promotions}

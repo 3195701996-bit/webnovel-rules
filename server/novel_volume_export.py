@@ -28,6 +28,7 @@ class VolumeSelection:
     clean: bool
     omit_promotions: bool
     vertical: bool
+    keep_missing: bool = False
 
 
 class InvalidSelection(ValueError):
@@ -84,7 +85,7 @@ def _editions(directory, key, selection, package=None):
     ids = _selected(selection.volumes, {s.key for s in scopes})
     formats = sorted(_selected(selection.formats, {"txt", "epub"}))
     clean, omit, vertical = selection.clean, selection.omit_promotions, selection.vertical
-    if any(type(v) is not bool for v in (clean, omit, vertical)) or (
+    if any(type(v) is not bool for v in (clean, omit, vertical, selection.keep_missing)) or (
         vertical and "epub" not in formats
     ):
         raise InvalidSelection("导出选项无效，竖排仅适用于 EPUB")
@@ -112,6 +113,7 @@ def _editions(directory, key, selection, package=None):
                 output_format=fmt,
                 clean=clean,
                 omit_promotions=omit,
+                keep_missing=selection.keep_missing,
                 vertical=vertical and fmt == "epub",
                 preview=package is None,
                 allow_empty_preview=True,
@@ -136,6 +138,8 @@ def _editions(directory, key, selection, package=None):
                         k: report[k]
                         for k in (
                             "exported_count",
+                            "placeholder_count",
+                            "available_count",
                             "missing",
                             "omitted",
                             "kept_count",
@@ -156,7 +160,7 @@ def _editions(directory, key, selection, package=None):
     return {
         "revision": revision,
         "files": files,
-        "ready": all(f["exported_count"] > 0 for f in files),
+        "ready": all(f["available_count"] > 0 for f in files),
         "filename": _filename(title) + "-分卷.zip",
     }
 
