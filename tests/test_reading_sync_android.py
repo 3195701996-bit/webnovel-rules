@@ -1,11 +1,14 @@
 """Opt-in end-to-end test on an empty dedicated AVD and an independent real Chrome library."""
 
+import hashlib
 import os
 import re
 import shutil
 import subprocess
+import tarfile
 import time
 import xml.etree.ElementTree as ET
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote
 
@@ -139,13 +142,17 @@ def test_phone_desktop(libraries, reader_browser, tmp_path):
     a, use = libraries
     use("new-desktop")
     root, pc = reader_browser
+    manuscript = TEXT + "".join(
+        f"第{n}章 测站{n}\n第{n}站已完成岸线校核。\n" for n in range(4, 31)
+    )
     key = ok(
         a.post(
-            "/api/books/import?filename=" + quote(TITLE) + ".txt", data=TEXT.encode()
+            "/api/books/import?filename=" + quote(TITLE) + ".txt",
+            data=manuscript.encode(),
         )
     )["key"]
     book = "/api/books/" + key
-    save(a, book, 3, 82)
+    save(a, book, 30, 82)
     anchor = ok(a.get(book + "/text-search?q=水准尺"))["items"][0]
     ok(a.post(book + "/bookmarks", json={"anchor": anchor}))
     mid = ok(a.get(book + "/bookmarks"))["items"][0]["id"]
@@ -181,9 +188,40 @@ def test_phone_desktop(libraries, reader_browser, tmp_path):
     assert phone.evaluate("navigator.userAgent.includes('; wv)')")
     assert (
         jsapi(
-            phone, "/api/books/import?filename=" + quote(TITLE) + ".txt", "POST", TEXT
+            phone,
+            "/api/books/import?filename=" + quote(TITLE) + ".txt",
+            "POST",
+            manuscript,
         )["key"]
         == key
+    )
+
+    def disk_media():
+        data = run(
+            "exec-out",
+            "run-as",
+            "com.webnovel.mobile",
+            "tar",
+            "-c",
+            "-f",
+            "-",
+            "-C",
+            "files/runtime/books/" + key,
+            ".",
+        )
+        with tarfile.open(fileobj=BytesIO(data)) as contents:
+            return {
+                member.name.removeprefix("./"): (
+                    member.mtime,
+                    hashlib.sha256(contents.extractfile(member).read()).hexdigest(),
+                )
+                for member in contents
+                if member.isfile() and member.name.endswith((".txt", ".cache"))
+            }
+
+    original = disk_media()
+    assert (
+        original["original.txt"][1] == hashlib.sha256(manuscript.encode()).hexdigest()
     )
     phone.locator("#device").fill("测线手机")
     phone.locator("#secret").fill(secret)
@@ -204,12 +242,13 @@ def test_phone_desktop(libraries, reader_browser, tmp_path):
         ]["quote"]
         == "水准尺"
     )
-    ch = jsapi(phone, book + "/chapter/1")
+    assert jsapi(phone, book + "/progress")["idx"] == 30
+    ch = jsapi(phone, book + "/chapter/12")
     jsapi(
         phone,
         book + "/progress",
         "POST",
-        {"idx": 1, "pct": 9, "name": ch["name"], "chapter_url": ch["url"]},
+        {"idx": 12, "pct": 9, "name": ch["name"], "chapter_url": ch["url"]},
     )
     mark(phone, key, mid)
     jsapi(
@@ -218,7 +257,7 @@ def test_phone_desktop(libraries, reader_browser, tmp_path):
         "POST",
         {"revision": note["revision"], "note": "手机复核", "color": "green"},
     )
-    save(a, book, 3, 94)
+    save(a, book, 30, 94)
     ok(a.post(book + "/bookmarks/" + mid, json={"note": "电脑复测"}))
     ok(
         a.post(
@@ -247,7 +286,8 @@ def test_phone_desktop(libraries, reader_browser, tmp_path):
     pc.screenshot(path=output / "desktop-conflict.png", full_page=True)
     pc.locator("#apply").click()
     expect(pc.locator("#status")).to_contain_text("导入 2 条")
-    assert ok(a.get(book + "/progress"))["pct"] == 9
+    saved = ok(a.get(book + "/progress"))
+    assert (saved["idx"], saved["pct"]) == (12, 9)
     assert ok(a.get(book + "/bookmarks"))["items"][0]["note"] == "电脑复测"
     assert ok(a.get(book + "/annotations"))["items"][0]["note"] == "手机复核"
     with pc.expect_download() as end:
@@ -264,6 +304,15 @@ def test_phone_desktop(libraries, reader_browser, tmp_path):
     phone.locator("#apply").click()
     expect(phone.locator("#status")).to_contain_text("导入 1 条")
     assert jsapi(phone, book + "/bookmarks")["items"][0]["note"] == "电脑复测"
+    for _ in range(2):
+        phone.locator("#preview").click()
+        expect(phone.locator("#counts")).to_contain_text("待选择 0 条")
+        phone.locator("#apply").click()
+        expect(phone.locator("#status")).to_contain_text("导入 0 条")
+        current = jsapi(phone, book + "/progress")
+        assert (current["idx"], current["pct"]) == (12, 9)
+    assert disk_media() == original
+    assert "第12站已完成岸线校核。" in jsapi(phone, book + "/chapter/12")["content"]
     (output / "phone-result.png").write_bytes(run("exec-out", "screencap", "-p"))
     print(
         "Chrome <-> native SAF, encrypted bytes:",

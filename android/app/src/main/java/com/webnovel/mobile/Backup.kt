@@ -558,9 +558,16 @@ object Backup {
     suspend fun restore(ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit = { _, _, _ -> }): RestoreReport = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val checked = readArchive(ctx, uri)
-            val transaction = File(dataDir(ctx), ".restore-${java.util.UUID.randomUUID()}")
-            commitRestorePlan(checked.files, transaction, progress = progress)
-            RestoreReport(checked.files.size, checked.preview.skipped, checked.preview.createdAt)
+            val data = dataDir(ctx)
+            val personal = File(data, PERSONAL_DIR)
+            // The personal record contains the cover bytes. Keep an identical file's cache identity.
+            val changed = checked.files.filterNot { (file, bytes) ->
+                file.parentFile == personal && file.isFile && file.length() == bytes.size.toLong() &&
+                    sha256File(file) == sha256(bytes)
+            }
+            val transaction = File(data, ".restore-${java.util.UUID.randomUUID()}")
+            commitRestorePlan(changed, transaction, progress = progress)
+            RestoreReport(changed.size, checked.preview.skipped, checked.preview.createdAt)
         }
     }
 

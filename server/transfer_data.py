@@ -72,6 +72,7 @@ def _files(meta, originals):
 
     chapters, pages, details = {}, set(), None
     contributors = {}
+    cached_covers = {}
     for base, legacy in roots(meta):
         if base.is_symlink() or base.parent.is_symlink():
             raise pack.TransferError("漫画目录不能是链接", 409)
@@ -115,6 +116,8 @@ def _files(meta, originals):
                         chapters.setdefault(chapter, dict(id=chapter, name=chapter))
                     if name not in result:
                         result[name] = child, pack.stamp(child)
+            elif legacy and file.name.startswith("cover.") and pack.allowed("manga", file.name):
+                cached_covers[file] = pack.stamp(file)
             elif (
                 not legacy
                 and file.name != "_info.json"
@@ -123,6 +126,15 @@ def _files(meta, originals):
                 result.setdefault(file.name, (file, pack.stamp(file)))
     if not pages:
         return {}
+    # Browsing and downloading may put the cover and pages in different roots.
+    # For an older incoming archive, compare just the cover it could have carried.
+    if cached_covers:
+        cover = state._local_cover_path(meta["source"], meta["key"])
+        path = Path(cover) if cover else None
+        if path in cached_covers and (
+            "files" not in meta or any(entry["name"] == path.name for entry in meta["files"])
+        ):
+            result[path.name] = path, cached_covers[path]
     # A process marker describes a physical set of pages. Only copy it when
     # every selected page in that chapter came from the marked directory.
     for chapter, sources in contributors.items():

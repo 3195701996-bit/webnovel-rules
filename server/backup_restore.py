@@ -142,7 +142,12 @@ def restore(data, sources, payload, progress=lambda *args: None):
             if name.startswith("novel_annotations/"):
                 payload[name] = annotation_archive.prepare_restore(data, Path(name).stem, payload[name])
             path = target(data, sources, name)
-            rows.append(dict(name=name, old=digest(path), new=hashlib.sha256(payload[name]).hexdigest()))
+            old = digest(path)
+            new = hashlib.sha256(payload[name]).hexdigest()
+            # This record contains the cover itself and its file revision keys the display cache.
+            if name.startswith("manga/_personal_metadata/") and old == new:
+                continue
+            rows.append(dict(name=name, old=old, new=new))
         if sum(map(len, payload.values())) > TOTAL:
             raise ValueError("合并后的备份超过容量上限")
         plan = dict(token=token, entries=rows, books=books, sources=str(sources.resolve()))

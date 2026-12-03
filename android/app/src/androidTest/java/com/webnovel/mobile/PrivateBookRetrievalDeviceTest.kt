@@ -1,6 +1,9 @@
 package com.webnovel.mobile
 
 import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -51,7 +54,7 @@ class PrivateBookRetrievalDeviceTest {
         node(hasText("西岸测量员复核了铜尺刻线。", substring = true)).assertIsDisplayed()
     }
 
-    @Test fun receiveFromOwnDavAndSaveReturnCopy() {
+    private fun connectDav() {
         node(hasTestTag("nav_browse")).performClick()
         node(hasTestTag("private_dav")).performScrollTo().performClick()
         ui.waitUntil("私有目录", 30_000) {
@@ -66,6 +69,44 @@ class PrivateBookRetrievalDeviceTest {
         js("""(() => {const f=document.querySelector('#connect'), e=f.elements;
             e.name.value='本人验收柜'; e.url.value='http://127.0.0.1:48682/cabinet/'+encodeURIComponent('港湾 图册')+'/';
             e.username.value='fixture'; e.password.value='local-only'; f.requestSubmit();})()""")
+    }
+
+    @Test fun receiveSplitCoverPackage() {
+        connectDav()
+        until("Array.from(document.querySelectorAll('#files button')).some(b => b.textContent.includes('港区测线'))")
+        js("Array.from(document.querySelectorAll('#files button')).find(b => b.textContent.includes('港区测线')).click()")
+        until("document.querySelector('#step').textContent.includes('确认后加入本机书库')")
+        val runtime = File(ins.targetContext.filesDir, "runtime")
+        val work = File(runtime, "manga/downloads/copymanga/harbour-m1")
+        assertFalse(work.exists())
+        js("document.querySelector('#publish').click()")
+        until("!document.querySelector('#open').hidden")
+        assertTrue(File(work, "cover.png").isFile && File(work, "survey/0000.png").isFile)
+    }
+
+    /** Run in a fresh app process after removing the DAV connection on the host. */
+    @Test fun openSplitCoverPagesWithoutDav() {
+        assertEquals("1", Shell.run("settings get global airplane_mode_on").trim())
+        ui.openCachedShelf()
+        val card = hasTestTag("manga_cached:copymanga:harbour-m1")
+        node(hasTestTag("shelf_cached_list")).performScrollToNode(card)
+        node(card).performClick()
+        fun colorOnScreen(surface: SemanticsMatcher, color: Int) {
+            val image = node(surface)
+            ui.waitUntil("离线图像颜色", 25_000) {
+                val pixels = image.captureToImage().toPixelMap()
+                pixels[pixels.width / 2, pixels.height / 2].toArgb() == color
+            }
+        }
+        colorOnScreen(hasTestTag("open_full_cover"), Color.rgb(0, 128, 128))
+        val reader = hasTestTag("manga_read_primary")
+        node(hasTestTag("manga_detail_list")).performScrollToNode(reader)
+        node(reader).performClick()
+        colorOnScreen(hasContentDescription("第 1 页"), Color.rgb(255, 215, 0))
+    }
+
+    @Test fun receiveFromOwnDavAndSaveReturnCopy() {
+        connectDav()
         until("document.querySelector('#files').textContent.includes('水尺图版')")
         js("Array.from(document.querySelectorAll('#files button')).find(b=>b.textContent.includes('潮尺交接手册')).click()")
         until("document.querySelector('#step').textContent.includes('确认后加入本机书库')")

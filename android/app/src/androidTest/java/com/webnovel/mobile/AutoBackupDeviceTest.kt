@@ -2,7 +2,12 @@ package com.webnovel.mobile
 
 import android.app.job.JobScheduler
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
+import android.system.Os
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import android.os.Build
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +19,8 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Dedicated emulator; the host runs the persisted periodic job between these two phases. */
 class AutoBackupDeviceTest {
@@ -83,6 +90,100 @@ class AutoBackupDeviceTest {
             assertTrue(chapter.body, chapter.ok && JSONObject(chapter.body).getString("content").contains("沿岸测量"))
             assertEquals("第1章 航路", row.getString("name"))
             assertEquals(pct, row.getInt("pct"))
+        } finally { gateway.close() }
+    }
+
+    /** This case runs on its own fresh ReaderBackup083 AVD with Wi-Fi and mobile data disabled. */
+    @Test fun restorePreservesUnchangedCoverAndReopensDownloadedPages() {
+        assertEquals("1", Shell.run("settings get global airplane_mode_on").trim())
+        fun image(name: String, color: Int): File {
+            val file = File(ctx.cacheDir, "$name.png")
+            val bitmap = Bitmap.createBitmap(120, 180, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(color)
+            file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+            return file
+        }
+        val panel = image("survey-panel", Color.BLUE)
+        val cover = image("survey-cover", Color.GREEN)
+        val edited = image("revised-cover", Color.RED)
+        val book = File(ctx.cacheDir, "survey.cbz")
+        ZipOutputStream(book.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("测线/1.png"))
+            panel.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+        val gateway = EngineGateway(ctx)
+        try {
+            val key = runBlocking {
+                val ep = (gateway.connect() as EngineState.Ready).endpoint
+                uploadDocument(ctx, ep, Uri.fromFile(book), "/api/manga/import?filename=survey.cbz").getString("key")
+            }
+            fun setCover(file: File, revision: Long) = runBlocking {
+                val ep = (gateway.connect() as EngineState.Ready).endpoint
+                val reply = saveMangaMetadata(ctx.contentResolver, ep, mangaPath("local_cbz", key) + "/personal-metadata",
+                    revision, "", "", Uri.fromFile(file), false)
+                assertTrue(reply.body, reply.ok)
+            }
+            setCover(cover, 0)
+            val personal = File(dir, personalMetadataPath("local_cbz", key))
+            val originalRecord = personal.readBytes()
+            val inode = Os.stat(personal.path).st_ino
+            val modified = personal.lastModified()
+            val before = File(dir, "manga/downloads/local_cbz/$key")
+            fun digest(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            fun media() = before.walk().filter { it.isFile && it.extension in setOf("png", "cbz") }
+                .associate { file -> file.relativeTo(before).path to
+                    Triple(Os.stat(file.path).st_ino, file.lastModified(), digest(file)) }
+            val snapshot = media()
+            assertEquals(digest(book), snapshot.getValue("original.cbz").third)
+            assertTrue(snapshot.filterKeys { "/" in it }.values.any { it.third == digest(panel) })
+            open()
+            Shell.run("mkdir -p /sdcard/Documents/ReaderBackup083")
+            chooseFolder()
+            click("保存备份计划")
+            await(hasText("备份计划已保存"))
+            click("立即备份到已保存目录")
+            ui.waitUntil(40_000) { state().points.size == 1 }
+            val lastGood = state().points.single()
+            ctx.contentResolver.releasePersistableUriPermission(Uri.parse(state().tree),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            click("立即备份到已保存目录")
+            await(hasText("备份目录授权已失效", substring = true))
+            assertEquals(lastGood, state().points.single())
+            fun restore() {
+                await(hasTestTag("backup_point_0")).performScrollTo().performClick()
+                click("确认恢复这些数据")
+                await(hasText("恢复完成：写入", substring = true))
+                assertArrayEquals(originalRecord, personal.readBytes())
+                assertEquals(snapshot, media())
+            }
+            restore()
+            assertEquals("相同封面原位保留", inode, Os.stat(personal.path).st_ino)
+            assertEquals(modified, personal.lastModified())
+            setCover(edited, 1)
+            assertFalse(originalRecord.contentEquals(personal.readBytes()))
+            restore()
+
+            click("← 返回备份与恢复")
+            await(hasText("← 返回") and hasClickAction()).performClick()
+            ui.openCachedShelf()
+            val card = hasTestTag("manga_cached:local_cbz:$key")
+            await(hasTestTag("shelf_cached_list")).performScrollToNode(card)
+            await(card).performClick()
+            fun artwork(surface: SemanticsMatcher, expected: Int) {
+                val node = await(surface)
+                ui.waitUntil(25_000) {
+                    val pixels = node.captureToImage().toPixelMap()
+                    pixels[pixels.width / 2, pixels.height / 2].toArgb() == expected
+                }
+            }
+            artwork(hasTestTag("open_full_cover"), Color.GREEN)
+            val reader = hasTestTag("manga_read_primary")
+            await(hasTestTag("manga_detail_list")).performScrollToNode(reader)
+            await(reader).performClick()
+            artwork(hasContentDescription("第 1 页"), Color.BLUE)
         } finally { gateway.close() }
     }
 

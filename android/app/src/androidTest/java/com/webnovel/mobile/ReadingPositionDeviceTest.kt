@@ -270,6 +270,13 @@ class ReadingPositionDeviceTest {
     @Test fun recognizedMangaCursorOpensOriginalPageWithoutInflatingOfflineUnreadBadge() {
         val oldBytes = atlas(false)
         val old = upload(oldBytes, true)
+        fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        fun media(w: PositionWork) = folder(w).walk().filter { it.isFile && it.extension in setOf("jpg", "cbz") }
+            .associate { file -> file.relativeTo(folder(w)).path to
+                Triple(android.system.Os.stat(file.path).st_ino, file.lastModified(), digest(file.readBytes())) }
+        val oldMedia = media(old)
+        assertEquals(digest(oldBytes), oldMedia.getValue("original.cbz").third)
         val oldChapters = JSONObject(File(folder(old), "_info.json").readText()).getJSONArray("chapters")
         fun record(w: PositionWork, idx: Int, row: JSONObject, page: Int) {
             val name = row.getString("name")
@@ -292,7 +299,11 @@ class ReadingPositionDeviceTest {
         assertEquals(old, upload(oldBytes, true))
         assertEquals(original, stored(old).toString())
         assertTrue(folder(old).deleteRecursively())
-        val target = upload(atlas(true), true)
+        val revised = atlas(true)
+        val target = upload(revised, true)
+        val baseline = media(target)
+        assertEquals(digest(revised), baseline.getValue("original.cbz").third)
+        assertNotEquals(oldMedia.getValue("cover.jpg").third, baseline.getValue("cover.jpg").third)
         val rows = JSONObject(File(folder(target), "_info.json").readText()).getJSONArray("chapters")
         assertEquals(5, rows.length())
         val first = rows.getJSONObject(0)
@@ -350,12 +361,21 @@ class ReadingPositionDeviceTest {
                 cursor.record.optString("pos").endsWith(" P2")
         }
         val secondPage = diskCatalog.chapters.single { it.first == wanted.getString("id") }.second[1]
+        assertEquals(digest(SelfTestComic.makeJpeg(11)), digest(secondPage.readBytes()))
+        assertEquals(baseline, media(target))
         wait(hasContentDescription(secondPage.name)).assertIsDisplayed()
         shot("离线续读原页")
         ui.activityRule.scenario.recreate()
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
         // Reopen through the normal downloaded detail as well. Only a real reader visit consumes the claim.
         ui.activityRule.scenario.onActivity { host -> host.setContent { AppShell(gateway, EngineState.Ready(ep), "", onRetry = {}) } }
+        // The app restores the disk reader we just left on screen, even after the engine is ready.
+        wait(hasTestTag("offline_manga_pages"))
+        wait(hasContentDescription(secondPage.name)).assertIsDisplayed()
+        wait(hasContentDescription("返回")).performClick()
+        val shelfTab = hasTestTag("nav_shelf")
+        ui.waitUntil(15_000) { ui.onAllNodes(shelfTab or hasTestTag("disk_manga_unread")).fetchSemanticsNodes().isNotEmpty() }
+        if (ui.onAllNodes(shelfTab).fetchSemanticsNodes().isEmpty()) wait(hasContentDescription("返回")).performClick()
         ui.openCachedShelf()
         val card = hasTestTag("manga_cached:${target.source}:${target.key}")
         wait(hasTestTag("shelf_cached_list")).performScrollToNode(card)
@@ -364,6 +384,7 @@ class ReadingPositionDeviceTest {
         wait(hasContentDescription("第 2 页")).assertIsDisplayed()
         ui.waitUntil(15_000) { !stored(target).optBoolean("position_claimed") }
         assertEquals(originalRead + wanted.getString("id"), OfflineStore.mangaFileReadIds(root, target.source, target.key, diskCatalog))
+        assertEquals(baseline, media(target))
         shot("本机引擎续读原页")
     }
 }
