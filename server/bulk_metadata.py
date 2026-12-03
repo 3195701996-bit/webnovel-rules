@@ -1,6 +1,7 @@
 """Batch receipts live in the same atomic metadata records as their edition's edits."""
 import json
 import re
+import sqlite3
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -9,7 +10,7 @@ from flask import Blueprint, jsonify, request
 
 from engine.app_utils import atomic_write, read_progress_map
 from engine.txt_catalog import catalog_change
-from server import catalog_match as match, shelf_catalog, shelves, state
+from server import catalog_match as match, edition_links, shelf_catalog, shelves, state
 
 bp = Blueprint("bulk_metadata", __name__)
 LABELS = {"author": "作者", "series": "系列", "description": "简介"}
@@ -22,7 +23,11 @@ def directory():
 
 
 def catalog():
-    return shelf_catalog.catalog_entries(shelves._groups(read_progress_map(shelves._path())))
+    entries = shelf_catalog.catalog_entries(shelves._groups(read_progress_map(shelves._path())))
+    for ident, label in edition_links.version_labels().items():
+        if ident in entries:
+            entries[ident]["label"] = label
+    return entries
 
 
 def edition(row):
@@ -32,7 +37,7 @@ def edition(row):
 
 
 def reference(row):
-    return {k: row[k] for k in ("kind", "key", "source", "title") if k in row}
+    return {k: row[k] for k in ("kind", "key", "source", "title", "label") if k in row}
 
 
 def preview(data, entries):
@@ -261,5 +266,5 @@ def api():
         return jsonify(ok=False, error=str(exc)), 409
     except (ValueError, TypeError) as exc:
         return jsonify(ok=False, error=str(exc)), 400
-    except OSError:
+    except (OSError, sqlite3.Error):
         return jsonify(ok=False, error="书库读写中断。可重开批次继续或撤销已写字段。"), 503

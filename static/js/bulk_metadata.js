@@ -25,7 +25,7 @@
   }
   function invalidate() { review = draft = null; $('review').hidden = true; }
   function identity(row) {
-    return (row.kind === 'novel' ? '小说' : '漫画') + ' · ' + [row.source, row.key].filter(Boolean).join(' / ');
+    return (row.kind === 'novel' ? '小说' : '漫画') + ' · ' + [row.label, row.source, row.key].filter(Boolean).join(' / ');
   }
   function choices() {
     const query = $('search').value.trim().toLowerCase();

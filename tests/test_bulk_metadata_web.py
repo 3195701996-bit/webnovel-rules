@@ -13,6 +13,9 @@ from test_manga_personal_metadata_web import open_editor, submit
 def test_three_versions_and_individual_field_undo(reader_browser, mixed, tmp_path):
     client, root, keys, comic, ids = mixed
     before = originals(root)
+    for key, label in zip(keys, ("初版", "增订版", "影印版")):
+        assert client.post("/api/edition-links", json=dict(action="label",revision="0",label=label,
+                           work=dict(kind="novel",key=key,title="潮汐"))).status_code == 200
     base, page = reader_browser
     page.set_viewport_size({"width":390,"height":820})
     page.goto(base + "/library?tab=downloaded")
@@ -26,10 +29,13 @@ def test_three_versions_and_individual_field_undo(reader_browser, mixed, tmp_pat
     expect(page.locator("#scope")).to_contain_text("3 个版本的 8 个字段")
     rows = page.locator("#rows article")
     expect(rows).to_have_count(3)
+    expect(rows.filter(has_text=keys[0])).to_contain_text("初版")
+    expect(rows.filter(has_text=keys[1])).to_contain_text("增订版")
+    expect(rows.filter(has_text="影印版")).to_have_count(0)
     expect(rows.filter(has_text=comic)).to_contain_text("此类型不支持个人作者")
     expect(rows.filter(has_text=comic)).to_contain_text("沿岸旧集 → 海港观测")
     assert originals(root) == before
-    page.screenshot(path=tmp_path/"preview.png")
+    page.locator("#review").screenshot(path=tmp_path/"preview.png")
     page.get_by_role("button",name="执行批次").click()
     expect(page.get_by_role("status")).to_have_text("批次已执行")
     batch = page.locator("#history").input_value()
@@ -67,7 +73,7 @@ def test_three_versions_and_individual_field_undo(reader_browser, mixed, tmp_pat
     assert personal["description"] == "个人后来补充" and not personal.get("series")
     assert originals(root) == before
     assert not (root/"books"/keys[2]/"_metadata.json").exists()
-    page.screenshot(path=tmp_path/"undo.png")
+    page.locator("#review").screenshot(path=tmp_path/"undo.png")
 
 
 

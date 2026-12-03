@@ -29,6 +29,7 @@ class BulkMetadataDeviceTest {
     private fun until(script: String) = ui.waitUntil(script, 40_000) { js(script) == "true" }
     private fun open() {
         ui.openCachedShelf()
+        ui.waitUntil(30_000) { ui.onAllNodesWithTag("shelf_cached_list").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("shelf_cached_list").performScrollToNode(hasTestTag("bulk_metadata_entry"))
         ui.onNodeWithTag("bulk_metadata_entry").performClick()
         ui.waitUntil("批量改书目页面", 40_000) {
@@ -97,13 +98,7 @@ class BulkMetadataDeviceTest {
             val edit = JSONObject().put("state_revision",rev).put("metadata",JSONObject().put("author","个人后来校订"))
             assertEquals(200,runBlocking { gateway.httpPost(ep.port,"$first/metadata",edit.toString()) }.code)
             ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            ui.onNodeWithTag("bulk_metadata_entry").performClick()
-            ui.waitUntil(20_000) { ui.runOnUiThread {
-                WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
-                    .flatMap { it.descendants.filterIsInstance<WebView>().toList() }
-                    .firstOrNull { it.url.orEmpty().contains("view=bulk-metadata") && it !== web }
-                    ?.also { web = it } != null
-            } }
+            open()
             until("document.querySelector('#history')?.value === '$batch'")
             js("document.querySelector('#open').click()")
             until("document.querySelectorAll('#rows input').length === 5")
