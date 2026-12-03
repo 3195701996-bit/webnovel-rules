@@ -308,6 +308,8 @@ class MangaReadingPriorityUiTest {
         position(60, 2, slot = 2, total = 3)
         showControls()
         ui.onNodeWithText("下一话").performClick()
+        ui.onNodeWithText("跨话前确认").assertIsDisplayed()
+        ui.onNodeWithText("继续阅读").performClick()
         position(62, slot = 3, total = 3)
         ui.waitUntil(8_000) { images.requests.any {
             it.encodedPath == "${chapterPath(62)}/img/0" && it.getQueryParameter("catalog") == "local"
