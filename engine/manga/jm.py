@@ -229,6 +229,7 @@ class Jm(MangaAdapter):
         super().__init__(state_dir)
         self._servers = list(FALLBACK_SERVERS)
         self._img_domain = IMG_DOMAIN
+        self._previous_img_hosts = []  # 曾签发缓存页地址的主机，仅用于识别旧清单。
         self._img_refreshed = False
         self._img_bad_hosts = {}      # host → 劣化计数（仅本进程，用于域切换决策）
         self._domain_probed = False   # 本进程是否已用真实图片探过域质量
@@ -329,7 +330,7 @@ class Jm(MangaAdapter):
         h = _host_of(host) or host
         if not h:
             return
-        if h not in _hosts_cache["hosts"]:
+        if all(_host_of(url) != h for url in _hosts_cache["hosts"]):
             _hosts_cache["hosts"].insert(0, ("https://" + h) if not h.startswith("http") else h)
             _hosts_cache["ts"] = time.time()
 
@@ -342,6 +343,9 @@ class Jm(MangaAdapter):
         if host == self._img_domain:
             return False
         old = self._img_domain
+        previous = _host_of(old)
+        if previous and previous != _host_of(host) and "@" not in previous:
+            self._previous_img_hosts = [previous, *(h for h in self._previous_img_hosts if h != previous)][:8]
         self._img_domain = host
         # 旧域也要记进候选：切换前已经发出去的图片 URL 仍指向它，
         # image_url() 要能把它们改写到新域（否则读者手里那批地址永远走慢域）
@@ -360,7 +364,7 @@ class Jm(MangaAdapter):
         if not host or host in ("", "localhost"):
             return image_url
         cur = _host_of(self._img_domain)
-        known = set(self.candidate_img_hosts()) | {cur}
+        known = {cur, _host_of(IMG_DOMAIN), *self._previous_img_hosts, *self.candidate_img_hosts()}
         known.discard("")
         if host in known and cur and host != cur:
             return urlsplit(image_url)._replace(netloc=cur).geturl()
@@ -422,11 +426,15 @@ class Jm(MangaAdapter):
         p = self._state_path()
         if p and os.path.exists(p):
             try:
-                st = json.load(open(p, encoding="utf-8"))
+                with open(p, encoding="utf-8") as stream:
+                    st = json.load(stream)
                 if st.get("servers"):
                     self._servers = st["servers"]
                 if st.get("img_domain"):
                     self._img_domain = st["img_domain"]
+                previous = st.get("previous_img_hosts")
+                if isinstance(previous, list):
+                    self._previous_img_hosts = [h for h in previous[:8] if isinstance(h, str) and h and "@" not in h]
             except Exception:
                 pass
 
@@ -434,9 +442,9 @@ class Jm(MangaAdapter):
         p = self._state_path()
         if not p:
             return
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        json.dump({"servers": self._servers, "img_domain": self._img_domain},
-                  open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        from ..app_utils import atomic_write
+        atomic_write(p, {"servers": self._servers, "img_domain": self._img_domain,
+                         "previous_img_hosts": self._previous_img_hosts})
 
     def refresh_domains(self):
         """拉取并解密当前可用服务器列表（手机 APP 同机制）"""
@@ -462,8 +470,7 @@ class Jm(MangaAdapter):
             res = self._get(f"{self.base_url}/setting?app_img_shunt=0&express=")
             j = json.loads(res)
             if j.get("img_host"):
-                self._img_domain = j["img_host"]
-                self._save_state()
+                self.prefer_img_host(j["img_host"], reason="刷新图片域")
         except Exception:
             pass
 

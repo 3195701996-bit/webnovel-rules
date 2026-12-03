@@ -31,7 +31,7 @@ def test_detail_and_page_list_available_when_first_two_image_hosts_time_out(isol
         if url.endswith('/album?id=' + album):
             return json.dumps({'name': '港口信号', 'series': [{'id': chapter, 'name': '灯光', 'sort': 1}]})
         assert url.endswith('/chapter?id=' + chapter), url
-        return json.dumps({'images': ['001.png']})
+        return json.dumps({'images': ['001.png', '002.png']})
 
     monkeypatch.setattr(adapter, '_get', metadata)
     data = io.BytesIO()
@@ -50,10 +50,22 @@ def test_detail_and_page_list_available_when_first_two_image_hosts_time_out(isol
     assert detail.status_code == 200 and chapter in detail.get_data(as_text=True)
     path = base + '/chapter/' + chapter
     pages = client.get(path + '/urls?prefetch=0')
-    assert pages.status_code == 200 and pages.json['count'] == 1, pages.json
+    assert pages.status_code == 200 and pages.json['count'] == 2, pages.json
     image = client.get(path + '/img/0')
     assert image.status_code == 200, (image.json, attempts)
     assert image.data == data.getvalue()
     assert attempts == [urlsplit(url).hostname for url in (first, second, third)]
     assert client.get(path + '/img/0').data == image.data
     assert len(attempts) == 3
+
+    # Simulate a cold reader using the persisted manifest, which still names the first host.
+    adapter = jm.Jm(state_dir=str(root / 'adapter'))
+    monkeypatch.setattr(jm, '_hosts_cache', {'ts': 0, 'hosts': []})
+    monkeypatch.setattr(manga_api, '_img_dl_cache', {})
+    monkeypatch.setattr(state, '_CHAPTER_IMAGES_CACHE', {})
+    def unexpected_request(url, **kwargs):
+        raise AssertionError(f'cold reader refetched its cached manifest: {url}')
+    monkeypatch.setattr(adapter, '_get', unexpected_request)
+    second_page = client.get(path + '/img/1')
+    assert second_page.status_code == 200 and second_page.data == image.data
+    assert len(attempts) == 4 and attempts[-1] == urlsplit(third).hostname

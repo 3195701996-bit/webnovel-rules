@@ -170,3 +170,33 @@ def test_timeout_hint_is_bounded(tmp_path):
     ad = _adapter(tmp_path)
     hint = ad.image_timeout_hint()
     assert 10 <= hint <= 20, f"超时建议应在 10~20s，实际 {hint}"
+
+
+def test_cached_page_urls_follow_known_host_change_after_process_restart(tmp_path):
+    original = _adapter(tmp_path, SLOW)
+    assert original.prefer_img_host(FAST)
+    jmmod._hosts_cache.update(ts=0.0, hosts=[])  # Fresh process, old chapter manifest on disk.
+    again = Jm(state_dir=str(tmp_path))
+    assert again.image_url(SLOW + IMG + '?page=1') == FAST + IMG + '?page=1'
+    assert again.image_url('https://unrelated.example/image.png') == 'https://unrelated.example/image.png'
+    assert not any(host == jmmod._host_of(SLOW) for host in again.candidate_img_hosts())
+
+
+def test_v3_state_can_reuse_manifest_from_builtin_image_host(tmp_path):
+    (tmp_path / 'jm_state.json').write_text(json.dumps({'img_domain': FAST}), encoding='utf-8')
+    adapter = Jm(state_dir=str(tmp_path))
+    assert adapter.image_url(jmmod.IMG_DOMAIN + IMG) == FAST + IMG
+    assert 'previous_img_hosts' not in json.loads((tmp_path / 'jm_state.json').read_text())
+
+
+def test_host_history_is_bounded_and_duplicate_feedback_does_not_grow_candidates(tmp_path):
+    ad = _adapter(tmp_path)
+    for i in range(12):
+        host = f'https://image-{i}.example.invalid'
+        ad.prefer_img_host(host)
+        ad._remember_host(host)
+        ad._remember_host(host)
+    state = json.loads((tmp_path / 'jm_state.json').read_text())
+    hosts = jmmod._hosts_cache['hosts']
+    assert len(hosts) == len(set(hosts))
+    assert state['previous_img_hosts'] == [f'image-{i}.example.invalid' for i in range(10, 2, -1)]
