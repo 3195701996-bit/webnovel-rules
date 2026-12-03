@@ -134,7 +134,8 @@ def test_verify_the_bytes_written_to_staging(client, book, monkeypatch):
 
 
 @pytest.mark.parametrize("mode", ["paged", "scroll"])
-def test_browser_repairs_truncated_local_page(reader_browser, isolated_comic_library, book, monkeypatch, mode):
+@pytest.mark.parametrize("fault", ["truncated", "stale-after-opening"])
+def test_browser_repairs_unreadable_local_page(reader_browser, isolated_comic_library, book, monkeypatch, mode, fault):
     import json
     from playwright.sync_api import expect
 
@@ -143,11 +144,22 @@ def test_browser_repairs_truncated_local_page(reader_browser, isolated_comic_lib
     slot = 1 if mode == "paged" else 0
     book.seed_truncated(slot)
     base, page = reader_browser
+    if fault == "stale-after-opening":
+        (book.chapter / f"{slot:04d}.png").write_bytes(book.old[slot])
+        def change_version(route):
+            (book.chapter / "_processed.json").write_bytes(book.marker)
+            route.continue_()
+        page.route("**/chapter/12175/img/**", change_version)
     prefs = json.dumps({"mode": mode, "prefetchPages": 0})
     page.add_init_script("localStorage.manga_reader_settings = " + json.dumps(prefs))
     page.goto(base + f"/manga_reader?source=jm&cid=12175&chapter_id=12175&ch=0&pg={slot + 1}&catalog=local")
     repair = page.get_by_role("button", name="重新获取本章")
-    expect(repair).to_be_visible(timeout=15000)
+    expect(repair.first).to_be_visible(timeout=15000)
+    reason = "本地图片损坏" if fault == "truncated" else "本地图片来自旧版"
+    expect(page.get_by_text(f"第 {slot + 1} 页{reason}。", exact=True)).to_be_visible()
+    repair = page.get_by_text(f"第 {slot + 1} 页{reason}。", exact=True).locator("..").get_by_role("button", name="重新获取本章")
+    if fault == "stale-after-opening":
+        page.unroute("**/chapter/12175/img/**")
     page.once("dialog", lambda dialog: dialog.dismiss())
     repair.click()
     expect(repair).to_be_enabled()

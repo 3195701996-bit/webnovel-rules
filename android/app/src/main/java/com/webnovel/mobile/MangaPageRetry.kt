@@ -31,8 +31,9 @@ import coil.network.HttpException
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import okhttp3.Response
+import java.net.SocketTimeoutException
 
-internal data class MangaPageCooldown(val startedAt: Long, val until: Long)
+internal data class MangaPageCooldown(val startedAt: Long, val until: Long, val hint: String?)
 
 /** A response applies to this image request in this reader, including when a prefetched page becomes visible. */
 internal class MangaPageCooldowns(private val imagePort: Int) {
@@ -47,9 +48,29 @@ internal class MangaPageCooldowns(private val imagePort: Int) {
             url.port == imagePort && url.encodedPath.startsWith("/api/manga/") }
     }
 
-    fun unreadableLocalPage(cause: Throwable): Boolean {
-        val response = readerResponse(cause) ?: return false
-        return response.code == 422 && response.header("X-Reader-Image-Error") == "unreadable-local-page"
+    fun failureHint(cause: Throwable): String? {
+        if (cause is SocketTimeoutException) return "等待图片超时，可稍后再试。"
+        val response = readerResponse(cause) ?: return null
+        val catalog = response.request.url.queryParameter("catalog")
+        return when (response.code) {
+            404 -> if (catalog == "local" || catalog == "cached") "本机没有这一页，可返回详情查看已下载内容。"
+                else "找不到这一页，可返回目录重新打开本章。"
+            409 -> if (response.header("X-Reader-Image-Error") == "stale-image-cache")
+                "本地图片来自旧版，需联网重新获取本章。" else null
+            429 -> "图片请求过于频繁，请稍后再试。"
+            502, 503, 504 -> "图片服务暂时不可用，可稍后再试。"
+            in 500..599 -> "阅读器暂时未能取回这一页。"
+            else -> null
+        }
+    }
+
+    fun localRepairReason(cause: Throwable): String? {
+        val response = readerResponse(cause) ?: return null
+        return when (response.header("X-Reader-Image-Error")) {
+            "unreadable-local-page" -> if (response.code == 422) "本地图片损坏" else null
+            "stale-image-cache" -> if (response.code == 409) "本地图片来自旧版" else null
+            else -> null
+        }
     }
 
     fun record(request: ImageRequest, cause: Throwable) {
@@ -60,7 +81,7 @@ internal class MangaPageCooldowns(private val imagePort: Int) {
         if (seconds == 0L) return
         val now = SystemClock.elapsedRealtime()
         val millis = seconds.coerceAtMost((Long.MAX_VALUE - now) / 1000) * 1000
-        failures[request.data.toString()] = MangaPageCooldown(now, now + millis)
+        failures[request.data.toString()] = MangaPageCooldown(now, now + millis, failureHint(cause))
     }
 
     fun allowRetry(request: ImageRequest): Boolean {
@@ -84,39 +105,40 @@ internal fun RetryableMangaPage(
     attempt: Int,
     cooldowns: MangaPageCooldowns,
     onRetry: (Int, ImageRequest) -> Unit,
-    onUnreadableLocalPage: (() -> Unit)? = null,
+    onLocalRepair: ((String) -> Unit)? = null,
     markFailed: @Composable () -> Unit,
     success: @Composable SubcomposeAsyncImageScope.(AsyncImagePainter.State.Success) -> Unit,
     loading: @Composable SubcomposeAsyncImageScope.(AsyncImagePainter.State.Loading) -> Unit,
 ) {
     val cooldown = cooldowns[model]
-    val failure: @Composable () -> Unit = {
+    val failure: @Composable (String?) -> Unit = { hint ->
         markFailed()
-        FailedMangaPage(index, attempt, cooldown, failureModifier) {
+        FailedMangaPage(index, attempt, cooldown, hint, failureModifier) {
             onRetry(attempt, model)
         }
     }
     if (cooldown != null) {
         // Re-entering the viewport must not start another Coil request during cooldown.
-        Box(modifier, contentAlignment = Alignment.Center) { failure() }
+        Box(modifier, contentAlignment = Alignment.Center) { failure(cooldown.hint) }
     } else {
         SubcomposeAsyncImage(model, contentDescription, imageLoader, modifier = modifier,
             contentScale = contentScale, success = success, loading = loading,
             onError = { state -> cooldowns.record(state.result.request, state.result.throwable) },
             error = { state ->
-                if (onUnreadableLocalPage != null && cooldowns.unreadableLocalPage(state.result.throwable)) {
+                val reason = cooldowns.localRepairReason(state.result.throwable)
+                if (onLocalRepair != null && reason != null) {
                     markFailed()
-                    LaunchedEffect(model) { onUnreadableLocalPage() }
+                    LaunchedEffect(model, reason) { onLocalRepair(reason) }
                     Box(failureModifier, contentAlignment = Alignment.Center) {
-                        Text("第 ${index + 1} 页本地图片损坏", color = WnColors.danger)
+                        Text("第 ${index + 1} 页$reason", color = WnColors.danger)
                     }
-                } else failure()
+                } else failure(cooldowns.failureHint(state.result.throwable))
             })
     }
 }
 
 @Composable
-private fun FailedMangaPage(index: Int, attempt: Int, cooldown: MangaPageCooldown?, modifier: Modifier, retry: () -> Unit) {
+private fun FailedMangaPage(index: Int, attempt: Int, cooldown: MangaPageCooldown?, hint: String?, modifier: Modifier, retry: () -> Unit) {
     val start = remember(attempt, cooldown) { cooldown?.startedAt ?: SystemClock.elapsedRealtime() }
     val until = cooldown?.until ?: 0L
     val currentRetry by rememberUpdatedState(retry)
@@ -140,6 +162,7 @@ private fun FailedMangaPage(index: Int, attempt: Int, cooldown: MangaPageCooldow
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("第 ${index + 1} 页加载失败" + if (attempt < 2) "，自动重试中…" else "",
             color = WnColors.danger, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = retry, enabled = remaining == 0L, modifier = Modifier.testTag("manga_page_retry_$index")) {
             Text(if (remaining > 0) "${(remaining - 1) / 1000 + 1} 秒后可重试" else "重试这一页")

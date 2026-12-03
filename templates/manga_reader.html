@@ -85,7 +85,7 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 .scroll-stage .img-placeholder + img { position:absolute; top:0; visibility:hidden; }
 /* 图片占位：按漫画页真实比例(3:4)占位——高度=宽度×4/3≈真实图高，
    手机端不再出现 96vh 视口占位导致的巨大图片间隙；定位仍接近准确 */
-.scroll-stage .img-placeholder { aspect-ratio:3/4; width:100%; display:flex; align-items:center; justify-content:center; color:var(--text-dim); font-size:.78rem; background:transparent; }
+.scroll-stage .img-placeholder { aspect-ratio:3/4; width:100%; display:flex; flex-direction:column; gap:.5rem; line-height:1.5; text-align:center; align-items:center; justify-content:center; color:var(--text-dim); font-size:.78rem; background:transparent; }
 /* 图片加载完成前不显示黑色背景 */
 .scroll-stage img[src] { background:transparent; }
 /* 章节横幅 */

@@ -128,6 +128,7 @@ def test_jm_local_page_and_rebuild_agree_with_download_version(isolated_comic_li
         assert not pages.json.get("stale_processing") and pages.json["images"][0]["local"]
     else:
         assert page.status_code == 409 and page.json["code"] == "STALE_IMAGE_CACHE"
+        assert page.headers["X-Reader-Image-Error"] == "stale-image-cache"
     rebuilt = client.post(base + "/rebuild-images")
     assert rebuilt.status_code == 200
     assert rebuilt.json["chapters"] == ([] if valid else [album + "/" + chapter])

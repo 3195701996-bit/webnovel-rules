@@ -12,10 +12,14 @@ async function showLocalPageRepair(placeholder, image, url, slot, chapter, gener
     return !active();
   }
   if (!active()) return true;
-  if (response.status !== 422 || response.headers.get('X-Reader-Image-Error') !== 'unreadable-local-page') return false;
+  const code = response.headers.get('X-Reader-Image-Error');
+  let reason;
+  if (response.status === 422 && code === 'unreadable-local-page') reason = '本地图片损坏';
+  else if (response.status === 409 && code === 'stale-image-cache') reason = '本地图片来自旧版';
+  else return false;
 
   const message = document.createElement('span');
-  message.textContent = '第 ' + slot + ' 页本地图片损坏。';
+  message.textContent = '第 ' + slot + ' 页' + reason + '。';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn small retry-btn';

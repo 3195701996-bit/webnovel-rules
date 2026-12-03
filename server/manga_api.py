@@ -5682,7 +5682,9 @@ def api_manga_image(source, comic_id, chapter_id, idx):
             return None
         if underlying:
             _why += f"；本次回源失败：{underlying}"
-        return jsonify({"error": _why, "code": "STALE_IMAGE_CACHE"}), 409
+        response = jsonify({"error": _why, "code": "STALE_IMAGE_CACHE"})
+        response.headers["X-Reader-Image-Error"] = "stale-image-cache"
+        return response, 409
 
     # 本地书库目录是严格离线入口：已命中本地页在上面直接返回；缺页/旧版页
     # 必须明确报错，不能在单页接口悄悄切到源站下载。

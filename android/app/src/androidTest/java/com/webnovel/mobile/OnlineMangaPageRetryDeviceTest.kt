@@ -122,6 +122,7 @@ class OnlineMangaPageRetryDeviceTest {
         open(paged = false)
         rendered(1)
         waitFor(hasText("第 2 页加载失败", substring = true))
+        waitFor(hasText("图片服务暂时不可用，可稍后再试。")).assertIsDisplayed()
         val requests = source.requests.size
         fail.set(false)
         waitFor(hasTestTag("manga_page_retry_1")).performClick()
