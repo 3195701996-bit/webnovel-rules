@@ -5,7 +5,9 @@ async function showLocalPageRepair(placeholder, image, url, slot, chapter, gener
   const active = () => generation === _curGen && image.isConnected && placeholder.isConnected;
   let response;
   try {
-    response = await fetch(url, {method:'HEAD', cache:'no-store', redirect:'error'});
+    const local = new URL(url, location.origin);
+    local.searchParams.set('catalog', 'local');
+    response = await fetch(local, {method:'HEAD', cache:'no-store', redirect:'error'});
   } catch {
     return !active();
   }
