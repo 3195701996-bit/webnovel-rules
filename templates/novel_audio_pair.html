@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>配对本地音轨</title><link rel="stylesheet" href="/static/novel_audio_pair.css">
+<script src="/static/js/audio_alignment_review.js" defer></script>
 <script src="/static/js/novel_audio_pair.js" defer></script></head>
 <body><main>
 <header><a id="back" hidden>返回本章</a><h1>配对本地音轨</h1><p id="chapter"></p></header>
@@ -11,6 +12,19 @@
 <p id="preview"></p><button id="confirm-track" disabled>确认导入音轨</button></details>
 <audio id="audio" controls preload="metadata" aria-label="音轨播放器"></audio>
 <div class="buttons"><button id="prev">上一标时段</button><button id="play">播放配对</button><button id="next">下一标时段</button></div>
+<details id="alignment"><summary>录音对齐草稿</summary>
+{% if can_generate %}<div class="times"><label>录音起点（秒） <input id="draft-from" type="number" min="0" step=".001" value="0"></label>
+<label>录音终点（秒） <input id="draft-to" type="number" min="0" step=".001"></label></div>
+<button type="button" id="draft-generate">在本机分析录音</button>{% else %}<p>可导入桌面生成的草稿，逐段试听并校正。</p>{% if request.args.get('mobile') != '1' %}<details><summary>在这台电脑启用生成</summary><p>使用书库的 Python 运行 <code>tools/setup_audio_alignment.py</code>。首次安装需要网络，完成后刷新本页。</p></details>{% endif %}{% endif %}
+<label>导入对齐草稿 <input type="file" id="draft-file" accept="application/json,.json"></label>
+<section id="draft-review" hidden><h2>核对录音段落</h2><p id="draft-summary" role="status"></p>
+<nav id="draft-nav" aria-label="草稿段落" hidden><button id="draft-prev">上一组</button> <span id="draft-range"></span> <button id="draft-next">下一组</button></nav>
+<ol id="draft-rows"></ol><div class="buttons">
+<button type="button" id="draft-apply">确认配对</button>
+<button type="button" id="draft-export"{% if request.args.get('mobile') == '1' %} hidden{% endif %}>导出草稿</button>
+<button type="button" id="draft-discard">放弃草稿</button></div></section>
+<button type="button" id="draft-undo" hidden>撤销上次草稿配对</button>
+</details>
 <details id="edit"><summary>逐段标时与更换配对</summary>
 <p>选择原文段落，在播放器中定位起止点，也可直接输入毫秒。更换音轨后需重新标时。</p>
 <label>原文段落 <select id="paragraph"></select></label>

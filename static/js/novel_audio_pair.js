@@ -24,6 +24,22 @@
     busy = true;
     try { await action(); } catch (e) { tell(e.message); } finally { busy = false; }
   }
+  const review = audioAlignmentReview({
+    model: () => page, track: () => shelf.find(t => t.id === tracks.value), audio, report:tell, run,
+    generate: (start_ms, end_ms) => request(api.replace('/audio-pair?', '/audio-pair/draft?'), 'POST',
+      {edition:page.edition, revision:page.revision, track_id:tracks.value, start_ms, end_ms}),
+    apply: async rows => {
+      const updated = new Set(rows.map(row => row.paragraph));
+      const combined = [...cues.filter(row => !updated.has(row.paragraph)), ...rows].sort((a,b) => a.start_ms-b.start_ms);
+      await save({cues:combined, reviewed_draft:true});
+      tell('已保存核对后的配对，可撤销本次修改。');
+    },
+    undo: async () => {
+      audio.pause();
+      draw(await request(api, 'PATCH', {action:'undo_draft', edition:page.edition, version:page.version}));
+      tell('已恢复应用草稿前的配对。');
+    }
+  });
   const fmt = ms => (ms / 1000).toFixed(3) + ' 秒';
   const selected = () => Number(paragraph.value);
   function times() {
@@ -85,6 +101,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pause(); });
   window.addEventListener('pagehide', () => audio.pause());
   function selectTrack(id) {
+    review.clear();
     pairedPlayback = false; audio.pause();
     if (id) audio.src = '/api/audiobooks/' + encodeURIComponent(id) + '/audio';
     else audio.removeAttribute('src');
@@ -125,6 +142,7 @@
     shelf = library.books; draw(model);
   }
   function jump(cue) {
+    review.stopPreview();
     paragraph.value = String(cue.paragraph); times(); audio.currentTime = cue.start_ms / 1000; tick();
   }
   $('prev').onclick = () => {

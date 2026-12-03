@@ -113,14 +113,32 @@ def load_pair(directory, url):
     return (row[0], json.loads(row[1])) if row else ("", None)
 
 
-def store_pair(directory, url, expected, pair):
+def can_undo_draft(directory, url, version):
+    if not version:
+        return False
+    with closing(sqlite3.connect(directory / "_audio_pairs.sqlite3")) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='draft_undo'").fetchone():
+            return False
+        return bool(db.execute("SELECT 1 FROM draft_undo WHERE url=? AND version=?", (url, version)).fetchone())
+
+
+def store_pair(directory, url, expected, pair, *, keep_previous=False, undo=False):
     with closing(sqlite3.connect(directory / "_audio_pairs.sqlite3", timeout=8)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS pairs(url TEXT PRIMARY KEY, version TEXT NOT NULL, data TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS draft_undo(url TEXT PRIMARY KEY, version TEXT NOT NULL, data TEXT NOT NULL)")
         db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT version FROM pairs WHERE url=?", (url,)).fetchone()
+        row = db.execute("SELECT version, data FROM pairs WHERE url=?", (url,)).fetchone()
         if expected != (row[0] if row else ""):
             raise Failure("配对已在别处更改，请重新载入核对", 409)
         version = uuid4().hex
+        if undo:
+            old = db.execute("SELECT data FROM draft_undo WHERE url=? AND version=?", (url, expected)).fetchone()
+            if not old:
+                raise Failure("这次草稿配对已变化，无法撤销", 409)
+            pair = json.loads(old[0])
+        db.execute("DELETE FROM draft_undo WHERE url=?", (url,))
+        if keep_previous:
+            db.execute("INSERT INTO draft_undo VALUES(?,?,?)", (url, version, row[1] if row else "null"))
         db.execute("INSERT OR REPLACE INTO pairs VALUES (?,?,?)",
                    (url, version, json.dumps(pair, ensure_ascii=False)))
         return version

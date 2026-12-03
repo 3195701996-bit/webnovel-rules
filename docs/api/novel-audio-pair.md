@@ -35,3 +35,5 @@ p:3
 
 - Chrome 从普通 TXT 阅读器进入，实际导入 MP3，取播放器时刻、保存标时、导入 VTT，重开后播放跳到第三段。第二段和第三段原文相同，只有指定段落高亮。服务测试另核对 M4B 换轨、文件缺失、章节重排、原文变化和并发保存。[独立回归](../../tests/test_novel_audio_pair.py)
 - Android 模拟器从原生书架进入 TXT 阅读器，在目录打开配对页，通过系统文件选择器选取 MP3，确认入架。实际播放时核对媒体时钟推进和两段高亮，再返回原章、重开和撤销配对。[Android 设备测试](../../android/app/src/androidTest/java/com/webnovel/mobile/NovelAudioPairDeviceTest.kt)
+
+已有录音缺少时标时，桌面可生成逐段草稿，再在桌面或 Android 上试听、校正及确认。[操作与验收](audio-alignment.md)

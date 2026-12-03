@@ -15,3 +15,7 @@ label { display:block; } input { max-width:100%; box-sizing:border-box; }
 li { margin:.25rem 0; } li button { text-align:start; width:100%; border:1px solid transparent; background:none; color:inherit; overflow-wrap:anywhere; }
 li button[aria-current] { border-color:#976500; background:#ffe3a0; color:#211800; }
 li small { display:block; opacity:.8; } button:focus-visible,summary:focus-visible { outline:3px solid Highlight; }
+#draft-rows { padding-inline-start:1.75rem; }
+#draft-rows li { margin-block:.8rem; padding-bottom:.75rem; border-bottom:1px solid GrayText; }
+#draft-rows p { margin:.25rem 0; overflow-wrap:anywhere; }
+#draft-rows select { display:inline-block; width:auto; margin-inline-start:.5rem; }

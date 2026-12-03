@@ -55,7 +55,8 @@ internal fun NovelAudioPair(gateway: EngineGateway, ep: EngineEndpoint, book: St
                                     if (selection != null) { callback.onReceiveValue(null); return true }
                                     selection = callback
                                     val vtt = params.acceptTypes.any { it.contains("vtt") }
-                                    val types = if (vtt) arrayOf("text/vtt", "text/plain", "application/octet-stream")
+                                    val types = if (params.acceptTypes.any { it.contains("json") }) arrayOf("application/json", "text/plain", "application/octet-stream")
+                                        else if (vtt) arrayOf("text/vtt", "text/plain", "application/octet-stream")
                                         else arrayOf("audio/*", "video/mp4", "application/octet-stream")
                                     try { chooser.launch(types) } catch (_: android.content.ActivityNotFoundException) {
                                         selection = null
