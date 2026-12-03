@@ -106,6 +106,7 @@ private fun VolumeExportScreen(title: String, state: VolumeExportSession, close:
                     if (state.novel) Text(listOfNotNull(
                         if (state.clean) "净化正文" else "原正文",
                         if (state.omit) "略过推广章" else "保留推广章",
+                        if (state.keepMissing) "保留缺章占位" else "跳过缺章",
                         if ("epub" !in state.outputs) null else if (state.vertical) "EPUB 竖排" else "EPUB 横排"
                     ).joinToString(" · "))
                 }
@@ -119,6 +120,7 @@ private fun VolumeExportScreen(title: String, state: VolumeExportSession, close:
                 if (state.novel) {
                     item { VolumeChoice("净化正文", state.clean, active) { state.clean = !state.clean } }
                     item { VolumeChoice("略过已判定的推广章", state.omit, active) { state.omit = !state.omit } }
+                    item { VolumeChoice("保留缺章占位", state.keepMissing, active) { state.keepMissing = !state.keepMissing } }
                     if ("epub" in state.outputs) item {
                         VolumeChoice("EPUB 竖排", state.vertical, active) { state.vertical = !state.vertical }
                     }

@@ -40,12 +40,12 @@ class EpubPreviewCheckUiTest {
                 if (visible) ReaderEditionDialog(
                     bookKey = "fixture",
                     get = { path ->
-                        assertEquals("/api/books/fixture/epub/preview?clean=1&omit_promotions=1&vertical=0", path)
+                        assertEquals("/api/books/fixture/epub/preview?clean=1&omit_promotions=1&vertical=0&keep_missing=0", path)
                         HttpText(200, preview)
                     },
                     fetchEpubCover = { error("成品检查不应下载封面") },
                     checkEpub = { options, checkedRevision ->
-                        assertEquals("clean=1&omit_promotions=1&vertical=0", options)
+                        assertEquals("clean=1&omit_promotions=1&vertical=0&keep_missing=0", options)
                         assertEquals(revision, checkedRevision)
                         check()
                     },

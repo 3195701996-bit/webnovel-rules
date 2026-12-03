@@ -23,8 +23,10 @@ import org.junit.Test
 class ReaderMailDeviceTest {
     companion object {
         @BeforeClass @JvmStatic fun isolatedOnly() {
-            assumeTrue(InstrumentationRegistry.getInstrumentation().targetContext.packageName.endsWith(".readermailqa") &&
-                Shell.run("getprop ro.boot.qemu.avd_name").trim() == "ReaderMail087")
+            val pkg = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+            val avd = Shell.run("getprop ro.boot.qemu.avd_name").trim()
+            assumeTrue((pkg.endsWith(".readermailqa") && avd == "ReaderMail087") ||
+                (pkg.endsWith(".missingqa") && avd == "ReaderExport120"))
         }
     }
 
@@ -81,6 +83,7 @@ class ReaderMailDeviceTest {
                 ui.openCachedNovel(book.title)
                 ui.novelTool(hasTestTag("reader_edition_button")).performClick()
                 ui.onNodeWithTag("reader_edition_format_epub").performScrollTo().performClick()
+                ui.onNodeWithTag("reader_edition_keep_missing").performScrollTo().performClick()
                 ui.onNodeWithTag("reader_mail_open").performScrollTo().performClick()
                 ui.waitUntil("本机投递确认页", 30000) {
                     val found = readerMailPage()
@@ -96,7 +99,7 @@ class ReaderMailDeviceTest {
                 js("""(() => {const f=document.querySelector('input[value="address"]').form;
                     f.address.value='device@fixture.invalid'; f.requestSubmit();})()""")
                 until("!!document.querySelector('input[value=send]')")
-                assertTrue(js("document.body.innerText").contains("本地缺失"))
+                assertTrue(js("document.body.innerText").contains("含 2 个缺章占位"))
                 assertTrue(messages.isEmpty())
                 js("document.querySelector('input[value=send]').form.requestSubmit()")
                 until("document.body.innerText.includes('SMTP 已接收该副本')")
@@ -114,6 +117,9 @@ class ReaderMailDeviceTest {
                     }
                 }
                 assertTrue(chapters.contains(SelfTestBook.CHAPTER1_BODY_1))
+                assertTrue(chapters.contains("本章下载失败"))
+                assertTrue(chapters.contains("本章尚无已下载的正文"))
+                assertFalse(chapters.contains(SelfTestBook.FAILED_REASON))
                 js("document.body.replaceChildren(); location.reload()")
                 until("document.body.innerText.includes('SMTP 已接收该副本') && !document.querySelector('input[value=send]')")
                 receiver.join(3000)

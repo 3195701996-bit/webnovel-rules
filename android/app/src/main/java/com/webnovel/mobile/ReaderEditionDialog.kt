@@ -4,12 +4,15 @@ import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -32,6 +35,7 @@ fun ReaderEditionDialog(
     // the dialog must require a fresh read-only check before opening SAF.
     var clean by rememberSaveable(bookKey) { mutableStateOf(true) }
     var omit by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var keepMissing by rememberSaveable(bookKey) { mutableStateOf(false) }
     var vertical by rememberSaveable(bookKey) { mutableStateOf(false) }
     var format by rememberSaveable(bookKey) { mutableStateOf("txt") }
     var mail by rememberSaveable(bookKey) { mutableStateOf(false) }
@@ -39,8 +43,7 @@ fun ReaderEditionDialog(
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var status by remember { mutableStateOf("先预览，再保存；不会修改原文缓存或原始TXT。") }
     val base = "/api/books/${Uri.encode(bookKey)}/$format"
-    val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}" +
-        (if (format == "epub") "&vertical=${if (vertical) 1 else 0}" else "")
+    val options = readerEditionOptions(clean, omit, keepMissing, vertical.takeIf { format == "epub" })
     var sourceIssue by remember(base, options) { mutableStateOf<JSONObject?>(null) }
     if (mail) {
         ReaderMailDialog("/reader-mail/${Uri.encode(bookKey)}?format=$format&$options") { mail = false }
@@ -102,7 +105,8 @@ fun ReaderEditionDialog(
                 val array = data.getJSONArray(if (name == "exported") "chapters" else name)
                 require(count >= 0 && count == array.length()) { "预览数量不一致" }
             }
-            require(data.getInt("exported_count") > 0) { "没有本地正文章节" }
+            require((!keepMissing && !data.has("keep_missing")) || data.opt("keep_missing") == keepMissing) { "预览的缺章选项不一致" }
+            require(data.editionCounts(keepMissing).available > 0) { "没有本地正文章节" }
             report = data; status = "预览已就绪，请核对后保存。正文若再变化，导出会拒绝并要求重新预览。"
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -116,6 +120,12 @@ fun ReaderEditionDialog(
             for (index in 0 until minOf(entries.length(), 100)) {
                 val row = entries.optJSONObject(index) ?: continue
                 add("排除目录第${row.optInt("source_index")}项 · ${row.optString("name")}")
+            }
+        }
+        preview?.optJSONArray("missing")?.let { entries ->
+            for (index in 0 until minOf(entries.length(), 100)) {
+                val row = entries.getJSONObject(index)
+                add("${row.missingLabel(keepMissing)} · 原目录第${row.getInt("source_index")}项 · ${row.optString("name")}")
             }
         }
         preview?.optJSONArray("chapters")?.let { entries ->
@@ -147,7 +157,8 @@ fun ReaderEditionDialog(
                 if (format == "epub") {
                     TextButton(enabled = !busy && !checking, onClick = {
                         ctx.startActivity(Intent(ctx, EpubUpdateActivity::class.java).putExtra("key", bookKey)
-                            .putExtra("clean", clean).putExtra("omit", omit).putExtra("vertical", vertical))
+                            .putExtra("clean", clean).putExtra("omit", omit).putExtra("vertical", vertical)
+                            .putExtra("keep_missing", keepMissing))
                     }, modifier = Modifier.testTag("epub_update_entry")) { Text("更新已有 EPUB") }
                     FilterChip(
                         selected = vertical, enabled = !busy,
@@ -166,6 +177,15 @@ fun ReaderEditionDialog(
                     Checkbox(omit, onCheckedChange = { omit = it; report = null; status = "选项已变更，请重新预览。" },
                         enabled = !busy, modifier = Modifier.testTag("reader_edition_omit"))
                     Text("排除明确推广独立页（仅影响本次导出）", Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reader_edition_keep_missing")
+                    .toggleable(keepMissing, enabled = !busy, role = Role.Checkbox) {
+                        keepMissing = it
+                        report = null
+                        status = "选项已变更，请重新预览。"
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(keepMissing, onCheckedChange = null, enabled = !busy)
+                    Text("保留缺章占位", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
                 }
                 Text(status, Modifier.testTag("reader_edition_status"), style = MaterialTheme.typography.bodySmall)
                 sourceIssue?.let { ChapterIssueLink(it, onOpenChapter) }
@@ -202,8 +222,9 @@ fun ReaderEditionDialog(
                     if (preview.optInt("kept_count") > 0) Text("按保留设置纳入原文 ${preview.optInt("kept_count")} 章")
                     Text("将导出 ${preview.optInt("exported_count")} 章 · 排除 ${preview.optInt("omitted_count")} 项 · 本地缺失 ${preview.optInt("missing_count")} 章",
                         style = MaterialTheme.typography.bodySmall)
+                    Text(preview.editionCounts(keepMissing).label, style = MaterialTheme.typography.bodySmall)
                     if (preview.optInt("missing_count") > 0) Text("这是部分导出，缺失章节不会补下载。", style = MaterialTheme.typography.labelSmall)
-                    Text("下方展示前100个排除项及前20个章节标题。", style = MaterialTheme.typography.labelSmall)
+                    Text("最多展示 100 个排除项、100 个缺章和 20 个导出章节标题。", style = MaterialTheme.typography.labelSmall)
                 }
                 }
                 inspection?.takeUnless { checking }?.let { result ->

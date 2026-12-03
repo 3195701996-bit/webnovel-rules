@@ -43,6 +43,7 @@ internal class VolumeExportSession(app: Application) : AndroidViewModel(app) {
         private set
     var clean by mutableStateOf(true)
     var omit by mutableStateOf(false)
+    var keepMissing by mutableStateOf(false)
     var vertical by mutableStateOf(false)
     var review by mutableStateOf<VolumeReview?>(null)
         private set
@@ -117,7 +118,7 @@ internal class VolumeExportSession(app: Application) : AndroidViewModel(app) {
         var partial = false
         if (novel) {
             body.put("catalog", version).put("clean", clean).put("omit_promotions", omit)
-                .put("vertical", vertical && "epub" in outputs)
+                .put("vertical", vertical && "epub" in outputs).put("keep_missing", keepMissing)
             val result = gateway.httpPost(endpoint().port, bookPath(checkNotNull(bookKey), "/volume-export/preview"),
                 body.toString()).volumeJson()
             val files = result.getJSONArray("files")
@@ -127,12 +128,14 @@ internal class VolumeExportSession(app: Application) : AndroidViewModel(app) {
                     val f = files.getJSONObject(i)
                     val label = scopeNames.getValue(f.getString("volume"))
                     add("$label · ${f.getString("format").uppercase()} · ${f.getInt("exported_count")} 章")
+                    add(f.editionCounts(keepMissing).label)
                     if (f.getJSONArray("missing").length() > 0) partial = true
                     for ((key, detail) in listOf("missing" to "缺正文", "omitted" to "已略过", "auto_retained" to "保留原文")) {
                         val chapters = f.optJSONArray(key) ?: continue
                         for (j in chapters.indices()) {
                             val chapter = chapters.getJSONObject(j)
-                            add("$detail · 第${chapter.getInt("source_index")}项 ${chapter.getString("name")}")
+                            val status = if (key == "missing") chapter.missingLabel(keepMissing) else detail
+                            add("$status · 第${chapter.getInt("source_index")}项 ${chapter.getString("name")}")
                         }
                     }
                 }

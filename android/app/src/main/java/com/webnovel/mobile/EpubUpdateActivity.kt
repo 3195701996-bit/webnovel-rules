@@ -41,12 +41,14 @@ class EpubUpdateActivity : ReaderLockActivity() {
         val clean = intent.getBooleanExtra("clean", true)
         val omit = intent.getBooleanExtra("omit", false)
         val vertical = intent.getBooleanExtra("vertical", false)
-        val options = "clean=${if (clean) 1 else 0}&omit_promotions=${if (omit) 1 else 0}&vertical=${if (vertical) 1 else 0}"
+        val keepMissing = intent.getBooleanExtra("keep_missing", false)
+        val options = readerEditionOptions(clean, omit, keepMissing, vertical)
         session.initialize(key, options)
         readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 UpdateEpubScreen(session, listOf(if (clean) "净化正文" else "原正文",
-                    if (omit) "略过推广章" else "保留推广章", if (vertical) "竖排" else "横排").joinToString(" · "), ::finish)
+                    if (omit) "略过推广章" else "保留推广章", if (keepMissing) "保留缺章占位" else "跳过缺章",
+                    if (vertical) "竖排" else "横排").joinToString(" · "), ::finish)
             }
         }
     }
