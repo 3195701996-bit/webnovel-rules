@@ -510,7 +510,7 @@ def _returns_request_object(fn):
     return len(returns) == 1 and isinstance(returns[0], ast.Name) and returns[0].id in inputs
 
 
-def _handler_keys(handler, flags, method, factories=(), module_imports=()):
+def _handler_keys(handler, flags, method, factories=(), module_imports=(), scope=None):
     tree = _WriteBranch(flags, method).visit(deepcopy(handler))
     _version_reassigned_inputs(tree)
     assignments = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
@@ -526,6 +526,16 @@ def _handler_keys(handler, flags, method, factories=(), module_imports=()):
         if isinstance(stmt.value, ast.Name) and stmt.value.id in body_vars:
             body_vars.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
     keys = _parameter_keys(tree, *body_vars, inline_request=True)
+    if scope:
+        for call in ast.walk(tree):
+            if isinstance(call, ast.Call) and any(_json_request(arg) for arg in call.args):
+                validator = scope.get(ast.unparse(call.func))
+                if validator is not None:
+                    for arg, param in zip(call.args, validator.args.args):
+                        if _json_request(arg):
+                            target = deepcopy(validator)
+                            _version_reassigned_inputs(target, (param.arg,))
+                            keys.update(_parameter_keys(target, param.arg))
     keys |= _imported_engine_keys(tree, body_vars, module_imports)
     keys |= _delegated_keys(ast.unparse(tree), body_vars)
     return keys
@@ -632,7 +642,7 @@ def server_routes():
                              and not re.search(r"<(?:[^>]*:)?" + arg.arg + ">", path)}
                     if "defaults" in options:
                         flags.update(ast.literal_eval(options["defaults"]))
-                    keys = _handler_keys(handler, flags, method, factories, imports)
+                    keys = _handler_keys(handler, flags, method, factories, imports, scopes[handler])
                     keys.update(bounded_routes.get(handler.name, ()))
                     keys.update(_dispatch_keys(handler, method))
                     keys.update(_tuple_request_keys(handler, scopes[handler], scopes))

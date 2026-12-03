@@ -207,6 +207,14 @@ def test_offline_reserve_settings_and_reader_send_their_own_keys():
     assert {call[3]: call[5] for call in calls} == expected
 
 
+def test_release_preferences_match_the_keys_read_by_the_validator():
+    path = "/api/manga/mangadex/*/release-preference"
+    keys = {"language", "group_id", "allow_fallback"}
+    assert T.server_routes()[path][0] == keys
+    calls = [call for call in T.client_calls() if call[3] == path]
+    assert len(calls) == 1 and calls[0][6] and calls[0][5] == keys
+
+
 def test_reading_priority_daily_plan_and_alias_search_contracts_in_real_sources():
     expected = {
         "/api/manga/*/*/download/reading-priority": ("MangaScreens.kt", {"chapter_id", "next_id"}),
