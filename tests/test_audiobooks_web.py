@@ -336,3 +336,136 @@ def test_import_while_shelf_scripts_are_loading(reader_browser, shelf, selected_
     expect(page.locator("#audio-import-status")).to_contain_text("等待确认")
     assert len(previews) == 1
     assert page.request.get(base + API).json()["books"] == []
+
+
+@pytest.mark.parametrize(
+    "fmt,delay,expected", [("m4b", 12, 6.0), ("m4b", 180, 3.25), ("mp3", 180, 2.2)]
+)
+def test_resume_uses_actual_media_clock(
+    reader_browser, shelf, monkeypatch, fmt, delay, expected
+):
+    from types import SimpleNamespace
+    from server import audiobooks
+    from test_audiobooks import commit, stage
+
+    base, page = reader_browser
+    client, _ = shelf
+    filename = "harbour." + fmt
+    key = commit(
+        client, stage(client, filename, (SAMPLES / filename).read_bytes()).json["token"]
+    ).json["book"]["id"]
+    url = API + "/" + key
+    clock = [2_000_000_000]
+    monkeypatch.setattr(audiobooks, "time", SimpleNamespace(time=lambda: clock[0]))
+    saved = client.post(
+        url + "/progress",
+        json={"revision": 0, "position_ms": 7200, "speed": 1, "paused": True},
+    ).json["book"]
+    clock[0] += delay
+    page.goto(base + "/audiobooks/" + key)
+    expect(page.get_by_role("status").filter(has_text="开始收听")).to_be_visible()
+    expect(page.get_by_label("续听时回听")).to_have_value("0")
+    page.get_by_label("续听时回听").select_option("5000")
+    page.reload()
+    expect(page.get_by_label("续听时回听")).to_have_value("5000")
+    expect(page.get_by_role("status").filter(has_text="开始收听")).to_be_visible()
+    assert client.get(url).json["book"] == saved
+    page.evaluate(
+        "audio.addEventListener('playing', () => {window.firstSample = audio.currentTime}, {once:true})"
+    )
+    page.get_by_role("button", name="播放", exact=True).click()
+    page.wait_for_function(
+        "Number.isFinite(window.firstSample) && !audio.paused && audio.currentTime > firstSample + .2"
+    )
+    assert abs(page.evaluate("firstSample") - expected) < 0.15
+    with page.expect_response(lambda r: r.url.endswith("/progress") and r.ok):
+        page.get_by_role("button", name="暂停").click()
+    clock_ms = page.locator("audio").evaluate("a=>Math.round(a.currentTime * 1000)")
+    assert abs(client.get(url).json["book"]["position_ms"] - clock_ms) < 5
+    assert decoded_audio(page)["rms"] > 0.03
+
+
+def test_resume_rejects_stale_view_and_preserves_manual_start(reader_browser, shelf):
+    from test_audiobooks import commit, stage
+
+    base, page = reader_browser
+    client, _ = shelf
+    name = "harbour.m4b"
+    key = commit(
+        client, stage(client, name, (SAMPLES / name).read_bytes()).json["token"]
+    ).json["book"]["id"]
+    path = API + "/" + key
+    page.goto(base + "/audiobooks/" + key)
+    expect(page.get_by_role("status").filter(has_text="开始收听")).to_be_visible()
+    page.get_by_label("续听时回听").select_option("15000")
+    assert (
+        client.post(
+            path + "/progress",
+            json={"revision": 0, "position_ms": 7200, "speed": 1, "paused": True},
+        ).status_code
+        == 200
+    )
+    page.get_by_role("button", name="播放", exact=True).click()
+    expect(page.locator("#message")).to_contain_text("已在别处更新")
+    assert page.locator("audio").evaluate("a=>a.paused")
+    page.get_by_role("button", name="重新载入续听位置").click()
+    expect(page.get_by_role("status").filter(has_text="开始收听")).to_be_visible()
+    claims = []
+    page.on(
+        "request", lambda r: claims.append(r.url) if r.url.endswith("/resume") else None
+    )
+    with page.expect_response(lambda r: r.url.endswith("/progress") and r.ok):
+        page.get_by_role("slider").press("ArrowLeft")
+    assert client.get(path).json["book"]["position_ms"] == 2200
+    page.evaluate(
+        "audio.addEventListener('playing', () => {window.firstSample = audio.currentTime}, {once:true})"
+    )
+    page.get_by_role("button", name="播放", exact=True).click()
+    page.wait_for_function("!audio.paused && audio.currentTime > firstSample + .12")
+    assert abs(page.evaluate("firstSample") - 2.2) < 0.12
+    assert claims == []
+
+
+def test_failed_resume_keeps_stored_position_and_duplicate_clicks_claim_once(
+    reader_browser, shelf, monkeypatch
+):
+    from types import SimpleNamespace
+    from server import audiobooks
+    from test_audiobooks import commit, stage
+
+    base, page = reader_browser
+    client, _ = shelf
+    filename = "harbour.m4b"
+    raw = (SAMPLES / filename).read_bytes()
+    key = commit(client, stage(client, filename, raw).json["token"]).json["book"]["id"]
+    path = API + "/" + key
+    now = [2_000_000_000]
+    monkeypatch.setattr(audiobooks, "time", SimpleNamespace(time=lambda: now[0]))
+    assert (
+        client.post(
+            path + "/progress",
+            json={"revision": 0, "position_ms": 7200, "speed": 1, "paused": True},
+        ).status_code
+        == 200
+    )
+    now[0] += 600
+    page.goto(base + "/audiobooks/" + key)
+    expect(page.locator("#message")).to_contain_text("开始收听")
+    page.get_by_label("续听时回听").select_option("5000")
+    page.evaluate("""() => {
+      const audio = document.querySelector('audio');
+      audio.play = async () => { throw new Error('测试解码器暂不可用') };
+    }""")
+    claims = []
+    page.on(
+        "request", lambda r: claims.append(r.url) if r.url.endswith("/resume") else None
+    )
+    page.locator("#play").evaluate("btn => { btn.click(); btn.click(); }")
+    expect(page.locator("#message")).to_contain_text("无法播放")
+    page.wait_for_function(
+        "audio.paused && !audio.seeking && Math.abs(audio.currentTime - 7.2) < .001"
+    )
+    assert len(claims) == 1 and client.get(path).json["book"]["position_ms"] == 7200
+    page.evaluate("delete audio.play")
+    page.get_by_role("button", name="播放", exact=True).click()
+    page.wait_for_function("!audio.paused && audio.currentTime > 7.3")

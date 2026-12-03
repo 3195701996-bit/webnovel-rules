@@ -44,6 +44,7 @@ def catalog(*, write=False):
                     writer_base INTEGER DEFAULT 0, imported REAL NOT NULL);
                 CREATE TABLE IF NOT EXISTS previews(token TEXT PRIMARY KEY, id TEXT NOT NULL, meta TEXT NOT NULL,
                                                     expires REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS pauses(book_id TEXT PRIMARY KEY, at_ms INTEGER NOT NULL);
             """)
             db.execute("BEGIN IMMEDIATE")
         yield db
@@ -291,6 +292,7 @@ def progress(key):
     rate = body.get("speed")
     rev = body.get("revision")
     writer, seq = body.get("writer", ""), body.get("sequence", 0)
+    paused = body.get("paused")
     if (
         type(pos) is not int
         or type(rev) is not int
@@ -304,6 +306,7 @@ def progress(key):
         or type(seq) is not int
         or not 0 <= seq < 2**53
         or bool(writer) != bool(seq)
+        or ("paused" in body and type(paused) is not bool)
     ):
         return error("续听位置、速度或版本无效", 400)
     if not KEY.fullmatch(key) or not (directory() / "shelf.sqlite3").is_file():
@@ -324,6 +327,15 @@ def progress(key):
             return jsonify(ok=True, book=book)
         if row["revision"] != rev and not same:
             return jsonify(error="续听位置已在别处更新，请重新载入", book=book), 409
+        if paused is True and 0 < pos < book["duration_ms"]:
+            if pos != row["position_ms"]:
+                db.execute("DELETE FROM pauses WHERE book_id=?", (key,))
+            db.execute(
+                "INSERT OR IGNORE INTO pauses VALUES (?,?)",
+                (key, int(time.time() * 1000)),
+            )
+        elif paused is not None or pos != row["position_ms"]:
+            db.execute("DELETE FROM pauses WHERE book_id=?", (key,))
         db.execute(
             """UPDATE books SET position_ms=?,speed=?,revision=revision+1,last_played=?,
                       writer=?,sequence=?,writer_base=? WHERE id=?""",
@@ -338,3 +350,47 @@ def progress(key):
             ),
         )
         return jsonify(ok=True, book=model(lookup(db, key)))
+
+
+@bp.post("/api/audiobooks/<key>/resume")
+def resume(key):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error("请提供续听版本及回听上限", 400)
+    revision, limit = body.get("revision"), body.get("limit_ms")
+    if (
+        type(revision) is not int
+        or revision < 0
+        or type(limit) is not int
+        or limit not in (5000, 15000, 30000)
+    ):
+        return error("续听版本或回听上限无效", 400)
+    if not KEY.fullmatch(key) or not (directory() / "shelf.sqlite3").is_file():
+        return error("这部有声书不在本地书架", 404)
+    with catalog(write=True) as db:
+        row = lookup(db, key)
+        if row is None:
+            return error("这部有声书不在本地书架", 404)
+        book = model(row)
+        if revision != row["revision"]:
+            return jsonify(error="续听位置已在别处更新，请重新载入", book=book), 409
+        position = book["position_ms"]
+        pause = db.execute(
+            "SELECT at_ms FROM pauses WHERE book_id=?", (key,)
+        ).fetchone()
+        if pause:
+            chapter_start = max(
+                (c["start_ms"] for c in book["chapters"] if c["start_ms"] <= position),
+                default=0,
+            )
+            elapsed = max(0, int(time.time() * 1000) - pause["at_ms"])
+            position = max(chapter_start, position - min(limit, elapsed // 10))
+            db.execute("DELETE FROM pauses WHERE book_id=?", (key,))
+            # The player writes its actual decoder position after playback starts.
+            # Invalidate outstanding writes from the visit that placed this pause.
+            db.execute(
+                "UPDATE books SET revision=revision+1,writer='',sequence=0,writer_base=0 WHERE id=?",
+                (key,),
+            )
+            book = model(lookup(db, key))
+        return jsonify(ok=True, book=book, start_ms=position)

@@ -33,7 +33,15 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
     private var seeking = false
     private var wantedSeek: Long? = null
     private var revision = book.revision
-    private data class Mark(val ms: Long, val speed: Float)
+    private data class Mark(val ms: Long, val speed: Float, val paused: Boolean? = null)
+    private val settings = context.getSharedPreferences("audiobook_player", Context.MODE_PRIVATE)
+    var rewindLimit by mutableIntStateOf(settings.getInt("rewind_ms", 0))
+        private set
+    private var manualStart = false
+    private var pauseFlag: Boolean? = null
+    private var playIntent = 0L
+    private var starting = false
+    private var startOnSeek = false
     private var saved = Mark(book.position, book.speed)
     private var dirty = false
     private var conflicted = false
@@ -64,7 +72,10 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
                 seeking = false
                 val next = wantedSeek
                 wantedSeek = null
-                if (next != null) seekDecoder(media, next) else ready = true
+                if (next != null) seekDecoder(media, next) else {
+                    ready = true
+                    if (startOnSeek) startDecoder(media)
+                }
             }
             media.setOnPreparedListener {
                 if (decoder !== media) return@setOnPreparedListener
@@ -74,6 +85,7 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
                 if (decoder !== media || seeking) return@setOnCompletionListener
                 position = book.duration
                 playing = false
+                pauseFlag = false
                 dirty = true
                 abandonFocus()
                 scope.launch { save() }
@@ -121,6 +133,9 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
     fun seek(ms: Long) {
         val media = decoder ?: return
         if (!ready || reload) return
+        if (starting) pauseDecoder()
+        manualStart = !playing
+        pauseFlag = false
         position = ms.coerceIn(0, book.duration)
         dirty = true
         if (seeking) wantedSeek = position else seekDecoder(media, position)
@@ -138,9 +153,15 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
         } catch (_: IllegalArgumentException) { message = "系统解码器不支持这个倍速。" }
     }
 
+    fun chooseRewind(value: Int) {
+        if (value !in listOf(0, 5000, 15000, 30000)) return
+        rewindLimit = value
+        settings.edit().putInt("rewind_ms", value).apply()
+    }
+
     fun play() {
         val media = decoder ?: return
-        if (!ready || playing || reload) return
+        if (!ready || playing || starting || reload || closed) return
         val granted = if (Build.VERSION.SDK_INT >= 26) {
             val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
                 .setWillPauseWhenDucked(true).setOnAudioFocusChangeListener(focusListener).build()
@@ -151,11 +172,54 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
             message = "未获得音频焦点，请稍后点播放。"
             return
         }
+        val intent = ++playIntent
+        starting = true
+        val limit = rewindLimit
+        if (limit == 0 || manualStart || position >= book.duration) {
+            playFrom(media, if (position >= book.duration) 0 else position)
+            return
+        }
+        scope.launch {
+            try {
+                if (!save()) return@launch
+                mutex.withLock {
+                    if (intent != playIntent) return@withLock
+                    val response = gateway.httpPost(ep.port, "/api/audiobooks/${book.id}/resume",
+                        JSONObject().put("revision", revision).put("limit_ms", limit).toString())
+                    if (response.code == 409) {
+                        markConflict()
+                        return@withLock
+                    }
+                    val result = response.parsed()
+                    revision = result.getJSONObject("book").getLong("revision")
+                    if (intent == playIntent) playFrom(media, result.getLong("start_ms"))
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { if (intent == playIntent) message = "无法读取续听位置：${e.message}" }
+            finally {
+                if (intent == playIntent && !playing && !startOnSeek) pauseDecoder()
+            }
+        }
+    }
+
+    private fun playFrom(media: MediaPlayer, target: Long) {
+        if (target != position) {
+            position = target
+            startOnSeek = true
+            if (seeking) wantedSeek = target else seekDecoder(media, target)
+        } else if (seeking) startOnSeek = true
+        else startDecoder(media)
+    }
+
+    private fun startDecoder(media: MediaPlayer) {
+        starting = false
+        startOnSeek = false
         try {
-            if (position >= book.duration) seek(0)
             media.playbackParams = media.playbackParams.setSpeed(speed)
             media.start()
             message = ""
+            manualStart = false
+            pauseFlag = false
             playing = true
             dirty = true
         } catch (_: RuntimeException) { failDecoder() }
@@ -168,10 +232,15 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
     }
 
     private fun pauseDecoder() {
+        playIntent++
+        starting = false
+        startOnSeek = false
         if (playing) {
             sample()
             decoder?.pause()
             playing = false
+            pauseFlag = true
+            dirty = true
         }
         abandonFocus()
     }
@@ -180,26 +249,30 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
         if (dirty) scope.launch { save() }
     }
 
+    private fun markConflict() {
+        pauseDecoder()
+        conflicted = true
+        reload = true
+        dirty = false
+        saveError = ""
+        message = "其他端已更新续听位置，请重新加载。"
+    }
+
     suspend fun save(): Boolean = mutex.withLock {
         if (!dirty || conflicted) return@withLock true
-        val mark = Mark(position, speed)
+        val mark = Mark(position, speed, pauseFlag)
         if (mark == saved) { dirty = false; return@withLock true }
         try {
-            val result = gateway.httpPost(ep.port, "/api/audiobooks/${book.id}/progress",
-                JSONObject().put("position_ms", mark.ms).put("speed", mark.speed.toDouble())
-                    .put("revision", revision).toString())
+            val result = gateway.httpPost(ep.port, "/api/audiobooks/${book.id}/progress", JSONObject()
+                .put("position_ms", mark.ms).put("speed", mark.speed.toDouble()).put("revision", revision)
+                .put("paused", mark.paused as Any?).toString())
             if (result.code == 409) {
-                pauseDecoder()
-                conflicted = true
-                reload = true
-                dirty = false
-                saveError = ""
-                message = "其他端已更新续听位置，请重新加载。"
+                markConflict()
                 return@withLock false
             }
             revision = result.parsed().getJSONObject("book").getLong("revision")
             saved = mark
-            dirty = Mark(position, speed) != saved
+            dirty = Mark(position, speed, pauseFlag) != saved
             saveError = ""
             true
         } catch (e: CancellationException) { throw e }

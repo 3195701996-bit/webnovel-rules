@@ -224,3 +224,99 @@ print(json.dumps([b,r.status_code,r.data.hex()]))
         out, _ = proc.communicate(timeout=15)
         assert proc.returncode == 0
     assert json.loads(out.splitlines()[-1]) == [saved, 206, raw[96:112].hex()]
+
+
+@pytest.mark.parametrize(
+    "fmt,stop,delay,limit,expected",
+    [
+        ("m4b", 7200, 5, 15000, 6700),
+        ("m4b", 7200, 1000, 30000, 3250),
+        ("mp3", 7200, 1000, 5000, 2200),
+        ("mp3", 1200, 1000, 15000, 0),
+        ("mp3", 7200, -60, 5000, 7200),
+    ],
+)
+def test_claim_paused_position_once(
+    shelf, monkeypatch, fmt, stop, delay, limit, expected
+):
+    from types import SimpleNamespace
+    from server import audiobooks
+
+    client, _ = shelf
+    name = "harbour." + fmt
+    raw = (SAMPLES / name).read_bytes()
+    key = (
+        API
+        + "/"
+        + commit(client, stage(client, name, raw).json["token"]).json["book"]["id"]
+    )
+    now = [2_000_000_000]
+    monkeypatch.setattr(audiobooks, "time", SimpleNamespace(time=lambda: now[0]))
+    position = {
+        "revision": 0,
+        "position_ms": stop,
+        "speed": 1,
+        "paused": True,
+        "writer": "a" * 32,
+        "sequence": 1,
+    }
+    assert client.post(key + "/progress", json=position).status_code == 200
+    now[0] += delay
+    # A late speed change must keep the original pause timestamp.
+    saved = client.post(
+        key + "/progress", json={**position, "speed": 1.5, "sequence": 2}
+    ).json["book"]
+    assert saved["revision"] == 2
+    for invalid in [False, "5000", -1, 30001]:
+        assert (
+            client.post(
+                key + "/resume", json={"revision": 2, "limit_ms": invalid}
+            ).status_code
+            == 400
+        )
+    claim = {"revision": 2, "limit_ms": limit}
+    first = client.post(key + "/resume", json=claim).json
+    assert first["start_ms"] == expected and first["book"]["position_ms"] == stop
+    assert client.post(key + "/resume", json=claim).status_code == 409
+    assert (
+        client.post(key + "/progress", json={**position, "sequence": 3}).status_code
+        == 409
+    )
+    again = client.post(
+        key + "/resume", json={**claim, "revision": first["book"]["revision"]}
+    ).json
+    assert again["start_ms"] == stop and again["book"] == first["book"]
+
+
+@pytest.mark.parametrize(
+    "manual", [{"paused": False}, {}], ids=["current", "older-client"]
+)
+def test_explicit_seek_replaces_pause_on_existing_shelf(shelf, manual):
+    import sqlite3
+    from contextlib import closing
+
+    client, root = shelf
+    name = "harbour.m4b"
+    key = (
+        API
+        + "/"
+        + commit(
+            client, stage(client, name, (SAMPLES / name).read_bytes()).json["token"]
+        ).json["book"]["id"]
+    )
+    with closing(sqlite3.connect(root / "audiobooks/shelf.sqlite3")) as db, db:
+        db.execute("DROP TABLE pauses")
+    assert client.get(key).json["book"]["revision"] == 0
+    pos = {"position_ms": 7200, "speed": 1, "revision": 0}
+    assert (
+        client.post(key + "/progress", json={**pos, "paused": True}).status_code == 200
+    )
+    assert (
+        client.post(
+            key + "/progress",
+            json={**pos, "position_ms": 5800, "revision": 1, **manual},
+        ).status_code
+        == 200
+    )
+    result = client.post(key + "/resume", json={"revision": 2, "limit_ms": 5000}).json
+    assert result["start_ms"] == 5800 and result["book"]["revision"] == 2

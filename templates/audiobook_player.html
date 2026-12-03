@@ -23,7 +23,8 @@
 <label for="time">播放位置</label> <output for="time" id="clock">—</output>
 <input id="time" type="range" min="0" max="1" value="0" step="1">
 <div class="transport"><button type="button" class="btn primary" id="play">播放</button>
-<label>播放速度 <select id="speed">{% for n in ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3'] %}<option value="{{ n }}">{{ n }}×</option>{% endfor %}</select></label></div>
+<label>播放速度 <select id="speed">{% for n in ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3'] %}<option value="{{ n }}">{{ n }}×</option>{% endfor %}</select></label>
+<label>续听时回听 <select id="rewind"><option value="0">关闭</option>{% for n in [5,15,30] %}<option value="{{ n*1000 }}">最多 {{ n }} 秒</option>{% endfor %}</select></label></div>
 </fieldset>
 <p id="message" role="status" aria-live="polite">正在读取本地音频…</p>
 <button class="btn" id="retry" hidden>重试保存</button><button class="btn" id="reload" hidden>重新载入续听位置</button>

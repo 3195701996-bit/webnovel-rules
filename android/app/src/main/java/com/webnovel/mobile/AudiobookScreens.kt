@@ -180,6 +180,7 @@ internal fun AudiobookScreen(gateway: EngineGateway, ep: EngineEndpoint, id: Str
             val book = p.book
             var scrub by remember(p) { mutableStateOf<Long?>(null) }
             var showSpeed by remember { mutableStateOf(false) }
+            var showRewind by remember { mutableStateOf(false) }
             val activeChapter = book.chapters.indexOfLast { it.start <= p.position }
             LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("audiobook_player"),
                 contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,6 +201,17 @@ internal fun AudiobookScreen(gateway: EngineGateway, ep: EngineEndpoint, id: Str
                                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f).forEach { rate ->
                                     DropdownMenuItem(text = { Text("$rate 倍") }, onClick = { showSpeed = false; p.chooseSpeed(rate) })
                                 }
+                            }
+                        }
+                    }
+                    Box {
+                        TextButton(onClick = { showRewind = true }) {
+                            Text(if (p.rewindLimit == 0) "续听时回听 · 关闭" else "续听时回听 · 最多 ${p.rewindLimit / 1000} 秒")
+                        }
+                        DropdownMenu(expanded = showRewind, onDismissRequest = { showRewind = false }) {
+                            for (ms in listOf(0, 5000, 15000, 30000)) {
+                                DropdownMenuItem(text = { Text(if (ms == 0) "关闭" else "最多 ${ms / 1000} 秒") },
+                                    onClick = { showRewind = false; p.chooseRewind(ms) })
                             }
                         }
                     }

@@ -105,6 +105,7 @@ class AudiobookDeviceTest {
                         val args = arrayOf(id)
                         db.rawQuery("SELECT blob FROM books WHERE id=? UNION SELECT token FROM previews WHERE id=?",
                             arrayOf(id, id)).use { rows -> while (rows.moveToNext()) tokens += rows.getString(0) }
+                        db.delete("pauses", "book_id=?", args)
                         db.delete("books", "id=?", args)
                         db.delete("previews", "id=?", args)
                     }
@@ -112,6 +113,75 @@ class AudiobookDeviceTest {
                 } finally { db.endTransaction() }
             }
             tokens.filter { it.matches(Regex("[0-9a-f]{32}")) }.forEach { File(File(root, "media"), it).delete() }
+        }
+    }
+
+    private fun stopFor(id: String, seconds: Long) {
+        val mark = JSONObject().put("revision", book(id).revision).put("position_ms", 7200)
+            .put("speed", 0.5).put("paused", true)
+        runBlocking { gateway.httpPost(ep.port, "/api/audiobooks/$id/progress", mark.toString()).parsed() }
+        // Age only this fixture's pause. Playback and position saves use the public UI.
+        val file = File(OfflineStore.runtimeDir(ctx), "audiobooks/shelf.sqlite3")
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            assertEquals(1, db.update("pauses", ContentValues().apply {
+                put("at_ms", System.currentTimeMillis() - seconds * 1000)
+            }, "book_id=?", arrayOf(id)))
+        }
+    }
+
+    private fun listenAndPause(id: String, range: LongRange): Long {
+        click("播放")
+        ui.waitUntil(5_000) { realAudio() }
+        SystemClock.sleep(320)
+        click("暂停")
+        ui.waitUntil(6_000) { !realAudio() && book(id).position in range }
+        return book(id).position
+    }
+
+    @Test fun resumeAfterLongPauseStartsAudioAtChapterBoundaryAndRespectsManualSeek() {
+        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
+        val bytes = inst.context.assets.open("harbour.m4b").use { it.readBytes() }
+        val id = digest(bytes)
+        check(books().none { it.id == id })
+        ownedEditions += id
+        val prefs = ctx.getSharedPreferences("audiobook_player", android.content.Context.MODE_PRIVATE)
+        val prior = prefs.all["rewind_ms"] as? Int
+        try {
+            prefs.edit().remove("rewind_ms").commit()
+            pick(file("回听样本.m4b", bytes, "application/octet-stream"))
+            click("确认入架")
+            ui.waitUntil(12_000) { books().any { it.id == id } }
+            stopFor(id, 120)
+            open(id)
+            node(hasTestTag("audio_clock") and hasText(audioTime(7200L), substring = true))
+            click("续听时回听 · 关闭")
+            click("最多 5 秒")
+            assertEquals(7200L, book(id).position)
+            val longPause = listenAndPause(id, 3250L..4700L)
+            click("← 返回")
+            stopFor(id, 15)
+            open(id)
+            node(hasText("续听时回听 · 最多 5 秒"))
+            val shortPause = listenAndPause(id, 4800L..7000L)
+            assertTrue(shortPause > longPause)
+            node(hasTestTag("audio_chapter:0")).performClick()
+            ui.waitUntil(5_000) { book(id).position == 0L }
+            val manual = listenAndPause(id, 1L..1500L)
+            click("← 返回")
+            val mp3 = inst.context.assets.open("harbour.mp3").use { it.readBytes() }
+            val bare = digest(mp3)
+            check(books().none { it.id == bare })
+            ownedEditions += bare
+            pick(file("无章标样本.mp3", mp3, "audio/mpeg"))
+            click("确认入架")
+            ui.waitUntil(12_000) { books().any { it.id == bare } }
+            stopFor(bare, 120)
+            open(bare)
+            val cap = listenAndPause(bare, 2200L..3600L)
+            Log.i("Audio170", "saved=7200 short=$shortPause chapterBound=$longPause manual=$manual mp3Cap=$cap")
+        } finally {
+            prefs.edit().apply { if (prior == null) remove("rewind_ms") else putInt("rewind_ms", prior) }.commit()
         }
     }
 

@@ -5,9 +5,13 @@
   const writer = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
   let book, ready = false, restoring = false, engaged = false, conflict = false, dragging = false;
   let sequence = 0, lastWrite = 0, lastSent = '', active = -1;
+  let starting = false, claimingResume = false, visit = 0, manualStart = false, pauseFlag, pendingWrite;
+  const rewind = el('rewind');
+  try { rewind.value = localStorage.getItem('audioRewindMs') || '0'; } catch (_) {}
+  rewind.onchange = () => { try { localStorage.setItem('audioRewindMs', rewind.value); } catch (_) {} };
   const say = text => { el('message').textContent = text; };
   const pos = () => Math.max(0, Math.min(book.duration_ms, Math.round(audio.currentTime * 1000)));
-  const signature = () => pos() + '/' + audio.playbackRate;
+  const signature = () => [pos(), audio.playbackRate, pauseFlag].join('/');
 
   function draw(ms) {
     slider.value = ms;
@@ -21,13 +25,19 @@
     }
   }
 
-  async function save(force = false, leaving = false) {
-    if (!ready || !engaged || conflict || restoring || (audio.seeking && !leaving)) return;
+  function save(force = false, leaving = false) {
+    if (!ready || !engaged || conflict || restoring || claimingResume || (audio.seeking && !leaving)) return;
     const sig = signature();
     if (sig === lastSent && !force) return;
     const seq = ++sequence;
     const payload = {revision:book.revision, position_ms:pos(), speed:audio.playbackRate, writer, sequence:seq};
+    if (pauseFlag !== undefined) payload.paused = pauseFlag;
     lastWrite = performance.now(); lastSent = sig;
+    pendingWrite = sendProgress(payload, seq);
+    return pendingWrite;
+  }
+
+  async function sendProgress(payload, seq) {
     try {
       const res = await fetch(base + '/progress', {method:'POST',keepalive:true,
         headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -54,6 +64,7 @@
 
   function seek(ms) {
     if (!ready || conflict) return;
+    manualStart = audio.paused; pauseFlag = false; visit++;
     engaged = true; dragging = false;
     audio.currentTime = Math.min(audio.duration, Math.max(0,ms/1000));
   }
@@ -72,6 +83,7 @@
     else restored();
   }
   async function load() {
+    visit++; manualStart = false; pauseFlag = undefined;
     ready = false; restoring = true; engaged = false; conflict = false; dragging = false; sequence++;
     audio.pause();
     el('transport').disabled = true; el('retry').hidden = el('reload').hidden = true;
@@ -100,11 +112,58 @@
   }
   el('play').onclick = async () => {
     if (!audio.paused) { audio.pause(); return; }
-    try { engaged = true; await audio.play(); }
-    catch (e) { say('无法播放本地音频：' + e.message); }
+    if (starting || !ready || conflict) return;
+    const current = visit;
+    const stoppedAt = pos();
+    starting = true;
+    try {
+      if (!manualStart && Number(rewind.value) > 0 && !audio.ended) {
+        // Keep a manual seek or speed change from racing the revision claim.
+        claimingResume = true;
+        el('transport').disabled = true;
+        el('chapters').inert = true;
+        await pendingWrite;
+        if (current !== visit || conflict) return;
+        if (!el('retry').hidden) { say('请先重试保存当前停点'); return; }
+        const res = await fetch(base + '/resume', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({revision:book.revision, limit_ms:Number(rewind.value)})});
+        const data = await res.json();
+        if (current !== visit) return;
+        if (res.status === 409) {
+          conflict = true; el('transport').disabled = true; el('reload').hidden = false;
+          say(data.error); return;
+        }
+        if (!res.ok) throw Error(data.error || 'HTTP ' + res.status);
+        book.revision = data.book.revision;
+        if (data.start_ms !== pos()) audio.currentTime = data.start_ms / 1000;
+      }
+      engaged = true; pauseFlag = false; manualStart = false;
+      await audio.play();
+    }
+    catch (e) {
+      if (current !== visit) return;
+      if (claimingResume && audio.paused) {
+        engaged = false;
+        if (pos() !== stoppedAt) audio.currentTime = stoppedAt / 1000;
+      }
+      say('无法播放本地音频：' + e.message);
+    }
+    finally {
+      if (claimingResume) {
+        claimingResume = false;
+        el('transport').disabled = !ready || conflict;
+        el('chapters').inert = false;
+      }
+      starting = false;
+    }
   };
   audio.onplaying = () => { el('play').textContent = '暂停'; say('正在播放'); };
-  audio.onpause = () => { el('play').textContent = '播放'; if (ready && !dragging) draw(pos()); save(); };
+  audio.onpause = () => {
+    el('play').textContent = '播放';
+    if (ready && !dragging) draw(pos());
+    if (ready && engaged && !audio.ended && !manualStart) pauseFlag = true;
+    save();
+  };
   audio.onended = () => { el('play').textContent = '播放'; save(); };
   audio.onerror = () => {
     ready = false; el('transport').disabled = true; el('reload').hidden = false;
@@ -133,7 +192,11 @@
   el('retry').onclick = () => save(true);
   el('reload').onclick = load;
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-  window.addEventListener('pagehide', () => { audio.pause(); save(false,true); });
+  window.addEventListener('pagehide', () => {
+    visit++;
+    if (!audio.paused && !audio.ended) pauseFlag = true;
+    audio.pause(); save(false,true);
+  });
   window.addEventListener('pageshow', ev => { if (ev.persisted) load(); });
   load();
 })();
