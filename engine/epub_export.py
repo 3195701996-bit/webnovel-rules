@@ -81,7 +81,8 @@ def _chapter_markup(heading, text, images, language, vertical, byline, original_
 class EpubWriter:
     """Write each chapter immediately and keep only its navigation entry in memory."""
 
-    def __init__(self, archive, language='', page_direction='', vertical=False, *, reproducible=False):
+    def __init__(self, archive, language='', page_direction='', vertical=False, *, reproducible=False, describe_accessibility=True):
+        self.describe_accessibility = describe_accessibility
         self.reproducible = reproducible
         self.vertical = vertical
         self.language = language if re.fullmatch(r'[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*', language) else 'und'
@@ -146,8 +147,9 @@ class EpubWriter:
             toc = ''.join(groups)
         else:
             toc = ''.join(entries)
-        self._write('EPUB/nav.xhtml',
-                              _page('目录', f'<nav epub:type="toc"><h1>目录</h1><ol>{toc}</ol></nav>', self.language, self.vertical))
+        toc_role = ' role="doc-toc"' if self.describe_accessibility else ''
+        self._write('EPUB/nav.xhtml', _page('目录',
+                    f'<nav epub:type="toc"{toc_role}><h1>目录</h1><ol>{toc}</ol></nav>', self.language, self.vertical))
         items = ''.join(f'<item id="{cid}" href="{cid}.xhtml" media-type="application/xhtml+xml"/>'
                         for cid, _ in self.chapters)
         if self.vertical:
@@ -161,12 +163,23 @@ class EpubWriter:
         modified = ('1980-01-01T00:00:00Z' if self.reproducible else
                     datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
         creator = f'<dc:creator>{_xml(author)}</dc:creator>' if author else ''
+        package_lang = f' xml:lang="{self.language}"' if self.describe_accessibility else ''
+        access = ''
+        if self.describe_accessibility:
+            modes = ['textual', 'visual'] if self.images else ['textual']
+            summary = ('本书含文字与图片，可从目录进入各章。插图说明是否完整，需结合原图核对。'
+                       if self.images else '正文由文字组成，可从目录进入各章。')
+            access = (''.join(f'<meta property="schema:accessMode">{mode}</meta>' for mode in modes)
+                      + f'<meta property="schema:accessModeSufficient">{",".join(modes)}</meta>'
+                      + '<meta property="schema:accessibilityFeature">tableOfContents</meta>'
+                      + '<meta property="schema:accessibilityHazard">unknown</meta>'
+                      + f'<meta property="schema:accessibilitySummary" xml:lang="zh">{summary}</meta>')
         self._write('EPUB/package.opf', (
             '<?xml version="1.0" encoding="utf-8"?>'
-            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">'
+            f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"{package_lang}>'
             '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
             f'<dc:identifier id="book-id">urn:uuid:{identifier}</dc:identifier>'
             f'<dc:title>{_xml(title)}</dc:title><dc:language>{self.language}</dc:language>{creator}'
-            f'<meta property="dcterms:modified">{modified}</meta></metadata>'
+            f'<meta property="dcterms:modified">{modified}</meta>{access}</metadata>'
             '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
             f'{items}</manifest><spine{direction}>{spine}</spine></package>'))

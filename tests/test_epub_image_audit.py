@@ -37,6 +37,14 @@ def test_serialized_epub_separates_warnings_review_and_structure(harbor, tmp_pat
     file = tmp_path / 'harbor156.epub'
     file.write_bytes(saved.data)
     with ZipFile(file) as archive:
+        package = ET.fromstring(archive.read('EPUB/package.opf'))
+        def prop(name):
+            return [n.text for n in package.findall('.//{*}meta') if n.get('property') == 'schema:' + name]
+        assert prop('accessMode') == ['textual', 'visual']
+        assert prop('accessModeSufficient') == ['textual,visual']
+        assert prop('accessibilityHazard') == ['unknown']
+        assert prop('accessibilityFeature') == ['tableOfContents']
+        assert ET.fromstring(archive.read('EPUB/nav.xhtml')).find('.//{*}nav').get('role') == 'doc-toc'
         for row in [*audit['warnings'], *audit['review']]:
             assert row['resource'].encode() in archive.read(row['document'])
         assert b'alt=""' in archive.read('EPUB/chapter-3.xhtml')

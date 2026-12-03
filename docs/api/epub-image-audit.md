@@ -16,6 +16,6 @@
 | 从同一成品中移除潮位图的 alt 属性 | 缺少说明告警 | 第一章出现 image-alt 问题 |
 | 岸线图有具体说明，纹样使用空 alt | 岸线说明待核对，纹样跳过 | 两章均无图片告警 |
 
-Ace 还列出了样本包的语言属性、五项无障碍元数据和目录角色问题。本地报告中的「结构检查通过」不代表取得无障碍认证。[Ace by DAISY](https://github.com/daisy/ace)
+首次运行 Ace 还在目录和包元数据中发现七项问题。修正后，导出的阅读版标记目录角色、书籍语言、实际使用的文字／图像阅读方式和目录功能；未知的潜在危害按 unknown 写入。对同一三章成品复跑 Ace，报告为零项；只移除潮位图 alt 后，报告为一项，定位到第一章的 image-alt。此结果仅对应样书和本次自动检查。[Ace by DAISY](https://github.com/daisy/ace) · [DAISY 阅读方式说明](https://kb.daisy.org/publishing/docs/metadata/schema.org/accessModeSufficient.html) · [潜在危害声明](https://kb.daisy.org/publishing/docs/metadata/schema.org/accessibilityHazard.html)
 
 两端共用[样书生成器](../../android/app/src/androidTest/assets/epub_accessibility/harbor.py)。可复跑[共享引擎及 Chrome 检查](../../tests/test_epub_image_audit.py)和[Android 离线回章检查](../../android/app/src/androidTest/java/com/webnovel/mobile/EpubImageAuditDeviceTest.kt)。
