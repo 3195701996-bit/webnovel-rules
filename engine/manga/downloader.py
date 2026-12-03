@@ -899,9 +899,10 @@ class ImageDownloader:
         for attempt in range(3):
             _check_image_cancelled(cancel_check)
             _t0 = time.time()
+            url = image_url
             try:
-                headers = self.adapter.image_headers(image_url)
                 url = self.adapter.image_url(image_url)
+                headers = self.adapter.image_headers(url)
                 # P0-1: 请求前 url_is_public_resolved + 逐跳重定向校验
                 # （禁自动跟随，封 302 跳内网）
                 if hasattr(self.adapter, "page_bytes"):
@@ -948,7 +949,7 @@ class ImageDownloader:
                     mark_processed_for_dir(os.path.dirname(cp), self.adapter,
                                            chapter_id=chapter_id)
                 self._store_page(cp, content, cancel_check)
-                self._note_image(image_url, time.time() - _t0, True)
+                self._note_image(url, time.time() - _t0, True)
                 return content, cp
             except ImageRequestCancelled:
                 raise
@@ -965,7 +966,7 @@ class ImageDownloader:
                 _check_image_cancelled(cancel_check)
                 last = e
                 # 失败也回报一次：jm 会据此把劣化域换掉，下一次取图即用新域
-                self._note_image(image_url, time.time() - _t0, False)
+                self._note_image(url, time.time() - _t0, False)
                 if attempt < 2:
                     _wait_image_retry(1.5 * (attempt + 1), cancel_check)
         raise MangaError(f"图片下载失败: {last}")
