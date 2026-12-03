@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 
 from engine import private_s3, private_dav
 from s3_books_fixture import ACCESS, SECRET, BUCKET, PREFIX, SUB, TITLE, TEXT, Recorder
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 
 
 @pytest.fixture

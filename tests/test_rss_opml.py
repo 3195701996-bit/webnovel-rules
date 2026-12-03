@@ -4,8 +4,8 @@ import pytest
 from playwright.sync_api import expect
 
 from engine import rss, rss_opml
-from test_rss_api import RSS_URL, ATOM_URL, client, upstream, rss_document
-from test_book_transfer import libraries
+from test_rss_api import RSS_URL, ATOM_URL, client as client, upstream as upstream, rss_document
+from test_book_transfer import libraries as libraries
 
 
 def outline(first=RSS_URL, second=ATOM_URL):

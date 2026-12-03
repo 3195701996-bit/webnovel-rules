@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from engine import iiif
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 
 fixture = Path(__file__).parents[1] / "android/app/src/androidTest/assets/iiif149/survey.py"
 spec = importlib.util.spec_from_file_location("survey149", fixture)

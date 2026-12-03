@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import expect
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from test_cbz_import import png
 
 

@@ -3,9 +3,9 @@ from playwright.sync_api import expect
 
 from engine import vocabulary
 from engine.novel_locations import LocationError
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from test_novel_annotations import book, cache, select, write_catalog
-from test_offline_dictionary_web import reader, dictionary_libraries, select_word
+from test_offline_dictionary_web import reader as reader, dictionary_libraries, select_word
 
 
 def test_two_editions_review_reread_and_conflicts(libraries):

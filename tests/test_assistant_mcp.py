@@ -11,7 +11,7 @@ import pytest
 import requests
 
 from server import assistant_mcp as mcp, assistant_scope
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from test_novel_annotations import put, select
 
 DRIVER = Path(__file__).parent / "fixtures/assistant_client.cjs"
