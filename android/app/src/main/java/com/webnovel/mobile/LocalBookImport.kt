@@ -48,6 +48,7 @@ internal fun LocalBookImportButton(endpoint: EngineEndpoint, gateway: EngineGate
             Text(if (busy) "正在导入…" else "导入 TXT、EPUB 或 CBZ / CBR、PDF")
         }
         Text("CBR 会生成本地 CBZ 阅读副本。")
+        LicensedBookButton()
         MediaFolderEntry(context, endpoint, gateway, onImported, refreshShelf)
         OpdsCatalogButton(gateway, endpoint, onImported)
         BookTransferButton(gateway, endpoint, onImported = onImported)

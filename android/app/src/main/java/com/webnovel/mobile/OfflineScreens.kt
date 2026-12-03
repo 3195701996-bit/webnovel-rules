@@ -251,6 +251,7 @@ internal fun OfflineShelfContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
         }
+        item { LicensedBookButton() }
         if (onStats != null) item {
             ReadingStatsEntries(onStats)
             OutlinedButton(onClick = { onStats(Dest.Vocabulary) }) { Text("生词本") }

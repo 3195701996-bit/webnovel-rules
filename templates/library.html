@@ -215,6 +215,11 @@
     </nav>
     <div class="shell-links">
   <label class="shelf-import">导入 TXT、EPUB 或 CBZ / CBR、PDF <input id="local-book-file" type="file" disabled accept=".pdf,application/pdf,.txt,.epub,.cbz,.cbr,application/vnd.comicbook-rar,application/vnd.rar,text/plain,application/epub+zip,application/vnd.comicbook+zip"></label>
+  <details id="licensed-reading"><summary>打开本地授权书</summary>
+    <p>仅用于本人获许可的 Readium LCP EPUB。首次打开时，请在授权阅读器中按提供方要求验证。离线复读须在许可有效期内。</p>
+    <button type="button" class="btn small" hidden>选择本地 EPUB 并交给 Thorium</button>
+    <p role="status">可在本机授权阅读器中导入本地 EPUB。</p>
+  </details>
   <small>CBR 会生成本地 CBZ 阅读副本。</small>
   <a class="btn small" href="/library?tab=downloaded#media-folder">从本机文件夹导入</a>
   {% if tab == 'downloaded' %}<a class="btn small" href="/library?view=anthology{% if private %}&amp;private=1{% endif %}">合订 EPUB</a>{% endif %}
@@ -230,6 +235,7 @@
 
 <script src="/static/js/common.js"></script>
 <script src="/static/js/audiobooks.js"></script>
+<script defer src="/static/js/licensed_reading.js"></script>
 <script src="/static/js/local_media_import.js"></script>
 {% if tab == 'downloaded' and not pending %}<script defer src="/static/js/media_folder_store.js"></script><script defer src="/static/js/media_folder.js"></script>{% endif %}
 <script defer src="/static/js/favorite_notifications.js"></script>

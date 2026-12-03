@@ -108,8 +108,9 @@ from server import source_rule_editor, novel_recap
 from server import private_reading, reader_han
 from server import transfer_api as _transfer_api
 from server.manga_api import api_manga_proxy  # noqa: F401 兼容测试直接调用
-from server import koreader_exchange, pdf_reader
+from server import koreader_exchange, licensed_reading, pdf_reader
 app.register_blueprint(koreader_exchange.bp)
+app.register_blueprint(licensed_reading.bp)
 app.register_blueprint(pdf_reader.bp)
 app.register_blueprint(_novel_api.bp)
 app.register_blueprint(novel_calendar.bp)

@@ -581,7 +581,7 @@ def _spine_sections(archive, entry, titles, next_index, wanted, assets, image_fi
                     section_starts=None, speech=None):
     path, kind, _ = entry
     if path in encrypted:
-        raise ValueError('此 EPUB 正文已加密，无法导入')
+        raise ValueError('此 EPUB 正文已加密，无法导入。本人获许可的 LCP 书可从书架的“打开本地授权书”选择')
 
     def image_for(ref, alt):
         if ref[:5].lower() == 'data:':
