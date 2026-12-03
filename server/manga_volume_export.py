@@ -156,7 +156,7 @@ def _inventory(source, cid):
     info, rows = _local_manifest(manifests)
     personal = manga_metadata.personal(source, cid)
     info.update(
-        series=info.get("series") or info.get("title"),
+        series=personal.get("series") or info.get("series") or info.get("title"),
         title=personal.get("title") or info.get("title") or cid,
         description=personal.get("description")
         or info.get("description")

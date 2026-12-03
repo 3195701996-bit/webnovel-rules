@@ -77,7 +77,7 @@ def _novel_metadata(path, stamp, overlay_stamp):
         return None
     if not all(isinstance(ch, dict) and isinstance(ch.get("url", ""), str) for ch in chapters):
         return None
-    fields = {k: book[k] for k in ("name", "author", "book_url", "source_uid") if k in book}
+    fields = {k: book[k] for k in ("name", "author", "series", "book_url", "source_uid") if k in book}
     fields["tags"] = book.get("tags", book.get("kind"))
     imported = data.get("local_import")
     if isinstance(imported, dict):
@@ -103,7 +103,7 @@ def _comic_metadata(path, stamp):
         data = data.get("data")
     if not isinstance(data, dict):
         return {}
-    meta = {k: data[k] for k in ("title", "name", "author", "tags", "kind") if data.get(k)}
+    meta = {k: data[k] for k in ("title", "name", "author", "series", "tags", "kind") if data.get(k)}
     if "content_topics" in data:
         source, key = path.parent.parent.name, path.parent.name
         ids = [data[k] for k in ("comic_id", "id") if k in data]
@@ -156,6 +156,8 @@ def _describe(row, meta, *, overwrite=True):
         and (overwrite or row["title"] == row["key"])
     ):
         row["title"] = title.strip()
+    if meta.get("series") and (overwrite or not row.get("series")):
+        row["series"] = meta["series"]
     author = meta.get("author")
     if isinstance(author, list):
         author = "、".join(a.strip() for a in author if isinstance(a, str) and a.strip())

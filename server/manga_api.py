@@ -1793,8 +1793,8 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
             for field in ("title", "description", "cover"):
                 _payload["original_" + field] = _payload.get(field) or ""
             values = manga_metadata.display_values(source, comic_id)
-            for field in ("title", "description"):
-                if values[field]:
+            for field in ("title", "description", "series"):
+                if values.get(field):
                     _payload[field] = values[field]
             if values["description"]:
                 for alias in ("intro", "desc"):

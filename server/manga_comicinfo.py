@@ -44,7 +44,7 @@ def write_downloaded_copy(stream, bases, cid, personal, chapter_id=None, directi
             for key in sorted(complete)]
     volumes, episodes = split_chapters(rows)
     ordered = _sort_chapters(volumes) + _sort_chapters(episodes)
-    series = info.get("series") or info.get("title")
+    series = personal.get("series") or info.get("series") or info.get("title")
     title = personal.get("title") or info.get("title") or cid
     info.update(series=series, title=title,
                 description=personal.get("description") or info.get("description") or info.get("intro"))

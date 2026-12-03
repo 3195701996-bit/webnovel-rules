@@ -9,7 +9,7 @@ from flask import Blueprint, jsonify, render_template, request
 
 from engine.manga import read_lists as lists
 from engine.manga.local_cbz import SOURCE, _archive_members, _metadata, split_chapters
-from server import edition_links, manga_api, shelf_catalog, state
+from server import edition_links, manga_api, manga_metadata, shelf_catalog, state
 from server.imported_file import open_original
 
 bp = Blueprint("manga_read_lists", __name__)
@@ -79,6 +79,7 @@ def catalog(scope=None):
         # at the edition's first chapter. Other folders remain manually selectable.
         volumes, episodes = split_chapters(rows.values())
         first = next(iter(volumes or episodes), {}).get("id")
+        personal_series = manga_metadata.display_values(source, cid).get("series")
         for key, row in rows.items():
             if key not in copies:
                 continue
@@ -94,7 +95,7 @@ def catalog(scope=None):
             books.append(dict(target=dict(source=source, comic_id=cid, chapter_id=key),
                               title=title, chapter=label, filename=info.get("filename", ""),
                               edition=labels.get((state.manga_identity_source(source), cid), ""),
-                              series=str(info.get("series") or title), number=str(issue or ""),
+                              series=str(personal_series or info.get("series") or title), number=str(issue or ""),
                               volume=str(info.get("volume") or ""), year=str(year or "")))
     return lists.Catalog(books)
 

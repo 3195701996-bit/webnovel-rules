@@ -1,7 +1,10 @@
 """User-confirmed display metadata lives separately from crawler-owned catalogs."""
+from contextlib import contextmanager
+from pathlib import Path
 import hashlib
 import json
 import os
+import re
 
 from .app_utils import atomic_write, text_write_lock
 from .epub_assets import ASSET_NAME
@@ -9,18 +12,39 @@ from .epub_assets import ASSET_NAME
 FILENAME = '_metadata.json'
 
 
+@contextmanager
+def edition_write_lock(path):
+    # Use the same edition lock in the single-book and batch writers, including
+    # when the two windows are handled by different service processes.
+    from .txt_catalog import catalog_change
+    with catalog_change(Path(path).parent), text_write_lock(path):
+        yield
+
+
+def valid_bulk_receipts(receipts):
+    # Only ownership is stored alongside the edition. Values stay in the library batch log.
+    return isinstance(receipts, dict) and all(
+        isinstance(batch, str) and re.fullmatch(r"[0-9a-f]{32}", batch)
+        and isinstance(fields, list) and 0 < len(fields) <= 3
+        and all(isinstance(f, str) and f in ("author", "series", "description") for f in fields)
+        and len(fields) == len(set(fields))
+        for batch, fields in receipts.items()
+    )
+
+
 def _valid_record(saved, book_url):
     if not isinstance(saved, dict):
         return False
     manual = saved.get('metadata')
     external = saved.get('catalog_fields', {})
-    limits = {'name': 300, 'author': 300, 'intro': 8000, 'epub_cover': 70}
+    limits = {'name': 300, 'author': 300, 'intro': 8000, 'series': 300, 'epub_cover': 70}
     return (type(saved.get('version')) is int and saved['version'] == 1 and bool(book_url)
             and saved.get('book_url') == book_url and isinstance(manual, dict)
+            and valid_bulk_receipts(saved.get('bulk_receipts', {}))
             and isinstance(external, dict) and not set(manual) - {'name', 'author'}
             and not set(external) - limits.keys()
             and all(isinstance(v, str) and len(v) <= 300 for v in manual.values())
-            and (bool(manual.get('name', '').strip()) or (not manual and bool(external)))
+            and (bool(manual.get('name', '').strip()) or (not manual and bool(external or saved.get('bulk_receipts'))))
             and all(isinstance(v, str) and v.strip() and len(v) <= limits[k] for k, v in external.items())
             and ('epub_cover' not in external or bool(ASSET_NAME.fullmatch(external['epub_cover']))))
 
@@ -73,7 +97,7 @@ def save_metadata(state_path, revision, fields):
     fields = {key: ' '.join(value.split()) for key, value in fields.items()}
     if any(value.lower().startswith(('http://', 'https://')) for value in fields.values()):
         raise ValueError('网址不能作为修复后的书名或作者')
-    with text_write_lock(state_path):
+    with edition_write_lock(state_path):
         state, current = metadata_snapshot(state_path)
         if revision != current:
             raise RuntimeError('本地信息已变化，请重新预览')
@@ -92,7 +116,10 @@ def save_metadata(state_path, revision, fields):
         saved = {'version': 1, 'book_url': info['book_url'], 'metadata': merged}
         if os.path.isfile(sidecar):
             with open(sidecar, encoding='utf-8') as stream:
-                external = json.load(stream).get('catalog_fields', {})
+                previous = json.load(stream)
+                external = previous.get('catalog_fields', {})
+            if previous.get('bulk_receipts'):
+                saved['bulk_receipts'] = previous['bulk_receipts']
             remaining = {k: v for k, v in external.items() if k not in fields}
             if remaining:
                 saved['catalog_fields'] = remaining

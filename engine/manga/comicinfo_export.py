@@ -370,7 +370,7 @@ def write_imported_comicinfo_cbz(
                 [],
                 direction,
             )
-        for key, tag in (("title", "Title"), ("description", "Summary")):
+        for key, tag in (("title", "Title"), ("description", "Summary"), ("series", "Series")):
             _field(root, tag, (overrides or {}).get(key))
         namespace = etree.QName(root).namespace
         title = (

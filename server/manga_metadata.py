@@ -11,7 +11,8 @@ from urllib.parse import quote, urlsplit
 from flask import Blueprint, Response, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from engine.app_utils import atomic_write, text_write_lock
+from engine.app_utils import atomic_write
+from engine.novel_metadata import edition_write_lock, valid_bulk_receipts
 from engine.manga.image_validation import page_info
 from engine.manga.local_cbz import SOURCE as CBZ_SOURCE
 from engine.manga.manager import local_only_work
@@ -57,12 +58,15 @@ def validate_record(record, source, comic_id):
         source, comic_id
     ):
         raise ValueError("个人资料与作品版本不匹配")
-    if set(record) != {"source", "comic_id", "revision", "title", "description", "cover_b64"}:
+    if set(record) - {"series", "bulk_receipts"} != {"source", "comic_id", "revision", "title", "description", "cover_b64"}:
         raise ValueError("个人资料字段无效")
     if type(record.get("revision")) is not int or not 0 < record["revision"] < 2**53:
         raise ValueError("个人资料版本无效")
     _validate_text(record.get("title"), "显示名", TITLE_LIMIT)
     _validate_text(record.get("description"), "简介", DESCRIPTION_LIMIT)
+    if not valid_bulk_receipts(record.get("bulk_receipts", {})):
+        raise ValueError("个人资料批次记录无效")
+    _validate_text(record.get("series", ""), "系列", 300)
     cover = record.get("cover_b64")
     if not isinstance(cover, str) or len(cover) > 4 * ((MAX_COVER + 2) // 3):
         raise ValueError("个人封面数据无效")
@@ -96,6 +100,7 @@ def _public(record, data):
         digest = hashlib.sha256(data).hexdigest()
         cover = f"/api/manga/{source}/{key}/personal-metadata/cover?v={digest}"
     return {
+        **({"series": record["series"]} if record.get("series") else {}),
         "title": record["title"],
         "description": record["description"],
         "revision": record["revision"],
@@ -163,7 +168,7 @@ def _source_fields(path, stamp):
         else:
             updated = 0
         return updated, {
-            k: info[k] for k in ("title", "description", "cover") if isinstance(info.get(k), str)
+            k: info[k] for k in ("title", "description", "cover", "series") if isinstance(info.get(k), str)
         }
     except (ValueError, OSError, KeyError, TypeError, AttributeError, RecursionError):
         return 0, {}
@@ -204,6 +209,8 @@ def display_row(source, comic_id, row, *, values=None):
         values = display_values(source, comic_id)
     if values["revision"]:
         original = source_fields(source, comic_id)
+        if values.get("series"):
+            row["series"] = values["series"]
         row["title"] = values["title"] or original.get("title") or row.get("title") or comic_id
         if values["description"] or "description" in row:
             row["description"] = values["description"] or original.get(
@@ -305,7 +312,8 @@ def _save(source, comic_id):
         new_cover = b""
 
     path = record_path(source, comic_id)
-    with text_write_lock(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with edition_write_lock(path):
         try:
             old = read_record(source, comic_id)
             data = validate_record(old, source, comic_id)[0] if old is not None else b""
@@ -326,6 +334,9 @@ def _save(source, comic_id):
             "description": description,
             "cover_b64": base64.b64encode(data).decode("ascii"),
         }
+        for extra in ("series", "bulk_receipts"):
+            if old and extra in old:
+                record[extra] = old[extra]
         # Keep even a cleared edition's revision, so a stale editor cannot resurrect it.
         atomic_write(path, record)
         return _public(record, data)

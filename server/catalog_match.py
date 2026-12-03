@@ -81,6 +81,11 @@ class Edition:
             self.guard = self.record = manga.record_path(source, key)
             self.journal = self.record.parent.parent / "_catalog_match_undo" / self.record.name
 
+    def write_lock(self):
+        if not self.novel:
+            self.guard.parent.mkdir(parents=True, exist_ok=True)
+        return novel_metadata.edition_write_lock(self.guard)
+
     def snapshot(self):
         record = read(self.record)
         if self.novel:
@@ -115,12 +120,14 @@ class Edition:
             result = {**record, "catalog_fields": extra}
             if not extra:
                 result.pop("catalog_fields")
-                if not result["metadata"]:
+                if not result["metadata"] and not result.get("bulk_receipts"):
                     return None
             if not novel_metadata._valid_record(result, result["book_url"]):
                 raise ValueError("小说资料格式无效")
             return result
         result = {**record, **fields, "revision": record["revision"] + 1}
+        if result.get("series") is None:
+            result.pop("series", None)
         manga.validate_record(result, *self.target)
         return result
 
@@ -238,13 +245,17 @@ def apply_catalog_fields(data, book):
     return book.status()
 
 
+def restorable_fields(before, after, current):
+    return {key: value for key, value in before.items() if digest(current.get(key)) == after[key]}
+
+
 def restore_catalog_fields(data, book):
     old, _, rev = book.snapshot()
     active = book.active(old)
     if data.get("revision") != rev or not active:
         raise Conflict("恢复点或本地资料已变化，请重新读取")
     current = book.values(old)
-    same = {k: v for k, v in active["before"].items() if digest(current.get(k)) == active["after"][k]}
+    same = restorable_fields(active["before"], active["after"], current)
     if not same:
         raise Conflict("匹配过的字段已有新编辑，已保留当前资料")
     result = book.updated(old, same)
@@ -299,7 +310,7 @@ def match(key, source):
             elif action == "preview":
                 result = preview(book, recall(data.get("candidate"), book.target, "candidate"))
             elif action in ("apply", "restore"):
-                with text_write_lock(book.guard):
+                with book.write_lock():
                     result = apply_catalog_fields(data, book) if action == "apply" else restore_catalog_fields(data, book)
             else:
                 raise ValueError("未知书目操作")

@@ -1623,6 +1623,7 @@ def api_book_detail(book_key):
         "book_url": book_url,
         "content_topics": imported_content_topics(d, info, imported) if imported else info.get("content_topics", []),
         "intro": info.get("intro", ""),
+        "series": info.get("series", ""),
         "cover_asset": cover_asset or None,
         "total": len(chapters),
         "done": done,
