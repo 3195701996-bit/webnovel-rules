@@ -1600,22 +1600,6 @@ private fun MarkMangaPageSettled(index: Int, settled: MutableMap<Int, Boolean>, 
 }
 
 @Composable
-private fun FailedMangaPage(index: Int, attempt: Int, modifier: Modifier, retry: () -> Unit) {
-    // A new Coil request removes the error slot while loading. The caller owns the
-    // per-page attempt so returning to this slot cannot restart the backoff budget.
-    if (attempt < 2) LaunchedEffect(index, attempt) {
-        delay(if (attempt == 0) 3000 else 8000)
-        retry()
-    }
-    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("第 ${index + 1} 页加载失败" + if (attempt < 2) "，自动重试中…" else "",
-            color = WnColors.danger, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        OutlinedButton(onClick = retry, modifier = Modifier.testTag("manga_page_retry_$index")) { Text("重试这一页") }
-    }
-}
-
-@Composable
 private fun rememberMangaMatte(background: MangaPageBackground, drawable: Drawable): Color =
     remember(background, drawable) {
         val argb = if (background == MangaPageBackground.Adaptive) mangaEdgeArgb(drawable) else background.fixedArgb
@@ -1815,11 +1799,12 @@ fun MangaReaderScreen(
     val cache = remember(source, comicId, localCatalog) { mutableStateMapOf<String, MangaChapterPages>() }
     // 页加载失败 → 就地**重试**（§8.C"图片失败重试"）：计数器进 ImageRequest 参数，
     // 参与 Coil 的缓存键 → 点一次就真的重新拉这张图，不必退出章节再进来。
+    val pageCooldowns = remember(ep, source, comicId, localCatalog) { MangaPageCooldowns(ep.imagePort) }
     val retryTick = remember(source, comicId, localCatalog) { mutableStateMapOf<String, Int>() }
     // 注意：d / ch 只在渲染分支里可见，所以这两个助手显式接参（不靠闭包捕获）
     fun pageRequest(src: String, cid: String, chapterId: String,
                     p: MangaChapterPages, i: Int): ImageRequest {
-        val tick = retryTick["$chapterId:$i"] ?: 0
+        val tick = retryTick["$chapterId:${p.originalPage(i + 1)}"] ?: 0
         val url = resolveMangaPageUrl(ep.imagePort, src, cid, chapterId,
             p.entries.getOrNull(i), p.originalPage(i + 1) - 1, tick, localCatalog)
         return ImageRequest.Builder(ctx)
@@ -1839,10 +1824,6 @@ fun MangaReaderScreen(
             .memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
     }
 
-    fun retryPage(chapterId: String, index: Int, attempt: Int) {
-        val key = "$chapterId:$index"
-        if ((retryTick[key] ?: 0) == attempt) retryTick[key] = attempt + 1
-    }
     val scope = rememberCoroutineScope()
     val bg = WnColors.bg
     /**
@@ -2456,6 +2437,13 @@ fun MangaReaderScreen(
                             else listState.layoutInfo.visibleMangaSlots(p.count, zoom, panOffset)
                         }
                     }
+                    fun retryPage(index: Int, attempt: Int, model: ImageRequest) {
+                        if (leaving || openRequest != renderedRequest || index !in visible) return
+                        val key = "${ch.id}:${p.originalPage(index + 1)}"
+                        if ((retryTick[key] ?: 0) == attempt && pageCooldowns.allowRetry(model)) {
+                            retryTick[key] = attempt + 1
+                        }
+                    }
                     val settled = remember { mutableStateMapOf<Int, Boolean>() }
                     val pageVisible = if (guide.slot >= 0) guide.displayed[guide.slot] != null else visible.any { settled[it] == true }
                     val chapterVisible = gapPrompt == null && !leaving && !loading && loadedChapterId == ch.id &&
@@ -2472,7 +2460,7 @@ fun MangaReaderScreen(
                     }
                     val window by remember(listState, pagerState, reversedOnScreen) {
                         derivedStateOf {
-                            if (loading || loadedChapterId != ch.id || progressSliderDragging || readerSeekPage != 0 ||
+                            if (leaving || loading || openRequest != renderedRequest || loadedChapterId != ch.id || progressSliderDragging || readerSeekPage != 0 ||
                                 guide.slot >= 0 || !visible.all { it in settled }) IntRange.EMPTY
                             else mangaPrefetchWindow(visible, p.count, prefs.mangaPrefetchPages)
                         }
@@ -2488,7 +2476,9 @@ fun MangaReaderScreen(
                             // cancels this effect. Read the live window before each dispatch.
                             coroutineContext.ensureActive()
                             if (i !in window) break
-                            val request = pageRequest(d.source, d.comicId, ch.id, p, i).newBuilder()
+                            val model = pageRequest(d.source, d.comicId, ch.id, p, i)
+                            if (pageCooldowns[model] != null) continue
+                            val request = model.newBuilder()
                             if (paged) {
                                 val range = spreads[screenForPage[i]]
                                 val width = if (range.first == range.last) viewport.width else (viewport.width + 1) / 2
@@ -2496,7 +2486,9 @@ fun MangaReaderScreen(
                             } else {
                                 request.size(coil.size.Dimension(viewport.width), coil.size.Dimension.Undefined)
                             }
-                            loader.execute(request.build())
+                            val result = loader.execute(request.build())
+                            coroutineContext.ensureActive()
+                            if (result is coil.request.ErrorResult) pageCooldowns.record(model, result.throwable)
                         }
                     }
                     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
@@ -2582,7 +2574,7 @@ fun MangaReaderScreen(
                                     for (i in order) key(i) {
                                         if (i !in visible) {
                                             Spacer(Modifier.weight(1f).fillMaxHeight())
-                                        } else SubcomposeAsyncImage(
+                                        } else RetryableMangaPage(
                                             model = displayPage(d.source, d.comicId, ch.id, p, i),
                                             imageLoader = loader,
                                             contentDescription = p.pageDescription(i),
@@ -2602,13 +2594,12 @@ fun MangaReaderScreen(
                                                     CircularProgressIndicator(strokeWidth = 2.dp)
                                                 }
                                             },
-                                            error = {
-                                                MarkMangaPageSettled(i, settled)
-                                                val attempt = retryTick["${ch.id}:$i"] ?: 0
-                                                FailedMangaPage(i, attempt, Modifier.fillMaxSize()) {
-                                                    retryPage(ch.id, i, attempt)
-                                                }
-                                            },
+                                            failureModifier = Modifier.fillMaxSize(),
+                                            index = i,
+                                            attempt = retryTick["${ch.id}:${p.originalPage(i + 1)}"] ?: 0,
+                                            cooldowns = pageCooldowns,
+                                            onRetry = { attempt, model -> retryPage(i, attempt, model) },
+                                            markFailed = { MarkMangaPageSettled(i, settled) },
                                         )
                                     }
                                 }
@@ -2651,7 +2642,7 @@ fun MangaReaderScreen(
                             else Modifier.fillMaxWidth().aspectRatio(knownRatio ?: 0.7f)
                             if (i !in visible) {
                                 Spacer(placeholder)
-                            } else SubcomposeAsyncImage(
+                            } else RetryableMangaPage(
                                 model = displayPage(d.source, d.comicId, ch.id, p, i),
                                 imageLoader = loader,
                                 contentDescription = p.pageDescription(i),
@@ -2677,13 +2668,12 @@ fun MangaReaderScreen(
                                         CircularProgressIndicator(strokeWidth = 2.dp)
                                     }
                                 },
-                                error = {
-                                    MarkMangaPageSettled(i, settled)
-                                    val attempt = retryTick["${ch.id}:$i"] ?: 0
-                                    FailedMangaPage(i, attempt, Modifier.fillMaxWidth().padding(8.dp)) {
-                                        retryPage(ch.id, i, attempt)
-                                    }
-                                },
+                                failureModifier = Modifier.fillMaxWidth().padding(8.dp),
+                                index = i,
+                                attempt = retryTick["${ch.id}:${p.originalPage(i + 1)}"] ?: 0,
+                                cooldowns = pageCooldowns,
+                                onRetry = { attempt, model -> retryPage(i, attempt, model) },
+                                markFailed = { MarkMangaPageSettled(i, settled) },
                             )
                         }
                         item {

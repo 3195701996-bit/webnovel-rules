@@ -24,6 +24,7 @@ internal class MangaPrefetchFixture(
     private val pageImage: ((Int) -> ByteArray)? = null,
 ) : Closeable {
     @Volatile var imageStatus: ((Uri) -> Int)? = null
+    @Volatile var imageRetryAfter: ((Uri) -> String?)? = null
     val root = "/api/manga/$source/$book"
     val requests = CopyOnWriteArrayList<Uri>()
     val failManifests = AtomicInteger()
@@ -124,7 +125,9 @@ internal class MangaPrefetchFixture(
         }
         try {
             socket.getOutputStream().apply {
-                write("HTTP/1.1 $code Result\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                val retryAfter = if (code >= 400 && "/img/" in path) imageRetryAfter?.invoke(uri) else null
+                val headers = retryAfter?.let { "Retry-After: $it\r\nCache-Control: no-store\r\n" }.orEmpty()
+                write("HTTP/1.1 $code Result\r\n${headers}Content-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
                 write(body)
                 flush()
             }
