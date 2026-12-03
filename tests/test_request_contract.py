@@ -197,6 +197,16 @@ def test_volume_export_preview_and_save_contracts_in_real_sources():
     assert T.compare({preview: routes[preview]}, calls, optional={}) == ([], [], {preview: choices})
 
 
+def test_offline_reserve_settings_and_reader_send_their_own_keys():
+    base = "/api/manga/*/*/offline-reserve"
+    expected = {base: {"enabled"}, base + "/advance": {"chapter_id", "next_ids", "title", "cover"}}
+    routes = T.server_routes()
+    assert {path: routes[path][0] for path in expected} == expected
+    calls = [call for call in T.client_calls() if call[0] == "MangaOfflineReserve.kt"]
+    assert len(calls) == 2 and all(call[6] for call in calls)
+    assert {call[3]: call[5] for call in calls} == expected
+
+
 def test_reading_priority_daily_plan_and_alias_search_contracts_in_real_sources():
     expected = {
         "/api/manga/*/*/download/reading-priority": ("MangaScreens.kt", {"chapter_id", "next_id"}),

@@ -365,6 +365,23 @@ class _WriteBranch(ast.NodeTransformer):
             return ast.Constant(not node.operand.value)
         return node
 
+    def visit_BoolOp(self, node):
+        self.generic_visit(node)
+        values = []
+        stop_value = isinstance(node.op, ast.Or)
+        for value in node.values:
+            if isinstance(value, ast.Constant) and type(value.value) is bool:
+                if value.value == stop_value:
+                    values.append(value)
+                    break
+                if value is not node.values[-1]:
+                    continue
+            values.append(value)
+        if len(values) == 1:
+            return values[0]
+        node.values = values
+        return node
+
     def visit_If(self, node):
         self.generic_visit(node)
         if isinstance(node.test, ast.Constant):

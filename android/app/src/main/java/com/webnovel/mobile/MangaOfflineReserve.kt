@@ -137,7 +137,7 @@ internal fun AdvanceMangaReserve(gateway: MangaSearchGateway, port: Int, detail:
         val catalog = detail.readingChapters
         val current = catalog.getOrNull(index)?.id ?: return@LaunchedEffect
         val next = catalog.subList(index + 1, minOf(index + 3, catalog.size)).map { it.id }
-        val path = mangaPath(detail.source, detail.comicId, "/offline-reserve")
+        val reservePath = mangaPath(detail.source, detail.comicId, "/offline-reserve")
         withFrameNanos { }
         val body = JSONObject().put("chapter_id", current).put("next_ids", JSONArray(next))
             .put("title", detail.title).put("cover", detail.cover).toString()
@@ -148,10 +148,10 @@ internal fun AdvanceMangaReserve(gateway: MangaSearchGateway, port: Int, detail:
             if (!shouldCheck) return@collect
             try {
                 advanceLock.withLock {
-                    val status = gateway.httpText(port, path).reserveStatus()
+                    val status = gateway.httpText(port, reservePath).reserveStatus()
                     if (!status.available || !status.enabled) return@withLock
                     if (status.requested == next && status.state in setOf("ready", "end", "paused")) return@withLock
-                    val response = gateway.httpPost(port, "$path/advance", body)
+                    val response = gateway.httpPost(port, "$reservePath/advance", body)
                     if (response.code == 409) notice("目录已变化，请重新打开完整目录。")
                     else {
                         response.reserveStatus()
