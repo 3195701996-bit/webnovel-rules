@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>导出离线有声副本</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<style>
+.audio-export {max-width:48rem;margin:auto;padding:1rem}.audio-export h1{font-size:1.5rem}
+.audio-export fieldset{margin:1rem 0;padding:.75rem;border:1px solid var(--border)}
+.audio-export label{display:block;padding:.35rem 0}.audio-export select{max-width:100%}
+.audio-export nav,.audio-export .actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}
+.audio-export li{margin:.5rem 0;overflow-wrap:anywhere}
+</style></head><body class="reader-shell shell-child">
+{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
+<main class="audio-export" id="shell-main" data-key="{{ book_key }}">
+<a href="{{ url_for('novel_detail_page', key=book_key) }}">返回作品</a>
+<h1>导出离线有声副本</h1><p id="book"></p>
+<p>使用这台服务器已安装的声音朗读本地正文，每章保存为一份 M4B，可放入手机的本地有声书架。</p>
+<fieldset id="settings" disabled><legend>选择声音和章节</legend>
+<label>本机声音 <select id="voice"></select></label>
+<form id="filter"><label>筛选章节 <input id="query" type="search"></label><button class="btn">查找</button></form>
+<div id="chapters"></div>
+<nav aria-label="目录分页"><button class="btn" id="prev">上一页</button><span id="pages"></span><button class="btn" id="next">下一页</button></nav>
+<span id="count"></span>
+</fieldset>
+<div class="actions"><button class="btn primary" id="start" disabled>生成所选章节</button><button class="btn" id="cancel" hidden>取消生成</button></div>
+<p role="status" id="status" aria-live="polite"></p><ul id="tracks" aria-label="导出文件"></ul>
+<button class="btn" id="clear" disabled>清理本书导出暂存</button>
+</main><script src="/static/js/chapter_audio.js"></script></body></html>

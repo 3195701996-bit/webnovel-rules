@@ -21,3 +21,6 @@ cryptography>=42,<51
 
 # Inspect RAR4 solid comic metadata before decoding entries.
 rarfile>=4.5,<5
+
+# Title and track metadata for macOS local speech exports.
+mutagen>=1.47,<2 ; sys_platform == "darwin"
