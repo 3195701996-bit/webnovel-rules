@@ -16,7 +16,7 @@ from PIL import Image, ImageStat, ImageOps, ImageFilter
 MAX_BYTES = 4 << 20
 MAX_SIDE = 2048
 _gate = threading.BoundedSemaphore(2)
-LANG = {"en": "eng", "zh": "chi_sim", "zh-Hant": "chi_tra", "ja": "jpn"}
+LANG = {"en": "eng", "zh": "chi_sim", "zh-vert": "chi_sim", "zh-Hant": "chi_tra", "ja": "jpn"}
 
 
 class Unavailable(Exception):
@@ -91,7 +91,7 @@ def _group_lines(gray, lines):
     return boxes
 
 
-def regions(image, lines, direction):
+def regions(image, lines, direction, *, columns=False):
     if direction not in ("ltr", "rtl"):
         raise ValueError("阅读方向无效")
     if not lines:
@@ -119,11 +119,13 @@ def regions(image, lines, direction):
             len(panels),
         )
         within[idx].append(box)
-    ordered = [
-        row
-        for band in within
-        for row in _line_order(_group_lines(gray, band), direction == "rtl")
-    ]
+    ordered = []
+    for band in within:
+        # A restored upright column already owns its balloon rectangle. Joining two
+        # nearby columns vertically could erase artwork between different balloons.
+        grouped = ([box for col in band for box in _group_lines(gray, [col])]
+                   if columns else _group_lines(gray, band))
+        ordered.extend(_line_order(grouped, direction == "rtl"))
     return [
         dict(
             x=x / image.width,
@@ -136,9 +138,13 @@ def regions(image, lines, direction):
     ][:100]
 
 
-def mobile_groups(data, lines_json, direction):
+def mobile_groups(data, lines_json, direction, columns=""):
+    lines = json.loads(lines_json)
+    if columns:
+        from engine.manga.vertical_dialogue import restore
+        lines = restore(lines, json.loads(columns))
     return json.dumps(
-        regions(page_image(bytes(data)), json.loads(lines_json), direction),
+        regions(page_image(bytes(data)), lines, direction, columns=bool(columns)),
         ensure_ascii=False,
     )
 
@@ -225,6 +231,14 @@ def recognize(data, language, direction):
             if result.returncode:
                 raise Unavailable("识别失败，请检查 Tesseract 是否安装了所选语言包")
             return _read_lines(result.stdout.decode("utf-8"))
+
+        if language == "zh-vert":
+            from engine.manga import vertical_dialogue
+            strip, mapping = vertical_dialogue.sheet(image)
+            if not mapping:
+                return []
+            rows = [row[:5] for row in read_region(strip, "6") if row[5] >= 45]
+            return regions(image, vertical_dialogue.restore(rows, mapping), direction, columns=True)
 
         rows = read_region(candidate, "11")
         good = [row[:5] for row in rows if row[5] >= 58]

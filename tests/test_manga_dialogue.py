@@ -62,3 +62,13 @@ def test_source_unavailable_bounds_and_invalid_language(monkeypatch):
     assert post(img, "?lang=missing").status_code == 400
     monkeypatch.setattr(shutil, "which", lambda _: None)
     assert "未安装" in post(img).json["error"]
+
+
+def test_separate_upright_balloons_on_the_same_axis():
+    from engine.manga.vertical_dialogue import restore
+
+    boxes = [(30, 12, 56, 102), (30, 126, 56, 216)]
+    lines = restore([(3, 10, 90, 44, "春 风"), (4, 82, 88, 115, "夏 雨")], boxes)
+    result = dialogue.regions(Image.new("L", (160, 240), 255), lines, "rtl", columns=True)
+    assert [row["text"] for row in result] == ["春风", "夏雨"]
+    assert [(round(row["y"]*240), round(row["h"]*240)) for row in result] == [(12, 90), (126, 90)]
