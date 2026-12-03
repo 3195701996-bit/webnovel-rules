@@ -69,3 +69,9 @@ def test_detail_and_page_list_available_when_first_two_image_hosts_time_out(isol
     second_page = client.get(path + '/img/1')
     assert second_page.status_code == 200 and second_page.data == image.data
     assert len(attempts) == 4 and attempts[-1] == urlsplit(third).hostname
+
+    # A stale client page number is not a failed image transfer.
+    for _ in range(2):
+        missing = client.get(path + '/img/2')
+        assert missing.status_code == 404 and 'Retry-After' not in missing.headers
+    assert len(attempts) == 4

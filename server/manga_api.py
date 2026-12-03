@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 from engine.manga import source_packages as packages
 from flask import g, Blueprint, current_app, jsonify, request, abort, Response, url_for
+from werkzeug.exceptions import NotFound
 
 from engine.komga_client import KomgaError
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
@@ -5709,6 +5710,8 @@ def api_manga_image(source, comic_id, chapter_id, idx):
         _resp = _serve_remote_image(ad, source, comic_id, chapter_id, idx)
         _fl.ok = True
         return _resp
+    except NotFound:
+        return _err_json("当前章节目录没有这一页，请重新打开章节", 404)
     except KomgaError as exc:
         return _err_json(str(exc), exc.status)
     except Exception as e:
