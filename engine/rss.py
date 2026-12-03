@@ -147,6 +147,27 @@ def _atom_text(entry, key):
     return _content(node, {"text/html": "html", "application/xhtml+xml": "xhtml"}.get(kind, kind))
 
 
+def _enclosure(node, ns, base):
+    atom = ns == ATOM
+    for item in node.findall(ns + ("link" if atom else "enclosure")):
+        if atom and item.get("rel") != "enclosure":
+            continue
+        url = address(item.base or base, item.get("href" if atom else "url"))
+        if not url or len(url) > 4096 or opds.excluded_official_edition(url):
+            continue
+        mime = item.get("type", "").partition(";")[0].strip().lower()
+        fmt = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4b",
+               "audio/x-m4b": "m4b", "audio/x-m4a": "m4b"}.get(mime)
+        if not fmt and mime in ("", "application/octet-stream"):
+            fmt = urlsplit(url).path.lower().rsplit(".", 1)[-1]
+        if fmt not in ("mp3", "m4b"):
+            continue
+        length = item.get("length", "").strip()
+        size = int(length) if re.fullmatch(r"[0-9]{1,18}", length) else 0
+        return {"url": url, "format": fmt, "size": size or None}
+    return None
+
+
 def _entry(node, ns, base, feed_author, withheld_ids):
     if ns == ATOM:
         link = ""
@@ -185,17 +206,22 @@ def _entry(node, ns, base, feed_author, withheld_ids):
             title = _content(node.find(ns + "title"), "html")
             full = _content(node.find(CONTENT), "html")
             content = full or _content(node.find(ns + "description"), "html")
-        if not (title or content or link):
+        enclosure = None if withheld else _enclosure(node, ns, base)
+        if not (title or content or link or enclosure):
             return None
-        fingerprint = fingerprint or f"{title}\x00{published}\x00{author}\x00{content}"
+        if not fingerprint:
+            fingerprint = enclosure["url"] if enclosure and not (title or content) else f"{title}\x00{published}\x00{author}\x00{content}"
     eid = hashlib.sha256(fingerprint.encode()).hexdigest()
     if withheld:
         withheld_ids.add(eid)
         return None
-    return {"id": eid, "title": " ".join(title.split()) or "无标题文章",
-            "catalog_id": identity if identity.lower().startswith(("https://", "http://")) else "",
-            "author": " ".join(author.split()), "published": published, "link": link, "text": content,
-            "feed_kind": "content" if full else ("summary" if content else "link")}
+    row = {"id": eid, "title": " ".join(title.split()) or "无标题文章",
+           "catalog_id": identity if identity.lower().startswith(("https://", "http://")) else "",
+           "author": " ".join(author.split()), "published": published, "link": link, "text": content,
+           "feed_kind": "content" if full else ("summary" if content else "link")}
+    if enclosure:
+        row["enclosure"] = enclosure
+    return row
 
 
 def _rdf_items(root, channel):

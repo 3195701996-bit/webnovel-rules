@@ -160,7 +160,7 @@
       }
       describe(result.feed);
       for (const item of result.items) {
-        const meta = [item.read ? '已读' : '未读', item.author, date(item.published)].filter(Boolean);
+        const meta = [item.read ? '已读' : '未读', item.has_audio && '音频附件', item.author, date(item.published)].filter(Boolean);
         list.append(row(item.title || '无标题文章', pageURL(view.fid, view.unread, item.id), meta.join(' · ')));
       }
       offset = result.next_offset;
@@ -261,6 +261,7 @@
     }
     readState(entry.read);
     toggle.onclick = () => mark(!entry.read);
+    if (entry.has_audio) showRssAudio(panel.querySelector('.audio-attachment'), path + '/audio');
     if (!entry.read && paragraphs.length) view.afterPaint = () => mark(true);
   }
 

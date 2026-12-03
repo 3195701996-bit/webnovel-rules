@@ -76,7 +76,7 @@ internal fun rssOriginalUrl(link: String): String? {
     return link.toHttpUrlOrNull()?.toString()
 }
 
-private class RssRequest {
+internal class RssRequest {
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf("")
@@ -116,7 +116,7 @@ internal fun RssLayout(title: String, back: () -> Unit, busy: Boolean, error: St
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: () -> Unit) {
+internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, openAudio: (String) -> Unit, back: () -> Unit) {
     val dates = rememberRssDates()
     val api = remember(gateway, ep) { RssApi(gateway, ep.port) }
     val scope = rememberCoroutineScope()
@@ -152,7 +152,7 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
     val feed = feeds?.firstOrNull { it.id == selected }
     if (feed != null) {
         key(feed.id) {
-            RssEntries(api, feed, ::update, write = request, launchWrite = { action ->
+            RssEntries(api, feed, ::update, openAudio, write = request, launchWrite = { action ->
                 scope.launch { request.run(action) }
             }, back = { selected = null })
         }
@@ -240,7 +240,7 @@ internal fun RssScreen(gateway: MangaSearchGateway, ep: EngineEndpoint, back: ()
 }
 
 @Composable
-private fun RssEntries(api: RssApi, feed: RssFeed, updateFeed: (RssFeed) -> Unit, write: RssRequest,
+private fun RssEntries(api: RssApi, feed: RssFeed, updateFeed: (RssFeed) -> Unit, openAudio: (String) -> Unit, write: RssRequest,
                        launchWrite: (suspend () -> Unit) -> Unit, back: () -> Unit) {
     val dates = rememberRssDates()
     var unread by rememberSaveable { mutableStateOf(false) }
@@ -275,7 +275,7 @@ private fun RssEntries(api: RssApi, feed: RssFeed, updateFeed: (RssFeed) -> Unit
 
         if (selected != null && page != null) {
             key(selected) {
-                RssReader(api, feed.id, selected, write, updateFeed, mark = { read, onSuccess ->
+                RssReader(api, feed.id, selected, write, updateFeed, openAudio, mark = { read, onSuccess ->
                     launchWrite {
                         val (updatedFeed, updatedEntry) = api.mark(feed.id, selected, read)
                         updateFeed(updatedFeed)
@@ -322,7 +322,7 @@ private fun RssEntries(api: RssApi, feed: RssFeed, updateFeed: (RssFeed) -> Unit
                                     entryId = row.id
                                 }.padding(vertical = 12.dp)) {
                                 Text(row.title, style = MaterialTheme.typography.titleMedium)
-                                Text(listOf(if (row.read) "已读" else "未读", row.author, dates.label(row.published))
+                                Text(listOf(if (row.read) "已读" else "未读", if (row.hasAudio) "音频附件" else "", row.author, dates.label(row.published))
                                     .filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                             }
                             HorizontalDivider()
@@ -340,7 +340,7 @@ private fun RssEntries(api: RssApi, feed: RssFeed, updateFeed: (RssFeed) -> Unit
 
 @Composable
 private fun RssReader(api: RssApi, fid: String, eid: String, write: RssRequest, updateFeed: (RssFeed) -> Unit,
-                      mark: (Boolean, (RssEntry) -> Unit) -> Unit, back: () -> Unit) {
+                      openAudio: (String) -> Unit, mark: (Boolean, (RssEntry) -> Unit) -> Unit, back: () -> Unit) {
     val dates = rememberRssDates()
     val request = remember(api) { RssRequest() }
     val scope = rememberCoroutineScope()
@@ -398,6 +398,7 @@ private fun RssReader(api: RssApi, fid: String, eid: String, write: RssRequest, 
                         SelectionContainer { Text(original, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
+                if (detail.entry.hasAudio) item { RssEpisodeAudio(api, fid, eid, openAudio) }
                 itemsIndexed(blocks) { index, block ->
                     val tag = if (index == 0) "rss_article_text" else "rss_article_text_$index"
                     SelectionContainer {

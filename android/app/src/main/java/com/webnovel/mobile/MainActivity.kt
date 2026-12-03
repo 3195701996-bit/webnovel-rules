@@ -866,7 +866,7 @@ private fun HomeScaffold(
                     is Dest.Audio -> AudiobookScreen(gateway, ready, top.id, pop)
                     Dest.ShelfReadText -> ShelfReadTextScreen(gateway, ready, pop)
                     Dest.DiscoveryFeed -> DiscoveryFeedScreen(gateway, ready, push, pop)
-                    Dest.Rss -> RssScreen(gateway, ready, pop)
+                    Dest.Rss -> RssScreen(gateway, ready, { push(Dest.Audio(it)) }, pop)
                     Dest.SourceGroups -> SourceGroupsScreen(gateway, ready, push, pop)
                     Dest.SavedSearches -> SavedSearchList(gateway, ready, push, pop)
                     is Dest.ReplaySearch -> {

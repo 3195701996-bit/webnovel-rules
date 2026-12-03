@@ -43,6 +43,7 @@ def supplement(database, fid, generation):
                 LEFT JOIN rss_issue_catalog_ids c ON c.feed=a.feed AND c.id=a.id
                 WHERE a.feed=? AND f.generation=? AND f.full_text=1
                   AND a.feed_kind IN ('summary','link') AND a.origin_text='' AND a.link!='' AND a.retry_after<=?
+                  AND NOT EXISTS (SELECT 1 FROM rss_enclosures e WHERE e.feed=a.feed AND e.id=a.id AND e.url=a.link)
                   AND NOT excluded_edition(a.link) AND (c.catalog_id IS NULL OR NOT excluded_edition(c.catalog_id))
                   AND NOT EXISTS (SELECT 1 FROM rss_issue_exclusions x
                                   WHERE x.feed=a.feed AND x.id IN ('',a.id))

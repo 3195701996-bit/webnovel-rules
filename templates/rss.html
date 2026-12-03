@@ -150,6 +150,16 @@
   <article>
     <p class="meta"></p>
     <div class="body"></div>
+    <section class="audio-attachment" aria-label="音频附件" hidden>
+      <h2>音频附件</h2>
+      <p class="audio-details"></p>
+      <form class="audio-download">
+        <label>本集下载上限（KiB）<input type="number" name="budget" min="1" max="2097152" step="1" value="32768" required></label>
+        <button class="btn primary">保存本集音频</button>
+      </form>
+      <p role="status" class="audio-status"></p>
+      <ul class="rows audio-editions"></ul>
+    </section>
     <div class="tools">
       <button type="button" class="btn toggle"></button>
       <a class="btn original" target="_blank" rel="noopener noreferrer" hidden>打开原文（新窗口）</a>
@@ -158,6 +168,7 @@
 </template>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/rss_issue.js"></script>
+<script src="/static/js/rss_audio.js"></script>
 <script src="/static/js/rss.js"></script>
 </body>
 </html>

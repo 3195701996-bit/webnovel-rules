@@ -372,6 +372,7 @@ open class EngineGateway private constructor(private val appContext: Context, pr
                 path == "/api/opds/import" || path.startsWith("/api/sources/repositories/") && path.endsWith("/action") -> 180_000
                 path.startsWith("/api/private-files/") && path.substringBefore('?').endsWith("/save-book") -> 1_800_000
                 path.endsWith("/volume-export/preview") -> 600_000
+                method == "POST" && path.startsWith("/api/rss/") && path.endsWith("/audio") -> 330_000
                 method == "POST" -> 45_000
                 else -> 30_000
             }

@@ -10,8 +10,12 @@ internal data class RssFeed(
 
 internal data class RssEntry(
     val id: String, val title: String, val author: String, val published: String,
-    val link: String, val read: Boolean, val sourceLabel: String = "", val originFailed: Boolean = false,
+    val link: String, val read: Boolean, val sourceLabel: String = "", val originFailed: Boolean = false, val hasAudio: Boolean = false,
 )
+
+internal data class RssAudioDeclaration(val format: String, val size: Long?, val revision: String)
+internal data class RssAudioCopy(val id: String, val format: String, val size: Long, val position: Long, val duration: Long)
+internal data class RssAudioState(val current: RssAudioDeclaration?, val editions: List<RssAudioCopy>, val changed: Boolean)
 
 internal data class RssArticle(val feed: RssFeed, val entry: RssEntry, val text: String)
 internal data class RssRefresh(val feed: RssFeed, val error: String)
@@ -38,7 +42,7 @@ private fun JSONObject.rssFeed() = RssFeed(getString("id"), getString("url"), ge
     getInt("count"), getInt("unread"), getString("updated_at"), getString("last_checked"), getString("error"), optBoolean("full_text"))
 
 private fun JSONObject.rssEntry() = RssEntry(getString("id"), getString("title"), getString("author"),
-    getString("published"), getString("link"), getBoolean("read"), optString("source_label"), optBoolean("origin_failed"))
+    getString("published"), getString("link"), getBoolean("read"), optString("source_label"), optBoolean("origin_failed"), optBoolean("has_audio"))
 
 private fun segment(id: String) = URLEncoder.encode(id, "UTF-8").replace("+", "%20")
 
@@ -89,6 +93,24 @@ internal class RssApi(private val gateway: MangaSearchGateway, private val port:
         val entry = result.getJSONObject("entry")
         return RssArticle(result.getJSONObject("feed").rssFeed(), entry.rssEntry(), entry.getString("text"))
     }
+
+    suspend fun audio(fid: String, eid: String): RssAudioState {
+        val response = gateway.httpText(port, "${entryPath(fid, eid)}/audio").parsed()
+        val current = response.optJSONObject("current")?.let {
+            RssAudioDeclaration(it.getString("format"), if (it.isNull("size")) null else it.getLong("size"), it.getString("revision"))
+        }
+        val rows = response.getJSONArray("editions")
+        val copies = List(rows.length()) { i ->
+            val row = rows.getJSONObject(i)
+            RssAudioCopy(row.getString("id"), row.getString("format"), row.getLong("size"),
+                row.getLong("position_ms"), row.getLong("duration_ms"))
+        }
+        return RssAudioState(current, copies, response.getBoolean("changed"))
+    }
+
+    suspend fun saveAudio(fid: String, eid: String, revision: String, budget: Long): Boolean =
+        gateway.httpPost(port, "/api/rss/${segment(fid)}/entries/${segment(eid)}/audio",
+            JSONObject().put("revision", revision).put("budget_bytes", budget).toString()).parsed().getBoolean("created")
 
     suspend fun mark(fid: String, eid: String, read: Boolean): Pair<RssFeed, RssEntry> {
         val result = gateway.httpPost(port, "/api/rss/${segment(fid)}/entries/${segment(eid)}/read",

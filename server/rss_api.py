@@ -12,10 +12,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from flask import Blueprint, Response, jsonify, render_template, request, send_file
 
 from engine import rss, rss_opml
-from server import rss_fulltext, state
+from server import rss_audio, rss_fulltext, state
 from server.rss_issue import IssueError, IssueRules, make_issue
 
 bp = Blueprint("rss", __name__)
+bp.register_blueprint(rss_audio.bp)
 
 _BASE_SCHEMA = (
     """CREATE TABLE IF NOT EXISTS feeds (
@@ -51,11 +52,12 @@ SELECT f.full_text,f.id, f.url, f.title, f.updated_at, f.last_checked, f.error,
        (SELECT count(*) FROM articles WHERE feed=f.id AND read=0) AS unread
 FROM feeds f
 """
-_FIELDS = "id, title, author, published, link, read, origin_failed, " + rss_fulltext.LABEL + " AS source_label"
+_FIELDS = ("id, title, author, published, link, read, origin_failed, "
+           + rss_fulltext.LABEL + " AS source_label, " + rss_audio.HAS_AUDIO + " AS has_audio")
 
 
 def _migrate(db):
-    if db.execute("PRAGMA user_version").fetchone()[0] >= 4:
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 5:
         return
     with db:
         # Two requests may see v2 simultaneously. Recheck after acquiring the write lock.
@@ -74,6 +76,9 @@ def _migrate(db):
         if version < 4:
             rss_fulltext.migrate(db)
             db.execute("PRAGMA user_version=4")
+        if version < 5:
+            rss_audio.migrate(db)
+            db.execute("PRAGMA user_version=5")
 
 
 @contextmanager
@@ -118,7 +123,7 @@ def _feed(db, fid):
 def _article(row):
     if row is None:
         raise Missing
-    return dict(dict(row), read=bool(row["read"]), origin_failed=bool(row["origin_failed"]))
+    return dict(dict(row), has_audio=bool(row["has_audio"]), read=bool(row["read"]), origin_failed=bool(row["origin_failed"]))
 
 
 def _require_object(data):
@@ -150,6 +155,7 @@ def _store(db, fid, title, items):
               (excluded.title,excluded.author,excluded.published,excluded.link,excluded.text,excluded.feed_kind)
     """, (dict(item, feed=fid, ordinal=ordinal + index, feed_kind=item.get("feed_kind", "legacy"))
           for index, item in enumerate(reversed(items), 1)))
+    rss_audio.store_declarations(db, fid, items)
     changed = db.total_changes != before
     db.execute("DELETE FROM rss_issue_exclusions WHERE feed=? AND id=''", (fid,))
     db.executemany("DELETE FROM rss_issue_exclusions WHERE feed=? AND id=?",

@@ -4,7 +4,7 @@ import json
 import re
 import time
 import unicodedata
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from tempfile import SpooledTemporaryFile
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
@@ -394,6 +394,10 @@ def _atom_children(entry, preset, links, dedicated):
     return _publication_children(preset, entry.findtext(ATOM + "id", ""), headings, files, dedicated, audience, age_bands)
 
 
+class ResourceTooLarge(ValueError):
+    pass
+
+
 class CatalogUnavailable(Exception):
     pass
 
@@ -423,9 +427,10 @@ def address(base, href):
 
 
 @contextmanager
-def resource(url, limit, seconds, *, include_charset=False, validate_url=None):
+def resource(url, limit, seconds, *, include_charset=False, validate_url=None, output_file=None):
     deadline = time.monotonic() + seconds
-    with requests.Session() as session, SpooledTemporaryFile(max_size=2 << 20) as output:
+    with (requests.Session() as session,
+          (nullcontext(output_file) if output_file is not None else SpooledTemporaryFile(max_size=2 << 20)) as output):
         session.trust_env = False
         session.proxies.update(proxy_dict() or {})
         for _ in range(6):
@@ -448,11 +453,20 @@ def resource(url, limit, seconds, *, include_charset=False, validate_url=None):
                     continue
                 if response.status_code != 200:
                     raise ResourceHTTPError(url, response.status_code, response.headers.get("Retry-After"))
-                for block in response.iter_content(64 << 10):
+                if output_file is not None:
+                    advertised = response.headers.get("Content-Length", "")
+                    if advertised.isascii() and advertised.isdigit() and int(advertised) > limit:
+                        raise ResourceTooLarge("书目或文件超出单次读取上限")
+                    # Read at most one extra decoded byte to distinguish an exact fit from overflow.
+                    blocks = iter(lambda: response.raw.read(min(64 << 10, limit - output.tell() + 1),
+                                                            decode_content=True), b"")
+                else:
+                    blocks = response.iter_content(64 << 10)
+                for block in blocks:
                     if time.monotonic() >= deadline:
                         raise CatalogUnavailable("书目服务读取超时")
                     if output.tell() + len(block) > limit:
-                        raise ValueError("书目或文件超出单次读取上限")
+                        raise ResourceTooLarge("书目或文件超出单次读取上限")
                     output.write(block)
                 output.seek(0)
                 content_type = response.headers.get("Content-Type", "")
