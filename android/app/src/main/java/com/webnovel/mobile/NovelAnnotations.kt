@@ -125,12 +125,23 @@ internal class AnnotationApi(private val gateway: EngineGateway, private val por
         ExcerptVault.sourceChanged()
     }
 
-    suspend fun export(selected: Map<String, String>, includeNotes: Boolean): NoteExportPayload {
+    suspend fun export(selected: Map<String, String>, includeNotes: Boolean, vaultFields: Boolean = false): NoteExportPayload {
         val items = org.json.JSONArray()
         selected.forEach { (id, revision) -> items.put(JSONObject().put("id", id).put("revision", revision)) }
-        val body = JSONObject().put("items", items).put("include_notes", includeNotes)
+        val body = JSONObject().put("items", items).put("include_notes", includeNotes).put("vault_fields", vaultFields)
         val reply = gateway.httpPost(port, bookPath(key, "/annotations/export"), body.toString())
         return NoteExportPayload.read(reply, selected.keys, includeNotes)
+    }
+
+    suspend fun vaultPreview(id: String, base: String, disk: String, notes: Boolean): JSONObject {
+        val body = JSONObject().put("base", base).put("disk", disk).put("include_notes", notes)
+        return gateway.httpPost(port, bookPath(key, "/annotations/${Uri.encode(id)}/vault-preview"), body.toString()).result()
+    }
+
+    suspend fun vaultMerge(id: String, revision: String, fields: JSONObject, notes: Boolean): String {
+        val body = JSONObject().put("revision", revision).put("fields", fields).put("include_notes", notes)
+        return gateway.httpPost(port, bookPath(key, "/annotations/${Uri.encode(id)}/vault-merge"), body.toString())
+            .result().getString("revision")
     }
 
     suspend fun create(chapter: ChapterContent, range: NoteRange, color: AnnotationColor, note: String) {

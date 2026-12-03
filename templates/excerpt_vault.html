@@ -8,12 +8,14 @@
 .vault label,.vault .btn,.vault select {min-height:48px}.vault label {display:inline-flex;align-items:center;gap:.5rem}
 .vault select {max-width:100%}.vault ul {padding:0;list-style:none}.vault li {border-bottom:1px solid var(--border);padding-block:.5rem}
 .vault p,.vault li,.vault pre {overflow-wrap:anywhere}.vault pre {white-space:pre-wrap}
+.vault fieldset {min-inline-size:0;margin-block:.7rem}.vault fieldset label:has(textarea){display:grid}
+.vault textarea{box-sizing:border-box;width:100%;min-height:5rem}.vault fieldset pre{margin-block:.2rem .75rem}
 </style></head><body class="reader-shell shell-child">
 {% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
 <main class="vault" id="shell-main" tabindex="-1">
 <a class="btn" data-reader-parent href="/library?view=settings">← 返回设置</a>
 <h1>摘录同步到 Obsidian</h1>
-<p>选择本机知识库目录。每条摘录对应一份 Markdown，可在标记块前后写自己的笔记。</p>
+<p>选择本机知识库目录。每条摘录对应一份 Markdown，可在标记块前后写自己的笔记。块内的个人想法和标签可从投递记录逐项核对，引文只读。</p>
 <section><h2>知识库目录</h2>
 <p id="directory"></p><button class="btn" id="choose">选择目录</button>
 <button class="btn" id="authorize" hidden>恢复当前目录授权</button>
@@ -28,4 +30,4 @@
 <button class="btn primary" id="sync" disabled>同步与重试</button> <button class="btn" id="refresh">刷新记录</button>
 <p id="message" role="status"></p><ul id="records"></ul></section>
 </main><script src="/static/js/reader_child_parent.js"></script>
-{% include 'excerpt_vault_scripts.html' %}<script src="/static/js/excerpt_vault_settings.js"></script></body></html>
+{% include 'excerpt_vault_scripts.html' %}<script src="/static/js/excerpt_vault_review.js"></script><script src="/static/js/excerpt_vault_settings.js"></script></body></html>

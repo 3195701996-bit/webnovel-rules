@@ -56,8 +56,14 @@ window.excerptVault = (() => {
     return exclusive(async () => {
       const vault = await active();
       if (vault?.id !== id) throw Error('目录已切换，请刷新。');
+      const notesChanged = 'notes' in changes && vault.notes !== changes.notes;
       Object.assign(vault, changes);
       await db('vaults', 'put', vault);
+      if (notesChanged) {
+        for (const job of await jobs(id)) {
+          if (job.merge) { delete job.merge; await save(job); }
+        }
+      }
     });
   }
   async function select(id, book, item, checked) {
@@ -68,6 +74,7 @@ window.excerptVault = (() => {
       const job = await db('jobs', 'get', key) ||
         {id:key, vault:id, book, annotation:item.id, token, label:item.title};
       job.selected = checked;
+      if (!checked) delete job.merge;
       await save(job);
     });
   }
@@ -93,11 +100,33 @@ window.excerptVault = (() => {
       await excerptVaultFile.sync(vault.handle, job, null, save);
       return '原摘录缺失，保留目标文件';
     }
-    const source = JSON.stringify([title, item.title, item.revision, vault.notes]);
+    if (job.merge && job.merge.notes !== vault.notes) {
+      delete job.merge;
+      await save(job);
+    }
+    if (job.merge) {
+      const intent = job.merge;
+      const target = await excerptVaultFile.inspect(vault.handle, job);
+      if (target.digest !== intent.disk && target.digest !== job.pending?.digest)
+        throw Error('目录文件在核对后已变，请重新对照。');
+      if (job.pending?.merge === intent.id && target.digest === job.pending.digest)
+        await excerptVaultFile.sync(vault.handle, job, null, save);
+    }
+    if (job.merge) {
+      const intent = job.merge;
+      const result = await api(markUrl(job) + '/vault-merge',
+        {revision:intent.revision, fields:intent.fields, include_notes:vault.notes});
+      if (intent.applied !== result.revision) { intent.applied = result.revision; await save(job); }
+      if (item.revision !== result.revision) {
+        item = await api(markUrl(job)).then(r => r.item);
+        if (item.revision !== result.revision) throw Error('本机批注在合并后已变化，请重新对照。');
+      }
+    }
+    const source = JSON.stringify([title, item.title, item.revision, vault.notes, 'fields-v1']);
     let wanted = [job.pending, job.last].find(record => record?.source === source);
     if (!wanted) {
       const data = await api(marksUrl(job.book) + '/export', {
-        items:[{id:item.id, revision:item.revision}], include_notes:vault.notes
+        items:[{id:item.id, revision:item.revision}], include_notes:vault.notes, vault_fields:true
       });
       if (typeof data.markdown !== 'string' || data.items?.length !== 1 || data.items[0].id !== item.id) {
         throw Error('导出响应与所选摘录不符');
@@ -105,6 +134,7 @@ window.excerptVault = (() => {
       const block = excerptVaultFile.block(job, data.markdown);
       wanted = {source, revision:item.revision, notes:vault.notes, digest:await excerptVaultFile.hash(block), block};
     }
+    if (job.merge) wanted = {...wanted, merge:job.merge.id};
     await excerptVaultFile.sync(vault.handle, job, wanted, save);
     return '已同步';
   }
@@ -138,13 +168,58 @@ window.excerptVault = (() => {
             catalogs.delete(job.book);
             job.status = await attempt();
           }
-        } catch (error) { job.status = '待处理：' + error.message; }
+        } catch (error) { job.status = '待处理：' + (job.merge?.applied ? '本机字段已保存，目录文件待核对。' : '') + error.message; }
         if (job.status !== previous) await save(job);
       }
       return selected;
     });
   }
-  return {active, jobs, supported, connect, editVault, select, api, list, sync};
+  async function binding(vaultId, jobId) {
+    const vault = await active(), job = await db('jobs', 'get', jobId);
+    if (!vault || vault.id !== vaultId || job?.vault !== vault.id || !job.selected)
+      throw Error('绑定已变化，请刷新记录。');
+    return {vault, job};
+  }
+  const markUrl = job => marksUrl(job.book) + '/' + encodeURIComponent(job.annotation);
+  async function review(vaultId, jobId) {
+    return exclusive(async () => {
+      const {vault, job} = await binding(vaultId, jobId);
+      const common = {vaultId, jobId, name:excerptVaultFile.filename(job), notes:vault.notes};
+      await api(markUrl(job)); // A removed annotation cannot be published as a new copy.
+      if (await vault.handle.queryPermission(mode) !== 'granted') throw Error('请先恢复目录授权。');
+      if (!job.last?.block || job.last.notes !== vault.notes ||
+          await excerptVaultFile.hash(job.last.block) !== job.last.digest)
+        return {...common, copy_only:true, reason:'没有可核对的共同基线，可另存本机摘录。'};
+      let target;
+      try { target = await excerptVaultFile.inspect(vault.handle, job); }
+      catch (error) { return {...common, copy_only:true, reason:error.message}; }
+      const result = await api(markUrl(job) + '/vault-preview',
+        {base:job.last.block, disk:target.managed, include_notes:vault.notes});
+      return {...common, ...result, target, baseDigest:job.last.digest};
+    });
+  }
+  async function accept(review, fields) {
+    return exclusive(async () => {
+      const {vault, job} = await binding(review.vaultId, review.jobId);
+      if (await vault.handle.queryPermission(mode) !== 'granted') throw Error('请先恢复目录授权。');
+      if (review.name !== excerptVaultFile.filename(job) || review.notes !== vault.notes)
+        throw Error('绑定或想法选项已变，请重新对照。');
+      if (fields === null) {
+        job.name = 'webnovel-' + job.token + '-' + crypto.randomUUID() + '.md';
+        for (const key of ['last','pending','created','merge','bound']) delete job[key];
+      } else {
+        const target = await excerptVaultFile.inspect(vault.handle, job);
+        if (review.copy_only || job.last?.digest !== review.baseDigest || target.digest !== review.target.digest ||
+            !await target.handle.isSameEntry(review.target.handle)) throw Error('目录文件已变化，请重新对照。');
+        job.merge = {id:crypto.randomUUID(), revision:review.revision, fields, notes:vault.notes, disk:target.digest};
+        // An unpublished older proposal cannot acknowledge this review.
+        delete job.pending;
+      }
+      job.status = '等待投递';
+      await save(job);
+    });
+  }
+  return {active, jobs, supported, connect, editVault, select, api, list, sync, review, accept};
 })();
 
 (() => {

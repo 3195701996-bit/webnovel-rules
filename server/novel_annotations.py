@@ -6,6 +6,7 @@ import sqlite3
 
 from flask import Blueprint, Response, jsonify, render_template, request
 
+from engine import excerpt_merge
 from engine import novel_annotations as marks
 from engine import annotation_archive, annotation_topics, book_transfer, vocabulary, vocabulary_anki
 from engine.novel_locations import LocationError
@@ -115,7 +116,26 @@ def export_marks(book_key):
     body = _body()
     with _book(book_key) as (directory, data):
         result = marks.export(directory, data, body.get("items"), body.get("include_notes", False))
+        if body.get("vault_fields") is True:
+            result["markdown"] = excerpt_merge.markdown(directory, data, result, body.get("include_notes", False))
     return jsonify(ok=True, **result)
+
+
+@bp.post("/api/books/<book_key>/annotations/<ident>/vault-preview")
+def vault_preview(book_key, ident):
+    body = _body(1024 * 1024)
+    with _book(book_key) as (directory, data):
+        item = marks.get_item(directory, data, ident)
+        result = excerpt_merge.preview(book_key, item, body.get("base"), body.get("disk"), body.get("include_notes"))
+    return jsonify(ok=True, **result)
+
+
+@bp.post("/api/books/<book_key>/annotations/<ident>/vault-merge")
+def vault_merge(book_key, ident):
+    body = _body()
+    with _book(book_key) as (directory, data):
+        revision = excerpt_merge.apply(directory, data, ident, body.get("revision"), body.get("fields"), body.get("include_notes"))
+    return jsonify(ok=True, revision=revision)
 
 
 @bp.post("/api/books/<book_key>/annotations/readest/export")

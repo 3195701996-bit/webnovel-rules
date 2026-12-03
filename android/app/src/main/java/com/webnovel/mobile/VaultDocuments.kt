@@ -27,7 +27,7 @@ internal class VaultBlock(val token: String) {
     fun range(text: String): IntRange {
         fun marker(line: String): MatchResult {
             val start = if (text.startsWith('\uFEFF')) 1 else 0
-            return Regex("(?:\\A|(?<=\\n))" + Regex.escape(line) + "(?=\\r?\\n|\\z)").findAll(text.substring(start)).singleOrNull()
+            return Regex("(?:\\A|(?<=[\\r\\n]))" + Regex.escape(line) + "(?=[\\r\\n]|\\z)").findAll(text.substring(start)).singleOrNull()
                 ?: error("投递标记缺失或重复，请核对原文件。")
         }
         val shift = if (text.startsWith('\uFEFF')) 1 else 0
@@ -38,7 +38,7 @@ internal class VaultBlock(val token: String) {
     }
 }
 
-internal class VaultTree(private val context: Context, val tree: Uri) {
+internal open class VaultTree(private val context: Context, val tree: Uri) {
     private val resolver get() = context.contentResolver
     private val parent = Docs.buildDocumentUriUsingTree(tree, Docs.getTreeDocumentId(tree))
     private val children = Docs.buildChildDocumentsUriUsingTree(tree, Docs.getTreeDocumentId(tree))
@@ -64,7 +64,7 @@ internal class VaultTree(private val context: Context, val tree: Uri) {
             found
         }
     }
-    fun read(uri: Uri): String = checkNotNull(resolver.openInputStream(uri)).use {
+    open fun read(uri: Uri): String = checkNotNull(resolver.openInputStream(uri)).use {
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(it.readBytes())).toString()
     }
     private fun rename(uri: Uri, name: String): Uri {
@@ -88,7 +88,7 @@ internal class VaultTree(private val context: Context, val tree: Uri) {
         val stage = lookup(".webnovel-$nonce-new.md")
         if (plan.optBoolean("publishing") && dest != null && stage == null) {
             val actual = read(dest)
-            val block = VaultBlock(file.removePrefix("webnovel-").removeSuffix(".md"))
+            val block = VaultBlock(plan.optString("token", file.removePrefix("webnovel-").removeSuffix(".md")))
             if (actual == plan.getString("text") || runCatching {
                     vaultHash(actual.substring(block.range(actual))) == plan.getString("digest")
                 }.getOrDefault(false)) return false
@@ -127,7 +127,7 @@ internal class VaultTree(private val context: Context, val tree: Uri) {
             }
         }
         val disk = dest?.let(::read)
-        val block = VaultBlock(file.removePrefix("webnovel-").removeSuffix(".md"))
+        val block = VaultBlock(plan.optString("token", file.removePrefix("webnovel-").removeSuffix(".md")))
         val expected = plan.getString("digest")
         val landed = disk == target || (disk != null && plan.optBoolean("publishing") && expected.isNotEmpty() &&
             runCatching { vaultHash(disk.substring(block.range(disk))) == expected }.getOrDefault(false))
@@ -160,7 +160,7 @@ internal class VaultTree(private val context: Context, val tree: Uri) {
                 "暂存文件已被编辑，已保留。"
             }
             // Only a transaction's verified staging document is ever truncated.
-            checkNotNull(resolver.openOutputStream(stage, "wt")).use { it.write(target.toByteArray(Charsets.UTF_8)) }
+            writeStage(stage, target.toByteArray(Charsets.UTF_8))
             check(read(stage) == target) { "暂存文件回读不符，请重试。" }
         }
         if (dest != null) {
@@ -187,6 +187,10 @@ internal class VaultTree(private val context: Context, val tree: Uri) {
         check(read(dest) == target) { "投递后回读不符，已保留旧副本。" }
         retireBackup()
         return dest
+    }
+
+    open fun writeStage(uri: Uri, bytes: ByteArray) {
+        checkNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
     }
 
     fun plan(old: String?, doc: Uri?, result: String, revision: String, block: String): JSONObject = JSONObject()

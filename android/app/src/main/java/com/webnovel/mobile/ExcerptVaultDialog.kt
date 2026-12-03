@@ -66,6 +66,7 @@ internal fun ExcerptVaultDialog(api: AnnotationApi, close: () -> Unit) {
     var records by remember { mutableStateOf(emptyMap<String, VaultStatus>()) }
     var busy by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("") }
+    var review by remember { mutableStateOf<VaultReview?>(null) }
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     suspend fun refresh() {
         tree = ExcerptVault.tree(c)
@@ -93,7 +94,18 @@ internal fun ExcerptVaultDialog(api: AnnotationApi, close: () -> Unit) {
     }
     val notes = sources.associateBy { it.id }
     val ids = (notes.keys + records.keys).toList()
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = {
+        if (review == null) close() else if (!busy) review = null
+    }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val snapshot = review
+        if (snapshot != null) {
+            VaultMergeReview(snapshot, busy, message, close = { review = null }) { fields -> run {
+                ExcerptVault.accept(c, api, snapshot, fields)
+                api.syncVault(c)
+                review = null
+            } }
+            return@Dialog
+        }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -125,6 +137,7 @@ internal fun ExcerptVaultDialog(api: AnnotationApi, close: () -> Unit) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                             Text(label)
                             if (status != null) Text(status.message, style = MaterialTheme.typography.bodySmall)
+                            if (status != null && status.filename.isNotEmpty()) Text("另存文件 · " + status.filename)
                             if (mark != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(include, { include = it }, enabled = !busy, modifier = Modifier.testTag("vault_notes_$id"))
@@ -138,6 +151,9 @@ internal fun ExcerptVaultDialog(api: AnnotationApi, close: () -> Unit) {
                                         } }) { Text(if (status?.enabled == true) "保存投递选项" else "开始持续投递") }
                                 }
                             }
+                            if (status?.enabled == true && mark != null) TextButton(enabled = !busy && status.notes == include, onClick = {
+                                run { review = ExcerptVault.review(c, api, id) }
+                            }, modifier = Modifier.testTag("vault_review_$id")) { Text("三方对照") }
                             if (status?.enabled == true) TextButton(enabled = !busy, onClick = { run {
                                 ExcerptVault.configure(c, api.key, id, label, false, status.notes)
                             } }, modifier = Modifier.testTag("vault_stop_$id")) { Text("停止投递并保留文件") }

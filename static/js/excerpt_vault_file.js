@@ -18,7 +18,7 @@ window.excerptVaultFile = (() => {
   function parts(text, id) {
     function boundary(kind) {
       const label = marker(kind, id);
-      const found = [...text.matchAll(new RegExp('(?:^\\uFEFF?|\\n)(' + label + ')(?=\\r?\\n|$)', 'g'))];
+      const found = [...text.matchAll(new RegExp('(?:^\\uFEFF?|[\\r\\n])(' + label + ')(?=[\\r\\n]|$)', 'g'))];
       if (found.length !== 1) throw conflict();
       const end = found[0].index + found[0][0].length;
       return [end - label.length, end];
@@ -36,9 +36,17 @@ window.excerptVaultFile = (() => {
   }
   // Persist pending intent before file creation, and the handle before first write.
   // An existing empty file by itself does not establish ownership.
+  const filename = job => job.name || 'webnovel-' + job.token + '.md';
+  async function inspect(dir, job) {
+    const handle = await existing(dir, filename(job));
+    if (!handle || (job.bound && !await handle.isSameEntry(job.bound))) throw conflict();
+    const {managed} = parts(await contents(handle), job.token);
+    return {handle, managed, digest:await hash(managed)};
+  }
   async function sync(dir, job, wanted, persist) {
-    const name = 'webnovel-' + job.token + '.md';
+    const name = filename(job);
     let handle = await existing(dir, name);
+    if (handle && job.bound && !await handle.isSameEntry(job.bound)) throw conflict();
     let current = handle ? await contents(handle) : null;
     let range, actual;
     if (current !== null) {
@@ -49,20 +57,23 @@ window.excerptVaultFile = (() => {
         range = parts(current, job.token);
         actual = await hash(range.managed);
         if (job.pending && actual === job.pending.digest) {
+          if (job.pending.merge && job.merge?.id === job.pending.merge) delete job.merge;
           job.last = job.pending;
+          job.bound = handle;
           delete job.pending;
           delete job.created;
           await persist(job);
-        } else if (!job.last || actual !== job.last.digest) throw conflict();
+        } else if (actual !== (job.merge ? job.merge.disk : job.last?.digest)) throw conflict();
       }
     } else {
       if (job.last || job.created) throw conflict();
       range = {prefix:'', managed:'', suffix:'\n'};
     }
     if (!wanted) return;  // reconcile a committed write even if its source was removed
-    if (job.last?.digest === wanted.digest) {
-      if (job.pending || job.last.source !== wanted.source) {
+    if (actual === wanted.digest) {
+      if (job.pending || job.merge || job.last?.source !== wanted.source) {
         job.last = wanted;
+        if (wanted.merge === job.merge?.id) delete job.merge;
         delete job.pending;
         await persist(job);
       }
@@ -97,9 +108,11 @@ window.excerptVaultFile = (() => {
       if (!committed) { try { await stream.abort(); } catch {} }
     }
     job.last = wanted;
+    job.bound = handle;
+    if (wanted.merge === job.merge?.id) delete job.merge;
     delete job.pending;
     delete job.created;
     await persist(job);
   }
-  return {token, hash, block, sync};
+  return {token, hash, block, sync, inspect, filename};
 })();

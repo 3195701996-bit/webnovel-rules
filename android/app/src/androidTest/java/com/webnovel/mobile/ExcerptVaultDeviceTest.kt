@@ -16,6 +16,7 @@ import java.io.File
 import java.util.UUID
 
 class ExcerptVaultDeviceTest {
+    @get:Rule val testName = org.junit.rules.TestName()
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val inst get() = InstrumentationRegistry.getInstrumentation()
     private val ctx get() = inst.targetContext
@@ -28,7 +29,10 @@ class ExcerptVaultDeviceTest {
     private val quote = "日落后第十四次测深𠀀"
 
     @Before fun isolated() {
-        Assume.assumeTrue(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.boot.qemu.avd_name").trim() == "Vault094_API35")
+        val merge = testName.methodName == "mergeFieldsFromSafAndRetryAPartialStage"
+        val avd = Shell.run("getprop ro.boot.qemu.avd_name").trim()
+        Assume.assumeTrue(if (merge) ctx.packageName.endsWith(".mergeqa") && avd == "Reader165Merge"
+            else ctx.packageName.endsWith(".inboxqa") && avd == "Vault094_API35")
         ep = runBlocking { (engine.connect() as EngineState.Ready).endpoint }
     }
     @After fun close() { engine.close() }
@@ -176,6 +180,154 @@ class ExcerptVaultDeviceTest {
         File(evidence, "target.txt").writeText("/sdcard/Documents/$folder/$file")
         assertTrue(fixture.edit().putString("tree", tree.toString()).putString("key", key).putString("id", note.id)
             .putString("file", file).commit())
+    }
+
+    @Test fun mergeFieldsFromSafAndRetryAPartialStage() {
+        val run = UUID.randomUUID().toString().take(8)
+        val title = "潮表-$run"
+        val key = import(title, "原版")
+        val item = seed(key, 13, quote)
+        val api = AnnotationApi(engine, ep.port, key)
+        val folder = "Vault165-$run"
+        Shell.run("mkdir -p /sdcard/Documents/$folder")
+        ui.activityRule.scenario.recreate()
+        ui.openCachedNovel(title)
+        ui.novelInfoNode(hasTestTag("novel_detail_read")).performClick()
+        notes()
+        chooseFolder(folder)
+        vaultButton("vault_notes_" + item.id)
+        vaultButton("vault_start_" + item.id)
+        val tree = Uri.parse(ExcerptVault.tree(ctx))
+        val filename = "webnovel-" + vaultToken(key, item.id) + ".md"
+        fun disk() = read(files(tree).getValue(filename))
+        fun edit(s: String) = write(files(tree).getValue(filename), s)
+        fun fieldButton(text: String) = find(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        fun current() = runBlocking { api.topicMark(item.id) }
+        waitFor("首次投递完成") { acknowledged(key, item.id).delivered }
+        val before = prefix + disk().trimEnd('\n').replace("（无）", "- 夜班\n- 海湾") + suffix
+        edit(before)
+        changed(key, item.id, AnnotationColor.Green, "岸上观测")
+        vaultButton("vault_retry")
+        vaultButton("vault_review_" + item.id)
+        find(hasText("岸上观测", substring = true))
+        fieldButton("确认逐字段合并")
+        fun delivered(note: String, expected: String): Boolean {
+            val receipt = acknowledged(key, item.id)
+            val mark = current()
+            return receipt.message == "已核对投递文件" && receipt.revision == mark.revision &&
+                mark.note == note && runCatching { disk() == expected && files(tree).keys == setOf(filename) }.getOrDefault(false)
+        }
+        waitFor("首轮文件回读和回执都已完成") { delivered("岸上观测", before.replace(thought, "岸上观测")) }
+        assertEquals(listOf("夜班", "海湾"), current().topicLabels)
+        val first = disk()
+        edit(first.replace("岸上观测", "船上手记").replace(quote, "被改写的引文"))
+        changed(key, item.id, AnnotationColor.Blue, "码头手记")
+        vaultButton("vault_review_" + item.id)
+        find(hasText("确认逐字段合并") and hasClickAction()).assertIsNotEnabled()
+        fieldButton("采用目录个人想法")
+        find(hasText("确认逐字段合并") and hasClickAction()).assertIsNotEnabled()
+        fieldButton("恢复本机只读引文")
+        fieldButton("确认逐字段合并")
+        waitFor("同字段选择已落地") { delivered("船上手记", first.replace("岸上观测", "船上手记")) }
+        assertEquals(first.replace("岸上观测", "船上手记"), disk())
+        edit(disk().replace("- 海湾", "- 雨后"))
+        val edited = disk()
+        runBlocking {
+            val review = ExcerptVault.review(ctx, api, item.id)
+            val fields = review.data.getJSONObject("values").put("note", "两端合并𠮷")
+            ExcerptVault.accept(ctx, api, review, fields)
+            ExcerptVault.sync(ctx, engine, ep.port, key) { c, uri -> object : VaultTree(c, uri) {
+                override fun writeStage(uri: Uri, bytes: ByteArray) {
+                    super.writeStage(uri, bytes.copyOf(47))
+                    throw java.io.IOException("模拟暂存断写")
+                }
+            } }
+        }
+        assertTrue(status(key, item.id).contains("模拟暂存断写"))
+        assertEquals(edited, disk())
+        assertTrue(files(tree).keys.any { it.endsWith("-new.md") })
+        val committed = current()
+        assertEquals("两端合并𠮷", committed.note)
+        vaultButton("vault_retry")
+        waitFor("读取持久日志重试") { acknowledged(key, item.id).revision == committed.revision }
+        assertEquals(setOf(filename), files(tree).keys)
+        assertArrayEquals(edited.replace("船上手记", "两端合并𠮷").toByteArray(), disk().toByteArray())
+        assertEquals(committed.revision, current().revision)
+        assertEquals(listOf(item.id), runBlocking { api.list().map { it.id } })
+        find(hasTestTag("vault_retry") and isEnabled())
+        val damaged = disk().replace("- 雨后", "- 目录独有")
+        edit(damaged)
+        // #094 receipts on a pre-upgrade device have the verified digest and URI, but no field baseline.
+        val receipt = android.util.AtomicFile(File(ctx.noBackupFilesDir,
+            "excerpt-vault/${vaultHash(tree.toString())}/${vaultToken(key, item.id)}.json"))
+        val legacy = org.json.JSONObject(receipt.readFully().toString(Charsets.UTF_8))
+        legacy.remove("base")
+        receipt.startWrite().let { stream ->
+            try { stream.write(legacy.toString().toByteArray()); receipt.finishWrite(stream) }
+            catch (e: Throwable) { receipt.failWrite(stream); throw e }
+        }
+        vaultButton("vault_review_" + item.id)
+        find(hasText("另存本机摘录并继续投递"))
+        ui.onNodeWithText("确认逐字段合并").assertDoesNotExist()
+        fieldButton("另存本机摘录并继续投递")
+        waitFor("新文件已绑定") { files(tree).keys.count { it.startsWith("webnovel-") } == 2 &&
+            status(key, item.id) == "已核对投递文件" }
+        vaultButton("vault_retry")
+        assertEquals(2, files(tree).size)
+        assertEquals(damaged, disk())
+        assertEquals(committed.revision, current().revision)
+        val copyName = files(tree).keys.single { it != filename }
+        vaultButton("vault_notes_" + item.id)
+        vaultButton("vault_start_" + item.id)
+        waitFor("撤回想法投递只更新新绑定") { !acknowledged(key, item.id).confirmedNotes }
+        val copy = files(tree).getValue(copyName)
+        assertFalse(read(copy).contains("两端合并𠮷"))
+        assertFalse(read(copy).contains("**个人想法**"))
+        assertEquals("两端合并𠮷", current().note)
+        assertEquals(damaged, disk())
+        val invalid = byteArrayOf(0xc0.toByte(), 0xaf.toByte())
+        ctx.contentResolver.openOutputStream(copy, "wt")!!.use { it.write(invalid) }
+        vaultButton("vault_review_" + item.id)
+        find(hasText("另存本机摘录并继续投递"))
+        ui.onNodeWithText("确认逐字段合并").assertDoesNotExist()
+        assertArrayEquals(invalid, ctx.contentResolver.openInputStream(copy)!!.use { it.readBytes() })
+        fieldButton("返回")
+        // A second editor changes the published file between the provider rename and our
+        // verification. An explicit save-as must preserve both that edit and the backup.
+        // Restore the exact verified block for this binding before the next operation.
+        val previous = org.json.JSONObject(receipt.readFully().toString(Charsets.UTF_8)).getString("base")
+        write(copy, prefix + previous + suffix)
+        val requested = "现场改签"
+        val contested = prefix + previous.replace("- 雨后", "- 外部最后编辑") + suffix
+        assertTrue(contested != prefix + previous + suffix)
+        runBlocking {
+            val review = ExcerptVault.review(ctx, api, item.id)
+            val chosen = org.json.JSONObject().put("tags", org.json.JSONArray(listOf(requested)))
+            ExcerptVault.accept(ctx, api, review, chosen)
+            ExcerptVault.sync(ctx, engine, ep.port, key) { c, uri -> object : VaultTree(c, uri) {
+                override fun read(uri: Uri): String {
+                    val text = super.read(uri)
+                    if (uri == copy && text.contains("- $requested")) { write(uri, contested); return super.read(uri) }
+                    return text
+                }
+            } }
+        }
+        assertTrue(status(key, item.id).contains("回读不符"))
+        assertEquals(contested, read(copy))
+        val retained = files(tree).keys.single { it.endsWith("-old.md") }
+        val previousBytes = read(files(tree).getValue(retained))
+        assertEquals(prefix + previous + suffix, previousBytes)
+        vaultButton("vault_review_" + item.id)
+        ui.onNodeWithText("确认逐字段合并").assertDoesNotExist()
+        fieldButton("另存本机摘录并继续投递")
+        waitFor("另存避开竞争写入") {
+            val receiptStatus = acknowledged(key, item.id)
+            receiptStatus.filename !in listOf("", copyName) && receiptStatus.message == "已核对投递文件"
+        }
+        assertEquals(contested, read(copy))
+        assertEquals(previousBytes, read(files(tree).getValue(retained)))
+        assertEquals(damaged, disk())
+        assertEquals(listOf(item.id), runBlocking { api.list().map { it.id } })
     }
 
     @Test fun externalEditWhileReaderIsClosedAwaitsScheduledDelivery() {

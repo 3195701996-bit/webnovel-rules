@@ -54,6 +54,7 @@
       const li = document.createElement('li'), summary = document.createElement('span');
       summary.textContent = (books.get(job.book)?.name || job.book) + ' · ' + job.label + ' — ' + (job.status || '待同步');
       li.append(summary);
+      if (job.name) { const filename = document.createElement('p'); filename.textContent = '另存文件 · ' + job.name; li.append(filename); }
       if (job.status?.startsWith('待处理') && job.last) {
         const details = document.createElement('details'), title = document.createElement('summary');
         title.textContent = '核对上次成功的标记块';
@@ -61,6 +62,19 @@
         pre.textContent = job.last.block;
         details.append(title, pre); li.append(details);
       }
+      const review = document.createElement('button'), panel = document.createElement('div');
+      review.textContent = '三方对照'; review.className = 'btn';
+      review.onclick = async () => {
+        try {
+          const snapshot = await vaults.review(vault.id, job.id);
+          showExcerptReview(panel, snapshot, async fields => {
+            await vaults.accept(snapshot, fields);
+            await vaults.sync(false, snapshot.vaultId);
+            await records(); await loadMarks();
+          });
+        } catch (e) { message(e.message); }
+      };
+      li.append(review, panel);
       const stop = document.createElement('button');
       stop.className = 'btn'; stop.textContent = '停止投递';
       stop.onclick = async () => {
@@ -121,7 +135,7 @@
     } catch (e) { message(e.message); }
   }
   el('refresh').onclick = refresh;
-  window.addEventListener('excerpt-vault-updated', () => records().catch(e => message(e.message)));
+  window.addEventListener('excerpt-vault-updated', () => { if (!el('records').querySelector('fieldset,div button')) records().catch(e => message(e.message)); });
   window.addEventListener('excerpt-vault-error', e => message(e.detail));
   if (vaults.supported()) refresh();
   else {
