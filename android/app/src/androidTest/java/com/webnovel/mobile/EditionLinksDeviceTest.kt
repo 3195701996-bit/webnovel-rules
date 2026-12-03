@@ -75,10 +75,10 @@ class EditionLinksDeviceTest {
         } finally { file.delete() }
     }
 
-    private fun importAtlas(copy: Int): String {
+    private fun importAtlas(copy: Int, name: String = title, plates: List<Int> = colors[copy]): String {
         val file = File.createTempFile("field-atlas", ".cbz", ctx.cacheDir)
         ZipOutputStream(file.outputStream()).use { zip ->
-            colors[copy].forEachIndexed { index, color ->
+            plates.forEachIndexed { index, color ->
                 zip.putNextEntry(ZipEntry("断面记录/${index + 1}.png"))
                 val image = Bitmap.createBitmap(240, 360, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(image)
@@ -90,10 +90,10 @@ class EditionLinksDeviceTest {
                 zip.closeEntry()
             }
             zip.putNextEntry(ZipEntry("ComicInfo.xml"))
-            zip.write("<ComicInfo><Title>$title</Title><Writer>港务勘察组</Writer><Summary>$issueRun</Summary></ComicInfo>".toByteArray())
+            zip.write("<ComicInfo><Title>$name</Title><Writer>港务勘察组</Writer><Summary>$issueRun</Summary></ComicInfo>".toByteArray())
             zip.closeEntry()
         }
-        return upload(file, "manga", "$title.cbz")
+        return upload(file, "manga", "$name.cbz")
     }
 
     private fun group(key: String, bookTitle: String = title): JSONObject {
@@ -322,6 +322,96 @@ class EditionLinksDeviceTest {
     }
 
     /** For a real cold reopen, force-stop between invocations with editionPhase=seed, linked, unlinked. */
+    @Test fun ownedIssuesChooseTheSelectedLocalEditionAndKeepOriginalBookmarks() {
+        val names = listOf("岸线第1期", "岸线第2期", "岸线第4期", "岸线合订2–4")
+        val keys = names.mapIndexed { i, name -> importAtlas(i % 2, name, if (i == 3) colors[1] else colors[0]) }
+        fun work(i: Int) = JSONObject().put("kind","manga").put("source","local_cbz").put("local",true)
+            .put("title",names[i]).put("key",keys[i])
+        fun post(path: String, body: JSONObject): JSONObject = runBlocking {
+            engine.httpPost(endpoint.port, path, body.toString()).parsed()
+        }
+        val api = "/api/edition-links"
+        fun revision(i: Int) = group(keys[i], names[i]).getString("revision")
+        fun save(i: Int, path: String, data: JSONObject) = post(path, data.put("work",work(i)).put("revision",revision(i)))
+        val chapters = keys.map { get("/api/manga/local_cbz/$it?catalog=local").getJSONArray("chapters").getJSONObject(0).getString("id") }
+        for (i in keys.indices) {
+            if (i > 0) save(i, api, JSONObject().put("action","link").put("other",work(0)).put("other_revision",revision(0)))
+            save(i, api, JSONObject().put("action","own").put("owned",true))
+        }
+        save(0,"$api/issues",JSONObject().put("action","catalog").put("numbers","1–6"))
+        for ((i, numbers) in listOf(listOf(1), listOf(2), listOf(4), listOf(2,3,4)).withIndex()) {
+            for ((offset,n) in numbers.withIndex()) save(i,"$api/issues",JSONObject().put("action","map")
+                .put("issue",n).put("chapter_id",chapters[i]).put("page",offset + 1)
+                .put("evidence",if (i == 3 && n == 3) "pending" else "reader"))
+        }
+        fun marks(i: Int) = "/api/manga/local_cbz/" + keys[i] + "/bookmarks"
+        val bookmarkIds = listOf(1,3).associateWith { i ->
+            post(marks(i),JSONObject().put("chapter_id",chapters[i]).put("label","断面记录").put("page",3)).getString("id")
+        }
+        ui.activityRule.scenario.recreate()
+        // Cold launch can legitimately restore the last comic. Leave that session through
+        // its own controls before choosing this run's newly imported shelf card.
+        fun visible(match: SemanticsMatcher) = ui.onAllNodes(match).fetchSemanticsNodes().isNotEmpty()
+        fun screen() = when {
+            visible(hasText("书架")) -> "shelf"
+            visible(tag("manga_pager")) || visible(tag("manga_pages")) -> "reader"
+            visible(tag("manga_detail_list")) -> "detail"
+            visible(tag("edition_members")) -> "editions"
+            visible(hasText("收录期号")) -> "issues"
+            else -> ""
+        }
+        ui.waitUntil(30_000) { screen().isNotEmpty() }
+        while (screen() != "shelf") {
+            val before = screen()
+            if (before == "reader") {
+                if (!visible(tag("reader_progress_label"))) ui.tapReaderCenterAndShowControls()
+                click(hasContentDescription("返回"))
+            } else back()
+            ui.waitUntil(15_000) { screen().let { it.isNotEmpty() && it != before } }
+        }
+        comic(keys[3])
+        editions()
+        onList("edition_members", hasText("收录期号")); click(hasText("收录期号"))
+        fun show(n: Int) {
+            val field = node(hasSetTextAction())
+            field.performScrollTo().performTextReplacement(n.toString())
+            ui.activityRule.scenario.onActivity { activity ->
+                val im = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                im.hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
+            }
+        }
+        fun press(text: String) {
+            ui.onNodeWithText(text).performScrollTo().performClick()
+        }
+        node(hasText("缺期：5、6")).assertExists()
+        node(hasText("待核对：3")).assertExists()
+        show(3)
+        press("编辑当前副本收录")
+        press("读者已核对")
+        press("保存收录")
+        node(hasText("待核对：无")).assertExists()
+        for ((n,i) in listOf(2 to 1, 2 to 3, 3 to 3)) {
+            show(n)
+            if (n == 2) assertTrue(keys.slice(listOf(1,3)).all { ui.onAllNodes(tag("issue_copy:$it")).fetchSemanticsNodes().size == 1 })
+            val copy = tag("issue_copy:" + keys[i])
+            node(copy).performScrollTo(); click(copy)
+            val pg = if (n == 3) 2 else 1
+            artwork("manga_pager", colors[if (i == 3) 1 else 0][pg - 1])
+            if (args.getString("issueEvidence") == "1") {
+                val bmp = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                try { File(ctx.cacheDir, "issue-$n-copy-$i.png").outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG, 100, it)) } }
+                finally { bmp.recycle() }
+            }
+            ui.tapReaderCenterAndShowControls()
+            click(hasContentDescription("返回"))
+            history(keys[i], pg)
+            val marksNow = get(marks(i)).getJSONArray("items")
+            assertEquals(1, marksNow.length())
+            assertEquals(bookmarkIds[i], marksNow.getJSONObject(0).getString("id"))
+            assertEquals(3, marksNow.getJSONObject(0).getInt("page"))
+        }
+    }
+
     @Test fun sameTitleAtlasesKeepTheirPagesAndOpenTheSelectedCover() {
         val phase = args.getString("editionPhase", "full")
         android.util.Log.i("EditionLinks138", "phase=$phase pid=${Process.myPid()} engine=${endpoint.instanceId}")

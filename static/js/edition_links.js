@@ -128,6 +128,8 @@
     begin(message);
     const link = button('关联版本', () => picker(), true);
     panel.replaceChildren(link);
+    if (anchor.kind === 'manga') panel.append(button('收录期号', () =>
+      showIssueCoverage({anchor, panel, notice, begin, editionRows, button, back:load})));
     let nextFocus = link;
     for (const [index, edition] of editionRows(group.editions).entries()) {
       const {row, heading, detail, href} = edition;

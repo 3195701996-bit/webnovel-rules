@@ -30,3 +30,5 @@
 #edition-dialog :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 #edition-dialog nav { margin-top:10px; }
 #edition-button[hidden], #edition-dialog [hidden] { display:none !important; }
+#edition-dialog [data-panel] > label { display:grid; gap:4px; margin:10px 0; }
+#edition-dialog [data-panel] > label :is(select,input) { min-width:0; width:100%; min-height:44px; }

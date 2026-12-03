@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from flask import Blueprint, jsonify, request
 
-from server import shelves, state
+from server import issue_coverage, shelves, state
 
 bp = Blueprint("edition_links", __name__)
 
@@ -120,7 +120,7 @@ def _save(db, members):
     # Each membership or attribute change invalidates all snapshots of this group.
     if len(members) == 1:
         ident, row = next(iter(members.items()))
-        if not (row["owned"] or row["preferred"] or row["label"]):
+        if not (row["owned"] or row["preferred"] or row["label"] or row.get("known_issues")):
             db.execute("DELETE FROM editions WHERE id=?", (ident,))
             return "0"
     revision = uuid4().hex
@@ -132,7 +132,8 @@ def _save(db, members):
 def _view(revision, members, ident):
     result = []
     for key in [ident, *(k for k in members if k != ident)]:
-        result.append(dict(shelves._display_entry(members[key]), current=key == ident))
+        row = {k: v for k, v in members[key].items() if k not in ("issue_starts", "known_issues")}
+        result.append(dict(shelves._display_entry(row), current=key == ident))
     return jsonify(revision=revision, editions=result)
 
 
@@ -148,14 +149,18 @@ def _linkable(work):
         raise shelves.ShelfError("该在线版本已退出内置书目", 409)
 
 
-@bp.get("/api/edition-links")
-def edition_group():
+def _query_work():
     raw = request.args.to_dict()
     if "local" in raw:
         if raw["local"] not in ("1", "0", "true", "false"):
             raise shelves.ShelfError("目录类型无效")
         raw["local"] = raw["local"] in ("1", "true")
-    ident, work = _work(raw)
+    return _work(raw)
+
+
+@bp.get("/api/edition-links")
+def edition_group():
+    ident, work = _query_work()
     with _database(False) as db:
         revision, members = _group(db, ident, work)
     return _view(revision, members, ident)
@@ -188,6 +193,8 @@ def change_editions():
                     for member in others.values():
                         member["preferred"] = False
                 members.update(others)
+                if work["kind"] == "manga":
+                    issue_coverage.share_catalog(members, issue_coverage.series(members))
                 revision = _save(db, members)
         elif action == "unlink":
             if len(members) > 1:
@@ -217,3 +224,44 @@ def change_editions():
         else:
             raise shelves.ShelfError("未知版本操作")
     return _view(revision, members, ident)
+
+
+@bp.get("/api/edition-links/issues")
+def issue_report():
+    ident, work = _query_work()
+    if work["kind"] != "manga":
+        raise shelves.ShelfError("收录期号仅用于漫画版本")
+    with _database(False) as db:
+        revision, members = _group(db, ident, work)
+        return jsonify(issue_coverage.report(revision, members, ident))
+
+
+@bp.post("/api/edition-links/issues")
+def change_issue_report():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise shelves.ShelfError("需要收录资料")
+    ident, work = _work(data.get("work"))
+    if work["kind"] != "manga":
+        raise shelves.ShelfError("收录期号仅用于漫画版本")
+    with _database(True) as db:
+        revision, members = _group(db, ident, work)
+        _check_revision(data.get("revision"), revision)
+        issue_coverage.update(data, members, ident)
+        revision = _save(db, members)
+        return jsonify(issue_coverage.report(revision, members, ident))
+
+
+@bp.get("/api/edition-links/issues/open")
+def open_issue():
+    ident, work = _query_work()
+    if work["kind"] != "manga":
+        raise shelves.ShelfError("请选择漫画副本")
+    with _database(False) as db:
+        revision, members = _group(db, ident, work)
+        _check_revision(request.args.get("revision"), revision)
+        row = members[ident]
+        item = row.get("issue_starts", {}).get(request.args.get("issue"))
+        if not row["owned"] or not item or item["evidence"] == "pending" or not item["chapter_id"]:
+            raise shelves.ShelfError("此期尚无已确认的本地阅读位置", 409)
+        return jsonify(issue_coverage.locate(row, item["chapter_id"], item["page"]))

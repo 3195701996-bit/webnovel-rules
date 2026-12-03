@@ -58,10 +58,12 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
         }
     }
 
+    var coverage by rememberSaveable { mutableStateOf(false) }
     val loaded = group
     val captions = remember(loaded) { editionCaptions(loaded?.editions.orEmpty().associate { it.work to it.label }) }
     BackHandler(enabled = saving) {}
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    if (coverage) IssueCoverageScreen(gateway, ep.port, anchor, open) { coverage = false; refresh++ }
+    else Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !saving, onClick = back) { Text("← 返回") }
             Text("作品版本", style = MaterialTheme.typography.titleLarge)
@@ -78,6 +80,7 @@ internal fun EditionLinksScreen(gateway: MangaSearchGateway, ep: EngineEndpoint,
                     item {
                         OutlinedButton(enabled = !saving, onClick = { picker = true }, modifier = Modifier.testTag("edition_link")) { Text("关联版本") }
                     }
+                    if (anchor.kind == "manga") item { OutlinedButton(enabled = !saving, onClick = { coverage = true }) { Text("收录期号") } }
                     items(loaded.editions, key = { it.work.json().toString() }) { row ->
                         EditionMemberCard(row, captions.getValue(row.work), enabled = !saving, linked = loaded.editions.size > 1,
                             own = { change(row, EditionChange.Own(!row.owned)) },
