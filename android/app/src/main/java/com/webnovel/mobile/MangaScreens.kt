@@ -2335,7 +2335,7 @@ fun MangaReaderScreen(
                         }, enhance = { enhanceScan(ep, it) }, onApply = { i -> controlsVisible = false; seekPage(i + 1) })
                     }
                     MangaPanelDialog(guide, p.count, { slot -> p.originalPage(slot + 1) }, ep, rtl,
-                        imageControls.filter, imageControls.pigment) { slot -> readerSeekPage = slot + 1 }
+                        imageControls.filter, imageControls.pigment, imageControls.refresh, ch.id) { slot -> readerSeekPage = slot + 1 }
                     val guidedSlot = guide.slot
                     LaunchedEffect(guidedSlot, guide.displayed[guidedSlot]) {
                         if (guide.displayed[guidedSlot] != null && pageNo != guidedSlot + 1) {
@@ -2451,6 +2451,17 @@ fun MangaReaderScreen(
                         !choosingBackground && !choosingPrefetch && !choosingDirection && !handsFree.menu &&
                         scan.slot < 0 && !imageControls.open && pageVisible
                     VisibleReading("manga", chapterVisible && !reserveOpen)
+                    if (chapterVisible && !reserveOpen && renderedRequest == openRequest &&
+                        !progressSliderDragging && readerSeekPage == 0 && guide.slot < 0) {
+                        val slot = if (paged) {
+                            val spread = spreads[pagerState.settledPage]
+                            spread.first.takeIf { !pagerState.isScrollInProgress &&
+                                spread.any { i -> i in visible && settled[i] == true } }
+                        } else (pageNo - 1).takeIf {
+                            !listState.isScrollInProgress && it in visible && settled[it] == true
+                        }
+                        EinkPageDisplayed(imageControls.refresh, ch.id, slot?.let { p.originalPage(it + 1) })
+                    }
                     if (chapterVisible && !reserveOpen && !privateReading && !localCatalog && !d.localOnly &&
                         source != "local_cbz" && !p.staleProcessing && renderedRequest == openRequest) {
                         AdvanceMangaReserve(gateway, ep.port, d, chapterIndex) { reserveNotice = it }

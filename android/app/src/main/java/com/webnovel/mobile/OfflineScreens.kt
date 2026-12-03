@@ -934,7 +934,8 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
             }
         }
-        MangaPanelDialog(guide, images.size, ::originalAt, panelEndpoint, rtl, imageControls.filter, imageControls.pigment, ::seekSlot)
+        MangaPanelDialog(guide, images.size, ::originalAt, panelEndpoint, rtl, imageControls.filter, imageControls.pigment,
+            imageControls.refresh, current?.id.orEmpty(), ::seekSlot)
         val scan = remember(images) { ScanDisplay() }
         DisposableEffect(scan) { onDispose { scan.apply(null) } }
         if (scan.slot >= 0) MangaScanComparison(scan, images.size,
@@ -973,7 +974,13 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val imageInView by remember(listState, images) {
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
-        VisibleReading("manga", gapPrompt == null && !recordedOpen && (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !halfOpen && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu)
+        val readingVisible = gapPrompt == null && !recordedOpen && (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !halfOpen && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu
+        VisibleReading("manga", readingVisible)
+        if (readingVisible && current != null && guide.slot < 0 && pendingOriginal == null &&
+            !listState.isScrollInProgress && decoded[currentSlot] == true &&
+            currentSlot in listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset)) {
+            EinkPageDisplayed(imageControls.refresh, current.id, originalAt(currentSlot))
+        }
         MangaHandsFreeMotion(handsFree, listState)
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
             TopAppBar(

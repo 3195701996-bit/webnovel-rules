@@ -178,7 +178,8 @@ internal fun PanelGuideButton(guide: MangaPanelGuide, index: Int, onOpen: () -> 
 
 @Composable
 internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int) -> Int,
-    ep: EngineEndpoint?, rtl: Boolean, filter: ColorFilter?, pigment: MangaPigment, seek: (Int) -> Unit) {
+    ep: EngineEndpoint?, rtl: Boolean, filter: ColorFilter?, pigment: MangaPigment,
+    refresh: MangaEinkRefresh, chapter: String, seek: (Int) -> Unit) {
     val dialogue = guide.dialogueSlot
     if (dialogue in 0 until count) {
         val image = guide.displayed[dialogue]
@@ -223,6 +224,7 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
                 }
             }
             val number = original(slot)
+            EinkPageDisplayed(refresh, chapter, number.takeIf { bitmap != null })
             val position = if (panels.isEmpty()) "第 ${number} 页" else "第 ${number} 页 · 第 ${index + 1}/${panels.size} 格"
             val move by rememberUpdatedState(::step)
             val imageFocus = remember { FocusRequester() }

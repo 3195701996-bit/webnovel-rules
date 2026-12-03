@@ -41,6 +41,7 @@ internal class MangaImageControls(
     private val context: Context,
     private val bookKey: String?,
     private val privateReading: Boolean,
+    val refresh: MangaEinkRefresh,
 ) {
     val hasBook get() = bookKey != null
     var pigment by mutableStateOf(if (bookKey == null || privateReading) MangaPigment.Original else {
@@ -76,13 +77,14 @@ internal class MangaImageControls(
 internal fun rememberMangaImageControls(source: String? = null, comicId: String? = null): MangaImageControls {
     val context = LocalContext.current
     val privateReading = LocalPrivateReading.current
-    return remember(context, source, comicId, privateReading) {
+    val panel = LocalEinkPanel.current
+    return remember(context, source, comicId, privateReading, panel) {
         val key = if (source != null && comicId != null) {
             val provider = Uri.encode(OfflineStore.canonicalMangaSource(source))
             val edition = Uri.encode(OfflineStore.canonicalMangaId(source, comicId))
             "manga_pigment:$provider:$edition"
         } else null
-        MangaImageControls(context, key, privateReading)
+        MangaImageControls(context, key, privateReading, MangaEinkRefresh(context, panel))
     }
 }
 
@@ -99,6 +101,7 @@ internal fun MangaImageSettingsButton(controls: MangaImageControls, onScan: (() 
         title = { Text("漫画图像设置") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                EinkRefreshSettings(controls.refresh)
                 if (controls.hasBook) {
                     Text("本书色阶")
                     Column(Modifier.selectableGroup()) {
