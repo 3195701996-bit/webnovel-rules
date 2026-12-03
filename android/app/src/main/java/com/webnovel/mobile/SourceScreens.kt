@@ -1122,22 +1122,13 @@ fun BackupScreen(
         }
     }
 
-    val restoreLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) {
-            msg = "已取消恢复"
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            busy = true; msg = "正在恢复（会先校验整份备份）…"
-            msg = try {
-                restoreFromVerifiedArchive(ctx, gateway, uri)
-            } catch (e: Exception) {
-                "恢复失败：${e.localizedMessage ?: e.javaClass.simpleName}"
-            }
-            busy = false
-        }
+    var archiveUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) msg = "已取消恢复" else archiveUri = uri.toString()
+    }
+    if (archiveUri.isNotEmpty()) {
+        RestoreReviewScreen(gateway, uri = Uri.parse(archiveUri)) { msg = it; archiveUri = "" }
+        return
     }
 
     Scaffold(topBar = {

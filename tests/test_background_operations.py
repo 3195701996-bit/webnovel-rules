@@ -90,6 +90,7 @@ def test_restore_unknown_total_and_rollback(library, monkeypatch):
     client, _, _, group, progress = library
     ident = client.post("/api/backups").json["last_success"]["id"]
     change_library(client, group, progress)
+    revision = client.get(f"/api/backups/{ident}/preview").json["revision"]
     observed = []
     original = auto_backups.archive.unpack
 
@@ -103,7 +104,7 @@ def test_restore_unknown_total_and_rollback(library, monkeypatch):
 
     monkeypatch.setattr(auto_backups.archive, "unpack", validate)
     monkeypatch.setattr(backup_restore, "replace_target", disk_full)
-    assert client.post(f"/api/backups/{ident}/restore", json={"confirm": ident}).status_code >= 400
+    assert client.post(f"/api/backups/{ident}/restore", json={"confirm": ident, "revision": revision}).status_code >= 400
     assert observed == [("running", None, "正在校验恢复点")]
     row = client.get("/api/background-operations").json["operations"][-1]
     assert row["state"] == "failed" and row["total"] is None

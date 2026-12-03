@@ -68,7 +68,10 @@ data class BackupPreview(val createdAt: String, val entries: List<String>, val b
  */
 object Backup {
     private val archiveLock = Any()
-    private data class Checked(val files: List<Pair<File, ByteArray>>, val preview: BackupPreview)
+    private data class Checked(
+        val files: List<Pair<File, ByteArray>>, val preview: BackupPreview,
+        val raw: Map<String, ByteArray>, val manifestHash: String,
+    )
 
 
     private data class StagedFile(
@@ -555,7 +558,19 @@ object Backup {
      * 从备份恢复。任何一步不满足就整体失败（不部分恢复）；
      * 写入过程异常会回滚已改动的文件。
      */
-    suspend fun restore(ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit = { _, _, _ -> }): RestoreReport = withContext(Dispatchers.IO) {
+    suspend fun restore(ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit = { _, _, _ -> }) =
+        commitArchive(ctx, uri, progress) { context, document -> readArchive(context, document) }
+
+    internal suspend fun restoreReviewed(ctx: Context, uri: Uri, revision: String, progress: (String, Int, Int?) -> Unit) =
+        commitArchive(ctx, uri, progress) { context, document ->
+            val checked = readArchive(context, document, strict = true)
+            reviewModule(context).callAttr("native_review", dataDir(context).path, checked.raw, checked.manifestHash, revision)
+            checked
+        }
+
+    private suspend fun commitArchive(
+        ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit, readArchive: (Context, Uri) -> Checked,
+    ): RestoreReport = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val checked = readArchive(ctx, uri)
             val data = dataDir(ctx)
@@ -568,6 +583,47 @@ object Backup {
             val transaction = File(data, ".restore-${java.util.UUID.randomUUID()}")
             commitRestorePlan(changed, transaction, progress = progress)
             RestoreReport(changed.size, checked.preview.skipped, checked.preview.createdAt)
+        }
+    }
+
+    private fun reviewModule(ctx: Context): com.chaquo.python.PyObject {
+        annotationModule(ctx)
+        return Python.getInstance().getModule("engine.restore_review")
+    }
+
+    suspend fun review(ctx: Context, uri: Uri): JSONObject = withContext(Dispatchers.IO) {
+        synchronized(archiveLock) {
+            val archive = readArchive(ctx, uri, strict = true)
+            val review = reviewModule(ctx).callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash)
+            JSONObject(review.toString()).apply {
+                put("created", archive.preview.createdAt)
+                put("files", archive.files.size)
+                put("bytes", archive.preview.bytes)
+            }
+        }
+    }
+
+    suspend fun trial(ctx: Context, uri: Uri, revision: String): JSONArray = withContext(Dispatchers.IO) {
+        synchronized(archiveLock) {
+            val archive = readArchive(ctx, uri, strict = true)
+            val scratch = File(ctx.cacheDir, "trial-" + java.util.UUID.randomUUID())
+            check(scratch.mkdir()) { "无法创建隔离书库" }
+            try {
+                val module = reviewModule(ctx)
+                module.callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash, revision, scratch.path)
+                val plan = archive.raw.map { (name, bytes) ->
+                    val target = restoreTarget(scratch, name)
+                    val merged = if (annotationPath.matches(name)) {
+                        annotationModule(ctx).callAttr("restore_json", scratch.path, target.nameWithoutExtension,
+                            bytes.toString(Charsets.UTF_8)).toString().toByteArray(Charsets.UTF_8)
+                    } else bytes
+                    target to merged
+                }
+                commitRestorePlan(plan, File(scratch, ".restore-trial"))
+                JSONArray(module.callAttr("native_readback", scratch.path).toString())
+            } finally {
+                scratch.deleteRecursively()
+            }
         }
     }
 
@@ -599,7 +655,7 @@ object Backup {
         }
     }
 
-    private fun readArchive(ctx: Context, uri: Uri): Checked {
+    private fun readArchive(ctx: Context, uri: Uri, strict: Boolean = false): Checked {
         val dir = dataDir(ctx)
         val payload = LinkedHashMap<String, ByteArray>()
         var manifestBytes: ByteArray? = null
@@ -640,7 +696,7 @@ object Backup {
         val rawManifest = manifestBytes ?: throw IOException("这不是本应用的备份：缺少 $MANIFEST")
         val hasPersonalRecords = payload.keys.any { personalPath.matches(it) || annotationPath.matches(it) }
         val m = try {
-            if (hasPersonalRecords) strictBackupObject(rawManifest) else JSONObject(String(rawManifest, Charsets.UTF_8))
+            if (hasPersonalRecords || strict) strictBackupObject(rawManifest) else JSONObject(String(rawManifest, Charsets.UTF_8))
         } catch (e: Exception) {
             throw IOException("备份清单损坏（$MANIFEST 不是合法 JSON）", e)
         }
@@ -669,13 +725,13 @@ object Backup {
             if (!declaredPaths.add(path)) throw IOException("清单包含重复路径：$path")
             val bytes = payload[path]
             if (bytes == null) {
-                if (personal || annotationPath.matches(path) || hasPersonalRecords) throw IOException("备份缺失清单中的文件：$path")
+                if (strict || personal || annotationPath.matches(path) || hasPersonalRecords) throw IOException("备份缺失清单中的文件：$path")
                 if (path == "source_groups.json") throw IOException("备份缺失 source_groups.json")
                 if (subscriptionPath.matches(path)) throw IOException("备份缺失追更记录文件")
                 skipped++
                 continue
             }
-            if (hasPersonalRecords) {
+            if (hasPersonalRecords || strict) {
                 val size = o.opt("size")
                 val hash = o.opt("sha256")
                 if ((size !is Int && size !is Long) || hash !is String || hash.isEmpty()) {
@@ -702,11 +758,11 @@ object Backup {
             if (planBytes > MAX_TOTAL_BYTES) throw IOException("合并后的恢复数据超过大小上限")
             plan.add(target to checked)
         }
-        if (hasPersonalRecords && declaredPaths != payload.keys) throw IOException("备份文件与清单不一致")
+        if ((hasPersonalRecords || strict) && declaredPaths != payload.keys) throw IOException("备份文件与清单不一致")
         if (plan.isEmpty()) throw IOException("备份里没有可恢复的文件")
 
         return Checked(plan, BackupPreview(m.optString("created_at"),
-            plan.map { rel(dir, it.first) }, planBytes, skipped))
+            plan.map { rel(dir, it.first) }, planBytes, skipped), payload, sha256(rawManifest))
     }
 
     internal class EntryCounts {

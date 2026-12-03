@@ -11,7 +11,7 @@
 .backups input:not([type=checkbox]),.backups select,.backups .btn {min-height:48px}
 .backups select {max-width:100%}.backups [hidden] {display:none!important}
 .backups dialog {max-width:min(28rem,92vw);color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin:auto}
-.backups dialog::backdrop {background:#0007}.backups p {overflow-wrap:anywhere}
+.backups dialog {max-height:85vh;overflow:auto}.backups details {margin:.6rem 0;overflow-wrap:anywhere}.backups dialog::backdrop {background:#0007}.backups p {overflow-wrap:anywhere}
 </style></head><body class="reader-shell shell-child">
 {% set destination = 'settings' %}{% include 'reader_shell_nav.html' %}
 <main class="backups" id="shell-main" tabindex="-1">
@@ -36,6 +36,6 @@
 <button id="restore" class="btn" disabled>恢复所选备份</button></div></section>
 <p id="message" role="status"></p>
 <dialog id="confirm" aria-labelledby="confirm-title"><h2 id="confirm-title">确认恢复</h2>
-<p id="summary"></p><p>包内配置和进度将覆盖当前同名记录，小说划线与批注按版本合并。包外文件保留。</p>
-<div class="actions"><button class="btn" id="cancel" autofocus>取消</button><button class="btn primary" id="apply">确认恢复这个版本</button></div></dialog>
+<p id="summary"></p><div id="review"></div><button class="btn" id="trial" disabled>隔离试恢复</button><div id="trial-result" aria-live="polite"></div><p>包内配置和进度将覆盖当前同名记录，小说划线与批注按版本合并。包外文件保留。</p>
+<div class="actions"><button class="btn" id="cancel" autofocus>取消</button><button class="btn primary" id="apply" disabled>确认恢复这个版本</button></div></dialog>
 </main><script src="/static/js/reader_child_parent.js"></script><script src="/static/js/auto_backups.js"></script></body></html>

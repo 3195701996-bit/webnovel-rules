@@ -9,7 +9,7 @@ import shutil
 import stat
 from uuid import uuid4
 
-from engine import annotation_archive, source_mgr
+from engine import annotation_archive, restore_review, source_mgr
 from engine.app_utils import atomic_write, text_write_lock
 from engine.txt_catalog import catalog_change
 from server.backup_archive import TOTAL, record_locks, target
@@ -65,7 +65,7 @@ def journal_path(data):
     return journal
 
 
-def finish(data, sources, plan):
+def finish(data, sources, plan, *, invalidate_cache=True):
     journal = journal_path(data)
     token = plan["token"]
     if not re.fullmatch("[a-f0-9]{32}", token) or plan["sources"] != str(sources.resolve()):
@@ -95,7 +95,8 @@ def finish(data, sources, plan):
     journal.rename(trash)
     sync_dir(data)
     shutil.rmtree(trash)
-    source_mgr.invalidate_sources_cache()
+    if invalidate_cache:
+        source_mgr.invalidate_sources_cache()
     return committed
 
 
@@ -131,12 +132,37 @@ def replace_target(new, target_path):
     sync_dir(target_path.parent)
 
 
-def restore(data, sources, payload, progress=lambda *args: None):
+def review_books(data, payload):
+    books = {json.loads(raw)["key"] for name, raw in payload.items() if name.startswith("novel_annotations/")}
+    root = data / "books"
+    pending = data / annotation_archive.FOLDER
+    has_pending = pending.is_dir() and not pending.is_symlink() and any(pending.glob("*.json"))
+    if root.is_dir() and not root.is_symlink():
+        books.update(d.name for d in root.iterdir() if not d.name.startswith(".") and not d.is_symlink()
+                     and ((d / annotation_archive.marks.STORE).is_file() or (has_pending and (d / "_state.json").is_file())))
+    return books
+
+
+def review_snapshot(data, sources, payload):
+    with locked(data, sources, payload, review_books(data, payload)):
+        for name, raw in payload.items():
+            if name.startswith("novel_annotations/"):
+                annotation_archive.prepare_restore(data, Path(name).stem, raw)
+        return restore_review.current(data, sources, catalogs_locked=True)
+
+
+def restore(data, sources, payload, progress=lambda *args: None, *, expected=None, point_id=None, invalidate_cache=True):
     progress("正在准备恢复文件", 0, len(payload))
     journal = journal_path(data)
     token = uuid4().hex
     books = [json.loads(raw)["key"] for name, raw in payload.items() if name.startswith("novel_annotations/")]
+    if expected is not None:
+        books = sorted(review_books(data, payload))
     with locked(data, sources, payload, books):
+        if expected is not None:
+            local = restore_review.current(data, sources, catalogs_locked=True)
+            if restore_review.revision(payload, local, point_id) != expected:
+                raise restore_review.StaleReview()
         rows = []
         for name in payload:
             if name.startswith("novel_annotations/"):
@@ -187,8 +213,8 @@ def restore(data, sources, payload, progress=lambda *args: None):
             sync_dir(journal)
         except Exception as exc:
             progress("正在核对并回滚恢复事务")
-            if not finish(data, sources, plan):
+            if not finish(data, sources, plan, invalidate_cache=invalidate_cache):
                 raise RolledBack("已回滚") from exc
         else:
-            finish(data, sources, plan)
+            finish(data, sources, plan, invalidate_cache=invalidate_cache)
     return len(rows)

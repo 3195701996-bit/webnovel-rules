@@ -34,6 +34,12 @@ def library(libraries, tmp_path, monkeypatch):
     return client, data, sources, group, progress
 
 
+def confirmation(client, ident):
+    preview = client.get(f"/api/backups/{ident}/preview")
+    assert preview.status_code == 200, preview.data
+    return {"confirm": ident, "revision": preview.json["revision"]}
+
+
 def set_progress(client, progress, index, pct):
     chapter = client.get(progress.removesuffix("/progress")).json["chapters"][index-1]
     assert client.post(progress, json=dict(idx=index, pct=pct, name=chapter["name"], chapter_url=chapter["url"])).json["ok"]
@@ -89,7 +95,7 @@ def test_full_then_restore_verified_archive(library, monkeypatch, tmp_path):
     assert raw == client.get(point + "/file").data
     assert client.post(point + "/restore", json={}).status_code == 400
     verify_library(client, group, progress, False)
-    assert client.post(point + "/restore", json={"confirm": ident}).json["restored"] == 3
+    assert client.post(point + "/restore", json=confirmation(client, ident)).json["restored"] == 3
     verify_library(client, group, progress, True)
     assert (sources / "chart.json").read_bytes() == payload["sources/chart.json"]
 
@@ -115,7 +121,7 @@ def test_restore_partial_write_rolls_back_or_recovers_on_start(library, monkeypa
             raise OSError(errno.ENOSPC, "synthetic")
     monkeypatch.setattr(backup_restore, "replace_target", fail)
     def restore():
-        return client.post(f"/api/backups/{ident}/restore", json={"confirm": ident})
+        return client.post(f"/api/backups/{ident}/restore", json=confirmation(client, ident))
     if interrupted:
         with pytest.raises(ProcessExit):
             restore()
@@ -156,10 +162,11 @@ def test_clock_retention_and_repeated_ticks(library):
 def test_corrupt_point_and_symlink_leave_other_files_untouched(library):
     client, data, sources, group, progress = library
     ident = client.post("/api/backups").json["last_success"]["id"]
+    confirmed = confirmation(client, ident)
     with sqlite3.connect(backups.folder()/"catalog.sqlite3") as db:
         db.execute("UPDATE points SET zip=? WHERE id=?", (b"damaged", ident))
     change_library(client, group, progress)
-    assert client.post(f"/api/backups/{ident}/restore", json={"confirm": ident}).status_code == 400
+    assert client.post(f"/api/backups/{ident}/restore", json=confirmed).status_code == 400
     outside = sources.parent/"outside.json"
     outside.write_text('{"private":"outside"}')
     (sources/"link.json").symlink_to(outside)
@@ -187,7 +194,9 @@ def crash(new, destination):
     os._exit(83)
 backup_restore.replace_target = crash
 ident = os.environ["POINT"]
-app.app.test_client().post("/api/backups/"+ident+"/restore", json={"confirm":ident})
+client = app.app.test_client()
+revision = client.get("/api/backups/"+ident+"/preview").json["revision"]
+client.post("/api/backups/"+ident+"/restore", json={"confirm":ident,"revision":revision})
 """], env=env, timeout=20)
     assert killed.returncode == 83
     assert backup_restore.journal_path(data).is_dir()
@@ -224,7 +233,7 @@ def test_logical_annotation_and_exact_scope(library):
     assert payload[str(meta.relative_to(data))] == meta.read_bytes() and payload[str(sub.relative_to(data))] == sub.read_bytes()
     bundle, = [json.loads(raw) for name, raw in payload.items() if name.startswith("novel_annotations/")]
     assert bundle["key"] == key and bundle["items"][0]["id"] == mark["id"]
-    assert client.post(f"/api/backups/{ident}/restore", json={"confirm":ident}).json["ok"]
+    assert client.post(f"/api/backups/{ident}/restore", json=confirmation(client, ident)).json["ok"]
     assert json.loads((data / "novel_annotations" / (bundle["edition"] + ".json")).read_bytes()) == bundle
 
 
@@ -240,7 +249,7 @@ def test_two_selectable_revisions_restore_source_group_shelf_and_progress(librar
     latest = client.post("/api/backups").json["last_success"]["id"]
     assert first != latest
     for ident, name in [(first, "沿岸书源"), (latest, "群岛书源")]:
-        assert client.post(f"/api/backups/{ident}/restore", json={"confirm":ident}).json["ok"]
+        assert client.post(f"/api/backups/{ident}/restore", json=confirmation(client, ident)).json["ok"]
         verify_library(client, group, progress, ident == first)
         assert json.loads(path.read_bytes()) == source_group(name)
     assert len(client.get("/api/backups").json["points"]) == 2
@@ -263,7 +272,7 @@ def test_failed_scheduled_point_keeps_previous_success_and_skips_duplicate(libra
     current = client.get("/api/backups").json
     assert current["points"] == [old] and "空间不足" in current["last_failure"]["reason"]
     ident = old["id"]
-    assert client.post(f"/api/backups/{ident}/restore", json={"confirm": ident}).json["ok"]
+    assert client.post(f"/api/backups/{ident}/restore", json=confirmation(client, ident)).json["ok"]
     verify_library(client, group, progress, True)
 
 
@@ -278,7 +287,7 @@ def test_full_during_commit_marker_restores_original(library, monkeypatch):
             raise OSError(errno.ENOSPC, "synthetic full disk")
         write(path, content)
     monkeypatch.setattr(backup_restore, "write_new", incomplete_marker)
-    response = client.post(f"/api/backups/{ident}/restore", json={"confirm":ident})
+    response = client.post(f"/api/backups/{ident}/restore", json=confirmation(client, ident))
     assert response.status_code == 503 and "已回滚" in response.json["error"]
     verify_library(client, group, progress, False)
     assert not backup_restore.journal_path(data).exists()
@@ -294,5 +303,5 @@ def test_restore_mangadex_preferences_without_a_favorite(library):
     backup = backup_archive.unpack(client.get(f"/api/backups/{backup_id}/file").data)
     assert json.loads(backup["manga/_release_preferences.json"])["atlas"]["revision"] == first
     manga_releases.write(favorites, "atlas", manga_releases.defaults())
-    assert client.post(f"/api/backups/{backup_id}/restore", json={"confirm": backup_id}).json["ok"]
+    assert client.post(f"/api/backups/{backup_id}/restore", json=confirmation(client, backup_id)).json["ok"]
     assert manga_releases.read(favorites, "mangadex", "atlas") == (pref, first)

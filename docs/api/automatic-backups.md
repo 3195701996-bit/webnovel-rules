@@ -8,7 +8,15 @@
 | PUT /api/backups/config | JSON `{enabled:true,time:"03:00",keep:7}`，保留 1 至 30 份，返回当前状态 |
 | POST /api/backups | 立即生成并校验，成功返回 201 和当前状态。达到保留上限时，在新包发布的同一事务内清理最老的包 |
 | GET /api/backups/<id>/file | 下载所选恢复点的 v1 ZIP |
-| POST /api/backups/<id>/restore | JSON `{confirm:"<同一 id>"}`，完整校验后覆盖包内同名配置，成功返回 `{ok:true,restored:文件数}`。选点过期返回 404，并发操作繁忙返回 409 或 503 |
+| GET /api/backups/<id>/preview | 只读对照，返回 `revision`、`rows[{action,category,path,record,before,after}]`、`excluded`。书签逐条显示，批注以作品版本及批注 ID 匹配 |
+| POST /api/backups/<id>/trial | JSON `{revision}`。把配置复制到私有临时库，执行原恢复事务，从临时库读回分组、进度、批注等记录。返回 `{ok:true,restored,records}`，随后清理临时目录 |
+| POST /api/backups/<id>/restore | JSON `{confirm:"<同一 id>",revision}`。在原恢复事务锁内重新核对本机记录。成功返回 `{ok:true,restored:文件数}`，缺失或过时的修订返回 409，恢复点已轮转返回 404 |
+
+### 恢复前预演（#158）
+
+设置中选择恢复点可展开差异。新增、替换、随文件替换移除、保留本地编辑、包外保留与相同分别计数。同一条批注保留本机编辑；普通书签和进度沿用整文件替换。正文与媒体继续沿用原库，试恢复只复制配置及批注所需的作品版本身份。退出预览丢弃本次选择。正式恢复需要明确确认。
+
+Android 的自动恢复点和系统文件选择器都进入同一预览。预览绑定 v1 清单、包内内容及本机业务记录；正式确认沿用停引擎、原生恢复事务、重连流程。隔离试恢复不切换正在使用的书库。
 
 每个恢复点有独立 `id`、`created`、压缩包字节数 `bytes` 和按类别统计文件数的 `inventory`。备份页可见时每 15 秒刷新记录，保留尚未保存的计划输入。失败记录独立于最近成功点。包和索引存于 `WR_DATA_DIR/config-backups/catalog.sqlite3`（未指定时使用应用数据目录）。可从所选恢复点下载独立 ZIP。桌面和手机的计划与目标目录各自管理。
 

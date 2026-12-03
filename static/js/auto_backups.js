@@ -72,20 +72,79 @@
     message('备份已保存');
   });
   el('points').onchange = controls;
-  el('restore').onclick = () => {
+  let reviewId = 0, revision = '';
+  function line(parent, tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  el('confirm').addEventListener('close', () => { reviewId++; revision = ''; });
+  el('restore').onclick = async () => {
     const point = selected();
     if (!point) return;
+    const attempt = ++reviewId;
     chosen = point.id;
+    revision = '';
+    el('apply').disabled = el('trial').disabled = true;
     el('summary').textContent = point.created + ' · ' + point.id.slice(0, 8) + '，' + contents(point);
+    el('review').textContent = '正在对照本机记录…';
+    el('trial-result').replaceChildren();
     el('confirm').showModal();
+    try {
+      const report = await json('/api/backups/' + encodeURIComponent(point.id) + '/preview');
+      if (attempt !== reviewId || !el('confirm').open) return;
+      const groups = new Map();
+      for (const row of report.rows) {
+        if (!groups.has(row.action)) groups.set(row.action, []);
+        groups.get(row.action).push(row);
+      }
+      el('review').replaceChildren();
+      for (const [action, rows] of groups) {
+        const section = line(el('review'), 'details', '');
+        line(section, 'summary', action + ' · ' + rows.length);
+        let shown = 0;
+        const more = document.createElement('button');
+        more.className = 'btn';
+        more.textContent = '查看更多记录';
+        function showMore() {
+          more.remove();
+          for (const row of rows.slice(shown, shown + 50)) {
+            const details = [row.category, row.path, row.record,
+              row.before && '本机：' + row.before, row.after && '备份：' + row.after];
+            line(section, 'p', details.filter(Boolean).join(' · '));
+          }
+          shown += 50;
+          if (shown < rows.length) section.append(more);
+        }
+        more.onclick = showMore;
+        section.ontoggle = () => { if (section.open && !shown) showMore(); };
+      }
+      line(el('review'), 'p', report.excluded);
+      revision = report.revision;
+      el('apply').disabled = el('trial').disabled = false;
+    } catch (error) { if (attempt === reviewId) el('review').textContent = error.message; }
+  };
+  el('trial').onclick = async () => {
+    const attempt = reviewId;
+    el('trial').disabled = el('apply').disabled = true;
+    el('trial-result').textContent = '正在隔离库试恢复…';
+    try {
+      const result = await json('/api/backups/' + encodeURIComponent(chosen) + '/trial', 'POST', {revision});
+      if (attempt !== reviewId || !el('confirm').open) return;
+      el('trial-result').textContent = '隔离库已读回 · ' + result.restored + ' 个文件';
+      for (const record of result.records) line(el('trial-result'), 'p', record);
+      el('apply').disabled = el('trial').disabled = false;
+    } catch (error) { if (attempt === reviewId) el('trial-result').textContent = error.message; }
   };
   el('cancel').onclick = () => el('confirm').close();
   el('apply').onclick = () => {
+    const id = chosen, reviewed = revision;
+    if (!reviewed) return;
     el('confirm').close();
-    const id = chosen;
     run(async () => {
       message('正在校验并恢复…');
-      const result = await json('/api/backups/' + encodeURIComponent(id) + '/restore', 'POST', {confirm:id});
+      const result = await json('/api/backups/' + encodeURIComponent(id) + '/restore', 'POST', {confirm:id, revision:reviewed});
       message('已恢复 ' + result.restored + ' 个文件');
     });
   };

@@ -11,13 +11,14 @@ from pathlib import Path
 import re
 import sqlite3
 import time
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 import zipfile
 from io import BytesIO
 
 from flask import Blueprint, abort, jsonify, render_template, request, send_file
 
-from engine import config
+from engine import config, restore_review
 from server import backup_archive as archive, backup_restore, background_operations, state
 
 bp = Blueprint("auto_backups", __name__)
@@ -39,7 +40,8 @@ def writer():
         guard.execute("BEGIN IMMEDIATE")
         with closing(sqlite3.connect(base / "catalog.sqlite3")) as db:
             db.row_factory = sqlite3.Row
-            db.execute("PRAGMA auto_vacuum=FULL")
+            if db.execute("PRAGMA auto_vacuum").fetchone()[0] != 1:
+                db.execute("PRAGMA auto_vacuum=FULL")
             db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("""CREATE TABLE IF NOT EXISTS points
                 (id TEXT PRIMARY KEY, created REAL, inventory TEXT, bytes INTEGER, sha TEXT, zip BLOB)""")
@@ -260,16 +262,57 @@ def download(ident):
     return response
 
 
+def reviewed_point(ident):
+    path = folder() / "catalog.sqlite3"
+    if not path.is_file():
+        abort(404, "恢复点已过期，请重新选择")
+    with closing(sqlite3.connect(path)) as db:
+        db.row_factory = sqlite3.Row
+        payload = archive.unpack(point(db, ident))
+    data, sources = Path(state.DATA_DIR), Path(config.SOURCES_DIR)
+    local = backup_restore.review_snapshot(data, sources, payload)
+    return data, payload, local
+
+
+@bp.get("/api/backups/<ident>/preview")
+def preview(ident):
+    _, payload, local = reviewed_point(ident)
+    response = jsonify(ok=True, **restore_review.compare(payload, local, ident))
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.post("/api/backups/<ident>/trial")
+def trial(ident):
+    body = request.get_json(silent=True)
+    data, payload, local = reviewed_point(ident)
+    if not isinstance(body, dict) or body.get("revision") != restore_review.revision(payload, local, ident):
+        raise restore_review.StaleReview()
+    with TemporaryDirectory(prefix="reader-restore-trial-") as directory:
+        root = Path(directory)
+        restore_review.seed_trial(root, local, data, payload)
+        count = backup_restore.restore(root, root / "sources", payload, invalidate_cache=False)
+        return jsonify(ok=True, restored=count, records=restore_review.read_trial(root))
+
+
+@bp.errorhandler(restore_review.StaleReview)
+def stale(exc):
+    return jsonify(ok=False, error=str(exc)), 409
+
+
 @bp.post("/api/backups/<ident>/restore")
 def apply(ident):
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or body.get("confirm") != ident:
         abort(400, "请选择并确认一个恢复点")
+    revision = body.get("revision")
+    if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{64}", revision):
+        raise restore_review.StaleReview()
     with background_operations.restoring(reason) as progress:
         with writer() as db:
             progress("正在校验恢复点")
             payload = archive.unpack(point(db, ident))
-            count = backup_restore.restore(Path(state.DATA_DIR), Path(config.SOURCES_DIR), payload, progress)
+            count = backup_restore.restore(Path(state.DATA_DIR), Path(config.SOURCES_DIR), payload, progress, expected=revision, point_id=ident)
     return jsonify(ok=True, restored=count)
 
 

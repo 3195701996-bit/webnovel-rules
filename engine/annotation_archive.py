@@ -1,4 +1,5 @@
 """Business records for private book transfers and Android configuration backups."""
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import re
@@ -197,7 +198,7 @@ def check_originals(directory, state, bundle):
                 raise _invalid() from exc
 
 
-def backup_records(root):
+def backup_records(root, *, catalogs_locked=False):
     """Do not recurse into media, trash or any other SQLite file."""
     root = Path(root)
     folder = root / FOLDER
@@ -217,7 +218,7 @@ def backup_records(root):
             if (directory.name.startswith(".") or directory.is_symlink() or not directory.is_dir()
                     or (not (directory / marks.STORE).exists() and not (pending and (directory / "_state.json").is_file()))):
                 continue
-            with catalog_change(directory):
+            with (nullcontext() if catalogs_locked else catalog_change(directory)):
                 path = directory / "_state.json"
                 if path.is_symlink():
                     raise _invalid()

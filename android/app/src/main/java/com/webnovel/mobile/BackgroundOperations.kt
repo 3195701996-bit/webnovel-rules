@@ -45,7 +45,7 @@ private suspend fun observeRestore(block: suspend () -> String): String = withCo
     }
 }
 
-private suspend fun restoreArchive(ctx: Context, gateway: EngineGateway, uri: Uri): String {
+private suspend fun restoreArchive(ctx: Context, gateway: EngineGateway, uri: Uri, revision: String?): String {
     restoreStep("正在停止本机引擎")
     check(gateway.stopEngine()) { "无法确认本机引擎已停止，请重试" }
     restoreStep("正在校验备份内容")
@@ -62,7 +62,8 @@ private suspend fun restoreArchive(ctx: Context, gateway: EngineGateway, uri: Ur
     }
 
     val result = try {
-        Backup.restore(ctx, uri, ::restoreStep)
+        if (revision == null) Backup.restore(ctx, uri, ::restoreStep)
+        else Backup.restoreReviewed(ctx, uri, revision, ::restoreStep)
     } catch (e: Exception) {
         restoreStep("恢复失败，正在重新连接本机引擎")
         throw IllegalStateException("${e.localizedMessage ?: "无法读取备份"}。${reconnect()}", e)
@@ -74,11 +75,11 @@ private suspend fun restoreArchive(ctx: Context, gateway: EngineGateway, uri: Ur
     return "恢复完成：写入 ${result.restored} 个文件，跳过 ${result.skipped} 个（备份时间 ${result.createdAt}）。$connection。"
 }
 
-internal suspend fun restoreFromVerifiedArchive(ctx: Context, gateway: EngineGateway, uri: Uri) =
-    observeRestore { restoreArchive(ctx, gateway, uri) }
+internal suspend fun restoreFromVerifiedArchive(ctx: Context, gateway: EngineGateway, uri: Uri, revision: String? = null) =
+    observeRestore { restoreArchive(ctx, gateway, uri, revision) }
 
-internal suspend fun restoreFromPoint(ctx: Context, gateway: EngineGateway, id: String) =
-    observeRestore { AutoBackups.withPoint(ctx, id) { restoreArchive(ctx, gateway, it) } }
+internal suspend fun restoreFromPoint(ctx: Context, gateway: EngineGateway, id: String, revision: String) =
+    observeRestore { AutoBackups.withPoint(ctx, id) { restoreArchive(ctx, gateway, it, revision) } }
 
 @Composable
 internal fun BackgroundOperationsButton(gateway: EngineGateway, ep: EngineEndpoint?) {

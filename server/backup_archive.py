@@ -2,7 +2,6 @@
 import hashlib
 import io
 import json
-import re
 import zipfile
 from collections import Counter
 from contextlib import ExitStack, contextmanager
@@ -11,48 +10,8 @@ from pathlib import Path
 
 from engine import annotation_archive, source_mgr
 from engine.app_utils import _json_lock
+from engine.backup_scope import EXCLUDED, FIXED, FOLDERS, MIB, TOTAL, category, limit, names_on_disk, target
 from server import manga_metadata, manga_releases, source_groups
-
-MIB = 1024 * 1024
-TOTAL = 64 * MIB
-FIXED = {
-    "book_progress.json": "小说进度", "novel_bookmarks.json": "小说书签",
-    "novel_cleaning_exceptions.json": "清洗例外", "personal_shelves.json": "书架分组与稍后读",
-    "saved_searches.json": "已保存的搜索", "source_groups.json": "来源分组",
-    "reading_status.json": "阅读状态", "manga/_bookmarks.json": "漫画书签",
-    "manga/_library.json": "漫画书库", "manga/_history.json": "漫画进度",
-    "manga/_favorites.json": "漫画收藏", f"manga/{manga_releases.FILE}": "漫画译本偏好",
-}
-FOLDERS = {"sources": "书源配置", "manga/_subscriptions": "逐章追更",
-           "manga/_personal_metadata": "漫画个人资料与自选封面", "novel_annotations": "小说划线与批注"}
-EXCLUDED = "不含小说正文、目录、书名作者修复、原始 TXT、漫画章节图片、缓存、日志和回收站。"
-HEX = re.compile(r"[a-f0-9]{64}\.json")
-
-
-def category(name):
-    if name in FIXED:
-        return FIXED[name]
-    folder, _, leaf = name.rpartition("/")
-    if folder == "sources" and re.fullmatch(r"[^/\\:\x00-\x1f]+\.json", leaf) and ".." not in leaf:
-        return FOLDERS[folder]
-    if folder in FOLDERS and HEX.fullmatch(leaf):
-        return FOLDERS[folder]
-    raise ValueError("备份文件名不在允许范围内")
-
-
-def target(data, sources, name):
-    category(name)
-    base, rel = (sources, name[8:]) if name.startswith("sources/") else (data, name)
-    path = base / rel
-    if base.is_symlink() or path.resolve() != base.resolve() / rel:
-        raise ValueError("备份文件路径指向其他位置")
-    return path
-
-
-def limit(name):
-    if name == "manifest.json":
-        return 2 * MIB
-    return (6 if name.startswith("manga/_personal_metadata/") else 16) * MIB
 
 
 def validate(name, raw):
@@ -126,16 +85,7 @@ def capture(data, sources, created):
     for name, raw in annotation_archive.backup_records(data):
         add(name, raw)
     with record_locks():
-        names = list(FIXED)
-        for folder in ("sources", "manga/_subscriptions", "manga/_personal_metadata"):
-            directory = sources if folder == "sources" else data / folder
-            if directory.is_symlink():
-                raise ValueError("备份目录指向其他位置")
-            if directory.exists():
-                for entry in sorted(directory.iterdir()):
-                    if (entry.name.endswith(".json") if folder == "sources" else HEX.fullmatch(entry.name)):
-                        names.append(folder + "/" + entry.name)
-        for name in names:
+        for name in names_on_disk(data, sources):
             path = target(data, sources, name)
             if path.exists():
                 if not path.is_file() or path.stat().st_size > limit(name):
@@ -171,10 +121,12 @@ def unpack(blob):
         if any(row.file_size > limit(row.filename) for row in archive.infolist()):
             raise ValueError("备份条目超过容量上限")
         manifest = json.loads(archive.read("manifest.json"))
-        if manifest.get("format") != 1 or not isinstance(manifest.get("entries"), list):
+        if not isinstance(manifest, dict) or manifest.get("format") != 1 or not isinstance(manifest.get("entries"), list):
             raise ValueError("无法识别备份格式")
         payload = {}
         for row in manifest["entries"]:
+            if not isinstance(row, dict) or not isinstance(row.get("path"), str) or type(row.get("size")) is not int:
+                raise ValueError("备份清单条目格式错误")
             name = row["path"]
             category(name)
             raw = archive.read(name)

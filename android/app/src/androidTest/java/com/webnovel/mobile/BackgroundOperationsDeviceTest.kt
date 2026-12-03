@@ -43,7 +43,7 @@ class BackgroundOperationsDeviceTest {
         await(hasTestTag("nav_shelf")).performClick()
     }
 
-    private fun restoreDocument(name: String, content: ByteArray, expected: String) {
+    private fun restoreDocument(name: String, content: ByteArray, expected: String, damageAfterPreview: Boolean = false) {
         val resolver = ctx.contentResolver
         val doc = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -63,7 +63,11 @@ class BackgroundOperationsDeviceTest {
                 ui.pickDocumentNode { it.text?.toString() in setOf("Downloads", "下载", "下载内容") }
             }
             ui.pickDocumentNode { it.text?.toString() == name }
+            val confirm = await(hasTestTag("backup_point_confirm"))
+            if (damageAfterPreview) requireNotNull(resolver.openOutputStream(doc, "wt")).use { it.write("broken ZIP".toByteArray()) }
+            confirm.performClick()
             await(hasText(expected, substring = true))
+            if (damageAfterPreview) await(hasText("取消") and hasClickAction()).performClick()
             await(hasText("← 返回") and hasClickAction()).performClick()
         } finally {
             resolver.delete(doc, null, null)
@@ -104,7 +108,7 @@ class BackgroundOperationsDeviceTest {
             ui.onNodeWithText("暂时无法读取书库进度，稍后自动重试").assertDoesNotExist()
             leaveTasks()
 
-            restoreDocument("reader102-invalid.zip", "broken ZIP".toByteArray(), "恢复失败：")
+            restoreDocument("reader102-invalid.zip", archive, "缺少 manifest.json", damageAfterPreview = true)
             openTasks()
             await(hasText("备份恢复 · 有失败"))
             ui.onNodeWithText("已处理 3 / 3 个文件").assertDoesNotExist()

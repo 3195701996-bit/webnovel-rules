@@ -10,7 +10,7 @@ Android 通过持久化的 `JobScheduler` 周期作业执行备份，普通进�
 
 最近成功的恢复点还有一份应用私有副本。目标目录授权丢失时可直接从这份副本恢复。较早的恢复点需要重新取得原目录读取权限。卸载应用会删除私有副本，用户所选目录里的 ZIP 可以通过「从备份恢复」手动打开。
 
-选择恢复点可看到通过校验的文件数、体积和包内分组及进度示例。确认后停下本机引擎，复核同一份 ZIP，按原恢复事务写入，再启动引擎。包中包含配置、书源、分组与阅读记录等白名单项。小说原文、漫画章节图片等需另行导出。[Android ZIP 读写与事务](../../android/app/src/main/java/com/webnovel/mobile/Backup.kt) · [调度与轮转](../../android/app/src/main/java/com/webnovel/mobile/AutoBackups.kt)
+选择恢复点或打开系统选取的 ZIP 后，预览会显示时间、文件数、体积，以及与本机逐项对照的差异。可先在临时库试恢复、读回批注和进度，或取消返回。确认前如已修改记录，需要重新预览。确认后停下本机引擎，复核同一份 ZIP，按原恢复事务写入，再启动引擎。包中包含配置、书源、分组与阅读记录等白名单项。小说原文、漫画章节图片等需另行导出。[Android ZIP 读写与事务](../../android/app/src/main/java/com/webnovel/mobile/Backup.kt) · [调度与轮转](../../android/app/src/main/java/com/webnovel/mobile/AutoBackups.kt)
 
 ## 合成数据验收
 
