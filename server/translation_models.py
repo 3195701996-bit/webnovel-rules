@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from flask import Blueprint, abort, g, jsonify, send_file
+from flask import Blueprint, abort, g, jsonify, make_response, render_template, send_file
 import requests
 
 from engine import config
@@ -98,3 +98,14 @@ def asset(pair, part):
         abort(404)
     return send_file(local_file(item), mimetype="application/octet-stream", conditional=True,
                      etag=item["hash"])
+
+
+@bp.get("/paragraph-translation")
+def reader():
+    response = make_response(render_template("paragraph_translation.html"))
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "
+        "connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+    )
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response

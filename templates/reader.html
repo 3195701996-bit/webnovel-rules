@@ -251,6 +251,10 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 .novel-reader-header #work-parent { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
 .novel-reader-header #book-progress { white-space:nowrap; }
 @media (max-width:480px) { .novel-reader-header #book-progress { display:none; } }
+#paragraph-translation {box-sizing:border-box;width:min(960px,96vw);height:92dvh;padding:.6rem}
+#paragraph-translation[open] {display:flex;flex-direction:column;gap:.4rem}
+#paragraph-translation button {align-self:flex-end}
+#paragraph-translation iframe {border:0;width:100%;flex:1;min-height:0}
 </style>
 <link rel="stylesheet" href="/static/css/novel_reading_guide.css">
 <link rel="stylesheet" href="/static/css/novel_keyboard_reading.css">
@@ -356,6 +360,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <div class="settings-sheet" id="m-sheet" role="dialog" aria-label="阅读设置" aria-hidden="true">
   <h3>阅读设置</h3>
   <button class="btn small" type="button" id="publisher-open" aria-haspopup="dialog" hidden>出版版式</button>
+<button class="btn small" type="button" id="translation-open" aria-haspopup="dialog">原译对照</button>
 {% if not private %}<button class="btn small" type="button" id="parallel-open" aria-haspopup="dialog">双书对读</button>{% endif %}
   <div class="settings-row">
     <label class="label" for="novel-han-mode">阅读字形</label>
@@ -597,6 +602,10 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
   </form>
   <p role="status" aria-live="polite"></p>
 </dialog>
+<dialog id="paragraph-translation" aria-label="单书原译对照">
+  <button type="button" class="btn small" autofocus>返回原文</button>
+  <iframe title="原文与译文" referrerpolicy="no-referrer"></iframe>
+</dialog>
 <dialog id="novel-references" aria-labelledby="references-title">
   <header><h2 id="references-title">段落引用</h2><button type="button" class="btn small" data-close autofocus>关闭</button></header>
   <form id="reference-create">
@@ -651,6 +660,7 @@ label[for="novel-han-mode"] { white-space:nowrap; width:auto; }
 <script src="/static/js/toc_render.js"></script>
 {% include 'novel_speech.html' %}
 <script src="/static/js/novel_speech.js"></script>
+<script src="/static/js/novel_chapter_lines.js"></script>
 <script src="/static/js/chapter_cache.js"></script>
 {% if private %}<script src="/static/js/private_reading.js"></script><script>bindPrivateReaderExit();</script>
 {% else %}<script src="/static/js/work_parent.js"></script>{% endif %}
@@ -1224,16 +1234,6 @@ async function goto(idx, expectedUrl) {
 
 // 渲染章节 + 预取下一章（切章秒开）
 // Keep offsets in sync with Python str.strip (including NEL, excluding U+FEFF).
-function trimChapterLine(line) {
-  return line.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu, '');
-}
-function readableLines(ch) {
-  const lines = ch.content.split('\n').map(trimChapterLine).filter(Boolean);
-  const norm = s => String(s || '').replace(/^\d+[、.\s]*/, '').replace(/\s+/g, '').trim();
-  const skip = ch.skip_title ?? (lines[0] === ch.name ||
-    (norm(lines[0]).length > 2 && norm(lines[0]) === norm(ch.name)));
-  return skip ? lines.slice(1) : lines;
-}
 function chapterParagraph(ch, line, paragraph) {
   const text = trimChapterLine(line);
   const image = ch.images?.[text];
@@ -1433,6 +1433,26 @@ document.addEventListener('visibilitychange', () => {
 
 const readerLayout = bindNovelReaderLayout(() => { ++_gotoSeq; savePos(); },
   projectionAt);
+const translationDialog = document.getElementById('paragraph-translation');
+let translationOrigin, settingsOrigin;
+document.getElementById('translation-open').onclick = () => {
+  const ch = displayedChapter;
+  if (!ch?.downloaded || !ch.url || !ch.revision) { toast('请先打开可定位的本地章节'); return; }
+  const anchor = settingsOrigin?.ch === ch ? settingsOrigin.anchor : readerLayout.capture();
+  translationOrigin = {ch, anchor};
+  document.getElementById('m-mask').click();
+  const params = new URLSearchParams({key:KEY, url:ch.url, revision:ch.revision,
+    paragraph:anchor?.paragraph ?? 0, private:globalThis.readerPrivate ? '1' : '0'});
+  translationDialog.querySelector('iframe').src = '/paragraph-translation#' + params;
+  translationDialog.showModal();
+};
+translationDialog.querySelector('button').onclick = () => translationDialog.close();
+translationDialog.addEventListener('close', () => {
+  translationDialog.querySelector('iframe').removeAttribute('src');
+  if (displayedChapter === translationOrigin?.ch && translationOrigin.anchor)
+    readerLayout.place(translationOrigin.anchor);
+  translationOrigin = null;
+});
 const chapterSeek = bindNovelChapterSeek(readerLayout, () => _gotoSeq, savePos);
 const recapReader = bindNovelRecapReader({key:KEY, paper:$('#paper'), chapter:() => displayedChapter,
   projectionAt, previewing:() => chapterSeek.previewing()});
@@ -1539,7 +1559,10 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
 
   // 移动端目录抽屉
   function setToc(open) {
-    if (open) ++jumpIntent;
+    if (open) {
+      ++jumpIntent;
+      settingsOrigin = {ch:displayedChapter, anchor:readerLayout.capture()};
+    }
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
     if (side) side.classList.toggle('open', open);
     if (overlay) overlay.classList.toggle('active', open);
@@ -1657,7 +1680,10 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   });
   let lastSettingsTrigger = null;
   function toggleSheet(open, trigger) {
-    if (open) ++jumpIntent;
+    if (open) {
+      ++jumpIntent;
+      settingsOrigin = {ch:displayedChapter, anchor:readerLayout.capture()};
+    }
     const s = $m('#m-sheet'), mask = $m('#m-mask');
     if (s) s.classList.toggle('open', open);
     if (mask) mask.classList.toggle('open', open);
