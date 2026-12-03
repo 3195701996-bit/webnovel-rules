@@ -125,7 +125,7 @@ class LocalCbzInferredSpreadUiTest {
         return JSONObject(reply.body)
     }
 
-    private fun importAtlas(withOverrides: Boolean = false) {
+    private fun importAtlas(withOverrides: Boolean = false, manuscript: Boolean = false) {
         val resolver = ctx.contentResolver
         val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "harbor-survey-$runId.cbz")
@@ -135,7 +135,13 @@ class LocalCbzInferredSpreadUiTest {
         val total = if (withOverrides) 8 else 5
         ZipOutputStream(requireNotNull(resolver.openOutputStream(uri))).use { zip ->
             // Reverse member order so page numbers can only come from the imported catalog.
-            for (n in total downTo 1) writeScan(zip, n)
+            for (n in total downTo 1) {
+                if (manuscript && n == 3) {
+                    zip.putNextEntry(ZipEntry("港池测线/3.png"))
+                    InstrumentationRegistry.getInstrumentation().context.assets.open("scan162/bifolium.png").use { it.copyTo(zip) }
+                    zip.closeEntry()
+                } else writeScan(zip, n)
+            }
             val overrides = if (withOverrides) """
                 <Pages><Page Image="5" Type="Story" DoublePage="false"/>
                 <Page Image="6" Type="Advertisement"/><Page Image="7" DoublePage="true"/></Pages>
@@ -194,6 +200,10 @@ class LocalCbzInferredSpreadUiTest {
     private fun openDetail(landscape: Boolean) {
         ui.activityRule.scenario.recreate()
         rotate(landscape)
+        selectBookFromShelf()
+    }
+
+    private fun selectBookFromShelf() {
         ui.openCachedShelf()
         ui.onNodeWithTag("shelf_tab_1").assertIsSelected()
         val catalog = EngineData.manga(get("/api/manga/library").toString())
@@ -290,6 +300,149 @@ class LocalCbzInferredSpreadUiTest {
         rotate(false)
         frame(5)
         progress(5)
+    }
+
+    @Test fun scanHalvesReopenBookmarkAndExportPixels() {
+        val phase = InstrumentationRegistry.getArguments().getString("scanPhase")
+        val checkpoint = File(ctx.cacheDir, "qa-scan-half-book")
+        if (phase == "resume") {
+            comicId = checkpoint.readText()
+            chapter = get("$api?catalog=local").getJSONArray("chapters").getJSONObject(0).getString("id")
+            checkpoint.delete()
+        } else importAtlas(withOverrides = true, manuscript = true)
+        val before = File(bookDir, "original.cbz").readBytes()
+        val members = archiveMembers(before)
+        val sha = MessageDigest.getInstance("SHA-256")
+        val markPath = "$api/bookmarks"
+        val mark = JSONObject().put("chapter_id", chapter).put("page", 3).put("label", "港池测线")
+        assertTrue(runBlocking { gateway.httpPost(endpoint.port, markPath, mark.toString()) }.ok)
+        val originalMarks = get(markPath).getJSONArray("items").toString()
+        val seam = 246
+        val sourceImage = android.graphics.BitmapFactory.decodeStream(members.getValue("港池测线/3.png").inputStream())
+        fun matches(pixels: androidx.compose.ui.graphics.PixelMap, side: String): Boolean {
+            val left = if (side == "right") seam else 0
+            val width = when (side) {
+                "left" -> seam
+                "right" -> sourceImage.width - seam
+                else -> sourceImage.width
+            }
+            val scale = min(pixels.width.toFloat() / width, pixels.height.toFloat() / sourceImage.height)
+            val dx = (pixels.width - width * scale) / 2
+            val dy = (pixels.height - sourceImage.height * scale) / 2
+            var error = 0
+            var samples = 0
+            for (y in 4 until sourceImage.height - 4 step 17) for (x in 4 until width - 4 step 13) {
+                val actual = pixels[(dx + (x + .5f) * scale).toInt(), (dy + (y + .5f) * scale).toInt()].toArgb()
+                val expected = sourceImage.getPixel(left + x, y)
+                for (shift in listOf(0, 8, 16)) {
+                    error += abs(((actual ushr shift) and 255) - ((expected ushr shift) and 255))
+                    samples++
+                }
+            }
+            return error < samples * 14
+        }
+        fun editor() {
+            if (ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty()) ui.tapReaderCenterAndShowControls()
+            ui.onNodeWithText("扫描跨页分半").performScrollTo().performClick()
+            ui.waitUntil(20_000) { ui.onAllNodesWithText("另存分半版 CBZ").fetchSemanticsNodes().size == 1 }
+        }
+        fun click(label: String) = ui.onNodeWithText(label).performScrollTo().performClick()
+        fun half(side: String) {
+            val description = if (side.isEmpty()) "第 3 页" else "第 3 页 · ${scanLabel(side)}"
+            ui.waitUntil("真实手稿画面应显示 $description", 25_000) {
+                if (ui.onAllNodesWithContentDescription(description, useUnmergedTree = true)
+                        .fetchSemanticsNodes().isEmpty()) return@waitUntil false
+                matches(ui.onNodeWithTag(pager).captureToImage().toPixelMap(), side)
+            }
+        }
+        fun leaveScanReader() {
+            if (ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty()) ui.tapReaderCenterAndShowControls()
+            ui.onNodeWithContentDescription("返回").performClick()
+        }
+        if (phase == "resume") {
+            // The normal cold launch restores the open reader tab.
+            half("right")
+            leaveScanReader()
+        } else {
+            enter()
+            frame(2, 1)
+            turn(left = true)
+            half("")
+            progress(3)
+            rotate(false)
+            half("")
+            editor()
+            ui.onNode(hasSetTextAction()).performTextReplacement(seam.toString())
+            click("左开")
+            click("保存分半")
+            half("left")
+            turn(left = true)
+            half("right")
+            editor()
+            click("添加右半书签")
+            val preview = ui.onNodeWithContentDescription("原页整图预览").performScrollTo().captureToImage().toPixelMap()
+            assertTrue("整图预览应同时呈现两张手稿页", matches(preview, ""))
+            ui.onNodeWithText("返回当前阅读位置").performClick()
+            half("right")
+            rotate(true)
+            half("right")
+            ui.activityRule.scenario.recreate()
+            half("right")
+            if (phase == "prepare") {
+                checkpoint.writeText(requireNotNull(comicId))
+                comicId = null // retained only for the next instrumentation process on this QA AVD
+                return
+            }
+            leaveScanReader()
+        }
+        // A restored standalone reader returns to the shelf, while a reader opened from detail pops there.
+        ui.waitUntil(20_000) {
+            ui.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty() ||
+                ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (ui.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isEmpty()) selectBookFromShelf()
+        readFromDetail("继续阅读", partial = true)
+        half("right")
+        rotate(false)
+        half("right")
+        editor()
+        click("右开")
+        click("保存分半")
+        half("right")
+        turn(left = true)
+        half("left")
+        editor()
+        click("到原第 3 页右半书签")
+        half("right")
+        editor()
+        click("另存分半版 CBZ")
+        ui.pickDocumentNode {
+            it.className == "android.widget.ImageButton" && it.contentDescription?.toString() in
+                setOf("Show roots", "显示根目录", "显示根文件夹")
+        }
+        ui.pickDownloadsRoot()
+        ui.pickDocumentNode { it.viewIdResourceName == "android:id/button1" || it.text?.toString()?.lowercase() in setOf("save", "保存") }
+        ui.waitUntil(30_000) { ui.onAllNodesWithText("已保存分半版 CBZ").fetchSemanticsNodes().size == 1 }
+        val fd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /sdcard/Download/扫描分半版.cbz")
+        val derived = ParcelFileDescriptor.AutoCloseInputStream(fd).use { archiveMembers(it.readBytes()) }
+        val images = derived.keys.filter { it.endsWith(".png") }.sorted()
+        assertEquals(9, images.size)
+        val original = android.graphics.BitmapFactory.decodeStream(members.getValue("港池测线/3.png").inputStream())
+        var i = 2
+        for ((start, width) in listOf(seam to (original.width - seam), 0 to seam)) {
+            val actual = android.graphics.BitmapFactory.decodeStream(derived.getValue(images[i++]).inputStream())
+            assertEquals(width, actual.width)
+            assertEquals(original.height, actual.height)
+            for (y in 0 until actual.height) for (x in 0 until width)
+                assertEquals(original.getPixel(start + x, y), actual.getPixel(x, y))
+            actual.recycle()
+        }
+        original.recycle()
+        assertArrayEquals(members.getValue("港池测线/6.png"), derived.getValue(images[6]))
+        click("取消分半")
+        half("")
+        assertArrayEquals(sha.digest(before), sha.digest(File(bookDir, "original.cbz").readBytes()))
+        assertEquals(originalMarks, get(markPath).getJSONArray("items").toString())
     }
 
     private fun openHalves() {

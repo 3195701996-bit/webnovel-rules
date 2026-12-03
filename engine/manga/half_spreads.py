@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from engine.app_utils import atomic_write, text_write_lock
+from engine.app_utils import atomic_write
+from engine.txt_catalog import catalog_change
 
 
 def read_pairs(directory):
@@ -69,7 +70,7 @@ def set_pair(directory, count, first, side, previous):
         raise ValueError('请选择本章内连续的两张原页')
     directory = Path(directory)
     path = directory / '.half-spreads.json'
-    with text_write_lock(path):
+    with catalog_change(directory):
         pairs = read_pairs(directory)
         if pairs.get(first) != previous:
             raise ValueError('这两页的拼接已更改，请重新打开后核对')
@@ -78,6 +79,10 @@ def set_pair(directory, count, first, side, previous):
         else:
             if first - 1 in pairs or first + 1 in pairs:
                 raise ValueError('所选原页已用于另一组拼接，请先拆开')
+            from .scan_halves import records
+            splits = records(directory)
+            if str(first) in splits or str(first + 1) in splits:
+                raise ValueError('所选原页已拆分，请先取消分半')
             target = joined_file(directory, first, side)
             if not target.is_file():
                 _render(directory, first, side, target)

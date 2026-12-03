@@ -116,6 +116,7 @@ const controlContext = vm.createContext({
   syncReaderProgress() {},
 });
 const seeks = [];
+vm.runInContext(fs.readFileSync(path.join(root, 'static/js/manga_scan_halves.js'), 'utf8'), controlContext);
 const progressLabel = reader.slice(reader.indexOf('function pageProgressLabel('), reader.indexOf('function seekReaderProgress('));
 const centerEvent = reader.slice(reader.indexOf('function readerTapPoint('), reader.indexOf('// ── 阅读器专属控件显隐'));
 vm.runInContext(`${helper}; ${centerEvent}; ${progressLabel}; ${controlBlock}`, controlContext);

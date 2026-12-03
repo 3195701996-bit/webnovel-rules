@@ -36,6 +36,7 @@ from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata, manga_offline_reserve, manga_releases
 from server.manga_chapter_refetch import bp as _chapter_refetch_bp
 from server.manga_favorite_undo import validate_favorites as _validate_favorites
+from server.manga_scan_halves import bp as scan_halves_bp
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
     _err_response, _err_json, _safe_seg, _safe_str_arg, _safe_int_arg, _safe_comic_id,
@@ -2357,6 +2358,9 @@ def api_manga_chapter(source, comic_id, chapter_id):
         return _err_response(e, 500, _img_fail_hint(e))
 
 
+bp.register_blueprint(scan_halves_bp)
+
+
 def _half_spread_chapter(comic_id, chapter_id):
     cid = _safe_comic_id(CBZ_SOURCE, comic_id)
     info = _cbz_info(cid)
@@ -2425,6 +2429,9 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         if request.args.get("joined") == "1":
             from engine.manga.half_spreads import project
             result = project(Path(directory), len(indexes), wide, _img_url)
+            if request.args.get("split") == "1":
+                from engine.manga import scan_halves
+                result = scan_halves.project(directory, result)
         return jsonify(**result, source=source, comic_id=comic_id, chapter_id=chapter_id,
                        local_only=True, page_direction=info["page_direction"])
     replica = _manga_reader_replica(source, comic_id, chapter_id)

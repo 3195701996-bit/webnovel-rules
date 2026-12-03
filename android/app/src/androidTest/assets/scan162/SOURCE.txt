@@ -1,0 +1,5 @@
+Opening illuminated double page of Shah Isma'il II's Shahnameh, Qazvin, circa 1577.
+Faithful photographic reproduction of a public-domain manuscript, via Wikimedia Commons:
+https://commons.wikimedia.org/wiki/File:The_Opening_Illuminated_Double_Page_from_the_Shah_Isma%27il_II_Manuscript_of_Firdausi%27s_Shahnameh,_Persia,_Qazvin,_Safavid,_circa_1577.jpg
+
+bifolium.png is the complete two-page image, reduced from 2880 × 2107 to 480 × 351 for offline tests.

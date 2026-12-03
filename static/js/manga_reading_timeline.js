@@ -33,7 +33,7 @@
       const images = same ? window._curImgs : manifest.images;
       if (!Array.isArray(images) || !images.length) throw Error('此话没有可读页。');
       const numbers = same ? images.pageNumbers : manifest.page_numbers;
-      checkOriginalPageNumbers(numbers, images.length);
+      checkOriginalPageNumbers(numbers, images.length, images);
       const slot = mangaOriginalSlot(images, numbers, original);
       if (!Number.isSafeInteger(slot) || slot < 0 || slot >= images.length) throw Error('原第 ' + original + ' 页当前不可读。');
       close();

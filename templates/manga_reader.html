@@ -283,6 +283,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
         <button type="button" class="st-btn" id="magnifier-toggle" aria-pressed="false"
           aria-describedby="magnifier-help">局部放大镜</button>
       </div>
+      {% if not private %}<button id="scan-halves-open" class="st-btn" type="button" hidden>扫描跨页分半</button>{% endif %}
       <button id="half-open" class="st-btn" type="button" hidden>拼接相邻半页</button>
       <button id="dialogue-open" class="st-btn" type="button" aria-haspopup="dialog">对白气泡</button>
       <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
@@ -474,6 +475,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <button class="btn small mark-retry" type="button">刷新</button>
   </fieldset>
 </dialog>
+{% include "manga_scan_halves.html" %}
 <dialog id="half-spreads" aria-labelledby="half-title">
   <h2 id="half-title">拼接相邻半页</h2>
   <fieldset><label>起始原页 <input type="number" min="1" step="1"></label>
@@ -492,6 +494,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/reader_timeline.js"></script>
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_half_spreads.js"></script>
+<script src="/static/js/manga_scan_halves.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_local_page_repair.js"></script>
 <script src="/static/js/manga_offline_reserve.js"></script>
@@ -724,6 +727,7 @@ function syncReaderProgress() {
     delete slider.dataset.previewChapter;
     slider.value = String(state.current);
     const slot = settings.mode === 'scroll' ? state.current : _pageIdx + 1;
+    if (!loading) rememberScanHalf(slot);
     const label = pageProgressLabel(state.current, state.total, slot);
     pageLabel.textContent = label;
     slider.setAttribute('aria-valuetext', label);
@@ -739,7 +743,7 @@ function pageProgressLabel(position, total, visibleSlot) {
   const slot = visibleSlot ?? (spread && imgs.length ? readerSpreadLayout(imgs, 2).starts[position - 1] + 1 : position);
   const original = imgs.pageNumbers?.[slot - 1] ?? slot;
   return position + ' / ' + total + (spread ? ' 屏' : ' 页') +
-    (spread || original !== position ? ' · 原第 ' + original + ' 页' : '');
+    (spread || original !== position ? ' · 原第 ' + original + ' 页' : '') + scanSideLabel(imgs[slot - 1]);
 }
 function seekReaderProgress(value) {
   const imgs = window._curImgs || [];
@@ -1159,11 +1163,11 @@ function clearHistoryLoadError() {
 
 function chapterManifestUrl(id, localOnly = LOCAL_CATALOG) {
   return `/api/manga/${SOURCE}/${encodeURIComponent(CID)}/chapter/${encodeURIComponent(id)}/urls`
-    + (localOnly ? '?catalog=local&prefetch=0' : '?prefetch=0') + (SOURCE === 'local_cbz' ? '&joined=1' : '');
+    + (localOnly ? '?catalog=local&prefetch=0' : '?prefetch=0') + (SOURCE === 'local_cbz' ? '&joined=1&split=1' : '');
 }
-function checkOriginalPageNumbers(numbers, count) {
+function checkOriginalPageNumbers(numbers, count, entries = []) {
   if (numbers && (!Array.isArray(numbers) || numbers.length !== count ||
-      numbers.some((n, j) => !Number.isSafeInteger(n) || n < 1 || (j > 0 && n <= numbers[j-1])))) {
+      numbers.some((n, j) => !Number.isSafeInteger(n) || n < 1 || (j > 0 && (n < numbers[j-1] || (n === numbers[j-1] && !scanAdjacentHalves(entries, j))))))) {
     throw Error('本地页码清单无效，请刷新章节');
   }
 }
@@ -1220,11 +1224,12 @@ async function gotoChapter(i, explicit, manifest = null) {
     // 绝不渲染成"空白章节"（用户会以为图片不加载），而是明确报错 + 可重试
     if (!imgs.length) throw new Error('本章未取到图片（源站限流或暂无内容），请重试');
     imgs.pageNumbers = d.page_numbers;
+    imgs.hasScanHalves = imgs.some(entry => entry.scan_side);
     imgs.partialLocal = Boolean(d.partial_local);
     imgs.expectedCount = d.partial_local ? d.expected_count : 0;
-    checkOriginalPageNumbers(imgs.pageNumbers, imgs.length);
+    checkOriginalPageNumbers(imgs.pageNumbers, imgs.length, imgs);
     const original = pg0 || imgs.pageNumbers?.[0] || 1;
-    const slot = mangaOriginalSlot(imgs, imgs.pageNumbers, original) + 1;
+    const slot = scanOriginalSlot(imgs, original) + 1;
     if (slot < 1 || slot > imgs.length) {
       _curChId = ''; window._curImgs = []; loading = false;
       if (mangaTabEntry) window.showReaderRecoveryControls();
@@ -1847,7 +1852,7 @@ function renderPaged(imgs, chName, gen, chId) {
   stage.appendChild(view);
   const per = double ? 2 : 1;
   // 恢复进度：目标页所在屏（首进章节或切换模式后重渲染）
-  _pageIdx = Math.min(imgs.length - 1, Math.max(0, imgs.pageNumbers ? imgs.pageNumbers.indexOf(pg0) : pg0 - 1));
+  _pageIdx = Math.min(imgs.length - 1, Math.max(0, scanOriginalSlot(imgs, pg0)));
   // 横滑翻页（touch 滑动，仅翻页模式）
   view.onpointerup = event => {
     if (event.pointerType === 'touch') readerTapReleases.set(view, {
@@ -2114,6 +2119,7 @@ window.readerWorkTabs?.bindReader(mangaTabWork, () => {
   return {chapter_id:chapter.id, page:imgs.pageNumbers?.[slot] ?? slot + 1, title:chapter.name};
 });
 bindHalfSpreads();
+bindScanHalves();
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
   $('#stage').innerHTML = '<div class="chap-banner">缺少作品信息。<a href="/manga">返回漫画浏览</a></div>';

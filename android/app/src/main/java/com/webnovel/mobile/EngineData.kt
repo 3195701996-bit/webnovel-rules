@@ -684,6 +684,7 @@ data class MangaChapterPages(
 
     fun pageDescription(index: Int): String {
         val first = entries.getOrNull(index)?.joinedFirst ?: 0
+        entries.getOrNull(index)?.scanSide?.takeIf { it.isNotEmpty() }?.let { return "第 ${originalPage(index + 1)} 页 · ${scanLabel(it)}" }
         return if (first > 0) "拼接原第 ${first}、${first + 1} 页" else "第 ${originalPage(index + 1)} 页"
     }
 
@@ -694,7 +695,7 @@ data class MangaChapterPages(
     }
 
     fun slotForPage(original: Int): Int? = if (pageNumbers.isEmpty()) original.takeIf { it in 1..count }
-        else anchored(original).pageNumbers.binarySearch(original).takeIf { it >= 0 }?.plus(1)
+        else anchored(original).pageNumbers.indexOf(original).takeIf { it >= 0 }?.plus(1)
 
     /** 图片字节统一走本机 img 端点（本地已下载直接读盘，未下载才回源） */
     fun imageUrl(port: Int, source: String, comicId: String, chapterId: String, index: Int): String =
@@ -709,6 +710,7 @@ data class MangaPageEntry(
     val lazy: Boolean,
     val joinedFirst: Int = 0,
     val firstSide: String = "",
+    val scanSide: String = "",
 )
 
 /** 阅读位置（GET/POST /api/books/<key>/progress，全局 book_progress.json） */
@@ -1257,7 +1259,7 @@ object EngineData {
                 url = e.optString("url"),
                 local = e.optBoolean("local"),
                 lazy = e.optBoolean("lazy"),
-                joinedFirst = e.optInt("joined_first"), firstSide = e.optString("first_side"),
+                joinedFirst = e.optInt("joined_first"), firstSide = e.optString("first_side"), scanSide = e.optString("scan_side"),
             )
         }
         if (entries.isEmpty() || entries.size != o.optInt("count")) return null
@@ -1267,7 +1269,9 @@ object EngineData {
             if (values.length() != entries.size) return null
             for (i in 0 until values.length()) {
                 val number = values.opt(i) as? Int ?: return null
-                if (number <= (numbers.lastOrNull() ?: 0)) return null
+                val previous = numbers.lastOrNull() ?: 0
+                if (number < 1 || number < previous) return null
+                if (number == previous && (i < 1 || setOf(entries[i - 1].scanSide, entries[i].scanSide) != setOf("left", "right"))) return null
                 numbers.add(number)
             }
         }

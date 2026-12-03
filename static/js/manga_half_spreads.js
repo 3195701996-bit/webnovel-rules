@@ -42,7 +42,7 @@ function bindHalfSpreads() {
     pages = window._curImgs;
     const slot = settings.mode === 'scroll' ? currentPage() - 1 : _pageIdx;
     original = pages.pageNumbers?.[slot] ?? slot + 1;
-    count = pages.length + pages.filter(e => e.joined_first).length;
+    count = new Set(pages.pageNumbers).size + pages.filter(e => e.joined_first).length;
     first.max = count - 1;
     first.value = pages[slot]?.joined_first || Math.max(1, Math.min(original, count - 1));
     base = chapterManifestUrl(_curChId).split('/urls?')[0];

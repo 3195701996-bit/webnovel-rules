@@ -1,0 +1,21 @@
+<dialog id="scan-halves" aria-labelledby="scan-title" style="width:min(32rem,92vw);max-height:90dvh;overflow:auto">
+  <h2 id="scan-title">扫描跨页分半</h2>
+  <fieldset style="border:0;padding:0">
+    <figure style="position:relative;margin:0 auto;width:fit-content">
+      <img alt="原页整图预览" style="display:block;max-height:36dvh;max-width:100%">
+      <span class="seam" aria-hidden="true" style="position:absolute;top:0;bottom:0;border-left:2px dashed #f63"></span>
+    </figure>
+    <p class="scan-page"></p>
+    <div class="scan-editor">
+      <label>分缝（距左边缘的像素） <input type="number" min="1" step="1" style="width:6em"></label>
+      <select aria-label="阅读顺序"><option value="left">左开 · 先左后右</option><option value="right">右开 · 先右后左</option></select>
+      <button class="btn apply" type="button">保存分半</button>
+      <button class="btn remove" type="button">取消分半</button>
+    </div>
+    <button class="btn mark" type="button"></button>
+    <div class="scan-marks"></div>
+    <p><a class="export" download>另存分半版 CBZ</a></p>
+  </fieldset>
+  <p role="status"></p>
+  <button class="btn close" type="button">返回当前阅读位置</button>
+</dialog>

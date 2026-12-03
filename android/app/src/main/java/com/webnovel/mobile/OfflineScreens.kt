@@ -885,7 +885,13 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     } else remember(originals) { originals.mapIndexed { i, f -> DiskSpread(f, i + 1) } }
     key(current?.id, joinRevision) {
         val images = remember(leaves) { leaves.map { it.file } }
-        val initialSlot = leaves.indexOfFirst { it.includes(entryPage) }.coerceAtLeast(0)
+        fun scanSlot(page: Int): Int {
+            val base = leaves.indexOfFirst { it.includes(page) }
+            if (base < 0 || leaves[base].scanSide.isEmpty()) return base
+            val side = scanAnchor(ctx, comicId, current?.id.orEmpty(), page)
+            return if (leaves.getOrNull(base + 1)?.let { it.first == page && it.scanSide == side } == true) base + 1 else base
+        }
+        val initialSlot = scanSlot(entryPage).coerceAtLeast(0)
         var anchor by rememberSaveable { mutableIntStateOf(entryPage) }
         fun originalAt(slot: Int): Int = leaves.getOrNull(slot)?.let { if (it.includes(anchor)) anchor else it.first } ?: slot + 1
         var halfOpen by rememberSaveable { mutableStateOf(false) }
@@ -913,7 +919,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         // A saved LazyListState can predate the edit and describe a different set of screens.
         LaunchedEffect(pendingOriginal, leaves) {
             val target = pendingOriginal ?: return@LaunchedEffect
-            val slot = leaves.indexOfFirst { it.includes(target) }
+            val slot = scanSlot(target)
             if (slot >= 0) {
                 listState.scrollToItem(slot)
                 anchor = target
@@ -923,6 +929,11 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             pendingOriginal = null
         }
         val currentSlot = anchoredSlot ?: listState.firstVisibleItemIndex
+        LaunchedEffect(current?.id, currentSlot, leaves, pendingOriginal) {
+            if (pendingOriginal == null) leaves.getOrNull(currentSlot)?.takeIf { it.scanSide.isNotEmpty() }?.let {
+                setScanAnchor(ctx, comicId, current?.id.orEmpty(), it.first, it.scanSide)
+            }
+        }
         if (current != null && pendingOriginal == null && currentSlot in images.indices) {
             ReportMangaPage(source, comicId, chapterIdx, current.id, current.label, originalAt(currentSlot))
         }
@@ -1153,6 +1164,18 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 timelineOpen = false
             }
         }
+        var splitOpen by rememberSaveable { mutableStateOf(false) }
+        if (splitOpen && current != null && originals.isNotEmpty()) {
+            MangaScanHalves(requireNotNull(originals.first().parentFile), originalAt(currentSlot), leaves.getOrNull(currentSlot)?.scanSide.orEmpty(), rtl, loader,
+                close = { splitOpen = false }) { page, side ->
+                splitOpen = false
+                setScanAnchor(ctx, comicId, current.id, page, side)
+                MangaReadCache.invalidate(source, comicId)
+                entryPage = page
+                pendingOriginal = page
+                joinRevision++
+            }
+        }
         if (halfOpen) MangaHalfSpreads(originalAt(currentSlot), originals.size,
             leaves.filter { it.side.isNotEmpty() }.associate { it.first to it.side }, rtl, loader,
             image = { n -> originals[n - 1] }, close = { halfOpen = false }) { first, side, previous ->
@@ -1165,6 +1188,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         }
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
             onTurnSettings = { turnDialog = true }, layoutActions = {
+            if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); splitOpen = true }) { Text("扫描跨页分半") }
             if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); halfOpen = true }) {
                 Text("拼接相邻半页")
             }

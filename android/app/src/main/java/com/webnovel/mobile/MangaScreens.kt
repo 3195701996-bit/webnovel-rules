@@ -111,6 +111,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import org.json.JSONObject
 
 /** 漫画相关路径：source / comic_id / chapter_id 都可能是非 ASCII，必须转义 */
@@ -119,7 +120,7 @@ internal fun mangaPath(source: String, comicId: String, suffix: String = ""): St
 
 private fun readerChapterUrls(source: String, comicId: String, chapterId: String, localCatalog: Boolean) =
     mangaPath(source, comicId, "/chapter/${Uri.encode(chapterId)}/urls?prefetch=0") +
-        (if (source == "local_cbz") "&joined=1" else "") +
+        (if (source == "local_cbz") "&joined=1&split=1" else "") +
         if (localCatalog) "&catalog=local" else ""
 
 private fun mangaBookHistoryPath(source: String, comicId: String) =
@@ -1888,7 +1889,11 @@ fun MangaReaderScreen(
         }
         fun commitChapter(list: MangaChapterPages) {
             val target = if (firstAvailable) list.originalPage(1) else requestedPage
-            val slot = list.slotForPage(target)
+            val baseSlot = list.slotForPage(target)
+            val side = if (!privateReading && baseSlot != null && list.entries.getOrNull(baseSlot - 1)?.scanSide?.isNotEmpty() == true)
+                scanAnchor(ctx, comicId, ch.id, target) else ""
+            val slot = if (baseSlot != null && side.isNotEmpty() && list.originalPage(baseSlot + 1) == target &&
+                list.entries.getOrNull(baseSlot)?.scanSide == side) baseSlot + 1 else baseSlot
             liveOriginalPage = target
             awaitingBookmarkedPage = false
             missingOriginal = if (slot == null) target else null
@@ -2112,12 +2117,27 @@ fun MangaReaderScreen(
         }
     }
     var halfOpen by rememberSaveable { mutableStateOf(false) }
+    var splitOpen by rememberSaveable { mutableStateOf(false) }
     val joinPages = pages
+    if (splitOpen && joinPages != null && !loading) {
+        val id = loadedChapterId
+        val directory = remember(comicId, id) {
+            val candidates = mangaMediaRoots(OfflineStore.runtimeDir(ctx)).map { root -> File(root, "local_cbz/$comicId/$id") }
+            candidates.firstOrNull { it.isDirectory } ?: candidates.first()
+        }
+        MangaScanHalves(directory, joinPages.originalPage(pageNo), joinPages.entries.getOrNull(pageNo - 1)?.scanSide.orEmpty(), rtl, loader,
+            close = { splitOpen = false }) { page, side ->
+            splitOpen = false
+            setScanAnchor(ctx, comicId, id, page, side)
+            MangaReadCache.invalidate(source, comicId)
+            scope.launch { loadChapter(chapterIndex, explicitPage = page) }
+        }
+    }
     if (halfOpen && joinPages != null && !loading) {
         val id = loadedChapterId
         val pairs = joinPages.entries.filter { it.joinedFirst > 0 }.associate { it.joinedFirst to it.firstSide }
         val anchor = joinPages.originalPage(pageNo)
-        MangaHalfSpreads(anchor, joinPages.count + pairs.size, pairs, rtl, loader,
+        MangaHalfSpreads(anchor, joinPages.pageNumbers.distinct().size + pairs.size, pairs, rtl, loader,
             image = { n -> joinPages.imageUrl(ep.imagePort, source, comicId, id, n - 1) },
             close = { halfOpen = false }) { first, side, previous ->
             val body = JSONObject().put("first", first).put("side", side).put("previous", previous ?: JSONObject.NULL)
@@ -2170,6 +2190,7 @@ fun MangaReaderScreen(
                 scan.slot = pageNo - 1
             }) else null)
             if (source == "local_cbz" && joinPages != null && !loading) {
+                if (!privateReading) TextButton(onClick = { handsFree.stop(); toolsOpen = false; splitOpen = true }) { Text("扫描跨页分半") }
                 TextButton(onClick = { handsFree.stop(); toolsOpen = false; halfOpen = true }) { Text("拼接相邻半页") }
             }
             PanelGuideButton(guide, pageNo - 1) {
@@ -2410,6 +2431,9 @@ fun MangaReaderScreen(
                                 pageNo = if (!paged) (pos + 1).coerceAtMost(p.count)
                                     else if (pageNo - 1 in spreads[pos]) pageNo
                                     else spreads[pos].first + 1
+                                p.entries.getOrNull(pageNo - 1)?.scanSide?.takeIf { it.isNotEmpty() && !privateReading }?.let {
+                                    setScanAnchor(ctx, comicId, ch.id, p.originalPage(pageNo), it)
+                                }
                                 val now = System.currentTimeMillis()
                                 if (now - lastAt >= PROGRESS_MIN_GAP_MS) {
                                     lastAt = now

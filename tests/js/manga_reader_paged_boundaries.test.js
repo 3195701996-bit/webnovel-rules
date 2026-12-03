@@ -24,6 +24,9 @@ const ctx=vm.createContext({window,document,Math,settings:{mode:'double',flip:'z
   currentPage:()=>1, setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout:()=>{},
 });
 vm.runInContext(fs.readFileSync('static/js/manga_reader_turn_settings.js','utf8'),ctx);
+for (const file of ['manga_half_spreads', 'manga_scan_halves']) {
+  vm.runInContext(fs.readFileSync('static/js/' + file + '.js', 'utf8'), ctx);
+}
 vm.runInContext('settings.turn = mangaTurnPreferences()',ctx);
 for(const name of ['readerNavigationCovered','readerSpreadLayout','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {
   assert.ok(extract(name),name);

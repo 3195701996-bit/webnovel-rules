@@ -74,7 +74,7 @@ internal fun MangaHalfSpreads(original: Int, count: Int, pairs: Map<Int, String>
         }, dismissButton = { TextButton(onClick = close, enabled = !busy) { Text("取消") } })
 }
 
-internal data class DiskSpread(val file: File, val first: Int, val side: String = "") {
+internal data class DiskSpread(val file: File, val first: Int, val side: String = "", val scanSide: String = "") {
     fun includes(n: Int) = n == first || side.isNotEmpty() && n == first + 1
 }
 
@@ -96,7 +96,7 @@ internal fun diskSpreads(files: List<File>): List<DiskSpread> {
             i++
         }
     }
-    return rows
+    return scanDiskLeaves(files.firstOrNull()?.parentFile, rows)
 }
 
 internal suspend fun editDiskSpread(ctx: Context, files: List<File>,
