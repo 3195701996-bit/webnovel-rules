@@ -60,7 +60,8 @@ def serve(source, work, **selection):
             return api._err_json("所选目录存在无效或重复的章节标识", 409)
         revision = sha256(json.dumps(ids, ensure_ascii=False).encode()).hexdigest()
         root = Path(api.MANGA_DOWNLOADS_DIR) / source / work
-        report = reserve_budget.inspect(root, ids, adapter, lambda cid: chapter_locations(source, work, cid))
+        report = reserve_budget.inspect(root, ids, adapter, lambda cid: chapter_locations(source, work, cid),
+                                        comic_id=work)
 
         def name(row):
             return row.get("name") or row["id"]

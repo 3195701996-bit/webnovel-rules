@@ -36,7 +36,6 @@ class BadImageError(MangaError):
 # 有了标记才能**只重建受影响的章节**，而不是让用户清数据/重下整个书库
 # （0.51.0 风险评估 §2.3 第 4、5 条）。
 PROCESS_MARKER = "_processed.json"
-_marked_dirs = set()
 
 
 def process_version_of(adapter):
@@ -68,7 +67,7 @@ def chapter_process_version(adapter, chapter_id=None, comic_id=None):
 
 
 def mark_processed(cache_root, adapter, comic_id, chapter_id):
-    """把当前处理版本写进章节目录（每次进程内每目录只写一次）"""
+    """把当前处理版本写进章节目录（磁盘版本一致时跳过写入）"""
     return mark_processed_for_dir(
         os.path.join(cache_root, str(comic_id), str(chapter_id)), adapter,
         chapter_id=chapter_id, comic_id=comic_id)
@@ -113,16 +112,13 @@ def invalidate_stale_processed_dir(d, adapter, chapter_id=None, comic_id=None):
                     pass
     except OSError:
         pass
-    _marked_dirs.discard((d, getattr(adapter, "key", "?")))
     return True
 
 
 def mark_processed_for_dir(d, adapter, chapter_id=None, comic_id=None):
-    """同上，但直接给章节目录（下载器手里只有图片的缓存路径，没有 comic_id）"""
+    """按实际作品与章节校验磁盘标记，兼容同一进程中被移除后重新下载的目录。"""
+    from engine.app_utils import atomic_write
     try:
-        key = (d, getattr(adapter, "key", "?"))
-        if key in _marked_dirs:
-            return
         p = os.path.join(d, PROCESS_MARKER)
         data = {}
         if os.path.exists(p):
@@ -134,15 +130,10 @@ def mark_processed_for_dir(d, adapter, chapter_id=None, comic_id=None):
         want = chapter_process_version(adapter, chapter_id, comic_id)
         cur = (data.get(getattr(adapter, "key", "?")) or {}).get("version")
         if cur == want:
-            _marked_dirs.add(key)
             return
         os.makedirs(d, exist_ok=True)
         data[getattr(adapter, "key", "?")] = {"version": want, "at": time.time()}
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, p)
-        _marked_dirs.add(key)
+        atomic_write(p, data)
     except Exception:
         pass          # 标记只是"重建依据"，写失败不影响图片本身
 
@@ -866,7 +857,7 @@ class ImageDownloader:
         # 清理整章旧版本，再判断本页命中；不能只重下当前页后写新 marker。
         with self._lock:
             invalidate_stale_processed_dir(os.path.dirname(cp), self.adapter,
-                                           chapter_id=chapter_id)
+                                           chapter_id=chapter_id, comic_id=comic_id)
             _hit = _cached_bytes(cp, allow_small=private_book)
         if _hit is not None:
             return _hit, cp
@@ -931,7 +922,7 @@ class ImageDownloader:
                         self._store_page(cp, content, cancel_check)
                         return content, cp
                     return self._download(image_url, cp, timeout, chapter_id, image_url,
-                                          cancel_check=cancel_check)
+                                          comic_id=comic_id, cancel_check=cancel_check)
                 finally:
                     self._source_gate.release()
         finally:
@@ -946,7 +937,7 @@ class ImageDownloader:
         return fetch_image_checked(url, headers, timeout=timeout, cancel_check=cancel_check)
 
     def _download(self, image_url, cp, timeout, chapter_id=None, orig_url=None, *,
-                  cancel_check=None):
+                  comic_id=None, cancel_check=None):
         last = None
         # 适配器可给出"单次尝试超时建议"（jm：卡住的图片域要快速失败，交给换域逻辑，
         # 不要一条慢链路硬等 20s 让阅读卡住）
@@ -1004,7 +995,7 @@ class ImageDownloader:
                     except Exception as e:
                         raise BadImageError(f"图片还原失败：{e}") from e
                 self._store_page(cp, content, cancel_check,
-                                 processed_chapter=chapter_id if _post else None)
+                                 processed_chapter=chapter_id if _post else None, comic_id=comic_id)
                 self._note_image(url, time.time() - _t0, True)
                 return content, cp
             except ImageRequestCancelled:
@@ -1028,14 +1019,14 @@ class ImageDownloader:
                     _wait_image_retry(1.5 * (attempt + 1), cancel_check)
         raise MangaError(f"图片下载失败: {last}")
 
-    def _store_page(self, path, content, cancel_check, *, processed_chapter=None):
+    def _store_page(self, path, content, cancel_check, *, processed_chapter=None, comic_id=None):
         with self._lock:
             _check_image_cancelled(cancel_check)
             try:
                 atomic_write_image(path, content, cancel_check=cancel_check)
                 if processed_chapter is not None:
                     mark_processed_for_dir(os.path.dirname(path), self.adapter,
-                                           chapter_id=processed_chapter)
+                                           chapter_id=processed_chapter, comic_id=comic_id)
             except OSError as exc:
                 raise StorageWriteError("本地写入失败（存储不可写或空间不足）：%s"
                                         % (exc.strerror or type(exc).__name__)) from exc

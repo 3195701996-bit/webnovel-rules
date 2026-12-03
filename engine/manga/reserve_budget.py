@@ -111,7 +111,8 @@ def manifest_counts(folder):
     }
 
 
-def inspect(root, ids, adapter, lookup=None):
+def inspect(root, ids, adapter, lookup=None, *, comic_id=None):
+    comic_id = comic_id or Path(root).name
     root = Path(root).resolve()
     manifests = {}
     used = needed = unknown_pages = unknown_chapters = 0
@@ -130,7 +131,7 @@ def inspect(root, ids, adapter, lookup=None):
             if count and (folder == canonical or folder in loc.readable or folder == loc.writable):
                 counts.add(count)
             current = folder in loc.readable and downloader.is_processed_dir_current(
-                str(folder), adapter, cid
+                str(folder), adapter, cid, comic_id
             )
             for index, copies in local_pages(folder).items():
                 for path in copies:
@@ -271,7 +272,7 @@ class MeteredPages(downloader.ImageDownloader):
             url, headers, timeout, cancel_check=cancel_check, request_image=self._request
         )
 
-    def fetch_missing(self, url, chapter, folder, index, cancel):
+    def fetch_missing(self, url, chapter, folder, index, cancel, *, comic_id):
         # get() may remove invalid/obsolete cache files. Budgeted filling only
         # creates missing files and uses the ordinary source gate/transport/decoder.
         extension = Path(urlsplit(url).path).suffix.lower()
@@ -282,17 +283,17 @@ class MeteredPages(downloader.ImageDownloader):
             raise downloader.ImageRequestCancelled("备读已取消")
         try:
             self._throttle()
-            self._download(url, path, 20, chapter, url, cancel_check=cancel)
+            self._download(url, path, 20, chapter, url, comic_id=comic_id, cancel_check=cancel)
         finally:
             self._source_gate.release()
 
-    def _store_page(self, path, content, cancel_check, *, processed_chapter=None):
+    def _store_page(self, path, content, cancel_check, *, processed_chapter=None, comic_id=None):
         page_info(content, "备读页", FORMATS)
         folder = Path(path).parent
         with publication_lock:
             self._publish(folder, path, content, cancel_check)
         if processed_chapter is not None:
-            downloader.mark_processed_for_dir(str(folder), self.adapter, chapter_id=processed_chapter)
+            downloader.mark_processed_for_dir(str(folder), self.adapter, chapter_id=processed_chapter, comic_id=comic_id)
         self.occupied += len(content)
 
     def _publish(self, folder, path, content, cancel_check):
@@ -325,7 +326,8 @@ class MeteredPages(downloader.ImageDownloader):
 def fill(manager, key, task, adapter, root, resolve_images, record_count, lookup=None):
     root = Path(root).resolve()
     ids = task["chapters"]
-    initial = inspect(root, ids, adapter, lookup)
+    comic_id = task["comic_id"]
+    initial = inspect(root, ids, adapter, lookup, comic_id=comic_id)
     limits = task["byte_budget"]
     pages = MeteredPages(
         adapter, root, limits["limit_bytes"], limits["reserve_bytes"], initial["occupied_bytes"]
@@ -344,7 +346,7 @@ def fill(manager, key, task, adapter, root, resolve_images, record_count, lookup
                 raise BudgetStop("本话有待核对的多个副本，已保留原文件")
             pages.destination = folder
             existing = local_pages(folder)
-            if existing and not downloader.is_processed_dir_current(str(folder), adapter, cid):
+            if existing and not downloader.is_processed_dir_current(str(folder), adapter, cid, comic_id):
                 raise BudgetStop("已有页图的处理版本不同，已保留原文件")
             urls = resolve_images(adapter, task["source"], task["comic_id"], cid)
             counts = {loc.expected} if loc.expected else set()
@@ -378,7 +380,7 @@ def fill(manager, key, task, adapter, root, resolve_images, record_count, lookup
                 pages.require_space(1)
                 pages.declared_size = None
                 try:
-                    pages.fetch_missing(url, cid, folder, i, lambda: bool(manager._checkpoint(key)))
+                    pages.fetch_missing(url, cid, folder, i, lambda: bool(manager._checkpoint(key)), comic_id=comic_id)
                 except BudgetStop:
                     if pages.declared_size is not None:
                         sizes[i] = pages.declared_size

@@ -6485,12 +6485,19 @@ def api_manga_proxy(source, comic_id, chapter_id):
     import hashlib
     import io as _io
     from flask import send_file as _send_file
+    from tempfile import mkstemp
+    from engine.manga.downloader import chapter_process_version
+    from engine.manga.image_validation import page_info
     _tag = hashlib.md5(u.encode()).hexdigest()[:16]
     _dir = os.path.join(MANGA_CACHE_DIR, source, comic_id, chapter_id)
+    version = chapter_process_version(ad, chapter_id, comic_id)
+    if version > 0:
+        _dir = os.path.join(_dir, "_proxy", f"v{version}")
     os.makedirs(_dir, exist_ok=True)
     _cp = os.path.join(_dir, f"proxy_{_tag}.webp")
-    if os.path.exists(_cp) and os.path.getsize(_cp) > 1000:
-        return _send_file(_cp, mimetype="image/webp", max_age=7 * 86400)
+    cached_type = _sniff_image_mime(_cp)
+    if cached_type:
+        return _send_file(_cp, mimetype=cached_type, max_age=7 * 86400)
     try:
         # P0-1: fetch_image_checked 内部完成 url_is_public_resolved
         # （DNS 解析后必须全公网）+ 禁自动重定向逐跳校验——封
@@ -6513,29 +6520,21 @@ def api_manga_proxy(source, comic_id, chapter_id):
         if _post:
             try:
                 _data = _post(_data, chapter_id, u)
+                page_info(_data, "代理页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))
             except Exception as e:
                 abort(502, f"图片块还原失败：{e}")
-            try:
-                from engine.manga.downloader import mark_processed
-                mark_processed(os.path.dirname(os.path.dirname(_cp)), ad,
-                               comic_id, chapter_id)
-            except Exception:
-                pass
-        # P2-7: tmp + os.replace 原子落盘——缓存命中只查文件存在性，
-        # 直写 _cp 会让并发读者读到半图；失败清理 tmp
-        _tmp = _cp + ".tmp"
+        mime = _image_header_mime(_data[:16])
+        if not mime:
+            return _err_json("图片服务返回了无法识别的内容，请重试此页", 502)
+        # Concurrent readers can finish the same URL independently. Publish only a complete file.
+        fd, temp_path = mkstemp(dir=_dir, suffix=".tmp")
         try:
-            with open(_tmp, "wb") as _f:
-                _f.write(_data)
-            os.replace(_tmp, _cp)
-        except BaseException:
-            try:
-                os.unlink(_tmp)
-            except OSError:
-                pass
-            raise
-        return _send_file(_io.BytesIO(_data), mimetype="image/webp",
-                          max_age=7 * 86400)
+            with os.fdopen(fd, "wb") as output:
+                output.write(_data)
+            os.replace(temp_path, _cp)
+        finally:
+            Path(temp_path).unlink(missing_ok=True)
+        return _send_file(_io.BytesIO(_data), mimetype=mime, max_age=7 * 86400)
     except SSRFBlocked as _e:
         # 半可信图片 URL 被安全策略拒绝：记日志 + 脱敏 502，不上抛 500
         print(f"[manga-proxy] SSRF 拦截: {_e}", flush=True)

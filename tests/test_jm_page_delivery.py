@@ -2,6 +2,7 @@
 
 import io
 import json
+from pathlib import Path
 import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -131,3 +132,101 @@ def test_jm_local_page_and_rebuild_agree_with_download_version(isolated_comic_li
     assert rebuilt.status_code == 200
     assert rebuilt.json["chapters"] == ([] if valid else [album + "/" + chapter])
     assert (directory / "0000.png").exists() == valid
+
+
+def test_cold_single_album_download_and_budget_reuse_original(isolated_comic_library, monkeypatch):
+    from engine.manga import reserve_budget
+    from server import manga_api
+
+    client, root = isolated_comic_library
+    album = "21101"
+    work = root / "downloads" / "jm" / album
+    folder = work / album
+    folder.mkdir(parents=True)
+    image = io.BytesIO()
+    Image.effect_noise((256, 256), 45).convert("RGB").save(image, "PNG")
+    original = image.getvalue()
+    page = folder / "0000.png"
+    page.write_bytes(original)
+    (folder / downloader.PROCESS_MARKER).write_text(json.dumps({"jm": {"version": 3}}))
+    (work / "_info.json").write_text(json.dumps({"chapters": [{"id": album, "download_page_count": 1}]}))
+    adapter = jm.Jm(state_dir=str(root / "new-process"))
+    monkeypatch.setattr(manga_api, "_manga_read_adapter", lambda _: adapter)
+    def offline(*args, **kwargs):
+        pytest.fail("断网重读已下载单话时尝试重新取图")
+    monkeypatch.setattr(downloader.ImageDownloader, "_download", offline)
+    transfer = downloader.ImageDownloader(adapter, str(work), min_interval=0)
+    data, cached_path = transfer.get("https://page.example.invalid/0.png", album, album, 0)
+    assert data == original and Path(cached_path) == page
+    assert reserve_budget.inspect(work, [album], adapter, comic_id=album)["complete"] == [album]
+    actual = client.get(f"/api/manga/jm/{album}/chapter/{album}/img/0?catalog=local")
+    assert actual.status_code == 200 and actual.data == original
+
+@pytest.mark.parametrize("budget", [False, True], ids=["ordinary", "budget"])
+@pytest.mark.parametrize("chapter,version", [("21101", 3), ("21102", 2)])
+def test_fresh_download_sets_the_marker_the_offline_reader_expects(
+        isolated_comic_library, monkeypatch, budget, chapter, version):
+    from engine.manga import reserve_budget
+    from server import manga_api
+
+    client, root = isolated_comic_library
+    album = "21101"
+    work = root / "downloads" / "jm" / album
+    folder = work / chapter
+    adapter = jm.Jm(state_dir=str(root / "downloading"))
+    monkeypatch.setattr(adapter, "image_url", lambda url: url)
+    frame = Image.effect_noise((256,256), 45).convert("RGB")
+    image = io.BytesIO()
+    frame.save(image, "PNG")
+    content = image.getvalue()
+    url = "https://page.example.invalid/0.png"
+    if budget:
+        transfer = reserve_budget.MeteredPages(adapter, work, len(content) * 2, 0, 0)
+    else:
+        transfer = downloader.ImageDownloader(adapter, str(work), min_interval=0)
+    monkeypatch.setattr(transfer, "_fetch_page", lambda *args: SimpleNamespace(
+        content=content, status_code=200, headers={"Content-Type": "image/png"}))
+    if budget:
+        transfer.fetch_missing(url, chapter, folder, 0, lambda: False, comic_id=album)
+    else:
+        transfer.get(url, album, chapter, 0)
+    marker = folder / downloader.PROCESS_MARKER
+    assert json.loads(marker.read_text())["jm"]["version"] == version
+    # Recreate the adapter as on application restart, without visiting the source's detail page.
+    reopened = jm.Jm(state_dir=str(root / "reopened"))
+    monkeypatch.setattr(manga_api, "_manga_read_adapter", lambda _: reopened)
+    page = client.get(f"/api/manga/jm/{album}/chapter/{chapter}/img/0?catalog=local")
+    assert page.status_code == 200 and page.data == content
+    marker.unlink()
+    downloader.mark_processed_for_dir(folder, reopened, chapter, album)
+    assert json.loads(marker.read_text())["jm"]["version"] == version
+
+
+def test_browser_proxy_retries_non_image_and_keeps_legacy_pages_separate(isolated_comic_library, monkeypatch):
+    import hashlib
+    from server import manga_api
+
+    client, root = isolated_comic_library
+    album = "21101"
+    url = "https://page.example.invalid/0.png"
+    adapter = jm.Jm(state_dir=str(root / "fresh"))
+    monkeypatch.setattr(manga_api, "_manga_adapter", lambda _: adapter)
+    monkeypatch.setattr(manga_api, "_safe_target_url", lambda value, label: value)
+    directory = root / "cache" / "jm" / album / album
+    directory.mkdir(parents=True)
+    old = b"old" * 1000
+    tag = hashlib.md5(url.encode()).hexdigest()[:16]
+    (directory / f"proxy_{tag}.webp").write_bytes(old)
+    (directory / downloader.PROCESS_MARKER).write_text(json.dumps({"jm": {"version": 2}}))
+    png = io.BytesIO()
+    Image.effect_noise((256, 256), 45).save(png, "PNG")
+    replies = iter([b"<html>unavailable</html>" * 40, png.getvalue()])
+    monkeypatch.setattr(downloader, "fetch_image_checked", lambda *a, **kw: SimpleNamespace(
+        status_code=200, content=next(replies)))
+    path = f"/api/manga/jm/{album}/chapter/{album}/proxy"
+    assert client.get(path, query_string={"u": url}).status_code == 502
+    for _ in range(2):
+        res = client.get(path, query_string={"u": url})
+        assert res.status_code == 200 and res.mimetype == "image/png" and res.data == png.getvalue()
+    assert (directory / f"proxy_{tag}.webp").read_bytes() == old
+    assert json.loads((directory / downloader.PROCESS_MARKER).read_text())["jm"]["version"] == 2

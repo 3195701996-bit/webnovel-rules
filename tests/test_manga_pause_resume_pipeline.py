@@ -143,7 +143,7 @@ def test_paused_download_survives_reload_and_fetches_only_missing_or_corrupt_pag
     key = Adapter.key + ":comic"
     requests = []
 
-    def transport(self, url, path, timeout, chapter_id, orig_url, *, cancel_check=None):
+    def transport(self, url, path, timeout, chapter_id, orig_url, *, comic_id=None, cancel_check=None):
         requests.append(int(url.rsplit("/", 1)[-1].split(".")[0]))
         if len(requests) == 1:
             assert original.pause(key)
@@ -209,7 +209,7 @@ def test_failed_retry_preserves_selection_and_reuses_successful_pages(tmp_path, 
         result._adapter_pool = {Adapter.key: Adapter()}
         return result
 
-    def transport(self, url, path, timeout, chapter_id, orig_url, *, cancel_check=None):
+    def transport(self, url, path, timeout, chapter_id, orig_url, *, comic_id=None, cancel_check=None):
         index = int(url.rsplit("/", 1)[-1].split(".")[0])
         requests.append(index)
         if failing and index == 1:
@@ -286,7 +286,7 @@ def test_running_download_accepts_new_identity_once_and_preserves_it_after_resta
         result._mark_done = observe
         return result
 
-    def transport(self, url, path, timeout, chapter_id, orig_url, *, cancel_check=None):
+    def transport(self, url, path, timeout, chapter_id, orig_url, *, comic_id=None, cancel_check=None):
         requests.append(chapter_id)
         if len(requests) == 1:
             entered.set()
