@@ -238,6 +238,37 @@ def test_detail_only_requests_manifest_after_entering_reader(grid):
     assert grid.manifests == [("A", {"catalog": "local", "prefetch": "0"})] * 3
 
 
+@pytest.mark.parametrize("mode", ["paged", "scroll"])
+def test_visible_page_retries_after_cooldown_without_reopening_chapter(grid, monkeypatch, mode):
+    from server import manga_api
+
+    monkeypatch.setattr(manga_api, "_IMG_FAIL_COOLDOWN", 2)
+    page = grid.page
+    grid.start(mode, 0, width=390)
+    attempts = []
+    broken = True
+
+    def image(route):
+        attempts.append(monotonic())
+        if broken:
+            route.fulfill(content_type="image/png", body=b"incomplete", headers={"Cache-Control": "no-store"})
+        else:
+            route.continue_()
+
+    page.route("**/chapter/A/img/7*", image)
+    page.evaluate("seekReaderProgress(7)")
+    button = page.get_by_role("button", name="重试这一页")
+    expect(button).to_be_visible(timeout=20_000)
+    automatic = 1 if mode == "paged" else 3
+    assert len(attempts) == 1 + automatic
+    broken = False
+    button.click()
+    page.wait_for_function("document.getElementById('manga-page-6')?.naturalWidth === 300")
+    assert len(attempts) == 2 + automatic
+    assert all(b - a >= 1.9 for a, b in zip(attempts, attempts[1:]))
+    assert grid.manifests == [("A", {"prefetch": "0"})]
+
+
 def test_rapid_seeks_cancel_pending_visible_images(grid):
     page = grid.page
     grid.start("scroll", 0)

@@ -334,6 +334,8 @@ let _curChId = '';
 let chapterRequest = null;
 let chapterChosen = false;
 const reloadedReader = false;
+const reserveReader = null;
+const IMAGE_RETRY_MS = 5000;
 const readingPriority = createMangaReadingPriority('/fixture/reading-priority');
 let _scrollIO = null;
 let _seekGeneration = 0, _pendingScrollSeek = null;
@@ -377,6 +379,7 @@ let rcTimerId = 0;
 const rcIOs = [];                 // 记录创建的 IntersectionObserver 替身
 let rcPageWindowResets = 0;
 const rcStripObservations = [];
+let rcReserveShown = 0;
 class FakeIO {
   constructor(cb, opts) { this.cb = cb; this.opts = opts || {}; this.ob = []; this.disconnected = false; rcIOs.push(this); }
   observe(el) { this.ob.push(el); }
@@ -399,6 +402,7 @@ const rcSandbox = {
   IntersectionObserver: FakeIO,
   Image: function () { return {}; },
   mangaStripHint: {seen: (imgs, index, img) => rcStripObservations.push({imgs, index, img})},
+  reserveShown: () => { rcReserveShown++; },
   readerPageWindow: {claim: () => makeEl('img'), display: (img, url) => {img.src = url;},
     schedule() {}, configure() {}, refresh() {}, reset() { rcPageWindowResets++; }},
   saveProgress: () => {},
@@ -534,6 +538,7 @@ async function testReader() {
   R.curGen = 401;                                   // 切章
   pImg.onload();
   assert.strictEqual(rcStripObservations.length, 0, '旧代图片不得成为条漫识别证据');
+  assert.strictEqual(rcReserveShown, 0, '离开章节后到达的图片不得触发备读');
   assert.notStrictEqual(pPh._removed, true, '旧代 showPage onload 不得移除占位');
   pImg.onerror();
   assert.strictEqual(rcTimers.filter((t) => t.ms < 10000).length, 0,
@@ -544,6 +549,7 @@ async function testReader() {
   R.showPage(view2, imgsB, 2, 402, 'SP_OWN');
   const [pImg2, secondLeaf] = view2.children.filter((c) => c.tagName === 'img');
   secondLeaf.onload();
+  assert.strictEqual(rcReserveShown, 1, '当下可见的双页载入后可以触发备读');
   assert.deepStrictEqual(rcStripObservations, [{imgs: imgsB, index: 1, img: secondLeaf}],
     '双页第二张解码后应按自己的页序交给条漫识别');
   R.curChId = 'SP_CUR';

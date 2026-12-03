@@ -163,6 +163,8 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 .page-view .page-img { max-width:100%; max-height:calc(100vh - 90px); object-fit:contain;
   display:block; }
 .page-view .page-ph { color:var(--text-dim); font-size:.8rem; text-align:center; }
+.page-ph:has(.retry-btn) { position:relative; z-index:3; }
+.retry-btn { margin-inline-start:6px; }
 /* 左右翻页点击区 */
 .page-zone { position:absolute; top:0; bottom:0; width:calc(100% * var(--manga-turn-band, .33)); cursor:pointer; z-index:2; border:0; padding:0; background:transparent; }
 #turn-settings { margin:8px 0; font-size:.82rem; }
@@ -482,7 +484,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <button class="join-remove btn" hidden>拆开两页</button><button class="join-close btn">取消</button>
   </fieldset>
 </dialog>
-<div id="stage" class="scroll-stage" tabindex="-1"></div>
+<div id="stage" class="scroll-stage" tabindex="-1" data-image-retry-seconds="{{ image_retry_seconds }}"></div>
 <figure id="reader-lens" aria-hidden="true" hidden><canvas></canvas><figcaption>2.5×</figcaption></figure>
 
 {% include 'reader_timeline.html' %}
@@ -511,6 +513,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script>
 const params = new URLSearchParams(location.search);
 const SOURCE = params.get('source');
+const IMAGE_RETRY_MS = Number(document.getElementById('stage').dataset.imageRetrySeconds) * 1000;
 const IDENTITY_SOURCE = s => ['copymanga', 'copymanga_web'].includes(String(s || ''))
   ? 'copymanga' : String(s || '');
 const LOCAL_CATALOG = params.get('catalog') === 'local' || SOURCE === 'local_cbz';
@@ -1312,6 +1315,28 @@ function renderScroll(imgs, chName, gen, chId) {
     i => wraps[i].querySelector('img'));
 }
 
+// 本机取图失败后，同一页在服务端冷却期内不会重新取图。离线页仍可立即重读磁盘。
+function imageRetryDelay(item, url) {
+  return !LOCAL_CATALOG && !item?.local && url.startsWith('/api/') ? IMAGE_RETRY_MS : 0;
+}
+
+function showMangaPageRetry(ph, page, retryAt, retry) {
+  if (!ph) return;
+  ph.textContent = '第 ' + page + ' 页加载失败';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn small retry-btn';
+  button.textContent = '重试这一页';
+  button.onclick = event => {
+    event.stopPropagation();
+    button.disabled = true;
+    const remaining = Math.max(0, retryAt - Date.now());
+    if (remaining) button.textContent = '等待重试…';
+    setTimeout(() => { if (button.isConnected) retry(); }, remaining);
+  };
+  ph.appendChild(button);
+}
+
 // 挂载单张图片；定位时可订阅同一张可见图的完成回调。
 function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   // 冻结本图所属渲染代/章节：切章后旧图的 onload/onerror/延迟代理定时器一律失效，
@@ -1336,7 +1361,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   if (item && typeof item === 'object' && !item.local) {
     img.referrerPolicy = 'no-referrer';
   }
-  let _settled = false;
+  let _settled = false, retryTimer = null;
   const _done = () => {
     if (_settled) return;
     _settled = true;
@@ -1347,6 +1372,8 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   };
   img.onload = () => {
     if (_gen !== _curGen || !img.isConnected) return;
+    clearTimeout(retryTimer);
+    retryTimer = null;
     if (ph) ph.remove();
     _done();
     readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
@@ -1359,21 +1386,21 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   //   - 绝对 CDN 地址 → 降级 /proxy?u=（带 Referer 防盗链，服务器中转）
   //   - /api/ 相对地址 → /proxy 只接受公网 http(s)，必然 400；早期实现一律走
   //     /proxy，导致 jm 一页失败就永久"加载失败"，只能手动重试或刷新页面。
-  //     正确做法：带 cache-buster 重打同一个服务器地址（绕过浏览器失败态与
-  //     服务器秒级冷却），最多 2 次。
+  //     等到服务端允许重试，再重新请求这一页。
   const _isServerPath = _orig().indexOf('/api/') === 0;
   const _retryUrl = (base) => {
     const sep = base.indexOf('?') >= 0 ? '&' : '?';
     return _isServerPath ? base + sep + 'r=' + Date.now() : base;
   };
   const _retry = (base) => {
+    if (retryTimer !== null) return true;
     const _n = parseInt(img.dataset.tries || '0', 10);
     if (_n >= 3) return false;
     img.dataset.tries = String(_n + 1);
-    // 递进退避：服务器对刚失败的图有秒级冷却（5s），三次重试按
-    // base×(1,2,3) 排布（默认 1.2/2.4/3.6s），多数抖动无需用户手动点"重试"
-    setTimeout(() => {
-      if (_gen !== _curGen || !img.isConnected) return;  // 延迟重试前再核对：不得用新章地址
+    // 单页的自动重试最多三次，换章后丢弃过期定时器。
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (_gen !== _curGen || !img.isConnected || (img.complete && img.naturalWidth)) return;
       const _b = _orig();
       if (_isServerPath) {
         img.src = _retryUrl(_b);
@@ -1381,26 +1408,22 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
         img.src = '/api/manga/' + SOURCE + '/' + encodeURIComponent(CID)
           + '/chapter/' + encodeURIComponent(_chid) + '/proxy?u=' + encodeURIComponent(_b);
       }
-    }, Math.max(0, base) * (_n + 1));
+    }, Math.max(imageRetryDelay(item, _orig()), base * (_n + 1)));
     return true;
   };
   img.onerror = () => {
     if (_gen !== _curGen) return;  // 已切章：旧图错误不得改动 DOM
     if (_retry(force ? 300 : 1200)) return;
-    if (ph) {
-      // 多次失败 → 重试按钮（重置重试链）
-      ph.innerHTML = '<span style="color:var(--red);">加载失败</span> <button class="retry-btn" style="margin-left:6px;padding:4px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text);cursor:pointer;">重试</button>';
-      const rb = ph.querySelector('.retry-btn');
-      if (rb) rb.onclick = () => {
-        _settled = false;
-        delete img.dataset.mountSettled;
-        delete img.dataset.retried;
-        img.dataset.tries = '0';
-        delete img.dataset.hung;
-        ph.textContent = '第 ' + (idx+1) + '/' + imgs.length + ' 页 加载中…';
-        img.src = _retryUrl(_orig());
-      };
-    }
+    showMangaPageRetry(ph, idx + 1, Date.now() + imageRetryDelay(item, _orig()), () => {
+      if (_gen !== _curGen || !img.isConnected) return;
+      _settled = false;
+      delete img.dataset.mountSettled;
+      delete img.dataset.retried;
+      img.dataset.tries = '0';
+      delete img.dataset.hung;
+      ph.textContent = '第 ' + (idx+1) + '/' + imgs.length + ' 页加载中…';
+      img.src = _retryUrl(_orig());
+    });
     _done();
   };
   w.appendChild(img);
@@ -1878,9 +1901,10 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
     img.onerror = () => {
       if (_gen !== _curGen) return;  // 已切章：旧屏错误不得改动 DOM
       // CDN 直连失败 → 降级服务器代理（带 Referer 防盗链 + 本地缓存）
+      const orig = (item && typeof item === 'object' ? item.url : u) || '';
+      const cooldown = imageRetryDelay(item, orig);
       if (!img.dataset.retried) {
         img.dataset.retried = '1';
-        const orig = (item && typeof item === 'object' ? item.url : u) || '';
         setTimeout(() => {
           if (_gen !== _curGen || !img.isConnected) return;  // 延迟降级前再核对：用所属章节 id，勿引用当前 chIdx
           if (orig.startsWith('/api/')) {
@@ -1891,9 +1915,20 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
           }
           img.src = '/api/manga/' + SOURCE + '/' + encodeURIComponent(CID)
             + '/chapter/' + encodeURIComponent(_chid) + '/proxy?u=' + encodeURIComponent(orig);
-        }, 400);
+        }, Math.max(400, cooldown));
       } else {
-        ph.innerHTML = '<span style="color:var(--red);">加载失败</span>';
+        showMangaPageRetry(ph, idx + i + 1, Date.now() + cooldown, () => {
+          if (_gen !== _curGen || !img.isConnected) return;
+          ph.textContent = '第 ' + (idx + i + 1) + ' 页加载中…';
+          if (orig.startsWith('/api/')) {
+            const retry = new URL(orig, location.origin);
+            retry.searchParams.set('r', Date.now());
+            img.src = retry.pathname + retry.search;
+          } else {
+            delete img.dataset.retried;
+            img.src = orig;
+          }
+        });
         readerPageWindow.schedule();
       }
     };

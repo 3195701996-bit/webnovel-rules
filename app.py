@@ -951,7 +951,7 @@ def manga_detail_page():
 
 @app.route("/manga_reader")
 def manga_reader_page():
-    return private_reading.render_reader("manga_reader.html")
+    return private_reading.render_reader("manga_reader.html", image_retry_seconds=_manga_api._IMG_FAIL_COOLDOWN)
 
 
 @app.route("/manga_download")
