@@ -21,10 +21,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-internal class OutlineChoice(val data: JSONObject) {
+internal class OutlineChoice(data: JSONObject) {
     val url = data.getString("url")
     val title = data.getString("title")
-    val folders = data.getJSONArray("locations").let { paths ->
+    val locations = data.getJSONArray("locations")
+    val folders = locations.let { paths ->
         List(paths.length()) { i ->
             val path = paths.getJSONObject(i).getJSONArray("folders")
             List(path.length()) { path.getString(it) }.joinToString(" / ").ifEmpty { "未分组" }
@@ -74,7 +75,8 @@ internal class RssOutlineModel(app: Application) : AndroidViewModel(app) {
             if (stop) break
             row.message = "正在读取…"
             try {
-                val result = gateway.httpPost(ep.port, "/api/rss/opml/import", row.data.toString()).parsed()
+                val body = JSONObject().put("url", row.url).put("locations", row.locations)
+                val result = gateway.httpPost(ep.port, "/api/rss/opml/import", body.toString()).parsed()
                 row.message = if (result.getBoolean("added")) "已导入" else "已核对分组"
                 row.done = true
                 row.selected = false
