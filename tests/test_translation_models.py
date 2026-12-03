@@ -1,7 +1,8 @@
 from contextlib import nullcontext
 import hashlib
 
-from server import translation_models as models
+from engine import translation_packs as models
+from server import state
 
 
 def test_model_install_is_explicit_verified_and_confined_to_library(tmp_path, monkeypatch):
@@ -9,7 +10,7 @@ def test_model_install_is_explicit_verified_and_confined_to_library(tmp_path, mo
 
     client = app.test_client()
     data = tmp_path / "library"
-    monkeypatch.setattr(models.state, "DATA_DIR", str(data))
+    monkeypatch.setattr(state, "DATA_DIR", str(data))
     asset = dict(hash=hashlib.sha256(b"file").hexdigest(), size=4, location="public-model")
     monkeypatch.setattr(models, "manifest", lambda: {"enzh": {"model": asset}})
     calls = []
@@ -40,6 +41,6 @@ def test_model_install_is_explicit_verified_and_confined_to_library(tmp_path, mo
     assert client.get(route + "/enzh/model").data == payload
     assert client.post(route + "/enzh/install").json["ok"]
     assert calls == [models.CDN + "public-model"] * 2
-    models.local_file(asset).write_bytes(b"lost")
+    models.local_file(data, asset).write_bytes(b"lost")
     assert not client.get(route).json["enzh"]["ready"]
     assert client.post(route + "/enzh/install").json["ok"]
