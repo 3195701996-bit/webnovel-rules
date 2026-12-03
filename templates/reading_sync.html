@@ -3,6 +3,7 @@
 <style>
 main.sync{max-width:44rem;margin:auto;padding:1rem;overflow-wrap:anywhere}.sync section,.sync fieldset{margin:1rem 0;padding:1rem;border:1px solid var(--line,#aaa);border-radius:.5rem}.sync label{display:block;margin:.6rem 0}.sync select,.sync input{box-sizing:border-box;width:100%;padding:.55rem;font:inherit}.sync button{margin:.3rem .4rem .3rem 0}.sync [hidden]{display:none!important}
 </style></head><body><main class="sync"><a href="/library?view=settings">← 设置</a><h1>私人阅读备份</h1>
+<p><a href="/settings/reading-device">与 KOReader 交换 PDF 进度</a></p>
 <section><h2>本机设置</h2><p>手动将一本作品的进度、书签、笔记和已读章节存入加密文件。在本人的另一台设备选择该文件，即可核对并接读。</p>
 <form id="config"><label>本机名称<input id="device" required maxlength="80"></label><label id="key-row">已有个人备份密钥<input id="secret" type="password" autocomplete="off" placeholder="首次使用可留空，由本机生成"></label>
 <button class="btn" id="enable">启用私人备份</button><button class="btn" type="button" id="disable" hidden>停用</button></form>

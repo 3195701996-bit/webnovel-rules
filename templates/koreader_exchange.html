@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>与 KOReader 交换 PDF 进度</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<style>
+.device h1{font-size:clamp(1.5rem,4vw,2rem)}main.device{max-width:40rem;margin:auto;padding:1rem;overflow-wrap:anywhere}.device label,.device output{display:block;margin:.8rem 0}.device input,.device select,.device button{font:inherit;max-width:100%}.device select,.device button,.device input::file-selector-button{min-height:48px}.device button{margin:.25rem .35rem .25rem 0}.device [hidden]{display:none!important}.device dl{display:grid;grid-template-columns:auto 1fr;gap:.5rem 1rem}.device dd{margin:0}.device fieldset{margin:1rem 0;padding:1rem}.device p{line-height:1.5}
+</style></head>
+<body><main class="device"><a href="/library?view=settings">← 设置</a><h1>与 KOReader 交换 PDF 进度</h1>
+<p>先在<a href="/library?tab=downloaded">本地书架</a>导入同一份 PDF。在 KOReader 关闭这本书，将设备上包含 PDF 和同名 .sdr 文件夹的目录复制到本机，保留目录原名。浏览器在本机读取文件，只向书库核对版本。</p>
+<label>选择设备上的书籍目录或其本机副本 <input id="folder" type="file" webkitdirectory multiple></label>
+<label id="choose" hidden>选择作品 <select id="pair"></select></label>
+<p>交换的位置是从 1 开始的 PDF 原页。连续滚动时取屏幕顶部所在页。栏位、页内滚动、书签和批注留在各自的阅读器。</p>
+<fieldset id="review" hidden><legend>核对两端位置</legend>
+<h2 id="title"></h2><dl><dt>设备文件</dt><dd id="path"></dd><dt>原件 SHA-256</dt><dd id="edition"></dd>
+<dt>KOReader</dt><dd id="device-page"></dd><dt>此浏览器的书架</dt><dd id="library-page"></dd></dl>
+<label id="warning" hidden><input type="checkbox" id="confirm-conflict"> <span id="reason"></span>我已核对，按所选方向处理。</label>
+<button class="btn" id="import-page">使用设备原页</button><button class="btn" id="export-page">导出书架原页到状态文件</button>
+<button class="btn" id="cancel">取消</button></fieldset>
+<p id="status" role="status" aria-live="polite"></p><a id="read" hidden>在书架打开这本 PDF</a>
+<p>导出时会下载 metadata.pdf.lua。请在设备上保留原文件的备份，确认书仍已关闭，再将下载的文件放回该书的 .sdr 文件夹并重新打开。再次交换前，请重新复制设备上的最新目录。</p>
+</main><script src="/static/js/koreader_state.js"></script><script src="/static/js/koreader_exchange.js"></script></body></html>
