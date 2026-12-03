@@ -9,6 +9,17 @@
 - 分组按 Mihon 备份中的分类顺序号对应名称。续读使用备份最后一条可唯一定位的阅读历史，以原章 ID 和原页码保存。本地有更新的续读位置时保留它，早先读过的章节仍能合并。备份缺失的下载文件需要用户另外取得。
 - 此入口读取 gzip 封装的 Mihon protobuf，单文件最多 32 MiB，展开后最多 96 MiB。只使用作品、章节、分组、来源名称和历史字段。格式以 [Mihon 备份写入实现](https://github.com/mihonapp/mihon/blob/da5817e2342356bfbb457daa27af2dc96fe7c8d1/app/src/main/java/eu/kanade/tachiyomi/data/backup/create/BackupCreator.kt) 为据。
 
+## 已核验的备份格式
+
+| 生产者及样本 | 容器和内容 | 实际结果 |
+| --- | --- | --- |
+| Mihon 0.21.3 官方应用导出的 Harbour 样书 | `.tachibk`，gzip 内含 protobuf | 可预览收藏、分组、章节已读和续读位置。同一文件改名为 `.proto.gz` 后仍识别为同一书库。 |
+| 项目独立编码的兼容样本 | gzip 内含两种来源的书目 | 可识别的作品逐项选择，另一来源的作品显示匹配失败原因。 |
+| 未知测试容器、截断 gzip、无可识别书目的消息 | 改名为 `.tachibk` 后上传 | 预览和导入返回错误，原有书库文件保留。 |
+| 其他应用版本或后续备份容器 | 待取得相应生产者实际导出的样本 | 未核验。 |
+
+Mihon 的 0.21.3 发行说明已提醒旧备份格式将退出其后续恢复流程。本项目的样本证据只适用于表中所列格式。[Mihon 官方发行说明](https://github.com/mihonapp/mihon/releases/tag/v0.21.3) · [回归与样本](../../tests/test_mihon_import.py)
+
 ## 接口
 
 两个请求均以 multipart 表单的 `backup` 字段提交同一文件。

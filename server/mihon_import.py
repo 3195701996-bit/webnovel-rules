@@ -123,7 +123,7 @@ def _preview(work, sources, groups, duplicate_ids):
     ident = _digest([work.source, work.url])
     row = {
         "id": ident,
-        "title": work.title or work.url,
+        "title": work.title or work.url or "未识别的作品",
         "source_name": name or str(work.source),
         "source": "",
         "key": "",

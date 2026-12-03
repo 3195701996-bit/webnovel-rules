@@ -26,7 +26,7 @@
 <main class="mihon-import" id="shell-main" tabindex="-1">
 <a class="btn" data-reader-parent href="{{ '/library?view=settings' if settings else '/library' }}">← {{ '返回设置' if settings else '返回书架' }}</a>
 <h1>导入其他阅读器备份</h1>
-<p id="file-help">支持 Mihon 的 .tachibk 和 .proto.gz，最大 32 MiB。选择文件后先预览，确认时才写入书库。</p>
+<p id="file-help">已验证 Mihon 0.21.3 导出的书库。请选择 gzip 格式的 .tachibk 或 .proto.gz，最大 32 MiB。确认预览后才写入书库。</p>
 <div class="tools"><label for="backup">选择 Mihon 备份</label><input type="file" id="backup" accept=".tachibk,.proto.gz" aria-describedby="file-help"></div>
 <p id="notice" role="status" aria-live="polite"></p>
 <div class="tools"><button id="preview-again" class="btn" type="button" hidden>重新预览</button>

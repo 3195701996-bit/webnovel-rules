@@ -54,7 +54,7 @@ internal fun MihonImportScreen(ep: EngineEndpoint, close: () -> Unit) {
                 contentPadding = PaddingValues(vertical = WnSpace.sm),
                 verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                 item {
-                    Text("选择 Mihon 的 .tachibk 或 .proto.gz 备份，最大 32 MiB。")
+                    Text("已验证 Mihon 0.21.3 导出的书库。请选择 gzip 格式的 .tachibk 或 .proto.gz，最大 32 MiB。")
                     OutlinedButton(enabled = !state.busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择 Mihon 备份") }
                     if (state.name.isNotBlank()) Text(state.name)
                     if (state.error.isNotBlank()) Text(state.error, color = MaterialTheme.colorScheme.error)

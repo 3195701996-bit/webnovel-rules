@@ -136,7 +136,7 @@ def read(stream):
     if len(compressed) > MAX_UPLOAD:
         raise ValueError("备份超过 32 MiB")
     if not compressed.startswith(b"\x1f\x8b"):
-        raise ValueError("请选择 Mihon 导出的压缩备份文件")
+        raise ValueError("未识别此备份格式。请选择 gzip 封装的 Mihon 书库备份。")
     try:
         with gzip.GzipFile(fileobj=BytesIO(compressed)) as archive:
             raw = archive.read(MAX_CONTENT + 1)
@@ -161,5 +161,7 @@ def read(stream):
                 raise ValueError("备份中的来源或分组重名冲突")
             table[ident] = name
     if not works:
-        raise ValueError("备份中没有漫画收藏或阅读记录")
+        raise ValueError("文件中没有可识别的漫画书目。请确认备份包含书库并使用受支持的格式。")
+    if not any(work.url or work.title for work in works):
+        raise ValueError("未识别到作品标题或地址，无法从这份备份预览书库。")
     return sha256(compressed).hexdigest(), works, sources, groups

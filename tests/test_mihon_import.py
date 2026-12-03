@@ -151,6 +151,31 @@ def test_broken_file_does_not_modify_library(library, raw):
     assert not list(root.rglob("*.json"))
 
 
+@pytest.mark.parametrize(("raw", "error"), [
+    (b"PK\x03\x04archive", "未识别此备份格式"),
+    (BACKUP[:-5], "无法读取压缩备份"),
+    (gzip.compress(b"\x28\x01"), "没有可识别的漫画书目"),
+    (gzip.compress(b"\x0a\x02\x28\x01"), "未识别到作品标题或地址"),
+])
+def test_unknown_container_or_message_never_imports_zero_books(library, raw, error):
+    client, root = library
+    for action in ("preview", "apply"):
+        response = upload(client, action, raw)
+        assert response.status_code == 400 and error in response.json["error"]
+    assert not list(root.rglob("*.json"))
+
+
+def test_official_harbour_backup_recognized_by_payload_not_filename(library):
+    client, root = library
+    official = Path(__file__).with_name("fixtures") / "mihon-0.21.3-harbour.tachibk"
+    for filename in ("harbour.tachibk", "harbour.proto.gz"):
+        response = client.post("/api/imports/mihon/preview", data={"backup": (io.BytesIO(official.read_bytes()), filename)})
+        assert response.status_code == 200, response.json
+        ready = [r for r in response.json["rows"] if r["status"] == "ready"]
+        assert len(ready) == 1 and ready[0]["groups"] == ["Harbour Charts"]
+    assert not list(root.rglob("*.json"))
+
+
 def test_batched_selection_persists_each_store_once_per_batch_and_is_repeatable(
     library, monkeypatch
 ):
