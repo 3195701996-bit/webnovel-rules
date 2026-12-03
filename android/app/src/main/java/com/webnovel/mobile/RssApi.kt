@@ -5,12 +5,12 @@ import org.json.JSONObject
 
 internal data class RssFeed(
     val id: String, val url: String, val title: String, val count: Int, val unread: Int,
-    val updatedAt: String, val lastChecked: String, val error: String,
+    val updatedAt: String, val lastChecked: String, val error: String, val fullText: Boolean = false,
 )
 
 internal data class RssEntry(
     val id: String, val title: String, val author: String, val published: String,
-    val link: String, val read: Boolean,
+    val link: String, val read: Boolean, val sourceLabel: String = "", val originFailed: Boolean = false,
 )
 
 internal data class RssArticle(val feed: RssFeed, val entry: RssEntry, val text: String)
@@ -35,10 +35,10 @@ internal data class RssPage(val items: List<RssEntry>, val nextOffset: Int?) {
 }
 
 private fun JSONObject.rssFeed() = RssFeed(getString("id"), getString("url"), getString("title"),
-    getInt("count"), getInt("unread"), getString("updated_at"), getString("last_checked"), getString("error"))
+    getInt("count"), getInt("unread"), getString("updated_at"), getString("last_checked"), getString("error"), optBoolean("full_text"))
 
 private fun JSONObject.rssEntry() = RssEntry(getString("id"), getString("title"), getString("author"),
-    getString("published"), getString("link"), getBoolean("read"))
+    getString("published"), getString("link"), getBoolean("read"), optString("source_label"), optBoolean("origin_failed"))
 
 private fun segment(id: String) = URLEncoder.encode(id, "UTF-8").replace("+", "%20")
 
@@ -65,6 +65,10 @@ internal class RssApi(private val gateway: MangaSearchGateway, private val port:
         }
         return RssRefresh(response.parsed().getJSONObject("feed").rssFeed(), "")
     }
+
+    suspend fun fullText(fid: String, enabled: Boolean): RssFeed =
+        gateway.httpPost(port, "/api/rss/${segment(fid)}/full-text", JSONObject().put("enabled", enabled).toString())
+            .parsed().getJSONObject("feed").rssFeed()
 
     suspend fun delete(fid: String) {
         check(gateway.httpDelete(port, "/api/rss/${segment(fid)}").parsed().getBoolean("ok")) { "取消订阅失败" }

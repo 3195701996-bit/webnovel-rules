@@ -77,4 +77,4 @@ def test_index_upgrade_keeps_cached_text_and_read_marks(tmp_path, monkeypatch):
     assert result["entry"]["text"] == item["text"] and result["entry"]["read"] is True
     assert (result["feed"]["count"], result["feed"]["unread"]) == (1, 0)
     with closing(sqlite3.connect(tmp_path / "rss.sqlite3")) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4

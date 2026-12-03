@@ -179,10 +179,12 @@ def _entry(node, ns, base, feed_author, withheld_ids):
     if not withheld or not fingerprint:
         if ns == ATOM:
             title = _atom_text(node, "title")
-            content = _atom_text(node, "content") or _atom_text(node, "summary")
+            full = _atom_text(node, "content")
+            content = full or _atom_text(node, "summary")
         else:
             title = _content(node.find(ns + "title"), "html")
-            content = _content(node.find(CONTENT), "html") or _content(node.find(ns + "description"), "html")
+            full = _content(node.find(CONTENT), "html")
+            content = full or _content(node.find(ns + "description"), "html")
         if not (title or content or link):
             return None
         fingerprint = fingerprint or f"{title}\x00{published}\x00{author}\x00{content}"
@@ -192,7 +194,8 @@ def _entry(node, ns, base, feed_author, withheld_ids):
         return None
     return {"id": eid, "title": " ".join(title.split()) or "无标题文章",
             "catalog_id": identity if identity.lower().startswith(("https://", "http://")) else "",
-            "author": " ".join(author.split()), "published": published, "link": link, "text": content}
+            "author": " ".join(author.split()), "published": published, "link": link, "text": content,
+            "feed_kind": "content" if full else ("summary" if content else "link")}
 
 
 def _rdf_items(root, channel):

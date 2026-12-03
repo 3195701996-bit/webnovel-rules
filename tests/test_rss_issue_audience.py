@@ -154,7 +154,7 @@ def test_concurrent_v2_migration_preserves_known_channel_exclusion(library, tmp_
     assert export(client, "shift", empty["revision"]).status_code == 422
     assert not any(sql.lstrip().startswith(("CREATE", "ALTER", "INSERT", "UPDATE", "DELETE")) for sql in traces)
     with closing(connect(path)) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
 
     def unavailable(_):
         raise rss.FeedUnavailable("offline")

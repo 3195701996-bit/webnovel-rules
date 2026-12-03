@@ -398,6 +398,14 @@ class CatalogUnavailable(Exception):
     pass
 
 
+class ResourceHTTPError(CatalogUnavailable):
+    def __init__(self, url, status, retry_after):
+        super().__init__(f"书目服务返回 HTTP {status}")
+        self.url = url
+        self.status = status
+        self.retry_after = retry_after
+
+
 def address(base, href):
     if not isinstance(href, str) or not href.strip():
         return ""
@@ -439,7 +447,7 @@ def resource(url, limit, seconds, *, include_charset=False, validate_url=None):
                     require_available_acquisition(url)
                     continue
                 if response.status_code != 200:
-                    raise CatalogUnavailable(f"书目服务返回 HTTP {response.status_code}")
+                    raise ResourceHTTPError(url, response.status_code, response.headers.get("Retry-After"))
                 for block in response.iter_content(64 << 10):
                     if time.monotonic() >= deadline:
                         raise CatalogUnavailable("书目服务读取超时")

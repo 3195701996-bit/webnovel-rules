@@ -127,6 +127,7 @@
     const more = panel.querySelector('.more');
     const filter = panel.querySelector('input');
     const refresh = panel.querySelector('.refresh');
+    const fullText = panel.querySelector('.full-text');
     const remove = panel.querySelector('.remove');
     const empty = panel.querySelector('.empty');
     filter.checked = view.unread;
@@ -136,6 +137,7 @@
 
     function describe(value) {
       feed = value;
+      fullText.checked = !!feed.full_text;
       if (view === current) setTitle(feed.title || feed.url);
       panel.querySelector('.summary').textContent = counts(feed);
       panel.querySelector('.meta').textContent = [feed.url,
@@ -169,7 +171,7 @@
     }
 
     function busy(value) {
-      more.disabled = refresh.disabled = remove.disabled = value;
+      more.disabled = refresh.disabled = remove.disabled = fullText.disabled = value;
     }
 
     more.onclick = async () => {
@@ -180,6 +182,18 @@
         message(view, '');
       } catch (error) { message(view, error.message); }
       finally { busy(false); }
+    };
+    fullText.onchange = async () => {
+      const enabled = fullText.checked;
+      busy(true);
+      message(view, enabled ? '正在为此订阅补取原文…' : '');
+      try {
+        const result = await write(view.feedPath + '/full-text', {method:'POST', body:{enabled}, timeout:30000});
+        if (view === current) await show(result.feed.full_text ? '已开启，后续刷新会继续补取。' : '已关闭，已缓存的全文仍可阅读。');
+      } catch (error) {
+        fullText.checked = !!feed.full_text;
+        message(view, error.message);
+      } finally { busy(false); }
     };
     refresh.onclick = async () => {
       busy(true);
@@ -233,7 +247,7 @@
 
     function readState(read) {
       entry.read = read;
-      const details = [feed.title, entry.author, date(entry.published), read ? '已读' : '未读'].filter(Boolean);
+      const details = [feed.title, entry.source_label, entry.origin_failed && '未能补取原文', entry.author, date(entry.published), read ? '已读' : '未读'].filter(Boolean);
       meta.replaceChildren(...details.map(value => element('span', value)));
       toggle.textContent = read ? '标为未读' : '标为已读';
     }

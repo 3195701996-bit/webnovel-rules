@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from flask import Blueprint, Response, jsonify, render_template, request, send_file
 
 from engine import rss, rss_opml
-from server import state
+from server import rss_fulltext, state
 from server.rss_issue import IssueError, IssueRules, make_issue
 
 bp = Blueprint("rss", __name__)
@@ -46,16 +46,16 @@ _ISSUE_SCHEMA = (
 )
 
 _FEEDS = """
-SELECT f.id, f.url, f.title, f.updated_at, f.last_checked, f.error,
+SELECT f.full_text,f.id, f.url, f.title, f.updated_at, f.last_checked, f.error,
        (SELECT count(*) FROM articles WHERE feed=f.id) AS count,
        (SELECT count(*) FROM articles WHERE feed=f.id AND read=0) AS unread
 FROM feeds f
 """
-_FIELDS = "id, title, author, published, link, read"
+_FIELDS = "id, title, author, published, link, read, origin_failed, " + rss_fulltext.LABEL + " AS source_label"
 
 
-def _migrate(db, required):
-    if db.execute("PRAGMA user_version").fetchone()[0] >= required:
+def _migrate(db):
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 4:
         return
     with db:
         # Two requests may see v2 simultaneously. Recheck after acquiring the write lock.
@@ -65,21 +65,24 @@ def _migrate(db, required):
             for statement in _BASE_SCHEMA:
                 db.execute(statement)
             db.execute("PRAGMA user_version=2")
-        if version < 3 and required == 3:
+        if version < 3:
             for statement in _ISSUE_SCHEMA:
                 db.execute(statement)
             db.execute("""INSERT OR IGNORE INTO rss_issue_exclusions(feed,id)
                           SELECT id,'' FROM feeds WHERE error=?""", (rss.EXCLUDED_CHANNEL,))
             db.execute("PRAGMA user_version=3")
+        if version < 4:
+            rss_fulltext.migrate(db)
+            db.execute("PRAGMA user_version=4")
 
 
 @contextmanager
-def _database(write=False, *, issue=False):
+def _database(write=False):
     os.makedirs(state.DATA_DIR, exist_ok=True)
     with closing(sqlite3.connect(os.path.join(state.DATA_DIR, "rss.sqlite3"), timeout=10)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
-        _migrate(db, 3 if issue else 2)
+        _migrate(db)
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
@@ -109,13 +112,13 @@ def _feed(db, fid):
     row = db.execute(_FEEDS + " WHERE f.id=?", (fid,)).fetchone()
     if row is None:
         raise Missing
-    return dict(row)
+    return dict(dict(row), full_text=bool(row["full_text"]))
 
 
 def _article(row):
     if row is None:
         raise Missing
-    return dict(dict(row), read=bool(row["read"]))
+    return dict(dict(row), read=bool(row["read"]), origin_failed=bool(row["origin_failed"]))
 
 
 def _require_object(data):
@@ -132,14 +135,21 @@ def _store(db, fid, title, items):
     ordinal = db.execute("SELECT coalesce(max(ordinal),0) FROM articles WHERE feed=?", (fid,)).fetchone()[0]
     before = db.total_changes
     db.executemany("""
-        INSERT INTO articles(feed,id,title,author,published,link,text,ordinal)
-        VALUES (:feed,:id,:title,:author,:published,:link,:text,:ordinal)
+        INSERT INTO articles(feed,id,title,author,published,link,text,ordinal,feed_kind)
+        VALUES (:feed,:id,:title,:author,:published,:link,:text,:ordinal,:feed_kind)
         ON CONFLICT(feed,id) DO UPDATE SET
             title=excluded.title, author=excluded.author, published=excluded.published,
-            link=excluded.link, text=excluded.text
-        WHERE (title,author,published,link,text) IS NOT
-              (excluded.title,excluded.author,excluded.published,excluded.link,excluded.text)
-    """, (dict(item, feed=fid, ordinal=ordinal + index) for index, item in enumerate(reversed(items), 1)))
+            origin_text=CASE WHEN (link,text,feed_kind) IS (excluded.link,excluded.text,excluded.feed_kind)
+                             THEN origin_text ELSE '' END,
+            origin_failed=CASE WHEN (link,text,feed_kind) IS (excluded.link,excluded.text,excluded.feed_kind)
+                               THEN origin_failed ELSE 0 END,
+            retry_after=CASE WHEN (link,text,feed_kind) IS (excluded.link,excluded.text,excluded.feed_kind)
+                             THEN retry_after ELSE 0 END,
+            link=excluded.link, text=excluded.text, feed_kind=excluded.feed_kind
+        WHERE (title,author,published,link,text,feed_kind) IS NOT
+              (excluded.title,excluded.author,excluded.published,excluded.link,excluded.text,excluded.feed_kind)
+    """, (dict(item, feed=fid, ordinal=ordinal + index, feed_kind=item.get("feed_kind", "legacy"))
+          for index, item in enumerate(reversed(items), 1)))
     changed = db.total_changes != before
     db.execute("DELETE FROM rss_issue_exclusions WHERE feed=? AND id=''", (fid,))
     db.executemany("DELETE FROM rss_issue_exclusions WHERE feed=? AND id=?",
@@ -172,7 +182,7 @@ def issue_error(error):
 @bp.get("/api/rss/issue/preview")
 def issue_preview():
     rules = IssueRules.from_query(request.args)
-    with _database(issue=True) as db:
+    with _database() as db:
         response = jsonify(make_issue(db, rules))
     response.cache_control.no_store = True
     return response
@@ -186,7 +196,7 @@ def issue_epub():
         raise ValueError("请先预览本期内容")
     artifact = SpooledTemporaryFile(max_size=2 << 20)  # noqa: SIM115 -- the response owns the stream on success
     try:
-        with _database(issue=True) as db, ZipFile(artifact, "w", ZIP_DEFLATED) as archive:
+        with _database() as db, ZipFile(artifact, "w", ZIP_DEFLATED) as archive:
             make_issue(db, rules, archive=archive, revision=revision)
         length = artifact.tell()
         artifact.seek(0)
@@ -204,7 +214,7 @@ def issue_epub():
 @bp.get("/api/rss")
 def subscriptions():
     with _database() as db:
-        return jsonify(feeds=[dict(row) for row in db.execute(
+        return jsonify(feeds=[dict(dict(row), full_text=bool(row["full_text"])) for row in db.execute(
             _FEEDS + " ORDER BY f.updated_at DESC, f.title, f.id")])
 
 
@@ -236,7 +246,7 @@ def _subscribe(url, locations=()):
             _store_folders(db, existing["id"], locations)
             return _feed(db, existing["id"]), False
     title, items = rss.fetch(url)
-    with _database(write=True, issue=True) as db:
+    with _database(write=True) as db:
         fid = uuid4().hex
         now = _now()
         inserted = db.execute("""INSERT INTO feeds(id,url,title,updated_at,last_checked) VALUES (?,?,?,?,?)
@@ -299,7 +309,7 @@ def refresh(fid):
     except rss.FeedUnavailable as exc:
         failure = exc
     # A later refresh or an unsubscribe takes precedence over a slow network response.
-    with _database(write=True, issue=True) as db:
+    with _database(write=True) as db:
         current = db.execute("SELECT generation FROM feeds WHERE id=?", (fid,)).fetchone()
         if current is None:
             raise Missing
@@ -310,6 +320,29 @@ def refresh(fid):
                 db.execute("UPDATE feeds SET last_checked=?,error=? WHERE id=?", (_now(), str(failure), fid))
                 return upstream(failure, feed=_feed(db, fid))
             _store(db, fid, title, items)
+        feed = _feed(db, fid)
+    if current[0] == generation and feed["full_text"]:
+        rss_fulltext.supplement(_database, fid, generation)
+    with _database() as db:
+        return jsonify(feed=_feed(db, fid))
+
+
+@bp.post("/api/rss/<fid>/full-text")
+def full_text(fid):
+    data = request.get_json(silent=True)
+    _require_object(data)
+    enabled = data.get("enabled")
+    if type(enabled) is not bool:
+        raise ValueError("请选择是否补取全文")
+    with _database(write=True) as db:
+        feed = _feed(db, fid)
+        if feed["full_text"] == enabled:
+            return jsonify(feed=feed)
+        db.execute("UPDATE feeds SET full_text=?, generation=generation+1 WHERE id=?", (enabled, fid))
+        generation = db.execute("SELECT generation FROM feeds WHERE id=?", (fid,)).fetchone()[0]
+    if enabled:
+        rss_fulltext.supplement(_database, fid, generation)
+    with _database() as db:
         return jsonify(feed=_feed(db, fid))
 
 
@@ -344,7 +377,7 @@ def entries(fid):
 @bp.get("/api/rss/<fid>/entries/<eid>")
 def article(fid, eid):
     with _database() as db:
-        row = db.execute(f"SELECT {_FIELDS},text FROM articles WHERE feed=? AND id=?", (fid, eid)).fetchone()
+        row = db.execute(f"SELECT {_FIELDS},{rss_fulltext.TEXT} AS text FROM articles WHERE feed=? AND id=?", (fid, eid)).fetchone()
         return jsonify(entry=_article(row), feed=_feed(db, fid))
 
 

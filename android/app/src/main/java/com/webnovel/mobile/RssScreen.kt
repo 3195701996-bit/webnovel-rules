@@ -6,6 +6,9 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -289,6 +292,21 @@ private fun RssEntries(api: RssApi, feed: RssFeed, updateFeed: (RssFeed) -> Unit
                     FilterChip(unread, { unread = true }, label = { Text("仅未读") },
                         enabled = !request.busy && !write.busy, modifier = Modifier.testTag("rss_filter_unread"))
                 }
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).toggleable(feed.fullText, enabled = !request.busy && !write.busy,
+                        role = Role.Switch, onValueChange = { enabled -> launchWrite {
+                            updateFeed(api.fullText(feed.id, enabled))
+                        } }).testTag("rss_full_text"), verticalAlignment = Alignment.CenterVertically) {
+                        Text("补取原站全文", Modifier.weight(1f))
+                        Switch(feed.fullText, onCheckedChange = null)
+                    }
+                    TextButton(onClick = { launchWrite {
+                        val result = api.refresh(feed.id)
+                        updateFeed(result.feed)
+                        load(restore = true)
+                        write.error = result.error
+                    } }, enabled = !request.busy && !write.busy) { Text("刷新订阅") }
+                }
                 val current = page
                 if (current == null) {
                     if (request.error.isNotEmpty()) TextButton({ scope.launch { load(restore = true) } }) { Text("重试") }
@@ -356,7 +374,8 @@ private fun RssReader(api: RssApi, fid: String, eid: String, write: RssRequest, 
                     val context = LocalContext.current
                     var openFailed by rememberSaveable(original) { mutableStateOf(false) }
                     Text(detail.entry.title, style = MaterialTheme.typography.headlineSmall)
-                    val byline = listOf(detail.entry.author, dates.label(detail.entry.published))
+                    val byline = listOf(detail.entry.sourceLabel, if (detail.entry.originFailed) "未能补取原文" else "",
+                        detail.entry.author, dates.label(detail.entry.published))
                         .filter(String::isNotBlank).joinToString(" · ")
                     if (byline.isNotEmpty()) Text(byline, style = MaterialTheme.typography.bodySmall)
                     Row {

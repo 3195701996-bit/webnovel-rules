@@ -6,6 +6,7 @@ from datetime import date
 
 from engine.epub_export import EpubWriter
 from engine.opds import address, excluded_official_edition
+from server import rss_fulltext
 
 # Bound a single export on phones. Read and compress one article at a time.
 MAX_ISSUE_BYTES = 64 << 20
@@ -59,7 +60,7 @@ class IssueRules:
 
 def _selected(db, rules):
     db.create_function("excluded_edition", 1, excluded_official_edition, deterministic=True)
-    conditions = ["feed=?", "text!=''", "NOT excluded_edition(link)",
+    conditions = ["feed=?", "(text!='' OR origin_text!='')", "NOT excluded_edition(link)",
                   "(catalog_id IS NULL OR NOT excluded_edition(catalog_id))",
                   """NOT EXISTS (SELECT 1 FROM rss_issue_exclusions e
                                  WHERE e.feed=articles.feed AND e.id=articles.id)"""]
@@ -112,15 +113,15 @@ def make_issue(db, rules, *, archive=None, revision=None):
     writer = EpubWriter(archive) if archive is not None else None
     sample = []
     for fid, eid, published in items:
-        article = db.execute("SELECT title,author,link,text FROM articles WHERE feed=? AND id=?", (fid, eid)).fetchone()
-        heading, author, link, text = article
+        article = db.execute(f"SELECT title,author,link,{rss_fulltext.TEXT},{rss_fulltext.LABEL} FROM articles WHERE feed=? AND id=?", (fid, eid)).fetchone()
+        heading, author, link, text, source_label = article
         original = address("", link) if link else ""
-        for field in (fid, eid, names[fid], published, heading, author, original, text):
+        for field in (fid, eid, names[fid], published, heading, author, original, text, source_label):
             include(field)
         if len(sample) < 5:
             sample.append({"feed": fid, "id": eid, "title": heading, "published": published})
         if writer:
-            byline = " · ".join(filter(None, (names[fid], author, published.replace("T", " ").replace("Z", " UTC"))))
+            byline = " · ".join(filter(None, (names[fid], source_label, author, published.replace("T", " ").replace("Z", " UTC"))))
             writer.chapter(heading, text, {}, byline=byline, original_url=original)
     snapshot = digest.hexdigest()
     if revision is not None and revision != snapshot:
