@@ -79,7 +79,7 @@ def survey(isolated_comic_library, monkeypatch):
     photo = buf.getvalue()
     fetched = []
 
-    def fetch_image(url, headers, timeout=20):
+    def fetch_image(url, headers, timeout=20, **kwargs):
         assert url.startswith("https://survey.invalid/")
         fetched.append(url)
         return SimpleNamespace(

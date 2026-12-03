@@ -121,3 +121,45 @@ def test_uncancelled_requests_keep_existing_three_attempt_policy(tmp_path, monke
         downloader.get("https://fixture.example/page.jpg", "comic", "chapter", 0)
     assert len(calls) == 3
     assert sleeps == [1.5, 3.0]
+
+
+def test_pause_after_staging_discards_late_page_and_processing_marker(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    adapter = Adapter()
+    adapter.PROCESS_VERSION = 1
+    adapter.unscramble_image = lambda content, chapter, url: content
+    downloader = module.ImageDownloader(adapter, str(tmp_path), min_interval=0)
+    cancelled = threading.Event()
+    staged = threading.Event()
+    release = threading.Event()
+    response = image_response()
+    monkeypatch.setattr(module, "fetch_image_checked", lambda *a, **kw: response)
+    valid = module._valid_image_header
+
+    def while_staged(path):
+        result = valid(path)
+        if str(path).endswith(".tmp"):
+            staged.set()
+            assert release.wait(5)
+        return result
+
+    monkeypatch.setattr(module, "_valid_image_header", while_staged)
+    args = ("https://fixture.example/page.jpg", "comic", "chapter", 0)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        old = pool.submit(downloader.get, *args, cancel_check=cancelled.is_set)
+        try:
+            assert staged.wait(5)
+            cancelled.set()
+        finally:
+            release.set()
+        with pytest.raises(module.ImageRequestCancelled):
+            old.result(timeout=5)
+    assert list((tmp_path / "chapter").iterdir()) == []
+    assert adapter.notes == []
+    cancelled.clear()
+    _, path = downloader.get(*args, cancel_check=cancelled.is_set)
+    assert (tmp_path / "chapter" / module.PROCESS_MARKER).is_file()
+    with Image.open(path) as page:
+        page.verify()
+    assert adapter.notes == [True]

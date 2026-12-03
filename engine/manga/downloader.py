@@ -11,6 +11,7 @@
 - 落盘：atomic_write_image —— tmp + os.replace，读端只查存在性，
   直写目标文件会让并发读者读到半图
 """
+from io import BytesIO
 import json
 import os
 import threading
@@ -461,7 +462,30 @@ def _release_requests_session(lock):
         _req_pool_avail.notify_all()
 
 
-def _fetch_image_checked_requests(url, headers, timeout=20):
+def _get_requests_image(sess, url, headers, timeout, cancel_check):
+    resp = sess.get(url, headers=headers, timeout=timeout,
+                    proxies=_netproxy.proxy_dict(), allow_redirects=False,
+                    verify=True, stream=cancel_check is not None)
+    if cancel_check is None or resp._content_consumed:
+        return resp
+    # Keep the session leased until EOF or close. BytesIO.getvalue() can share
+    # its backing bytes with the response (no list of chunks + full-page join).
+    with resp, BytesIO() as body:
+        _check_image_cancelled(cancel_check)
+        # read1 returns currently available bytes even for a slowly trickling
+        # Content-Length body. Older urllib3 exposes only fixed-size chunks.
+        read1 = getattr(resp.raw, "read1", None)
+        chunks = (iter(lambda: read1(64 * 1024, decode_content=True), b"")
+                  if read1 else resp.iter_content(16 * 1024))
+        for chunk in chunks:
+            _check_image_cancelled(cancel_check)
+            body.write(chunk)
+        resp._content = body.getvalue()
+        resp._content_consumed = True
+    return resp
+
+
+def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None):
     """**无 curl_cffi 时的图片取回**（设计 §4 规定的降级路径）。
 
     与 curl 路径**同一套安全契约**，不是"能联网就行"的宽松实现：
@@ -490,6 +514,7 @@ def _fetch_image_checked_requests(url, headers, timeout=20):
     _mobile = (os.environ.get("WR_PROFILE") or "").strip().lower() == "mobile"
     try:
         for hop in range(MAX_REDIRECTS + 1):
+            _check_image_cancelled(cancel_check)
             ok, why = url_is_public_resolved(cur)
             if not ok:
                 if not _mobile:
@@ -511,18 +536,17 @@ def _fetch_image_checked_requests(url, headers, timeout=20):
                     raise PinUnavailable(
                         f"requests 降级路径无法对该地址建立受控 IP 绑定: {cur[:120]}")
             try:
-                resp = sess.get(cur, headers=headers, timeout=timeout,
-                                proxies=_netproxy.proxy_dict(),
-                                allow_redirects=False, verify=True)
+                resp = _get_requests_image(sess, cur, headers, timeout, cancel_check)
+            except ImageRequestCancelled:
+                raise
             except Exception:
+                _check_image_cancelled(cancel_check)
                 if _mobile and pinned:
                     print(f"[img-fetch] 钉绑连接失败，解除钉绑按主机名重试: {cur[:80]}",
                           flush=True)
                     from ..urlsec import _unmount_pinned
                     _unmount_pinned(sess)
-                    resp = sess.get(cur, headers=headers, timeout=timeout,
-                                    proxies=_netproxy.proxy_dict(),
-                                    allow_redirects=False, verify=True)
+                    resp = _get_requests_image(sess, cur, headers, timeout, cancel_check)
                 else:
                     raise
             if resp.status_code not in (301, 302, 303, 307, 308):
@@ -562,25 +586,56 @@ def fetch_image_checked(url, headers, timeout=20, acquire_timeout=None, *,
     # ImageDownloader 自己持有此 gate 时传 _gate_held，避免双重 acquire。
     _gate = _source_request_gate(source) if source else None
     if _gate is not None and not _gate.acquire(priority, cancel_check):
-        raise MangaError("图片请求已取消")
+        raise ImageRequestCancelled("图片请求已取消")
     try:
         return _fetch_image_checked_unlimited(
-            url, headers, timeout=timeout, acquire_timeout=acquire_timeout)
+            url, headers, timeout=timeout, acquire_timeout=acquire_timeout,
+            cancel_check=cancel_check)
     finally:
         if _gate is not None:
             _gate.release()
 
 
+def _get_curl_image(sess, url, headers, timeout, cancel_check):
+    options = dict(headers=headers, impersonate="chrome", proxies=_netproxy.proxy_dict(),
+                   timeout=timeout, allow_redirects=False)
+    if cancel_check is None:
+        return sess.get(url, **options)
+    from curl_cffi.curl import CURL_WRITEFUNC_ERROR
+
+    # curl's stream iterator uses a producer thread and a queue. Use the
+    # synchronous write callback to abort the transfer on its own pooled handle.
+    with BytesIO() as body:
+        aborted = False
+
+        def receive(chunk):
+            nonlocal aborted
+            if cancel_check():
+                aborted = True
+                return CURL_WRITEFUNC_ERROR
+            return body.write(chunk)
+
+        try:
+            resp = sess.get(url, content_callback=receive, **options)
+        except Exception:
+            if aborted:
+                raise ImageRequestCancelled("图片请求已取消") from None
+            raise
+        resp.content = body.getvalue()
+        return resp
+
+
 def _fetch_image_checked_unlimited(url, headers, timeout=20,
-                                   acquire_timeout=None):
+                                   acquire_timeout=None, *, cancel_check=None):
     # 引擎选择：优先 curl_cffi（TLS 指纹 + 连接池）；不可用时走 requests 受控降级
     # （Android 无 curl_cffi wheel）。两条路径安全契约一致，见各自 docstring。
     if not _curl_engine_available():
-        return _fetch_image_checked_requests(url, headers, timeout)
+        return _fetch_image_checked_requests(url, headers, timeout, cancel_check=cancel_check)
     _sess, _sess_lock = _acquire_session(timeout=acquire_timeout)
     try:
         cur = url
         for hop in range(MAX_REDIRECTS + 1):
+            _check_image_cancelled(cancel_check)
             ok, why = url_is_public_resolved(cur)
             if not ok:
                 where = "请求目标" if hop == 0 else f"第{hop}跳重定向"
@@ -593,9 +648,7 @@ def _fetch_image_checked_unlimited(url, headers, timeout=20,
             # （可重试，不硬封源）；非 curl 无法绑定则抛 PinUnavailable，
             # 绝不静默退回未绑定连接。
             pin_curl_session(_sess, cur, proxy=_netproxy.current_proxy() or None)
-            resp = _sess.get(cur, headers=headers, impersonate="chrome",
-                             proxies=_netproxy.proxy_dict(),
-                             timeout=timeout, allow_redirects=False)
+            resp = _get_curl_image(_sess, cur, headers, timeout, cancel_check)
             if resp.status_code not in (301, 302, 303, 307, 308):
                 return resp
             loc = (resp.headers or {}).get("Location") \
@@ -721,7 +774,7 @@ def _release_session(lock):
         _pool_avail.notify_all()
 
 
-def atomic_write_image(cp, content):
+def atomic_write_image(cp, content, *, cancel_check=None):
     """tmp + os.replace 原子写图。
 
     阅读端只查目标文件存在性，直写 cp 会让并发读者读到半图。
@@ -738,6 +791,7 @@ def atomic_write_image(cp, content):
             f.write(content)
         if len(content) == 0 or not _valid_image_header(tmp):
             raise BadImageError("图片内容校验失败（空文件或文件头非法）")
+        _check_image_cancelled(cancel_check)
         os.replace(tmp, cp)
     except BaseException:
         try:
@@ -801,6 +855,7 @@ class ImageDownloader:
     def get(self, image_url, comic_id, chapter_id, idx, timeout=20, *,
             priority="interactive", cancel_check=None):
         """获取图片字节（缓存优先；R11 加固：有效头校验 + 损坏重下）"""
+        _check_image_cancelled(cancel_check)
         ext = os.path.splitext(image_url.split('?')[0])[1] or '.webp'
         if ext.lower() not in ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'):
             ext = '.webp'
@@ -859,7 +914,7 @@ class ImageDownloader:
             with self._sem:
                 gate_request = _mine.ticket if _leader else priority
                 if not self._source_gate.acquire(gate_request, cancel_check):
-                    raise MangaError("图片请求已取消")
+                    raise ImageRequestCancelled("图片请求已取消")
                 try:
                     self._throttle()
                     # R29(技术评审5.4): 章节/URL 作为显式参数传入——不再写实例属性
@@ -869,6 +924,7 @@ class ImageDownloader:
                         # Resolve by account, book and page, never by a cached or client-supplied URL.
                         _check_image_cancelled(cancel_check)
                         content, _ = self.adapter.fetch_page(comic_id, chapter_id, idx)
+                        _check_image_cancelled(cancel_check)
                         from .image_validation import page_info
                         page_info(content, "家庭书库页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))
                         self._store_page(cp, content, cancel_check)
@@ -915,7 +971,7 @@ class ImageDownloader:
                         page_info(content, "源包图片", ("JPEG", "PNG", "WEBP"))
                         self._store_page(cp, content, cancel_check)
                         return content, cp
-                resp = fetch_image_checked(url, headers, timeout=timeout)
+                resp = fetch_image_checked(url, headers, timeout=timeout, cancel_check=cancel_check)
                 _check_image_cancelled(cancel_check)
                 if resp.status_code != 200:
                     # on_image_failed 动态刷新（token 过期等）
@@ -943,17 +999,14 @@ class ImageDownloader:
                         content = _post(content, chapter_id or "", orig_url or image_url)
                     except Exception as e:
                         raise BadImageError(f"图片还原失败：{e}") from e
-                    # 处理版本按**图片所在目录**记录（下载器没有 comic_id 参数，
-                    # 之前误用未定义的 comic_id，被 except 吞掉后标记从来没写成——
-                    # 被 tests/test_jm_unscramble_ingest.py 当场抓到）
-                    mark_processed_for_dir(os.path.dirname(cp), self.adapter,
-                                           chapter_id=chapter_id)
-                self._store_page(cp, content, cancel_check)
+                self._store_page(cp, content, cancel_check,
+                                 processed_chapter=chapter_id if _post else None)
                 self._note_image(url, time.time() - _t0, True)
                 return content, cp
             except ImageRequestCancelled:
                 raise
             except BadImageError:
+                _check_image_cancelled(cancel_check)
                 raise  # 永久失败：不重试
             except StorageWriteError:
                 raise  # 本地写不进去：重试无意义，交给上层立刻如实报错
@@ -971,11 +1024,14 @@ class ImageDownloader:
                     _wait_image_retry(1.5 * (attempt + 1), cancel_check)
         raise MangaError(f"图片下载失败: {last}")
 
-    def _store_page(self, path, content, cancel_check):
+    def _store_page(self, path, content, cancel_check, *, processed_chapter=None):
         with self._lock:
             _check_image_cancelled(cancel_check)
             try:
-                atomic_write_image(path, content)
+                atomic_write_image(path, content, cancel_check=cancel_check)
+                if processed_chapter is not None:
+                    mark_processed_for_dir(os.path.dirname(path), self.adapter,
+                                           chapter_id=processed_chapter)
             except OSError as exc:
                 raise StorageWriteError("本地写入失败（存储不可写或空间不足）：%s"
                                         % (exc.strerror or type(exc).__name__)) from exc

@@ -410,7 +410,7 @@ def test_download_worker_writes_only_new_survey_pages(shelf, monkeypatch):
     png = buf.getvalue()
     requested = []
 
-    def local_image(url, headers, timeout):
+    def local_image(url, headers, timeout, **kwargs):
         requested.append(url)
         return SimpleNamespace(status_code=200, headers={"Content-Type": "image/png"}, content=png)
 

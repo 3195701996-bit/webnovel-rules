@@ -140,8 +140,8 @@ class Replay:
         patch.setattr(downloader, '_fetch_image_checked_unlimited', self.fetch)
         write = downloader.atomic_write_image
 
-        def observe_write(path, content):
-            write(path, content)
+        def observe_write(path, content, **kwargs):
+            write(path, content, **kwargs)
             at = monotonic_ns()
             _, book, chapter, filename = Path(path).relative_to(self.root).parts
             name = page_path(book, chapter, int(Path(filename).stem))

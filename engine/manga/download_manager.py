@@ -1757,7 +1757,7 @@ class DownloadManager:
                                 with self._lock:
                                     _t = self._tasks.get(key)
                                     if _t and _cp == "pause":
-                                        _t["current"] = "已暂停（本页下载完成后停止）"
+                                        _t["current"] = "已暂停（已下载的图片保留）"
                                 if self._apply_checkpoint(key, _cp):
                                     return
                         if pages.offset < len(imgs):
@@ -1937,6 +1937,9 @@ class DownloadManager:
                                         except BadImageError:
                                             break
                                         except Exception:
+                                            cp = self._checkpoint(key)
+                                            if cp == "gone" or self._apply_checkpoint(key, cp):
+                                                return
                                             if _try == 0:
                                                 time.sleep(2.0)
                                 _fpages2 = _downloaded_page_indices(_fdir)
@@ -1951,6 +1954,9 @@ class DownloadManager:
                                 _real_fail.append(_fid)
                                 print(f"[manga-dl] 复查: 章节 {_fid} 复查异常: "
                                       f"{type(_re).__name__}: {_re}", flush=True)
+                        cp = self._checkpoint(key)
+                        if cp == "gone" or self._apply_checkpoint(key, cp):
+                            return
                         failed = len(_real_fail)
                         with self._lock:
                             t = self._tasks.get(key)

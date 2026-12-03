@@ -330,11 +330,11 @@ def test_enospc_task_survives_restart_and_resumes_only_missing_page(
     real_atomic_write = downloader_module.atomic_write_image
     full_disk_once = {"armed": True}
 
-    def fail_second_page_once(path, content):
+    def fail_second_page_once(path, content, **kwargs):
         if path.endswith(os.path.join(chapter_id, "0001.jpg")) and full_disk_once["armed"]:
             full_disk_once["armed"] = False
             raise OSError(errno.ENOSPC, "No space left on device")
-        return real_atomic_write(path, content)
+        return real_atomic_write(path, content, **kwargs)
 
     monkeypatch.setattr(downloader_module, "atomic_write_image", fail_second_page_once)
 
