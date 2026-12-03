@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, jsonify, make_response, render_template, request
 
-from engine import private_dav as dav, book_transfer as pack
+from engine import private_dav as dav, private_s3, book_transfer as pack
 from engine.local_books import import_local_novel
 from server import state, transfer_api as packages
 from server.net_api import _is_loopback
@@ -69,6 +69,8 @@ def db():
         conn.execute("""CREATE TABLE IF NOT EXISTS transfers(id TEXT PRIMARY KEY,root TEXT NOT NULL,
                      path TEXT NOT NULL,etag TEXT NOT NULL,size INTEGER,state TEXT NOT NULL,
                      result TEXT,expires REAL NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS s3_roots(root TEXT PRIMARY KEY,bucket TEXT NOT NULL,
+                     prefix TEXT NOT NULL,region TEXT NOT NULL,session TEXT NOT NULL)""")
         yield conn
 
 
@@ -91,6 +93,10 @@ def lookup(conn, key):
     row = conn.execute("SELECT * FROM roots WHERE id=?", (key,)).fetchone()
     if not row:
         raise dav.DavError("位置已移除", 404)
+    s3 = conn.execute("SELECT * FROM s3_roots WHERE root=?", (key,)).fetchone()
+    if s3:
+        return private_s3.Directory(row["url"], row["username"], row["password"], s3["bucket"],
+                                    s3["prefix"], s3["region"], s3["session"])
     return dav.Directory(row["url"], row["username"], row["password"])
 
 
@@ -113,17 +119,29 @@ def roots():
         name = data.get("name")
         if not isinstance(name, str) or not name.strip() or len(name) > 100 or not name.isprintable():
             raise dav.DavError("请填写位置名称")
-        client = dav.Directory(data.get("url"), data.get("username"), data.get("password"))
-        items = client.browse([])
+        kind = data.get("kind", "webdav")
+        credentials = (data.get("url"), data.get("username"), data.get("password"))
+        if kind == "s3":
+            settings = (data.get("bucket"), data.get("prefix",""), data.get("region","us-east-1"), data.get("session",""))
+            client = private_s3.Directory(*credentials, *settings)
+        elif kind == "webdav":
+            client = dav.Directory(*credentials)
+        else:
+            raise dav.DavError("未知的位置类型")
+        page = client.page([], "")
         ident = uuid4().hex
         with db() as conn:
             conn.execute("INSERT INTO roots VALUES(?,?,?,?,?)",
-                         (ident, name.strip(), data["url"], data["username"], data["password"]))
-        return jsonify(id=ident, name=name.strip(), items=items), 201
+                         (ident, name.strip(), *credentials))
+            if kind == "s3":
+                conn.execute("INSERT INTO s3_roots VALUES(?,?,?,?,?)", (ident, *settings))
+        return jsonify(id=ident, name=name.strip(), **page), 201
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         collect(conn)
-        return jsonify(items=[dict(row) for row in conn.execute("SELECT id,name FROM roots ORDER BY name,id")])
+        rows = conn.execute("""SELECT id,name FROM roots LEFT JOIN s3_roots ON root=id
+                               WHERE (root IS NOT NULL) = ? ORDER BY name,id""", (request.args.get("kind") == "s3",))
+        return jsonify(items=[dict(row) for row in rows])
 
 
 @bp.delete("/api/private-files/<key>")
@@ -131,6 +149,7 @@ def forget(key):
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         tokens = discard(conn, "root=?", (key,))
+        conn.execute("DELETE FROM s3_roots WHERE root=?", (key,))
         conn.execute("DELETE FROM roots WHERE id=?", (key,))
     for token in tokens:
         interrupt(token)
@@ -139,10 +158,10 @@ def forget(key):
 
 @bp.post("/api/private-files/<key>/browse")
 def browse(key):
-    path = dav.segments(body().get("path"))
+    data = body()
     with db() as conn:
         client = lookup(conn, key)
-    return jsonify(items=client.browse(path))
+    return jsonify(client.page(client.path_parts(data.get("path")), data.get("cursor", "")))
 
 
 def release(token):
@@ -157,6 +176,8 @@ def release(token):
 def save_book(key):
     with db() as conn:
         client = lookup(conn, key)
+    if not isinstance(client, dav.Directory):
+        raise dav.DavError("单书转移包只能保存至 WebDAV 位置")
     meta, files, summary = packages._export_snapshot()
     if request.args.get("revision") != summary["revision"]:
         raise pack.TransferError("作品或记录已变化，请重新预览", 409)
@@ -179,18 +200,18 @@ def file_limit(name):
 @bp.post("/api/private-files/<key>/select")
 def select(key):
     data = body()
-    path = dav.segments(data.get("path"))
-    if not path or dav.extension(path[-1]) not in dav.FORMATS:
-        raise dav.DavError("请选择 TXT、EPUB、CBZ 或单书转移包")
-    size = data.get("size")
-    if size is not None and (type(size) is not int or not 0 <= size <= file_limit(path[-1])):
-        raise dav.DavError("所选文件超过容量限制或长度无效", 413)
-    tag = data.get("etag", "")
-    if tag != dav.strong_tag(tag):
-        raise dav.DavError("文件版本无效")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        lookup(conn, key)
+        client = lookup(conn, key)
+        path = client.path_parts(data.get("path"))
+        if not path or dav.extension(path[-1]) not in client.formats:
+            raise dav.DavError("请选择此位置支持的作品格式")
+        size = data.get("size")
+        if size is not None and (type(size) is not int or not 0 <= size <= file_limit(path[-1])):
+            raise dav.DavError("所选文件超过容量限制或长度无效", 413)
+        tag = data.get("etag", "")
+        if tag != dav.strong_tag(tag):
+            raise dav.DavError("文件版本无效")
         collect(conn)
         if conn.execute("SELECT count(*) FROM transfers WHERE state != 'imported'").fetchone()[0] >= 8:
             raise dav.DavError("已有暂存文件，请取消或完成后重试", 429)
@@ -311,19 +332,20 @@ def publish(token):
             return jsonify(result)
         if row["state"] != "ready":
             raise dav.DavError("请先取回完整文件", 409)
+        source = "s3" if conn.execute("SELECT 1 FROM s3_roots WHERE root=?", (row["root"],)).fetchone() else "webdav"
         name = json.loads(row["path"])[-1]
         with staged(token).open("rb") as stream:
             if stream.read(512).lstrip().lower().startswith((b"<!doctype html", b"<html")):
                 raise dav.DavError("取回的是网页，请重新选择作品", 422)
             stream.seek(0)
             if dav.extension(name) == ".cbz":
-                response = make_response(manga_api.import_cbz_stream(name, stream, tag_source="webdav"))
+                response = make_response(manga_api.import_cbz_stream(name, stream, tag_source=source))
                 if response.status_code >= 400:
                     return response
                 result = response.get_json()
             else:
                 try:
-                    result = dict(ok=True, **import_local_novel(novel_api.BOOKS_DIR, name, stream, tag_source="webdav"))
+                    result = dict(ok=True, **import_local_novel(novel_api.BOOKS_DIR, name, stream, tag_source=source))
                 except ValueError as exc:
                     raise dav.DavError(str(exc), 422) from exc
         conn.execute("UPDATE transfers SET state='imported',result=? WHERE id=?", (json.dumps(result), token))

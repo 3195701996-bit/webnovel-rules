@@ -1,16 +1,25 @@
+{% set s3 = request.args.get('kind') == 's3' %}
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>私有文件 · WebDAV</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<title>{{ '个人 S3 书库' if s3 else '私有文件 · WebDAV' }}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
 <style>
 .dav{max-width:48rem;margin:auto;padding:1rem;overflow-wrap:anywhere}.dav h1{font-size:1.5rem}.dav label,.dav li{display:block;margin:.7rem 0}.dav input{display:block;box-sizing:border-box;width:100%;padding:.55rem}.dav ul{padding:0}.dav section,.dav details{margin:1rem 0}.dav button,.dav summary{min-height:44px;white-space:normal}.dav [role=status]{margin:.8rem 0}
 </style></head><body class="reader-shell">{% if not request.args.get('mobile') %}{% set destination='browse' %}{% include 'reader_shell_nav.html' %}{% endif %}
-<main class="dav" id="shell-main"><h1>私有文件</h1>
-<details id="add"><summary>添加 WebDAV 位置</summary><form id="connect" autocomplete="off">
-<label>位置名称<input name="name" required maxlength="100"></label><label>授权目录地址<input type="url" name="url" required placeholder="https://dav.example/books/"></label>
+<main class="dav" id="shell-main" data-kind="{{ 's3' if s3 else 'webdav' }}"><h1>{{ '个人 S3 书库' if s3 else '私有文件' }}</h1>
+<details id="add"><summary>{{ '添加 S3 位置' if s3 else '添加 WebDAV 位置' }}</summary><form id="connect" autocomplete="off">
+<label>位置名称<input name="name" required maxlength="100"></label>{% if s3 %}
+<p>凭据保存在运行书库的设备上。浏览目录后，只有点「取回」的作品会下载。</p>
+<label>对象服务端点<input type="url" name="url" required placeholder="https://s3.us-east-1.amazonaws.com"></label>
+<label>桶名称<input name="bucket" required></label><label>对象键前缀<input name="prefix" placeholder="目录以 / 结尾，留空表示桶根目录"></label>
+<label>签名区域<input name="region" required value="us-east-1"></label>
+<label>访问密钥 ID<input name="username" required></label><label>访问密钥<input name="password" type="password" autocomplete="new-password" required></label>
+<label>临时会话令牌（可选）<input name="session" type="password" autocomplete="new-password"></label>
+{% else %}<label>授权目录地址<input type="url" name="url" required placeholder="https://dav.example/books/"></label>
 <label>账号<input name="username" required></label><label>密码或应用专用密码<input name="password" type="password" required autocomplete="new-password"></label>
-<button class="btn" type="submit">验证并保存位置</button></form></details>
+{% endif %}<button class="btn" type="submit">验证并保存位置</button></form></details>
 <section><h2>已保存的位置</h2><ul id="locations"></ul></section>
 <section id="browser" hidden><h2 id="path"></h2><button class="btn" id="up">上一级</button> <button class="btn" id="reload">刷新目录</button>
-<ul id="files"></ul></section>
+<ul id="files"></ul><nav id="pages" aria-label="目录分页" hidden><button class="btn" id="prev">上一页</button>
+<span id="number"></span> <button class="btn" id="next">下一页</button></nav></section>
 <section id="selection" hidden><h2 id="chosen"></h2><p id="step"></p><button class="btn" id="publish" hidden>加入书架</button> <button class="btn" id="cancel">取消取回</button></section>
 <p role="status" aria-live="polite" id="status"></p><a class="btn" id="open" hidden>打开本地作品</a>
 </main><script src="/static/js/dav_files.js"></script></body></html>

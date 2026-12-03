@@ -73,7 +73,44 @@ def origin(url):
     return url.scheme, host, url.port or (443 if url.scheme == "https" else 80)
 
 
+@contextmanager
+def exchange(remote_origin, method, target, headers, *, payload=None, expected=(200,), monitor=None, service="DAV"):
+    scheme, host, port = remote_origin
+    if scheme == "https":
+        context = ssl.create_default_context()
+        if not context.get_ca_certs():
+            import certifi
+            context.load_verify_locations(cafile=certifi.where())
+        conn = http.client.HTTPSConnection(host, port, timeout=8, context=context)
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=8)
+    try:
+        conn.connect()
+        with monitor(conn.sock) if monitor else nullcontext():
+            conn.request(method, target, payload, headers)
+            res = conn.getresponse()
+            if 300 <= res.status < 400:
+                raise DavError(f"{service} 返回重定向，请直接配置最终目录地址", 409)
+            if res.status in (401, 403):
+                raise DavError(f"{service} 拒绝访问，请检查凭据和读取权限", 403)
+            if res.status == 412:
+                if method == "MOVE":
+                    raise DavError("远端已有同名转移包，原包已保留", 409)
+                raise DavError("文件版本已变化，请刷新目录后重新选择", 409)
+            if res.status not in expected:
+                raise DavError(f"{service} 请求未完成（HTTP {res.status}）", 502)
+            if res.getheader("Content-Encoding", "identity").lower() != "identity":
+                raise DavError("不支持压缩传输编码", 502)
+            yield res
+    except (OSError, http.client.HTTPException):
+        raise DavError(f"{service} 连接中断或证书验证失败，请检查地址并重试", 502) from None
+    finally:
+        conn.close()
+
+
 class Directory:
+    formats = FORMATS
+
     def __init__(self, address, username, password):
         url = split(address)
         self.origin = origin(url)
@@ -86,17 +123,16 @@ class Directory:
     def target(self, path):
         return "/" + "/".join(quote(part, safe="") for part in self.root + segments(path))
 
-    @contextmanager
+    @staticmethod
+    def path_parts(path):
+        return segments(path)
+
+    def page(self, path, cursor):
+        if cursor:
+            raise DavError("WebDAV 目录没有后续分页")
+        return {"items": self.browse(path)}
+
     def request(self, method, path, etag="", monitor=None, *, payload=None, extra_headers=None):
-        scheme, host, port = self.origin
-        if scheme == "https":
-            context = ssl.create_default_context()
-            if not context.get_ca_certs():
-                import certifi
-                context.load_verify_locations(cafile=certifi.where())
-            conn = http.client.HTTPSConnection(host, port, timeout=8, context=context)
-        else:
-            conn = http.client.HTTPConnection(host, port, timeout=8)
         listing = method == "PROPFIND"
         target = self.target(path)
         if listing and not target.endswith("/"):
@@ -107,29 +143,9 @@ class Directory:
         elif etag:
             headers["If-Match"] = strong_tag(etag)
         headers.update(extra_headers or {})
-        try:
-            conn.connect()
-            with monitor(conn.sock) if monitor else nullcontext():
-                conn.request(method, target, PROPERTIES if listing else payload, headers)
-                res = conn.getresponse()
-                if 300 <= res.status < 400:
-                    raise DavError("DAV 返回重定向，请直接配置最终目录地址", 409)
-                if res.status in (401, 403):
-                    raise DavError("DAV 拒绝访问，请检查账号、密码和文件权限", 403)
-                if res.status == 412:
-                    if method == "MOVE":
-                        raise DavError("远端已有同名转移包，原包已保留", 409)
-                    raise DavError("文件版本已变化，请刷新目录后重新选择", 409)
-                accepted = {"PROPFIND": (207,), "GET": (200,), "PUT": (201,), "MOVE": (201,), "DELETE": (200, 204, 404)}
-                if res.status not in accepted[method]:
-                    raise DavError(f"DAV 请求未完成（HTTP {res.status}）", 502)
-                if res.getheader("Content-Encoding", "identity").lower() != "identity":
-                    raise DavError("不支持压缩传输编码", 502)
-                yield res
-        except (OSError, http.client.HTTPException):
-            raise DavError("DAV 连接中断或证书验证失败，请检查地址并重试", 502) from None
-        finally:
-            conn.close()
+        accepted = {"PROPFIND": (207,), "GET": (200,), "PUT": (201,), "MOVE": (201,), "DELETE": (200, 204, 404)}
+        return exchange(self.origin, method, target, headers, payload=PROPERTIES if listing else payload,
+                        expected=accepted[method], monitor=monitor)
 
     def save_package(self, name, stream, length):
         # The book becomes visible only after its complete upload, by a DAV MOVE.

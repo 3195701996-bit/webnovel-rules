@@ -2,6 +2,8 @@
   'use strict';
   const id = key => document.getElementById(key);
   const api = '/api/private-files';
+  const kind = id('shell-main').dataset.kind;
+  let history = [], cursor = '', nextCursor = '';
   let root = null, path = [], generation = 0, selected = null, committing = false;
   const status = msg => { id('status').textContent = msg; };
   async function call(url, method = 'GET', data) {
@@ -84,29 +86,43 @@
     finally { committing = false; id('cancel').disabled = id('publish').disabled = false; }
   };
 
-  function render(items) {
+  function render(result) {
+    const items = result.items;
+    id('browser').inert = false;
+    nextCursor = result.next_cursor || '';
+    id('pages').hidden = !history.length && !nextCursor;
+    id('number').textContent = '第 ' + (history.length + 1) + ' 页';
+    id('prev').disabled = !history.length;
+    id('next').disabled = !nextCursor;
     id('browser').hidden = false; id('path').textContent = [root.name,...path].join(' / ');
     id('up').disabled = !path.length; id('files').replaceChildren();
     for (const item of items) row(id('files'), button((item.folder ? '目录 · ' : '取回 · ') + item.name,
       () => item.folder ? browse(root,[...path,item.name]) : choose(item)));
-    status(items.length ? '' : '此目录没有可浏览的文件夹或支持的作品。');
+    status(items.length ? '' : nextCursor ? '本页没有支持的作品，可查看下一页。' : '本页没有可浏览的文件夹或支持的作品。');
   }
-  async function browse(location, next) {
+  async function browse(location, next, token = '', prior = []) {
     if (committing) return;
     const turn = ++generation;
     try {
       await cancel();
       if (generation !== turn) return;
-      root = location; path = next;
-      id('open').hidden = id('browser').hidden = true; status('正在读取目录…');
-      const result = await call(api + '/' + root.id + '/browse', 'POST', {path});
-      if (generation === turn) render(result.items);
+      id('open').hidden = true;
+      id('browser').inert = true;
+      status('正在读取目录…');
+      const result = await call(api + '/' + location.id + '/browse', 'POST', {path:next, cursor:token});
+      if (generation === turn) {
+        root = location; path = next; cursor = token; history = prior;
+        render(result);
+      }
     } catch (e) { if (generation === turn) status(e.message); }
+    finally { if (generation === turn) id('browser').inert = false; }
   }
+  id('next').onclick = () => browse(root, path, nextCursor, [...history, cursor]);
+  id('prev').onclick = () => browse(root, path, history[history.length - 1], history.slice(0,-1));
   id('up').onclick = () => browse(root,path.slice(0,-1));
   id('reload').onclick = () => browse(root,path);
   async function locations() {
-    const data = await call(api);
+    const data = await call(api + '?kind=' + kind);
     const list = id('locations'); list.replaceChildren();
     for (const item of data.items) row(list, button(item.name, () => browse(item,[])), button('移除 ' + item.name, async () => {
       if (committing || !window.confirm('移除保存的位置及凭据？已入架的作品仍可阅读。')) return;
@@ -126,12 +142,14 @@
     if (save.disabled) return;
     const turn = ++generation;
     const data = Object.fromEntries(new FormData(form));
+    data.kind = kind;
+    if (kind === 's3') { form.elements.session.value = ''; form.elements.username.value = ''; }
     form.elements.password.value = ''; save.disabled = true; status('正在验证授权目录…');
     try {
       const added = await call(api,'POST',data);
       await locations(); form.reset(); id('add').open = false;
       if (generation === turn) {
-        await cancel(); root = added; path = []; id('open').hidden = true; render(added.items);
+        await cancel(); root = added; path = []; id('open').hidden = true; history = []; cursor = ''; render(added);
       }
     } catch (e) { status(e.message); }
     finally { save.disabled = false; }
