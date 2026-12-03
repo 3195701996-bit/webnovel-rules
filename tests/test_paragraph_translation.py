@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from novel_reader_controls import reveal_reader_tools
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from server.translation_models import manifest
 
 TRAIN = "On Tuesday the train carried seventeen red bicycles across the river."
