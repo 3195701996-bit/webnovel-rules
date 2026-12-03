@@ -137,6 +137,20 @@ class LocalChapterRefetchDeviceTest {
         Log.i("ChapterRefetchQA", "三张新色卡逐页像素吻合，SHA-256 ${sample.callAttr("hashes")}，原站请求 ${hits()}")
     }
 
+    @Test fun truncatedLocalPageCanBeRepairedAfterConfirmation() {
+        sample.callAttr("seed_truncated")
+        open()
+        waitFor(hasText("第 1 页本地图片损坏"))
+        ui.onAllNodes(hasTestTag("manga_page_retry_0")).assertCountEquals(0)
+        waitFor(hasTestTag("stale_cache_rebuild")).performClick()
+        waitFor(hasText("取消") and hasClickAction()).performClick()
+        assertTrue(hits().isEmpty())
+        sample.put("mode", "ready")
+        confirm()
+        verifyPixels()
+        assertEquals(listOf("/manifest", "/0.png", "/1.png", "/2.png"), hits())
+    }
+
     @Test fun coldOfflineReader() {
         check(NetState.header(ui.activity) == "offline_confirmed")
         open()

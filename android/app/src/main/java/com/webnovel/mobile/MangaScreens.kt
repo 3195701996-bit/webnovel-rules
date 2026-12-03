@@ -2443,6 +2443,11 @@ fun MangaReaderScreen(
                             else listState.layoutInfo.visibleMangaSlots(p.count, zoom, panOffset)
                         }
                     }
+                    val reportUnreadablePage: (() -> Unit)? = if (localCatalog && source == "jm") ({
+                        if (!leaving && openRequest == renderedRequest && loadedChapterId == ch.id) {
+                            staleReason = "本地图片损坏，可联网重新获取本章"
+                        }
+                    }) else null
                     fun retryPage(index: Int, attempt: Int, model: ImageRequest) {
                         if (leaving || openRequest != renderedRequest || index !in visible) return
                         val key = "${ch.id}:${p.originalPage(index + 1)}"
@@ -2615,6 +2620,7 @@ fun MangaReaderScreen(
                                             index = i,
                                             attempt = retryTick["${ch.id}:${p.originalPage(i + 1)}"] ?: 0,
                                             cooldowns = pageCooldowns,
+                                            onUnreadableLocalPage = reportUnreadablePage,
                                             onRetry = { attempt, model -> retryPage(i, attempt, model) },
                                             markFailed = { MarkMangaPageSettled(i, settled) },
                                         )
@@ -2689,6 +2695,7 @@ fun MangaReaderScreen(
                                 index = i,
                                 attempt = retryTick["${ch.id}:${p.originalPage(i + 1)}"] ?: 0,
                                 cooldowns = pageCooldowns,
+                                onUnreadableLocalPage = reportUnreadablePage,
                                 onRetry = { attempt, model -> retryPage(i, attempt, model) },
                                 markFailed = { MarkMangaPageSettled(i, settled) },
                             )

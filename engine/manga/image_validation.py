@@ -1,5 +1,7 @@
 """Inspect decoded page pixels with the same size limits for imports and diagnostics."""
+from functools import lru_cache
 from io import BytesIO
+from pathlib import Path
 
 MAX_PAGE = 48 << 20
 
@@ -69,3 +71,26 @@ def page_info(data, label, formats, *, oriented=False):
     except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
         raise ValueError(f'无法读取漫画页：{label}') from exc
     return info
+
+
+PAGE_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF")
+
+
+@lru_cache(maxsize=4096)
+def _readable(path, size, mtime_ns, ctime_ns):
+    if not 0 < size <= MAX_PAGE:
+        return False
+    try:
+        page_info(path.read_bytes(), path.name, PAGE_FORMATS)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def cached_page_readable(path):
+    path = Path(path)
+    try:
+        info = path.stat()
+    except OSError:
+        return False
+    return _readable(path, info.st_size, info.st_mtime_ns, info.st_ctime_ns)

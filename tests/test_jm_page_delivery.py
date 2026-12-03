@@ -231,3 +231,38 @@ def test_browser_proxy_retries_non_image_and_keeps_legacy_pages_separate(isolate
         assert res.status_code == 200 and res.mimetype == "image/png" and res.data == png.getvalue()
     assert (directory / f"proxy_{tag}.webp").read_bytes() == old
     assert json.loads((directory / downloader.PROCESS_MARKER).read_text())["jm"]["version"] == 2
+
+
+def test_current_marker_does_not_make_a_truncated_page_readable(isolated_comic_library, monkeypatch):
+    from server import manga_api
+    client, root = isolated_comic_library
+    album = "21101"
+    work = root / "downloads" / "jm" / album
+    chapter = work / album
+    chapter.mkdir(parents=True)
+    image = io.BytesIO()
+    Image.effect_noise((256, 256), 30).convert("RGB").save(image, "JPEG")
+    full = image.getvalue()
+    truncated = full[:len(full) // 2]
+    assert len(truncated) > 4096
+    path = chapter / "0000.jpg"
+    path.write_bytes(truncated)
+    (chapter / downloader.PROCESS_MARKER).write_text('{"jm":{"version":3}}')
+    adapter = jm.Jm(state_dir=str(root / "new-adapter"))
+    monkeypatch.setattr(manga_api, "_manga_read_adapter", lambda _: adapter)
+    local = f"/api/manga/jm/{album}/chapter/{album}/img/0?catalog=local"
+    response = client.get(local)
+    assert response.status_code == 422 and response.json["code"] == "UNREADABLE_LOCAL_PAGE"
+    assert response.headers["X-Reader-Image-Error"] == "unreadable-local-page"
+    transfer = downloader.ImageDownloader(adapter, str(work), min_interval=0)
+    monkeypatch.setattr(adapter, "image_url", lambda url: url)
+    monkeypatch.setattr(transfer, "_fetch_page", lambda *args: SimpleNamespace(
+        content=truncated, status_code=200, headers={"Content-Type": "image/jpeg"}))
+    url = "https://page.example.invalid/0000.jpg"
+    with pytest.raises(downloader.BadImageError):
+        transfer.get(url, album, album, 0)
+    assert path.read_bytes() == truncated
+    monkeypatch.setattr(transfer, "_fetch_page", lambda *args: SimpleNamespace(
+        content=full, status_code=200, headers={"Content-Type": "image/jpeg"}))
+    assert transfer.get(url, album, album, 0)[0] == full
+    assert client.get(local).data == full

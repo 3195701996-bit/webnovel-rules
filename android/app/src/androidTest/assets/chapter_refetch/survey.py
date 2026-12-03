@@ -11,7 +11,7 @@ from unittest.mock import patch
 import requests
 from PIL import Image
 
-from engine.manga.downloader import ImageDownloader
+from engine.manga.downloader import ImageDownloader, mark_processed_for_dir
 from engine.manga.jm import Jm
 from server import state
 
@@ -91,6 +91,7 @@ class Sample:
                 pass
 
         adapter = Source(state_dir=str(self.chapter.parent.parent.parent.parent))
+        self.adapter = adapter
         self.stack.enter_context(patch.object(state, "_manga_adapter", lambda source: adapter if source == "jm" else None))
 
         def get_page(downloader, url, headers, timeout, cancel_check):
@@ -107,6 +108,16 @@ class Sample:
         (self.chapter / "_processed.json").write_bytes(self.marker)
         for i, data in enumerate(self.old):
             (self.chapter / f"{i:04}.png").write_bytes(data)
+
+    def seed_truncated(self, page=0):
+        self.seed()
+        with BytesIO() as stream:
+            Image.effect_noise((256, 256), 30).convert("RGB").save(stream, "JPEG")
+            jpeg = stream.getvalue()
+        broken = jpeg[:len(jpeg) // 2]
+        assert len(broken) > 4096
+        (self.chapter / f"{page:04}.png").write_bytes(broken)
+        mark_processed_for_dir(str(self.chapter), self.adapter, CID, CID, strict=True)
 
     def original(self):
         return ((self.chapter / "_processed.json").read_bytes() == self.marker

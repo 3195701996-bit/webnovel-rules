@@ -30,6 +30,7 @@ import coil.compose.SubcomposeAsyncImageScope
 import coil.network.HttpException
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import okhttp3.Response
 
 internal data class MangaPageCooldown(val startedAt: Long, val until: Long)
 
@@ -39,11 +40,20 @@ internal class MangaPageCooldowns(private val imagePort: Int) {
 
     operator fun get(request: ImageRequest) = failures[request.data.toString()]
 
-    fun record(request: ImageRequest, cause: Throwable) {
-        val response = (cause as? HttpException)?.response ?: return
+    private fun readerResponse(cause: Throwable): Response? {
+        val response = (cause as? HttpException)?.response ?: return null
         val url = response.request.url
-        if (url.scheme != "http" || url.host != "127.0.0.1" || url.port != imagePort ||
-            !url.encodedPath.startsWith("/api/manga/")) return
+        return response.takeIf { url.scheme == "http" && url.host == "127.0.0.1" &&
+            url.port == imagePort && url.encodedPath.startsWith("/api/manga/") }
+    }
+
+    fun unreadableLocalPage(cause: Throwable): Boolean {
+        val response = readerResponse(cause) ?: return false
+        return response.code == 422 && response.header("X-Reader-Image-Error") == "unreadable-local-page"
+    }
+
+    fun record(request: ImageRequest, cause: Throwable) {
+        val response = readerResponse(cause) ?: return
         val value = response.header("Retry-After")?.trim() ?: return
         if (value.isEmpty() || !value.all { it in '0'..'9' }) return
         val seconds = value.toLongOrNull() ?: Long.MAX_VALUE
@@ -74,6 +84,7 @@ internal fun RetryableMangaPage(
     attempt: Int,
     cooldowns: MangaPageCooldowns,
     onRetry: (Int, ImageRequest) -> Unit,
+    onUnreadableLocalPage: (() -> Unit)? = null,
     markFailed: @Composable () -> Unit,
     success: @Composable SubcomposeAsyncImageScope.(AsyncImagePainter.State.Success) -> Unit,
     loading: @Composable SubcomposeAsyncImageScope.(AsyncImagePainter.State.Loading) -> Unit,
@@ -92,7 +103,15 @@ internal fun RetryableMangaPage(
         SubcomposeAsyncImage(model, contentDescription, imageLoader, modifier = modifier,
             contentScale = contentScale, success = success, loading = loading,
             onError = { state -> cooldowns.record(state.result.request, state.result.throwable) },
-            error = { failure() })
+            error = { state ->
+                if (onUnreadableLocalPage != null && cooldowns.unreadableLocalPage(state.result.throwable)) {
+                    markFailed()
+                    LaunchedEffect(model) { onUnreadableLocalPage() }
+                    Box(failureModifier, contentAlignment = Alignment.Center) {
+                        Text("第 ${index + 1} 页本地图片损坏", color = WnColors.danger)
+                    }
+                } else failure()
+            })
     }
 }
 

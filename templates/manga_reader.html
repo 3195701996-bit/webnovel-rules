@@ -493,6 +493,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_half_spreads.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
+<script src="/static/js/manga_local_page_repair.js"></script>
 <script src="/static/js/manga_offline_reserve.js"></script>
 <script src="/static/js/manga_reading_priority.js"></script>
 <script src="/static/js/manga_reader_turn_settings.js"></script>
@@ -1415,8 +1416,13 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
     }, Math.max(imageRetryDelay(item, _orig()), base * (_n + 1)));
     return true;
   };
-  img.onerror = () => {
+  img.onerror = async () => {
     if (_gen !== _curGen) return;  // 已切章：旧图错误不得改动 DOM
+    if (LOCAL_CATALOG && SOURCE === 'jm' && ph &&
+        await showLocalPageRepair(ph, img, _orig(), idx + 1, _chid, _gen)) {
+      _done();
+      return;
+    }
     if (_retry(force ? 300 : 1200)) return;
     showMangaPageRetry(ph, idx + 1, Date.now() + imageRetryDelay(item, _orig()), () => {
       if (_gen !== _curGen || !img.isConnected) return;
@@ -1903,10 +1909,12 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
       readingPriority?.pageShown(imgs, chapters[chIdx + 1]?.id);
       reserveShown();
     };
-    img.onerror = () => {
+    img.onerror = async () => {
       if (_gen !== _curGen) return;  // 已切章：旧屏错误不得改动 DOM
       // CDN 直连失败 → 降级服务器代理（带 Referer 防盗链 + 本地缓存）
       const orig = (item && typeof item === 'object' ? item.url : u) || '';
+      if (LOCAL_CATALOG && SOURCE === 'jm' &&
+          await showLocalPageRepair(ph, img, orig, idx + i + 1, _chid, _gen)) return;
       const cooldown = imageRetryDelay(item, orig);
       if (!img.dataset.retried) {
         img.dataset.retried = '1';

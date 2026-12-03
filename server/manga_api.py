@@ -5315,6 +5315,9 @@ def _serve_local_image(_d, idx, adapter=None, *, chapter_id=None, comic_id=None,
     if filename is None:
         return None
     _cp = os.path.join(_d, filename)
+    check_pixels = getattr(adapter, "cached_page_readable", None)
+    if check_pixels is not None and not check_pixels(_cp):
+        return None
     from flask import send_from_directory
     # 0.65.0：**按内容嗅探**而不是按扩展名给 Content-Type。
     # 兜底路径曾经把 PNG 字节写进 `.webp` 文件名，现在是 JPEG 字节写进
@@ -5676,6 +5679,11 @@ def api_manga_image(source, comic_id, chapter_id, idx):
         _r409 = _stale_response()
         if _r409 is not None:
             return _r409
+        check_pixels = getattr(ad, "cached_page_readable", None)
+        local_file = _local_image_filename(_d, idx) if check_pixels else None
+        if local_file and not check_pixels(os.path.join(_d, local_file)):
+            return (jsonify(error="本地图片不完整或无法解码，可重新获取本章", code="UNREADABLE_LOCAL_PAGE"),
+                    422, {"X-Reader-Image-Error": "unreadable-local-page", "Cache-Control": "no-store"})
         return _err_json("本机目录缺少此页；请返回完整目录并显式选择在线章节", 404)
 
     if not ad:

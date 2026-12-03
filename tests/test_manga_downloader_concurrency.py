@@ -30,8 +30,9 @@ def test_explicit_concurrency_is_an_actual_inflight_limit(
     active = 0
     peak = 0
 
-    def fake_download(url, path, timeout, chapter_id, orig_url, *, cancel_check=None):
+    def fake_download(url, path, timeout, chapter_id, orig_url, *, comic_id=None, cancel_check=None):
         nonlocal active, peak
+        assert comic_id == "comic"
         slot = 0 if url.endswith("1.jpg") else 1
         with lock:
             active += 1

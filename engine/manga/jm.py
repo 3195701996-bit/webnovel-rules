@@ -355,6 +355,11 @@ class Jm(MangaAdapter):
         print(f"[jm] 图片域切换：{old} → {host}（{reason or '更优'}）", flush=True)
         return True
 
+    @staticmethod
+    def cached_page_readable(path):
+        from .image_validation import cached_page_readable
+        return cached_page_readable(path)
+
     def image_url(self, image_url):
         """把已知图片域上的 URL 改写到**当前首选域**。
 
@@ -909,7 +914,12 @@ class Jm(MangaAdapter):
         就是花图，而且缓存里那份"错误内容"会一直被复用。
         """
         num = self.image_scramble_num(ep_id, image_url)
-        if num <= 1 or image_url.split("?")[0].endswith(".gif"):
+        if num <= 1 or image_url.split("?")[0].lower().endswith(".gif"):
+            from .image_validation import PAGE_FORMATS, page_info
+            try:
+                page_info(img_bytes, "本页", PAGE_FORMATS)
+            except ValueError as exc:
+                raise MangaError("本页图片不完整或无法解码") from exc
             return img_bytes
         try:
             return _permute_blocks_pillow(img_bytes, num)

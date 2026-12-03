@@ -910,6 +910,9 @@ class ImageDownloader:
         def current_copy(**options):
             if not is_processed_dir_current(folder, self.adapter, chapter_id, comic_id):
                 return None
+            check_pixels = getattr(self.adapter, "cached_page_readable", None)
+            if check_pixels is not None and not check_pixels(cp):
+                return None
             return _cached_bytes(cp, **options)
 
         _hit = current_copy(allow_small=private_book)

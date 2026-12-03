@@ -5,7 +5,6 @@ import os
 import shutil
 import sys
 from dataclasses import dataclass
-from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from tempfile import mkstemp
@@ -16,9 +15,8 @@ from engine import netproxy
 from engine.app_utils import atomic_write
 
 from . import downloader
-from .image_validation import MAX_PAGE, page_info
+from .image_validation import MAX_PAGE, PAGE_FORMATS as FORMATS, _readable, page_info
 
-FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "AVIF")
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
 # Two budget jobs on the same volume must not both consume the same free space.
 publication_lock = Lock()
@@ -26,17 +24,6 @@ publication_lock = Lock()
 
 class BudgetStop(downloader.ImageRequestCancelled):
     pass
-
-
-@lru_cache(maxsize=4096)
-def _readable(path, size, mtime_ns, ctime_ns):
-    if not 0 < size <= MAX_PAGE:
-        return False
-    try:
-        page_info(path.read_bytes(), path.name, FORMATS)
-        return True
-    except (ValueError, OSError):
-        return False
 
 
 def local_pages(folder):

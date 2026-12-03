@@ -131,3 +131,38 @@ def test_verify_the_bytes_written_to_staging(client, book, monkeypatch):
     monkeypatch.setattr(ImageDownloader, "get", damaged_write)
     assert result(client, start(client))["state"] == "failed"
     assert book.original()
+
+
+@pytest.mark.parametrize("mode", ["paged", "scroll"])
+def test_browser_repairs_truncated_local_page(reader_browser, isolated_comic_library, book, monkeypatch, mode):
+    import json
+    from playwright.sync_api import expect
+
+    for name in ("_manga_adapter", "_manga_read_adapter"):
+        monkeypatch.setattr(manga_api, name, lambda source: book.adapter if source == "jm" else None)
+    slot = 1 if mode == "paged" else 0
+    book.seed_truncated(slot)
+    base, page = reader_browser
+    prefs = json.dumps({"mode": mode, "prefetchPages": 0})
+    page.add_init_script("localStorage.manga_reader_settings = " + json.dumps(prefs))
+    page.goto(base + f"/manga_reader?source=jm&cid=12175&chapter_id=12175&ch=0&pg={slot + 1}&catalog=local")
+    repair = page.get_by_role("button", name="重新获取本章")
+    expect(repair).to_be_visible(timeout=15000)
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    repair.click()
+    expect(repair).to_be_enabled()
+    assert book.hits == []
+    book.mode = "ready"
+    page.once("dialog", lambda dialog: dialog.accept())
+    repair.click()
+    page.wait_for_function("""slot => {
+        const image = document.querySelector('#manga-page-' + slot);
+        const visibleSlot = settings.mode === 'scroll' ? currentPage() - 1 : _pageIdx;
+        if (!image || image.naturalWidth !== 192 || visibleSlot !== slot) return false;
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.drawImage(image, 96, 120, 1, 1, 0, 0, 1, 1);
+        const pixel = Array.from(ctx.getImageData(0, 0, 1, 1).data);
+        return pixel.join(',') === ['31,123,113,255', '168,98,56,255'][slot];
+    }""", arg=slot, timeout=25000)
+    expect(repair).to_have_count(0)
+    assert book.hits == ["/manifest", "/0.png", "/1.png", "/2.png"]
