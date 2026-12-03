@@ -942,7 +942,7 @@ def _rebuild_images_impl(source, comic_id=None, chapter=None, force_all=False):
         cur_ver = int(getattr(ad, "PROCESS_VERSION", 0) or 0)
     except (TypeError, ValueError):
         cur_ver = 0
-    from engine.manga.downloader import PROCESS_MARKER
+    from engine.manga.downloader import PROCESS_MARKER, chapter_process_version
     roots = [MANGA_CACHE_DIR, MANGA_DOWNLOADS_DIR]
     removed = 0
     freed = 0
@@ -974,7 +974,8 @@ def _rebuild_images_impl(source, comic_id=None, chapter=None, force_all=False):
                                    or {}).get("version")
                     except Exception:
                         ver = None
-                if not force_all and cur_ver and ver == cur_ver:
+                required = chapter_process_version(ad, ch, cid)
+                if not force_all and required and ver == required:
                     kept += 1
                     continue
                 if ver is None and not force_all:
@@ -2202,6 +2203,13 @@ def _api_detail_fallback(source, comic_id, exc):
         return None
 
 
+def _reader_processing_version(source, adapter, comic_id, chapter_id):
+    from engine.manga.downloader import chapter_process_version
+    from engine.manga.manager import adapter_meta
+    version = chapter_process_version(adapter, chapter_id, comic_id)
+    return version or int((adapter_meta(source) or {}).get("process_version") or 0)
+
+
 def _manga_read_local_dirs(source, comic_id, chapter_id, downloaded_only=False):
     """Merge historical paths while honoring the canonical media-root resolver."""
     replica = _manga_reader_replica(source, comic_id, chapter_id)
@@ -2312,11 +2320,8 @@ def api_manga_chapter(source, comic_id, chapter_id):
             # 0.61.0（升级版 Venera 指南 §4 P0"旧缓存升级体验"）：旧版处理缓存必须在
             # **读者进入章节时就告诉他**"需要联网重新获取"，而不是等他看到花图/失败图。
             try:
-                from engine.manga.manager import adapter_meta as _am3
                 from engine.manga.downloader import _processed_marker_version as _pmv3
-                _w3 = int((_am3(source) or {}).get("process_version") or 0)
-                if not _w3:
-                    _w3 = int(getattr(ad, "PROCESS_VERSION", 0) or 0)
+                _w3 = _reader_processing_version(source, ad, comic_id, chapter_id)
                 if _w3 > 0:
                     _d3 = replica.directories[0] if replica else _manga_media_root(source, comic_id, chapter_id)
                     _m3 = _pmv3(_d3, ad)
@@ -2468,12 +2473,8 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
                 _ad0 = _work_read_adapter(source, comic_id)
                 # 版本从**类**读（adapter_meta 不实例化）：源已下线、实例建不出来时
                 # 也能判断"这是旧版缓存"，从而如实标注而不是假装完整章节。
-                from engine.manga.manager import adapter_meta as _adapter_meta
-                from engine.manga.downloader import is_processed_dir_current, _processed_marker_version
-                _want0 = int((_adapter_meta(source) or {}).get("process_version") or 0)
-                if not _want0 and _ad0 is not None:
-                    # 注册表未加载（如单测里替换了阅读适配器）时退回实例属性
-                    _want0 = int(getattr(_ad0, "PROCESS_VERSION", 0) or 0)
+                from engine.manga.downloader import _processed_marker_version
+                _want0 = _reader_processing_version(source, _ad0, comic_id, chapter_id)
                 _stale0 = False
                 _reason0 = ""
                 if _want0 > 0:
@@ -2536,12 +2537,8 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         _local_stale = False
         if _local_files:
             try:
-                from engine.manga.manager import adapter_meta as _am
                 from engine.manga.downloader import _processed_marker_version as _pmv
-                _wv = int((_am(source) or {}).get("process_version") or 0)
-                if not _wv:
-                    # 注册表未加载/未注册时退回实例属性（适配器鸭子类型）
-                    _wv = int(getattr(ad, "PROCESS_VERSION", 0) or 0)
+                _wv = _reader_processing_version(source, ad, comic_id, chapter_id)
                 if _wv > 0:
                     _mv = _pmv(_d, ad)
                     if _mv is None or not str(_mv).isdigit() or int(_mv) != _wv:
@@ -5250,17 +5247,7 @@ def _image_header_mime(head):
     return ""
 
 
-def _serve_local_image(_d, idx, adapter=None, *, validated_import=False):
-    """本地已下载图片静态直出（强缓存 304）；无命中返回 None。
-
-    带处理版本的源必须先确认章节缓存与当前算法一致，避免修复块还原后仍
-    直接发送旧版花图。适配器不可用时保留本地阅读能力，不能因源下线而锁死
-    用户已下载内容。
-    """
-    if adapter is not None:
-        from engine.manga.downloader import is_processed_dir_current
-        if not is_processed_dir_current(_d, adapter):
-            return None
+def _local_image_filename(_d, idx, *, validated_import=False):
     if validated_import:
         # Import writes canonical names. A page turn in a 2,000-page book should
         # require a few path lookups instead of listing and sorting the directory.
@@ -5283,20 +5270,38 @@ def _serve_local_image(_d, idx, adapter=None, *, validated_import=False):
                 page_info(Path(_cp).read_bytes(), filename, ("JPEG", "PNG", "WEBP", "GIF", "AVIF"))
             except (OSError, ValueError):
                 continue
-        from flask import send_from_directory
-        # 0.65.0：**按内容嗅探**而不是按扩展名给 Content-Type。
-        # 兜底路径曾经把 PNG 字节写进 `.webp` 文件名，现在是 JPEG 字节写进
-        # `.webp`；照扩展名回 image/webp 是错的（客户端靠嗅探侥幸能读）。
-        _ext = os.path.splitext(filename)[1].lower()
-        _mime = _sniff_image_mime(_cp) or ("image/" + _ext.lstrip("."))
-        resp = send_from_directory(
-            _d, filename,
-            mimetype=_mime,
-            conditional=True, max_age=7 * 86400)
-        # 本地已下载文件内容不变 → immutable 长期缓存，再次阅读零请求
-        resp.headers["Cache-Control"] = "public, max-age=604800, immutable"
-        return resp
+        return filename
     return None
+
+
+def _serve_local_image(_d, idx, adapter=None, *, chapter_id=None, comic_id=None, validated_import=False):
+    """本地已下载图片静态直出（强缓存 304）；无命中返回 None。
+
+    带处理版本的源必须先确认章节缓存与当前算法一致，避免修复块还原后仍
+    直接发送旧版花图。适配器不可用时保留本地阅读能力，不能因源下线而锁死
+    用户已下载内容。
+    """
+    if adapter is not None:
+        from engine.manga.downloader import is_processed_dir_current
+        if not is_processed_dir_current(_d, adapter, chapter_id, comic_id):
+            return None
+    filename = _local_image_filename(_d, idx, validated_import=validated_import)
+    if filename is None:
+        return None
+    _cp = os.path.join(_d, filename)
+    from flask import send_from_directory
+    # 0.65.0：**按内容嗅探**而不是按扩展名给 Content-Type。
+    # 兜底路径曾经把 PNG 字节写进 `.webp` 文件名，现在是 JPEG 字节写进
+    # `.webp`；照扩展名回 image/webp 是错的（客户端靠嗅探侥幸能读）。
+    _ext = os.path.splitext(filename)[1].lower()
+    _mime = _sniff_image_mime(_cp) or ("image/" + _ext.lstrip("."))
+    resp = send_from_directory(
+        _d, filename,
+        mimetype=_mime,
+        conditional=True, max_age=7 * 86400)
+    # 本地已下载文件内容不变 → immutable 长期缓存，再次阅读零请求
+    resp.headers["Cache-Control"] = "public, max-age=604800, immutable"
+    return resp
 
 
 # ══════════════════════════════════════════════════════════════
@@ -5501,7 +5506,7 @@ def _serve_remote_image(ad, source, comic_id, chapter_id, idx):
         # 文件明明在本地却报"图片失败"，对用户是说不通的
         _d3 = _manga_media_root(source, comic_id, chapter_id)
         if os.path.isdir(_d3):
-            _hit3 = _serve_local_image(_d3, idx, ad)
+            _hit3 = _serve_local_image(_d3, idx, ad, chapter_id=chapter_id, comic_id=comic_id)
             if _hit3 is not None:
                 return _hit3
         raise
@@ -5607,7 +5612,7 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     if os.path.isdir(_d):
         # 源仍可用时，旧处理版本不能被当作合法本地页直接发给读者；下载器会
         # 在下一次取图前清整章并按当前算法重建。源已移除时仍保留本地阅读。
-        _hit = _serve_local_image(_d, idx, ad)
+        _hit = _serve_local_image(_d, idx, ad, chapter_id=chapter_id, comic_id=comic_id)
         if _hit is not None:
             if request.args.get("catalog") in ("local", "cached"):
                 _hit.headers["Cache-Control"] = "private, no-cache"
@@ -5615,14 +5620,11 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     def _stale_local_reason():
         """本地目录是旧版处理缓存吗？（源已下线/回源失败时都要给出同一个可行动原因）"""
         try:
-            from engine.manga.manager import adapter_meta as _am4
             from engine.manga.downloader import _processed_marker_version as _pmv4
-            _w4 = int((_am4(source) or {}).get("process_version") or 0)
-            if not _w4:
-                _w4 = int(getattr(ad, "PROCESS_VERSION", 0) or 0)
+            _w4 = _reader_processing_version(source, ad, comic_id, chapter_id)
             if _w4 > 0 and os.path.isdir(_d):
                 _m4 = _pmv4(_d, ad)
-                if _m4 is None or not str(_m4).isdigit() or int(_m4) != _w4:
+                if (_m4 is None or not str(_m4).isdigit() or int(_m4) != _w4) and _local_image_filename(_d, idx):
                     return (f"本章图片是旧版处理缓存（当前算法版本 {_w4}），需联网重新获取")
         except Exception:
             pass
@@ -5653,16 +5655,6 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     if not ad:
         # 0.61.0（指南 §7）：源已下线 + 本地是**旧版处理缓存**时，不能报成
         # "图片不存在/解码失败"——用户需要知道的是"这张图要联网重新获取"。
-        _stale_only = False
-        try:
-            from engine.manga.manager import adapter_meta as _am2
-            from engine.manga.downloader import _processed_marker_version as _pmv2
-            _w2 = int((_am2(source) or {}).get("process_version") or 0)
-            if _w2 > 0 and os.path.isdir(_d):
-                _m2 = _pmv2(_d, None)
-                _stale_only = (_m2 is None or not str(_m2).isdigit() or int(_m2) != _w2)
-        except Exception:
-            _stale_only = False
         _r409 = _stale_response()
         if _r409 is not None:
             return _r409
@@ -5700,7 +5692,7 @@ def api_manga_image(source, comic_id, chapter_id, idx):
                                          downloaded_only=_local_only)
                    or _manga_media_root(source, comic_id, chapter_id))
             if os.path.isdir(_d2):
-                _hit2 = _serve_local_image(_d2, idx, ad)
+                _hit2 = _serve_local_image(_d2, idx, ad, chapter_id=chapter_id, comic_id=comic_id)
                 if _hit2 is not None:
                     return _hit2
             # 领导者成功但本地未命中（极小文件等边缘情形）：走冷却重试语义

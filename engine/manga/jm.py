@@ -68,7 +68,8 @@ def _aes_ecb_decrypt(b64data, secret):
 # 旧实现一次定终身：进程启动时取一次 /setting 就再不改，碰上劣化域就整场都慢，
 # 单图 20s 超时还会让阅读卡住。这里改为：候选域 + 慢/失败即换域 + 落盘记忆。
 IMG_ATTEMPT_TIMEOUT = 15      # 单次取图尝试上限（比默认 20s 略短，仍能容纳 13s 的慢页）
-IMG_BAD_COOLDOWN = 600        # 刚失败的域 10 分钟内不再切回去（避免来回跳）
+IMG_BAD_COOLDOWN = 600        # 有健康节点时避开刚失败的节点
+IMG_RECOVERY_PROBE_DELAY = 5  # 全部失败时也要留出恢复时间
 IMG_SLOW_SECONDS = 4.0        # 单图耗时超过它 → 记为"偏慢"（要换域还需有实测更快的候选）
 IMG_HOST_TTL = 900            # 候选域列表缓存时长
 _IMG_SETTING_VARIANTS = (     # /setting 不同参数会给出不同的图片域（实测）
@@ -384,6 +385,7 @@ class Jm(MangaAdapter):
         if not host:
             return False
         if ok and seconds is not None:
+            self._host_bad_ts.pop(host, None)
             self._host_cost[host] = min(self._host_cost.get(host, 99.0), seconds)
             if seconds <= IMG_SLOW_SECONDS:
                 return False
@@ -392,10 +394,15 @@ class Jm(MangaAdapter):
         if host != cur:
             return False
         now = time.time()
-        # 冷却期内的域不作为切换目标（刚失败过）
-        cands = [h for h in self.candidate_img_hosts()
-                 if h != cur and now - self._host_bad_ts.get(h, 0) > IMG_BAD_COOLDOWN]
+        alternatives = {h: self._host_bad_ts.get(h) for h in self.candidate_img_hosts() if h != cur}
+        cands = [h for h, failed in alternatives.items() if failed is None or now - failed > IMG_BAD_COOLDOWN]
         if not cands:
+            # A temporary outage can put every host into cooldown. On a further failure,
+            # use the next normal attempt to probe the least recently failed alternative.
+            if not ok and alternatives:
+                oldest = min(alternatives, key=alternatives.get)
+                if now - alternatives[oldest] >= IMG_RECOVERY_PROBE_DELAY:
+                    return self.prefer_img_host(oldest, reason="图片节点恢复探测")
             return False
         if ok:
             # 慢：要有实测更快的候选

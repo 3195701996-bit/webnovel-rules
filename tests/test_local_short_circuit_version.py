@@ -288,3 +288,39 @@ def test_banner_and_page_409_come_from_the_same_condition(client, chapter_dir, m
     reason = meta.get("stale_reason") or ""
     assert reason and reason in ((img.get_json() or {}).get("error") or ""), \
         (reason, img.get_json())
+
+
+
+def test_metadata_only_chapter_does_not_advise_cache_rebuild(client, chapter_dir, monkeypatch):
+    mapi, directory = chapter_dir
+    for image in directory.glob("*.jpg"):
+        image.unlink()
+    (directory / "_urls.json").write_text("[]")
+    monkeypatch.setattr(mapi, "_manga_read_adapter", lambda source: _FakeAdapter())
+
+    def unavailable(*_args, **_kwargs):
+        raise TimeoutError("test image server offline")
+
+    monkeypatch.setattr(mapi, "_serve_remote_image", unavailable)
+    monkeypatch.setattr(mapi, "_img_fail_ts", {})
+    result = client.get("/api/manga/fakejm/100/chapter/200/img/0")
+    assert result.status_code >= 500 and "Retry-After" in result.headers
+    assert "旧版处理缓存" not in result.get_data(as_text=True)
+
+
+
+def test_small_legacy_page_still_reports_stale_cache(client, chapter_dir, monkeypatch):
+    from PIL import Image
+    mapi, directory = chapter_dir
+    (directory / "0000.jpg").unlink()
+    Image.new("RGB", (12, 12), "green").save(directory / "0-old.png")
+    _mark(directory, 1)
+    monkeypatch.setattr(mapi, "_manga_read_adapter", lambda source: _FakeAdapter())
+    monkeypatch.setattr(mapi, "_img_fail_ts", {})
+
+    def unavailable(*_args, **_kwargs):
+        raise TimeoutError("test image server offline")
+
+    monkeypatch.setattr(mapi, "_serve_remote_image", unavailable)
+    result = client.get("/api/manga/fakejm/100/chapter/200/img/0")
+    assert result.status_code == 409 and result.json["code"] == "STALE_IMAGE_CACHE"
