@@ -1,0 +1,58 @@
+{
+  "enfr": {
+    "lex": {
+      "hash": "38fb44bad1fd5f1e6bfdcf15cc8baa09d61aad2a4f9c587914e24e7b5c25c32c",
+      "location": "main-workspace/translations-models/7178ceaa-3ae6-49cb-a7f0-a72bdded2d9b.bin",
+      "size": 7886500
+    },
+    "model": {
+      "hash": "0678019c4d74c8c81d2de17e3e58d3aba5f5eb48f5595d9240c17f69d30461de",
+      "location": "main-workspace/translations-models/762a23ff-317e-4f0d-95ff-e9d95674a521.bin",
+      "size": 17140961
+    },
+    "vocab": {
+      "hash": "4c84b95b62c930f0791466d73eb996841eef474c96d0c2f0e6c6d80640f2005a",
+      "location": "main-workspace/translations-models/808114a9-eff2-47c3-a981-b7119105c40c.spm",
+      "size": 831382
+    }
+  },
+  "enzh": {
+    "lex": {
+      "hash": "4a5e5827788060f1d718a8132b69440929387514a045796e9b77f935db68c055",
+      "location": "main-workspace/translations-models/da8fccc0-31df-4665-9703-96d36606e019.bin",
+      "size": 6506248
+    },
+    "model": {
+      "hash": "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c",
+      "location": "main-workspace/translations-models/a7ff7d5e-e67e-406c-a34b-a7edea35b10e.bin",
+      "size": 43849787
+    },
+    "srcvocab": {
+      "hash": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
+      "location": "main-workspace/translations-models/ea98c52c-58dc-45d5-af23-38f2b029d020.spm",
+      "size": 806952
+    },
+    "trgvocab": {
+      "hash": "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d",
+      "location": "main-workspace/translations-models/bddbda68-d4d2-4317-a0a1-119caa47525e.spm",
+      "size": 772004
+    }
+  },
+  "zhen": {
+    "lex": {
+      "hash": "8524dd4c93ffd7f0ae7be32f77a7c14fea7cdbbebe34ea6ad0ec368d5ddd8b13",
+      "location": "main-workspace/translations-models/ae5f53d2-59ec-4aad-944d-999e50d6a65c.bin",
+      "size": 9219192
+    },
+    "model": {
+      "hash": "5cd149601802fc8a18124a1c1306144dbbedc058630c4ddb2d53aa76fa9c7c06",
+      "location": "main-workspace/translations-models/715efbde-c974-4696-981a-83c0c5f82ad5.bin",
+      "size": 43977787
+    },
+    "vocab": {
+      "hash": "dff594318ab7d8b7b60b844ab98ebe6b932ae8045fab15235404c787715965b3",
+      "location": "main-workspace/translations-models/17ff5d42-6d4c-42f8-ad3c-b8042b5bafa7.spm",
+      "size": 1359697
+    }
+  }
+}
