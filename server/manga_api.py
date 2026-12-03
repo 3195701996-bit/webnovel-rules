@@ -3687,6 +3687,21 @@ def _reserve_complete(source, cid, requested):
     return complete
 
 
+@bp.route("/api/manga/<source>/<comic_id>/offline-reserve/budget", methods=["GET", "POST"])
+def api_manga_budget_reserve(source, comic_id):
+    from server.manga_budget_reserve import serve
+    source = _safe_seg(source, "漫画源")
+    cid = _safe_comic_id(source, comic_id)
+    if request.method == "GET":
+        return serve(source, cid)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err_json("请提供备读范围与预算", 400)
+    return serve(source, cid, first=data.get("first"), last=data.get("last"),
+                 limit_bytes=data.get("limit_bytes"), reserve_bytes=data.get("reserve_bytes"),
+                 revision=data.get("revision"))
+
+
 @bp.route("/api/manga/<source>/<comic_id>/offline-reserve", methods=["GET", "POST"])
 @bp.post("/api/manga/<source>/<comic_id>/offline-reserve/advance", defaults={"advance": True})
 def api_manga_offline_reserve(source, comic_id, advance=False):

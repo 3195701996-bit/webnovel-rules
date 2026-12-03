@@ -211,6 +211,7 @@ IMG_MIN_INTERVAL = 1.0
 # P1-1: 章节图片列表解析钩子（server/state.py 启动时注入 _get_chapter_images，
 # 下载 worker 走与阅读通道统一的三级缓存；None 时直连适配器，保持 engine 独立可用）
 images_resolver = None
+budget_locations = None
 # B03: 书库统计增量更新钩子（server/state.py 注入 _manga_stats_note_change；
 # 下载完成写库后回调 (source, comic_id) 重扫该部快照。None 时仅写库，
 # 保持 engine 独立可用）
@@ -690,6 +691,8 @@ class DownloadManager:
                             else:
                                 job["stop_reason"] = ("应用进程或前台服务已停止，下载随之中断；"
                                                       "已下载的图片保留，可点「继续」接着下。")
+                    if original_status in ("queued", "running") and job.get("byte_budget"):
+                        job["stop_reason"] = "备读已中断。请在字节预算面板重新核对本地缺页并开始。"
                     self._tasks[key] = job
                     n += 1
             # Immediately persist restart recovery so a second crash before the
@@ -718,6 +721,9 @@ class DownloadManager:
                 return key, "source_retired"
             if self._media_deleting and self._related_keys_locked(key) & self._media_deleting:
                 return key, "deleting"
+            if any(job.get("byte_budget") and job["status"] in ("queued", "running", "paused")
+                   for k in self._related_keys_locked(key) if (job := self._tasks.get(k))):
+                return key, "selection_busy"
             exist = self._tasks.get(key)
             if exist:
                 status = exist.get("status")
@@ -895,6 +901,29 @@ class DownloadManager:
         self._kick_workers()
         return key, "accepted"
 
+    def start_budget(self, source, comic_id, title, chapters, limits, cover=""):
+        key = f"{source}:{comic_id}"
+        if not chapters or not _valid_download_ids((source, comic_id, *chapters)):
+            return False
+        with self._save_io_lock, self._lock:
+            related = self._related_keys_locked(key)
+            if (not self._state_file or local_only_work(source, comic_id)
+                    or related & (self._worker_alive | self._media_deleting)):
+                return False
+            for variant in related:
+                job = self._tasks.get(variant)
+                if job and (job["status"] in ("running", "queued", "cancel") or
+                            (job["status"] != "done" and not job.get("byte_budget"))):
+                    return False
+            job = _queued_task(source, comic_id, title, list(chapters), cover)
+            job.update(byte_budget=limits, transferred_bytes=0, total=len(chapters))
+            seq, data = self._snapshot_locked()
+            data[key] = job
+            self._write_snapshot(seq, data)
+            self._tasks[key] = job
+        self._kick_workers()
+        return True
+
     def reserve_chapters(self, source, comic_id, title, chapters, cover=""):
         """Queue only the reader's verified successors. User pause/stop takes precedence."""
         key = f"{source}:{comic_id}"
@@ -912,6 +941,15 @@ class DownloadManager:
             target = active[0] if active else key
             job = self._tasks.get(target)
             status = job["status"] if job else None
+            if job and job.get("byte_budget"):
+                if status in ("queued", "running", "cancel", "paused") or job.get("stop_kind") in (
+                        STOP_KIND_USER_PAUSE, STOP_KIND_USER_STOP):
+                    return "paused"
+                # A finished byte-limited run is a separate selection. An enabled
+                # ordinary window may later request only its own two successors.
+                if related & self._worker_alive:
+                    return "partial"
+                status = "done"
             if job and (job.get("paused") or status in ("cancel", "paused")
                         or job.get("stop_kind") in (STOP_KIND_USER_PAUSE, STOP_KIND_USER_STOP)):
                 return "paused"
@@ -1061,6 +1099,8 @@ class DownloadManager:
             if (local_only_work(source, comic_id)
                     or local_only_work(t.get("source"), t.get("comic_id"))):
                 return "source_retired"
+            if t.get("byte_budget"):
+                return "not_resumable"  # A new explicit budget run inventories disk again.
             if failed_only and t.get("status") != "error":
                 return "status_changed"
             if key in self._worker_alive and (t.get("paused") or
@@ -1536,7 +1576,13 @@ class DownloadManager:
                         return
                     _filtered = [c for c in chapters if c["id"] in _sel_set]
                     chapters = _filtered
-                # 3) 绝对顺序：按章节序号（第X话/卷X话）升序下载（前章节→后章节）
+                if task.get("byte_budget"):
+                    from .reserve_budget import fill
+                    resolver = images_resolver or (lambda adapter, src, work, ch: adapter.images(work, ch))
+                    lookup = (lambda cid: budget_locations(source, comic_id, cid)) if budget_locations else None
+                    fill(self, key, task, ad, cache_root, resolver, _record_download_page_count, lookup)
+                    return
+                # 普通下载按章节序号排序；预算备读遵循读者确认的目录顺序。
                 chapters = _sort_chapters(chapters)
                 # 卷是完整阅读/下载单元。混合目录也必须保留卷条目，由 adapter
                 # 对每个单元实际取图；不能仅凭标题过滤，否则卷式作品会缺目录。
@@ -1763,6 +1809,9 @@ class DownloadManager:
                         if pages.offset < len(imgs):
                             suspended[_ch_id] = pages
                             continue
+                        if _done_here == len(imgs):
+                            from .reserve_budget import record_size_hints
+                            record_size_hints(Path(cache_root) / _ch_id, len(imgs))
                         if _bad_here:
                             # 源站坏页章节：记录但不计 failed_chapters（R38：
                             # 《反转练习生》5页占位图曾把整任务拖成 error 误导重启）
@@ -1908,6 +1957,8 @@ class DownloadManager:
                                 _fpages = _downloaded_page_indices(_fdir)
                                 _expected_pages = set(range(len(_fimgs)))
                                 if _fpages == _expected_pages:
+                                    from .reserve_budget import record_size_hints
+                                    record_size_hints(Path(_fdir), len(_fimgs))
                                     print(f"[manga-dl] 复查: 章节 {_fid} 磁盘完整 "
                                           f"({len(_fpages)}/{len(_fimgs)})，剔除失败", flush=True)
                                     continue
@@ -1944,6 +1995,8 @@ class DownloadManager:
                                                 time.sleep(2.0)
                                 _fpages2 = _downloaded_page_indices(_fdir)
                                 if _fpages2 == _expected_pages:
+                                    from .reserve_budget import record_size_hints
+                                    record_size_hints(Path(_fdir), len(_fimgs))
                                     print(f"[manga-dl] 复查: 章节 {_fid} 补齐完成 "
                                           f"({len(_fpages2)}/{len(_fimgs)})，剔除失败",
                                           flush=True)

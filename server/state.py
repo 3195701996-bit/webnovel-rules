@@ -2958,6 +2958,8 @@ _manga_dl.configure(
 
 # P1-1: 下载 worker 的章节图片列表也走统一三级缓存（内存→磁盘→回源）
 import engine.manga.download_manager as _dm_mod  # noqa: E402
+from server.manga_budget_reserve import chapter_locations as _budget_chapter_locations
+_dm_mod.budget_locations = _budget_chapter_locations
 _dm_mod.images_resolver = _get_chapter_images
 
 

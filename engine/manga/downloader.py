@@ -485,7 +485,7 @@ def _get_requests_image(sess, url, headers, timeout, cancel_check):
     return resp
 
 
-def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None):
+def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None, request_image=None):
     """**无 curl_cffi 时的图片取回**（设计 §4 规定的降级路径）。
 
     与 curl 路径**同一套安全契约**，不是"能联网就行"的宽松实现：
@@ -503,6 +503,7 @@ def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None
     返回 requests.Response：其 `.status_code/.headers/.content` 与 curl_cffi
     响应对调用方完全同构，故上层（下载器、代理路由、修复补页）无需改动。
     """
+    request_image = request_image or _get_requests_image
     sess, sess_lock = _acquire_requests_session(timeout=timeout)
     cur = url
     # 移动端（WR_PROFILE=mobile）：VPN/代理 App 的 fake-ip（198.18/15 被标准库
@@ -536,7 +537,7 @@ def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None
                     raise PinUnavailable(
                         f"requests 降级路径无法对该地址建立受控 IP 绑定: {cur[:120]}")
             try:
-                resp = _get_requests_image(sess, cur, headers, timeout, cancel_check)
+                resp = request_image(sess, cur, headers, timeout, cancel_check)
             except ImageRequestCancelled:
                 raise
             except Exception:
@@ -546,7 +547,7 @@ def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None
                           flush=True)
                     from ..urlsec import _unmount_pinned
                     _unmount_pinned(sess)
-                    resp = _get_requests_image(sess, cur, headers, timeout, cancel_check)
+                    resp = request_image(sess, cur, headers, timeout, cancel_check)
                 else:
                     raise
             if resp.status_code not in (301, 302, 303, 307, 308):
@@ -941,6 +942,9 @@ class ImageDownloader:
                         self._flight.pop(cp, None)
                 _mine.set()
 
+    def _fetch_page(self, url, headers, timeout, cancel_check):
+        return fetch_image_checked(url, headers, timeout=timeout, cancel_check=cancel_check)
+
     def _download(self, image_url, cp, timeout, chapter_id=None, orig_url=None, *,
                   cancel_check=None):
         last = None
@@ -971,7 +975,7 @@ class ImageDownloader:
                         page_info(content, "源包图片", ("JPEG", "PNG", "WEBP"))
                         self._store_page(cp, content, cancel_check)
                         return content, cp
-                resp = fetch_image_checked(url, headers, timeout=timeout, cancel_check=cancel_check)
+                resp = self._fetch_page(url, headers, timeout, cancel_check)
                 _check_image_cancelled(cancel_check)
                 if resp.status_code != 200:
                     # on_image_failed 动态刷新（token 过期等）
