@@ -68,3 +68,26 @@ def test_shelf_import_publisher_frames_and_language(isolated_comic_library, read
     frame(2,3,red)
     assert all(u.startswith(base+'/') for u in requests)
     assert not any(path in u for u in requests for path in ('/api/manga/panels', '/ocr', '/translate'))
+
+
+def test_half_page_does_not_use_full_sheet_publisher_coordinates(isolated_comic_library, reader_browser):
+    client, _ = isolated_comic_library
+    origin, page = reader_browser
+    imported = client.post('/api/manga/import?filename=harbour.cbz', data=SAMPLE.read_bytes())
+    assert imported.status_code == 201
+    key = imported.json['key']
+    api = '/api/manga/local_cbz/' + key
+    chapter = client.get(api).json['chapters'][0]['id']
+    result = client.post(api + '/chapter/' + chapter + '/scan-half/1',
+                         json=dict(action='split', first='right', seam=208))
+    assert result.status_code == 200
+    page.goto(origin + '/manga_reader?source=local_cbz&cid=' + key + '&ch=0&pg=1')
+    page.wait_for_function("document.querySelector('#manga-page-0')?.naturalWidth === 192")
+    start(page)
+    expect(page.locator('.page-ind')).to_contain_text('本页没有可用的出版者分镜，显示整页')
+    assert not page.locator('.publisher-area').count()
+    edge(page, 'left')
+    page.wait_for_function("document.querySelector('#manga-page-1')?.naturalWidth === 208")
+    expect(page.locator('.page-ind')).to_contain_text('本页没有可用的出版者分镜，显示整页')
+    edge(page, 'left')
+    expect(page.locator('.page-ind')).to_have_text('原第 2 页 · 出版者 · 第 1 / 3 格')
