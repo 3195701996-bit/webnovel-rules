@@ -43,6 +43,7 @@ NOVEL_OFFLINE_MIN_FAILS = 2
 # （见 state._cache_ok 的 partial 处理），避免把"部分结果"当成一小时的完整结果。
 NOVEL_PATIENCE = 6.0
 
+from engine import source_chapter_history as history
 from server import parallel_reading
 from server.state import (
     STOP_KIND_USER_PAUSE, STOP_KIND_USER_STOP, _set_stop,
@@ -1777,6 +1778,31 @@ def api_book_illustration_repair(book_key, idx):
         return _err_response(error, 400, "无法补采本章插图，请核对书源和本地章节")
 
 
+@bp.get("/books/<book_key>/source-history")
+def source_history_page(book_key):
+    from flask import render_template
+    return render_template("source_history.html", book_key=_safe_seg(book_key, "书籍"))
+
+
+@bp.post("/api/books/<book_key>/source-history")
+def api_source_history(book_key):
+    import sqlite3
+    directory = Path(BOOKS_DIR) / _safe_seg(book_key, "书籍")
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _err_json("需要版本操作参数", 400)
+    try:
+        return jsonify(history.perform(directory, data))
+    except FileNotFoundError:
+        return _err_json("本地书籍已移除", 404)
+    except history.Conflict as error:
+        return _err_json(str(error), 409)
+    except ValueError as error:
+        return _err_json(str(error), 400)
+    except (OSError, sqlite3.Error):
+        return _err_json("无法读写本地版本库，请检查存储并重新核对", 503)
+
+
 @bp.route("/api/books/<book_key>/chapter/<int:idx>", methods=["POST"])
 def api_book_chapter_retry(book_key, idx):
 
@@ -1792,6 +1818,16 @@ def api_book_chapter_retry(book_key, idx):
     if idx < 1 or idx > len(chapters):
         abort(404, "章节序号越界")
     entry = chapters[idx - 1]
+    if not isinstance(entry, dict) or not entry.get("url"):
+        return _err_json("本章缺少来源标识，请核对目录", 409)
+    edition = history.edition_id(book_key, state)
+    if (request.args.get("chapter_url", entry["url"]) != entry["url"]
+            or request.args.get("edition", edition) != edition):
+        return _err_json("所选来源或章节已变化，请重新核对", 409)
+    try:
+        history.locate(state, entry["url"])
+    except history.Conflict as error:
+        return _err_json(str(error), 409)
     info = state.get("book") or {}
     source_uid = info.get("source_uid") or book_key.rsplit("_", 1)[0]
     src = get_by_uid(source_uid)
@@ -1811,26 +1847,36 @@ def api_book_chapter_retry(book_key, idx):
             return _err_json("内容为空，重爬失败", 500)
         fields = collect_assets(d, content, entry)
         with catalog_change(directory), text_write_lock(cache):
-            latest = load_book_state(str(state_file), include_catalog=False) or {}
-            chapters = list(latest.get("chapters") or [])
-            current = file_fingerprint(cache.stat()) if cache.is_file() else None
-            if (idx > len(chapters) or chapters[idx - 1] != entry or current != before
-                    or latest.get("local_import") or cache.is_symlink()):
-                return _err_json("章节在下载期间已变化，请重新打开目录", 409)
-            chapters[idx - 1] = {k: v for k, v in entry.items() if k not in IMAGE_FIELDS}
-            chapters[idx - 1].update(fields)
-            completed = list(latest.get("completed") or [])
-            failed = dict(latest.get("failed") or {})
-            failed.pop(entry["url"], None)
-            if entry["url"] not in completed:
-                completed.append(entry["url"])
-            atomic_write(str(state_file), dict(latest, chapters=chapters, completed=completed,
-                                              failed=failed, updated_at=now_iso()))
-            try:
-                atomic_write_text(str(cache), f"{entry.get('name','')}\n\n{content}")
-            except OSError:
-                atomic_write(str(state_file), latest)
-                raise
+            latest = history.state_in(directory)
+            if history.edition_id(book_key, latest) != edition:
+                return _err_json("作品来源已更换，请重新打开", 409)
+            with history.database(directory, edition) as db:
+                history.recover(db, directory, latest)
+                chapters = list(latest.get("chapters") or [])
+                current = file_fingerprint(cache.stat()) if cache.is_file() else None
+                if (idx > len(chapters)
+                        or chapters[idx - 1] != entry or current != before
+                        or latest.get("local_import") or cache.is_symlink()):
+                    return _err_json("章节在下载期间已变化，请重新打开目录", 409)
+                chapters[idx - 1] = {k: v for k, v in entry.items() if k not in IMAGE_FIELDS}
+                chapters[idx - 1].update(fields)
+                completed = list(latest.get("completed") or [])
+                failed = dict(latest.get("failed") or {})
+                failed.pop(entry["url"], None)
+                if entry["url"] not in completed:
+                    completed.append(entry["url"])
+                history.locate(latest, entry["url"])
+                text = f"{entry.get('name','')}\n\n{content}"
+                status = (entry["url"] in (latest.get("completed") or []),
+                          (latest.get("failed") or {}).get(entry["url"]))
+                with history.publication(db, directory, entry, text.encode(), fields, before_status=status):
+                    atomic_write(str(state_file), dict(latest, chapters=chapters, completed=completed,
+                                                      failed=failed, updated_at=now_iso()))
+                    try:
+                        atomic_write_text(str(cache), text, newline="")
+                    except OSError:
+                        atomic_write(str(state_file), latest)
+                        raise
             invalidate_book_state(str(state_file))
         # 若全章完成则重建 txt
         if len(completed) >= len(chapters):
@@ -1845,6 +1891,8 @@ def api_book_chapter_retry(book_key, idx):
                 pass
         return jsonify({"ok": True, "index": idx, "name": entry.get("name", ""),
                         "content": content, "length": len(content)})
+    except history.Conflict as exc:
+        return _err_json(str(exc), 409)
     except Exception as e:
         # 只回"重爬失败"用户没法照做（是断网？域名解析？磁盘满？）。
         # 复用既有归因：磁盘类走 app_utils，网络类走 neterr（均固定中文，脱敏）
@@ -2028,7 +2076,8 @@ def api_book_chapter(book_key, idx):
         st = None
     etag = None
     imported = state.get("local_import")
-    cache_policy = ("private, no-cache" if isinstance(imported, dict) and imported.get("format") == "txt"
+    cache_policy = ("private, no-cache" if (isinstance(imported, dict) and imported.get("format") == "txt"
+                    or os.path.isdir(os.path.join(d, ".source-revisions")))
                     else "private, max-age=3600")
     if st is not None and not guarded and chapter_cache_valid(cp):
         # Keep the header ASCII even for CJK titles. Replacing or rewriting a

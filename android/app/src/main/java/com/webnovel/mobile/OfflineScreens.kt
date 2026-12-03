@@ -164,6 +164,7 @@ internal fun DiskNovelCatalogScreen(bookKey: String, localCatalog: Boolean, onBa
                         val start = resume ?: catalog.downloaded.values.firstOrNull()?.let { it to 0 }
                         PrivateReadingEntry(start != null) { start?.let { open(it.first, it.second) } }
                     }
+                    if (catalog.hasSourceHistory) SourceHistoryEntry(bookKey, local = true)
                     NovelRecapButton { showRecap = true }
                     BookActivityEntry { onActivity(catalog.title) }
                     if (catalog.downloaded.isNotEmpty()) DiskRetentionEntry(onReconnect)

@@ -112,3 +112,26 @@ class Harbor:
         self.server.server_close()
         self.rule_file.unlink()
         shutil.rmtree(self.directory)
+
+
+class RevisingHarbor(Harbor):
+    """Three publisher editions; going offline closes the actual listening socket."""
+    def __init__(self, books):
+        super().__init__(books)
+        self.release = "A"
+        self.cache(40).write_text(self.name(40) + "\n\n" + self.body(), encoding="utf8")
+
+    def body(self):
+        return {"A": "甲版：潮位三格。", "B": "乙版：校准蓝色标尺。", "C": "丙版：换用红色浮标。"}[self.release]
+
+    def publish(self, release):
+        self.release = release
+
+    def page(self, path):
+        if path == "/40.html":
+            return 200, "<article><p>" + self.body() + "</p></article>"
+        return super().page(path)
+
+    def disconnect(self):
+        self.server.shutdown()
+        self.server.server_close()

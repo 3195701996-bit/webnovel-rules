@@ -938,16 +938,20 @@ class CrawlTask:
     def _chapter_record(chapter):
         return {key: chapter[key] for key in ('name', 'url', *IMAGE_FIELDS) if key in chapter}
 
-    def _save_state(self, image_url=None):
+    def _save_state(self):
         os.makedirs(self.book_dir, exist_ok=True)
         with catalog_change(Path(self.book_dir)):
             if self._state_stamp and os.path.isfile(self.state_file) and self.book:
                 if file_fingerprint(os.stat(self.state_file)) != self._state_stamp:
                     # A reader may have repaired another chapter since the last checkpoint.
-                    previous = {c['url']: c for c in (_disk_chapters(self.book_dir) or [])}
+                    from . import source_chapter_history as history
+                    latest = history.state_in(Path(self.book_dir))
+                    if history.edition_id(Path(self.book_dir).name, latest) != self._saved_edition:
+                        raise history.Conflict("下载期间作品来源已变化，请重新打开")
+                    previous = {c['url']: c for c in latest['chapters']}
                     for chapter in self.book.chapters:
                         url = chapter['url']
-                        if url in previous and url != image_url:
+                        if url in previous:
                             for key in IMAGE_FIELDS:
                                 if key in previous[url]:
                                     chapter[key] = previous[url][key]
@@ -984,7 +988,9 @@ class CrawlTask:
             self._activity_initialized = True
         if self._added_at_ms:
             state["added_at_ms"] = self._added_at_ms
+        from .novel_annotations import edition_id
         self._atomic_json(self.state_file, state)
+        self._saved_edition = edition_id(Path(self.book_dir).name, state)
         self._atomic_json(self.chapters_file, state['chapters'])
         if not self._tags_saved and state["chapters"]:
             directory = Path(self.book_dir)
@@ -999,6 +1005,8 @@ class CrawlTask:
             with open(self.state_file, encoding='utf-8') as f:
                 st = json.load(f)
                 self._state_stamp = file_fingerprint(os.fstat(f.fileno()))
+            from .novel_annotations import edition_id
+            self._saved_edition = edition_id(Path(self.book_dir).name, st)
             from .novel_metadata import overlay_metadata
             st = overlay_metadata(self.state_file, st, include_catalog=False)
             self._added_at_ms = st.get('added_at_ms')
@@ -1074,16 +1082,49 @@ class CrawlTask:
     def _cache_path(self, url):
         return os.path.join(self.book_dir, f"{_cache_key_of(url)}.cache")
 
-    def _save_cache(self, url, text):
-        # R29(技术评审5.1): 缓存原子写——先写临时文件，内容非空才替换，
-        # 原子替换防止崩溃留下非空但只写了一半的正文。
-        # R47: 实现收敛到 app_utils.atomic_write_text
+    def _save_cache(self, url, text, *, images=None, missing_only=False):
+        from . import source_chapter_history as history
+        from .app_utils import text_write_lock
+
         if not text:
-            return
-        _atomic_write_text(self._cache_path(url), text)
+            return False
+        directory = Path(self.book_dir)
+        cache = history.cache_in(directory, url)
+        with catalog_change(directory), text_write_lock(cache):
+            # A concurrent single-chapter retry or offline restore won the race.
+            if missing_only and self._has_cache(url):
+                return False
+            stamp = file_fingerprint(os.stat(self.state_file))
+            if stamp != getattr(self, "_history_stamp", None):
+                state = history.state_in(directory)
+                info = state.get("book") or {}
+                if (info.get("source_uid") and info["source_uid"] != self.source.get("uid")
+                        or info.get("book_url") and info["book_url"] != self.book.book_url):
+                    raise history.Conflict("下载期间作品来源已变化")
+                urls = history.chapter_urls(state["chapters"])
+                ambiguous = history.ambiguous_cache_keys(urls)
+                self._history_rows = {c["url"]: c for c in state["chapters"]
+                                      if c.get("url") and _cache_key_of(c["url"]) not in ambiguous}
+                self._history_state, self._history_stamp = state, stamp
+            state = self._history_state
+            entry = self._history_rows.get(url)
+            if not entry:
+                raise history.Conflict("章节已移除或本地标识重合")
+            with history.database(directory, history.edition_id(directory.name, state)) as db:
+                history.recover(db, directory, state)
+                previous = history.fields(entry)
+                updated = previous if images is None else images
+                with history.publication(db, directory, entry, text.encode(), updated):
+                    history.set_fields(directory, state, entry, updated)
+                    try:
+                        _atomic_write_text(str(cache), text, newline="")
+                    except OSError:
+                        history.set_fields(directory, state, entry, previous)
+                        raise
         self._content_rev += 1   # B06: 内容 revision，驱动 merge_txt 延迟合并
         if self._cache_set is not None:
             self._cache_set.add(url)
+        return True
 
     def _has_cache(self, url):
         return chapter_cache_valid(self._cache_path(url))
@@ -1250,14 +1291,7 @@ class CrawlTask:
                         del futs[f]
                         url = ch['url']
                         if content is not None:
-                            if images or any(key in ch for key in IMAGE_FIELDS):
-                                for key in IMAGE_FIELDS:
-                                    ch.pop(key, None)
-                                ch.update(images)
-                                # A restart can treat a nonempty cache as complete immediately.
-                                # Publish the marker map before making its text cache visible.
-                                self._save_state(image_url=url)
-                            self._save_cache(url, f"{ch['name']}\n\n{content}")
+                            self._save_cache(url, f"{ch['name']}\n\n{content}", images=images, missing_only=True)
                             self._mark_completed(url)
                             self.failed.pop(url, None)
                             retry_count.pop(url, None)

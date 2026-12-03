@@ -184,6 +184,7 @@
       <a class="op-btn" id="shelf-picker" hidden>书架分组</a>
       <div class="ops-row" id="ops-row" style="display:none;">
         <button class="op-btn" id="check-btn">↻ 检查更新</button>
+        <a class="op-btn" id="source-history" hidden>来源修订</a>
         <button class="op-btn" id="recent-chapters-open" type="button" aria-haspopup="dialog" hidden>复查最近章节</button>
         <button class="op-btn" id="illustration-repair-open" type="button" aria-haspopup="dialog" hidden>补采章节插图</button>
         <button class="op-btn" id="missing-btn">⤓ 补下缺失</button>
@@ -522,6 +523,8 @@ async function loadLibraryMode() {
     originalFile.hidden = !d.original_format;
     if (d.original_format) originalFile.href = '/api/books/' + encodeURIComponent(KEY) + '/original';
     $('#illustration-repair-open').hidden = !!d.local_import || localCatalog || !d.book_url || !d.done;
+    $('#source-history').hidden = !!d.local_import;
+    $('#source-history').href = '/books/' + encodeURIComponent(KEY) + '/source-history?catalog=' + (localCatalog ? 'local' : 'full');
     $('#recent-chapters-open').hidden = !!d.local_import || localCatalog || !d.book_url;
     $('#check-btn').onclick = () => checkUpdate(KEY);
     $('#missing-btn').onclick = async (ev) => {

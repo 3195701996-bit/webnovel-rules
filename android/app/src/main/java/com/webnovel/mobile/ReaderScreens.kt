@@ -397,6 +397,7 @@ fun BookDetailScreen(
                                 ReadingPositionEntry { showReadingPosition = true }
                                 if (d.chapters.any { it.downloaded }) RetentionEntry { showRetention = true }
                                 TextButton(onClick = { showCatalogMatch = true }) { Text("匹配外部书目") }
+                                if (!d.localImport) SourceHistoryEntry(bookKey, localCatalog, gateway, ep.port)
                                 if (!localCatalog && !d.localImport) {
                                     TextButton(onClick = ::checkForUpdates, enabled = !checking) { Text(if (checking) "检查中…" else "检查更新") }
                                     if (d.bookUrl.isNotBlank() && d.done > 0) NovelIllustrationRepair(gateway, ep, bookKey, d.chapters)

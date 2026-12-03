@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>来源修订</title>
+<style>
+:root{color-scheme:light dark;font:100%/1.6 system-ui,sans-serif}body{max-width:50rem;margin:auto;padding:1rem}
+label{display:block;margin:.6rem 0}select,input,button{font:inherit;max-width:100%;min-height:48px}
+select{display:block;width:100%}button{padding:0 .8rem;margin:.25rem .25rem .25rem 0}
+fieldset{border:0;margin:0;padding:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;border-inline-start:3px solid #789;padding:.75rem}
+</style></head>
+<body data-key="{{ book_key }}" data-local="{{ 'yes' if request.args.get('catalog') == 'local' else 'no' }}">
+<nav><a href="{{ url_for('novel_detail_page', key=book_key, catalog=request.args.get('catalog','full')) }}">返回作品详情</a></nav>
+<h1>来源修订</h1>
+<p>对照本机保存的来源正文。恢复只替换选中章；进度仍指向原章节，批注保留原版引文，无法定位时须核对。</p>
+<fieldset id="controls" disabled>
+<label>章节<select id="chapter"></select></label>
+<button id="fetch" hidden>联网重新获取本章</button>
+<p id="empty"></p>
+<section id="comparison" hidden><h2>版本对照</h2>
+<label>选中版（可恢复）<select id="version"></select></label>
+<label>对照版<select id="other"></select></label>
+<p id="identity"></p><div id="notes"></div><button id="mode">阅读选中版全文</button><pre id="diff" aria-label="正文差异"></pre>
+<button id="prev">上一页差异</button><button id="next">下一页差异</button>
+<div><button id="pin">固定选中版</button><button id="restore">恢复选中版…</button></div>
+<p id="confirm" hidden><span></span> <button id="apply">确认恢复本章</button><button id="cancel">取消</button></p>
+</section>
+<details><summary>本书保留与占用</summary><p id="usage"></p>
+<label>各章合计保留的旧版数（0–500） <input id="keep" type="number" min="0" max="500" step="1"></label>
+<p>每章当前来源版和固定版另行保留。新修订入库时按此数量轮转。</p>
+<button id="preview">预览保留设置</button><p id="plan"></p><button id="retain" hidden>确认保留设置</button></details>
+</fieldset><p role="status" id="status"></p>
+<h2>其他修订记录</h2><p>作品详情的「清洗批次」记录手动清洗。更新已有 EPUB 后，在导出文件的「修订记录」页查看文件变化。</p>
+<script src="{{ url_for('static',filename='source_history.js') }}" defer></script></body></html>
