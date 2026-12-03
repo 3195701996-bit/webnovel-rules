@@ -29,10 +29,12 @@ class NovelTranslationDeviceTest {
         ui.runOnUiThread { web.evaluateJavascript(code) { result.offer(it) } }
         return requireNotNull(result.poll(5, TimeUnit.SECONDS))
     }
-    private fun until(code: String) = ui.waitUntil(code, 60_000) { js(code) == "true" }
+    private fun until(code: String, timeout: Long = 60_000) = ui.waitUntil(code, timeout) { js(code) == "true" }
 
-    @Test fun translateTwoChaptersAndReturnToTheNativeParagraphOffline() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("translationModels") == "installed")
+    @Test fun translateTwoChaptersAndReturnToTheNativeParagraph() {
+        val setup = InstrumentationRegistry.getArguments().getString("translationModels")
+        assumeTrue(setup in setOf("installed", "download"))
+        val translationTimeout = if (setup == "download") 240_000L else 60_000L
         val context = ui.activity.applicationContext
         val key = "paragraph_" + UUID.randomUUID()
         val directory = File(context.filesDir, "runtime/books/$key")
@@ -42,7 +44,9 @@ class NovelTranslationDeviceTest {
         try {
             val ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
             val models = JSONObject(runBlocking { gateway.httpText(ep.port, "/api/translation-models") }.body)
-            assertTrue(models.getJSONObject("enzh").getBoolean("ready") && models.getJSONObject("enfr").getBoolean("ready"))
+            for (pair in listOf("enzh", "enfr")) {
+                assertEquals(setup == "installed", models.getJSONObject(pair).getBoolean("ready"))
+            }
             val urls = listOf("urn:river:one", "urn:river:two")
             val chapters = JSONArray(urls.mapIndexed { i, url -> JSONObject().put("url", url).put("name", "日志 " + (i + 1)) })
             assertTrue(directory.mkdirs())
@@ -69,12 +73,13 @@ class NovelTranslationDeviceTest {
                 ::web.isInitialized
             }
             until("document.querySelector('main section p')?.textContent === 'Day 16. $train'")
+            if (setup == "download") until("document.querySelector('#start').textContent.includes('下载语言包')")
             js("document.querySelector('#start').click()")
-            until("document.querySelector('section p:nth-child(2)')?.textContent.includes('自行车')")
+            until("document.querySelector('section p:nth-child(2)')?.textContent.includes('自行车')", translationTimeout)
             js("const chapter=document.querySelector('#chapter');chapter.selectedIndex=1;chapter.onchange()")
             until("document.querySelector('section p:nth-child(2)')?.textContent.includes('伞')")
             js("const target=document.querySelector('#target');target.value='fr';target.onchange();document.querySelector('#start').click()")
-            until("document.querySelector('section p:nth-child(2)')?.textContent.includes('parapluies')")
+            until("document.querySelector('section p:nth-child(2)')?.textContent.includes('parapluies')", translationTimeout)
             js("chapter.selectedIndex=0;chapter.onchange()")
             until("document.querySelector('section p')?.textContent === 'Day 16. $train' && document.querySelector('section p:nth-child(2)').textContent.includes('vélos')")
             ui.onNodeWithText("返回原文").performClick()

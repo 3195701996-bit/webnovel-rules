@@ -21,4 +21,4 @@ Web 在小说阅读器的「阅读设置 → 原译对照」打开；Android 在
 
 其他阅读表面可以使用 `modelPairs(from, to)` 获取直接或中转语言包，创建 `LocalTranslator` 后调用 `prepare`、`translate`，退出时调用 `close`。结果数组与传入的文本数组顺序一致。漫画 OCR 的区域坐标、译文回填及开关属于 #031 的后续工作。[共享翻译接口](../../static/js/local_translation.js)
 
-Web 真实模型测试可将 `WR_TRANSLATION_MODEL_DIR` 指向已安装语言包目录，运行 `tests/test_paragraph_translation.py`；英语原文用例需要英中和英法两包。Android 用例在安装相同语言包的测试设备上设置 instrumentation 参数 `-e translationModels installed`，运行 `NovelTranslationDeviceTest`。[Web 交互用例](../../tests/test_paragraph_translation.py) · [Android 交互用例](../../android/app/src/androidTest/java/com/webnovel/mobile/NovelTranslationDeviceTest.kt)
+Web 真实模型测试可将 `WR_TRANSLATION_MODEL_DIR` 指向已安装语言包目录，运行 `tests/test_paragraph_translation.py`；英语原文用例需要英中和英法两包。Android 用例在安装相同语言包的测试设备上设置 instrumentation 参数 `-e translationModels installed`，运行 `NovelTranslationDeviceTest`。在空语言包目录的测试设备上，可传 `-e translationModels download` 走首次手动安装流程。[Web 交互用例](../../tests/test_paragraph_translation.py) · [Android 交互用例](../../android/app/src/androidTest/java/com/webnovel/mobile/NovelTranslationDeviceTest.kt)
