@@ -141,6 +141,13 @@ def test_desktop_actual_recording_review(library, reader_browser):
     browser.locator('#alignment > summary').click()
     browser.locator('#draft-file').set_input_files(folder/'alignment.json')
     expect(browser.locator('#draft-apply')).to_be_disabled()
+    browser.evaluate("""() => {
+        window.qaParagraphScrolls = 0;
+        for (const button of document.querySelectorAll('#lines button')) {
+            const scroll = button.scrollIntoView.bind(button);
+            button.scrollIntoView = (...args) => { window.qaParagraphScrolls++; scroll(...args); };
+        }
+    }""")
     reviewed = monotonic()
     for i in (0,1,2,3,4):
         row = browser.locator('#draft-rows li').nth(i)
@@ -150,6 +157,7 @@ def test_desktop_actual_recording_review(library, reader_browser):
             browser.wait_for_function('audio.paused', timeout=8000)
         row.locator('select').select_option('skip' if i == 2 else 'include')
     row = browser.locator('#draft-rows li').nth(3)
+    assert browser.evaluate('window.qaParagraphScrolls') == 0
     row.locator('input').first.fill(str(truth[2][0]))
     browser.locator('#draft-apply').click()
     expect(browser.locator('#message')).to_contain_text('已保存核对后的配对')

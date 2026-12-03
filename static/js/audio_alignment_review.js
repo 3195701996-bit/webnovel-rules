@@ -1,5 +1,5 @@
 // A portable draft belongs to exactly one text revision and the original recording.
-function audioAlignmentReview({model, track, audio, generate, apply, undo, report, run}) {
+function audioAlignmentReview({model, track, audio, generate, apply, undo, report, run, startPreview}) {
   const node = id => document.getElementById(id);
   const pageSize = 20;
   let draft = null, previewEnd = null, epoch = 0, group = 0;
@@ -72,7 +72,7 @@ function audioAlignmentReview({model, track, audio, generate, apply, undo, repor
       const listen = document.createElement('button'); listen.type = 'button'; listen.textContent = '试听本段';
       listen.onclick = () => run(async () => {
         const current = segment(row);
-        stopPreview(); audio.currentTime = current.start_ms / 1000;
+        stopPreview(); startPreview(); audio.currentTime = current.start_ms / 1000;
         previewEnd = current.end_ms / 1000;
         try { await audio.play(); } catch (error) { stopPreview(); throw error; }
       });
@@ -127,5 +127,5 @@ function audioAlignmentReview({model, track, audio, generate, apply, undo, repor
   });
   node('draft-discard').onclick = () => { clear(); report('已放弃草稿。'); };
   node('draft-undo').onclick = () => run(undo);
-  return {clear, stopPreview};
+  return {clear, stopPreview, previewing: () => previewEnd !== null};
 }

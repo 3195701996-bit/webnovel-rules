@@ -26,6 +26,7 @@
   }
   const review = audioAlignmentReview({
     model: () => page, track: () => shelf.find(t => t.id === tracks.value), audio, report:tell, run,
+    startPreview: () => { pairedPlayback = false; },
     generate: (start_ms, end_ms) => request(api.replace('/audio-pair?', '/audio-pair/draft?'), 'POST',
       {edition:page.edition, revision:page.revision, track_id:tracks.value, start_ms, end_ms}),
     apply: async rows => {
@@ -74,7 +75,7 @@
       const button = buttons.get(p);
       if (button) {
         button.setAttribute('aria-current','location');
-        if (!audio.paused && !$('edit').open) button.scrollIntoView({block:'nearest'});
+        if (!audio.paused && !review.previewing() && !$('edit').open) button.scrollIntoView({block:'nearest'});
       }
     }
     $('play').textContent = audio.paused ? '播放配对' : '暂停播放';
