@@ -160,6 +160,11 @@ internal fun NoteExportDialog(api: AnnotationApi, chapterUrl: String? = null, on
     val model = viewModel { NoteExportSession() }
     val visit = rememberSaveable { UUID.randomUUID().toString() }
     LaunchedEffect(visit) { model.open(visit, api, chapterUrl) }
+    var exchange by rememberSaveable { mutableStateOf(false) }
+    if (exchange) {
+        ReadestExchangeDialog(api) { exchange = false; model.refresh(api, chapterUrl) }
+        return
+    }
     val preview = model.preview
     val listState = rememberLazyListState()
     var page by rememberSaveable { mutableIntStateOf(0) }
@@ -208,6 +213,9 @@ internal fun NoteExportDialog(api: AnnotationApi, chapterUrl: String? = null, on
                 if (preview == null) {
                     if (model.needsRefresh && !model.busy) TextButton(onClick = { model.refresh(api, chapterUrl) }) { Text("刷新笔记列表") }
                     LazyColumn(Modifier.weight(1f).testTag("note_export_choices"), state = listState) {
+                        if (api.epubExchange) item {
+                            TextButton(onClick = { exchange = true }) { Text("Readest 批注交换") }
+                        }
                         item {
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .toggleable(model.includeNotes, enabled = !model.busy, role = Role.Checkbox,

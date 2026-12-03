@@ -33,12 +33,12 @@ def private(response):
     return response
 
 
-def _body():
-    if request.content_length and request.content_length > MAX_BODY:
-        raise LocationError("批注请求最多 256 KiB", 413)
-    raw = request.stream.read(MAX_BODY + 1)
-    if len(raw) > MAX_BODY:
-        raise LocationError("批注请求最多 256 KiB", 413)
+def _body(limit=MAX_BODY):
+    if request.content_length and request.content_length > limit:
+        raise LocationError(f"批注请求最多 {limit // 1024} KiB", 413)
+    raw = request.stream.read(limit + 1)
+    if len(raw) > limit:
+        raise LocationError(f"批注请求最多 {limit // 1024} KiB", 413)
     try:
         body = json.loads(raw)
     except (ValueError, UnicodeError, RecursionError):
@@ -72,7 +72,10 @@ def _book(key, *, annotations=True):
 @bp.get("/api/books/<book_key>/annotations")
 def list_marks(book_key):
     with _book(book_key) as (directory, data):
-        return jsonify(ok=True, items=marks.list_items(directory, data, request.args.get("chapter_url")))
+        reply = {"ok": True, "items": marks.list_items(directory, data, request.args.get("chapter_url"))}
+        if (data.get("local_import") or {}).get("format") == "epub":
+            reply["epub_exchange"] = True
+        return jsonify(reply)
 
 
 @bp.post("/api/books/<book_key>/annotations")
@@ -112,6 +115,27 @@ def export_marks(book_key):
     body = _body()
     with _book(book_key) as (directory, data):
         result = marks.export(directory, data, body.get("items"), body.get("include_notes", False))
+    return jsonify(ok=True, **result)
+
+
+@bp.post("/api/books/<book_key>/annotations/readest/export")
+def export_readest(book_key):
+    from engine import annotation_exchange
+    body = _body()
+    with _book(book_key) as (directory, data):
+        result = annotation_exchange.export(directory, data, body.get("items"), body.get("include_notes", False))
+    return jsonify(ok=True, **result)
+
+
+@bp.post("/api/books/<book_key>/annotations/readest/import")
+def import_readest(book_key):
+    from engine import annotation_exchange
+    body = _body(2 * 1024 * 1024 + 1024)  # file plus the confirmation envelope
+    token = body.get("confirm", "")
+    if not isinstance(token, str):
+        raise LocationError("请先预览要导入的文件")
+    with _book(book_key) as (directory, data):
+        result = annotation_exchange.exchange(directory, data, body.get("file"), token)
     return jsonify(ok=True, **result)
 
 

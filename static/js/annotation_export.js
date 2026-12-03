@@ -14,6 +14,8 @@
     return '';
   });
 
+  const exchange = readestExchange(api, () => Array.from(selected, ([id, revision]) => ({id, revision})),
+    () => el('include-notes').checked, read);
   function clearFile() {
     el('save-file').removeAttribute('href');
     el('image').removeAttribute('src');
@@ -22,6 +24,7 @@
   }
   function invalidate() {
     ++request;
+    exchange.cancelExport();
     loading = false;
     clearFile(); card = null;
     el('markdown').textContent = '';
@@ -30,6 +33,7 @@
   }
   function controls() {
     const n = selected.size;
+    el('readest-save').disabled = !ready || !n;
     el('count').textContent = '已选 ' + n + ' 条';
     el('jump-export').hidden = !n || scope.length < 7;
     el('jump-export').textContent = '导出已选摘录（' + n + '）';
@@ -80,6 +84,7 @@
       const data = await window.requestJSON(api);
       if (request !== ticket) return;
       if (!data.ok || !Array.isArray(data.items)) throw Error('笔记列表无效');
+      el('readest-exchange').hidden = !data.epub_exchange;
       list = data.items;
       const revisions = new Map(list.map(row => [row.id, row.revision]));
       const oldCount = selected.size;

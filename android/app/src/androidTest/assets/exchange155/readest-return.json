@@ -1,0 +1,41 @@
+{
+  "$format": "readest-annotations",
+  "version": 1,
+  "exportedAt": 1796291333409,
+  "book": {
+    "title": "Estuary exchange",
+    "author": "Survey crew",
+    "hash": "cfff816fbbfb40056b1ba2f876b09665",
+    "metaHash": "1a415a3e0523bfd018738c8f39bf7134",
+    "format": "EPUB"
+  },
+  "annotations": [
+    {
+      "id": "wn1.dc5eee755e5ff7a84548757a72909237a9d109352a70e6b52db9044dc72b2d90.73ce03073f7647c99da1ef9a3f114633.006c69a85b16088154fd00f201d97063a92a689fee0072fa337f854abdff251d",
+      "type": "annotation",
+      "cfi": "epubcfi(/6/2!/4,/4/2/1:0,/6/1:20)",
+      "note": "",
+      "createdAt": 1796290999732,
+      "updatedAt": 1796291129276,
+      "text": "brass gauge beside the pier.\nTwo surveyors signed",
+      "style": "highlight",
+      "color": "yellow"
+    },
+    {
+      "id": "wn1.dc5eee755e5ff7a84548757a72909237a9d109352a70e6b52db9044dc72b2d90.35f39020ba1c44ed9885b3813eb4f5a4.da4adaf688350c9801fe9438af2292abdd03e24fd5a1102cd6bd5a80e48146a3",
+      "type": "annotation",
+      "cfi": "epubcfi(/6/4!/4,/4/2/1:0,/6/1:24)",
+      "note": "",
+      "createdAt": 1796290999732,
+      "updatedAt": 1796291129276,
+      "text": "blue line on the piling.The relief crew repeated",
+      "style": "highlight",
+      "color": "blue"
+    }
+  ],
+  "progress": [
+    1,
+    1
+  ],
+  "location": "epubcfi(/6/4!/4,/2,/6/1:50)"
+}

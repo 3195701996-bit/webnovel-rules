@@ -225,11 +225,18 @@ def create(directory, state, url, chapter_revision, start, end, quote, color, no
     before, after = text.evidence(text.point(a), text.point(b), quote)
     ident, edition = uuid4().hex, _edition(directory, state)
     with _store(directory, write=True, create=True) as db:
-        db.execute("""INSERT INTO annotations (id,edition,url,title,chapter_revision,p0,a0,p1,a1,quote,
-                      before_text,after_text,color,note,revision,at_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                   (ident, edition, url, chapter["name"], chapter_revision, start["paragraph"], start["offset"],
-                    end["paragraph"], end["offset"], quote, before, after, color, note, uuid4().hex, time.time_ns() // 1_000_000))
+        insert_range(db, edition, {"id": ident, "url": url, "title": chapter["name"], "revision": chapter_revision,
+                                  "start": start, "end": end, "quote": quote, "color": color, "note": note}, before, after)
         return _item(_row(db, edition, ident))
+
+
+def insert_range(db, edition, item, before, after):
+    start, end = item["start"], item["end"]
+    db.execute("""INSERT INTO annotations (id,edition,url,title,chapter_revision,p0,a0,p1,a1,quote,
+                  before_text,after_text,color,note,revision,at_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               (item["id"], edition, item["url"], item["title"], item["revision"], start["paragraph"], start["offset"],
+                end["paragraph"], end["offset"], item["quote"], before, after, item["color"], item["note"],
+                uuid4().hex, time.time_ns() // 1_000_000))
 
 
 def get_item(directory, state, ident):

@@ -34,6 +34,14 @@
         <button class="btn primary" id="prepare-md" disabled>预览 Markdown</button>
         <button class="btn" id="prepare-png" disabled>预览图卡</button>
       </div>
+      <section id="readest-exchange" hidden aria-labelledby="exchange-heading">
+        <h3 id="exchange-heading">Readest 批注交换</h3>
+        <button class="btn" id="readest-save" disabled>导出所选划线 JSON</button>
+        <label class="btn">导入 Readest JSON <input id="readest-file" type="file" accept=".json,application/json"></label>
+        <p id="readest-message" role="status"></p>
+        <ol id="readest-rows"></ol>
+        <button class="btn primary" id="readest-confirm" hidden>确认导入已定位划线</button>
+      </section>
       <p id="card-hint">选择一条摘录可制作图卡。</p>
       <div id="preview" hidden>
         <h3 id="preview-heading" tabindex="-1">导出预览</h3>
@@ -48,5 +56,5 @@
   </div>
 </main>
 <script src="/static/js/common.js"></script><script src="/static/js/reader_child_parent.js"></script>
-<script src="/static/js/annotation_card.js"></script><script src="/static/js/annotation_export.js"></script>
+<script src="/static/js/readest_exchange.js"></script><script src="/static/js/annotation_card.js"></script><script src="/static/js/annotation_export.js"></script>
 </body></html>

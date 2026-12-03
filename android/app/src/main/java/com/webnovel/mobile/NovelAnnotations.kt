@@ -91,10 +91,27 @@ internal class AnnotationApi(private val gateway: EngineGateway, private val por
         return data
     }
 
+    var epubExchange = false
+        private set
+
     suspend fun list(url: String? = null): List<BookAnnotation> {
         val query = url?.let { "?chapter_url=${Uri.encode(it)}" }.orEmpty()
-        val items = gateway.httpText(port, bookPath(key, "/annotations$query")).result().getJSONArray("items")
+        val reply = gateway.httpText(port, bookPath(key, "/annotations$query")).result()
+        epubExchange = reply.optBoolean("epub_exchange")
+        val items = reply.getJSONArray("items")
         return List(items.length()) { BookAnnotation(items.getJSONObject(it)) }
+    }
+
+    suspend fun exportReadest(selected: Map<String, String>, thoughts: Boolean): JSONObject {
+        val refs = org.json.JSONArray()
+        selected.forEach { (id, revision) -> refs.put(JSONObject().put("id", id).put("revision", revision)) }
+        val body = JSONObject().put("items", refs).put("include_notes", thoughts)
+        return gateway.httpPost(port, bookPath(key, "/annotations/readest/export"), body.toString()).result()
+    }
+
+    suspend fun importReadest(file: JSONObject, confirm: String): JSONObject {
+        val body = JSONObject().put("file", file).put("confirm", confirm)
+        return gateway.httpPost(port, bookPath(key, "/annotations/readest/import"), body.toString()).result()
     }
 
     suspend fun topicMark(id: String): BookAnnotation = BookAnnotation(

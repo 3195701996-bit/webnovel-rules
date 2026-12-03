@@ -148,6 +148,7 @@ internal fun BookNotesDialog(
     onMindMap: (() -> Unit)? = null, onClose: () -> Unit,
 ) {
     var tagEditor by rememberSaveable { mutableStateOf<String?>(null) }
+    var exchanging by rememberSaveable { mutableStateOf(false) }
     var exporting by rememberSaveable { mutableStateOf(false) }
     var vault by rememberSaveable { mutableStateOf(false) }
     var currentOnly by rememberSaveable { mutableStateOf(false) }
@@ -193,6 +194,10 @@ internal fun BookNotesDialog(
         ExcerptVaultDialog(api) { vault = false; refresh++ }
         return
     }
+    if (exchanging) {
+        ReadestExchangeDialog(api) { exchanging = false; changed() }
+        return
+    }
     if (exporting) {
         NoteExportDialog(api, if (currentOnly) url else null) { exporting = false; refresh++ }
         return
@@ -225,6 +230,7 @@ internal fun BookNotesDialog(
                     Text("Obsidian", maxLines = 1)
                 }
             }
+            if (api.epubExchange) TextButton(onClick = { exchanging = true }, enabled = !locked) { Text("Readest 批注交换") }
             onMindMap?.let { MindMapEntry(it, enabled = !locked) }
             onTopics?.let { TextButton(onClick = it, enabled = !locked) { Text("跨书摘录主题") } }
             if (message.isNotBlank()) {

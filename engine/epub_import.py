@@ -268,7 +268,7 @@ def _target_nodes(root, wanted):
     return targets
 
 
-def _sections(root, labels, default, image_for, wanted, section_starts=None, speech=None):
+def _sections(root, labels, default, image_for, wanted, section_starts=None, speech=None, ranges=None):
     """Split at navigation anchors in document order, retaining text before the first anchor."""
     body = next(iter(root.xpath('//*[local-name()="body"]')), root)
     heading = next(iter(body.xpath('.//*[local-name()="h1" or local-name()="h2"]')), None)
@@ -294,6 +294,8 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None, spe
 
     def flush():
         text = ' '.join(''.join(inline).split())
+        if ranges is not None:
+            ranges.flush(text)
         if text:
             emit(text)
         inline.clear()
@@ -334,17 +336,23 @@ def _sections(root, labels, default, image_for, wanted, section_starts=None, spe
                 if isinstance(picture, dict) and (alt == '' or node.get('role') in ('presentation', 'none')):
                     picture['decorative'] = True
                 emit(picture)
+                if ranges is not None:
+                    ranges.rows.append(None)
             else:
                 pending.pop(node, None)
         else:
             if node.text:
                 inline.append(node.text)
+                if ranges is not None:
+                    ranges.append(node, False)
                 if speech is not None:
                     speech.append(role, node.text)
             for child in node:
                 visit(child, role)
                 if child.tail:
                     inline.append(child.tail)
+                    if ranges is not None:
+                        ranges.append(child, True)
                     if speech is not None:
                         speech.append(role, child.tail)
         if tag in _BLOCKS:
