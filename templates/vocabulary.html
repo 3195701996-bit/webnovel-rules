@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="/static/css/reader_shell.css"><link rel="stylesheet" href="/static/css/web_capture.css">
 </head><body class="reader-shell shell-child">{% set destination = 'library' %}{% include 'reader_shell_nav.html' %}
 <main id="shell-main" class="capture" tabindex="-1"><a href="/library?tab=favorites">← 返回书架</a>
-<h1>生词本</h1><div class="actions"><label>复习范围<select id="view"><option value="1">待复习</option>
+<h1>生词本</h1><a href="{{ url_for('novel_annotations.vocabulary_anki_page', book=request.args.get('book', '')) }}">选词导入 Anki</a><div class="actions"><label>复习范围<select id="view"><option value="1">待复习</option>
 <option value="0">全部生词</option></select></label><a id="all-books" href="/vocabulary" hidden>查看所有书的生词</a></div>
 <p role="status" aria-live="polite" id="status"></p><div id="cards"></div><nav aria-label="翻页">
 <button type="button" class="btn" id="prev" disabled>上一页</button><span id="page"></span>

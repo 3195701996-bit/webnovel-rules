@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>选词导入 Anki</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/web_capture.css"><style>
+#choices label{display:block;padding:.6rem;border-bottom:1px solid var(--line,#bbb);min-height:48px;cursor:pointer}
+#choices small,.capture summary{display:block}.capture select{max-width:100%}.capture button{min-height:48px}
+</style></head><body><main class="capture" data-book="{{ book }}">
+<a href="{{ url_for('novel_annotations.vocabulary_page', book=book) }}">← 生词本</a><h1>选词导入 Anki</h1>
+<details><summary>首次导入设置</summary><p>先<a href="/vocabulary/anki/reader-notetype.anki-json" download>保存笔记类型</a>，在桌面 Anki 导入该文件一次。它会添加「书架生词」的四字段卡面，卡片数保持原样。</p>
+<p>再导入所选原句的文本，选择目标牌组，核对字段顺序为「身份、词、原句、出处」。重导时选同一笔记类型，按首字段匹配并更新已有笔记。两端各自保留复习日程。</p></details>
+<label>作品版本 <select id="edition" disabled></select></label><div id="choices"></div>
+<div><button class="btn" id="prev" disabled>上一页</button> <span id="page"></span> <button class="btn" id="next" disabled>下一页</button></div>
+<p id="count">已选 0 条</p><button class="btn" id="save" disabled>保存 Anki 文本</button> <button class="btn" id="clear" disabled>清空选择</button>
+<p id="status" role="status" aria-live="polite"></p></main><script src="/static/js/vocabulary_anki.js"></script></body></html>

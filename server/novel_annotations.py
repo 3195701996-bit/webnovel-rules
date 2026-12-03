@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 import sqlite3
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, Response, jsonify, render_template, request
 
 from engine import novel_annotations as marks
-from engine import annotation_archive, annotation_topics, book_transfer, vocabulary
+from engine import annotation_archive, annotation_topics, book_transfer, vocabulary, vocabulary_anki
 from engine.novel_locations import LocationError
 from engine.txt_catalog import CatalogConflict, catalog_change
 from server import novel_api, state
@@ -176,6 +176,35 @@ def topic_page():
 @bp.get("/vocabulary")
 def vocabulary_page():
     return render_template("vocabulary.html")
+
+
+@bp.get("/vocabulary/anki")
+def vocabulary_anki_page():
+    return render_template("vocabulary_anki.html", book=request.args.get("book", ""))
+
+
+@bp.get("/vocabulary/anki/reader-notetype.anki-json")
+def vocabulary_anki_note_type():
+    return Response(vocabulary_anki.note_type_text(), content_type="application/json; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="reader-notetype.anki-json"'})
+
+
+@bp.get("/api/vocabulary/anki/editions")
+def vocabulary_anki_editions():
+    return jsonify(ok=True, items=vocabulary_anki.editions(state.DATA_DIR))
+
+
+@bp.get("/api/vocabulary/anki/choices")
+def vocabulary_anki_choices():
+    return jsonify(ok=True, **vocabulary_anki.choices(state.DATA_DIR, request.args.get("edition"),
+                                                       request.args.get("page", type=int)))
+
+
+@bp.post("/api/vocabulary/anki/export")
+def vocabulary_anki_export():
+    data = vocabulary_anki.export_text(state.DATA_DIR, _body().get("ids"))
+    return Response(data, content_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="reader-vocabulary.txt"'})
 
 
 @bp.get("/api/vocabulary")

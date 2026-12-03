@@ -123,6 +123,12 @@ internal fun VocabularyReview(book: String, standalone: Boolean = false, close: 
         catch (e: Exception) { message = e.localizedMessage ?: "无法读取生词本。"; data = null }
         finally { loading = false }
     }
+    var exporting by rememberSaveable { mutableStateOf(false) }
+    if (exporting) {
+        val back = { exporting = false }
+        if (standalone) VocabularyAnki(book, back) else Dialog(onDismissRequest = back) { VocabularyAnki(book, back) }
+        return
+    }
     val content: @Composable () -> Unit = {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxWidth().then(if (standalone) Modifier.fillMaxHeight() else Modifier.fillMaxHeight(.86f)).padding(16.dp)) {
@@ -133,6 +139,7 @@ internal fun VocabularyReview(book: String, standalone: Boolean = false, close: 
                         Text(if (allBooks) "只看本书" else "查看所有书")
                     }
                 }
+                TextButton(onClick = { exporting = true }) { Text("选词导入 Anki") }
                 data?.let { Text("待复习 ${it.getInt("due")} 条，共 ${it.getInt("total")} 条。") }
                 if (message.isNotBlank()) Text(message)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

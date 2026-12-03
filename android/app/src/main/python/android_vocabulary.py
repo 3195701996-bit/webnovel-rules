@@ -2,13 +2,21 @@
 import json
 
 from android_local_edition import directory_in, load
-from engine import vocabulary
+from engine import vocabulary, vocabulary_anki
 from engine.txt_catalog import catalog_change
 
 
 def perform(root, action, raw):
     data = json.loads(raw)
-    if action == "list":
+    if action == "anki_type":
+        value = {"text": vocabulary_anki.note_type_text()}
+    elif action == "anki_editions":
+        value = {"items": vocabulary_anki.editions(root)}
+    elif action == "anki_choices":
+        value = vocabulary_anki.choices(root, data["edition"], data["page"])
+    elif action == "anki_export":
+        value = {"text": vocabulary_anki.export_text(root, data["ids"])}
+    elif action == "list":
         value = vocabulary.listing(root, book=data["book"], due_only=data["due"], page=data["page"])
     elif action == "remove":
         vocabulary.remove(root, data["id"], data["version"])
