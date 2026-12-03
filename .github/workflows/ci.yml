@@ -38,6 +38,12 @@ jobs:
           # 核心运行时 + 漫画特性（Pillow/cryptography，测试会 import）+ 开发工具
           pip install -r requirements.txt -r requirements-manga.txt -r requirements-dev.txt
 
+      - name: Build solid RAR4 reader for personal CBR imports
+        run: |
+          cmake -S android/app/src/main/cpp/unarr -B "$RUNNER_TEMP/unarr"
+          cmake --build "$RUNNER_TEMP/unarr" --parallel
+          cmake --install "$RUNNER_TEMP/unarr" --prefix "$(python -c 'import sys; print(sys.prefix)')"
+
       - name: Syntax check
         run: python -m compileall -q app.py server engine tests
 

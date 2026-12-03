@@ -116,6 +116,8 @@ def _rar4_block(stream, first):
             raise ValueError("CBR 主文件头无效")
         if flags & 0x81:
             raise ValueError("不支持分卷或加密 CBR")
+    if kind == 0x74 and flags & 0x07:
+        raise ValueError("不支持分卷或加密 CBR 文件条目")
     packed = 0
     if flags & 0x8000 or kind in (0x74, 0x7a):
         packed = int.from_bytes(_read_exact(BytesIO(fields), 4), "little")
@@ -133,7 +135,11 @@ def _validate_framing(stream, length):
     # decoding so a partial book is never published as a complete import.
     stream.seek(0)
     signature = _read_exact(stream, 7)
+    solid = False
     if signature == RAR4:
+        stream.seek(10)  # Main header flags, after signature, CRC and block type.
+        solid = bool(int.from_bytes(_read_exact(stream, 2), "little") & 0x08)
+        stream.seek(len(RAR4))
         block = _rar4_block
     elif signature + stream.read(1) == RAR5:
         block = _rar5_block
@@ -145,7 +151,7 @@ def _validate_framing(stream, length):
             raise ValueError("CBR 文件内容不完整")
         if end:
             stream.seek(0)
-            return
+            return solid
         stream.seek(packed, 1)
     raise ValueError("CBR 内条目过多")
 
@@ -161,6 +167,13 @@ def _member_name(raw):
             or any(part in ("", ".", "..") for part in name.split("/"))):
         raise ValueError("CBR 内的路径无效")
     return name
+
+
+def _member_limit(name):
+    path = PurePosixPath(name)
+    if path.name.casefold() == "comicinfo.xml":
+        return 2 << 20
+    return MAX_PAGE if path.suffix.lower() in PAGE_TYPES else MAX_ARCHIVE
 
 
 def _convert(source, out):
@@ -194,11 +207,8 @@ def _convert(source, out):
                     continue
                 if kind != stat.S_IFREG or not lib.archive_entry_size_is_set(entry):
                     raise ValueError("CBR 包含无法校验的文件条目")
-                path = PurePosixPath(name)
                 size = lib.archive_entry_size(entry)
-                limit = MAX_PAGE if path.suffix.lower() in PAGE_TYPES else MAX_ARCHIVE
-                if path.name.casefold() == "comicinfo.xml":
-                    limit = 2 << 20
+                limit = _member_limit(name)
                 if not 0 <= size <= limit or total + size > MAX_ARCHIVE:
                     raise ValueError("CBR 展开体积超过上限")
                 total += size
@@ -215,8 +225,6 @@ def _convert(source, out):
                         written += n
                     if written != size:
                         raise ValueError("CBR 文件内容不完整")
-        if out.tell() > MAX_ARCHIVE:
-            raise ValueError("CBR 阅读副本超过导入上限")
     finally:
         lib.archive_read_free(reader)
 
@@ -228,7 +236,12 @@ def reading_copy(stream):
             if source.tell() + len(chunk) > MAX_ARCHIVE:
                 raise ValueError("CBR 文件过大")
             source.write(chunk)
-        _validate_framing(source, source.tell())
-        _convert(source, converted)
+        if _validate_framing(source, source.tell()):
+            from .rar4_solid import convert
+            convert(source, converted)
+        else:
+            _convert(source, converted)
+        if converted.tell() > MAX_ARCHIVE:
+            raise ValueError("CBR 阅读副本超过导入上限")
         converted.seek(0)
         yield converted

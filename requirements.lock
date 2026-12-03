@@ -28,6 +28,7 @@ Pygments==2.21.0
 pyparsing==3.3.2
 PySocks==1.7.1
 pytest==9.1.1
+rarfile==4.5
 requests==2.34.2
 requests-toolbelt==1.0.0
 soupsieve==2.9.2

@@ -17,3 +17,6 @@ curl-cffi>=0.7,<1
 opencc-python-reimplemented>=0.1.7,<0.2
 # Authenticated encryption for local personal reading backups.
 cryptography>=42,<51
+
+# Inspect RAR4 solid comic metadata before decoding entries.
+rarfile>=4.5,<5

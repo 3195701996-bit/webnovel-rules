@@ -62,7 +62,7 @@ android {
     }
 
     defaultConfig {
-        externalNativeBuild { cmake { targets "archive" } }
+        externalNativeBuild { cmake { targets "archive", "reader_unarr" } }
         applicationId "com.webnovel.mobile"
         minSdk 24
         targetSdk 35          // 不为了绕过后台规则而降 targetSdk（设计 §4）
@@ -171,6 +171,7 @@ chaquopy {
             // 阶段 A 要验证的关键依赖：原生四件套 + WSGI + Web 框架
             // zoneinfo needs IANA files for local dates and daylight-saving transitions on Android.
             install "tzdata"
+            install "rarfile==4.5"
             install "flask==3.1.2"
             install "waitress==3.0.2"
             install "lxml==5.3.0"
