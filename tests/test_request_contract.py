@@ -187,7 +187,7 @@ def test_volume_export_preview_and_save_contracts_in_real_sources():
     novel = "/api/books/*/volume-export"
     preview = novel + "/preview"
     manga = "/api/manga/*/*/volume-export"
-    choices = {"catalog", "volumes", "formats", "clean", "omit_promotions", "vertical"}
+    choices = {"catalog", "volumes", "formats", "clean", "omit_promotions", "vertical", "keep_missing"}
     routes = T.server_routes()
     assert routes[preview][0] == choices
     assert routes[novel][0] == choices | {"revision"}
