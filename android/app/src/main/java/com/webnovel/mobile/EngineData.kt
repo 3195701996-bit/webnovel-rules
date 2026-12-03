@@ -562,7 +562,9 @@ object MangaResumeResolver {
     }
 }
 
-data class MangaChapter(val id: String, val name: String, val group: String) {
+data class MangaChapter(val id: String, val name: String, val group: String, val releaseLabel: String = "",
+                       val releaseJson: String? = null) {
+    val catalogLabel: String get() = if (releaseLabel.isBlank()) label else "$label\n$releaseLabel"
     val label: String get() = name.ifBlank { id }
 }
 
@@ -1163,15 +1165,14 @@ object EngineData {
     fun mangaDetail(body: String): MangaDetail? {
         val o = runCatching { JSONObject(body) }.getOrNull() ?: return null
         if (!o.has("chapters")) return null
-        val arr = o.optJSONArray("chapters")
-        val chapters = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
-            val c = arr!!.optJSONObject(i) ?: return@mapNotNull null
-            MangaChapter(
-                id = c.optString("id"),
-                name = c.optString("name"),
-                group = c.optString("group"),
-            )
+        fun chapter(c: JSONObject): MangaChapter {
+            val dex = o.optString("source") == "mangadex"
+            val release = if (dex) c.optJSONObject("release") else null
+            val label = if (dex) release?.mangaReleaseLabel() ?: "未知译组" else ""
+            return MangaChapter(c.optString("id"), c.optString("name"), c.optString("group"), label, release?.toString())
         }
+        val arr = o.optJSONArray("chapters")
+        val chapters = (0 until (arr?.length() ?: 0)).mapNotNull { i -> arr?.optJSONObject(i)?.let(::chapter) }
         val dl = o.optJSONArray("downloaded")
         val downloaded = (0 until (dl?.length() ?: 0)).mapNotNull { dl?.optString(it) }.toSet()
         val partialArr = o.optJSONArray("partial_downloaded")
@@ -1181,13 +1182,7 @@ object EngineData {
         // 整卷条目（copymanga 系）：与话同构的 id/name/group
         val volArr = o.optJSONArray("volumes")
         val volumes = (0 until (volArr?.length() ?: 0)).mapNotNull { i ->
-            volArr?.optJSONObject(i)?.let { c ->
-                MangaChapter(
-                    id = c.optString("id"),
-                    name = c.optString("name"),
-                    group = c.optString("group"),
-                )
-            }
+            volArr?.optJSONObject(i)?.let(::chapter)
         }
         return MangaDetail(
             catalogIncomplete = o.optString("warning").isNotBlank() || o.optBoolean("offline") ||

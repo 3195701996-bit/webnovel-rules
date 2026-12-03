@@ -342,7 +342,9 @@ fun MangaDetailScreen(
     var deleting by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var showChapterFinder by remember { mutableStateOf(false) }
-    var update by remember { mutableStateOf<MangaUpdateCheck?>(null) }
+    var preview by remember { mutableStateOf<MangaUpdatePreview?>(null) }
+    val update = preview?.update
+    var submittingUpdate by remember { mutableStateOf(false) }
     var updateRevision by remember { mutableIntStateOf(0) }
     val membership = remember(gateway, ep) { mutableStateOf<Boolean?>(null) }
     var favoritedState by membership
@@ -362,6 +364,7 @@ fun MangaDetailScreen(
     var showRetention by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showCatalogMatch by rememberSaveable { mutableStateOf(false) }
     var showMetadata by rememberSaveable(source, comicId) { mutableStateOf(false) }
+    var showReleasePreference by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showTransfer by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showEinkExport by rememberSaveable(source, comicId) { mutableStateOf(false) }
     var showMetadataCbz by rememberSaveable(source, comicId) { mutableStateOf(false) }
@@ -539,9 +542,14 @@ fun MangaDetailScreen(
     var dlBusy by remember { mutableStateOf(false) }
     var pollTick by remember { mutableIntStateOf(0) }
 
+    fun invalidateUpdate() {
+        updateRevision++
+        preview = null
+        checking = false
+    }
+
     fun downloadStarted() {
-        // A preview describes the pre-download snapshot and must not remain actionable.
-        updateRevision++; update = null
+        invalidateUpdate()
         pollTick++
     }
 
@@ -561,7 +569,7 @@ fun MangaDetailScreen(
             dl = st
             if (!st.active) {
                 if (wasActive || st.status == "done") {
-                    updateRevision++; update = null
+                    invalidateUpdate()
                     if (st.status == "done" && wasActive) actionMsg = "下载已完成，可重新检查更新。"
                     MangaReadCache.invalidate(source, comicId)
                     OfflineStore.invalidateMangaIndex(OfflineStore.runtimeDir(ctx), source, comicId)
@@ -879,6 +887,9 @@ fun MangaDetailScreen(
                                     ReserveEntry { reserveOpen = true }
                                 }
                                 if (d.downloadedCount > 0) RetentionEntry { showRetention = true }
+                                if (!localCatalog && !d.localOnly && source == "mangadex") {
+                                    TextButton(onClick = { showReleasePreference = true }, enabled = !submittingUpdate) { Text("单书译本偏好") }
+                                }
                                 if (autoDownload != null) {
                                     MangaAutoDownloadRow(autoDownload, canEdit = !favoriteBusy && !undoFavorite.busy(edition),
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg))
@@ -886,47 +897,55 @@ fun MangaDetailScreen(
                                 if (source != "local_cbz") {
                                     TextButton(
                                         onClick = {
+                                            val revision = ++updateRevision
+                                            checking = true
+                                            preview = null
                                             scope.launch {
-                                                checking = true
-                                                update = null
-                                                val revision = ++updateRevision
                                                 try {
-                                                    val r = gateway.httpPost(ep.port,
-                                                        mangaPath(d.source, d.comicId, "/check-update"))
-                                                    if (revision == updateRevision) {
-                                                        update = if (r.ok) EngineData.mangaUpdateCheck(r.body)
-                                                            else MangaUpdateCheck(false, false, 0, "", "HTTP ${r.code}", emptyList())
-                                                    }
-                                                } finally { checking = false }
+                                                    val fresh = gateway.checkUpdatePreview(ep.port, d)
+                                                    if (revision == updateRevision) preview = fresh
+                                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                                catch (e: Exception) {
+                                                    if (revision == updateRevision) actionMsg = e.message ?: "检查更新失败"
+                                                } finally {
+                                                    if (revision == updateRevision) checking = false
+                                                }
                                             }
                                         },
-                                        enabled = !checking && !deleting,
+                                        enabled = !checking && !submittingUpdate && !deleting,
                                         modifier = Modifier.testTag("check_update"),
                                     ) { Text(if (checking) "检查中…" else "检查更新") }
                                 }
                                 Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.lg),
                                     horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                    update?.let { u ->
+                                    preview?.let { displayed ->
+                                        val u = displayed.update
                                         if (u.ok && (u.hasUpdate || u.missingCount > 0)) {
                                             Button(
                                                 onClick = {
-                                                    // Only the checked source catalog is authoritative.
-                                                    // An empty chapter selection means whole-book download
-                                                    // to the API, so never synthesize it from old details.
-                                                    val missing = u.missingIds.distinct()
+                                                    val missing = u.missingIds
+                                                    if (submittingUpdate || preview !== displayed || missing.isEmpty()) return@Button
+                                                    submittingUpdate = true
                                                     scope.launch {
-                                                        val body = org.json.JSONObject()
-                                                            .put("title", d.originalTitle ?: d.title).put("cover", d.cover)
-                                                            .put("chapters", org.json.JSONArray(missing))
-                                                            .toString()
-                                                        val rr = gateway.httpPost(ep.port,
-                                                            mangaPath(d.source, d.comicId, "/download"), body)
-                                                        if (rr.ok) downloadStarted()
-                                                        actionMsg = downloadStartMessage(
-                                                            rr, "已创建下载任务：缺失章节 ${missing.size} 个（见下载页）")
+                                                        try {
+                                                            if (d.source == "mangadex" &&
+                                                                gateway.cachedReleasePreference(ep.port, d.comicId) != displayed.preference) {
+                                                                invalidateUpdate()
+                                                                actionMsg = "译本偏好已变化，请重新检查更新"
+                                                                return@launch
+                                                            }
+                                                            if (preview !== displayed) return@launch
+                                                            val body = org.json.JSONObject().put("title", d.originalTitle ?: d.title)
+                                                                .put("cover", d.cover).put("chapters", org.json.JSONArray(missing))
+                                                            val rr = gateway.httpPost(ep.port, mangaPath(d.source, d.comicId, "/download"), body.toString())
+                                                            if (rr.ok) downloadStarted()
+                                                            actionMsg = downloadStartMessage(rr, "已创建下载任务：缺失章节 ${missing.size} 个（见下载页）")
+                                                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                                        catch (e: Exception) { actionMsg = e.message ?: "未能核对待下载清单" }
+                                                        finally { submittingUpdate = false }
                                                     }
                                                 },
-                                                enabled = u.missingIds.isNotEmpty(),
+                                                enabled = !submittingUpdate && u.missingIds.isNotEmpty(),
                                                 modifier = Modifier.weight(1f),
                                             ) { Text("下载缺失章节（${u.missingIds.distinct().size}）") }
                                         }
@@ -971,7 +990,7 @@ fun MangaDetailScreen(
                                                 u.missingNames.take(20).joinToString(" · ") +
                                                     if (u.missingCount > 20) "\n仅预览前 20 项，共 ${u.missingCount} 项待下载" else "",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                modifier = Modifier.padding(horizontal = WnSpace.lg),
+                                                modifier = Modifier.padding(horizontal = WnSpace.lg).testTag("update_preview_items"),
                                             )
                                         }
                                     }
@@ -1270,7 +1289,7 @@ fun MangaDetailScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.width(32.dp))
-                                    MangaDetailChapterLabel(v.label,
+                                    MangaDetailChapterLabel(v.catalogLabel,
                                         mangaChapterStatusLabel(
                                             isReading = vi == currentIndex,
                                             inDownloadTask = vActive && vInDl,
@@ -1357,7 +1376,7 @@ fun MangaDetailScreen(
                                 Text("${i + 1}", style = MaterialTheme.typography.labelMedium,
                                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                                      modifier = Modifier.width(40.dp))
-                                MangaDetailChapterLabel(c.label, chapterStatus, Modifier.weight(1f),
+                                MangaDetailChapterLabel(c.catalogLabel, chapterStatus, Modifier.weight(1f),
                                     statusColor = when {
                                         chapterStatus == "在读" -> MaterialTheme.colorScheme.primary
                                         chapterStatus == "补齐中" || chapterStatus == "下载中" ->
@@ -1393,6 +1412,14 @@ fun MangaDetailScreen(
     if (reserveOpen) MangaReserveDialog(gateway, ep.port, source, comicId) { reserveOpen = false }
     if (showMetadataCbz) MangaMetadataCbzDialog(gateway, ep, source, detail?.comicId ?: comicId,
         detail?.title.orEmpty(), onDismiss = { showMetadataCbz = false }, onSave = ::saveExport)
+    if (showReleasePreference) MangaReleasePreferenceDialog(gateway, ep.port, comicId) { changed ->
+        showReleasePreference = false
+        if (changed) {
+            invalidateUpdate()
+            MangaReadCache.invalidateMetadata(source, comicId)
+            reload()
+        }
+    }
     if (showCatalogMatch) CatalogMatchDialog(gateway, ep, comicId, source, { showCatalogMatch = false }) { MangaReadCache.invalidateMetadata(source, comicId); reload() }
     if (showMetadata) detail?.let { current ->
         MangaPersonalMetadataDialog(gateway, ep, source, comicId, current, loader, localCatalog,
@@ -1519,12 +1546,12 @@ internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Fl
 }
 
 internal fun nextUnreadMangaChapter(
-    catalog: List<MangaChapter>, current: Int, readIds: Set<String>,
+    catalog: List<MangaChapter>, current: Int, readIds: Set<String>, trackedReleaseIds: Set<String>? = null,
 ): Int? {
     val currentId = catalog.getOrNull(current)?.id ?: return null
     return (current + 1..catalog.lastIndex).firstOrNull { index ->
         val id = catalog[index].id
-        id.isNotBlank() && id != currentId && id !in readIds
+        id.isNotBlank() && id != currentId && id !in readIds && (trackedReleaseIds == null || id in trackedReleaseIds)
     }
 }
 
@@ -1638,6 +1665,7 @@ fun MangaReaderScreen(
     var loadedChapterId by remember { mutableStateOf("") }
     var readIds by remember(source, comicId, ep) { mutableStateOf(emptySet<String>()) }
     var historyState by remember(source, comicId, ep) { mutableStateOf(MangaReadHistoryState.Loading) }
+    var unreadReleases by remember { mutableStateOf<Set<String>?>(null) }
     val historyComicId = detail?.comicId?.ifBlank { comicId }
     LaunchedEffect(source, historyComicId, ep, historyState) {
         if (historyComicId == null) return@LaunchedEffect
@@ -1647,6 +1675,13 @@ fun MangaReaderScreen(
         if (stored == null) {
             historyState = MangaReadHistoryState.Failed
         } else {
+            try {
+                unreadReleases = if (localCatalog) null else detail?.unreadReleaseIds(gateway, ep.port)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                historyState = MangaReadHistoryState.Failed
+                return@LaunchedEffect
+            }
             // A progress POST can finish while the initial history GET is in flight.
             readIds = stored + readIds
             historyState = MangaReadHistoryState.Ready
@@ -1918,13 +1953,13 @@ fun MangaReaderScreen(
     }
 
     val catalog = detail?.readingChapters.orEmpty()
-    val nextUnread = remember(catalog, chapterIndex, readIds) {
-        nextUnreadMangaChapter(catalog, chapterIndex, readIds)
+    val nextUnread = remember(catalog, chapterIndex, readIds, unreadReleases) {
+        nextUnreadMangaChapter(catalog, chapterIndex, readIds, unreadReleases)
     }
     val hasFollowingChapter = chapterIndex in 0 until catalog.lastIndex
     val unreadLabel = when {
         !hasFollowingChapter -> "后续无未读"
-        historyState == MangaReadHistoryState.Failed -> "重试读取已读记录"
+        historyState == MangaReadHistoryState.Failed -> if (source == "mangadex" && !localCatalog) "重试读取未读信息" else "重试读取已读记录"
         historyState == MangaReadHistoryState.Loading -> "正在读取已读记录"
         nextUnread == null -> "后续无未读"
         else -> "下一条未读"
@@ -2862,10 +2897,10 @@ fun MangaReaderScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            c.label,
+                                            c.catalogLabel,
                                             color = if (i == chapterIndex) MaterialTheme.colorScheme.primary else WnColors.ink,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            maxLines = if (c.releaseLabel.isEmpty()) 1 else 3, overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
                                         if (d.downloaded.contains(c.id)) {
