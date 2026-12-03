@@ -1,7 +1,6 @@
 package com.webnovel.mobile
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.graphics.Paint
@@ -58,7 +57,8 @@ internal object PdfRaster {
             val image = Bitmap.createBitmap((page.width * scale).roundToInt().coerceAtLeast(1),
                 (page.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             image.eraseColor(android.graphics.Color.WHITE)
-            page.render(image, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            // The native page transform includes the PDF crop and intrinsic rotation.
+            page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             image to doc.pageCount
         }
     }
@@ -121,10 +121,16 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
             slot = next % 4
         } else { page += delta; slot = 0 }
     }
+    var searching by rememberSaveable(key) { mutableStateOf(false) }
+    if (searching && frame != null) {
+        PdfTextSearch(File(OfflineStore.runtimeDir(context), "books/$key/original.pdf"), frame.pages) { searching = false }
+        return
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("返回书架") }
             if (overview) TextButton(onClick = { overview = false; columns = false }) { Text("整页翻页") }
+            TextButton(onClick = { searching = true }, enabled = frame != null) { Text("查找文字") }
             Text(frame?.title ?: "PDF 阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.DarkGray), contentAlignment = Alignment.Center) {

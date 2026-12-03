@@ -1,7 +1,7 @@
 """Fixed-layout reader for original files accepted by local import."""
 from pathlib import Path
 
-from flask import Blueprint, Response, abort
+from flask import Blueprint, Response, abort, jsonify, request
 
 from engine import local_pdf
 from server import novel_api, private_reading
@@ -40,3 +40,26 @@ def physical_page(key, number):
     except Exception:
         abort(422, description="无法显示这张 PDF 原页")
     return Response(image, mimetype="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@bp.post("/api/pdf/<key>/text-search")
+def text_search(key):
+    from pdfminer.psexceptions import PSException
+
+    from engine import pdf_search
+
+    directory, state = _book(key)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="检索参数无效"), 400
+    page, offset = data.get("page", 1), data.get("offset", 0)
+    n = state["local_import"]["page_count"]
+    q = data.get("q")
+    if (not isinstance(q, str) or not q.strip() or len(q) > 200 or "\0" in q or
+            type(page) is not int or type(offset) is not int or not 1 <= page <= n or offset < 0):
+        return jsonify(error="检索内容或位置无效"), 400
+    try:
+        result = pdf_search.search(directory / "original.pdf", q, page, offset, n)
+    except (PSException, OSError, ValueError, TypeError, ArithmeticError):
+        return jsonify(error="无法读取该 PDF 的文字层或文件限制提取"), 422
+    return jsonify(result)

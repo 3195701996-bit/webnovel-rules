@@ -19,6 +19,7 @@ lxml==6.1.2
 MarkupSafe==3.0.3
 opencc-python-reimplemented==0.1.7
 packaging==26.3
+pdfminer.six==20260107
 pillow==12.3.0
 playwright==1.62.0
 pluggy==1.6.0
@@ -26,6 +27,7 @@ pycparser==3.0
 pyee==13.0.1
 Pygments==2.21.0
 pyparsing==3.3.2
+pypdfium2==5.15.2
 PySocks==1.7.1
 pytest==9.1.1
 rarfile==4.5

@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }} · PDF 阅读</title>
 <link rel="stylesheet" href="/static/css/manga_guided.css">
+<link rel="stylesheet" href="/static/css/pdf_search.css">
 <style>
 * {box-sizing:border-box}
 body {margin:0; height:100dvh; display:flex; flex-direction:column; color:#242728;
@@ -17,9 +18,29 @@ button {padding:.5rem; min-height:44px; flex:1; font:inherit}
 </style>
 </head>
 <body data-key="{{ book_key }}" data-pages="{{ pages }}" data-private="{{ 1 if private else 0 }}">
-<header><a href="/library?tab=downloaded">返回书架</a><strong>{{ title }}</strong><button id="single" hidden style="flex:none">整页翻页</button></header>
+<header><a href="/library?tab=downloaded">返回书架</a><strong>{{ title }}</strong><button id="open-search">查找文字</button><button id="single" hidden style="flex:none">整页翻页</button></header>
 <main class="page-view"><img class="page-img" hidden alt="PDF 原页"></main>
 <footer><output aria-live="polite"></output>
 <nav aria-label="翻页"><button id="prev" disabled>上一步</button><button id="mode" disabled>双栏阅读</button><button id="next" disabled>下一步</button></nav></footer>
+<dialog id="pdf-search" aria-label="PDF 文字检索">
+  <header><strong>PDF 文字检索</strong><button id="leave-search">返回阅读位置</button></header>
+  <section id="search-list">
+    <form><label for="pdf-query">在原件中查找</label>
+      <div><input id="pdf-query" maxlength="400" type="search" required><button>查找</button></div>
+    </form>
+    <p id="search-status" role="status"></p>
+    <p id="missing-pages"></p>
+    <ol id="search-hits"></ol>
+    <button id="search-more" hidden>继续查找</button>
+  </section>
+  <section id="search-preview" hidden>
+    <p id="which-hit" aria-live="polite"></p>
+    <div id="hit-view"><div id="hit-sheet"><img alt="命中所在 PDF 原页"><div id="hit-boxes"></div></div></div>
+    <p id="hit-text"></p><span role="status" id="copy-status"></span>
+    <nav aria-label="查找结果"><button id="earlier">上一处</button><button id="later">下一处</button>
+      <button id="copy-hit">复制命中文字</button><button id="back-hits">结果列表</button></nav>
+  </section>
+</dialog>
+<script src="/static/js/pdf_search.js"></script>
 <script src="/static/js/page_viewport.js"></script><script src="/static/js/pdf_reader.js"></script>
 </body></html>

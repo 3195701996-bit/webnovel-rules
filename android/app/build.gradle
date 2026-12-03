@@ -172,6 +172,7 @@ chaquopy {
             // zoneinfo needs IANA files for local dates and daylight-saving transitions on Android.
             install "tzdata"
             install "rarfile==4.5"
+            install "pdfminer.six==20260107"
             install "flask==3.1.2"
             install "waitress==3.0.2"
             install "lxml==5.3.0"

@@ -69,6 +69,7 @@
   single.onclick = () => { overview = false; columns = false; draw(); save(); };
   prev.onclick = () => step(-1); next.onclick = () => step(1);
   window.addEventListener('keydown', e => {
+    if (document.querySelector('#pdf-search').open) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1);
     }
