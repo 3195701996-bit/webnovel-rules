@@ -5142,6 +5142,13 @@ _IMG_FETCH_WAIT_TIMEOUT = 30  # 跟随者等待同图结果上限（秒）
 _img_fail_ts = {}        # (source, comic_id, chapter_id, idx) -> 失败时间戳
 
 
+def _image_retry_response(error, seconds):
+    response, status = error
+    response.retry_after = max(1, math.ceil(seconds))
+    response.cache_control.no_store = True
+    return response, status
+
+
 class _ImgFlight:
     """图片单飞句柄：done 事件 + 同轮共享的成功标志。
     B05: leader 的成功/失败对所有等待者可见——跟随者不再在 leader 失败或
@@ -5627,8 +5634,9 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     with _img_fetching_lock:
         _fl = _img_fetching.get(_sf_key)
         if _fl is None:
-            if time.time() - _img_fail_ts.get(_sf_key, 0) < _IMG_FAIL_COOLDOWN:
-                return _err_json("图片暂不可用（刚获取失败，请稍后刷新重试）", 503)
+            remaining = _img_fail_ts.get(_sf_key, 0) + _IMG_FAIL_COOLDOWN - time.time()
+            if remaining > 0:
+                return _image_retry_response(_err_json("图片暂不可用，请稍后重试这一页", 503), remaining)
             # 有界：先清挂死条目，超限再淘汰最旧
             _now = time.time()
             for _k, _v in list(_img_fetching.items()):
@@ -5656,7 +5664,7 @@ def api_manga_image(source, comic_id, chapter_id, idx):
                     return _hit2
             # 领导者成功但本地未命中（极小文件等边缘情形）：走冷却重试语义
         # 同轮失败 / 本地未命中 / 等待超时 → 明确"暂不可用"，不自行回源
-        return _err_json("图片暂不可用（同图获取未完成，请刷新重试）", 503)
+        return _image_retry_response(_err_json("图片暂不可用（同图获取未完成，请稍后重试）", 503), _IMG_FAIL_COOLDOWN)
     try:
         _resp = _serve_remote_image(ad, source, comic_id, chapter_id, idx)
         _fl.ok = True
@@ -5675,9 +5683,8 @@ def api_manga_image(source, comic_id, chapter_id, idx):
         # 图片不会直出、而是回源重建；回源失败（典型：无网络）必须告诉用户
         # "需要联网重新获取"，而不是含糊的"图片读取失败"（那会被当成解码坏了）。
         _r409b = _stale_response(f"{type(e).__name__}: {str(e)[:120]}")
-        if _r409b is not None:
-            return _r409b
-        return _err_response(e, 500, "图片读取失败")
+        error = _r409b if _r409b is not None else _err_response(e, 500, "图片读取失败")
+        return _image_retry_response(error, _IMG_FAIL_COOLDOWN)
     finally:
         with _img_fetching_lock:
             if _img_fetching.get(_sf_key) is _fl:

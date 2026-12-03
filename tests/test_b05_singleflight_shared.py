@@ -209,11 +209,18 @@ def test_image_leader_failure_no_second_producer(_img_patches, monkeypatch):
     codes = sorted(r.status_code for r in resps)
     assert codes.count(500) == 1          # leader：同轮失败
     assert codes.count(503) == 5          # 跟随者：共享失败，明确暂不可用
+    assert all(r.cache_control.no_store and int(r.headers["Retry-After"]) == A._IMG_FAIL_COOLDOWN for r in resps)
 
     # 秒级冷却：立即刷新不再回源
     c = app_mod.app.test_client()
     r = c.get(_IMG_URL)
     assert r.status_code == 503 and len(calls) == 1
+    assert r.cache_control.no_store and 0 < int(r.headers["Retry-After"]) <= A._IMG_FAIL_COOLDOWN
+    with A._img_fetching_lock:
+        A._img_fail_ts[("t1", "comic9", "c9", 0)] -= 2
+    r = c.get(_IMG_URL + "?r=1")
+    assert r.status_code == 503 and int(r.headers["Retry-After"]) <= A._IMG_FAIL_COOLDOWN - 2
+    assert len(calls) == 1
 
     # 冷却过后：新一轮用户操作允许重试
     with A._img_fetching_lock:
