@@ -1738,6 +1738,14 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
                     rows = _payload[field]
                     _payload[field] = _sort_chapters(rows) if rows else []
             _catalog = list(_payload.get("volumes") or ()) + list(_payload.get("chapters") or ())
+            if (source == "mangadex" and not (_local_catalog or _payload.get("local_only"))
+                    and request.args.get("release_tracking") == "1"):
+                try:
+                    pref, _ = manga_releases.read(MANGA_FAV_FILE, source, comic_id)
+                    if pref["language"]:
+                        _payload["tracked_release_ids"] = [row["id"] for row in manga_releases.select(_catalog, pref)]
+                except (OSError, ValueError):
+                    _payload["release_tracking_error"] = "译本偏好暂时无法读取，请刷新后重试"
             if _old_ids is not None and _old_ids != [c.get("id") for c in _catalog]:
                 _payload.pop("resume", None)
             # Only the local directory builder has verified this request's disk state.
@@ -3620,8 +3628,18 @@ def api_manga_download_start(source, comic_id):
         cover = f"/api/manga/komga/{comic_id}/cover"
     _invalidate_manga_download_scan(source, comic_id)
     # R68: 启动即带封面——避免书库/任务 cover 为空导致封面缺失
-    key, status = _manga_dl.start(source, comic_id, title, chapters=chapters,
-                                  cover=cover)
+    guarded = source == "mangadex" and "release_revision" in data
+    with manga_auto_download.lock if guarded else contextlib.nullcontext():
+        if guarded:
+            try:
+                _, revision = manga_releases.read(MANGA_FAV_FILE, source, comic_id)
+            except (OSError, ValueError) as exc:
+                return _err_response(exc, 503, "译本偏好暂时无法读取")
+            if data["release_revision"] != revision:
+                return jsonify(error="译本偏好已更改，请重新检查更新", code="stale_release_preference"), 409
+            if not isinstance(chapters, list) or not chapters:
+                return _err_json("待下载清单为空，请重新检查更新")
+        key, status = _manga_dl.start(source, comic_id, title, chapters=chapters, cover=cover)
     if status == "source_retired":
         return _err_json("作品已退出在线目录，已下载章节可离线阅读", 404)
     if status == "deleting":
@@ -3883,7 +3901,25 @@ def api_manga_check_update(source, comic_id):
     result = _manga_check_one(source, comic_id, force_refresh=True)
     # `_catalog_chapters` is an internal full-fidelity snapshot for the favorite
     # updater; keep the public check-update response bounded and backward compatible.
-    result.pop("_catalog_chapters", None)
+    catalog = result.pop("_catalog_chapters", None)
+    if source == "mangadex" and request.args.get("release_tracking") == "1" and result.get("ok"):
+        try:
+            pref, revision = manga_releases.read(MANGA_FAV_FILE, source, comic_id)
+        except (OSError, ValueError) as exc:
+            return _err_response(exc, 503, "译本偏好暂时无法读取")
+        result["release_revision"] = revision
+        if pref["language"]:
+            # Select from the entire checked catalog, including already downloaded
+            # preferred releases, before intersecting with missing IDs in display order.
+            if (not isinstance(catalog, list) or len(catalog) != result["new_total"]
+                    or len({r.get("id") for r in catalog if r.get("id")}) != len(catalog)
+                    or len(result["missing_ids"]) != result["missing_count"]):
+                return _err_json("译本目录身份不完整，请重新检查更新", 409)
+            selected = {r["id"]: r for r in manga_releases.select(catalog, pref)}
+            ids = [i for i in result["missing_ids"] if i in selected]
+            result.update(missing_ids=ids, missing=[selected[i] for i in ids[:200]],
+                          missing_count=len(ids), has_update=result["has_update"] and bool(ids), latest="", latest_chapter_id="",
+                          catalog_diff={}, release_preference=pref)
     return jsonify(result)
 
 
@@ -4650,6 +4686,10 @@ def api_manga_release_preference(comic_id):
     with manga_auto_download.lock:
         try:
             pref, revision = manga_releases.read(MANGA_FAV_FILE, source, cid)
+            if request.method == "GET" and request.args.get("revision_only") == "1":
+                response = jsonify(revision=revision)
+                response.cache_control.no_store = True
+                return response
             chapters = _manga_cached_chapters(source, cid)
             languages = manga_releases.options(chapters)
             if request.method == "PUT":

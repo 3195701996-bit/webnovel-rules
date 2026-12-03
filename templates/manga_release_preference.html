@@ -1,0 +1,18 @@
+<details id="release-preference">
+  <summary>译本偏好</summary>
+  <p>本书的追更、未读和自动下载使用这项选择。完整目录可打开任一译本。</p>
+  <form>
+    <fieldset aria-label="本书译本" disabled>
+      <label for="release-language">语言</label>
+      <select id="release-language" name="language"></select>
+      <label for="release-group">译组</label>
+      <select id="release-group" name="group"></select>
+      <label class="release-fallback"><input type="checkbox" name="fallback">首选译组缺话时，使用同语言的其他译组</label>
+      <small data-policy></small>
+      <button type="submit" disabled>保存译本偏好</button>
+    </fieldset>
+  </form>
+  <button type="button" data-refresh>刷新译本目录</button>
+  <button type="button" data-retry hidden>重新读取本地设置</button>
+  <p role="status" aria-live="polite"></p>
+</details>

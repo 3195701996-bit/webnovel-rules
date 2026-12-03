@@ -1093,9 +1093,11 @@ function resolveEntryChapter(catalog, chapterId, fallbackIndex) {
 
 function detailApiUrl() {
   return '/api/manga/' + SOURCE + '/' + encodeURIComponent(CID)
-    + (LOCAL_CATALOG ? '?catalog=local' : '');
+    + (LOCAL_CATALOG ? '?catalog=local' : SOURCE === 'mangadex' ? '?release_tracking=1' : '');
 }
 
+let trackedReleaseIds = null;
+let releaseTrackingError = '';
 let gapCatalogScope = '';
 function setReadingCatalog(detail) {
   gapCatalogScope = detail.local_only ? 'local' :
@@ -1104,6 +1106,8 @@ function setReadingCatalog(detail) {
   reserveReader?.configured(detail.offline_reserve_enabled);
   // 与详情页、APK 和服务端 resume.index 共用顺序：卷在前，单章在后。
   chapters = (detail.volumes || []).concat(detail.chapters || []);
+  trackedReleaseIds = detail.tracked_release_ids ? new Set(detail.tracked_release_ids) : null;
+  releaseTrackingError = detail.release_tracking_error || '';
   historyComicId = detail.comic_id || CID;
   window._dlSet = new Set(detail.downloaded || []);
   partialChapterIds = new Set(detail.partial_downloaded || []);
@@ -1799,10 +1803,11 @@ function updateUnreadNavigation() {
   const button = document.getElementById('next-unread');
   if (!button) return;
   let target = -1;
-  if (readSetAvailable) {
+  if (readSetAvailable && !releaseTrackingError) {
     for (let i = chIdx + 1; i < chapters.length; i++) {
       const id = String(chapters[i]?.id || '');
       if (!id.trim() || id === String(chapters[chIdx].id) || readChapterIds.has(id)) continue;
+      if (trackedReleaseIds && !trackedReleaseIds.has(id)) continue;
       if (LOCAL_CATALOG && !window._dlSet.has(id) && !partialChapterIds.has(id)) continue;
       target = i;
       break;
@@ -1810,7 +1815,7 @@ function updateUnreadNavigation() {
   }
   button.disabled = target < 0;
   document.getElementById('unread-status').textContent = !readSetAvailable ? '已读记录暂不可用' :
-    target < 0 ? '当前目录后面没有可读的未读章节' : '';
+    releaseTrackingError || (target < 0 ? '当前目录后面没有可读的未读章节' : '');
   button.onclick = target < 0 ? null : () => {
     const startAtAvailablePage = LOCAL_CATALOG && partialChapterIds.has(String(chapters[target].id));
     jumpChapter(target, startAtAvailablePage ? null : 1, null, chIdx);

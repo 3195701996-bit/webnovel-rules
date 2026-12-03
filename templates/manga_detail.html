@@ -87,6 +87,15 @@
 .chap-more { grid-column:1/-1; min-height:42px; padding:8px 12px; border:1px solid var(--border);
   border-radius:8px; color:var(--accent); background:transparent; cursor:pointer; }
 .chap-more:hover { background:var(--bg-hover); }
+.chap-item.has-release { flex-wrap:wrap; gap:2px 6px; overflow-wrap:anywhere; }
+.chap-item .release-label { flex-basis:100%; color:var(--text-secondary); font-size:.8rem; }
+#release-preference { margin-block:8px; }
+#release-preference summary { min-height:48px; align-content:center; cursor:pointer; }
+#release-preference fieldset { border:0; margin:8px 0; padding:0; min-width:0; }
+#release-preference label { display:block; margin-block:8px; }
+#release-preference select { display:block; width:100%; min-height:48px; font:inherit; }
+#release-preference .release-fallback { display:flex; gap:8px; align-items:center; min-height:48px; }
+#release-preference [hidden] { display:none; }
 /* 全屏封面查看 */
 .cover-overlay { box-sizing:border-box; width:100vw; height:100dvh; max-width:none; max-height:none; padding:12px; border:0; margin:0; background:var(--bg-base); color:var(--text-primary); }
 .cover-overlay[open] { display:flex; flex-direction:column; align-items:stretch; }
@@ -340,6 +349,7 @@
   </div>
   <p id="like-btn" hidden>喜欢 · <span id="like-num"></span></p>
   <h3>订阅与本地内容</h3>
+  {% if request.args.get('source') == 'mangadex' %}{% include 'manga_release_preference.html' %}{% endif %}
     <section id="offline-reserve" hidden>
       <div class="auto-download-row">
         <label id="offline-reserve-label" for="offline-reserve-toggle">离线备读后两话</label>
@@ -481,6 +491,7 @@
 <script src="/static/js/catalog_match.js"></script>
 <script src="/static/js/manga_personal_metadata.js"></script>
 <script src="/static/js/manga_description.js"></script>
+<script src="/static/js/manga_release_preference.js"></script>
 <script src="/static/js/manga_local_manager.js"></script>
 <script src="/static/js/manga_update_preview.js"></script>
 <script src="/static/js/manga_offline_reserve.js"></script>
@@ -507,6 +518,9 @@ let chapterReadIndices = new Set();
 let detail = null;
 let readingHistoryReady = false;
 mountMergedCatalog(() => ({source:SOURCE, key:CID, local:LOCAL_CATALOG, title:detail?.title || CID}));
+let invalidateUpdatePreview;
+bindReleasePreference(document.getElementById('release-preference'), CID, () => LOCAL_CATALOG, load,
+  saving => invalidateUpdatePreview?.(saving));
 const loadReserve = mountMangaOfflineReserve(document.getElementById("offline-reserve"), mangaReservePath(SOURCE, CID));
 const syncAutoDownload = mountMangaFavoriteAutoDownload(
   $('#favorite-auto-download'), $('.op-fav'), SOURCE, CID);
@@ -615,6 +629,13 @@ function renderChapterBatch() {
       if (item.group) state.curGroup = item.group;
       btn.innerHTML = esc(item.name || ('第' + (entry.sourceIndex + 1) + '话'))
         + localTag;
+    }
+    if (state.releaseInfo && entry.kind === 'chapter') {
+      const label = document.createElement('small');
+      label.className = 'release-label';
+      label.textContent = state.releaseInfo(item);
+      btn.classList.add('has-release');
+      btn.append(label);
     }
     if (chapterReadIndices.has(idx)) btn.classList.add('read');
     btn.onclick = () => openReader(idx);
@@ -816,7 +837,7 @@ async function load() {
     updateCatalogActions(readingUnits.length, detail.title);
     $('#catalog-heading').textContent = LOCAL_CATALOG ? '本地目录' : '完整目录';
     mountMangaLocalManager(document.getElementById('local-manager'), detail, SOURCE, CID, load, () => globalThis.refreshKomgaImport?.());
-    if (SOURCE !== 'local_cbz') mountMangaUpdatePreview(document.getElementById('update-preview'), sourceMetadata(), SOURCE, CID);
+    if (SOURCE !== 'local_cbz') invalidateUpdatePreview = mountMangaUpdatePreview(document.getElementById('update-preview'), sourceMetadata(), SOURCE, CID);
     for (const id of downloaded) partialDownloaded.delete(id);
     const dlCount = readingUnits.filter(c => downloaded.has(c.id)).length;
     const partialCount = readingUnits.filter(c => partialDownloaded.has(c.id)).length;
@@ -872,7 +893,8 @@ async function load() {
     ];
     chapters.push(...units.map(entry => entry.item));
     bindPrivateReaderLink($('#private-reader-link'), readerUrl(), chapters.length > 0);
-    mangaChapterTools.mount(document.getElementById('chapter-finder'), chapters, openReader);
+    const releaseInfo = SOURCE === 'mangadex' ? mangaReleaseLabel : null;
+    mangaChapterTools.mount(document.getElementById('chapter-finder'), chapters, openReader, releaseInfo);
     if (readingUnits.length === 0 && !LOCAL_CATALOG) {
       const empty = document.getElementById('catalog-empty');
       empty.hidden = false;
@@ -884,7 +906,7 @@ async function load() {
     more.className = 'chap-more';
     more.setAttribute('aria-live', 'polite');
     more.onclick = renderChapterBatch;
-    chapterRenderState = {box, units, downloaded, partialDownloaded, more,
+    chapterRenderState = {box, units, downloaded, partialDownloaded, more, releaseInfo,
       rendered:0, rendering:false, curGroup:''};
     box.appendChild(more);
     renderChapterBatch();

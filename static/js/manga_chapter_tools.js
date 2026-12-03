@@ -45,7 +45,7 @@
       same_name_entries:[...names].filter(([,ids])=>ids.length>1).slice(0,40)
         .map(([name,ids])=>({name:name.slice(0,200),ids:ids.slice(0,20).map(id=>id.slice(0,256))}))};
   }
-  function mount(host, rows, onSelect) {
+  function mount(host, rows, onSelect, releaseInfo) {
     host.replaceChildren();
     if (!rows.length) return;
     const label = document.createElement('label');
@@ -70,6 +70,7 @@
         button.className='chap-item';
         button.dataset.chapterId=String(row.id);
         button.textContent=(index+1)+'. '+row.name+(row.group?' · '+row.group:'')+
+          (releaseInfo?' · '+releaseInfo(row):'')+
           (hints.has(String(row.id))?' · 身份 '+hints.get(String(row.id)):'');
         button.onclick=()=>onSelect(index);
         results.append(button);
