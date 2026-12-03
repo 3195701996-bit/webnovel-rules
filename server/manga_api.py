@@ -34,6 +34,7 @@ from engine.config import (manga_cache_dir, MANGA_DIR, MANGA_LIBRARY_FILE, MANGA
 from engine.urlsec import safe_target_url as _safe_target_url, SSRFBlocked
 
 from server import favorite_notifications, manga_auto_download, manga_favorite_undo, manga_inbox, manga_metadata, manga_offline_reserve, manga_releases
+from server.manga_chapter_refetch import bp as _chapter_refetch_bp
 from server.manga_favorite_undo import validate_favorites as _validate_favorites
 from server.capabilities import SOURCE_REQUIREMENTS
 from server.state import (
@@ -68,6 +69,7 @@ from server.state import (
 )
 
 bp = Blueprint("manga", __name__)
+bp.register_blueprint(_chapter_refetch_bp)
 _manga_favorites_check_lock = threading.Lock()
 _manga_favorites_check_state = {
     "running": False, "total": 0, "checked": 0, "succeeded": 0,
@@ -6256,7 +6258,7 @@ def recover_repair_transactions(base=None, only=None):
     return report
 
 
-def _repair_overwrite_staged(source, comic_id, chapter_id, _dir, imgs):
+def _repair_overwrite_staged(source, comic_id, chapter_id, _dir, imgs, *, fetch_pages=None):
     """A01 覆盖重下 + 事务化切换（2026-09-10）：
     新版本写入**与目标同盘**的暂存目录，全量校验（清单非空 + 全部页下载
     成功 + 写盘成功）后，按持久事务记录的三个状态点原子切换；任何失败
@@ -6298,13 +6300,11 @@ def _repair_overwrite_staged(source, comic_id, chapter_id, _dir, imgs):
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(staging + ".old", ignore_errors=True)
         os.makedirs(staging, exist_ok=True)
-        _fixed, _errs = _repair_fetch_pages(
+        _fixed, _errs = (fetch_pages or _repair_fetch_pages)(
             imgs, staging, range(total), source=source)
         # 完整校验：全部页下载成功 + 全部页写盘成功（按 idx 去重）
-        _written = {int(f[:4]) for f in os.listdir(staging)
-                    if f[:4].isdigit() and f.lower().endswith(
-                        (".webp", ".jpg", ".jpeg", ".png"))}
-        if _errs or len(_written) != total:
+        _written = _repair_valid_idxs(staging)
+        if _errs or not total or _written != set(range(total)):
             shutil.rmtree(staging, ignore_errors=True)
             return jsonify({"ok": False, "overwrite": True, "total": total,
                             "failed": total - len(_written),

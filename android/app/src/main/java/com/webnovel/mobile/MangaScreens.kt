@@ -1697,6 +1697,10 @@ fun MangaReaderScreen(
     // 而不是让用户以为是自己手机解码坏了。
     var staleReason by remember { mutableStateOf("") }
     var rebuilding by remember { mutableStateOf(false) }
+    var confirmRefetch by remember { mutableStateOf("") }
+    var refetchChapter by rememberSaveable(source, comicId) { mutableStateOf("") }
+    var refetchJob by rememberSaveable(source, comicId) { mutableStateOf("") }
+    var refetchError by remember(chapterIndex) { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showToc by remember { mutableStateOf(false) }
@@ -1903,8 +1907,10 @@ fun MangaReaderScreen(
                 userNavigated = true
             }
             beginLoad()
-            val hit = cache[ch.id]?.takeIf { readerCacheMatchesCatalog(it, localCatalog) }
+            val remembered = cache[ch.id]?.takeIf { readerCacheMatchesCatalog(it, localCatalog) }
                 ?: MangaReadCache.getUrls(d.source, d.comicId, ch.id, localCatalog)
+            // A confirmed transfer may have finished while this reader was closed.
+            val hit = remembered?.takeUnless { localCatalog && d.source == "jm" && it.staleProcessing }
             if (d.source != "local_cbz" && hit != null && hit.pageNumbers.isEmpty() && matchesChapter(hit)) {
                 cache[ch.id] = hit
                 commitChapter(hit)
@@ -2751,6 +2757,63 @@ fun MangaReaderScreen(
                     )
                 }
             }
+            // Keep ordinary local reads offline. Only the confirmation starts an upstream transfer.
+            val localRefetch = localCatalog && source == "jm"
+            if (confirmRefetch.isNotEmpty() && confirmRefetch == loadedChapterId) {
+                AlertDialog(
+                    onDismissRequest = { confirmRefetch = "" },
+                    title = { Text("联网重新获取本章？") },
+                    text = { Text("将从原站下载本章所有图片。全部校验通过后替换本地图片，获取中断时可重试。") },
+                    dismissButton = { TextButton({ confirmRefetch = "" }) { Text("取消") } },
+                    confirmButton = { TextButton(onClick = {
+                        val id = confirmRefetch
+                        confirmRefetch = ""
+                        rebuilding = true
+                        refetchError = ""
+                        handsFree.stop()
+                        scope.launch {
+                            try {
+                                val result = gateway.httpPost(ep.port,
+                                    mangaPath(source, comicId, "/chapter/${Uri.encode(id)}/refetch"),
+                                    JSONObject().put("confirmed", true).toString())
+                                val body = runCatching { JSONObject(result.body) }.getOrNull()
+                                val job = body?.optString("job").orEmpty()
+                                if (result.ok && job.isNotBlank()) {
+                                    refetchChapter = id
+                                    refetchJob = job
+                                } else if (loadedChapterId == id) {
+                                    refetchError = body?.optString("error").orEmpty().ifBlank { "未能开始联网获取，请重试" }
+                                }
+                            } finally { rebuilding = false }
+                        }
+                    }, modifier = Modifier.testTag("chapter_refetch_confirm")) { Text("联网获取") } },
+                )
+            }
+            LaunchedEffect(refetchJob) {
+                if (refetchJob.isEmpty()) return@LaunchedEffect
+                val id = refetchChapter
+                while (true) {
+                    val result = gateway.httpText(ep.port, mangaPath(source, comicId,
+                        "/chapter/${Uri.encode(id)}/refetch?job=${Uri.encode(refetchJob)}"))
+                    val body = runCatching { JSONObject(result.body) }.getOrNull()
+                    val state = body?.optString("state")
+                    if (result.ok && state == "running") {
+                        delay(750)
+                        continue
+                    }
+                    if (result.ok && state == "ready") {
+                        cache.remove(id)
+                        MangaReadCache.invalidateChapterUrls(source, detail?.comicId ?: comicId, id)
+                        if (loadedChapterId == id && !leaving && detail?.readingChapters?.getOrNull(chapterIndex)?.id == id) {
+                            loadChapter(chapterIndex)
+                        }
+                    } else if (loadedChapterId == id) {
+                        refetchError = body?.optString("error").orEmpty().ifBlank { "获取状态暂不可用，请重试" }
+                    }
+                    refetchJob = ""
+                    break
+                }
+            }
             // 旧版图片缓存提示条：说明原因 + 一键"重新获取本章"（只重建本章图片缓存）
             if (staleReason.isNotBlank() && !loading) {
                 Surface(
@@ -2764,15 +2827,19 @@ fun MangaReaderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            staleReason,
+                            refetchError.ifBlank { staleReason },
                             color = WnColors.ink,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            enabled = !rebuilding,
+                            enabled = !rebuilding && refetchJob.isEmpty(),
                             modifier = Modifier.testTag("stale_cache_rebuild"),
                             onClick = {
+                                if (localRefetch) {
+                                    confirmRefetch = loadedChapterId
+                                    return@TextButton
+                                }
                                 scope.launch {
                                     handsFree.stop()
                                     rebuilding = true
@@ -2794,7 +2861,7 @@ fun MangaReaderScreen(
                                     }
                                 }
                             },
-                        ) { Text(if (rebuilding) "获取中…" else "重新获取") }
+                        ) { Text(if (rebuilding || refetchJob.isNotEmpty()) "获取中…" else "重新获取") }
                     }
                 }
             }
