@@ -5,7 +5,7 @@
 }
 
 #manga-tab-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-@media (max-width: 768px) {
+@media (width < 1000px) {
   #manga-tab-row { flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding-block: 2px; }
   #manga-tab-row .btn { flex: 0 0 auto; min-height: 44px; padding-inline: 10px; }
 }
