@@ -403,7 +403,9 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 </div>
 
 <div class="reader-bottom hidden" id="reader-bottom" aria-label="阅读进度">
+  <div dir="auto" id="publisher-transcript" hidden></div>
   <div id="guided-tools" hidden>
+    <label hidden>书内对白 <select id="publisher-language"></select></label>
     <span id="guided-position" aria-hidden="true"></span>
     <button id="guided-exit" type="button" onclick="mangaPanelGuide.switchMode(false)">返回整页</button>
   </div>
@@ -505,6 +507,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 {% include 'manga_dialogue.html' %}
 <script src="/static/js/manga_dialogue.js"></script>
 <script src="/static/js/page_viewport.js"></script>
+<script src="/static/js/manga_acbf.js"></script>
 <script src="/static/js/manga_reader_guided.js"></script>
 <script src="/static/js/manga_reader_image_settings.js"></script>
 <script src="/static/js/reader_screen_awake.js"></script>
@@ -1255,6 +1258,7 @@ async function gotoChapter(i, explicit, manifest = null) {
     }
     // 先发布本章图片列表，再渲染进度控件；renderChapter 会立即根据图片总数
     // 同步进度条。反过来会让初始 max 错留为 1，直到用户滚动才刷新。
+    imgs.acbf = d.acbf;
     imgs.doublePages = d.double_pages || [];
     imgs.originalRtl = d.page_direction === 'rtl';
     imgs.rtl = window._bookPageDirection ? window._bookPageDirection === 'rtl' : imgs.originalRtl;

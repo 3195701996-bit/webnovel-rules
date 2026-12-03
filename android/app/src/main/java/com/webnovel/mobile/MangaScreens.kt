@@ -2362,7 +2362,15 @@ fun MangaReaderScreen(
                         }, enhance = { enhanceScan(ep, it) }, onApply = { i -> controlsVisible = false; seekPage(i + 1) })
                     }
                     MangaPanelDialog(guide, p.count, { slot -> p.originalPage(slot + 1) }, ep, rtl,
-                        imageControls.filter, imageControls.pigment, imageControls.refresh, ch.id) { slot -> readerSeekPage = slot + 1 }
+                        imageControls.filter, imageControls.pigment, imageControls.refresh, ch.id, publisher = { slot ->
+                            p.publisherData?.let { book ->
+                                withContext(Dispatchers.Default) {
+                                    val leaf = p.entries.getOrNull(slot)
+                                    val derived = (leaf?.joinedFirst ?: 0) > 0 || !leaf?.scanSide.isNullOrEmpty()
+                                    PublisherBook(book).page(p.originalPage(slot + 1), derived)
+                                }
+                            }
+                        }) { slot -> readerSeekPage = slot + 1 }
                     val guidedSlot = guide.slot
                     LaunchedEffect(guidedSlot, guide.displayed[guidedSlot]) {
                         if (guide.displayed[guidedSlot] != null && pageNo != guidedSlot + 1) {

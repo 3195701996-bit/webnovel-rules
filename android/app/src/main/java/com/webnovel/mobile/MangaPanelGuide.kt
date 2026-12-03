@@ -75,13 +75,14 @@ internal fun fitPageViewport(size: Size, crop: Rect): RectF {
 private val panelClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
     .callTimeout(15, TimeUnit.SECONDS).build()
 
-private fun orderedPanels(rows: JSONArray) = List(rows.length()) { i ->
-    val row = rows.getJSONObject(i)
-    val b = Panel(row.getDouble("x"), row.getDouble("y"), row.getDouble("w"), row.getDouble("h"))
+internal fun JSONObject.panelBounds(): Panel {
+    val b = Panel(getDouble("x"), getDouble("y"), getDouble("w"), getDouble("h"))
     require(b.x >= 0 && b.x < 1 && b.y >= 0 && b.y < 1 && b.w > 0 && b.h > 0 &&
         b.x + b.w <= 1.000001 && b.y + b.h <= 1.000001)
-    b
+    return b
 }
+
+internal fun orderedPanels(rows: JSONArray) = List(rows.length()) { rows.getJSONObject(it).panelBounds() }
 
 private suspend fun recognize(ctx: Context, ep: EngineEndpoint?, bitmap: Bitmap, rtl: Boolean): List<Panel> {
     val jpeg = withContext(Dispatchers.Default) {
@@ -179,7 +180,7 @@ internal fun PanelGuideButton(guide: MangaPanelGuide, index: Int, onOpen: () -> 
 @Composable
 internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int) -> Int,
     ep: EngineEndpoint?, rtl: Boolean, filter: ColorFilter?, pigment: MangaPigment,
-    refresh: MangaEinkRefresh, chapter: String, seek: (Int) -> Unit) {
+    refresh: MangaEinkRefresh, chapter: String, publisher: suspend (Int) -> PublisherPage? = { null }, seek: (Int) -> Unit) {
     val dialogue = guide.dialogueSlot
     if (dialogue in 0 until count) {
         val image = guide.displayed[dialogue]
@@ -190,6 +191,7 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
     }
     if (guide.slot !in 0 until count) return
     val ctx = LocalContext.current
+    var language by remember(guide) { mutableStateOf("") }
     val slot = guide.slot
     val bitmap = guide.displayed[slot]
     val close = {
@@ -202,17 +204,19 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
         val window = (LocalView.current.parent as DialogWindowProvider).window
         SideEffect { window.setLayout(MATCH_PARENT, MATCH_PARENT) }
         key(slot, bitmap, rtl, ep) {
+            var authored by remember { mutableStateOf<PublisherPage?>(null) }
             var panels by remember { mutableStateOf(emptyList<Panel>()) }
             var index by remember { mutableIntStateOf(0) }
-            var message by remember { mutableStateOf(if (bitmap == null) "等候页图，可返回整页查看加载状态" else "正在识别画格") }
+            var message by remember { mutableStateOf(if (bitmap == null) "等候页图，可返回整页查看加载状态" else "正在读取画格") }
             LaunchedEffect(Unit) {
                 if (bitmap == null) return@LaunchedEffect
                 guide.confirm(slot)
                 try {
-                    val boxes = recognize(ctx, ep, bitmap, rtl)
+                    authored = publisher(slot)
+                    val boxes = authored?.frames ?: recognize(ctx, ep, bitmap, rtl)
                     panels = boxes
                     index = if (guide.fromEnd && boxes.isNotEmpty()) boxes.lastIndex else 0
-                    message = if (boxes.isEmpty()) "未识别到画格，显示整页" else ""
+                    message = if (authored != null && boxes.isEmpty()) "本页没有可用的出版者分镜，显示整页" else if (boxes.isEmpty()) "未识别到画格，显示整页" else ""
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { message = "识别暂不可用，显示整页" }
             }
@@ -228,6 +232,10 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
             val number = original(slot)
             EinkPageDisplayed(refresh, chapter, number.takeIf { bitmap != null })
             val position = if (panels.isEmpty()) "第 ${number} 页" else "第 ${number} 页 · 第 ${index + 1}/${panels.size} 格"
+            val frameBox = panels.getOrNull(index) ?: Panel(0.0, 0.0, 1.0, 1.0)
+            val areas = remember(authored, language, frameBox) {
+                authored?.layers?.get(language).orEmpty().filter { it.intersects(frameBox) }
+            }
             val move by rememberUpdatedState(::step)
             val imageFocus = remember { FocusRequester() }
             LaunchedEffect(imageFocus) { imageFocus.requestFocus() }
@@ -245,6 +253,7 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
                 }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(position, Modifier.weight(1f).testTag("panel_position"), color = Color.White)
+                    authored?.let { PublisherLanguage(it, language) { value -> language = value } }
                     TextButton(onClick = close) { Text("返回整页", color = Color.White) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().focusRequester(imageFocus).focusable().pointerInput(rtl) {
@@ -257,10 +266,18 @@ internal fun MangaPanelDialog(guide: MangaPanelGuide, count: Int, original: (Int
                         val crop = panels.getOrNull(index)?.pixels(bitmap) ?: Rect(0, 0, bitmap.width, bitmap.height)
                         val paint = remember(filter) { Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = filter?.asAndroidColorFilter() } }
                         Canvas(Modifier.fillMaxSize().testTag("panel_pixels").semantics { contentDescription = position }) {
-                            pigment.draw(drawContext.canvas.nativeCanvas, bitmap, crop, fitPageViewport(size, crop), paint)
+                            val dest = fitPageViewport(size, crop)
+                            val canvas = drawContext.canvas.nativeCanvas
+                            val outline = authored?.outlines?.getOrNull(index)
+                            val save = canvas.save()
+                            if (outline != null) canvas.clipPath(publisherPath(outline, frameBox, dest))
+                            pigment.draw(canvas, bitmap, crop, dest, paint)
+                            if (areas.isNotEmpty()) drawPublisherAreas(canvas, dest, frameBox, areas, density)
+                            canvas.restoreToCount(save)
                         }
                     }
                 }
+                authored?.let { PublisherTranscript(areas, it, language) }
                 if (message.isNotEmpty()) Text(message, Modifier.padding(horizontal = 12.dp), color = Color.White)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (delta in if (rtl) listOf(1, -1) else listOf(-1, 1)) {

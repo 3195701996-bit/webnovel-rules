@@ -44,3 +44,18 @@ body[data-guided] .auto-read-control { display:none; }
 
 body[data-guided] .page-zone { -webkit-tap-highlight-color:transparent; }
 body[data-guided] .page-zone:hover:not(:disabled) { background:transparent; }
+
+.publisher-overlay {
+  position:absolute; top:50%; left:50%; transform:translate(-50%, -50%);
+  overflow:hidden; pointer-events:none;
+}
+.publisher-area {
+  position:absolute; display:grid; align-content:center; text-align:center;
+  white-space:pre-line; overflow-wrap:anywhere; line-height:1.15;
+}
+#guided-tools { flex-wrap:wrap; justify-content:flex-end; }
+#publisher-transcript:not([hidden]) {
+  position:absolute; bottom:calc(100% + 4.5rem); inset-inline:0;
+  max-height:18vh; overflow:auto; white-space:pre-line; padding:.35rem .6rem;
+  color:var(--text); background:var(--bg); border-radius:.4rem;
+}

@@ -679,6 +679,7 @@ data class MangaChapterPages(
     val doublePages: Set<Int> = emptySet(),
     val pageNumbers: List<Int> = emptyList(),
     val expectedCount: Int = 0,
+    val publisherData: JSONObject? = null,
 ) {
     fun originalPage(slot: Int): Int = pageNumbers.getOrNull(slot - 1) ?: slot
 
@@ -1276,6 +1277,7 @@ object EngineData {
             }
         }
         return MangaChapterPages(
+            publisherData = o.optJSONObject("acbf"),
             pageNumbers = numbers,
             expectedCount = if (o.optBoolean("partial_local")) o.optInt("expected_count") else 0,
             count = o.optInt("count"),

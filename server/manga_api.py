@@ -2432,6 +2432,10 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
             if request.args.get("split") == "1":
                 from engine.manga import scan_halves
                 result = scan_halves.project(directory, result)
+        from engine.manga.acbf import chapter_data
+        publisher = chapter_data(Path(directory))
+        if publisher is not None:
+            result['acbf'] = publisher
         return jsonify(**result, source=source, comic_id=comic_id, chapter_id=chapter_id,
                        local_only=True, page_direction=info["page_direction"])
     replica = _manga_reader_replica(source, comic_id, chapter_id)

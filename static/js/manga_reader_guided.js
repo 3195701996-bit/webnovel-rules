@@ -7,6 +7,7 @@ const mangaPanelGuide = (() => {
 
   function clear() {
     if (!page) return;
+    publisherDialogue.clear();
     page.request.abort();
     size.disconnect();
     document.getElementById('guided-position').textContent = '';
@@ -16,16 +17,16 @@ const mangaPanelGuide = (() => {
 
   function fit() {
     const box = page?.panels[page.index];
-    if (!box) return;
-    const {img, view} = page;
-    fitPageViewport(img, view, box);
+    if (!page) return;
+    if (box || page.publisher) fitPageViewport(page.img, page.view, box || {x:0, y:0, w:1, h:1});
+    if (page.publisher) publisherDialogue.draw(page, box);
   }
 
   function update(message) {
     fit();
     const status = page.view.querySelector('.page-ind');
     const label = '原第 ' + page.number + ' 页 · ' +
-      (message || ('第 ' + (page.index + 1) + ' / ' + page.panels.length + ' 格'));
+      (message || ((page.publisher ? '出版者 · ' : '') + '第 ' + (page.index + 1) + ' / ' + page.panels.length + ' 格'));
     if (status) status.textContent = label;
     document.getElementById('guided-position').textContent = label;
     syncReaderProgress();
@@ -74,6 +75,17 @@ const mangaPanelGuide = (() => {
       request:new AbortController(), panels:[], index:0};
     const current = () => here === page && img.isConnected && img.currentSrc === src &&
       gen === _curGen && index === _pageIdx && settings.mode === 'guided';
+    if (imgs.acbf) {
+      here.publisher = true;
+      const leaf = imgs[index];
+      here.authored = leaf?.joined_first || leaf?.scan_side ? null : imgs.acbf.pages?.[here.number];
+      here.panels = publisherDialogue.frames(here.authored);
+      here.index = fromEnd && here.panels.length ? here.panels.length - 1 : 0;
+      publisherDialogue.attach(imgs.acbf);
+      size.observe(view);
+      update(here.panels.length ? '' : '本页没有可用的出版者分镜，显示整页');
+      return;
+    }
     update('正在识别画格');
     const timeout = setTimeout(() => here.request.abort(), 15000);
     try {

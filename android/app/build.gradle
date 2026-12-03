@@ -146,6 +146,7 @@ def syncMihonTestAssets = tasks.register('syncMihonTestAssets', Sync) {
 android.sourceSets.androidTest.assets.srcDir(mihonTestAssets)
 android.sourceSets.androidTest.assets.srcDir(rootProject.file('../tests/fixtures/audiobooks'))
 android.sourceSets.androidTest.assets.srcDir(rootProject.file('../tests/fixtures/licensed_reading'))
+android.sourceSets.androidTest.assets.srcDir(rootProject.file('../tests/fixtures/acbf'))
 tasks.matching { it.name.startsWith('merge') && it.name.endsWith('AndroidTestAssets') }.configureEach {
     dependsOn syncMihonTestAssets
 }

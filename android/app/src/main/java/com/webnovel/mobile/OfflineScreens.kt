@@ -947,8 +947,15 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 seekViewport = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
             }
         }
+        val publisher = remember(source, originals) {
+            lazy { if (source == "local_cbz") PublisherBook.fromDisk(originals.firstOrNull()?.parentFile) else null }
+        }
         MangaPanelDialog(guide, images.size, ::originalAt, panelEndpoint, rtl, imageControls.filter, imageControls.pigment,
-            imageControls.refresh, current?.id.orEmpty(), ::seekSlot)
+            imageControls.refresh, current?.id.orEmpty(), publisher = { slot ->
+                val number = originalAt(slot)
+                val partial = leaves[slot].side.isNotEmpty() || leaves[slot].scanSide.isNotEmpty()
+                withContext(Dispatchers.IO) { publisher.value?.page(number, partial) }
+            }, seek = ::seekSlot)
         val scan = remember(images) { ScanDisplay() }
         DisposableEffect(scan) { onDispose { scan.apply(null) } }
         if (scan.slot >= 0) MangaScanComparison(scan, images.size,

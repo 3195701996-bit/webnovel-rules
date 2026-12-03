@@ -16,6 +16,7 @@ from statistics import median
 from zipfile import BadZipFile, ZipFile
 
 from ..adapters.content_evidence import content_topics
+from . import acbf
 from .image_validation import MAX_PAGE, oriented_size, page_info
 
 
@@ -270,20 +271,29 @@ def _unpack(original, stage, name):
     with ZipFile(original) as archive:
         fields, catalog, page_marks, bookmarks, _ = _archive_catalog(archive)
         title = fields.get('Title') or ' '.join(filter(None, (fields.get('Series'), fields.get('Number')))) or name
+        publisher = acbf.read_document(archive)
+        direction = (publisher[2] if publisher else "") or ('rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr')
         chapters = []
         first = cover = None
         for chapter_id, label, pages in catalog:
             directory = stage / chapter_id
             directory.mkdir()
             sizes, marks = [], []
+            guided = {}
             for index, entry in enumerate(pages):
                 page, size = _write_page(archive, entry, directory, index)
                 sizes.append(size)
+                if publisher is not None:
+                    data = acbf.page_data(publisher, entry, size)
+                    if data:
+                        guided[str(index + 1)] = data
                 first = first or page
                 mark = page_marks.get(entry, {})
                 marks.append(mark)
                 if mark.get('cover') and cover is None:
                     cover = page
+            if publisher is not None:
+                acbf.save_chapter(directory, publisher[1], guided)
             chapters.append({'id': chapter_id, 'name': label,
                              'download_page_count': len(pages), 'double_pages': _spread_indexes(sizes, marks)})
         cover = cover or first
@@ -298,7 +308,7 @@ def _unpack(original, stage, name):
                 'series': fields.get('Series', ''), 'volume': fields.get('Volume', ''),
                 'number': fields.get('Number', ''), 'year': fields.get('Year', ''),
                 'tags': tags, 'content_topics': fields.get('content_topics', []),
-                'page_direction': 'rtl' if fields.get('Manga') == 'YesAndRightToLeft' else 'ltr',
+                'page_direction': direction,
                 'chapters': chapters, 'embedded_bookmarks': bookmarks, 'spread_version': 1}
 
 
