@@ -358,6 +358,7 @@
       </div>
       <p id="offline-reserve-status" role="status"></p>
       <button type="button" class="op-btn" data-refresh hidden>刷新备读状态</button>
+      {% include 'manga_reserve_budget.html' %}
     </section>
     <section id="favorite-auto-download" aria-labelledby="auto-download-title" hidden>
       <div class="auto-download-row">
@@ -495,6 +496,7 @@
 <script src="/static/js/manga_local_manager.js"></script>
 <script src="/static/js/manga_update_preview.js"></script>
 <script src="/static/js/manga_offline_reserve.js"></script>
+<script src="/static/js/manga_reserve_budget.js"></script>
 <script src="/static/js/manga_favorite_auto_download.js"></script>
 <script src="/static/js/library_favorite_undo.js"></script>
 <script src="/static/js/manga_chapter_tools.js"></script>
@@ -521,6 +523,7 @@ mountMergedCatalog(() => ({source:SOURCE, key:CID, local:LOCAL_CATALOG, title:de
 let invalidateUpdatePreview;
 bindReleasePreference(document.getElementById('release-preference'), CID, () => LOCAL_CATALOG, load,
   saving => invalidateUpdatePreview?.(saving));
+mountReserveBudget(document.getElementById('reserve-budget'), mangaReservePath(SOURCE, CID) + '/budget');
 const loadReserve = mountMangaOfflineReserve(document.getElementById("offline-reserve"), mangaReservePath(SOURCE, CID));
 const syncAutoDownload = mountMangaFavoriteAutoDownload(
   $('#favorite-auto-download'), $('.op-fav'), SOURCE, CID);

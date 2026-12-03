@@ -1,0 +1,13 @@
+<details id="reserve-budget">
+  <summary>按字节预算备读</summary>
+  <form>
+    <p>按完整目录顺序补取缺页，所选范围已有页图计入上限。</p>
+    <label>起始目录序号 <input name="first" type="number" min="1" step="1" required></label>
+    <label>结束目录序号 <input name="last" type="number" min="1" step="1" required></label>
+    <label>备读上限（字节） <input name="limit_bytes" type="number" min="1" step="1" required></label>
+    <label>磁盘保留量（字节） <input name="reserve_bytes" type="number" min="0" step="1" required></label>
+    <button type="submit" class="op-btn">核对范围与空间</button>
+    <button type="button" data-start class="op-btn" disabled>按此预算开始</button>
+  </form>
+  <p role="status" aria-live="polite"></p>
+</details>
