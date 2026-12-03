@@ -14,6 +14,7 @@ R47 结构：本文件只保留 Flask app 装配、鉴权/同源防护、页面�
 启动:
   venv/bin/python app.py            # http://127.0.0.1:8766
 """
+from functools import cache
 import os
 import sys
 import json
@@ -34,6 +35,7 @@ sys.path.insert(0, HUB_DIR)
 _DEFER_INIT = os.environ.get("WR_DEFER_INIT") == "1"
 
 
+@cache
 def _purge_pycache():
     """卷时间戳异常会导致 Python 误用陈旧 pyc：启动时清理一次（本地、幂等）。"""
     for _d in (HUB_DIR, os.path.dirname(HUB_DIR)):
@@ -43,14 +45,6 @@ def _purge_pycache():
     return True
 
 
-if not _DEFER_INIT:
-    _purge_pycache()
-
-# Bind the cache before any adapter or download worker captures its directory.
-if (os.environ.get("WR_PROFILE") or "desktop").strip().lower() != "mobile":
-    from engine.desktop_manga_cache import locations
-    locations(os.path.abspath(os.environ.get("WR_DATA_DIR") or os.path.join(HUB_DIR, "data"))).start()
-
 from engine.source_mgr import load_all
 from engine.crawler import SourceCrawler
 from engine.urlsec import (url_is_public as _urlsec_url_is_public,
@@ -58,7 +52,7 @@ from engine.urlsec import (url_is_public as _urlsec_url_is_public,
 from engine.app_utils import now_iso, _read_json, _write_json
 from engine.app_utils import _norm, _group_key  # noqa: F401 测试兼容 re-export
 from engine.app_utils import _parse_time, _parse_words  # noqa: F401 同上
-from engine.config import (prepare_personal_sources, ST_RUNNING, ST_ERROR,
+from engine.config import (prepare_service_storage, prepare_personal_sources, ST_RUNNING, ST_ERROR,
                            MANGA_LIBRARY_FILE, MANGA_CACHE_DIR,
                            IS_MOBILE as _IS_MOBILE, PROFILE as _PROFILE)
 
@@ -167,9 +161,7 @@ app.register_blueprint(home_libraries.bp)
 
 # 覆盖修复事务恢复（2026-09-10）：崩溃在"旧目录改名备份"与"暂存改名正式"
 # 之间时，备份是唯一可读版本——启动即按持久事务记录收敛（回滚或完成切换）。
-# 放在**模块级**而非仅 main()：WSGI/导入式启动（gunicorn 等）只加载模块、
-# 不执行 main()，此前这类部署下恢复从不运行；同时置于下方后台线程之前，
-# 避免恢复与后台下载并发。recover 内部持全局恢复锁，与运行期按章修复互斥。
+# 显式初始化和 WSGI 首个请求都会进入恢复，先绑定本次服务的缓存位置。
 _boot_repair_recovered = False
 _boot_repair_lock = threading.Lock()
 
@@ -194,10 +186,6 @@ def _boot_recover_repair_transactions():
                   f"{type(e).__name__}: {e}", flush=True)
             return
         _boot_repair_recovered = True
-
-
-if not _DEFER_INIT:
-    _boot_recover_repair_transactions()
 
 
 def _load_persisted_state():
@@ -759,6 +747,11 @@ def _same_origin_ok():
 
 @app.before_request
 def _before_request():
+    # Import-only WSGI hosts enter service lifetime on their first request.
+    prepare_service_storage()
+    if not _DEFER_INIT:
+        _purge_pycache()
+        _boot_recover_repair_transactions()
     if request.path.startswith('/static/'):
         return
     # R35: Host 白名单（防 DNS rebinding）——先于鉴权，未通过不泄露任何信息
@@ -1137,7 +1130,8 @@ def _on_runtime_stop(reason):
 
 _RUNTIME = _runtime_mod.RuntimeController(
     name="webnovel",
-    initialize_hooks=(("purge_pycache", _purge_pycache),
+    initialize_hooks=(("service_storage", prepare_service_storage),
+                      ("purge_pycache", _purge_pycache),
                       ("restore_configuration_backup", auto_backups.startup),
                       ("personal_sources", prepare_personal_sources),
                       ("expire_audiobook_previews", audiobooks.cleanup),

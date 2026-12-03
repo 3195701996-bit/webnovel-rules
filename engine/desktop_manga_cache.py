@@ -239,6 +239,9 @@ class CacheLocations:
         if self.lease is not None:
             return
         with self.locked():
+            # Concurrent first requests can both reach the directory lock.
+            if self.lease is not None:
+                return
             state = self.read()
             # Running desktop engines hold shared SQLite reader locks. An extra
             # WSGI worker/reloader must join their binding, never start a copy.

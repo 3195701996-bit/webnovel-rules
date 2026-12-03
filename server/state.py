@@ -39,8 +39,6 @@ DATA_DIR = os.environ.get("WR_DATA_DIR", "").strip() \
     or os.path.join(HUB_DIR, "data")
 BOOKS_DIR = os.path.join(DATA_DIR, "books")
 TASKS_DIR = os.path.join(DATA_DIR, "tasks")
-for _d in (BOOKS_DIR, TASKS_DIR):
-    os.makedirs(_d, exist_ok=True)
 
 _cache_key = cache_key_of  # 领域助手内部使用的本地别名
 
@@ -1312,9 +1310,6 @@ def _run_check_update(book_key):
 # ══════════════════════════════════════════════
 #  漫画板块 API
 # ══════════════════════════════════════════════
-os.makedirs(MANGA_DIR, exist_ok=True)
-
-
 _manga_adapters_loaded = False
 
 

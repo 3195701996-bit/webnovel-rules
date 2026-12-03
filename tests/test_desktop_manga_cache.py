@@ -23,6 +23,34 @@ def snapshot(folder):
     return result
 
 
+@pytest.mark.parametrize("pending", [False, True], ids=["empty", "pending-copy"])
+def test_import_app_leaves_cache_and_plan_untouched(tmp_path, pending):
+    data = tmp_path / "library"
+    data.mkdir()
+    if pending:
+        registry = CacheLocations(data)
+        disk = tmp_path / "disk"
+        disk.mkdir()
+        ident = registry.grant(disk, "测绘缓存盘")
+        registry.default.mkdir(parents=True)
+        (registry.default / "old-page").write_bytes(b"original page")
+        registry.start()
+        registry.schedule(ident, True)
+        registry.lease.close()  # Existing settings and lease DB from a stopped service.
+        settings_mtime = registry.record.stat().st_mtime_ns
+
+    before = snapshot(tmp_path)
+    env = dict(os.environ, WR_PROFILE="desktop", WR_DATA_DIR=str(data),
+               WR_SOURCES_DIR=str(tmp_path / "sources"), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("WR_TEST", None)
+    env.pop("WR_DEFER_INIT", None)
+    subprocess.run([sys.executable, "-c", "import app"], cwd=ROOT, env=env,
+                   check=True, timeout=30)
+    assert snapshot(tmp_path) == before
+    if pending:
+        assert registry.record.stat().st_mtime_ns == settings_mtime
+
+
 @pytest.fixture
 def disk(tmp_path):
     """Opt-in QA uses a real unmounted/remounted private macOS disk image."""
@@ -116,7 +144,8 @@ def test_chrome_cold_switch_copy_retry_and_recovery(tmp_path, disk, reader_brows
             assert "冲突" not in page.get_by_role("status").inner_text()
         assert snapshot(cache) == original and not (dest / "survey" / "empty").exists()
     # An offline engine tool may join the binding, but only a service startup applies plans.
-    subprocess.run([sys.executable, "-c", "from engine.config import MANGA_CACHE_DIR"], cwd=ROOT, env=env, check=True)
+    subprocess.run([sys.executable, "-c", "from engine.config import MANGA_CACHE_DIR; print(MANGA_CACHE_DIR)"],
+                   cwd=ROOT, env=env, check=True)
     assert "冲突" not in registry.read()["notice"]
     with service() as blocked:
         open_settings(blocked)
@@ -193,7 +222,7 @@ def test_killed_copy_resumes_without_partial_published_files(tmp_path):
     scratch = dest.parent / (".wr-cache-" + pending["token"]) / "part"
     env = dict(os.environ, WR_DATA_DIR=str(registry.data), WR_SOURCES_DIR=str(tmp_path / "sources"),
                WR_DISABLE_BACKGROUND="1")
-    with subprocess.Popen([sys.executable, "-c", "import app"], cwd=ROOT, env=env) as child:
+    with subprocess.Popen([sys.executable, "app.py", "--port", "0"], cwd=ROOT, env=env) as child:
         try:
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline and child.poll() is None:

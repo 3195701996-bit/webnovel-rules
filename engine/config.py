@@ -8,7 +8,9 @@
 #     WR_CACHE_DIR / WR_SOURCES_DIR / WR_PROFILE=mobile，服务只监听 127.0.0.1；
 #   - 测试与工具：用同样的变量隔离数据目录。
 # 因此这里只认环境变量，不做平台嗅探（避免"看起来在桌面跑、实际按手机配置"）。
+from functools import cache
 import os
+
 HUB_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _OVERRIDE = os.environ.get("WR_DATA_DIR")
 if _OVERRIDE:
@@ -116,15 +118,30 @@ CHECK_KEYWORDS = ["剑来", "斗破苍穹", "赘婿", "诡秘之主", "凡人修
 MANGA_DIR = os.path.join(DATA_DIR, "manga")
 
 
-def _desktop_cache_directory():
+if not IS_MOBILE:
     from engine.desktop_manga_cache import locations
-    registry = locations(os.path.abspath(DATA_DIR))
-    if registry.record.exists():
-        registry.start(apply_pending=False)
-    return registry.directory if registry.directory != str(registry.default) else None
+    _desktop_locations = locations(os.path.abspath(DATA_DIR))
 
 
-_DESKTOP_CACHE = None if IS_MOBILE else _desktop_cache_directory()
+@cache
+def prepare_service_storage():
+    """Bind this service before workers touch the cache or the library."""
+    if not IS_MOBILE:
+        _desktop_locations.start()
+    for directory in (BOOKS_DIR, TASKS_DIR, MANGA_DIR):
+        os.makedirs(directory, exist_ok=True)
+
+
+class _DesktopCachePath(os.PathLike):
+    """Importable by adapters and workers before the service chooses its binding."""
+
+    def __fspath__(self):
+        # Standalone CLI users join the binding on first I/O. Only the service
+        # initialization hook above may apply a pending switch.
+        _desktop_locations.start(apply_pending=False)
+        return _desktop_locations.directory
+
+    __str__ = __fspath__
 
 
 def manga_cache_dir(manga_dir):
@@ -133,8 +150,8 @@ def manga_cache_dir(manga_dir):
         selected = os.environ.get("WR_MOBILE_MANGA_CACHE")
         if selected:
             return selected
-    if _DESKTOP_CACHE and os.path.abspath(manga_dir) == os.path.abspath(MANGA_DIR):
-        return _DESKTOP_CACHE
+    if not IS_MOBILE and os.path.abspath(manga_dir) == os.path.abspath(MANGA_DIR):
+        return os.fspath(MANGA_CACHE_DIR)
     return os.path.join(manga_dir, "_cache")
 
 
@@ -142,7 +159,7 @@ MANGA_LIBRARY_FILE = os.path.join(MANGA_DIR, "_library.json")
 MANGA_HISTORY_FILE = os.path.join(MANGA_DIR, "_history.json")
 MANGA_FAV_FILE = os.path.join(MANGA_DIR, "_favorites.json")
 MANGA_TASKS_FILE = os.path.join(MANGA_DIR, "_tasks.json")
-MANGA_CACHE_DIR = manga_cache_dir(MANGA_DIR)
+MANGA_CACHE_DIR = manga_cache_dir(MANGA_DIR) if IS_MOBILE else _DesktopCachePath()
 MANGA_DOWNLOADS_DIR = os.path.join(MANGA_DIR, "downloads")
 MANGA_STATE_DIR = os.path.join(MANGA_DIR, "_state")
 MANGA_DETAIL_CACHE_TTL = 7 * 86400   # 详情缓存 7 天（避免重复触发风控）

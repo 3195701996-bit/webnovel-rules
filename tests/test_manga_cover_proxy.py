@@ -51,10 +51,9 @@ def _isolate_cover_cache(monkeypatch, tmp_path):
 
     0.68.0 起该端点带**有界磁盘缓存**（翻页/回封面不再重复回源）；本文件的历史
     用例都复用同一个 URL，若不隔离就会出现"上一条用例把图缓存住了，这一条拿不到
-    502/不再回源"的假失败（实测踩到 4 条）。缓存目录是模块级变量、调用时才读，
-    所以这里直接改它即可。"""
+    502/不再回源"的假失败（实测踩到 4 条）。封面目录随临时漫画缓存位置决定。"""
     import server.manga_api as ma
-    monkeypatch.setattr(ma, "_COVER_PROXY_DIR", str(tmp_path / "covers"), raising=False)
+    monkeypatch.setattr(ma, "MANGA_CACHE_DIR", str(tmp_path))
     # 并发闸/单飞状态也要清干净，避免用例之间互相影响
     monkeypatch.setattr(ma, "_cover_proxy_flight", {}, raising=False)
 
@@ -224,7 +223,7 @@ def test_cache_is_bounded_by_file_count(client, monkeypatch, tmp_path):
     monkeypatch.setattr(ma, "_COVER_PROXY_MAX_FILES", 3, raising=False)
     for i in range(5):
         client.get(f"/api/manga/cover?source=jm&url=https%3A%2F%2Fcdn.example.com%2Fb{i}.jpg")
-    files = [n for n in os.listdir(str(tmp_path / "covers")) if n.endswith(".img")]
+    files = [n for n in os.listdir(str(tmp_path / "_covers")) if n.endswith(".img")]
     assert len(files) <= 3, f"缓存文件数应被限制在 3，实际 {len(files)}"
 
 
@@ -241,7 +240,7 @@ def test_warm_proxy_covers_prefetches_and_is_bounded(client, monkeypatch, tmp_pa
     calls = []
     _patch_fetch(monkeypatch, resp=_FakeResp(), calls=calls)
     urls = [f"https://cdn.example.com/w{i}.jpg" for i in range(20)]
-    covers_dir = tmp_path / "covers"
+    covers_dir = tmp_path / "_covers"
     covers_dir.mkdir(exist_ok=True)          # 后台线程创建之前先建好，便于轮询
     ma._warm_proxy_covers("jm", urls)
 

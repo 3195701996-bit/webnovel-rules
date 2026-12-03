@@ -2859,7 +2859,6 @@ def api_manga_cover(source, comic_id):
 #
 # 现在：①有界磁盘缓存（命中即秒回，不再回源）；②同 URL 单飞（并发只取一次）；
 # ③并发闸（最多 3 个线程在回源，其余立刻让路，界面拿占位而不是把引擎堵死）。
-_COVER_PROXY_DIR = os.path.join(MANGA_CACHE_DIR, "_covers")
 _COVER_PROXY_MAX_FILES = 300          # 有界：约 300 张封面（几十 MB）
 _COVER_PROXY_SEM = threading.BoundedSemaphore(3)
 _cover_proxy_flight = {}
@@ -2873,7 +2872,7 @@ def _cover_proxy_key(url):
 
 def _cover_proxy_get(url):
     """命中缓存则返回 (bytes, 路径)；否则 (None, None)。"""
-    _p = os.path.join(_COVER_PROXY_DIR, _cover_proxy_key(url) + ".img")
+    _p = os.path.join(MANGA_CACHE_DIR, "_covers", _cover_proxy_key(url) + ".img")
     try:
         with open(_p, "rb") as f:
             data = f.read(_COVER_PROXY_MAX_BYTES + 1)
@@ -2887,15 +2886,16 @@ def _cover_proxy_get(url):
 def _cover_proxy_put(url, data):
     """写入缓存（原子写 + 有界淘汰）。失败只记日志，不影响本次显示。"""
     try:
-        os.makedirs(_COVER_PROXY_DIR, exist_ok=True)
-        _p = os.path.join(_COVER_PROXY_DIR, _cover_proxy_key(url) + ".img")
+        cover_dir = os.path.join(MANGA_CACHE_DIR, "_covers")
+        os.makedirs(cover_dir, exist_ok=True)
+        _p = os.path.join(cover_dir, _cover_proxy_key(url) + ".img")
         _tmp = _p + ".tmp"
         with open(_tmp, "wb") as f:
             f.write(data)
         os.replace(_tmp, _p)
         # 有界：按 mtime 淘汰最旧的
-        _files = [os.path.join(_COVER_PROXY_DIR, n)
-                  for n in os.listdir(_COVER_PROXY_DIR) if n.endswith(".img")]
+        _files = [os.path.join(cover_dir, n)
+                  for n in os.listdir(cover_dir) if n.endswith(".img")]
         if len(_files) > _COVER_PROXY_MAX_FILES:
             _files.sort(key=lambda x: os.path.getmtime(x))
             for _f in _files[:len(_files) - _COVER_PROXY_MAX_FILES]:
