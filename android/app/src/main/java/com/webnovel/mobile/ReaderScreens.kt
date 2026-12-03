@@ -765,6 +765,7 @@ fun NovelReaderScreen(
     var showLocations by rememberSaveable(bookKey) { mutableStateOf(false) }
     val annotationApi = remember(gateway, ep.port, bookKey) { AnnotationApi(gateway, ep.port, bookKey) }
     var showTimeline by rememberSaveable(bookKey) { mutableStateOf(false) }
+    var translationEntry by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var parallelEntry by rememberSaveable(bookKey) { mutableStateOf<String?>(null) }
     var noteVersion by remember { mutableIntStateOf(0) }
     var showSpeech by remember { mutableStateOf(false) }
@@ -1056,7 +1057,7 @@ fun NovelReaderScreen(
 
     /** 保存进度：服务端要求 idx>=1，pct 取章内百分比 */
     suspend fun saveProgress(idx: Int, pct: Int, name: String): Boolean {
-        if (privateReading || publisherChapter != null) return false
+        if (privateReading || translationEntry != null || publisherChapter != null) return false
         val current = page?.chapter?.content
         if (reminder != null && !reminderOpened || parallelEntry != null || showReferences || showNotes || draftUrl != null || showDailyPlan || loading || error != null || idx < 1 || current?.index != idx || !current.downloaded) return false
         val body = JSONObject().put("idx", idx).put("pct", pct.coerceIn(0, 100))
@@ -1345,7 +1346,7 @@ fun NovelReaderScreen(
                             val point = history.entries.getOrNull(row)
                             if (!cachedOnly && point != null) visit(row, point) else leaveReader()
                         },
-                        readingVisible = audioPairUrl == null && parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
+                        readingVisible = translationEntry == null && audioPairUrl == null && parallelEntry == null && publisherChapter == null && !showTimeline && landing == null && !preparing && !showSpeech && !showReferences && !showNotes && draftUrl == null && !showDailyPlan && !showToc && !showPrefs && !showLocations && !showHistory &&
                             preview == null && pendingJump == null && jumpError == null,
                         onPositioned = { percent ->
                             if (candidate != null && landing === candidate && candidate.page === item) {
@@ -1376,6 +1377,13 @@ fun NovelReaderScreen(
                     },
                     onPreview = { item -> showToc = false; preview = item.index to item.url },
                     onDailyPlan = { closeNavigation(); showDailyPlan = true },
+                    onTranslation = c?.takeIf { it.downloaded && it.url.isNotBlank() && it.revision.isNotBlank() }?.let { source ->
+                        {
+                            val paragraph = page?.viewport?.parallel?.invoke()?.paragraph ?: visibleParagraph
+                            closeNavigation()
+                            translationEntry = translationFragment(bookKey, source, paragraph, privateReading)
+                        }
+                    },
                     onAudioPair = c?.takeIf { it.downloaded && it.url.isNotBlank() && !privateReading }?.let { currentChapter ->
                         { closeNavigation(); audioPairUrl = currentChapter.url }
                     },
@@ -1387,6 +1395,9 @@ fun NovelReaderScreen(
                         else requestJump(ReaderJumpRequest(target.index, target.url, PublicationPosition(target)))
                     },
                 )
+            }
+            translationEntry?.let { fragment ->
+                NovelTranslation(gateway, ep, fragment) { translationEntry = null }
             }
             audioPairUrl?.let { NovelAudioPair(gateway, ep, bookKey, it, c?.revision.orEmpty()) { audioPairUrl = null } }
             parallelEntry?.let { encoded ->
@@ -1839,6 +1850,7 @@ private fun TocOverlay(
     onPreview: (ChapterItem) -> Unit,
     onPublicationPick: (PublicationAnchor) -> Unit,
     onDailyPlan: () -> Unit,
+    onTranslation: (() -> Unit)?,
     onAudioPair: (() -> Unit)?,
     onPublisherLayout: (() -> Unit)?,
 ) {
@@ -1886,6 +1898,9 @@ private fun TocOverlay(
                         Text("每日分段阅读计划")
                     }
                 }
+            }
+            if (onTranslation != null) TextButton(onClick = onTranslation, modifier = Modifier.testTag("translation_entry")) {
+                Text("原译对照")
             }
             if (onAudioPair != null) TextButton(onClick = onAudioPair, modifier = Modifier.testTag("audio_pair_entry")) { Text("配对本地音轨") }
             if (importedEpub && onPublisherLayout != null) TextButton(onClick = onPublisherLayout,

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>单书原译对照</title>
+  <link rel="stylesheet" href="/static/css/paragraph_translation.css">
+  <script src="/static/js/novel_chapter_lines.js" defer></script>
+  <script type="module" src="/static/js/paragraph_translation.js"></script>
+</head>
+<body>
+  <header>
+    <h1>原译对照</h1>
+    <label for="chapter">章节</label> <select id="chapter"></select>
+    <div class="controls">
+      <label>原文语言 <select id="source"><option value="zh">中文</option><option value="en">英语</option></select></label>
+      <label>译文语言 <select id="target"></select></label>
+      <button id="start" disabled>开始翻译</button>
+    </div>
+    <p id="notice" role="status" aria-live="polite">正在读取本地章节…</p>
+  </header>
+  <main aria-label="逐段原译对照" tabindex="0"></main>
+  <footer>
+    <button id="prev" disabled>上一组</button>
+    <span id="range"></span>
+    <button id="next" disabled>下一组</button>
+  </footer>
+</body></html>
