@@ -1,6 +1,7 @@
 """Fetch Copy's public image CDN over a verified numeric connection on synthetic DNS networks."""
 from io import BytesIO
 import ipaddress
+import re
 import socket
 from threading import Lock
 from time import monotonic
@@ -14,7 +15,7 @@ from .. import netproxy
 from ..urlsec import ip_is_public
 from .base import MangaError
 
-_HOSTS = {"sa.mangafunb.fun", "sq.mangafunb.fun"}
+_CDN_SHARD = re.compile(r"s[a-z]\.mangafunb\.fun")
 _BENCHMARK_NETWORKS = (ipaddress.ip_network("198.18.0.0/15"), ipaddress.ip_network("2001:2::/48"))
 _cache = {}
 _lock = Lock()
@@ -44,7 +45,7 @@ def _addresses(host, timeout, proxy):
 def fetch_if_synthetic(url, headers, timeout, check_cancelled):
     target = urlsplit(url)
     host = target.hostname
-    if (host not in _HOSTS or target.scheme != "https" or target.netloc.lower() != host
+    if (not _CDN_SHARD.fullmatch(host or "") or target.scheme != "https" or target.netloc.lower() != host
             or target.fragment):
         return None
     try:
@@ -53,6 +54,7 @@ def fetch_if_synthetic(url, headers, timeout, check_cancelled):
         return None
     if not local or not all(any(ipaddress.ip_address(row[4][0]) in net for net in _BENCHMARK_NETWORKS) for row in local):
         return None
+    check_cancelled()
     proxy = netproxy.current_proxy() or requests.utils.select_proxy(url, requests.utils.get_environ_proxies(url))
     ips = _addresses(host, timeout, proxy)
     options = dict(assert_hostname=host, server_hostname=host, cert_reqs="CERT_REQUIRED",
