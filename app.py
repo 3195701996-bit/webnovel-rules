@@ -815,7 +815,7 @@ def _after_request(response):
                     and response.status_code not in (401, 403, 405)):
                 _diag.record_page_failure(args['chapter_id'], args['idx'], response.status_code,
                                           response.headers.get('X-Reader-Image-Error'),
-                                          request.args.get('catalog') == 'local')
+                                          request.args.get('catalog') in ('local', 'cached'))
     except Exception:
         pass
     # 自动缓存清理：记录活动 + 后台惰性检查（不阻塞响应）

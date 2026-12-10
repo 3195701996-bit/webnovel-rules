@@ -259,6 +259,7 @@ def test_visible_page_retries_after_cooldown_without_reopening_chapter(grid, mon
     page.evaluate("seekReaderProgress(7)")
     button = page.get_by_role("button", name="重试这一页")
     expect(button).to_be_visible(timeout=20_000)
+    expect(page.get_by_text("收到的内容无法解码为图片", exact=False)).to_be_visible()
     automatic = 1 if mode == "paged" else 3
     assert len(attempts) == 1 + automatic
     broken = False

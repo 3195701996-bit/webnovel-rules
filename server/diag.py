@@ -88,8 +88,10 @@ def record_page_failure(chapter, index, status, reason, local):
     from engine.app_utils import atomic_write
     if not re.fullmatch(r"[0-9]{1,16}", str(chapter)) or not isinstance(index, int) or not 0 <= index < 100000:
         return
+    category = {(502, "image-address-rejected"): "address", (409, "stale-image-cache"): "stale",
+                (422, "unreadable-local-page"): "unreadable"}.get((status, reason), "local" if local else "image")
     record = {"time": _now(), "chapter": chapter, "page": index + 1, "status": status,
-              "category": "address" if reason == "image-address-rejected" else "local" if local else "image"}
+              "category": category}
     atomic_write(_page_failure_file(), record)
 
 
@@ -100,7 +102,8 @@ def _last_page_failure():
         return ""
     try:
         label = {"address": "图片地址未通过公网校验", "local": "本地页面读取失败",
-                 "image": "图片请求失败"}[record["category"]]
+                 "image": "图片请求失败", "stale": "本地图片来自旧版，需重新获取本章",
+                 "unreadable": "本地图片不完整或无法解码，可重新获取本章"}[record["category"]]
         stamp = str(record["time"])
         if (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}", stamp)
                 or not re.fullmatch(r"[0-9]{1,16}", str(record["chapter"]))

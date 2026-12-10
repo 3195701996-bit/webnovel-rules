@@ -129,6 +129,8 @@ def test_jm_local_page_and_rebuild_agree_with_download_version(isolated_comic_li
     else:
         assert page.status_code == 409 and page.json["code"] == "STALE_IMAGE_CACHE"
         assert page.headers["X-Reader-Image-Error"] == "stale-image-cache"
+        from server.diag import _last_page_failure
+        assert "HTTP 409，本地图片来自旧版" in _last_page_failure()
     rebuilt = client.post(base + "/rebuild-images")
     assert rebuilt.status_code == 200
     assert rebuilt.json["chapters"] == ([] if valid else [album + "/" + chapter])
@@ -255,6 +257,10 @@ def test_current_marker_does_not_make_a_truncated_page_readable(isolated_comic_l
     response = client.get(local)
     assert response.status_code == 422 and response.json["code"] == "UNREADABLE_LOCAL_PAGE"
     assert response.headers["X-Reader-Image-Error"] == "unreadable-local-page"
+    from server.diag import _last_page_failure
+    assert "HTTP 422，本地图片不完整或无法解码" in _last_page_failure()
+    missing = client.get(f"/api/manga/jm/{album}/chapter/{album}/img/3?catalog=cached")
+    assert missing.status_code == 404 and "第 4 页，HTTP 404，本地页面读取失败" in _last_page_failure()
     transfer = downloader.ImageDownloader(adapter, str(work), min_interval=0)
     monkeypatch.setattr(adapter, "image_url", lambda url: url)
     monkeypatch.setattr(transfer, "_fetch_page", lambda *args: SimpleNamespace(

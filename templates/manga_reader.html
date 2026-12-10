@@ -1337,12 +1337,19 @@ function imageRetryDelay(item, url) {
   return !LOCAL_CATALOG && !item?.local && url.startsWith('/api/') ? IMAGE_RETRY_MS : 0;
 }
 
-function showMangaPageRetry(ph, page, retryAt, url, retry) {
+function showMangaPageRetry(ph, page, retryAt, url, img, retry) {
   if (!ph) return;
   const message = document.createElement('span');
   message.textContent = '第 ' + page + ' 页加载失败';
   ph.replaceChildren(message);
-  if (!LOCAL_CATALOG && url.startsWith('/api/manga/') && /\/img\/\d+(?:\?|$)/.test(url)) {
+  // Use the actual attempt (including its retry URL), so an earlier failure cannot mask a bad image.
+  const timing = performance.getEntriesByName(img.currentSrc || img.src, 'resource')
+    .filter(entry => entry.initiatorType === 'img').pop();
+  const status = timing?.responseStatus;
+  if (status >= 200 && status < 300) {
+    message.textContent += '。收到的内容无法解码为图片。';
+  } else if ((!status || status === 502) && !LOCAL_CATALOG &&
+      url.startsWith('/api/manga/') && /\/img\/\d+(?:\?|$)/.test(url)) {
     fetch(url, {method:'HEAD', cache:'no-store', redirect:'error', headers:{'X-Reader-Page-Diagnostic':'1'}})
       .then(response => {
         if (message.isConnected && response.headers.get('X-Reader-Image-Error') === 'image-address-rejected') {
@@ -1446,7 +1453,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
       return;
     }
     if (_retry(force ? 300 : 1200)) return;
-    showMangaPageRetry(ph, idx + 1, Date.now() + imageRetryDelay(item, _orig()), _orig(), () => {
+    showMangaPageRetry(ph, idx + 1, Date.now() + imageRetryDelay(item, _orig()), _orig(), img, () => {
       if (_gen !== _curGen || !img.isConnected) return;
       _settled = false;
       delete img.dataset.mountSettled;
@@ -1952,7 +1959,7 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
             + '/chapter/' + encodeURIComponent(_chid) + '/proxy?u=' + encodeURIComponent(orig);
         }, Math.max(400, cooldown));
       } else {
-        showMangaPageRetry(ph, idx + i + 1, Date.now() + cooldown, orig, () => {
+        showMangaPageRetry(ph, idx + i + 1, Date.now() + cooldown, orig, img, () => {
           if (_gen !== _curGen || !img.isConnected) return;
           ph.textContent = '第 ' + (idx + i + 1) + ' 页加载中…';
           if (orig.startsWith('/api/')) {
