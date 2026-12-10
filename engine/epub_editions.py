@@ -7,6 +7,8 @@ import uuid
 import zlib
 from collections import Counter
 from datetime import datetime, timezone
+from functools import lru_cache
+from typing import NamedTuple
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from .epub_export import _xml
@@ -122,6 +124,46 @@ def _valid_change(change):
     return all(type(change.get(k)) is bool for k in ("metadata_changed", "reordered"))
 
 
+def _edition_record(archive):
+    if archive.getinfo(MANIFEST).file_size > _MANIFEST_LIMIT:
+        raise ValueError("此 EPUB 的修订资料过大")
+    prior = json.loads(archive.read(MANIFEST))
+    if (
+        not isinstance(prior, dict)
+        or prior.get("schema") != 1
+        or prior.get("checksum")
+        != digest({k: v for k, v in prior.items() if k != "checksum"})
+    ):
+        raise ValueError("EPUB 的更新资料不完整")
+    if prior.get("members") != inventory(archive):
+        raise EditionConflict("所选 EPUB 曾被外部编辑，请保留原件并重新导出。")
+    rows = prior["chapters"]
+    if (
+        not isinstance(rows, list)
+        or not 1 <= len(rows) <= _MAX_CHAPTERS
+        or not is_digest(prior["metadata"])
+        or not isinstance(prior["history"], list)
+        or not all(_valid_change(change) for change in prior["history"])
+        or not all(
+            isinstance(row, dict)
+            and is_digest(row["key"])
+            and is_digest(row["revision"])
+            and isinstance(row["name"], str)
+            and isinstance(row["cid"], str)
+            and re.fullmatch(r"chapter-[1-9][0-9]{0,8}", row["cid"])
+            and "EPUB/" + row["cid"] + ".xhtml" in prior["members"]
+            for row in rows
+        )
+        or len({r["key"] for r in rows}) != len(rows)
+        or len({r["cid"] for r in rows}) != len(rows)
+        or type(prior["serial"]) is not int
+        or prior["serial"] >= 999999999
+        or prior["serial"] < max(int(r["cid"][8:]) for r in rows)
+    ):
+        raise ValueError("EPUB 章节标识有误")
+    return prior
+
+
 def read_previous(stream, key):
     try:
         with ZipFile(stream) as archive:
@@ -142,46 +184,11 @@ def read_previous(stream, key):
             package = _verified_package(archive, key)
             if MANIFEST not in archive.namelist():
                 return LegacyEdition(archive, package)
-            if archive.getinfo(MANIFEST).file_size > _MANIFEST_LIMIT:
-                raise ValueError("此 EPUB 的修订资料过大")
-            prior = json.loads(archive.read(MANIFEST))
-            if (
-                not isinstance(prior, dict)
-                or prior.get("schema") != 1
-                or prior.get("checksum")
-                != digest({k: v for k, v in prior.items() if k != "checksum"})
-            ):
-                raise ValueError("EPUB 的更新资料不完整")
+            prior = _edition_record(archive)
             if prior.get("book") != digest(key):
                 raise EditionConflict("所选 EPUB 来自另一本书或另一版本。")
-            if prior.get("members") != inventory(archive):
-                raise EditionConflict("所选 EPUB 曾被外部编辑，请保留原件并重新导出。")
             if archive.testzip():
                 raise ValueError("所选 EPUB 有损坏的文件")
-            rows = prior["chapters"]
-            if (
-                not isinstance(rows, list)
-                or not 1 <= len(rows) <= _MAX_CHAPTERS
-                or not is_digest(prior["metadata"])
-                or not isinstance(prior["history"], list)
-                or not all(_valid_change(change) for change in prior["history"])
-                or not all(
-                    isinstance(row, dict)
-                    and is_digest(row["key"])
-                    and is_digest(row["revision"])
-                    and isinstance(row["name"], str)
-                    and isinstance(row["cid"], str)
-                    and re.fullmatch(r"chapter-[1-9][0-9]{0,8}", row["cid"])
-                    and "EPUB/" + row["cid"] + ".xhtml" in prior["members"]
-                    for row in rows
-                )
-                or len({r["key"] for r in rows}) != len(rows)
-                or len({r["cid"] for r in rows}) != len(rows)
-                or type(prior["serial"]) is not int
-                or prior["serial"] >= 999999999
-                or prior["serial"] < max(int(r["cid"][8:]) for r in rows)
-            ):
-                raise ValueError("EPUB 章节标识有误")
             return prior
     except (
         KeyError,
@@ -193,6 +200,75 @@ def read_previous(stream, key):
         UnicodeError,
     ) as error:
         raise ValueError("无法读取 EPUB 更新资料或压缩文件") from error
+
+
+class _Coordinates(NamedTuple):
+    source: tuple
+    parents: frozenset
+    chapters: tuple
+
+
+@lru_cache(maxsize=8)
+def _import_coordinates(path, identity, stamp):
+    from .epub_import import _navigation, _package, _verified_archive
+
+    with _verified_archive(path, identity, "修订目录") as archive:
+        if MANIFEST not in archive.namelist():
+            return None
+        package, root, manifest = _package(archive)
+        if package != "EPUB/package.opf":
+            return None
+        record = _edition_record(archive)
+        if not is_digest(record.get("book")) or not is_digest(record.get("source_edition")):
+            return None
+        spine = root.find("{*}spine")
+        labels, _ = _navigation(archive, manifest, spine)
+        rows = record["chapters"]
+        ids = [r["cid"] for r in rows] + (["revisions"] if record["history"] else [])
+        if ids != [item.get("idref") for item in spine.findall("{*}itemref")]:
+            return None
+        for cid in ids:
+            member = "EPUB/" + cid + ".xhtml"
+            if manifest[cid][0] != member or set(labels.get(member, {})) != {""}:
+                return None  # Fragment-based TOCs can split a spine item into several imported chapters.
+        return _Coordinates(
+            (record["book"], record["source_edition"]),
+            frozenset(change["parent_sha256"] for change in record["history"] if "parent_sha256" in change),
+            tuple((row["key"], row["cid"]) for row in rows),
+        )
+
+
+def _coordinates(directory, identity):
+    path = directory / "original.epub"
+    if directory.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    try:
+        st = path.stat()
+        return _import_coordinates(path, identity, (st.st_ino, st.st_ctime_ns, st.st_size))
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, BadZipFile, EOFError, zlib.error):
+        return None
+
+
+def reimported_chapter(books, previous, current, chapter_url):
+    """Return (related, local URL). A removed chapter in a known revision has no suggestion."""
+    if not all(re.fullmatch(r"local_[a-f0-9]{64}", key) for key in (previous, current)):
+        return False, None
+    old_hash, new_hash = previous[6:], current[6:]
+    new = _coordinates(books / current, new_hash)
+    if not new:
+        return False, None
+    old = _coordinates(books / previous, old_hash)
+    if old_hash not in new.parents:
+        # Separate exports may reuse both the generated heading and the member number.
+        return bool(old and old.source == new.source), None
+    match = re.fullmatch(r"urn:webnovel:local:" + old_hash + r":([1-9][0-9]{0,7})", str(chapter_url))
+    if not old or old.source != new.source or not match:
+        return True, None
+    index = int(match[1]) - 1
+    if index >= len(old.chapters) or old.chapters[index] not in new.chapters:
+        return True, None
+    target = new.chapters.index(old.chapters[index]) + 1
+    return True, f"urn:webnovel:local:{new_hash}:{target}"
 
 
 class Edition:

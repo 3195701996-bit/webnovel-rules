@@ -21,6 +21,7 @@ from engine.app_utils import (
     update_json,
 )
 from engine.book_activity import ActivityError
+from engine.epub_editions import reimported_chapter
 from engine.manga.download_manager import _sort_chapters
 from engine.manga.local_cbz import split_chapters
 from engine.manga.position import history_label, history_page
@@ -455,6 +456,12 @@ def preview():
     choices = data[2]
     value = value_at(old, kind)
     suggested_row = suggested(old, kind, choices)
+    if kind == "novel" and lookup is None:
+        related, address = reimported_chapter(
+            Path(novel_api.BOOKS_DIR), old_work["key"], work["key"], old.get("chapter_url")
+        )
+        if related:
+            suggested_row = next((row for row in choices if row[0] == address), None)
     suggestion = chapter_view(suggested_row, work, value) if suggested_row else None
     visible = [
         r

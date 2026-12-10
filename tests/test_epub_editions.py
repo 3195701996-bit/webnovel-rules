@@ -250,3 +250,42 @@ def test_old_revision_without_identity_keeps_its_original_label(library):
         journal = ET.fromstring(archive.read("EPUB/revisions.xhtml"))
         assert "当时目录第 3 章 · 雨夜" in "".join(journal.itertext())
         assert [link.text for link in journal.findall(".//{*}a")] == ["当时目录第 4 章 · 港口"]
+
+
+def test_resume_an_imported_revision_with_reordered_identical_titles(library, monkeypatch):
+    from server import novel_api
+    from test_reading_position import post, save_novel
+
+    app, folder, state = library
+    client = app.test_client()
+    monkeypatch.setattr(novel_api, "BOOK_PROGRESS_FILE", str(folder.parent / "progress.json"))
+
+    def imported(raw):
+        reply = client.post("/api/books/import", query_string={"filename": "雨夜.epub"}, data=raw)
+        assert reply.status_code == 201, reply.json
+        key = reply.json["key"]
+        return {"kind": "novel", "key": key}, json.loads((folder.parent / key / "_state.json").read_text())["chapters"]
+
+    first = original(client)
+    old, chapters = imported(first)
+    save_novel(client, old, chapters[1], 2, 37)
+    left, right = state["chapters"][-2:]
+    state["chapters"] = [right, left]
+    (folder / "_state.json").write_text(json.dumps(state))
+    second = update(client, first, update(client, first).json["revision"]).data
+    new, revised = imported(second)
+    preview = post(client, "preview", new, previous=old).json
+    assert chapters[1]["name"] == revised[1]["name"]  # Label-only matching recommends the wrong passage.
+    assert preview["suggestion"]["id"] == revised[0]["url"]
+    assert preview["current"] is None
+    reply = post(client, "apply", new, previous=old, revision=preview["revision"],
+                 chapter_id=revised[0]["url"], position="previous")
+    assert reply.status_code == 200 and reply.json["index"] == 1
+    assert client.get(f"/api/books/{old['key']}/progress").json["idx"] == 2
+    assert client.get(f"/api/books/{new['key']}/progress").json["pct"] == 37
+
+    state["chapters"] = [left]
+    append(folder, state, right["name"], "同名新正文", "another")
+    third = update(client, second, update(client, second).json["revision"]).data
+    replacement, _ = imported(third)
+    assert post(client, "preview", replacement, previous=old).json["suggestion"] is None
