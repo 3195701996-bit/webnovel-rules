@@ -81,7 +81,7 @@ class OfflineMangaNextUnreadUiTest {
         if (::files.isInitialized) files.deleteRecursively()
     }
 
-    private fun openReader(initialTitle: String = "第一卷 · 1/5", chapterId: String? = null, page: Int = 1) {
+    private fun openReader(initialTitle: String = "第一卷 · 1/5", chapterId: String? = null, page: Int = 1, privateMode: Boolean = false) {
         rule.runOnUiThread {
             val activity = host
             val isolated = object : ContextWrapper(activity) {
@@ -90,7 +90,7 @@ class OfflineMangaNextUnreadUiTest {
             activity.setContent {
                 var open by remember { mutableStateOf(true) }
                 val holder = rememberSaveableStateHolder()
-                CompositionLocalProvider(LocalContext provides isolated) {
+                CompositionLocalProvider(LocalContext provides isolated, LocalPrivateReading provides privateMode) {
                     if (open) holder.SaveableStateProvider("offline-series") {
                         OfflineMangaReaderScreen("copymanga", "series", loader, chapterId, page) { open = false }
                     } else Button(onClick = { open = true }) { Text("重新打开") }
@@ -120,7 +120,7 @@ class OfflineMangaNextUnreadUiTest {
 
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).toList()
 
-    private fun snapshot() = files.walkTopDown().filter { it.isFile }.associate {
+    private fun snapshot() = files.walkTopDown().filter { it.isFile && it.parentFile?.name != "_offline_reads" }.associate {
         it.relativeTo(files).path to sha256(it.readBytes())
     }
 
@@ -377,11 +377,38 @@ class OfflineMangaNextUnreadUiTest {
         assertEquals(emptySet<String>(), reads())
     }
 
-    @Test fun mergesStoredAndSessionReadsUpdatingOnlyWidgetCursor() {
+    @Test fun privateReaderKeepsDecodedPagesOutOfReadHistory() {
+        openReader(privateMode = true)
+        rule.waitUntil(10_000) {
+            val pixels = rule.onNodeWithContentDescription("0000.jpg").captureToImage().toPixelMap()
+            val c = pixels[pixels.width / 2, pixels.height / 4]
+            c.red > c.blue + 0.04f
+        }
+        rule.onNodeWithContentDescription("返回").tap()
+        at("重新打开")
+        assertFalse(File(files, "runtime/manga/_offline_reads").exists())
+        assertFalse(File(files, "runtime/recent_widget_position.json").exists())
+    }
+
+    @Test fun failedImageDoesNotConsumeAnUnreadChapter() {
+        val broken = File(files, "runtime/manga/downloads/copymanga/series/v1/0000.jpg")
+        broken.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte()) + ByteArray(48))
+        openReader()
+        at("图片读取失败")
+        assertTrue(OfflineMangaReads.pending(File(files, "runtime"), "copymanga", "series").isEmpty())
+        rule.onNodeWithText("下一话").tap()
+        at("第二卷 · 2/5")
+        rule.waitUntil(10_000) {
+            OfflineMangaReads.pending(File(files, "runtime"), "copymanga", "series")
+                .map { it.getString("chapter_id") }.toSet() == setOf("v2")
+        }
+    }
+
+    @Test fun persistsOnlyVisitedChaptersAcrossReaderSessions() {
         history.writeText(savedHistory)
         val original = snapshot()
         openReader()
-        rule.onNodeWithText("桌面小组件保留续读位置", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("自动保存已读和进度", substring = true).assertIsDisplayed()
         nextUnread()
         at("第2话 · 4/5")
         rule.onNodeWithContentDescription("0.jpg").assertIsDisplayed()
@@ -399,12 +426,12 @@ class OfflineMangaNextUnreadUiTest {
         assertEquals(beforeExit, snapshot())
         rule.onNodeWithText("重新打开").tap()
         at("第一卷 · 1/5")
-        nextUnread()
-        at("第2话 · 4/5")
-        val nextAt = System.currentTimeMillis()
-        nextUnread()
-        at("第3话 · 5/5")
-        assertReadingFiles(original, "e3", "第3话", nextAt)
+        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        val root = File(files, "runtime")
+        val catalog = OfflineStore.mangaFileCatalog(root, "copymanga", "series")
+        assertEquals(setOf("e1", "e2", "e3", "v1", "v2"),
+            OfflineStore.mangaFileReadIds(root, "copymanga", "series", catalog))
+        assertEquals(savedHistory, history.readText())
     }
 
     @Test fun corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace() {

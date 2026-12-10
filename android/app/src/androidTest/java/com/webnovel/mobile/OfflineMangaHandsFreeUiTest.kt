@@ -207,7 +207,7 @@ class OfflineMangaHandsFreeUiTest {
     }
 
     @Test fun backgroundChapterActionsAndBothBackPathsRequireExplicitRestart() {
-        fun snapshot() = files.walkTopDown().filter { it.isFile }.associate {
+        fun snapshot() = files.walkTopDown().filter { it.isFile && it.name != "recent_widget_position.json" && it.parentFile?.name != "_offline_reads" }.associate {
             it.relativeTo(files).path to MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
         }
         val original = snapshot()

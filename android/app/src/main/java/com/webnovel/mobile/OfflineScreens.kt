@@ -833,8 +833,6 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         tocOpen = false
         toolsOpen = false
         handsFree.stop()
-        // The current chapter counts as visited even when it was opened via ordinary navigation.
-        current?.let { visited = visited + it.id }
         entryPage = 1
         chapterId = target.id
     }
@@ -966,10 +964,6 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             read = { i, out -> copyOfflineScan(images[i], out) },
             enhance = { enhanceOfflineScan(ctx, it) },
             onApply = { i -> turnScope.launch { listState.scrollToItem(i) } })
-        if (current != null && pendingOriginal == null) RememberOfflineWidgetPosition("$source:$comicId", true, current.id, current.label, listState, images.size, chapterIdx, ::originalAt) {
-            if (guide.slot < 0) anchoredSlot
-            else if (guide.displayed[guide.slot] != null) guide.slot else -1
-        }
         // 缩放（与在线阅读器同一交互）：双指 1x–5x + 双击放大/复位；换话复位
         var zoom by remember { mutableStateOf(1f) }
         var panOffset by remember { mutableStateOf(Offset.Zero) }
@@ -998,6 +992,20 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             derivedStateOf { listState.layoutInfo.visibleMangaSlots(images.size, zoom, panOffset).any { decoded[it] == true } }
         }
         val readingVisible = gapPrompt == null && !recordedOpen && (if (guide.slot >= 0) guide.displayed[guide.slot] != null else imageInView) && scan.slot < 0 && !halfOpen && !timelineOpen && !tocOpen && !toolsOpen && !turnDialog && !imageControls.open && !handsFree.menu
+        var saveFailed by remember { mutableStateOf(false) }
+        var saveAttempt by remember { mutableIntStateOf(0) }
+        val canRecord = readingVisible && current != null && pendingOriginal == null
+        LaunchedEffect(canRecord, current?.id) {
+            if (canRecord && current != null) visited = visited + current.id
+        }
+        RememberOfflineWidgetPosition("$source:$comicId", true, current?.id.orEmpty(), current?.label.orEmpty(),
+            listState, images.size, chapterIdx, ::originalAt, bookTitle = catalog.bookTitle,
+            retry = saveAttempt, onSaveFailure = { saveFailed = it }, decodedSlot = {
+                canRecord && (decoded[it] == true || (guide.slot == it && guide.displayed[it] != null))
+            }) {
+            if (guide.slot < 0) anchoredSlot
+            else if (guide.displayed[guide.slot] != null) guide.slot else -1
+        }
         VisibleReading("manga", readingVisible)
         if (readingVisible && current != null && guide.slot < 0 && pendingOriginal == null &&
             !listState.isScrollInProgress && decoded[currentSlot] == true &&
@@ -1057,12 +1065,15 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     if (handPrefs.hand == MangaToolbarHand.Default && current != null) TimelineButton {
                         handsFree.stop(); timelineOpen = true
                     }
-                    Text("离线阅读 · ${images.size} 张图片来自本机。本次新增的已读标记在退出时清除，桌面小组件保留续读位置。",
+                    Text(if (LocalPrivateReading.current) "无痕阅读 · ${images.size} 张本地图" else "离线阅读 · ${images.size} 张本地图 · 自动保存已读和进度",
                         style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
                         modifier = Modifier.weight(1f).padding(vertical = WnSpace.xs))
                     if (!splitTools) imageTools()
                 }
                 if (splitTools) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { imageTools() }
+                if (saveFailed) {
+                    TextButton(onClick = { saveAttempt++ }) { Text("本地阅读进度保存失败 · 重试") }
+                }
                 if (history?.isFailure == true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,

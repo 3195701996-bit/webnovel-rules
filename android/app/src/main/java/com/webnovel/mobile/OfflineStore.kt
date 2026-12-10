@@ -639,9 +639,16 @@ object OfflineStore {
 
     internal fun mangaFileHistory(rootDir: File, source: String, comicId: String, catalog: MangaFileCatalog): MangaFileHistory {
         val history = File(rootDir, "manga/_history.json")
-        if (!history.exists()) return MangaFileHistory(emptySet(), null)
         var newest: FileCursor? = null
         val ids = mutableSetOf<String>()
+        // Read pending first: the engine publishes the history before acknowledging an observation.
+        for (event in OfflineMangaReads.pending(rootDir, source, comicId)) {
+            val pos = MangaShortcutPosition.from(event)
+            catalog.resolveReadId(pos.id, "")?.let(ids::add)
+            val ts = event.getDouble("ts")
+            if (ts > (newest?.at ?: Double.NEGATIVE_INFINITY)) newest = FileCursor(ts, false, pos)
+        }
+        if (!history.exists()) return MangaFileHistory(ids, newest?.position, newest?.at ?: 0.0)
         val decoder = Charsets.UTF_8.newDecoder()
         JsonReader(java.io.InputStreamReader(history.inputStream(), decoder).buffered()).use { reader ->
             reader.beginObject()

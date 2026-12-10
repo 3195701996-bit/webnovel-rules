@@ -201,6 +201,11 @@ def _load_persisted_state():
     现在统一由运行时初始化钩子调用（桌面与移动同一条链）。"""
     from server.state import load_persisted_state
     load_persisted_state()
+    try:
+        _manga_api.commit_offline_reads()
+    except (ValueError, OSError) as error:
+        # Keep the service available for recovery; history and favorites retry before use.
+        app.logger.warning("离线漫画阅读记录待恢复：%s", type(error).__name__)
     return {"ok": True}
 
 

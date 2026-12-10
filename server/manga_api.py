@@ -1363,6 +1363,86 @@ def _store_canonical_identity(mapping, source, comic_id, value, *, identity_rows
     return mapping
 
 
+_offline_reads_lock = threading.Lock()
+
+
+def _merge_offline_reads(history, observations):
+    by_work = {}
+    for event in observations:
+        source, cid = event["source"], event["comic_id"]
+        key = manga_identity_source(source), _norm_comic_id(source, cid)
+        by_work.setdefault(key, []).append(event)
+    for (source, cid), events in by_work.items():
+        rows = _manga_identity_rows(history, source, cid)
+        record = _merge_identity_values(rows, retain_current_read=True)
+        ids = set(record.get("read_chapter_ids") or [])
+        chapters = {_read_record_key(r): r for r in record.get("read_chapters") or []}
+        events.sort(key=lambda e: e["ts"])
+        for event in events:
+            chapter_id = event["chapter_id"]
+            ids.add(chapter_id)
+            chapter = chapters.setdefault(("id", chapter_id), {"id": chapter_id})
+            if not chapter.get("label") or event["ts"] > _safe_timestamp(record.get("ts")):
+                chapter["label"] = event["chapter_label"]
+            if record.get("position_claimed") and chapter_id == record.get("chapter_id"):
+                chapter["confirmed_id"] = True
+        latest = events[-1]
+        channel = record.get("transport_source") or latest["source"]
+        if latest["ts"] > _safe_timestamp(record.get("ts")):
+            record.update({k: latest[k] for k in ("idx", "pos", "chapter_id", "chapter_label", "ts")})
+            record.pop("position_claimed", None)
+            channel = latest["source"]
+        if not record.get("title"):
+            record["title"] = latest.get("title") or cid
+        record.update(read_chapter_ids=sorted(ids), read_chapters=list(chapters.values()))
+        _store_canonical_identity(history, channel, cid, record, identity_rows=rows)
+    return history
+
+
+def commit_offline_reads():
+    folder = Path(MANGA_DIR, "_offline_reads")
+    if not folder.is_dir():
+        return
+    with _offline_reads_lock:
+        files, events = [], []
+        for path in folder.glob("*.json"):
+            try:
+                event = json.loads(path.read_bytes())
+            except FileNotFoundError:
+                continue  # Android has already published a newer page in this chapter.
+            if (not isinstance(event, dict) or
+                    any(not isinstance(event.get(k), str) or not event[k]
+                        for k in ("source", "comic_id", "chapter_id", "pos")) or
+                    not isinstance(event.get("chapter_label"), str) or
+                    type(event.get("idx")) is not int or event["idx"] < 0 or
+                    type(event.get("ts")) not in (int, float) or
+                    not math.isfinite(event["ts"]) or event["ts"] <= 0):
+                raise InvalidProgressStore("离线阅读记录异常")
+            events.append(event)
+            files.append(path)
+        if events:
+            update_json(MANGA_HISTORY_FILE, lambda h: _merge_offline_reads(h, events),
+                        {}, require_mapping=True)
+            # A crash after the atomic write replays the same read IDs and timestamp.
+            # Every new observation has a different filename, even for the same chapter.
+            for path in files:
+                path.unlink(missing_ok=True)
+
+
+@bp.before_request
+def _restore_offline_reads():
+    if request.endpoint not in {
+        "manga.api_manga_history", "manga.api_manga_history_save", "manga.api_manga_favorites",
+        "manga.api_manga_library", "manga.api_manga_detail", "manga.api_manga_inbox",
+        "manga.api_manga_favorites_check_updates",
+    }:
+        return
+    try:
+        commit_offline_reads()
+    except (ValueError, OSError):
+        return jsonify(error="离线阅读记录尚未合并，请检查阅读历史和存储后重试", recoverable=True), 503
+
+
 def _manga_read_id_set(history, chapters):
     """Resolve durable read identities against today's catalog.
 
@@ -4820,6 +4900,7 @@ def _favorite_check_history():
     Doing so would persist a false unread count for every chapter. The file
     is user data; the GET endpoint already reports corruption as recoverable.
     """
+    commit_offline_reads()
     return read_progress_map(MANGA_HISTORY_FILE)
 
 

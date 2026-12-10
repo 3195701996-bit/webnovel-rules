@@ -32,6 +32,14 @@ P50 取中位数，P95 取 20 次中的第 19 个升序值。模拟器分辨率 
 
 加入此修复后真机重跑全部 10 项离线漫画界面用例均通过。该轮 5,000 章样书首次打开 1,549 毫秒，单次返回 176 毫秒，点末章至像素核对 362 毫秒。上表保留此前 20 次的分布，两次首次打开分别计时。
 
+## 离线跳读与收藏未读数
+
+在 iQOO V2304A 独立安装包中，准备 31 话的样书，保存第 1–13、19–30 话的阅读记录，再回到第 12 话第 2 页。强制停止测试包后，在新进程中逐个核对 25 个已读章节 ID 和续读原页。启动内置服务，在「书架 → 收藏」核对该样书封面的「未读 6」。同时核对接口返回的首个未读章节是第 14 话。剩余六话是第 14–18 话和第 31 话。
+
+大样本由[跨进程用例](../../app/src/androidTest/java/com/webnovel/mobile/OfflineMangaReadHandoffTest.kt)写入本地阅读记录。用同一个全新的 `offlineReadBook=offline-read-数字`，先运行 `offlineReadPhase=save`，强制停止独立测试包后再运行 `offlineReadPhase=restore`。另一组[阅读器操作](../../app/src/androidTest/java/com/webnovel/mobile/OfflineMangaNextUnreadUiTest.kt)实际打开页图、跳章、回读和退出重进，验证解码失败的图片和无痕阅读都未产生已读记录。
+
+[服务端恢复用例](../../../tests/test_manga_progress_identity.py)覆盖损坏历史修复后的重试、在线已读位置较新、已提交记录再次送达，以及合并时又读了下一页。恢复时按章节身份合并，最新一次阅读决定续读位置。
+
 ## 复查
 
 [Android 界面用例](../../app/src/androidTest/java/com/webnovel/mobile/OfflineMangaNextUnreadUiTest.kt)覆盖续读、选章、同名版本与大目录。运行其中的 `largeIncompleteManifestOpensLastChapterFromDiskDetail`，分别传入 instrumentation 参数 `scaleChapters=100/1000/5000`（每次选一个值）和 `scaleWarmSamples=20`，可取得每次测量值。[文件目录用例](../../app/src/test/java/com/webnovel/mobile/OfflineMangaNextUnreadTest.kt)覆盖分散存储的完整章节、缺页、同名歧义和修复临时目录。

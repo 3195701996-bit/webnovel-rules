@@ -52,7 +52,7 @@ internal object WidgetBookTitle {
     }
 }
 
-/** The fallback reader is read-only. Its widget cursor never writes engine progress or read IDs. */
+/** Single cross-book cursor used by the launcher widget. */
 internal object WidgetDiskReading {
     private fun storage(root: File) = AtomicFile(File(root, "recent_widget_position.json"))
 
@@ -79,13 +79,19 @@ internal object WidgetDiskReading {
 }
 
 @Composable
-internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter: String, label: String,
-                                          list: LazyListState, count: Int, chapterIndex: Int = 0, originalPage: (Int) -> Int = { it + 1 }, selectedSlot: () -> Int? = { null }) {
+internal fun RememberOfflineWidgetPosition(
+    key: String, manga: Boolean, chapter: String, label: String, list: LazyListState, count: Int,
+    chapterIndex: Int = 0, originalPage: (Int) -> Int = { it + 1 }, bookTitle: String = "",
+    retry: Int = 0, onSaveFailure: (Boolean) -> Unit = {}, decodedSlot: (Int) -> Boolean = { true },
+    selectedSlot: () -> Int? = { null },
+) {
     if (LocalPrivateReading.current) return
     val ctx = LocalContext.current
     val original = androidx.compose.runtime.rememberUpdatedState(originalPage)
+    val failure = androidx.compose.runtime.rememberUpdatedState(onSaveFailure)
+    val decoded = androidx.compose.runtime.rememberUpdatedState(decodedSlot)
     val selected = androidx.compose.runtime.rememberUpdatedState(selectedSlot)
-    LaunchedEffect(ctx, key, chapter, list, count, chapterIndex) {
+    LaunchedEffect(ctx, key, chapter, list, count, chapterIndex, retry) {
         if (count == 0) return@LaunchedEffect
         snapshotFlow {
             val guided = selected.value()
@@ -94,14 +100,14 @@ internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter:
             else if (manga && key.startsWith("komga:") && !list.canScrollForward &&
                 (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) count - 1
             else list.firstVisibleItemIndex.takeIf { it in 0 until count }
-            slot?.let { if (manga) original.value(it) else it }
+            slot?.takeIf(decoded.value)?.let { if (manga) original.value(it) else it }
         }.filterNotNull().collect { index ->
             // Round up to reproduce this paragraph under the reader's floor(pct * count / 100).
             val row = if (manga) JSONObject().put("chapter_id", chapter).put("chapter_label", label)
                 .put("pos", EngineData.mangaPos(label, index))
             else JSONObject().put("chapter_url", chapter).put("name", label)
                 .put("pct", ((index * 100L + count - 1) / count).coerceAtMost(100).toInt())
-            withContext(Dispatchers.IO) {
+            val failed = withContext(Dispatchers.IO) {
                 try {
                     val root = OfflineStore.runtimeDir(ctx)
                     if (manga && key.startsWith("komga:")) {
@@ -109,12 +115,16 @@ internal fun RememberOfflineWidgetPosition(key: String, manga: Boolean, chapter:
                         val title = WidgetBookTitle.read(File(root, "manga/downloads/komga/$work/_info.json"), manga = true)
                         HomeLibraryProgress.get(ctx).fromDisk(work, chapterIndex, row, title.orEmpty())
                     }
+                    if (manga) OfflineMangaReads.record(root, key.substringBefore(':'), key.substringAfter(':'), chapterIndex, row, bookTitle)
                     WidgetDiskReading.save(root, key, manga, row)
                     RecentReadingWidget.refresh(ctx)
+                    false
                 } catch (e: java.io.IOException) {
                     android.util.Log.w("RecentReadingWidget", "无法记录离线阅读位置", e)
+                    true
                 }
             }
+            failure.value(failed)
         }
     }
 }

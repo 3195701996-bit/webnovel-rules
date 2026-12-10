@@ -1,5 +1,6 @@
 package com.webnovel.mobile
 
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasText
@@ -16,7 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 
 /** 测试夹具写入后回到根书架，并进入下载内容所在的「已缓存」分栏。 */
-internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openCachedShelf() {
+internal fun ComposeTestRule.openCachedShelf() {
     // Activity.recreate() is used by fixtures so the app reloads files written in @Before.
     // Wait for the root tab's visible label, then select its navigation item. The icon's
     // contentDescription is merged with the label and is not a reliable separate selector.

@@ -997,3 +997,76 @@ def test_local_only_history_migration_survives_label_only_read_and_alias_upgrade
     record = read_record()
     assert record["chapter_id"] == "" and record["chapter_label"] == "第1卷"
     assert set(record["read_chapter_ids"]) == {"v1", "ch1", "ch2"}
+
+
+def test_android_offline_read_receipts_survive_failure_and_replay(client, library_comic, monkeypatch):
+    mapi, root, _, cache = library_comic
+    cid = CID + "_offline"
+    history = root / "_history.json"
+    favorites = root / "_favorites.json"
+    monkeypatch.setattr(mapi, "MANGA_HISTORY_FILE", str(history))
+    monkeypatch.setattr(mapi, "MANGA_FAV_FILE", str(favorites))
+    favorites.write_text(json.dumps({f"{SRC}:{cid}": {"title": "离线阅读", "ts": 5}}))
+    catalog = cache / SRC / cid
+    catalog.mkdir(parents=True)
+    chapters = [{"id": str(i), "name": f"第{i}话"} for i in range(1, 32)]
+    (catalog / "_info_full.json").write_text(json.dumps({"data": {"chapters": chapters}}))
+
+    pending = root / "_offline_reads"
+    pending.mkdir()
+    def observation(i, ts, page=1):
+        event = dict(source=SRC, comic_id=cid, chapter_id=str(i), chapter_label=f"第{i}话",
+                     idx=i-1, pos=f"第{i}话 P{page}", ts=ts)
+        path = pending / f"{ts}.json"
+        path.write_text(json.dumps(event))
+        return path
+    for n in [*range(1, 14), *range(19, 31)]:
+        observation(n, n)
+    last = observation(12, 60, page=7)
+    retry = last.read_bytes()
+    history.write_text("{")
+    assert client.get("/api/manga/favorites").status_code == 503
+    assert history.read_text() == "{" and last.read_bytes() == retry
+    history.write_text("{}")
+    favorite, = client.get("/api/manga/favorites").get_json()["favorites"]
+    assert (favorite["unread_count"], favorite["first_unread_id"]) == (6, "14")
+    assert not list(pending.glob("*.json"))
+    key = f"copymanga:{cid}"
+    record = json.loads(history.read_text())[key]
+    assert (record["chapter_id"], record["pos"], record["ts"]) == ("12", "第12话 P7", 60)
+    # An older receipt can arrive again after an online read. It must not move the cursor.
+    assert client.post("/api/manga/history", json=dict(source=SRC, comic_id=cid, idx=19,
+                       pos="第20话 P2", chapter_id="20", chapter_label="第20话")).get_json()["ok"]
+    last.write_bytes(retry)
+    observation(14, 61)
+    favorite, = client.get("/api/manga/favorites").get_json()["favorites"]
+    assert (favorite["unread_count"], favorite["first_unread_id"]) == (5, "15")
+    record = json.loads(history.read_text())[key]
+    assert record["pos"] == "第20话 P2"
+    assert len(record["read_chapter_ids"]) == len(record["read_chapters"]) == 26
+
+
+def test_new_offline_page_survives_acknowledging_an_older_file(client, library_comic, monkeypatch):
+    mapi, root, _, _ = library_comic
+    history = root / "_history.json"
+    monkeypatch.setattr(mapi, "MANGA_HISTORY_FILE", str(history))
+    pending = root / "_offline_reads"
+    pending.mkdir()
+    event = dict(source=SRC, comic_id=CID, chapter_id="ch2", chapter_label="第2话", idx=1,
+                 pos="第2话 P1", ts=2, title="离线样书")
+    (pending / "old.json").write_text(json.dumps(event))
+    new = pending / "new.json"
+    commit = mapi.update_json
+
+    def commit_and_turn_page(*args, **kwargs):
+        value = commit(*args, **kwargs)
+        new.write_text(json.dumps(dict(event, pos="第2话 P3", ts=3)))
+        return value
+
+    with monkeypatch.context() as patch:
+        patch.setattr(mapi, "update_json", commit_and_turn_page)
+        mapi.commit_offline_reads()
+    assert [p.name for p in pending.iterdir()] == ["new.json"]
+    row, = client.get(f"/api/manga/history?source={SRC}&comic_id={CID}").get_json()["history"]
+    assert (row["pos"], row["title"], row["read_chapter_ids"]) == ("第2话 P3", "离线样书", ["ch2"])
+    assert not list(pending.iterdir())
