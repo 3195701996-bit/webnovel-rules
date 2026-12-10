@@ -1,0 +1,66 @@
+{
+  "tested_at": "2026-12-11 01:50:05",
+  "keyword": "",
+  "profile": "mobile",
+  "items": [
+    {
+      "key": "xkcd",
+      "name": "xkcd（英文短篇）",
+      "status": "verified",
+      "reason": "",
+      "tested_at": "2026-12-11 01:49:55",
+      "stages": {
+        "search": {
+          "ok": true,
+          "ms": 8486,
+          "count": 3,
+          "detail": "搜索到 3 部",
+          "sample": {
+            "id": "1987",
+            "title": "Python Environment"
+          }
+        },
+        "detail": {
+          "ok": true,
+          "ms": 1190,
+          "count": 1,
+          "detail": "目录 1 话",
+          "has_info": true,
+          "sample": {
+            "id": "1987",
+            "name": "Python Environment"
+          }
+        },
+        "images": {
+          "ok": true,
+          "ms": 385,
+          "count": 1,
+          "bytes": 52253,
+          "format": "png",
+          "http": 200,
+          "width": 492,
+          "height": 487,
+          "detail": "1 张，首图 52253 字节（png，492 × 487）"
+        }
+      },
+      "keyword": "Python",
+      "ledger": {
+        "status": "supported",
+        "reason": "",
+        "transport": {
+          "api": "ok",
+          "image": "curl_cffi"
+        }
+      },
+      "job_id": "91c7dbb2c9c041cbbe7afbed88caaf18",
+      "history": [
+        {
+          "tested_at": "2026-12-11 01:41:08",
+          "status": "verified",
+          "last_ok": "images",
+          "reason": ""
+        }
+      ]
+    }
+  ]
+}

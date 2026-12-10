@@ -1,0 +1,122 @@
+{
+  "tested_at": "2026-12-11 01:49:54",
+  "keyword": "",
+  "profile": "mobile",
+  "last_batch": [
+    "zh.wikisource.org"
+  ],
+  "items": [
+    {
+      "uid": "www.aozora.gr.jp",
+      "name": "青空文库（日文小说）",
+      "status": "verified",
+      "reason": "",
+      "tested_at": "2026-12-11 01:48:30",
+      "stages": {
+        "search": {
+          "ok": true,
+          "ms": 88,
+          "count": 1,
+          "detail": "搜索到 1 条",
+          "sample": {
+            "name": "走れメロス",
+            "book_url": "https://www.aozora.gr.jp/cards/000035/card1567.html"
+          }
+        },
+        "toc": {
+          "ok": true,
+          "ms": 7935,
+          "count": 1,
+          "attempts": 1,
+          "detail": "目录 1 章",
+          "sample": {
+            "name": "走れメロス",
+            "url": "https://www.aozora.gr.jp/cards/000035/files/1567_14913.html#opening"
+          }
+        },
+        "content": {
+          "ok": true,
+          "ms": 32,
+          "chars": 9891,
+          "excerpt": "メロスは激怒した。必ず、かの邪智暴虐の王を除かなければならぬと決意した。メロスには政治がわからぬ。メロスは、村の牧人である。笛を吹き、羊と遊んで暮して来た。けれども邪悪に対しては、人一倍に敏感であった。きょう未明メロスは村を出発し、野を越え",
+          "quality_ok": true,
+          "quality_issues": [],
+          "detail": "正文 9891 字",
+          "sample": {
+            "name": "走れメロス",
+            "url": "https://www.aozora.gr.jp/cards/000035/files/1567_14913.html#opening"
+          }
+        }
+      },
+      "keyword": "走れメロス",
+      "job_id": "4a8b02ce30404cef8ec124d4b8dce52e",
+      "history": [
+        {
+          "tested_at": "2026-12-11 01:37:18",
+          "status": "verified",
+          "last_ok": "content",
+          "reason": ""
+        },
+        {
+          "tested_at": "2026-12-11 01:25:49",
+          "status": "verified",
+          "last_ok": "content",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "uid": "zh.wikisource.org",
+      "name": "中文维基文库（古典小说选本）",
+      "status": "verified",
+      "reason": "",
+      "tested_at": "2026-12-11 01:49:45",
+      "stages": {
+        "search": {
+          "ok": true,
+          "ms": 0,
+          "count": 1,
+          "detail": "搜索到 1 条",
+          "sample": {
+            "name": "三國演義",
+            "book_url": "https://zh.wikisource.org/wiki/%E4%B8%89%E5%9C%8B%E6%BC%94%E7%BE%A9"
+          }
+        },
+        "toc": {
+          "ok": true,
+          "ms": 4498,
+          "count": 123,
+          "attempts": 1,
+          "detail": "目录 123 章",
+          "sample": {
+            "name": "序",
+            "url": "https://zh.wikisource.org/wiki/%E4%B8%89%E5%9C%8B%E6%BC%94%E7%BE%A9/%E5%BA%8F"
+          }
+        },
+        "content": {
+          "ok": true,
+          "ms": 5402,
+          "chars": 4739,
+          "excerpt": "詞曰：\n\n滾滾長江東逝水，浪花淘盡英雄。\n是非成敗轉頭空：青山依舊在，幾度夕陽紅。\n白髮漁樵江渚上，慣看秋月春風。\n一壺濁酒喜相逢：古今多少事，都付笑談中。\n\n話說天下大勢，分久必合，合久必分。周末七國分爭，併入於秦。及秦滅之後，楚、漢分爭",
+          "quality_ok": true,
+          "quality_issues": [],
+          "detail": "正文 4739 字",
+          "sample": {
+            "name": "第一回",
+            "url": "https://zh.wikisource.org/wiki/%E4%B8%89%E5%9C%8B%E6%BC%94%E7%BE%A9/%E7%AC%AC001%E5%9B%9E"
+          }
+        }
+      },
+      "keyword": "三国演义",
+      "job_id": "d10d15a4444d44b9928f114bc0eeda23",
+      "history": [
+        {
+          "tested_at": "2026-12-11 01:39:01",
+          "status": "partial",
+          "last_ok": "toc",
+          "reason": "正文阶段失败：ConnectionError: ('Connection aborted.', ConnectionAbortedError(103, 'Software caused connection abort'))"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,26 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PublicCatalogTest {
+    private fun foregroundLiveCandidate() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        check(ctx.packageName.endsWith(".inboxqa"))
+        // Long live-source tests represent foreground use. On the iQOO the normal
+        // background start was ignored, while startActivitySync waited indefinitely.
+        val launch = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+            "am start -n ${ctx.packageName}/com.webnovel.mobile.MainActivity")
+        val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(launch)
+            .bufferedReader().use { it.readText() }
+        check(!output.contains("Error:")) { output }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val end = android.os.SystemClock.elapsedRealtime() + 10_000
+        while (automation.rootInActiveWindow?.packageName?.toString() != ctx.packageName &&
+            android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(100)
+        check(automation.rootInActiveWindow?.packageName?.toString() == ctx.packageName) {
+            "候选应用未进入前台，不能把后台等待计作来源耗时"
+        }
+        liveStep("候选应用已在前台")
+    }
+
     private fun liveStep(stage: String) {
         InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply {
             putString("stream", "\nPUBLIC_CATALOG " + stage + "\n")
@@ -342,6 +362,7 @@ class PublicCatalogTest {
     @Test fun classicEditionsUseTheirOwnChapterFiles(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
         liveStep("准备候选引擎")
         val gateway = EngineGateway(ctx)
         try {
@@ -447,6 +468,7 @@ class PublicCatalogTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
         assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
         liveStep("准备候选引擎")
         val gateway = EngineGateway(ctx)
         try {
@@ -464,12 +486,14 @@ class PublicCatalogTest {
                     if (!report.getBoolean("running")) {
                         assertEquals(job, report.getString("record_job_id"))
                         assertTrue(report.toString(), report.getString("excerpt").contains("メロスは激怒した"))
+                        liveStep("青空样章正文首句已核对")
                         break
                     }
                     delay(700)
                 }
             }
             val body = JSONObject().put("source_uid", source)
+            liveStep("开始读取吾輩は猫である目录")
             val toc = gateway.httpPost(port, "/api/search-toc",
                 body.put("book_url", "https://www.aozora.gr.jp/cards/000148/card789.html").toString())
             assertTrue(toc.body.take(120), toc.ok)
@@ -501,6 +525,7 @@ class PublicCatalogTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
         assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
         liveStep("准备候选引擎")
         val gateway = EngineGateway(ctx)
         try {
@@ -512,37 +537,69 @@ class PublicCatalogTest {
                 val novel = prefix == "/api/sources"
                 val options = JSONObject().put(if (novel) "uids" else "keys", JSONArray().put(id))
                     .put("limit", 1).put("skip_verified_days", 0)
-                assertTrue(gateway.httpPost(port, "$prefix/verify", options.toString()).ok)
+                val startResponse = gateway.httpPost(port, "$prefix/verify", options.toString())
+                assertTrue(startResponse.body, startResponse.ok)
+                val accepted = JSONObject(startResponse.body)
+                assertTrue("$id 自检未启动：$accepted", accepted.optBoolean("started"))
+                val jobId = accepted.getString("job_id")
                 val row = withTimeout(160_000) {
                     while (true) {
                         delay(500)
                         val result = gateway.httpText(port, "$prefix/verify/status")
-                        if (JSONObject(result.body).optString("status") != "running") break
+                        assertTrue(result.body, result.ok)
+                        val status = JSONObject(result.body)
+                        assertEquals("来源自检任务已改变", jobId, status.getString("job_id"))
+                        if (status.optString("status") != "running") {
+                            assertEquals(status.toString(), "done", status.getString("status"))
+                            break
+                        }
                     }
                     val rows = JSONObject(gateway.httpText(port, "$prefix/verify/results").body).getJSONArray("items")
                     (0 until rows.length()).map { rows.getJSONObject(it) }
-                        .first { it.optString(if (novel) "uid" else "key") == id }
+                        .firstOrNull { it.optString(if (novel) "uid" else "key") == id && it.optString("job_id") == jobId }
+                        ?: throw AssertionError("$id 当前任务 $jobId 未保存结果：$rows")
                 }
                 outcomes.add(row.optString("status"))
                 liveStep("$id ${row.optString("status")}")
                 android.util.Log.i("CatalogAcceptance", "$id ${row.optString("status")} ${row.optString("reason").take(120)}")
             }
+            if (outcomes.lastOrNull() == "verified") downloadXkcdChapter(gateway, port)
             assertEquals(listOf("verified", "verified"), outcomes)
-            val path = "/api/manga/xkcd/353"
-            val start = gateway.httpPost(port, "$path/download",
-                JSONObject().put("title", "Python").put("chapters", JSONArray().put("353")).toString())
-            assertTrue(start.ok)
-            withTimeout(100_000) {
-                while (true) {
-                    val local = gateway.httpText(port, "$path?catalog=local")
-                    if (local.ok && JSONObject(local.body).optJSONArray("downloaded")?.optString(0) == "353") break
-                    delay(1000)
-                }
-            }
-            val folder = java.io.File(ctx.filesDir, "runtime/manga/downloads/xkcd/353/353")
-            val picture = folder.listFiles().orEmpty().first { it.name.substringBefore('.').all(Char::isDigit) }
-            assertTrue(android.graphics.BitmapFactory.decodeFile(picture.absolutePath).width > 0)
         } finally { gateway.close() }
+    }
+
+    @Test fun xkcdDownloadsAndDecodesOriginal(): Unit = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
+        val gateway = EngineGateway(ctx)
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            downloadXkcdChapter(gateway, gateway.currentEndpoint()!!.port)
+        } finally { gateway.close() }
+    }
+
+    private suspend fun downloadXkcdChapter(gateway: EngineGateway, port: Int) {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val path = "/api/manga/xkcd/353"
+        val start = gateway.httpPost(port, "$path/download",
+            JSONObject().put("title", "Python").put("chapters", JSONArray().put("353")).toString())
+        assertTrue(start.ok)
+        withTimeout(100_000) {
+            while (true) {
+                val local = gateway.httpText(port, "$path?catalog=local")
+                if (local.ok && JSONObject(local.body).optJSONArray("downloaded")?.optString(0) == "353") break
+                delay(1000)
+            }
+        }
+        val folder = java.io.File(ctx.filesDir, "runtime/manga/downloads/xkcd/353/353")
+        val picture = folder.listFiles().orEmpty().first { it.name.substringBefore('.').all(Char::isDigit) }
+        val decoded = android.graphics.BitmapFactory.decodeFile(picture.absolutePath)
+            ?: throw AssertionError("xkcd 下载文件无法解码")
+        try {
+            assertTrue(decoded.width > 0 && decoded.height > 0)
+            liveStep("xkcd 353 本地图片已解码 ${decoded.width}x${decoded.height}")
+        } finally { decoded.recycle() }
     }
 
     @Test fun mangaDexSearchOpensRealPage(): Unit = runBlocking {
