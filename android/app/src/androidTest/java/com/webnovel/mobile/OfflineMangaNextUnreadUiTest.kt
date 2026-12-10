@@ -1,5 +1,7 @@
 package com.webnovel.mobile
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.toPixelMap
 import android.content.ContextWrapper
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Button
@@ -65,7 +67,7 @@ class OfflineMangaNextUnreadUiTest {
         if (::files.isInitialized) files.deleteRecursively()
     }
 
-    private fun openReader() {
+    private fun openReader(initialTitle: String = "第一卷 · 1/5") {
         rule.activityRule.scenario.onActivity { activity ->
             val isolated = object : ContextWrapper(activity) {
                 override fun getFilesDir(): File = files
@@ -80,7 +82,7 @@ class OfflineMangaNextUnreadUiTest {
                 }
             }
         }
-        at("第一卷 · 1/5")
+        at(initialTitle)
     }
 
     private fun at(label: String) {
@@ -132,6 +134,36 @@ class OfflineMangaNextUnreadUiTest {
         val actual = snapshot()
         assertEquals("离线目录中的文件", expected.keys, actual.keys)
         for ((name, digest) in expected) assertEquals("文件内容 $name", digest, actual.getValue(name))
+    }
+
+    @Test fun switchingBetweenSameNamedEditionsDisplaysTheirOwnPixels() {
+        val root = File(files, "runtime/manga/downloads")
+        File(root, "copymanga/series").deleteRecursively()
+        fun edition(alias: String, id: String, group: String, color: Int) {
+            val book = File(root, "$alias/series")
+            val dir = File(book, id).apply { mkdirs() }
+            val row = JSONObject().put("id", id).put("name", "第41话").put("group", group)
+            File(book, "_info.json").writeText(JSONObject().put("chapters", JSONArray().put(row)).toString())
+            val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(color)
+            File(dir, "0000.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        edition("copymanga", "a", "初版", android.graphics.Color.RED)
+        edition("copymanga_web", "b", "修订版", android.graphics.Color.BLUE)
+        fun checkColor(red: Boolean) {
+            rule.waitUntil(10_000) {
+                val pixels = rule.onNodeWithContentDescription("0000.png").captureToImage().toPixelMap()
+                val color = pixels[pixels.width / 2, pixels.height / 2]
+                if (red) color.red > 0.9f && color.blue < 0.1f else color.blue > 0.9f && color.red < 0.1f
+            }
+        }
+        openReader("第41话 · 1/2")
+        checkColor(true)
+        nextUnread()
+        at("第41话 · 2/2")
+        checkColor(false)
+        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
     }
 
     @Test fun controllerChapterStepAndMenuPreserveOfflineHistory() {

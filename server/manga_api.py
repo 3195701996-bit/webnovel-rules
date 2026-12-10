@@ -1748,6 +1748,10 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
             if "resume" in _payload:
                 _old_ids = [c.get("id") for field in ("volumes", "chapters")
                             for c in _payload.get(field) or ()]
+            if source in ("copymanga", "copymanga_web") and ("volumes" in _payload or "chapters" in _payload):
+                from engine.manga.download_manager import repair_volume_groups
+                _payload["volumes"], _payload["chapters"] = repair_volume_groups(
+                    _payload.get("volumes") or [], _payload.get("chapters") or [])
             for field in ("volumes", "chapters"):
                 if field in _payload and source != CBZ_SOURCE:
                     rows = _payload[field]

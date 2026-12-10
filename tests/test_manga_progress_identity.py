@@ -871,23 +871,25 @@ def test_old_cached_combined_episode_order_is_repaired_without_deleting_data(
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_text(json.dumps({"ts": time.time(), "data": {
         "title": "旧缓存", "source": SRC, "comic_id": CID,
-        "volumes": [{"id": "v2", "name": "第2卷"}, {"id": "v1", "name": "第1卷"}],
+        "volumes": [{"id": "v2", "name": "第2卷"}, {"id": "v1", "name": "第1卷"},
+                    {"id": "c4", "name": "第2卷 第4話"}, {"id": "extra", "name": "01卷番外"}],
         "chapters": [{"id": "c3", "name": "第03話"},
                      {"id": "c9", "name": "第09話"},
-                     {"id": "combined", "name": "第01-02话"}],
+                     {"id": "combined", "name": "第01-02话"}, {"id": "v3", "name": "Volume 3"}],
         "resume": {"index": 4, "matched_id": "combined"},
     }}, ensure_ascii=False), encoding="utf-8")
     before = cached.read_bytes()
-    expected = ["v1", "v2", "combined", "c3", "c9"]
+    expected = ["v1", "v2", "v3", "combined", "c3", "c4", "c9", "extra"]
     monkeypatch.setattr(mapi, "_downloaded_ids_for_chapters", lambda src, cid, chapters: ["ch1"])
     monkeypatch.setattr(mapi, "_partial_downloaded_ids_for_chapters", lambda src, cid, chapters: set())
     monkeypatch.setattr(mapi, "_resume_payload", lambda src, cid, chapters, downloaded:
-                        {"index": 2, "matched_id": "combined"} if [c["id"] for c in chapters] == expected else None)
+                        {"index": 3, "matched_id": "combined"} if [c["id"] for c in chapters] == expected else None)
     response = client.get(f"/api/manga/{SRC}/{CID}")
     assert response.status_code == 200
     data = response.get_json()
     assert [c["id"] for c in data["volumes"] + data["chapters"]] == expected
-    assert data["resume"]["index"] == 2
+    assert data["resume"]["index"] == 3
+    assert [c["id"] for c in data["volumes"]] == expected[:3]
     state._manga_catalog_invalidate(SRC, CID)
     assert [c["id"] for c in state._manga_cached_chapters(SRC, CID)] == expected
     assert cached.read_bytes() == before

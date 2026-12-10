@@ -578,6 +578,7 @@ object OfflineStore {
         private val aliases: Map<String, String>,
         val rightToLeft: Boolean = false,
         private val groups: Map<String, String> = emptyMap(),
+        private val exactIds: Set<String> = emptySet(),
     ) {
         val readingChapters by lazy {
             chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty()) }
@@ -599,7 +600,7 @@ object OfflineStore {
             val stable = stableId(id)
             if (stable in localIds) return stable
             if (id in labels || label.isBlank()) return null
-            return byLabel[mangaReadIdentityLabel(label)]?.takeIf { it in localIds }
+            return byLabel[mangaReadIdentityLabel(label)]?.takeIf { it in localIds && it !in exactIds }
         }
     }
 
@@ -725,18 +726,25 @@ object OfflineStore {
         // only when each alias has at most one row for that label; duplicate labels
         // within one catalog are ambiguous and must remain distinct.
         val idsByNameAndAlias = mutableMapOf<String, MutableMap<String, MutableSet<String>>>()
+        val groupByName = mutableMapOf<String, String>()
+        val ambiguousNames = mutableSetOf<String>()
+        val exactIds = mutableSetOf<String>()
         roots.forEach { root ->
             root.metadata.forEach { (id, row) ->
+                if (row.exactIdOnly) exactIds.add(id)
                 val name = mangaChapterIdentityName(row.sortName)
                 if (name.isNotEmpty()) {
-                    idsByNameAndAlias.getOrPut(name) { mutableMapOf() }
-                        .getOrPut(root.alias) { mutableSetOf() }.add(id)
+                    val ids = idsByNameAndAlias.getOrPut(name) { mutableMapOf() }
+                        .getOrPut(root.alias) { mutableSetOf() }
+                    ids.add(id)
+                    val group = mangaGroupIdentityName(row.group)
+                    val previousGroup = if (group.isEmpty()) null else groupByName.putIfAbsent(name, group)
+                    if (row.exactIdOnly || ids.size > 1 || (previousGroup != null && previousGroup != group)) {
+                        ambiguousNames.add(name)
+                    }
                 }
             }
         }
-        val ambiguousNames = idsByNameAndAlias.filterValues { byAlias ->
-            byAlias.values.any { it.size > 1 }
-        }.keys
         val ids = LinkedHashSet<String>()
         roots.forEach { root ->
             root.dir.listFiles().orEmpty().filter { it.isDirectory }
@@ -795,7 +803,7 @@ object OfflineStore {
         ))
         val direction = roots.firstNotNullOfOrNull { it.direction?.takeIf { d -> d == "rtl" || d == "ltr" } }
         return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById, direction == "rtl",
-            metadata.mapValues { it.value.group })
+            metadata.mapValues { it.value.group }, exactIds)
     }
 
     private data class MangaChapterMetadata(
@@ -807,6 +815,7 @@ object OfflineStore {
         val sortVolume: Double,
         val sortName: String,
         val group: String,
+        val exactIdOnly: Boolean,
     )
 
     /** Use the persisted source catalog for both completeness checks and volume-first reading. */
@@ -824,13 +833,17 @@ object OfflineStore {
                     val count = row.optInt("download_page_count", 0).takeIf { it > 0 }
                     put(id, MangaChapterMetadata(
                         ordinal = i,
-                        isVolume = isVolumeOnlyTitle(if (comicDir.parentFile?.name == "local_cbz") name.substringAfterLast('/') else name),
+                        isVolume = if (comicDir.parentFile?.name == "local_cbz")
+                            isVolumeOnlyTitle(name.substringAfterLast('/')) else sort.first == 1 && sort.third.isFinite(),
                         expectedPageCount = count,
                         sortCategory = sort.first,
                         sortNumber = sort.second,
                         sortVolume = sort.third,
                         sortName = name,
-                        group = row.optString("group"),
+                        group = row.optString("group").takeUnless { row.isNull("group") }.orEmpty(),
+                        exactIdOnly = row.optBoolean("local_archive") ||
+                            (row.optJSONObject("release")?.length() ?: 0) > 0 ||
+                            (!row.isNull("release_slot") && row.optString("release_slot").isNotBlank()),
                     ))
                 }
             }
@@ -847,6 +860,16 @@ object OfflineStore {
 
     private fun isVolumeOnlyTitle(title: String) = volumeOnlyTitle.matches(title.trim())
 
+    private const val CHAPTER_NUMERAL = """(?:\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"""
+    private val numberedEpisode = Regex("""第\s*($CHAPTER_NUMERAL)(?:\s*[-–—－~～]\s*$CHAPTER_NUMERAL)?\s*(?:话|話|回|章|集|话数|話数)""")
+    private val volumeMarker = Regex("""(?:第\s*)?($CHAPTER_NUMERAL)\s*[卷巻]|[卷巻]\s*($CHAPTER_NUMERAL)|Vol(?:ume)?\.?\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+    private val extraTitle = Regex(
+        "特别篇|特別篇|番外|休載|休载|贺图|賀圖|公告|通知|後記|后记|" +
+            "外传|外傳|小剧场|小劇場|总集篇|總集篇|设定集|設定集|插图|插圖|" +
+            "动画化|動畫化|纪念|紀念|预告|預告|附錄|附录|加筆|加笔|宣傳圖|宣传图|單本|单本|Extra\\b|OVA|SP\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val translatedEpisode = Regex(
         """^\s*(?:[eé]pisode|episodio|エピソード|제)\s*(\d+(?:\.\d+)?)\s*(?:화\s*)?(?=[:：]|$)""", RegexOption.IGNORE_CASE)
 
@@ -862,24 +885,17 @@ object OfflineStore {
             val number = match.groupValues.drop(1).first(String::isNotEmpty)
             return Triple(1, Double.POSITIVE_INFINITY, parseMangaNumber(number))
         }
-        val numeral = "(?:\\d+(?:\\.\\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
-        val episode = Regex("第\\s*($numeral)(?:\\s*[-–—－~～]\\s*$numeral)?\\s*(?:话|話|回|章|集|话数|話数)")
-            .find(name)?.groupValues?.getOrNull(1)?.let(::parseMangaNumber)
+        val episode = numberedEpisode.find(name)?.groupValues?.get(1)?.let(::parseMangaNumber)
             ?: translatedEpisode.find(name)?.groupValues?.get(1)?.toDoubleOrNull()
-        val volume = Regex("(?:第\\s*($numeral)\\s*[卷巻]|Vol\\.?\\s*(\\d+(?:\\.\\d+)?)|[卷巻]\\s*($numeral))", RegexOption.IGNORE_CASE)
-            .find(name)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
-            ?.let(::parseMangaNumber) ?: 0.0
-        if (episode != null) return Triple(0, episode, volume)
+        val volume = volumeMarker.find(name)?.groupValues?.drop(1)?.firstOrNull(String::isNotEmpty)
+            ?.let(::parseMangaNumber)
+        if (episode != null) return Triple(0, episode, volume ?: 0.0)
+        val extra = extraTitle.containsMatchIn(name)
+        if (volume != null && !extra) return Triple(1, Double.POSITIVE_INFINITY, volume)
 
         Regex("^\\s*(\\d+(?:\\.\\d+)?)\\s*$").find(name)?.let {
             return Triple(0, it.groupValues[1].toDoubleOrNull() ?: Double.POSITIVE_INFINITY, 0.0)
         }
-        val extra = Regex(
-            "特别篇|特別篇|番外|休載|休载|贺图|賀圖|公告|通知|後記|后记|" +
-                "外传|外傳|小剧场|小劇場|总集篇|總集篇|设定集|設定集|插图|插圖|" +
-                "动画化|動畫化|纪念|紀念|预告|預告|附錄|附录|單本|单本|OVA|SP\\b",
-            RegexOption.IGNORE_CASE,
-        ).containsMatchIn(name)
         if (!extra) {
             Regex("(?<![\\d.])(\\d{1,4})\\s*[-–—－]\\s*(\\d+)(?=[\\s(（)）]|$)")
                 .find(name)?.let {
@@ -993,6 +1009,11 @@ private fun mangaChapterIdentityName(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFKC)
         .trim().split(Regex("\\s+")).filter(String::isNotEmpty)
         .joinToString(" ").lowercase(Locale.ROOT)
+
+private fun mangaGroupIdentityName(value: String): String = when (val key = mangaChapterIdentityName(value)) {
+    "默认", "默認", "default", "正篇", "正片", "本篇", "主线", "主線" -> "default"
+    else -> key
+}
 
 private fun parseMangaNumber(token: String): Double {
     token.toDoubleOrNull()?.let { return it }

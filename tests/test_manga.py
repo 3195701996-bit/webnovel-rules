@@ -8,7 +8,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def test_shared_chapter_order_fixture_matches_server_canonical_catalog():
-    from engine.manga.download_manager import _is_volume_only, _sort_chapters
+    from engine.manga.base import Chapter
+    from server.state import _sort_split_chapters
+    from engine.manga.download_manager import is_catalog_volume, _sort_chapters
 
     fixture = (
         Path(__file__).resolve().parents[1]
@@ -17,10 +19,14 @@ def test_shared_chapter_order_fixture_matches_server_canonical_catalog():
     cases = json.loads(fixture.read_text(encoding="utf-8"))["cases"]
     for case in cases:
         sorted_rows = _sort_chapters(case["chapters"])
-        volumes = [row for row in sorted_rows if _is_volume_only(row["name"])]
-        episodes = [row for row in sorted_rows if not _is_volume_only(row["name"])]
+        volumes = [row for row in sorted_rows if is_catalog_volume(row["name"])]
+        episodes = [row for row in sorted_rows if not is_catalog_volume(row["name"])]
         actual = [row["id"] for row in volumes + episodes]
         assert actual == case["expected"], case["name"]
+
+        episodes, volumes = _sort_split_chapters([Chapter(row["id"], row["name"]) for row in case["chapters"]])
+        assert [row["id"] for row in volumes + episodes] == case["expected"], case["name"]
+        assert {row["id"] for row in volumes} == {row["id"] for row in case["chapters"] if row["kind"] == "volume"}
 
 
 def test_shared_manga_identity_fixture_matches_server_alias_contract():

@@ -11,11 +11,12 @@ import java.io.File
 class OfflineMangaNextUnreadTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun manifest(source: String, rows: List<Pair<String, String>>, media: Set<String>) {
+    private fun manifest(source: String, rows: List<Pair<String, String>>, media: Set<String>,
+                         annotate: (JSONObject) -> Unit = {}) {
         val dir = File(tmp.root, "manga/downloads/$source/book").apply { mkdirs() }
         val entries = JSONArray()
         for ((id, label) in rows) {
-            entries.put(JSONObject().put("id", id).put("name", label))
+            entries.put(JSONObject().put("id", id).put("name", label).also(annotate))
             if (id in media) File(dir, id).apply { mkdirs() }.resolve("0000.jpg")
                 .writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte()) + ByteArray(16))
         }
@@ -47,6 +48,52 @@ class OfflineMangaNextUnreadTest {
         assertEquals("c", catalog.resolveReadId("", "２至３話"))
         assertNull(catalog.resolveReadId("", "第2话"))
         assertNull(catalog.resolveReadId("", "第3话"))
+    }
+
+    @Test fun separateEditionsKeepTheirOwnPagesAndHistory() {
+        fun edition(alias: String, id: String, group: String) {
+            manifest(alias, listOf(id to "第41话"), setOf(id)) { it.put("group", group) }
+        }
+        edition("copymanga", "first", "初版")
+        edition("copymanga_web", "revised", "修订版")
+        val catalog = OfflineStore.mangaFileCatalog(tmp.root, "copymanga", "book")
+        assertEquals(mapOf("first" to "初版", "revised" to "修订版"),
+            catalog.readingChapters.associate { it.id to it.group })
+        for ((id, pages) in catalog.chapters) {
+            assertEquals(id, pages.single().parentFile?.name)
+            assertEquals(id, catalog.resolveReadId(id, "第41话"))
+        }
+        assertNull(catalog.resolveReadId("", "第41话"))
+        File(tmp.root, "manga/downloads/copymanga/book/first").deleteRecursively()
+        OfflineStore.invalidateMangaIndex(tmp.root, "copymanga", "book")
+        val remaining = OfflineStore.mangaFileCatalog(tmp.root, "copymanga", "book")
+        assertNull(remaining.resolveReadId("first", "第41话"))
+        assertNull(remaining.resolveReadId("", "第41话"))
+    }
+
+    @Test fun namedReleasesAndArchivedRowsRequireExactIds() {
+        val rows = listOf("edition" to "第1话", "slot" to "第2话", "archive" to "第3话")
+        manifest("copymanga", rows, rows.map { it.first }.toSet()) { row ->
+            when (row.getString("id")) {
+                "edition" -> row.put("release", JSONObject().put("language", "zh"))
+                "slot" -> row.put("release_slot", "slot-2")
+                "archive" -> row.put("local_archive", true)
+            }
+        }
+        manifest("copymanga_web", rows.dropLast(1).map { "old-" + it.first to it.second }, emptySet())
+        val catalog = OfflineStore.mangaFileCatalog(tmp.root, "copymanga", "book")
+        for ((id, label) in rows) {
+            assertEquals(id, catalog.resolveReadId(id, label))
+            assertNull(catalog.resolveReadId("old-$id", label))
+            assertNull(catalog.resolveReadId("", label))
+        }
+    }
+
+    @Test fun equivalentMainGroupNamesStillShareLegacyIds() {
+        manifest("copymanga", listOf("new" to "第2话"), setOf("new")) { it.put("group", "默認") }
+        manifest("copymanga_web", listOf("old" to "第2话"), emptySet()) { it.put("group", "正篇") }
+        val catalog = OfflineStore.mangaFileCatalog(tmp.root, "copymanga", "book")
+        assertEquals("new", catalog.resolveReadId("old", "第2话"))
     }
 
     @Test fun onlyIdentityAliasesOfTheSameWorkCanSupplyReadHistory() {

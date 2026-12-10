@@ -286,10 +286,14 @@ def _download_failure_reason(exc):
 _EXTRA_NAME_RE = _re.compile(
     r"特别篇|特別篇|番外|休載|休载|贺图|賀圖|公告|通知|後記|后记|"
     r"外传|外傳|小剧场|小劇場|总集篇|總集篇|设定集|設定集|插图|插圖|"
-    r"动画化|動畫化|纪念|紀念|预告|預告|附錄|附录|單本|单本|OVA|SP\b", _re.I)
+    r"动画化|動畫化|纪念|紀念|预告|預告|附錄|附录|加筆|加笔|宣傳圖|宣传图|單本|单本|Extra\b|OVA|SP\b", _re.I)
 
 
 _CHAPTER_NUMERAL = r"(?:\d+(?:\.\d+)?|[零〇一二两兩三四五六七八九十百廿卅]+)"
+_VOLUME_MARKER_RE = _re.compile(
+    r"(?:第\s*)?(" + _CHAPTER_NUMERAL + r")\s*[卷巻]"
+    r"|[卷巻]\s*(" + _CHAPTER_NUMERAL + r")"
+    r"|Vol(?:ume)?\.?\s*(\d+(?:\.\d+)?)", _re.I)
 _EPISODE_RE = _re.compile(r"第\s*(" + _CHAPTER_NUMERAL + r")(?:\s*[-–—－~～]\s*" + _CHAPTER_NUMERAL + r")?\s*(?:话|話|回|章|集|话数|話数)")
 
 _TRANSLATED_EPISODE_RE = _re.compile(
@@ -370,19 +374,12 @@ def _sort_chapters(chapters):
     def _num_key(ch):
         name = ch.get("name") or ""
         # 话号（第X话/話/回/章/集；繁简都要识别，否则"第01話"被误判为附加）
-        numeral = _CHAPTER_NUMERAL
         m = _episode_match(name)
         ep = chapter_number(m.group(1)) if m else None
-        # 卷号（第X卷/Vol.X/卷X）
-        m2 = _re.search(
-            r"(?:第\s*(" + numeral + r")\s*[卷巻]"
-            r"|Vol\.?\s*(\d+(?:\.\d+)?)"
-            r"|[卷巻]\s*(" + numeral + r"))",
-            name, _re.I,
-        )
+        m2 = _VOLUME_MARKER_RE.search(name)
         vol = chapter_number(next(value for value in m2.groups() if value)) if m2 else 0.0
         if ep is None:
-            if m2:
+            if m2 and not _EXTRA_NAME_RE.search(name):
                 # 整卷条目：无话号有卷号 → 排正片之后、附加之前
                 return [1, 1e12, vol, name]
             # 纯数字名（如 "1" / "1.5" / "12"）→ 当正片（部分源无"第X话"前缀）
@@ -438,6 +435,24 @@ def _is_volume_only(name):
     if not n:
         return False
     return bool(_VOL_ONLY_RE.fullmatch(n))
+
+
+def is_catalog_volume(name):
+    """Recognize numbered volumes with subtitles, excluding their episodes and extras."""
+    return bool(_VOLUME_MARKER_RE.search(name) and not _episode_match(name)
+                and not _EXTRA_NAME_RE.search(name))
+
+
+def repair_volume_groups(volumes, chapters):
+    """Keep opaque source assignments. Reclassify titles containing an explicit volume number."""
+    corrected_volumes, corrected_chapters = [], []
+    for rows, was_volume in ((volumes, True), (chapters, False)):
+        for row in rows:
+            title = row.get("name") or ""
+            volume = is_catalog_volume(title) if _VOLUME_MARKER_RE.search(title) else was_volume
+            (corrected_volumes if volume else corrected_chapters).append(row)
+    return corrected_volumes, corrected_chapters
+
 
 def filter_volume_only(chapters, sel_chapters=None):
     """兼容旧调用名，但不再剔除整卷阅读单元。

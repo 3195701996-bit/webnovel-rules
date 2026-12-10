@@ -1693,8 +1693,7 @@ def _sort_split_chapters(chapters):
     """章节列表 → (episodes, volumes)：统一按话号正序排序 + 卷/话分离。
     R47 收敛：_refresh_detail_cache 与 _api_detail_fallback 此前各抄一份。
     - 排序与下载任务 _sort_chapters 一致（修各适配器 reverse 策略不一的乱序）
-    - 含"卷"字样的条目归入 volumes（合集/整卷），其余为 chapters——
-      卷不参与话的阅读序列
+    - 整卷先读；带卷号的单话或番外保留在单话目录。
     """
     from engine.manga.komga import KomgaBook
     if chapters and isinstance(chapters[0], KomgaBook):
@@ -1706,18 +1705,10 @@ def _sort_split_chapters(chapters):
         ch_sorted = _sort_chapters(ch_sorted)
     except Exception:
         pass
+    from engine.manga.download_manager import is_catalog_volume
     volumes, episodes = [], []
-    try:
-        from engine.manga.download_manager import _is_volume_only
-    except Exception:
-        _is_volume_only = lambda _name: False
     for _c in ch_sorted:
-        _nm = _c.get("name") or ""
-        if (_is_volume_only(_nm) or
-                re.search(r"(?:第\s*[\d一二两兩三四五六七八九十百零〇廿卅]+\s*[卷巻]|"
-                          r"Vol\.?\s*\d+|[卷巻]\s*[\d一二两兩三四五六七八九十百零〇廿卅]+|"
-                          r"[\d一二两兩三四五六七八九十百零〇廿卅]+\s*[卷巻])",
-                          _nm, re.I)):
+        if is_catalog_volume(_c.get("name") or ""):
             volumes.append(_c)
         else:
             episodes.append(_c)
@@ -2159,6 +2150,9 @@ def _manga_cached_chapters(source, comic_id, *, fresh=False):
                 if source == "local_cbz":
                     from engine.manga.local_cbz import split_chapters
                     _volumes, _episodes = split_chapters(_episodes)
+                elif source == "copymanga":
+                    from engine.manga.download_manager import repair_volume_groups
+                    _volumes, _episodes = repair_volume_groups(_volumes, _episodes)
                 elif not _volumes and _episodes:
                     try:
                         from engine.manga.base import Chapter
