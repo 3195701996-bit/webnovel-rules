@@ -6,6 +6,7 @@
   const prev = document.querySelector('#prev'), next = document.querySelector('#next');
   const mode = document.querySelector('#mode');
   const single = document.querySelector('#single');
+  const progress = document.querySelector('#page-progress');
   const names = ['左上', '左下', '右上', '右下'];
   let page = 1, slot = 0, columns = false, overview = false, loaded = 0;
   try {
@@ -30,6 +31,8 @@
     mode.textContent = overview ? '返回原栏' : columns ? '查看整页' : '双栏阅读';
     single.hidden = !overview;
     mode.disabled = !ready;
+    progress.value = page;
+    progress.disabled = !ready || count <= 1;
     prev.disabled = !ready || overview || (page === 1 && (!part || slot === 0));
     next.disabled = !ready || overview || (page === count && (!part || slot === 3));
     fit();
@@ -68,8 +71,20 @@
   };
   single.onclick = () => { overview = false; columns = false; draw(); save(); };
   prev.onclick = () => step(-1); next.onclick = () => step(1);
+  progress.oninput = () => {
+    label.textContent = '跳到第 ' + progress.value + ' / ' + count + ' 页';
+  };
+  progress.onchange = () => {
+    const target = Number(progress.value);
+    if (progress.disabled || !Number.isInteger(target) || target < 1 || target > count) return;
+    const changed = target !== page;
+    page = target; slot = 0; overview = false;
+    if (changed) showPage();
+    else { draw(); save(); }
+  };
   window.addEventListener('keydown', e => {
-    if (document.querySelector('#pdf-search').open) return;
+    if (document.querySelector('#pdf-search').open ||
+        e.target.closest('input,textarea,select,button,a,[contenteditable]')) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1);
     }

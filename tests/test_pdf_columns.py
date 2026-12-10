@@ -83,3 +83,41 @@ def test_narrow_chrome_reads_pixels_in_column_order_and_returns(reader_browser, 
     quadrant(2)
     page.keyboard.press('ArrowLeft')
     quadrant(1)
+
+
+def test_pdf_progress_preview_commit_keyboard_and_reopen(reader_browser, tmp_path, monkeypatch):
+    from server import novel_api
+    monkeypatch.setattr(novel_api, "BOOKS_DIR", str(tmp_path / "books"))
+    base, page = reader_browser
+    page.set_viewport_size({"width": 360, "height": 760})
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(base + "/library?tab=downloaded")
+    page.locator("#local-book-file").set_input_files(str(FIXTURE))
+    page.get_by_role("link", name="打开作品").click()
+    slider = page.get_by_role("slider", name="PDF 原页进度")
+    mode = page.locator("#mode")
+    expect(slider).to_be_enabled()
+    mode.click()
+    page.locator("#next").click()
+    expect(page.locator("output")).to_have_text("第 1 / 2 页 · 左下")
+    pages = []
+    page.on("request", lambda r: pages.append(r.url) if "/api/pdf/" in r.url else None)
+    slider.evaluate("(s)=>{s.value='2';s.dispatchEvent(new Event('input',{bubbles:true}));}")
+    expect(page.locator("output")).to_have_text("跳到第 2 / 2 页")
+    assert pages == []
+    slider.dispatch_event("change")
+    expect(mode).to_be_enabled()
+    expect(page.locator("output")).to_have_text("第 2 / 2 页 · 左上")
+    assert len(pages) == 1 and pages[0].endswith("/page/2.png")
+    page.reload()
+    expect(slider).to_be_enabled()
+    expect(page.locator("output")).to_have_text("第 2 / 2 页 · 左上")
+    slider.focus()
+    page.keyboard.press("ArrowLeft")
+    expect(mode).to_be_enabled()
+    expect(page.locator("output")).to_have_text("第 1 / 2 页 · 左上")
+    page.screenshot(path=str(tmp_path / "pdf-progress-mobile.png"))
+    assert not errors
+    assert not page.locator("vite-error-overlay,nextjs-portal").count()
+    assert page.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")

@@ -78,6 +78,10 @@ class PdfColumnDeviceTest {
         assertEquals("1", Shell.run("settings get global airplane_mode_on").trim())
         val resolver = ctx.contentResolver
         val bytes = inst.context.assets.open(asset).use { it.readBytes() }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        // Each scenario starts at page one. Reimporting identical bytes deliberately
+        // retains progress in production, even when the fixture has a different filename.
+        ctx.getSharedPreferences("pdf_positions", 0).edit().remove("local_pdf_$digest").commit()
         if (android.os.Build.VERSION.SDK_INT < 29) {
             // Prepare a downloaded book via the production importer, then open its actual shelf card.
             val source = File(ctx.cacheDir, nameHint)
@@ -153,6 +157,29 @@ class PdfColumnDeviceTest {
         quadrant(2)
         ui.activityRule.scenario.recreate()
         quadrant(2)
+    }
+
+    @Test fun seekPhysicalPageResetsColumnAndSurvivesReaderRecreation() {
+        openFixture("pdf151/two-columns.pdf", "pdf151-seek.pdf", 2)
+        ui.onNodeWithText("双栏阅读").performClick()
+        quadrant(0)
+        ui.onNodeWithTag("pdf_progress").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.SetProgress
+        ) { it(1f) }
+        val last = "第 2 / 2 页 · 左上"
+        ui.waitUntil(20_000) { ui.onAllNodesWithText(last).fetchSemanticsNodes().isNotEmpty() }
+        quadrant(4)
+        ui.onNodeWithTag("pdf_progress").assertIsEnabled()
+        ui.activityRule.scenario.recreate()
+        quadrant(4)
+        ui.onNodeWithTag("pdf_progress").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .2f, height / 2f)) }
+        quadrant(0)
+        ui.onNodeWithTag("pdf_progress").performTouchInput {
+            swipe(androidx.compose.ui.geometry.Offset(width * .2f, height / 2f),
+                androidx.compose.ui.geometry.Offset(width * .8f, height / 2f), 500)
+        }
+        quadrant(4)
+        capture("progress")
     }
 
     private fun search(term: String) {

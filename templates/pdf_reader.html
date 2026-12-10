@@ -14,6 +14,7 @@ header strong {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 header a {white-space:nowrap; color:inherit}
 main {position:relative; flex:1; min-height:0; overflow:hidden; background:#303432}
 footer {text-align:center; padding:.6rem 0 max(.35rem,env(safe-area-inset-bottom))}
+#page-progress {display:block; width:calc(100% - 2rem); margin:.35rem 1rem; min-height:32px; accent-color:#176b72}
 button {padding:.5rem; min-height:44px; flex:1; font:inherit}
 </style>
 </head>
@@ -21,6 +22,7 @@ button {padding:.5rem; min-height:44px; flex:1; font:inherit}
 <header><a href="/library?tab=downloaded">返回书架</a><strong>{{ title }}</strong><button id="open-search">查找文字</button><button id="single" hidden style="flex:none">整页翻页</button></header>
 <main class="page-view"><img class="page-img" hidden alt="PDF 原页"></main>
 <footer><output aria-live="polite"></output>
+<input id="page-progress" type="range" min="1" max="{{ pages }}" value="1" step="1" aria-label="PDF 原页进度" disabled>
 <nav aria-label="翻页"><button id="prev" disabled>上一步</button><button id="mode" disabled>双栏阅读</button><button id="next" disabled>下一步</button></nav></footer>
 <dialog id="pdf-search" aria-label="PDF 文字检索">
   <header><strong>PDF 文字检索</strong><button id="leave-search">返回阅读位置</button></header>

@@ -75,8 +75,8 @@ internal object PdfRaster {
 }
 
 private fun renderPdf(dir: File, number: Int): PdfFrame {
-    val (image, pages) = PdfRaster.render(File(dir, "original.pdf").path, number)
     val title = JSONObject(File(dir, "_state.json").readText()).getJSONObject("book").getString("name")
+    val (image, pages) = PdfRaster.render(File(dir, "original.pdf").path, number)
     return PdfFrame(image, pages, title)
 }
 
@@ -102,6 +102,10 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
         catch (e: Exception) { result = Result.failure(e) }
     }
     val frame = result?.getOrNull()
+    DisposableEffect(frame) {
+        onDispose { frame?.image?.recycle() }
+    }
+    var seeking by remember(key) { mutableStateOf<Float?>(null) }
     LaunchedEffect(key, page, slot, columns, frame) {
         if (frame != null && !privateReading) prefs.edit().putString(key, "$page,$slot,$columns").apply()
     }
@@ -145,7 +149,25 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
                 if (page > 1) TextButton(onClick = { page = 1; slot = 0 }) { Text("返回首页") }
             } else CircularProgressIndicator()
         }
-        if (frame != null) Text("第 $page / ${frame.pages} 页 · $section", Modifier.align(Alignment.CenterHorizontally))
+        if (frame != null) {
+            Text(
+                seeking?.let { "跳到第 ${it.roundToInt() + 1} / ${frame.pages} 页" }
+                    ?: "第 $page / ${frame.pages} 页 · $section",
+                Modifier.align(Alignment.CenterHorizontally)
+            )
+            Slider(
+                value = seeking ?: (page - 1).toFloat(),
+                onValueChange = { seeking = it },
+                onValueChangeFinished = {
+                    seeking?.let { page = it.roundToInt() + 1; slot = 0; overview = false }
+                    seeking = null
+                },
+                valueRange = 0f..maxOf(1, frame.pages - 1).toFloat(),
+                enabled = frame.pages > 1,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                    .testTag("pdf_progress").semantics { contentDescription = "PDF 原页进度" }
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { move(-1) }, enabled = frame != null && !overview && (page > 1 || part && slot > 0)) { Text("上一步") }
             TextButton(onClick = { if (columns) overview = !overview else columns = true }, enabled = frame != null) {
