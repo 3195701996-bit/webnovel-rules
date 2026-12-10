@@ -78,6 +78,7 @@ _IMG_SETTING_VARIANTS = (     # /setting 不同参数会给出不同的图片域
     "app_img_shunt=1&express=",
 )
 _hosts_cache = {"ts": 0.0, "hosts": []}
+_image_probe_slot = threading.BoundedSemaphore(1)
 
 
 
@@ -665,15 +666,35 @@ class Jm(MangaAdapter):
             cache["data"], cache["at"] = cats, now
         return cats
 
+    def _schedule_domain_probe(self, sample_url):
+        # A manifest can already be read while the optional image-host measurement runs.
+        if self._domain_probed or not _image_probe_slot.acquire(blocking=False):
+            return
+        if self._domain_probed:
+            _image_probe_slot.release()
+            return
+        self._domain_probed = True
+
+        def measure():
+            try:
+                self._probe_domains_once(sample_url)
+            except Exception as exc:
+                print(f"[jm] 图片网络测速未完成: {type(exc).__name__}", flush=True)
+            finally:
+                _image_probe_slot.release()
+
+        try:
+            threading.Thread(target=measure, name="jm-image-timing", daemon=True).start()
+        except RuntimeError:
+            self._domain_probed = False
+            _image_probe_slot.release()
+
     def _probe_domains_once(self, sample_url):
         """首个章节取址时，用**真实图片**探一次域质量（每进程一次）。
 
         为什么值得花这一两秒：实测劣化域单图 11~18s，整话几十页就是几分钟；
         先花 1~2s 选对域，后面每张都只要 1.7s。当前域够快时只多一个往返。
         """
-        if self._domain_probed or not sample_url:
-            return
-        self._domain_probed = True
         if len(self.candidate_img_hosts()) < 2:
             # 候选不足 → 这时才去要 /setting（有真实图片可测速，代价可接受）
             try:
@@ -704,6 +725,8 @@ class Jm(MangaAdapter):
                 continue
         if best:
             self._host_cost[best[0]] = min(self._host_cost.get(best[0], 99.0), best[1])
+        if _host_of(self._img_domain) != cur:
+            return  # A foreground page already selected another host.
         if best and best[0] != cur:
             cur_cost = self._host_cost.get(cur, 99.0)
             # 只有"明显更快"才值得换（否则换过去也一样慢，还多一次往返）
@@ -804,13 +827,7 @@ class Jm(MangaAdapter):
             if attempt or not self._rotate_server(_host_of(self.base_url)):
                 raise MangaError("禁漫章节图片清单为空")
         urls = [self.get_image_url(chapter_id, img) for img in imgs]
-        # 拿到真实图片地址后探一次域质量（每进程一次）：选对了域，整话都快
-        try:
-            self._probe_domains_once(urls[0] if urls else "")
-        except Exception:
-            pass
-        if urls:
-            urls = [self.image_url(u) for u in urls]     # 探完可能已换域
+        self._schedule_domain_probe(urls[0])
         return urls
 
     def get_image_url(self, ep_id, image_name):

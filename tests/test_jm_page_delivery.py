@@ -275,7 +275,7 @@ def test_empty_chapter_manifest_is_rechecked_once_without_switching_chapters(mon
     from engine.manga.base import MangaError
     adapter = jm.Jm(state_dir=str(tmp_path))
     adapter._servers = ["first.invalid", "second.invalid"]
-    monkeypatch.setattr(adapter, "_probe_domains_once", lambda *_: None)
+    monkeypatch.setattr(adapter, "_schedule_domain_probe", lambda *_: None)
     calls = []
     def chapter(url):
         calls.append(url)
@@ -287,3 +287,54 @@ def test_empty_chapter_manifest_is_rechecked_once_without_switching_chapters(mon
         with pytest.raises(MangaError, match="图片清单为空"):
             adapter.images("9", "12")
     assert calls == ["https://first.invalid/chapter?id=12", "https://second.invalid/chapter?id=12"]
+
+def test_manifest_opens_while_slow_image_probe_is_running(tmp_path, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    adapter = jm.Jm(state_dir=str(tmp_path))
+    started, release, ended = threading.Event(), threading.Event(), threading.Event()
+    calls = []
+    def slow_probe(url):
+        calls.append(url)
+        started.set()
+        try:
+            release.wait(5)
+        finally:
+            ended.set()
+    monkeypatch.setattr(adapter, "_probe_domains_once", slow_probe)
+    monkeypatch.setattr(adapter, "_get", lambda url: '{"images":["1.jpg","2.jpg"]}')
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            first = pool.submit(adapter.images, "21", "22")
+            assert started.wait(2)
+            assert len(first.result(timeout=1)) == 2
+            assert len(adapter.images("21", "23")) == 2
+            assert len(calls) == 1
+        finally:
+            release.set()
+            assert ended.wait(2)
+
+
+@pytest.mark.parametrize("mode", ["paged", "scroll"])
+def test_reader_explains_rejected_online_image_address(reader_browser, isolated_comic_library, monkeypatch, mode):
+    import re
+    from playwright.sync_api import expect
+    from engine.manga.base import ImageAddressRejected
+    from server import manga_api
+    base, page = reader_browser
+    api = "/api/manga/jm/910042"
+    chapter = api + "/chapter/910042"
+    page.route(re.compile(re.escape(api) + r"(?:\?.*)?$"), lambda route: route.fulfill(json={
+        "source": "jm", "title": "海图", "chapters": [{"id": "910042", "name": "第1话"}]}))
+    page.route("**/chapter/910042/urls*", lambda route: route.fulfill(json={
+        "count": 1, "images": [{"url": chapter + "/img/0", "local": False}]}))
+    monkeypatch.setattr(manga_api, "_work_read_adapter", lambda *_: object())
+    monkeypatch.setattr(manga_api, "_IMG_FAIL_COOLDOWN", 1)
+    def blocked(*args):
+        raise ImageAddressRejected("private detail")
+    monkeypatch.setattr(manga_api, "_serve_remote_image", blocked)
+    prefs = json.dumps({"mode": mode, "prefetchPages": 0})
+    page.add_init_script("localStorage.manga_reader_settings = " + json.dumps(prefs))
+    page.goto(base + "/manga_reader?source=jm&cid=910042&chapter_id=910042&ch=0")
+    expect(page.get_by_text("图片地址未通过公网校验", exact=False).first).to_be_visible(timeout=20000)
+    expect(page.get_by_role("button", name="重试这一页").first).to_be_visible()

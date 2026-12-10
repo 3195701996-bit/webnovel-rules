@@ -58,7 +58,10 @@ internal class MangaPageCooldowns(private val imagePort: Int) {
             409 -> if (response.header("X-Reader-Image-Error") == "stale-image-cache")
                 "本地图片来自旧版，需联网重新获取本章。" else null
             429 -> "图片请求过于频繁，请稍后再试。"
-            502, 503, 504 -> "图片服务暂时不可用，可稍后再试。"
+            502 -> if (response.header("X-Reader-Image-Error") == "image-address-rejected")
+                "图片地址未通过公网校验，请检查当前网络的 DNS 或代理配置后重试。"
+                else "图片服务暂时不可用，可稍后再试。"
+            503, 504 -> "图片服务暂时不可用，可稍后再试。"
             in 500..599 -> "阅读器暂时未能取回这一页。"
             else -> null
         }

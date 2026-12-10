@@ -24,7 +24,7 @@ from ..urlsec import (MAX_REDIRECTS, SSRFBlocked, DNSResolveUnavailable,
                        PinUnavailable, url_is_public_resolved,
                        pin_curl_session,
                        _pin_requests_session as pin_requests_session)
-from .base import MangaError
+from .base import ImageAddressRejected, MangaError
 
 
 class BadImageError(MangaError):
@@ -1067,7 +1067,7 @@ class ImageDownloader:
                 # 半可信图片 URL 被 SSRF 策略拒绝：记日志、快速失败（不重试），
                 # 对外只暴露脱敏文案（URL/解析细节留服务端日志）
                 print(f"[manga-dl] 图片地址被 SSRF 策略拒绝: {e}", flush=True)
-                raise MangaError("图片下载失败: 目标地址被安全策略拒绝") from e
+                raise ImageAddressRejected("图片下载失败: 目标地址被安全策略拒绝") from e
             except Exception as e:
                 _check_image_cancelled(cancel_check)
                 last = e

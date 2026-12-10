@@ -19,6 +19,7 @@ from engine.manga import source_packages as packages
 from flask import g, Blueprint, current_app, jsonify, request, abort, Response, url_for
 from werkzeug.exceptions import NotFound
 
+from engine.manga.base import ImageAddressRejected
 from engine.komga_client import KomgaError
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
 from engine.manga.download_manager import (
@@ -5217,7 +5218,14 @@ _IMG_FETCH_WAIT_TIMEOUT = 30  # 跟随者等待同图结果上限（秒）
 
 
 
-_img_fail_ts = {}        # (source, comic_id, chapter_id, idx) -> 失败时间戳
+_img_fail_ts = {}        # (source, comic_id, chapter_id, idx) -> (失败时间戳, 图片地址被拒绝)
+
+
+def _image_address_error():
+    response, status = _err_json("图片地址未通过公网校验，请检查当前网络的 DNS 或代理配置后重试。", 502)
+    response.headers["X-Reader-Image-Error"] = "image-address-rejected"
+    response.cache_control.no_store = True
+    return response, status
 
 
 def _image_retry_response(error, seconds):
@@ -5636,6 +5644,14 @@ def api_manga_image(source, comic_id, chapter_id, idx):
             raise
     comic_id = _safe_comic_id(source, comic_id)
     chapter_id = _safe_seg(chapter_id, "章节")
+    _sf_key = (source, comic_id, chapter_id, idx)
+    if request.method == "HEAD" and request.headers.get("X-Reader-Page-Diagnostic") == "1":
+        # An img element cannot read the failure headers. This probe never fetches a page.
+        with _img_fetching_lock:
+            failed_at, rejected = _img_fail_ts.get(_sf_key, (0, False))
+        if rejected and time.time() - failed_at < 120:
+            return _image_address_error()
+        return "", 204, {"Cache-Control": "no-store"}
     if source == CBZ_SOURCE:
         directory = os.path.join(MANGA_DOWNLOADS_DIR, source, comic_id, chapter_id)
         result = _serve_local_image(directory, idx, validated_import=True)
@@ -5713,12 +5729,14 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     # 跟随者等待 leader 同轮结果：成功→重查磁盘缓存直出；失败/超时→
     # 明确"暂不可用"，绝不绕过 leader 自行回源（不做第二个同图生产者）；
     # 失败仅秒级冷却，用户刷新即可重试（不长期固化"失败=无图"）。
-    _sf_key = (source, comic_id, chapter_id, idx)
     with _img_fetching_lock:
         _fl = _img_fetching.get(_sf_key)
         if _fl is None:
-            remaining = _img_fail_ts.get(_sf_key, 0) + _IMG_FAIL_COOLDOWN - time.time()
+            failed_at, rejected = _img_fail_ts.get(_sf_key, (0, False))
+            remaining = failed_at + _IMG_FAIL_COOLDOWN - time.time()
             if remaining > 0:
+                if rejected:
+                    return _image_retry_response(_image_address_error(), remaining)
                 return _image_retry_response(_err_json("图片暂不可用，请稍后重试这一页", 503), remaining)
             # 有界：先清挂死条目，超限再淘汰最旧
             _now = time.time()
@@ -5746,10 +5764,15 @@ def api_manga_image(source, comic_id, chapter_id, idx):
                 if _hit2 is not None:
                     return _hit2
             # 领导者成功但本地未命中（极小文件等边缘情形）：走冷却重试语义
+        with _img_fetching_lock:
+            if _img_fail_ts.get(_sf_key, (0, False))[1]:
+                return _image_retry_response(_image_address_error(), _IMG_FAIL_COOLDOWN)
         # 同轮失败 / 本地未命中 / 等待超时 → 明确"暂不可用"，不自行回源
         return _image_retry_response(_err_json("图片暂不可用（同图获取未完成，请稍后重试）", 503), _IMG_FAIL_COOLDOWN)
     try:
         _resp = _serve_remote_image(ad, source, comic_id, chapter_id, idx)
+        with _img_fetching_lock:
+            _img_fail_ts.pop(_sf_key, None)
         _fl.ok = True
         return _resp
     except NotFound:
@@ -5757,18 +5780,19 @@ def api_manga_image(source, comic_id, chapter_id, idx):
     except KomgaError as exc:
         return _err_json(str(exc), exc.status)
     except Exception as e:
+        stale = _stale_response(f"{type(e).__name__}: {str(e)[:120]}")
+        rejected = isinstance(e, ImageAddressRejected) and stale is None
         with _img_fetching_lock:
-            _img_fail_ts[_sf_key] = time.time()
-            # 失败时间戳表有界
+            _img_fail_ts[_sf_key] = time.time(), rejected
             if len(_img_fail_ts) > 500:
-                for _k in sorted(_img_fail_ts, key=lambda k: _img_fail_ts[k]
-                                 )[:len(_img_fail_ts) - 500]:
-                    _img_fail_ts.pop(_k, None)
-        # 0.61.0（升级版 Venera 指南 §4 P0）：本地是**旧版处理缓存**且源可用时，
-        # 图片不会直出、而是回源重建；回源失败（典型：无网络）必须告诉用户
-        # "需要联网重新获取"，而不是含糊的"图片读取失败"（那会被当成解码坏了）。
-        _r409b = _stale_response(f"{type(e).__name__}: {str(e)[:120]}")
-        error = _r409b if _r409b is not None else _err_response(e, 500, "图片读取失败")
+                for key in sorted(_img_fail_ts, key=_img_fail_ts.get)[:len(_img_fail_ts) - 500]:
+                    _img_fail_ts.pop(key, None)
+        if stale is not None:
+            error = stale
+        elif rejected:
+            error = _image_address_error()
+        else:
+            error = _err_response(e, 500, "图片读取失败")
         return _image_retry_response(error, _IMG_FAIL_COOLDOWN)
     finally:
         with _img_fetching_lock:

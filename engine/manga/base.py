@@ -68,6 +68,10 @@ class MangaError(Exception):
     """漫画源错误"""
 
 
+class ImageAddressRejected(MangaError):
+    """The image destination failed public-address validation."""
+
+
 class JsRequiredError(MangaError):
     """该源的内容需要浏览器执行 JS 才能拿到（当前引擎不执行 JS）。
 

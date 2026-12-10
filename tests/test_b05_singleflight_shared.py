@@ -217,14 +217,18 @@ def test_image_leader_failure_no_second_producer(_img_patches, monkeypatch):
     assert r.status_code == 503 and len(calls) == 1
     assert r.cache_control.no_store and 0 < int(r.headers["Retry-After"]) <= A._IMG_FAIL_COOLDOWN
     with A._img_fetching_lock:
-        A._img_fail_ts[("t1", "comic9", "c9", 0)] -= 2
+        key = ("t1", "comic9", "c9", 0)
+        ts, reason = A._img_fail_ts[key]
+        A._img_fail_ts[key] = ts - (2), reason
     r = c.get(_IMG_URL + "?r=1")
     assert r.status_code == 503 and int(r.headers["Retry-After"]) <= A._IMG_FAIL_COOLDOWN - 2
     assert len(calls) == 1
 
     # 冷却过后：新一轮用户操作允许重试
     with A._img_fetching_lock:
-        A._img_fail_ts[("t1", "comic9", "c9", 0)] -= A._IMG_FAIL_COOLDOWN + 1
+        key = ("t1", "comic9", "c9", 0)
+        ts, reason = A._img_fail_ts[key]
+        A._img_fail_ts[key] = ts - (A._IMG_FAIL_COOLDOWN + 1), reason
     r = c.get(_IMG_URL)
     assert r.status_code == 500 and len(calls) == 2
 
@@ -291,3 +295,24 @@ def test_image_leader_success_followers_served_zero_refetch(
     c = app_mod.app.test_client()
     r = c.get(_IMG_URL)
     assert r.status_code == 200 and len(calls) == 1
+
+
+def test_address_check_failure_is_actionable_and_probe_does_not_refetch(_img_patches, monkeypatch):
+    import app
+    from engine.manga.base import ImageAddressRejected
+    api = _img_patches
+    calls = []
+    def rejected(*args):
+        calls.append(1)
+        raise ImageAddressRejected("private-address-detail")
+    monkeypatch.setattr(api, "_serve_remote_image", rejected)
+    client = app.app.test_client()
+    url = _IMG_URL.replace("comic9", "rejected-page")
+    probe = {"X-Reader-Page-Diagnostic": "1"}
+    assert client.head(url, headers=probe).status_code == 204
+    for response in (client.get(url), client.get(url), client.head(url, headers=probe)):
+        assert response.status_code == 502
+        assert response.headers["X-Reader-Image-Error"] == "image-address-rejected"
+        assert response.cache_control.no_store
+        assert b"private-address-detail" not in response.data
+    assert len(calls) == 1

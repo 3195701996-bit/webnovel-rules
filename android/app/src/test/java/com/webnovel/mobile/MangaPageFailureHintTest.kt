@@ -27,6 +27,9 @@ class MangaPageFailureHintTest {
         assertEquals("找不到这一页，可返回目录重新打开本章。", failures.failureHint(error(404)))
         assertEquals("等待图片超时，可稍后再试。", failures.failureHint(SocketTimeoutException()))
         assertEquals("图片服务暂时不可用，可稍后再试。", failures.failureHint(error(503)))
+        assertEquals("图片地址未通过公网校验，请检查当前网络的 DNS 或代理配置后重试。",
+            failures.failureHint(error(502, reason = "image-address-rejected")))
+        assertEquals("图片服务暂时不可用，可稍后再试。", failures.failureHint(error(502)))
         assertEquals("阅读器暂时未能取回这一页。", failures.failureHint(error(500)))
         assertEquals("图片请求过于频繁，请稍后再试。", failures.failureHint(error(429)))
     }

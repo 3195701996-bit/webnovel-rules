@@ -72,6 +72,8 @@ class JmReadLatencyTest {
         org.junit.Assume.assumeTrue("需要给出实测书号与章节", album.isNotEmpty())
         require(album.matches(Regex("[0-9]+")) && chapters.all { it.matches(Regex("[0-9]+")) })
         check(ctx.packageName.endsWith(".inboxqa"))
+        // Keep this isolated test app visible, just as the reader is during a chapter turn.
+        Shell.run("am start -W -n com.webnovel.mobile.inboxqa/com.webnovel.mobile.MainActivity")
         val gateway = EngineGateway(ctx)
         try {
             val ep = (gateway.connect(::checkpoint) as EngineState.Ready).endpoint
@@ -81,7 +83,11 @@ class JmReadLatencyTest {
                 val path = "/api/manga/jm/$album/chapter/$chapter"
                 checkpoint("读取章节 $chapter")
                 val listing = gateway.httpText(ep.port, "$path/urls?prefetch=0")
-                check(listing.ok) { "目录 HTTP ${listing.code}" }
+                check(listing.ok) {
+                    if (listing.code >= 100) "目录 HTTP ${listing.code}"
+                    else if ("超时" in listing.body) "本机引擎未在请求时限内返回目录"
+                    else "本机引擎连接未返回 HTTP 响应"
+                }
                 val count = JSONObject(listing.body).getInt("count")
                 check(count > 0) { "章节没有页图" }
                 counts[chapter] = count
