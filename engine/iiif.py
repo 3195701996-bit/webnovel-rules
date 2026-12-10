@@ -131,6 +131,14 @@ def parse(data, base):
     return dict(id=urljoin(base, mid), title=label(obj.get("label")) or "无题扫描册", pages=pages)
 
 
+def stream_page(book, index):
+    # Keep large streams compact on disk; a jump to the last page expands only its URL.
+    key = f"{index:08x}"
+    url = book["url"].replace("{pageNumber}", str(index)).replace("{maxWidth}", "4096")
+    return dict(id=key, key=key, label=f"第 {index + 1} 页", image=url, thumb="",
+                size=[0, 0], mime=book["mime"], revision=digest(url + "\n" + book["mime"]))
+
+
 class Library:
     def __init__(self, data, downloads):
         self.books = Path(data) / "iiif"
@@ -156,6 +164,21 @@ class Library:
                 if old["url"] != url and urlsplit(old["url"]).netloc != urlsplit(url).netloc:
                     raise ValueError("此画册标识已由另一来源使用")
             atomic_write(path, dict(book, url=url, key=key))
+        return key
+
+    def open_stream(self, body):
+        stream = opds.page_stream(body.get("url"), body.get("mime"), body.get("count"), body.get("last_read"))
+        if not stream:
+            raise ValueError("逐页阅读链接、图片类型或页数无效")
+        opds.require_available_acquisition(stream["url"])
+        title = body.get("title")
+        if not isinstance(title, str) or not title.strip() or len(title) > 1024:
+            raise ValueError("书目标题无效")
+        key = digest("opds-pse:" + stream["url"])
+        book = dict(stream, title=title.strip(), key=key)
+        path = self.path(key)
+        with text_write_lock(path):
+            atomic_write(path, book)
         return key
 
     def read(self, key):
@@ -187,19 +210,41 @@ class Library:
     def describe(self, key):
         book = self.read(key)
         cursor = self.path(key).with_name("position.json")
-        return dict(key=key, title=book["title"], url=book["url"],
-                    position=json.loads(cursor.read_bytes()) if cursor.exists() else "",
+        position = json.loads(cursor.read_bytes()) if cursor.exists() else ""
+        if book.get("format") == "pse":
+            pages = (stream_page(book, i) for i in range(book["count"]))
+            if not position and book.get("last_read"):
+                position = stream_page(book, book["last_read"] - 1)["id"]
+        else:
+            pages = book["pages"]
+        try:
+            stored = {entry.name for entry in (self.downloads / key).iterdir()}
+        except FileNotFoundError:
+            stored = set()
+        return dict(key=key, title=book["title"], url=book["url"], format=book.get("format", "iiif"), position=position,
                     pages=[dict(key=p["key"], id=p["id"], label=p["label"], image=bool(p["image"]),
-                                thumbnail=bool(p["thumb"]), saved=bool(self.receipt(self.file(key, p))))
-                           for p in book["pages"]])
+                                thumbnail=bool(p["thumb"]), saved=p["key"] in stored and bool(self.receipt(self.file(key, p))))
+                           for p in pages])
 
     def page(self, key, page_key):
-        return next((p for p in self.read(key)["pages"] if p["key"] == page_key), None)
+        book = self.read(key)
+        if book.get("format") == "pse":
+            if isinstance(page_key, str) and re.fullmatch(r"[0-9a-f]{8}", page_key):
+                index = int(page_key, 16)
+                if index < book["count"]:
+                    return stream_page(book, index)
+            return None
+        return next((p for p in book["pages"] if p["key"] == page_key), None)
 
     def position(self, key, cid):
         path = self.path(key)
         with text_write_lock(path):
-            if not any(p["id"] == cid for p in self.read(key)["pages"]):
+            book = self.read(key)
+            if book.get("format") == "pse":
+                found = bool(self.page(key, cid))
+            else:
+                found = any(p["id"] == cid for p in book["pages"])
+            if not found:
                 raise ValueError("当前目录找不到这个画布")
             atomic_write(path.with_name("position.json"), cid)
 
@@ -207,14 +252,19 @@ class Library:
         url = page["thumb" if thumb else "image"]
         if not url:
             raise ValueError("此画布没有缩略图" if thumb else "此画布没有可读取的大图")
+        if page.get("mime"):
+            opds.require_available_acquisition(url)
         with opds.resource(url, MAX_PAGE if not thumb else 8 << 20, 45) as (_, _, body):
             data = body.read()
-        fmt, w, h = page_info(data, page["label"] or "扫描页", FORMATS)
+        formats = dict(FORMATS, GIF="image/gif") if page.get("mime") else FORMATS
+        fmt, w, h = page_info(data, page["label"] or "扫描页", formats)
+        if page.get("mime") and formats[fmt] != page["mime"]:
+            raise ValueError("图片格式与逐页书目声明不符")
         if not thumb and any(expected and actual != expected for actual, expected in zip((w, h), page["size"])):
             raise ValueError("图像尺寸与清单声明的大图不符")
         if not thumb and any(actual < floor for actual, floor in zip((w, h), page.get("minimum", ()))):
             raise ValueError("图像小于清单画布，无法确认已取得大图")
-        return data, FORMATS[fmt]
+        return data, formats[fmt]
 
     def save(self, key, page):
         path = self.file(key, page)

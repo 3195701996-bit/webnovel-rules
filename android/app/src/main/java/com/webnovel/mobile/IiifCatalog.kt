@@ -29,8 +29,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private data class ScanPage(val key: String, val id: String, val label: String, val thumb: Boolean,
-                            val full: Boolean, val saved: Boolean) {
-    fun name(index: Int) = "画布 ${index + 1} · ${label.ifBlank { "未标页码" }}"
+                            val full: Boolean, val saved: Boolean, val streaming: Boolean) {
+    fun name(index: Int) = if (streaming) label else "画布 ${index + 1} · ${label.ifBlank { "未标页码" }}"
 }
 private fun JSONObject.rows(key: String) = getJSONArray(key).let { rows ->
     List(rows.length()) { rows.getJSONObject(it) }
@@ -48,14 +48,14 @@ private fun savedRanges(pages: List<ScanPage>): String {
 }
 
 @Composable
-internal fun IiifCatalog(gateway: EngineGateway, ep: EngineEndpoint, initial: String, close: () -> Unit) {
-    var key by rememberSaveable { mutableStateOf("") }
+internal fun IiifCatalog(gateway: EngineGateway, ep: EngineEndpoint, initial: String, initialKey: String = "", close: () -> Unit) {
+    var key by rememberSaveable(initialKey) { mutableStateOf(initialKey) }
     var address by rememberSaveable { mutableStateOf(initial) }
     var books by remember { mutableStateOf(emptyList<JSONObject>()) }
     var message by remember(key) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    fun leave() { if (!busy) { if (key.isEmpty()) close() else key = "" } }
+    fun leave() { if (!busy) { if (key.isEmpty() || initialKey.isNotEmpty()) close() else key = "" } }
     LaunchedEffect(key) {
         if (key.isEmpty()) try { books = gateway.httpText(ep.port, "/api/iiif/books").catalogData().rows("books") }
         catch (e: CancellationException) { throw e }
@@ -68,7 +68,7 @@ internal fun IiifCatalog(gateway: EngineGateway, ep: EngineEndpoint, initial: St
         SideEffect { window.setLayout(MATCH_PARENT, MATCH_PARENT) }
         Surface(Modifier.fillMaxWidth().heightIn(max = windowHeight).fillMaxHeight()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
-                TextButton(onClick = ::leave, enabled = !busy) { Text(if (key.isEmpty()) "返回在线书目" else "返回我的扫描册") }
+                TextButton(onClick = ::leave, enabled = !busy) { Text(if (key.isEmpty() || initialKey.isNotEmpty()) "返回在线书目" else "返回我的扫描册") }
                 if (key.isNotEmpty()) ScanReader(gateway, ep, key)
                 else LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
@@ -121,7 +121,7 @@ private fun ScanReader(gateway: EngineGateway, ep: EngineEndpoint, key: String) 
             title = book.getString("title")
             pages = book.rows("pages").map {
                 ScanPage(it.getString("key"), it.getString("id"), it.getString("label"),
-                    it.getBoolean("thumbnail"), it.getBoolean("image"), it.getBoolean("saved"))
+                    it.getBoolean("thumbnail"), it.getBoolean("image"), it.getBoolean("saved"), book.optString("format") == "pse")
             }
             val pos = book.getString("position")
             selected = pages.indexOfFirst { it.id == pos }
@@ -234,7 +234,7 @@ private fun ScanImage(ep: EngineEndpoint, book: String, page: ScanPage, loader: 
                             }
                         }, onError = {
                             if (kind != "thumbnail" && page.thumb) kind = "thumbnail"
-                            else status = "本页大图不可用，也没有可读的缩略图"
+                            else status = if (page.streaming && !page.saved) "本页尚未保存，暂时无法从书目取图。" else "本页大图不可用，也没有可读的缩略图"
                         })
                 }
             }

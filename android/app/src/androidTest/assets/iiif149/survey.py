@@ -58,7 +58,15 @@ class Survey:
                 if not owner.online:
                     self.send_error(503)
                     return
-                if path == "/manifest":
+                if path == "/pse-feed":
+                    data = ('''<feed xmlns="http://www.w3.org/2005/Atom" xmlns:pages="http://vaemendis.net/opds-pse/ns">
+                      <title>逐页测绘书目</title><entry><title>河流图册</title>
+                      <link rel="http://vaemendis.net/opds-pse/stream" type="image/png"
+                        href="plates/{pageNumber}/{maxWidth}" pages:count="4" pages:lastRead="2"/>
+                      </entry></feed>''').encode()
+                elif path.startswith("/plates/") and path.split("/")[-1] == "4096":
+                    data = plate(("cover", "front", "east", "west")[int(path.split("/")[2])])
+                elif path == "/manifest":
                     data = json.dumps(manifest(owner.rows)).encode()
                 elif path == "/opds":
                     data = json.dumps({"metadata": {"title": "测绘书目"},

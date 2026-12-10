@@ -27,13 +27,16 @@ class IiifScanDeviceTest {
     }
     private fun see(s: String) = node(hasText(s))
     private fun click(s: String) = node(hasText(s) and hasClickAction()).performClick()
-    private fun enter() {
+    private fun enterCatalog() {
         node(hasTestTag("nav_shelf")).performClick()
         ui.waitUntil("书架已显示在线书目或已缓存分栏", 30_000) {
             ui.onAllNodes(hasText("在线书目") or hasText("已缓存")).fetchSemanticsNodes().isNotEmpty()
         }
         if (ui.onAllNodesWithText("在线书目").fetchSemanticsNodes().isEmpty()) click("已缓存")
         node(hasText("在线书目") and hasClickAction()).performScrollTo().performClick()
+    }
+    private fun enter() {
+        enterCatalog()
         click("数字图书馆扫描册")
     }
     private fun screenshot(file: File) {
@@ -43,6 +46,55 @@ class IiifScanDeviceTest {
         try { file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         finally { bitmap.recycle() }
     }
+    @Test fun pageStreamOpensLastPageAndRestoresSavedPixels() {
+        val ctx = inst.targetContext
+        assumeTrue(ctx.packageName.endsWith(".inboxqa"))
+        val gateway = EngineGateway(ctx)
+        val ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
+        val python = Python.getInstance()
+        val fixture = python.getModule("types").callAttr("ModuleType", "stream_survey")
+        val script = inst.context.assets.open("iiif149/survey.py").bufferedReader().use { it.readText() }
+        python.getModule("builtins").callAttr("exec", script, fixture.get("__dict__"))
+        val source = fixture.callAttr("Survey")
+        try {
+            if (InstrumentationRegistry.getArguments().getString("scanPhase") == "reopen") {
+                source.callAttr("disconnect")
+                enter()
+                click("河流图册")
+                see("正在阅读本机大图")
+                see("第 4 页")
+                assertTrue(source.get("calls")!!.asList().isEmpty())
+                click("上一页")
+                see("本页尚未保存，暂时无法从书目取图。")
+                click("下一页")
+                see("正在阅读本机大图")
+            } else {
+                enterCatalog()
+                node(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasSetTextAction() and hasText("OPDS 书目地址"))
+                node(hasSetTextAction() and hasText("OPDS 书目地址")).performTextReplacement(base + "pse-feed")
+                click("打开书目")
+                click("逐页阅读 · 4 页")
+                see("在线大图 · 尚未离线保存")
+                click("第 2 页")
+                click("第 4 页")
+                see("在线大图 · 尚未离线保存")
+                click("选择要离线保存的原页")
+                click("第 4 页")
+                click("保存选中页的大图")
+                see("正在阅读本机大图")
+                val calls = source.get("calls")!!.asList().map { it.toString() }
+                assertEquals(listOf("/pse-feed", "/plates/1/4096", "/plates/3/4096", "/plates/3/4096"), calls)
+            }
+            val records = JSONObject(runBlocking { gateway.httpText(ep.port, "/api/iiif/books") }.body).getJSONArray("books")
+            val key = (0 until records.length()).map(records::getJSONObject).single { it.getString("title") == "河流图册" }.getString("key")
+            val files = File(ctx.filesDir, "runtime/manga/downloads/iiif/$key").walk().filter { it.extension == "img" }.toList()
+            assertArrayEquals(fixture.callAttr("plate", "west").toJava(ByteArray::class.java), files.single().readBytes())
+        } finally {
+            source.callAttr("close")
+            gateway.close()
+        }
+    }
+
     @Test fun originalCanvasSelectedDownloadsAndOfflineReopen() {
         val ctx = inst.targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")

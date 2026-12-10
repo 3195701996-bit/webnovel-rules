@@ -51,7 +51,7 @@
 
 | 项目 | 作者提供的操作 | 在本项目中如何核对 |
 |---|---|---|
-| OPDS Page Streaming Extension | 从目录提供的分页地址请求指定页，读者可以先看漫画再决定是否下载整本。 | 084 已支持整本 CBZ 导入。逐页阅读仍需验证无整包链接、直接跳末页、断网缺页三个场景。[协议作者](https://github.com/anansi-project/opds-pse) |
+| OPDS Page Streaming Extension | 从目录提供的分页地址请求指定页，读者可以先看漫画再决定是否下载整本。 | 084 支持整本 CBZ 和 Atom 逐页入口。Chrome 和 Android 模拟器已验证无整包链接时直接跳末页、仅保存该页、断开书目后重开和缺页提示。[协议作者](https://github.com/anansi-project/opds-pse) |
 | RSS Books | 读者勾选订阅中的文章，预览选文后生成一期 EPUB。 | 007 和 008 需覆盖同一篇推送两次、只导出手选文章以及导出后依旧能打开原文。[作者说明](https://github.com/JonahZander/rss_books) |
 | CBL-ReadingLists | 按故事事件维护跨系列阅读顺序，以 CBL 文件供阅读器导入。 | 015 可用真实书单验证同一期漫画出现在两份清单、某一期本地缺失和导入后重排。重复导入也要保留读到哪一期。[项目说明](https://github.com/DieselTech/CBL-ReadingLists) |
 | Passage | 集中检索 Kindle 与 KOReader 等设备的摘录，保存书封并备份。 | 047、088 补测同一句在两个版本中页码不同及离线设备晚同步。摘录来源、章内定位与最后续读位置要能分别找回。[作者说明](https://github.com/skyerus/passage) |

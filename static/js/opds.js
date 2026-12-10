@@ -52,12 +52,18 @@
         continue;
       }
       const button = document.createElement('button'); button.className = 'btn';
-      button.textContent = (file.sample ? '下载试读 · ' : '加入书架 · ') + [file.title, file.size_label].filter(Boolean).join(' · ');
+      const streaming = file.format === 'pse';
+      button.textContent = streaming ? '逐页阅读 · ' + file.count + ' 页' : (file.sample ? '下载试读 · ' : '加入书架 · ') + [file.title, file.size_label].filter(Boolean).join(' · ');
       button.onclick = async () => {
         const buttons = [...choices.querySelectorAll('button')];
         buttons.forEach(b => b.disabled = true);
-        status.textContent = '正在下载并导入…';
+        status.textContent = streaming ? '正在打开漫画…' : '正在下载并导入…';
         try {
+          if (streaming) {
+            const data = await api('stream', {...file, title:book.title});
+            location.assign('/iiif?' + new URLSearchParams({book:data.key}));
+            return;
+          }
           const data = await api('import', {url:file.url, format:file.format, title:book.title});
           const dest = data.source ? '/manga_detail?' + new URLSearchParams({source:data.source,id:data.key,catalog:'local'})
             : '/novel_detail?key=' + encodeURIComponent(data.key);

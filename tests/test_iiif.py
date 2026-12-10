@@ -207,3 +207,46 @@ def test_chrome_opds_original_label_zoom_save_thumbnail_and_reopen(collection, r
     if path := os.environ.get("WR_IIIF_SCREENSHOT"):
         page.screenshot(path=path, full_page=True)
     assert upstream.calls == []
+
+
+def test_pse_stream_from_catalog_to_offline_last_page(collection, reader_browser):
+    from playwright.sync_api import expect
+    client, _, source = collection
+    base, page = reader_browser
+    page.goto(base + "/opds?url=" + survey.BASE + "pse-feed")
+    page.get_by_role("button", name="逐页阅读 · 4 页").click()
+    expect(page.locator("#quality")).to_have_text("在线大图 · 尚未离线保存")
+    expect(page.locator("#page")).to_have_value("1")
+    page.locator("#page").select_option(label="第 4 页")
+    expect(page.locator("#quality")).to_have_text("在线大图 · 尚未离线保存")
+    page.get_by_text("选择要离线保存的原页").click()
+    page.get_by_role("checkbox", name="第 4 页").check()
+    page.get_by_role("button", name="保存选中页的大图").click()
+    expect(page.locator("#quality")).to_have_text("正在阅读本机大图")
+    assert source.calls == ["/pse-feed", "/plates/1/4096", "/plates/3/4096", "/plates/3/4096"]
+    book = client.get("/api/iiif/books").json["books"][0]
+    data = client.get("/api/iiif/books/" + book["key"]).json
+    assert [p["saved"] for p in data["pages"]] == [False, False, False, True]
+    assert client.get(f'/api/iiif/books/{book["key"]}/pages/{data["pages"][-1]["key"]}/local').data == survey.plate("west")
+    source.disconnect()
+    page.reload()
+    expect(page.locator("#quality")).to_have_text("正在阅读本机大图")
+    expect(page.locator("#page")).to_have_value("3")
+    assert source.calls == []
+    page.get_by_role("button", name="上一页").click()
+    expect(page.locator("#quality")).to_have_text("本页尚未保存，暂时无法从书目取图。")
+    page.get_by_role("button", name="下一页").click()
+    expect(page.locator("#quality")).to_have_text("正在阅读本机大图")
+    assert source.calls == ["/plates/2/4096"]
+
+
+@pytest.mark.parametrize("url,count", [
+    ("https://survey.example/page", 4), ("https://{pageNumber}.example/p", 4),
+    ("https://survey.example/{pageNumber}/{other}", 4), ("https://survey.example/{pageNumber}", 0),
+    ("https://survey.example/{pageNumber}", 10001),
+])
+def test_bad_stream_never_opens_a_blank_reader(collection, url, count):
+    client, _, source = collection
+    assert client.post("/api/opds/stream", json={"url":url, "count":count, "mime":"image/png", "title":"地图"}).status_code == 400
+    assert not client.get("/api/iiif/books").json["books"]
+    assert source.calls == []

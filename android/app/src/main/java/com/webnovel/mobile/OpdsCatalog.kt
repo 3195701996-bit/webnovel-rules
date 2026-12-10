@@ -53,8 +53,9 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
     val scope = rememberCoroutineScope()
     val holder = rememberSaveableStateHolder()
     var scan by rememberSaveable { mutableStateOf<String?>(null) }
+    var streamKey by rememberSaveable { mutableStateOf("") }
     scan?.let { initial ->
-        IiifCatalog(gateway, ep, initial) { scan = null }
+        IiifCatalog(gateway, ep, initial, streamKey) { scan = null; streamKey = "" }
         return
     }
     fun visit(url: String, query: String = "") {
@@ -157,10 +158,17 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                             TextButton(onClick = { scan = file.getString("url") }) { Text("打开扫描册") }
                                             continue
                                         }
+                                        val streaming = file.optString("format") == "pse"
                                         OutlinedButton(enabled = !acquiring, onClick = {
                                             acquiring = true; message = ""
                                             scope.launch {
                                                 try {
+                                                    if (streaming) {
+                                                        val args = JSONObject(file.toString()).put("title", book.getString("title"))
+                                                        streamKey = gateway.httpPost(ep.port, "/api/opds/stream", args.toString()).catalogData().getString("key")
+                                                        scan = ""
+                                                        return@launch
+                                                    }
                                                     val args = JSONObject().put("url", file.getString("url")).put("format", file.getString("format"))
                                                         .put("title", book.getString("title"))
                                                     val data = gateway.httpPost(ep.port, "/api/opds/import", args.toString()).catalogData()
@@ -175,7 +183,7 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                             val action = if (file.optBoolean("sample")) "下载试读" else "加入书架"
                                             val label = listOf(action, file.getString("title"), file.optString("size_label"))
                                                 .filter(String::isNotBlank).joinToString(" · ")
-                                            Text(label)
+                                            Text(if (streaming) "逐页阅读 · ${file.getInt("count")} 页" else label)
                                         }
                                     }
                                     HorizontalDivider()

@@ -2,7 +2,7 @@
   const el = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   let book, current = -1, render = 0, moving = false;
-  const title = (p, i) => '画布 ' + (i + 1) + ' · ' + (p.label || '未标页码');
+  const title = (p, i) => book.format === 'pse' ? p.label : '画布 ' + (i + 1) + ' · ' + (p.label || '未标页码');
   async function api(path, method = 'GET', body) {
     const response = await fetch('/api/iiif/' + path, {method, headers:{'Content-Type':'application/json'},
       body:body && JSON.stringify(body), cache:'no-store'});
@@ -47,7 +47,8 @@
         if (generation !== render) return;
         el('retry').hidden = false;
         if (kind !== 'thumbnail' && page.thumbnail) load('thumbnail');
-        else el('quality').textContent = '本页大图不可用，也没有可读的缩略图';
+        else el('quality').textContent = book.format === 'pse' && !page.saved
+          ? '本页尚未保存，暂时无法从书目取图。' : '本页大图不可用，也没有可读的缩略图';
       };
       image.src = base + kind;
     }

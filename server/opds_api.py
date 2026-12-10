@@ -60,6 +60,14 @@ def browse():
         return jsonify(opds.read_feed(body.read(), final))
 
 
+@bp.post("/api/opds/stream")
+def open_stream():
+    from server.iiif_api import library
+    body = request.get_json(silent=True)
+    _require_object(body)
+    return jsonify(key=library().open_stream(body))
+
+
 @bp.route("/api/opds/import", methods=["POST"])
 def acquire():
     raw = request.get_json(silent=True)

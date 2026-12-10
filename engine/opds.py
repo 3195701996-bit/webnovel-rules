@@ -24,6 +24,8 @@ CATALOGS = [
     {"title": "Wolne Lektury 波兰文学", "url": "https://wolnelektury.pl/opds/"},
     {"title": "Unglue.it 开放电子书", "url": "https://unglue.it/api/opds/epub/"},
 ]
+PSE = "{http://vaemendis.net/opds-pse/ns}"
+PSE_REL = "http://vaemendis.net/opds-pse/stream"
 ACQUIRE = "http://opds-spec.org/acquisition"
 FORMATS = {"application/epub+zip": "epub", "application/vnd.comicbook+zip": "cbz",
            "application/x-cbz": "cbz", "application/vnd.comicbook+cbz": "cbz", "text/plain": "txt"}
@@ -512,6 +514,24 @@ def _description(markup):
     return "\n".join(line.strip() for line in root.text_content().splitlines() if line.strip())
 
 
+def page_stream(url, mime, count, last_read=None):
+    """Validate an Atom PSE template before showing it or writing it to the reader."""
+    if mime not in ("image/jpeg", "image/png", "image/gif") or not isinstance(url, str) or len(url) > 4096:
+        return None
+    url = address("", url)
+    if not url or "{pageNumber}" not in url or "{" in urlsplit(url).netloc or urlsplit(url).fragment:
+        return None
+    expanded = url.replace("{pageNumber}", "0").replace("{maxWidth}", "4096")
+    if "{" in expanded or "}" in expanded or not address("", expanded):
+        return None
+    if not re.fullmatch(r"[0-9]{1,5}", str(count)) or not 1 <= int(count) <= 10000:
+        return None
+    result = dict(format="pse", url=url, count=int(count), mime=mime, title="逐页阅读", sample=False)
+    if re.fullmatch(r"[0-9]{1,5}", str(last_read)) and 1 <= int(last_read) <= int(count):
+        result["last_read"] = int(last_read)
+    return result
+
+
 def _book(title, authors, links, base, languages=None, description=""):
     choices = []
     for link in links:
@@ -519,6 +539,11 @@ def _book(title, authors, links, base, languages=None, description=""):
         mime = str(link.get("type", "")).split(";")[0].strip().lower()
         fmt = FORMATS.get(mime)
         url = address(base, link.get("href"))
+        if PSE_REL in rel:
+            stream = page_stream(url, mime, link.get(PSE + "count"), link.get(PSE + "lastRead"))
+            if stream:
+                choices.append(stream)
+            continue
         if mime == "application/zip" and urlsplit(url).path.lower().endswith(".cbz"):
             fmt = "cbz"
         media_type = str(link.get("type", "")).lower()
