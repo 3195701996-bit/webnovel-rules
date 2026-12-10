@@ -20,11 +20,11 @@
       while (book.pages[i + 1]?.saved) i++;
       spans.push(start === i ? String(i + 1) : (start + 1) + '–' + (i + 1));
     }
-    el('range').textContent = '已保存大图的画布：' + (spans.join('、') || '无');
+    el('range').textContent = (book.format === 'pse' ? '已保存页：' : '已保存大图的画布：') + (spans.join('、') || '无');
   }
   function display(i) {
     current = i;
-    el('page').value = String(i);
+    el('page').value = String(i); el('number').value = String(i + 1); el('retry').disabled = false;
     el('prev').disabled = i <= 0; el('next').disabled = i >= book.pages.length - 1;
     el('zoom').value = '100'; el('retry').hidden = true;
     const page = book.pages[i], generation = ++render;
@@ -60,39 +60,68 @@
     try {
       await api(path() + '/position', 'PUT', {canvas:book.pages[i].id});
       display(i); el('status').textContent = '';
-    } catch (err) { report(err); el('page').value = String(current); }
+    } catch (err) { report(err); el('page').value = String(current); el('number').value = current < 0 ? '' : String(current + 1); }
     finally { moving = false; el('page').disabled = false; }
   }
   async function open(key) {
     book = await api('books/' + encodeURIComponent(key));
     el('library').hidden = true; el('reader').hidden = false; el('title').textContent = book.title;
-    const choices = document.createDocumentFragment();
-    for (const [i, p] of book.pages.entries()) {
-      el('page').add(new Option(title(p, i), i));
-      const label = document.createElement('label'), check = document.createElement('input');
-      check.type = 'checkbox'; check.value = i; check.disabled = p.saved; check.checked = p.saved;
-      label.append(check, ' ' + title(p, i)); choices.append(label);
+    const count = book.pages.length, groupSize = 50;
+    const long = count > groupSize;
+    el('page').hidden = long && book.format === 'pse';
+    if (!el('page').hidden) {
+      const options = document.createDocumentFragment();
+      book.pages.forEach((p, i) => options.append(new Option(title(p, i), i)));
+      el('page').replaceChildren(options);
     }
-    el('pages').replaceChildren(choices); ranges();
+    el('jump').hidden = !long;
+    el('number').max = String(count); el('total').textContent = '/ ' + count + ' 页';
+    el('jump').onsubmit = event => { event.preventDefault(); select(el('number').valueAsNumber - 1); };
+    const pending = new Set();
+    const group = el('group');
+    for (let start = 0; start < count; start += groupSize) {
+      group.add(new Option('第 ' + (start + 1) + '–' + Math.min(start + groupSize, count) + ' 页', start));
+    }
+    group.hidden = !long;
+    function selectionCount() { el('chosen').textContent = pending.size ? '已选 ' + pending.size + ' 页' : ''; }
+    function showChoices() {
+      selectionCount();
+      const choices = document.createDocumentFragment(), start = Number(group.value);
+      for (let i = start; i < Math.min(start + groupSize, count); i++) {
+        const p = book.pages[i], label = document.createElement('label'), check = document.createElement('input');
+        check.type = 'checkbox'; check.disabled = p.saved; check.checked = p.saved || pending.has(i);
+        check.onchange = () => { if (check.checked) pending.add(i); else pending.delete(i); selectionCount(); };
+        label.append(check, ' ' + title(p, i)); choices.append(label);
+      }
+      el('pages').replaceChildren(choices);
+    }
+    group.onchange = showChoices;
+    el('offline').ontoggle = () => {
+      if (el('offline').open) {
+        group.value = String(Math.floor(Math.max(0, current) / groupSize) * groupSize);
+        showChoices();
+      }
+    };
+    ranges();
     el('page').onchange = () => select(Number(el('page').value));
     el('prev').onclick = () => select(current - 1); el('next').onclick = () => select(current + 1);
     el('zoom').onchange = () => { el('scan').style.width = el('zoom').value + '%'; };
     el('retry').onclick = () => display(current);
     el('save').onclick = async () => {
-      const checks = [...el('pages').querySelectorAll('input:checked:not(:disabled)')];
+      const checks = [...pending];
       if (!checks.length) { el('status').textContent = '请选择尚未保存的原页'; return; }
-      el('save').disabled = true;
+      el('save').disabled = true; el('pages').inert = true; group.disabled = true;
       const failed = [];
-      for (const [n, check] of checks.entries()) {
-        const i = Number(check.value), p = book.pages[i];
+      for (const [n, i] of checks.entries()) {
+        const p = book.pages[i];
         el('status').textContent = '正在保存 ' + (n + 1) + ' / ' + checks.length;
         try {
           await api(path() + '/pages/' + p.key + '/save', 'POST');
-          p.saved = true; check.disabled = true; ranges();
+          p.saved = true; pending.delete(i);
           if (i === current) display(i);
         } catch (err) { failed.push(title(p, i)); }
       }
-      el('save').disabled = false;
+      el('save').disabled = false; el('pages').inert = false; group.disabled = false; showChoices(); ranges();
       el('status').textContent = failed.length ? '未取得大图：' + failed.join('、') : '所选大图已保存到本机';
     };
     const i = book.pages.findIndex(p => p.id === book.position);

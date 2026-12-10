@@ -240,6 +240,50 @@ def test_pse_stream_from_catalog_to_offline_last_page(collection, reader_browser
     assert source.calls == ["/plates/2/4096"]
 
 
+def test_long_atlas_selects_across_ranges_without_fetching_intermediate_pages(collection, reader_browser):
+    from playwright.sync_api import expect
+
+    _, _, source = collection
+    base, page = reader_browser
+    page.goto(base + "/opds?url=" + survey.BASE + "long-feed")
+    page.get_by_role("button", name="逐页阅读 · 1000 页").click()
+    expect(page.locator("#quality")).to_have_text("在线大图 · 尚未离线保存")
+    jump = page.get_by_role("spinbutton", name="跳到页码")
+    expect(jump).to_have_value("2")
+    jump.fill("1001")
+    jump.press("Enter")
+    assert not jump.evaluate("e => e.validity.valid")
+    jump.fill("1000")
+    jump.press("Enter")
+    expect(page.locator("#scan")).to_have_attribute("alt", "第 1000 页")
+    expect(page.locator("#quality")).to_have_text("在线大图 · 尚未离线保存")
+    assert source.calls == ["/long-feed", "/atlas/1/4096", "/atlas/999/4096"]
+    assert page.locator("#pages input").count() == 0
+    page.get_by_text("选择要离线保存的原页").click()
+    group = page.get_by_label("离线选页范围")
+    expect(group).to_have_value("950")
+    expect(page.locator("#pages input")).to_have_count(50)
+    page.get_by_label("第 1000 页", exact=True).check()
+    group.select_option("0")
+    page.get_by_label("第 17 页", exact=True).check()
+    group.select_option("950")
+    expect(page.locator("#chosen")).to_have_text("已选 2 页")
+    expect(page.get_by_label("第 1000 页", exact=True)).to_be_checked()
+    page.get_by_role("button", name="保存选中页的大图").click()
+    expect(page.locator("#status")).to_have_text("所选大图已保存到本机")
+    expect(page.locator("#range")).to_have_text("已保存页：17、1000")
+    assert source.calls[-2:] == ["/atlas/999/4096", "/atlas/16/4096"]
+    source.disconnect()
+    page.reload()
+    expect(page.locator("#quality")).to_have_text("正在阅读本机大图")
+    expect(jump).to_have_value("1000")
+    jump.fill("17")
+    jump.press("Enter")
+    expect(page.locator("#scan")).to_have_attribute("alt", "第 17 页")
+    expect(page.locator("#quality")).to_have_text("正在阅读本机大图")
+    assert source.calls == []
+
+
 @pytest.mark.parametrize("url,count", [
     ("https://survey.example/page", 4), ("https://{pageNumber}.example/p", 4),
     ("https://survey.example/{pageNumber}/{other}", 4), ("https://survey.example/{pageNumber}", 0),

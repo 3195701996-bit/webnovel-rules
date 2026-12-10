@@ -16,12 +16,12 @@ input[type=url]{flex:1;min-width:12rem;padding:.6rem}button,select,.btn{min-heig
 <form id="open"><label for="address">IIIF 清单地址</label><input type="url" id="address" required placeholder="https://…"><button class="btn">打开扫描册</button></form>
 <h2>已打开的扫描册</h2><div id="saved-list"></div></section>
 <section id="reader" hidden><a href="/iiif">← 我的扫描册</a><h1 id="title"></h1>
-<div class="actions"><button class="btn" id="prev">上一页</button><select id="page" aria-label="按原页标定位"></select><button class="btn" id="next">下一页</button></div>
+<div class="actions"><button class="btn" id="prev">上一页</button><select id="page" aria-label="按原页标定位"></select><form id="jump" hidden><input id="number" aria-label="跳到页码" type="number" inputmode="numeric" min="1" step="1" required style="width:6em"><span id="total"></span><button class="btn">跳转</button></form><button class="btn" id="next">下一页</button></div>
 <div class="actions"><label for="zoom">缩放</label><select id="zoom"><option value="100">适合宽度</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select>
 <button class="btn" id="retry" hidden>重试大图</button></div>
 <div id="viewport" tabindex="0" aria-label="扫描页"><img id="scan" alt=""></div>
 <p id="quality" role="status"></p><p id="range"></p>
-<details><summary>选择要离线保存的原页</summary><div id="pages"></div>
+<details id="offline"><summary>选择要离线保存的原页</summary><select id="group" aria-label="离线选页范围" hidden></select><span id="chosen" role="status"></span><div id="pages"></div>
 <button class="btn" id="save">保存选中页的大图</button></details></section>
 <p id="status" role="status"></p>
 </main><script src="/static/js/iiif.js"></script></body></html>

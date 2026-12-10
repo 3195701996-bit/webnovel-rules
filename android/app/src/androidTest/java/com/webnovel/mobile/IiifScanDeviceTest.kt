@@ -62,7 +62,7 @@ class IiifScanDeviceTest {
                 enter()
                 click("河流图册")
                 see("正在阅读本机大图")
-                see("第 4 页")
+                see("第 1000 页")
                 assertTrue(source.get("calls")!!.asList().isEmpty())
                 click("上一页")
                 see("本页尚未保存，暂时无法从书目取图。")
@@ -71,24 +71,33 @@ class IiifScanDeviceTest {
             } else {
                 enterCatalog()
                 node(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasSetTextAction() and hasText("OPDS 书目地址"))
-                node(hasSetTextAction() and hasText("OPDS 书目地址")).performTextReplacement(base + "pse-feed")
+                node(hasSetTextAction() and hasText("OPDS 书目地址")).performTextReplacement(base + "long-feed")
                 click("打开书目")
-                click("逐页阅读 · 4 页")
+                click("逐页阅读 · 1000 页")
                 see("在线大图 · 尚未离线保存")
                 click("第 2 页")
-                click("第 4 页")
+                node(hasSetTextAction() and hasText("跳到页码")).performTextReplacement("1000")
+                click("跳转")
                 see("在线大图 · 尚未离线保存")
                 click("选择要离线保存的原页")
-                click("第 4 页")
+                click("第 1000 页")
+                node(hasSetTextAction() and hasText("跳到页码")).performTextReplacement("17")
+                click("跳转")
+                click("第 17 页")
+                see("已选 2 页")
                 click("保存选中页的大图")
                 see("正在阅读本机大图")
                 val calls = source.get("calls")!!.asList().map { it.toString() }
-                assertEquals(listOf("/pse-feed", "/plates/1/4096", "/plates/3/4096", "/plates/3/4096"), calls)
+                assertEquals(listOf("/long-feed", "/atlas/1/4096", "/atlas/999/4096", "/atlas/999/4096", "/atlas/16/4096"), calls)
             }
             val records = JSONObject(runBlocking { gateway.httpText(ep.port, "/api/iiif/books") }.body).getJSONArray("books")
             val key = (0 until records.length()).map(records::getJSONObject).single { it.getString("title") == "河流图册" }.getString("key")
             val files = File(ctx.filesDir, "runtime/manga/downloads/iiif/$key").walk().filter { it.extension == "img" }.toList()
-            assertArrayEquals(fixture.callAttr("plate", "west").toJava(ByteArray::class.java), files.single().readBytes())
+            assertEquals(2, files.size)
+            for ((id, image) in listOf("000003e7" to "west", "00000010" to "cover")) {
+                val saved = files.single { it.parentFile?.name == id }
+                assertArrayEquals(fixture.callAttr("plate", image).toJava(ByteArray::class.java), saved.readBytes())
+            }
         } finally {
             source.callAttr("close")
             gateway.close()

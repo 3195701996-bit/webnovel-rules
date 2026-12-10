@@ -5,6 +5,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -160,22 +163,40 @@ private fun ScanReader(gateway: EngineGateway, ep: EngineEndpoint, key: String) 
         if (message.isNotBlank()) Text(message)
         if (pages.isEmpty()) TextButton(onClick = { reload++ }) { Text("重新读取本机目录") }
         if (pages.isNotEmpty()) {
-            Text("已保存大图的画布：" + remember(pages) { savedRanges(pages) })
+            Text((if (pages.first().streaming) "已保存页：" else "已保存大图的画布：") + remember(pages) { savedRanges(pages) })
             OutlinedButton(onClick = { picker = "save" }, enabled = !busy) { Text("选择要离线保存的原页") }
         }
     }
     if (picker.isNotEmpty()) {
         val saving = picker == "save"
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = selected.coerceAtLeast(0))
+        var number by rememberSaveable(key, picker) { mutableStateOf("") }
         AlertDialog(onDismissRequest = { if (!busy) picker = "" },
             title = { Text(if (saving) "保存选页大图" else "按原页标定位") },
-            text = { LazyColumn {
-                itemsIndexed(pages, key = { _, p -> p.key }) { i, p ->
-                    TextButton(enabled = !busy && (!saving || !p.saved), onClick = {
-                        if (!saving) move(i)
-                        else if (!checks.remove(p.key)) checks.add(p.key)
-                    }) {
-                        if (saving) Checkbox(p.saved || p.key in checks, onCheckedChange = null)
-                        Text(p.name(i) + if (saving && p.saved) " · 已保存" else "")
+            text = { Column {
+                if (saving && checks.isNotEmpty()) Text("已选 ${checks.size} 页")
+                if (pages.size > 50) {
+                    val pageNumber = number.toIntOrNull()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(number, { number = it }, label = { Text("跳到页码") },
+                            supportingText = { Text("共 ${pages.size} 页") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f))
+                        TextButton(enabled = !busy && pageNumber != null && pageNumber in 1..pages.size, onClick = {
+                            val i = (pageNumber ?: return@TextButton) - 1
+                            if (saving) scope.launch { listState.scrollToItem(i) } else move(i)
+                        }) { Text("跳转") }
+                    }
+                }
+                LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false)) {
+                    itemsIndexed(pages, key = { _, p -> p.key }) { i, p ->
+                        TextButton(enabled = !busy && (!saving || !p.saved), onClick = {
+                            if (!saving) move(i)
+                            else if (!checks.remove(p.key)) checks.add(p.key)
+                        }) {
+                            if (saving) Checkbox(p.saved || p.key in checks, onCheckedChange = null)
+                            Text(p.name(i) + if (saving && p.saved) " · 已保存" else "")
+                        }
                     }
                 }
             } },
