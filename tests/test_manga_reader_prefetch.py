@@ -19,7 +19,8 @@ def grid(reader_browser, monkeypatch):
     base, page = reader_browser
     prefix = "/api/manga/fixture/grid"
     book = SimpleNamespace(base=base, page=page, chapters="AB", cover="", numbers=list(range(1, 25)), wide=[], rtl=False,
-                           held={}, failures=0, manifests=[], lists=[], received=[], images=[], aborted=[])
+                           held={}, failures=0, manifests=[], lists=[], received=[], images=[], aborted=[],
+                           partial=set(), prefix_sent={}, body_finished={}, page_images={})
     errors = []
     art = Image.new("RGB", (300, 400), "#edf3f0")
     draw = ImageDraw.Draw(art)
@@ -57,9 +58,21 @@ def grid(reader_browser, monkeypatch):
         if path[-2] == "img":
             item = (path[-3], int(path[-1]))
             book.received.append(item)
+            body = book.page_images.get(item, encoded.getvalue())
+            if item in book.partial and book.received.count(item) == 1:
+                def chunks():
+                    try:
+                        yield body[:32]
+                        book.prefix_sent[item].set()
+                        book.held[item].wait(15)
+                        yield body[32:]
+                    finally:
+                        book.body_finished[item].set()
+                return Response(chunks(), mimetype="image/png", headers={"Cache-Control": "no-store", "Content-Length": str(len(body))})
             if item in book.held:
-                book.held[item].wait(15)
-            return Response(encoded.getvalue(), mimetype="image/png", headers={"Cache-Control": "no-store"})
+                if item not in book.partial:
+                    book.held[item].wait(15)
+            return Response(body, mimetype="image/png", headers={"Cache-Control": "no-store"})
         return Response('{"marks":[]}', mimetype="application/json")
 
     original = app.wsgi_app
@@ -316,6 +329,52 @@ def test_rapid_seeks_cancel_pending_visible_images(grid):
     wait_until(page, lambda: ("A", 19) in grid.received)
     page.wait_for_function("_pendingScrollSeek === null && currentPage() === 19")
     assert grid.images == [("A", n) for n in (8, 9, 18, 19)]
+
+
+@pytest.mark.parametrize('mode', ['paged', 'scroll'])
+def test_partial_image_seek_away_and_back_ignores_old_tail(grid, tmp_path, mode):
+    page = grid.page
+    grid.start(mode, 0)
+    requests(grid, [1])
+    def plate(color):
+        output = BytesIO()
+        Image.new('RGB', (300, 400), color).save(output, format='PNG')
+        return output.getvalue()
+    old = [('A', n) for n in ([9] if mode == 'paged' else [8, 9])]
+    for item in old:
+        grid.partial.add(item)
+        grid.held[item] = Event()
+        grid.prefix_sent[item] = Event()
+        grid.body_finished[item] = Event()
+        grid.page_images[item] = plate('red')
+    grid.page_images[('A', 19)] = plate('green')
+    page.evaluate('seekReaderProgress(9)')
+    wait_until(page, lambda: all(grid.prefix_sent[item].is_set() for item in old))
+    page.evaluate('seekReaderProgress(19)')
+    wait_until(page, lambda: all(item in grid.aborted for item in old))
+    def pixel(n):
+        image = page.locator(f'#stage img[src*="/img/{n}"]').first
+        expect(image).to_be_visible()
+        page.wait_for_function('(selector) => { const i=document.querySelector(selector); return i?.complete && i.naturalWidth>0; }',
+                               arg=f'#stage img[src*="/img/{n}"]')
+        return image.evaluate('(img) => { const c=document.createElement("canvas"); c.width=c.height=1; const g=c.getContext("2d"); g.drawImage(img,0,0,1,1); return [...g.getImageData(0,0,1,1).data]; }')
+    assert pixel(19)[:3] == [0, 128, 0]
+    for item in old:
+        grid.page_images[item] = plate('blue')
+    page.evaluate('seekReaderProgress(9)')
+    assert pixel(9)[:3] == [0, 0, 255]
+    wait_until(page, lambda: grid.received.count(('A', 9)) == 2)
+    for item in old:
+        grid.held[item].set()
+    wait_until(page, lambda: all(grid.body_finished[item].is_set() for item in old))
+    page.wait_for_load_state('networkidle')
+    assert pixel(9)[:3] == [0, 0, 255]
+    page.wait_for_function('readerProgressState().current === 9')
+    assert all(grid.received.count(item) == 2 for item in old)
+    assert grid.manifests == [('A', {'prefetch': '0'})]
+    (tmp_path / f'partial-body-{mode}.json').write_text(json.dumps({
+        'requests': grid.received, 'aborted': grid.aborted, 'final_page': 9, 'final_rgba': pixel(9)}, indent=2))
+    page.screenshot(path=tmp_path / f'partial-body-{mode}.png')
 
 
 def test_detail_has_no_implicit_page_warmup_across_sources(reader_browser, isolated_comic_library, monkeypatch):

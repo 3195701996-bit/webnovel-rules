@@ -2,7 +2,7 @@
 """漫画下载管理器（对齐 venera LocalManager + ImagesDownloadTask）
 - 任务队列：多任务排队，全局并发上限
 - 状态机：queued → running → paused/stopped/done/error
-- 暂停/继续（当前章节完成后暂停）、取消（删除任务）
+- 暂停/继续（停止新调度，在图片取消检查点退出）、停止任务与移除记录
 - 章节选择下载（chapters 参数）+ 分组信息
 - 图片级进度/速度/ETA + 持久化（重启后恢复）
 """

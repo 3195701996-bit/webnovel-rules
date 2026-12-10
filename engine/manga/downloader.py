@@ -13,6 +13,7 @@
 """
 from io import BytesIO
 from pathlib import Path
+from contextlib import contextmanager
 import json
 import os
 import threading
@@ -200,6 +201,17 @@ def _check_image_cancelled(cancel_check):
         raise ImageRequestCancelled("图片请求已取消")
 
 
+@contextmanager
+def _image_slot(semaphore, cancel_check):
+    while not semaphore.acquire(timeout=0.05):
+        _check_image_cancelled(cancel_check)
+    try:
+        _check_image_cancelled(cancel_check)
+        yield
+    finally:
+        semaphore.release()
+
+
 def _wait_image_retry(seconds, cancel_check):
     if cancel_check is None:
         time.sleep(seconds)
@@ -322,6 +334,7 @@ class _ImageFlight:
     def __init__(self, gate, priority):
         self.event = threading.Event()
         self.ticket = _SourceRequestTicket(gate, priority)
+        self.cancelled = False
 
     def promote(self, priority):
         self.ticket.promote(priority)
@@ -474,10 +487,11 @@ def _ensure_requests_pool():
         _req_session_pool, _req_session_locks = sessions, locks
 
 
-def _acquire_requests_session(timeout=None):
+def _acquire_requests_session(timeout=None, *, cancel_check=None):
     _ensure_requests_pool()
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
+        _check_image_cancelled(cancel_check)
         sessions, locks = _req_session_pool, _req_session_locks
         for sess, lock in zip(sessions, locks):
             if lock.acquire(blocking=False):
@@ -486,12 +500,13 @@ def _acquire_requests_session(timeout=None):
             for sess, lock in zip(sessions, locks):
                 if lock.acquire(blocking=False):
                     return sess, lock
-            if deadline is None:
-                _req_pool_avail.wait()
-            else:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or not _req_pool_avail.wait(remaining):
-                    raise MangaError("requests 图片会话池借出超时")
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                raise MangaError("requests 图片会话池借出超时")
+            wait_for = remaining
+            if cancel_check is not None:
+                wait_for = min(0.05, remaining) if remaining is not None else 0.05
+            _req_pool_avail.wait(wait_for)
 
 
 def _release_requests_session(lock):
@@ -548,7 +563,8 @@ def _fetch_image_checked_requests(url, headers, timeout=20, *, cancel_check=None
     响应对调用方完全同构，故上层（下载器、代理路由、修复补页）无需改动。
     """
     request_image = request_image or _get_requests_image
-    sess, sess_lock = _acquire_requests_session(timeout=timeout)
+    cancellation = {} if cancel_check is None else {"cancel_check": cancel_check}
+    sess, sess_lock = _acquire_requests_session(timeout=timeout, **cancellation)
     cur = url
     # 移动端（WR_PROFILE=mobile）：VPN/代理 App 的 fake-ip（198.18/15 被标准库
     # 判为私网）与 DNS 污染会让"解析校验 + IP 钉绑"误杀正常目标——而系统网络栈
@@ -683,7 +699,8 @@ def _fetch_image_checked_unlimited(url, headers, timeout=20,
     # （Android 无 curl_cffi wheel）。两条路径安全契约一致，见各自 docstring。
     if not _curl_engine_available():
         return _fetch_image_checked_requests(url, headers, timeout, cancel_check=cancel_check)
-    _sess, _sess_lock = _acquire_session(timeout=acquire_timeout)
+    cancellation = {} if cancel_check is None else {"cancel_check": cancel_check}
+    _sess, _sess_lock = _acquire_session(timeout=acquire_timeout, **cancellation)
     try:
         cur = url
         for hop in range(MAX_REDIRECTS + 1):
@@ -781,7 +798,7 @@ import atexit as _atexit  # noqa: E402
 _atexit.register(_close_pool)
 
 
-def _acquire_session(timeout=None):
+def _acquire_session(timeout=None, *, cancel_check=None):
     """借出一个独占 Session（独占语义不变：借出期间其他线程不可复用）。
 
     非阻塞轮询所有成员；全忙时在 _pool_avail 上等待——任何成员经
@@ -794,6 +811,7 @@ def _acquire_session(timeout=None):
     _ensure_pool()
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
+        _check_image_cancelled(cancel_check)
         # 快照当前已发布的列表（初始化后不再变化；测试可整体替换）
         sessions = _session_pool
         locks = _session_pool_locks
@@ -806,12 +824,13 @@ def _acquire_session(timeout=None):
             for i, lk in enumerate(locks):
                 if lk.acquire(blocking=False):
                     return sessions[i], lk
-            if deadline is not None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or not _pool_avail.wait(remaining):
-                    raise MangaError(f"图片会话池借出超时(预算 {timeout}s 已耗尽)")
-            else:
-                _pool_avail.wait()
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                raise MangaError(f"图片会话池借出超时(预算 {timeout}s 已耗尽)")
+            wait_for = remaining
+            if cancel_check is not None:
+                wait_for = min(0.05, remaining) if remaining is not None else 0.05
+            _pool_avail.wait(wait_for)
 
 
 def _release_session(lock):
@@ -926,44 +945,61 @@ class ImageDownloader:
         if _hit is not None:
             return _hit, cp
         # ── 同图单飞：同 cache_path 只允许一个回源者，其余等它的结果 ──
-        # 语义与 /img 的 P1-4 单飞一致：跟随者不做第二个同图生产者——
-        # 命中即直出，未命中即明确失败，由上层冷却/重试处理。
-        _mine = _ImageFlight(self._source_gate, priority)
-        with self._flight_lock:
-            _wait_ev = self._flight.get(cp)
-            _leader = _wait_ev is None
-            if _leader:
-                self._flight[cp] = _mine
-            elif isinstance(_wait_ev, _ImageFlight):
-                # Promote a queued leader only; an active HTTP request is shared as-is.
-                _wait_ev.promote(priority)
+        # 真正取图失败回报给跟随者；主动取消后，仍在阅读的跟随者共用
+        # 下一次取图。超时接管按事件身份登记，旧取图者不能发布迟到页。
         _pre = None
-        if _leader:
-            # A previous writer may have finished while we were joining the flight.
-            # Leave even an invalid old file in place until an atomic replacement succeeds.
-            _pre = current_copy(allow_small=private_book)
-        else:
-            # 跟随者：等 leader 落盘（超时只作兜底，避免被挂死链路拖住）
-            _wait_ev.wait(max(_FLIGHT_WAIT_MIN, timeout * _FLIGHT_WAIT_FACTOR))
+        while True:
+            _check_image_cancelled(cancel_check)
+            _mine = _ImageFlight(self._source_gate, priority)
+            with self._flight_lock:
+                _wait_ev = self._flight.get(cp)
+                if _wait_ev is None:
+                    self._flight[cp] = _mine
+                    break
+            if isinstance(_wait_ev, _ImageFlight):
+                # The source gate invokes our ownership check. Never hold the
+                # registry lock while acquiring its condition (lock inversion).
+                _wait_ev.promote(priority)
+            deadline = time.monotonic() + max(_FLIGHT_WAIT_MIN, timeout * _FLIGHT_WAIT_FACTOR)
+            while not _wait_ev.wait(min(0.05, max(0, deadline - time.monotonic()))):
+                _check_image_cancelled(cancel_check)
+                if time.monotonic() >= deadline:
+                    break
+            _check_image_cancelled(cancel_check)
             # leader 刚写入的文件直接直出：只校验"存在 + 图片头"，不套用
             # 4096 的缓存有效性阈值——否则窄条图会被判"同图请求未成功"，
             # 明明文件已在磁盘上却对用户报错
             _pre = current_copy(min_size=0)
-            if _pre is None:
-                if _wait_ev.is_set():
+            if _pre is not None:
+                return _pre, cp
+            if _wait_ev.is_set():
+                if not getattr(_wait_ev, "cancelled", False):
                     raise MangaError("图片下载失败: 同图请求未成功")
-                # leader 远超正常时长仍无结果（挂死）→ 接管：登记**新**事件，
-                # 否则之后来的跟随者还在等那个永远不会 set 的旧事件
-                _mine = _ImageFlight(self._source_gate, priority)
-                with self._flight_lock:
+                # Cancellation belongs to the departed request, not its live followers.
+                # Re-enter the registry so only one follower becomes the next producer.
+                continue
+            with self._flight_lock:
+                # Another follower may already own the replacement after our timeout.
+                if self._flight.get(cp) is _wait_ev:
                     self._flight[cp] = _mine
-                _leader = True
+                    break
+
+        _leader = True
+        def owner_cancelled():
+            if cancel_check is not None and cancel_check():
+                return True
+            with self._flight_lock:
+                return self._flight.get(cp) is not _mine
+
         try:
+            # A previous writer may have committed just before registry acquisition.
+            _check_image_cancelled(owner_cancelled)
+            _pre = current_copy(allow_small=private_book)
             if _pre is not None:
                 return _pre, cp          # 复用别人刚落盘的结果，零重复回源
-            with self._sem:
+            with _image_slot(self._sem, owner_cancelled):
                 gate_request = _mine.ticket if _leader else priority
-                if not self._source_gate.acquire(gate_request, cancel_check):
+                if not self._source_gate.acquire(gate_request, owner_cancelled):
                     raise ImageRequestCancelled("图片请求已取消")
                 try:
                     self._throttle()
@@ -972,17 +1008,20 @@ class ImageDownloader:
                     # 图片用错上下文）
                     if private_book:
                         # Resolve by account, book and page, never by a cached or client-supplied URL.
-                        _check_image_cancelled(cancel_check)
+                        _check_image_cancelled(owner_cancelled)
                         content, _ = self.adapter.fetch_page(comic_id, chapter_id, idx)
-                        _check_image_cancelled(cancel_check)
+                        _check_image_cancelled(owner_cancelled)
                         from .image_validation import page_info
                         page_info(content, "家庭书库页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))
-                        self._store_page(cp, content, cancel_check)
+                        self._store_page(cp, content, owner_cancelled)
                         return content, cp
                     return self._download(image_url, cp, timeout, chapter_id, image_url,
-                                          comic_id=comic_id, cancel_check=cancel_check)
+                                          comic_id=comic_id, cancel_check=owner_cancelled)
                 finally:
                     self._source_gate.release()
+        except ImageRequestCancelled:
+            _mine.cancelled = True
+            raise
         finally:
             if _leader:
                 # 仅当登记的还是本次的事件才摘除（被接管的场景交给接管者）

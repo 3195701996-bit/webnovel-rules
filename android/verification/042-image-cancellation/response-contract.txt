@@ -1,0 +1,95 @@
+[req] 4fe988a0571e POST /api/manga/copymanga/comic_x/personal-metadata 200 0ms
+[req] a219eafaa1c0 POST /api/books/src_deadbeef/progress 200 0ms
+[req] 6784ccc3bd0f POST /api/manga/history 200 0ms
+[req] 2e68df1a4cee POST /api/tasks 202 0ms
+[adapter] 爱下电子书(ixdzs8) → Adapter
+[req] e93d6b06230c GET /api/explore/sources 200 6ms
+[req] fc3ea7fce7ef GET /api/books 200 0ms
+  ✓ novels                   /api/books                   14 个键（分层）全部存在
+[req] e07352e70fc1 GET /api/books/contract_epub 200 0ms
+  ◇ bookDetail               /api/books/contract_epub     条件键未覆盖 1 个（例：publisher_accessibility.unavailable → 仅旧导入 EPUB 缺失原件或校验失败时返回；此样本有出）
+  ✓ bookDetail               /api/books/contract_epub     24 个键（分层）全部存在
+[req] ff57ab29edc1 GET /api/tasks 200 0ms
+  ◇ tasks                    /api/tasks                   条件键未覆盖 7 个（例：tasks[].manga_key → 只有漫画任务有（小说任务没有 manga_key，客户端）
+  ✓ tasks                    /api/tasks                   22 个键（分层）全部存在
+[req] 8d2a339fb876 GET /api/storage 200 0ms
+  ◇ storageUsage             /api/storage                 manga_cache[] 空数组（本夹具未构造该状态）
+  ◇ storageUsage             /api/storage                 trash[] 空数组（本夹具未构造该状态）
+  ✓ storageUsage             /api/storage                 26 个键（分层）全部存在
+[req] 5a81e5b6b163 GET /api/backup/scope 200 0ms
+  ✓ backupScope              /api/backup/scope            11 个键（分层）全部存在
+[req] 622943734218 GET /api/manga/library 200 0ms
+  ◇ manga                    /api/manga/library           条件键未覆盖 4 个（例：comics[].dl_done → 仅当该书有**正在运行**的下载任务时才带）
+  ✓ manga                    /api/manga/library           20 个键（分层）全部存在
+[req] bb467108f693 GET /api/manga/mangadex/local-contract/local-media 200 0ms
+  ◇ mangaLocalMedia          /api/manga/mangadex/local-contract/local-media media[] 空数组（本夹具未构造该状态）
+  ✓ mangaLocalMedia          /api/manga/mangadex/local-contract/local-media 9 个键（分层）全部存在
+[req] c5406bfb73ce GET /api/manga/sources 200 25ms
+  ✓ sources                  /api/manga/sources           13 个键（分层）全部存在
+[req] 1d3aea6a44dc GET /api/sources 200 1ms
+  ◇ bookSources              /api/sources                 条件键未覆盖 3 个（例：sources[].valid → 仅当用户点过「校验」按钮（/api/sources/<u）
+  ✓ bookSources              /api/sources                 13 个键（分层）全部存在
+[req] 5703c85af9a6 GET /api/manga/history 200 0ms
+  ✓ mangaHistory             /api/manga/history           8 个键（分层）全部存在
+[req] 656acd89bb98 GET /api/manga/history 200 0ms
+  ◇ mangaReadChapterIds      /api/manga/history?source=contract-fixture&comic_id=read-set-fixture 条件键未覆盖 1 个（例：recoverable → 历史存储损坏时返回；成功读取的单书记录省略）
+  ✓ mangaReadChapterIds      /api/manga/history?source=contract-fixture&comic_id=read-set-fixture 5 个键（分层）全部存在
+[req] 4a3da2c90d57 GET /api/manga/favorites 200 0ms
+  ✓ mangaFavorites           /api/manga/favorites         0 个键（分层）全部存在
+[req] b4e7e00b151b GET /api/manga/favorites 200 0ms
+  ◇ mangaFavoritesOrNull     /api/manga/favorites         favorites[] 空数组（本夹具未构造该状态）
+  ◇ mangaFavoritesOrNull     /api/manga/favorites         条件键未覆盖 1 个（例：recoverable → 仅在收藏或阅读历史文件损坏、服务端拒绝返回收藏列表时为 ）
+  ✓ mangaFavoritesOrNull     /api/manga/favorites         12 个键（分层）全部存在
+[req] 954d4268c5de POST /api/manga/favorites/check-updates 200 0ms
+  ✓ mangaFavoriteCheckStart  /api/manga/favorites/check-updates 3 个键（分层）全部存在
+[req] 272fec1ba153 GET /api/manga/favorites/check-updates/status 200 0ms
+  ✓ mangaFavoriteCheckStatus /api/manga/favorites/check-updates/status 6 个键（分层）全部存在
+[req] e5bb917fe419 GET /api/books/src_deadbeef/progress 200 0ms
+  ✓ readProgress             /api/books/{book}/progress   7 个键（分层）全部存在
+[req] 896cae61d5e9 GET /api/books/src_deadbeef/chapter/1 200 0ms
+  ◇ chapter                  /api/books/{book}/chapter/1  条件键未覆盖 1 个（例：reason → 仅当本章**没有缓存**（downloaded=fals）
+  ✓ chapter                  /api/books/{book}/chapter/1  10 个键（分层）全部存在
+[req] 2f810384a3d3 GET /api/sources/verify/results 200 0ms
+  ◇ verifications            /api/sources/verify/results  items[] 空数组（本夹具未构造该状态）
+  ✓ verifications            /api/sources/verify/results  9 个键（分层）全部存在
+[req] 321f4f86ba19 GET /api/sources/verify/results 200 0ms
+  ✓ verifySummary            /api/sources/verify/results  12 个键（分层）全部存在
+[req] 06ca821df5db GET /api/sources/verify/results 200 0ms
+  ✓ verifyMeta               /api/sources/verify/results  2 个键（分层）全部存在
+[req] 5cc94318d2ce GET /api/manga/library/check-updates/status 200 0ms
+  ◇ mangaLibraryUpdate       /api/manga/library/check-updates/status results[] 空数组（本夹具未构造该状态）
+  ✓ mangaLibraryUpdate       /api/manga/library/check-updates/status 7 个键（分层）全部存在
+[adapter] 爱下电子书(ixdzs8) → Adapter
+[adapter] 精华书阁 → Adapter
+[adapter] 全本小说网 → Adapter
+[adapter] 全本小说网(镜像) → Adapter
+[adapter] 中文维基文库（古典小说选本） → Adapter
+[adapter] 青空文库（日文小说） → Adapter
+[req] f6d144df9b05 GET /api/search 200 2ms
+  ✓ novelSearch              /api/search?q=%E5%89%91%E6%9D%A5 9 个键（分层）全部存在
+[req] 4b854a217281 GET /api/manga/search 200 0ms
+  ◇ mangaSearch              /api/manga/search?q=%E5%89%91%E6%9D%A5 条件键未覆盖 3 个（例：results[].id → 仅当 results[] 元素**没有** source）
+  ✓ mangaSearch              /api/manga/search?q=%E5%89%91%E6%9D%A5 10 个键（分层）全部存在
+[req] 0fb8fd48d60d GET /api/explore/sources 200 0ms
+  ✓ exploreSources           /api/explore/sources         6 个键（分层）全部存在
+[req] c5e94ea0fd87 GET /api/explore/sources 200 0ms
+  ✓ exploreMangaNote         /api/explore/sources         2 个键（分层）全部存在
+[req] 5bce2db33a0c GET /api/explore/sources 200 0ms
+  ✓ exploreMangaSources      /api/explore/sources         3 个键（分层）全部存在
+[req] 3805891df695 GET /api/explore 200 0ms
+  ✓ exploreBooks             /api/explore?source={uid}&url=%2Flist&page=1 7 个键（分层）全部存在
+[req] 4e01f75f865e POST /api/books/src_deadbeef/chapter/1 200 3ms
+  ✓ recoveredContent         /api/books/{book}/chapter/1  2 个键（分层）全部存在
+------------------------------------------------------------------------------
+数值核对：
+[req] 257f44b2a443 GET /api/storage 200 0ms
+  ✓ /api/storage total_bytes = 分类之和 = 42113
+  ✓ 小说缓存字节与磁盘一致（41611 字节，2 章）
+[req] 2ce65cc0206e GET /api/backup/scope 200 0ms
+  ✓ 备份范围：纳入 36725 字节 · 排除 42113 字节（两者都是独立统计，不做相等断言）
+原生状态通道核对（/__mobile/status）：
+  ✓ runtime.state（self.status() 的返回 dict 里的 "state"）
+  ✓ runtime.wsgi（self.status() 的返回 dict 里的 "wsgi"）
+  ✓ capabilities.missing 实调 summary()：0 项
+覆盖面：JSON 解析函数 36 个 · 走接口核对 27 个 · 其它通道 3 个 · 登记跳过 6 个
+核对接口 28 个 · 空列表/缺层级跳过 6 处 · 发现问题 0 个

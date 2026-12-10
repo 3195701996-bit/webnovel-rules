@@ -85,10 +85,14 @@ def _clean_warm_state():
     with ma._warm_lock:
         ma._warm_inflight.clear()
         ma._warm_gen.clear()
+        ma._warm_tokens.clear()
+        ma._warm_jobs.clear()
     yield
     with ma._warm_lock:
         ma._warm_inflight.clear()
         ma._warm_gen.clear()
+        ma._warm_tokens.clear()
+        ma._warm_jobs.clear()
 
 
 @pytest.fixture()
@@ -181,6 +185,82 @@ def test_warm_aborts_when_user_switches_chapter(env):
     assert len(env["dl"].pages(CH2)) == 20
 
 
+def test_returning_to_inflight_chapter_starts_a_fresh_generation(env, monkeypatch):
+    """A -> B -> A must neither revive old A nor leave current A guarded by B."""
+    from engine.manga.downloader import _check_image_cancelled
+    ma = env["ma"]
+    entered = {CH1: threading.Event(), CH2: threading.Event()}
+    release = threading.Event()
+    revisited = threading.Event()
+    visits, calls = {}, []
+    lock = threading.Lock()
+
+    def images(ad, source, cid, chapter):
+        with lock:
+            visit = visits[chapter] = visits.get(chapter, 0) + 1
+        if chapter == CH1 and visit == 2:
+            revisited.set()
+        return ad, [f"https://fixture.invalid/{chapter}/{visit}/{i}" for i in range(8)]
+
+    def get(url, comic, chapter, index, **options):
+        _check_image_cancelled(options.get("cancel_check"))
+        visit = int(url.split('/')[-2])
+        calls.append((chapter, visit, index))
+        if visit == 1:
+            entered[chapter].set()
+            assert release.wait(5)
+        _check_image_cancelled(options.get("cancel_check"))
+        return original_get(url, comic, chapter, index, **options)
+
+    original_get = env["dl"].get
+    monkeypatch.setattr(ma, "_manga_read_images", images)
+    monkeypatch.setattr(env["dl"], "get", get)
+    keys = [("jm", CID, chapter) for chapter in (CH1, CH2)]
+    try:
+        ma._warm_chapter_images("jm", CID, CH1)
+        assert entered[CH1].wait(2)
+        ma._warm_chapter_images("jm", CID, CH2)
+        assert entered[CH2].wait(2)
+        ma._warm_chapter_images("jm", CID, CH1)
+        assert revisited.wait(1), "An obsolete A worker must not suppress the new A visit"
+        assert _wait(lambda: len(_cached_pages(env, CH1, 8)) == 8, timeout=2)
+        assert ("jm", CID, CH1) in ma._warm_inflight, "Old draining transport must remain accounted for"
+    finally:
+        release.set()
+        assert _run_to_idle(env, keys)
+    assert ma._warm_gen[("jm", CID)] == CH1
+    assert _cached_pages(env, CH2, 8) == []
+    assert all(visit == 2 for chapter, visit, _ in calls if chapter == CH1 and _ >= 2)
+
+
+def test_late_next_manifest_keeps_the_original_visit_guard(env, monkeypatch):
+    from server import state
+    ma = env["ma"]
+    _write_info(env, [CH1, CH2])
+    entered, release = threading.Event(), threading.Event()
+    monkeypatch.setattr(state, "_CHAPTER_IMAGES_CACHE", {})
+    monkeypatch.setattr(state, "_prefetch_inflight", set())
+    monkeypatch.setattr(state, "_manga_read_adapter", lambda source: env["ad"])
+    def images(ad, source, comic, chapter):
+        entered.set()
+        assert release.wait(4)
+        return ad, ["https://fixture.invalid/stale-page.webp"]
+    monkeypatch.setattr(state, "_manga_read_images", images)
+    with ma._warm_lock:
+        old = ma._set_warm_focus_locked("jm", CID, CH1)
+    try:
+        state._prefetch_next_chapter_images("jm", CID, CH1)
+        assert entered.wait(2)
+        with ma._warm_lock:
+            ma._set_warm_focus_locked("jm", CID, CH2)
+            current = ma._set_warm_focus_locked("jm", CID, CH1)
+        assert current is not old
+    finally:
+        release.set()
+        assert _wait(lambda: not state._prefetch_inflight)
+    assert not ma._warm_inflight and not env["dl"].calls
+
+
 def test_guard_warm_does_not_override_generation(env):
     """次预热（下一话）不得篡改代际，否则会把当前话的预热顶掉"""
     ma = env["ma"]
@@ -253,7 +333,7 @@ def test_state_prefetch_warms_images_when_urls_cached(env, monkeypatch):
     _write_info(env, [CH1, CH2])
     seen = []
 
-    def _rec(src, cid, chid, limit=None, guard_chapter=None):
+    def _rec(src, cid, chid, limit=None, guard_chapter=None, guard_token=None):
         seen.append((src, cid, chid, limit, guard_chapter))
         return True
 

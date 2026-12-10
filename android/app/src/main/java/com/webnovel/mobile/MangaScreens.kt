@@ -1814,6 +1814,7 @@ fun MangaReaderScreen(
             p.entries.getOrNull(i), p.originalPage(i + 1) - 1, tick, localCatalog)
         return ImageRequest.Builder(ctx)
             .data(url)
+            .fetcherFactory(MangaImageBodyFetcher)
             // The displayed bitmap stays readable across setting changes without reissuing the request.
             .allowHardware(false)
             .memoryCacheKey(url)

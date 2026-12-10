@@ -1874,6 +1874,8 @@ def _prefetch_next_chapter_images(source, comic_id, chapter_id):
     """异步预热下一话 _get_chapter_images（含 HTTP/渲染通道），结果落缓存；
     用户翻到下一话时秒回。预取单飞（同话不重复）+ 异常静默（只记日志）。"""
     try:
+        from server.manga_api import _warm_token
+        guard_token = _warm_token(source, comic_id, chapter_id)
         # 章节顺序来自详情缓存（7 天 TTL，/urls 前用户必经详情页，通常已在）
         _info_p = os.path.join(MANGA_CACHE_DIR, source, comic_id,
                                "_info_full.json")
@@ -1926,7 +1928,7 @@ def _prefetch_next_chapter_images(source, comic_id, chapter_id):
                     from server.manga_api import _warm_chapter_images
                     _warm_chapter_images(source, comic_id, _next,
                                          limit=_NEXT_CHAPTER_WARM_PAGES,
-                                         guard_chapter=chapter_id)
+                                         guard_chapter=chapter_id, guard_token=guard_token)
                 except Exception:
                     pass
         except Exception as _e:

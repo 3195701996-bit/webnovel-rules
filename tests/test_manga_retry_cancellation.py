@@ -120,7 +120,8 @@ def test_uncancelled_requests_keep_existing_three_attempt_policy(tmp_path, monke
     with pytest.raises(module.MangaError, match="offline fixture"):
         downloader.get("https://fixture.example/page.jpg", "comic", "chapter", 0)
     assert len(calls) == 3
-    assert sleeps == [1.5, 3.0]
+    assert sum(sleeps) == pytest.approx(4.5)
+    assert all(0 < value <= 0.1 for value in sleeps)
 
 
 def test_pause_after_staging_discards_late_page_and_processing_marker(tmp_path, monkeypatch):
@@ -163,3 +164,180 @@ def test_pause_after_staging_discards_late_page_and_processing_marker(tmp_path, 
     with Image.open(path) as page:
         page.verify()
     assert adapter.notes == [True]
+
+
+def test_cancelled_follower_does_not_wait_for_an_unrelated_live_reader(tmp_path, monkeypatch):
+    downloader = module.ImageDownloader(Adapter(), str(tmp_path), min_interval=0)
+    started, release, joined, cancelled = (threading.Event() for _ in range(4))
+    result = {}
+    response = image_response()
+    original_wait = module._ImageFlight.wait
+
+    def transport(*args, **kwargs):
+        started.set()
+        assert release.wait(5)
+        return response
+
+    def wait(flight, timeout=None):
+        joined.set()
+        return original_wait(flight, timeout)
+
+    def get(name, check=None):
+        try:
+            result[name] = downloader.get("https://fixture.example/page.jpg", "comic", "chapter", 0, cancel_check=check)
+        except Exception as exc:
+            result[name] = exc
+
+    monkeypatch.setattr(module, "fetch_image_checked", transport)
+    monkeypatch.setattr(module._ImageFlight, "wait", wait)
+    leader = threading.Thread(target=get, args=("reader",))
+    follower = threading.Thread(target=get, args=("old-prefetch", cancelled.is_set))
+    leader.start()
+    try:
+        assert started.wait(2)
+        follower.start()
+        assert joined.wait(2)
+        cancelled.set()
+        follower.join(0.5)
+        assert not follower.is_alive(), "Leaving a chapter must cancel its own wait, not the active reader"
+        assert isinstance(result["old-prefetch"], module.ImageRequestCancelled)
+        assert leader.is_alive(), "The remaining reader still owns this transport"
+    finally:
+        release.set()
+        leader.join(3)
+        if follower.ident is not None:
+            follower.join(3)
+    assert result["reader"][0] == response.content and downloader._flight == {}
+
+
+def test_live_followers_share_one_successor_after_cancelled_prefetch(tmp_path, monkeypatch):
+    adapter = Adapter()
+    downloader = module.ImageDownloader(adapter, str(tmp_path), min_interval=0)
+    started, release, cancelled = (threading.Event() for _ in range(3))
+    joined = threading.Barrier(5)
+    calls, results = [], {}
+    response = image_response()
+    original_wait = module._ImageFlight.wait
+
+    def transport(*args, **kwargs):
+        calls.append(args[0])
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(5)
+            module._check_image_cancelled(kwargs.get("cancel_check"))
+        return response
+
+    waiting = set()
+    def wait(flight, timeout=None):
+        name = threading.current_thread().name
+        if name not in waiting:
+            waiting.add(name)
+            joined.wait(timeout=3)
+        return original_wait(flight, timeout)
+
+    def get(name, check=None):
+        try:
+            results[name] = downloader.get("https://fixture.example/page.jpg", "comic", "chapter", 0,
+                                           priority="prefetch" if check else "interactive", cancel_check=check)
+        except Exception as exc:
+            results[name] = exc
+
+    monkeypatch.setattr(module, "fetch_image_checked", transport)
+    monkeypatch.setattr(module._ImageFlight, "wait", wait)
+    leader = threading.Thread(target=get, args=("old-prefetch", cancelled.is_set))
+    followers = [threading.Thread(target=get, args=(str(i),), name=f"visible-{i}") for i in range(4)]
+    leader.start()
+    try:
+        assert started.wait(2)
+        for worker in followers:
+            worker.start()
+        joined.wait(timeout=3)
+        cancelled.set()
+        release.set()
+        for worker in (leader, *followers):
+            worker.join(3)
+            assert not worker.is_alive()
+        assert isinstance(results["old-prefetch"], module.ImageRequestCancelled)
+        assert all(isinstance(results[str(i)], tuple) for i in range(4)), results
+        assert len(calls) == 2, "Four live readers must share a single replacement, not four retries"
+        assert adapter.notes == [True] and downloader._flight == {}
+    finally:
+        release.set()
+        for worker in (leader, *followers):
+            if worker.ident is not None:
+                worker.join(4)
+
+
+def test_pause_while_waiting_for_downloader_slot_releases_flight(tmp_path, monkeypatch):
+    downloader = module.ImageDownloader(Adapter(), str(tmp_path), min_interval=0, concurrency=1)
+    cancelled = threading.Event()
+    errors, calls = [], []
+    monkeypatch.setattr(module, "fetch_image_checked", lambda *a, **k: calls.append(a))
+    assert downloader._sem.acquire(False)
+
+    def get():
+        try:
+            downloader.get("https://fixture.example/page.jpg", "comic", "chapter", 0, cancel_check=cancelled.is_set)
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=get)
+    worker.start()
+    try:
+        deadline = module.time.monotonic() + 2
+        while module.time.monotonic() < deadline and not downloader._flight:
+            worker.join(0.01)
+        assert downloader._flight
+        cancelled.set()
+        worker.join(0.5)
+        assert not worker.is_alive(), "Pause must not require another transfer to release its slot"
+        assert len(errors) == 1 and isinstance(errors[0], module.ImageRequestCancelled)
+        assert not calls and downloader._flight == {}
+    finally:
+        downloader._sem.release()
+        worker.join(3)
+
+
+@pytest.mark.parametrize("backend", ["requests", "curl"])
+def test_cancelled_request_does_not_wait_for_a_full_session_pool(tmp_path, monkeypatch, backend):
+    pool_name = "_req_session_pool" if backend == "requests" else "_session_pool"
+    locks_name = "_req_session_locks" if backend == "requests" else "_session_pool_locks"
+    ensure_name = "_ensure_requests_pool" if backend == "requests" else "_ensure_pool"
+    lock = threading.Lock()
+    lock.acquire()
+    monkeypatch.setattr(module, pool_name, [object()])
+    monkeypatch.setattr(module, locks_name, [lock])
+    monkeypatch.setattr(module, ensure_name, lambda: None)
+    monkeypatch.setattr(module, "_curl_engine_available", lambda: backend == "curl")
+    cancelled = threading.Event()
+    waiting = threading.Event()
+    errors = []
+    condition = module._req_pool_avail if backend == "requests" else module._pool_avail
+    wait = condition.wait
+
+    def observed(timeout=None):
+        waiting.set()
+        return wait(timeout)
+
+    monkeypatch.setattr(condition, "wait", observed)
+    def get():
+        try:
+            module.fetch_image_checked("https://fixture.example/page.jpg", {}, timeout=1, cancel_check=cancelled.is_set)
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=get)
+    worker.start()
+    try:
+        assert waiting.wait(2)
+        cancelled.set()
+        worker.join(0.5)
+        assert not worker.is_alive(), "Pause must leave the session queue before another transfer releases its lease"
+        assert len(errors) == 1 and isinstance(errors[0], module.ImageRequestCancelled)
+        assert lock.locked(), "Cancelling a waiter must not release somebody else's leased session"
+    finally:
+        if lock.locked():
+            lock.release()
+        with condition:
+            condition.notify_all()
+        worker.join(3)

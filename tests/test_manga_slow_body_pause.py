@@ -239,3 +239,66 @@ def test_pause_while_body_in_flight(tmp_path, monkeypatch, slow_origin, action):
         for event in (net.advance, net.late_tail, net.finish):
             event.set()
         idle(manager, key)
+
+
+@pytest.mark.parametrize("handover", ["cancel", "expired-owner"])
+def test_visible_reader_survives_old_image_transfer(tmp_path, monkeypatch, slow_origin, handover):
+    net = slow_origin
+    cancelled, joined = threading.Event(), threading.Event()
+    adapter = SimpleNamespace(key="slow-visible", concurrent=1, image_headers=lambda url: {}, image_url=lambda url: url)
+    image = downloader.ImageDownloader(adapter, str(tmp_path), min_interval=0)
+    original_wait = downloader._ImageFlight.wait
+    results = {}
+
+    def wait(flight, timeout=None):
+        joined.set()
+        return original_wait(flight, timeout)
+
+    monkeypatch.setattr(downloader._ImageFlight, "wait", wait)
+    if handover == "expired-owner":
+        monkeypatch.setattr(downloader, "_FLIGHT_WAIT_MIN", 0.15)
+        monkeypatch.setattr(downloader, "_FLIGHT_WAIT_FACTOR", 0)
+
+    def get(label, check=None):
+        try:
+            results[label] = image.get(net.origin + "/1.jpg", "book", "ch", 0,
+                                      priority="prefetch" if label == "old" else "interactive", cancel_check=check)
+        except Exception as exc:
+            results[label] = exc
+        finally:
+            net.record(label + " caller exited")
+
+    old = threading.Thread(target=get, args=("old", cancelled.is_set))
+    visible = threading.Thread(target=get, args=("visible",))
+    old.start()
+    try:
+        assert net.prefix.wait(4)
+        visible.start()
+        assert joined.wait(2)
+        net.record(handover + " requested while old body held")
+        if handover == "cancel":
+            cancelled.set()
+            net.advance.set()
+        visible.join(4)
+        assert not visible.is_alive() and isinstance(results.get("visible"), tuple), results
+        target = tmp_path / "ch/0000.jpg"
+        assert target.read_bytes() == net.fresh
+        net.record("fresh visible page published")
+        net.advance.set()
+        assert net.closed.wait(4), "Old transfer must exit without consuming its held tail"
+        old.join(3)
+        assert not old.is_alive() and isinstance(results["old"], downloader.ImageRequestCancelled)
+        net.late_tail.set()
+        assert net.tail_sent.wait(2)
+        assert target.read_bytes() == net.fresh
+        assert image._flight == {} and not list(target.parent.glob("*.tmp"))
+        assert net.hits == ["/1.jpg", "/1.jpg"]
+        with Image.open(target) as actual:
+            assert actual.getpixel((300, 300))[1] > 100
+        net.record("late old tail cannot overwrite fresh decoded page")
+    finally:
+        for event in (cancelled, net.advance, net.late_tail, net.finish):
+            event.set()
+        old.join(4)
+        if visible.ident is not None:
+            visible.join(4)

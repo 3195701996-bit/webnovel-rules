@@ -1,0 +1,77 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPartialBodyUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaPartialBodyUiTest:
+INSTRUMENTATION_STATUS: test=scrollSeekAwayAndBackKeepsTheFreshDecodedPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPartialBodyUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition (Coil closes old socket before tail release) still not satisfied after 8000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.verify(MangaPartialBodyUiTest.kt:88)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.scrollSeekAwayAndBackKeepsTheFreshDecodedPage(MangaPartialBodyUiTest.kt:106)
+
+INSTRUMENTATION_STATUS: stream=
+Error in scrollSeekAwayAndBackKeepsTheFreshDecodedPage(com.webnovel.mobile.MangaPartialBodyUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition (Coil closes old socket before tail release) still not satisfied after 8000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.verify(MangaPartialBodyUiTest.kt:88)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.scrollSeekAwayAndBackKeepsTheFreshDecodedPage(MangaPartialBodyUiTest.kt:106)
+
+INSTRUMENTATION_STATUS: test=scrollSeekAwayAndBackKeepsTheFreshDecodedPage
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPartialBodyUiTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pagedSeekAwayAndBackKeepsTheFreshDecodedPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPartialBodyUiTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition (Coil closes old socket before tail release) still not satisfied after 8000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.verify(MangaPartialBodyUiTest.kt:88)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.pagedSeekAwayAndBackKeepsTheFreshDecodedPage(MangaPartialBodyUiTest.kt:105)
+
+INSTRUMENTATION_STATUS: stream=
+Error in pagedSeekAwayAndBackKeepsTheFreshDecodedPage(com.webnovel.mobile.MangaPartialBodyUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition (Coil closes old socket before tail release) still not satisfied after 8000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.verify(MangaPartialBodyUiTest.kt:88)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.pagedSeekAwayAndBackKeepsTheFreshDecodedPage(MangaPartialBodyUiTest.kt:105)
+
+INSTRUMENTATION_STATUS: test=pagedSeekAwayAndBackKeepsTheFreshDecodedPage
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 18.742
+There were 2 failures:
+1) scrollSeekAwayAndBackKeepsTheFreshDecodedPage(com.webnovel.mobile.MangaPartialBodyUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition (Coil closes old socket before tail release) still not satisfied after 8000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.verify(MangaPartialBodyUiTest.kt:88)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.scrollSeekAwayAndBackKeepsTheFreshDecodedPage(MangaPartialBodyUiTest.kt:106)
+2) pagedSeekAwayAndBackKeepsTheFreshDecodedPage(com.webnovel.mobile.MangaPartialBodyUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition (Coil closes old socket before tail release) still not satisfied after 8000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.verify(MangaPartialBodyUiTest.kt:88)
+	at com.webnovel.mobile.MangaPartialBodyUiTest.pagedSeekAwayAndBackKeepsTheFreshDecodedPage(MangaPartialBodyUiTest.kt:105)
+
+FAILURES!!!
+Tests run: 2,  Failures: 2
+
+
+INSTRUMENTATION_CODE: -1

@@ -57,7 +57,10 @@ def dl(tmp_path, monkeypatch):
             with lock:
                 calls.append(url)
             time.sleep(0.15)          # 放大窗口：无单飞时两线程必然并发抓同一张
-            return _Resp()
+            response = _Resp()
+            if kw.get("content_callback"):
+                kw["content_callback"](response.content)
+            return response
 
     monkeypatch.setattr(dl_mod, "pin_curl_session", lambda *a, **k: False)
     monkeypatch.setattr(dl_mod, "_session_pool", [_Session()])

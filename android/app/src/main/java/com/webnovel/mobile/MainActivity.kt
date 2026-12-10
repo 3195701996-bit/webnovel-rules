@@ -1064,6 +1064,7 @@ internal fun engineImageLoader(context: android.content.Context,
         }
         .okHttpClient {
             OkHttpClient.Builder()
+                .addInterceptor(MangaImageBodyCancellation)
                 .dispatcher(okhttp3.Dispatcher().apply {
                     maxRequestsPerHost = maxPerHost
                 })

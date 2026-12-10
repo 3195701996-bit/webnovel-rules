@@ -2088,6 +2088,9 @@ def _warm_reader_manifest(source, comic_id, chapter_id, *, pages=False, next_cha
         return
     if request.args.get("prefetch") == "0":
         return
+    if pages or next_chapter:
+        with _warm_lock:
+            _set_warm_focus_locked(source, comic_id, chapter_id)
     for enabled, schedule in ((pages, _warm_chapter_images), (next_chapter, _prefetch_next_chapter_images)):
         if enabled:
             try:
@@ -5177,6 +5180,31 @@ def _serve_local_image(_d, idx, adapter=None, *, chapter_id=None, comic_id=None,
 _warm_lock = threading.Lock()
 _warm_inflight = set()          # (source, comic_id, chapter_id) 预热单飞
 _warm_gen = {}                  # (source, comic_id) -> 用户正在读的话（代际）
+_warm_tokens = {}               # distinct visits, including A -> B -> A
+_warm_jobs = {}                 # key -> generations still draining transport
+_WARM_UNSET = object()
+
+
+def _set_warm_focus_locked(source, comic_id, chapter_id):
+    book = (source, comic_id)
+    if _warm_gen.get(book) != chapter_id or book not in _warm_tokens:
+        _warm_tokens[book] = object()
+        _warm_gen[book] = chapter_id
+    if len(_warm_gen) > 200:
+        for old in list(_warm_gen)[:-100]:
+            _warm_gen.pop(old, None)
+            _warm_tokens.pop(old, None)
+    return _warm_tokens[book]
+
+
+def _warm_token(source, comic_id, chapter_id):
+    with _warm_lock:
+        return _warm_tokens.get((source, comic_id)) if _warm_gen.get((source, comic_id)) == chapter_id else None
+
+
+def _warm_current(source, comic_id, chapter_id, token):
+    return (_warm_gen.get((source, comic_id)) == chapter_id
+            and _warm_tokens.get((source, comic_id)) is token)
 # 预热并发：实测（2026-09-16）禁漫 CDN 对并行是**真的并行**——裸 requests 3 线程取 3 张
 # 总耗时 1.88s（≈单张耗时），而我们的下载器串行取 2 张要 3.41s。预热只有 2 并发时，
 # 一话 40 页要 ~80s 才填满，用户滚动到哪都还要等 2s（"禁漫加载过慢"的直接来源）。
@@ -5193,7 +5221,8 @@ _NEXT_WARM_PAGES = 5            # "下一话"预热的页数（首屏够用，�
 
 
 def _warm_chapter_images(source, comic_id, chapter_id, limit=None,
-                         concurrency=_WARM_CONCURRENCY, guard_chapter=None):
+                         concurrency=_WARM_CONCURRENCY, guard_chapter=None,
+                         guard_token=_WARM_UNSET):
     """后台预热一话图片到阅读缓存（同话单飞 + 切话即弃）。
 
     guard_chapter=None → **主预热**：把 (source, comic_id) 的代际设为本章
@@ -5219,14 +5248,17 @@ def _warm_chapter_images(source, comic_id, chapter_id, limit=None,
     _key = (source, comic_id, chapter_id)
     _guard = chapter_id if guard_chapter is None else guard_chapter
     with _warm_lock:
-        if _key in _warm_inflight:
-            return True
-        _warm_inflight.add(_key)
         if guard_chapter is None:
-            _warm_gen[(source, comic_id)] = chapter_id   # 仅主预热设代际
-            if len(_warm_gen) > 200:
-                for _k in list(_warm_gen)[:-100]:
-                    _warm_gen.pop(_k, None)
+            _token = _set_warm_focus_locked(source, comic_id, chapter_id)
+        else:
+            _token = _warm_tokens.get((source, comic_id)) if guard_token is _WARM_UNSET else guard_token
+            if not _warm_current(source, comic_id, _guard, _token):
+                return False
+        jobs = _warm_jobs.setdefault(_key, set())
+        if _token in jobs:
+            return True
+        jobs.add(_token)
+        _warm_inflight.add(_key)
 
     def _work():
         from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -5243,7 +5275,7 @@ def _warm_chapter_images(source, comic_id, chapter_id, limit=None,
             _todo = []
             for i in range(_n):
                 # 代际守卫：用户已切到别的话 → 立即放弃本话剩余预热
-                if _warm_gen.get((source, comic_id)) != _guard:
+                if not _warm_current(source, comic_id, _guard, _token):
                     return
                 if _page_cached(_dir, i):
                     continue
@@ -5261,11 +5293,11 @@ def _warm_chapter_images(source, comic_id, chapter_id, limit=None,
                 _done = 0
                 with ThreadPoolExecutor(max_workers=max(1, _workers)) as ex:
                     futs = [ex.submit(_warm_one, dl, imgs, source, comic_id,
-                                      chapter_id, i, _guard) for i in _items]
+                                      chapter_id, i, _guard, _token) for i in _items]
                     for f in as_completed(futs):
                         _done += 1
                         if _done % _WARM_ABORT_POLL == 0 and \
-                                _warm_gen.get((source, comic_id)) != _guard:
+                                not _warm_current(source, comic_id, _guard, _token):
                             for _f in futs:
                                 _f.cancel()
                             return
@@ -5274,27 +5306,34 @@ def _warm_chapter_images(source, comic_id, chapter_id, limit=None,
                 _lead = [i for i in _todo if i < _WARM_LEAD_PAGES]
                 _rest = [i for i in _todo if i >= _WARM_LEAD_PAGES]
                 _run(_lead, _WARM_LEAD_CONCURRENCY)     # 先保"马上要读的"
-                if _warm_gen.get((source, comic_id)) == _guard:
+                if _warm_current(source, comic_id, _guard, _token):
                     _run(_rest, concurrency)            # 再补齐整话
             # 主预热完成 → 接力预热下一话前几页（低并发、跟随代际守卫），
             # 用户切到下一话时首屏已就绪；若已切走则由守卫立即放弃
-            if guard_chapter is None:
-                _warm_next_after(source, comic_id, chapter_id)
+            if guard_chapter is None and _warm_current(source, comic_id, _guard, _token):
+                _warm_next_after(source, comic_id, chapter_id, guard_token=_token)
         except Exception as e:
             print(f"[manga-warm] {source}/{comic_id}/{chapter_id} 预热失败: "
                   f"{type(e).__name__}: {e}", flush=True)
         finally:
             with _warm_lock:
-                _warm_inflight.discard(_key)
+                jobs = _warm_jobs.get(_key, set())
+                jobs.discard(_token)
+                if not jobs:
+                    _warm_jobs.pop(_key, None)
+                    _warm_inflight.discard(_key)
 
     threading.Thread(target=_work, daemon=True,
                      name=f"manga-warm-{source}").start()
     return True
 
 
-def _warm_next_after(source, comic_id, chapter_id):
+def _warm_next_after(source, comic_id, chapter_id, *, guard_token=_WARM_UNSET):
     """主预热完成后接力：下一话前 _NEXT_WARM_PAGES 页（异常静默）"""
     try:
+        token = _warm_token(source, comic_id, chapter_id) if guard_token is _WARM_UNSET else guard_token
+        if not _warm_current(source, comic_id, chapter_id, token):
+            return
         _info_p = os.path.join(MANGA_CACHE_DIR, source, comic_id,
                                "_info_full.json")
         if not os.path.exists(_info_p):
@@ -5312,7 +5351,7 @@ def _warm_next_after(source, comic_id, chapter_id):
                 _manga_media_root(source, comic_id, _next), 0):
             return                       # 下一话已下载/已缓存 → 无需预热
         _warm_chapter_images(source, comic_id, _next,
-                             limit=_NEXT_WARM_PAGES, guard_chapter=chapter_id)
+                             limit=_NEXT_WARM_PAGES, guard_chapter=chapter_id, guard_token=token)
     except Exception:
         pass
 
@@ -5329,11 +5368,11 @@ def _page_cached(_dir, idx):
     return False
 
 
-def _warm_one(dl, imgs, source, comic_id, chapter_id, i, guard_chapter):
+def _warm_one(dl, imgs, source, comic_id, chapter_id, i, guard_chapter, guard_token):
     try:
         dl.get(
             imgs[i], comic_id, chapter_id, i, priority="prefetch",
-            cancel_check=lambda: _warm_gen.get((source, comic_id)) != guard_chapter)
+            cancel_check=lambda: not _warm_current(source, comic_id, guard_chapter, guard_token))
         return True
     except Exception:
         return False

@@ -1,0 +1,134 @@
+[manga-dl] worker 启动: slowbody:book
+[req] 435ccf53b325 POST /api/manga/slowbody/book/download 200 2ms
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh0/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 无
+[manga-dl] worker slowbody:book 拉取源章节…
+[req] 53cc141e59da POST /api/manga/download/pause 200 0ms
+[req] 59b4f65c7df0 POST /api/manga/download/resume 409 0ms
+[manga-dl] worker 启动: slowbody:book
+[req] a20cbb431085 POST /api/manga/download/resume 200 0ms
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh0/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 1
+[manga-dl] worker slowbody:book 封面为空,补拉详情…
+[req] 0f00031d3d7d GET /api/manga/download/status 200 0ms
+.requests [(0.188, 'old body 32768 B sent'), (0.188, 'old prefix received'), (0.19, 'pause persisted, immediate resume 409, disk pages 1'), (0.19, 'old connection closed after 32769 B of 296673'), (0.19, "worker exited paused, GET ['/0.jpg', '/1.jpg']"), (0.193, 'resumed page 1 published'), (0.193, 'old tail attempted'), (0.193, 'after old tail: running, 2 pages'), (0.195, 'final done, 3 pages')]
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh1/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 无
+[manga-dl] worker slowbody:book 拉取源章节…
+[req] 6a085dcb79d8 POST /api/manga/slowbody/book/download 200 1ms
+[manga-dl] 单话 失败: 图片列表为空（源站可能限流）
+[manga-dl] 复查: 章节 ch 缺页补齐 (0/3)…
+[req] 45ef105f7133 POST /api/manga/download/pause 200 0ms
+[req] e4f9a98310d6 POST /api/manga/download/resume 409 0ms
+[manga-dl] worker 启动: slowbody:book
+[req] 0e65bebf61b0 POST /api/manga/download/resume 200 0ms
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh1/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 1
+[manga-dl] worker slowbody:book 封面为空,补拉详情…
+[req] cbe60ba405e1 GET /api/manga/download/status 200 0ms
+.requests [(0.007, 'old prefix received'), (0.007, 'old body 32768 B sent'), (0.008, 'pause persisted, immediate recheck 409, disk pages 1'), (0.008, 'old connection closed after 32769 B of 296673'), (0.008, "worker exited paused, GET ['/0.jpg', '/1.jpg']"), (0.012, 'resumed page 1 published'), (0.012, 'old tail attempted'), (0.013, 'after old tail: running, 2 pages'), (0.014, 'final done, 3 pages')]
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh2/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 无
+[manga-dl] worker slowbody:book 拉取源章节…
+[req] 89b9e19c9833 POST /api/manga/slowbody/book/download 200 2ms
+[req] 81f915837263 POST /api/manga/download/pause 200 0ms
+[req] bc7df5dcdc2a POST /api/tasks/manga_slowbody:book/stop 200 0ms
+[req] 38cbe8c4e7fa DELETE /api/tasks/manga_slowbody:book 200 0ms
+[req] 80a449be0998 POST /api/manga/slowbody/book/download 409 0ms
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh2/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 1
+[manga-dl] worker slowbody:book 封面为空,补拉详情…
+[req] a2c45d271c67 POST /api/manga/slowbody/book/download 200 1ms
+[req] 4c05b9e33977 GET /api/manga/download/status 200 0ms
+.requests [(0.009, 'old body 32768 B sent'), (0.009, 'old prefix received'), (0.012, 'pause persisted, immediate replace 409, disk pages 1'), (0.012, 'old connection closed after 32769 B of 296673'), (0.012, "worker exited idle, GET ['/0.jpg', '/1.jpg']"), (0.018, 'resumed page 1 published'), (0.018, 'old tail attempted'), (0.018, 'after old tail: running, 2 pages'), (0.02, 'final done, 3 pages')]
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh3/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 无
+[manga-dl] worker slowbody:book 拉取源章节…
+[req] c1751339fc6b POST /api/manga/slowbody/book/download 200 4ms
+[req] b86e7aab1615 POST /api/manga/download/pause 200 0ms
+[req] 2e4f3add04f5 POST /api/manga/download/resume 409 0ms
+[manga-dl] worker 启动: slowbody:book
+[req] 8ad2c7aae93e POST /api/manga/download/resume 200 0ms
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh3/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 1
+[manga-dl] worker slowbody:book 封面为空,补拉详情…
+[req] 32707a2149c1 GET /api/manga/download/status 200 0ms
+.curl [(0.019, 'old body 32768 B sent'), (0.019, 'old prefix received'), (0.02, 'pause persisted, immediate resume 409, disk pages 1'), (0.021, 'old connection closed after 32769 B of 296673'), (0.021, "worker exited paused, GET ['/0.jpg', '/1.jpg']"), (0.025, 'resumed page 1 published'), (0.025, 'old tail attempted'), (0.026, 'after old tail: running, 2 pages'), (0.027, 'final done, 3 pages')]
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh4/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 无
+[manga-dl] worker slowbody:book 拉取源章节…
+[req] 4a1d2dfbd683 POST /api/manga/slowbody/book/download 200 3ms
+[manga-dl] 单话 失败: 图片列表为空（源站可能限流）
+[manga-dl] 复查: 章节 ch 缺页补齐 (0/3)…
+[req] 8978242c284a POST /api/manga/download/pause 200 0ms
+[req] ddb09a09bc16 POST /api/manga/download/resume 409 0ms
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[req] 92f459a5b8cb POST /api/manga/download/resume 200 0ms
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh4/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 1
+[manga-dl] worker slowbody:book 封面为空,补拉详情…
+[req] 5fa506445b9e GET /api/manga/download/status 200 0ms
+.curl [(0.009, 'old body 32768 B sent'), (0.009, 'old prefix received'), (0.011, 'pause persisted, immediate recheck 409, disk pages 1'), (0.011, 'old connection closed after 32769 B of 296673'), (0.012, "worker exited paused, GET ['/0.jpg', '/1.jpg']"), (0.017, 'resumed page 1 published'), (0.017, 'old tail attempted'), (0.018, 'after old tail: running, 2 pages'), (0.02, 'final done, 3 pages')]
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh5/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 无
+[manga-dl] worker slowbody:book 拉取源章节…
+[req] 00cf40382c82 POST /api/manga/slowbody/book/download 200 2ms
+[req] 19fecda59aff POST /api/manga/download/pause 200 0ms
+[req] f5a481a2a6c0 POST /api/tasks/manga_slowbody:book/stop 200 0ms
+[req] a4fb0e97008d DELETE /api/tasks/manga_slowbody:book 200 0ms
+[req] daa8b2585bd9 POST /api/manga/slowbody/book/download 409 0ms
+[manga-dl] worker 启动: slowbody:book
+[manga-dl] worker slowbody:book 适配器就绪
+[manga-dl] worker slowbody:book ad=回环慢源
+[manga-dl] worker slowbody:book downloader 就绪
+[manga-dl] worker slowbody:book 章节获取 cache=/private/var/folders/jn/wb72yx4540b_m4ztw923kl940000gn/T/pytest-of-luoamnke/pytest-2222/test_pause_while_body_in_fligh5/downloads/slowbody/book
+[manga-dl] worker slowbody:book 缓存章节: 1
+[manga-dl] worker slowbody:book 封面为空,补拉详情…
+[req] aa190c32efcb POST /api/manga/slowbody/book/download 200 1ms
+[req] a49d2197d6ce GET /api/manga/download/status 200 0ms
+.curl [(0.009, 'old body 32768 B sent'), (0.009, 'old prefix received'), (0.011, 'pause persisted, immediate replace 409, disk pages 1'), (0.012, 'old connection closed after 32769 B of 296673'), (0.012, "worker exited idle, GET ['/0.jpg', '/1.jpg']"), (0.016, 'resumed page 1 published'), (0.016, 'old tail attempted'), (0.017, 'after old tail: running, 2 pages'), (0.018, 'final done, 3 pages')]
+.requests [(0.004, 'old body 32768 B sent'), (0.004, 'old prefix received'), (0.004, 'cancel requested while old body held'), (0.005, 'old caller exited'), (0.005, 'old connection closed after 32769 B of 296673'), (0.007, 'visible caller exited'), (0.007, 'fresh visible page published'), (0.007, 'old tail attempted'), (0.01, 'late old tail cannot overwrite fresh decoded page')]
+.requests [(0.004, 'old body 32768 B sent'), (0.005, 'old prefix received'), (0.005, 'expired-owner requested while old body held'), (0.162, 'visible caller exited'), (0.162, 'fresh visible page published'), (0.162, 'old caller exited'), (0.162, 'old connection closed after 32769 B of 296673'), (0.162, 'old tail attempted'), (0.166, 'late old tail cannot overwrite fresh decoded page')]
+.curl [(0.003, 'old body 32768 B sent'), (0.003, 'old prefix received'), (0.004, 'cancel requested while old body held'), (0.004, 'old caller exited'), (0.004, 'old connection closed after 32769 B of 296673'), (0.006, 'visible caller exited'), (0.006, 'fresh visible page published'), (0.006, 'old tail attempted'), (0.008, 'late old tail cannot overwrite fresh decoded page')]
+.curl [(0.004, 'old body 32768 B sent'), (0.004, 'old prefix received'), (0.004, 'expired-owner requested while old body held'), (0.166, 'visible caller exited'), (0.166, 'fresh visible page published'), (0.167, 'old connection closed after 32769 B of 296673'), (0.167, 'old caller exited'), (0.167, 'old tail attempted'), (0.171, 'late old tail cannot overwrite fresh decoded page')]
+
+10 passed in 5.95s

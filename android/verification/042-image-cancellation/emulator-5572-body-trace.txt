@@ -1,0 +1,2 @@
+12-11 04:01:45.040  5103  5118 I System.out: PARTIAL_BODY false [1513ms old image prefix sent, 1530ms seek away requested, 1595ms client closed old image socket, 1678ms new page 19 decoded green, 1800ms returned page 9 decoded blue, 1800ms late old body attempted]
+12-11 04:01:47.076  5103  5118 I System.out: PARTIAL_BODY true [640ms old image prefix sent, 654ms seek away requested, 708ms client closed old image socket, 788ms new page 19 decoded green, 910ms returned page 9 decoded blue, 910ms late old body attempted]

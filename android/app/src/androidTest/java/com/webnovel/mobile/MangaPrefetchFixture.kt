@@ -11,6 +11,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,6 +42,15 @@ internal class MangaPrefetchFixture(
     @Volatile var holdPage = -1
     val releasePage = CountDownLatch(1)
     val heldResponseFinished = CountDownLatch(1)
+    @Volatile var holdBodyPage = -1
+    private val bodyClaimed = AtomicBoolean()
+    val bodyPrefixSent = CountDownLatch(1)
+    val bodyPeerClosed = CountDownLatch(1)
+    val releaseBody = CountDownLatch(1)
+    val bodyFinished = CountDownLatch(1)
+    val bodyEvents = CopyOnWriteArrayList<String>()
+    private val born = System.nanoTime()
+    fun bodyEvent(text: String) { bodyEvents.add("${(System.nanoTime() - born) / 1_000_000}ms $text") }
 
     private val acceptor = Thread {
         try {
@@ -95,6 +105,8 @@ internal class MangaPrefetchFixture(
         var type = "application/json"
         val held = path.startsWith("$root/chapter/a/img/") && path.substringAfterLast('/').toInt() + 1 == holdPage
         val heldManifest = holdManifest.isNotEmpty() && path == "$root/chapter/$holdManifest/urls"
+        val heldBody = path.startsWith("$root/chapter/a/img/") &&
+            path.substringAfterLast('/').toInt() + 1 == holdBodyPage && bodyClaimed.compareAndSet(false, true)
         if (heldManifest) releaseManifest.await()
         val body = when {
             path == "/api/manga/panels" && panelResponse != null ->
@@ -128,18 +140,38 @@ internal class MangaPrefetchFixture(
                 val retryAfter = if (code >= 400 && "/img/" in path) imageRetryAfter?.invoke(uri) else null
                 val headers = retryAfter?.let { "Retry-After: $it\r\nCache-Control: no-store\r\n" }.orEmpty()
                 write("HTTP/1.1 $code Result\r\n${headers}Content-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                write(body)
+                if (heldBody) {
+                    write(body, 0, 32)
+                    flush()
+                    bodyEvent("old image prefix sent")
+                    bodyPrefixSent.countDown()
+                    socket.soTimeout = 6_000
+                    try {
+                        if (socket.getInputStream().read() == -1) {
+                            bodyEvent("client closed old image socket")
+                            bodyPeerClosed.countDown()
+                        }
+                    } catch (e: java.net.SocketException) {
+                        bodyEvent("client reset old image socket")
+                        bodyPeerClosed.countDown()
+                    }
+                    check(releaseBody.await(10, TimeUnit.SECONDS))
+                    bodyEvent("late old body attempted")
+                    write(body, 32, body.size - 32)
+                } else write(body)
                 flush()
             }
         } finally {
             if (held) heldResponseFinished.countDown()
             if (heldManifest) manifestFinished.countDown()
+            if (heldBody) bodyFinished.countDown()
         }
     }
 
     override fun close() {
         releaseManifest.countDown()
         releasePage.countDown()
+        releaseBody.countDown()
         server.close()
         acceptor.join(2000)
         workers.shutdown()
