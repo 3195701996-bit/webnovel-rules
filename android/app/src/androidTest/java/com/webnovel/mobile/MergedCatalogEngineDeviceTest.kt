@@ -91,7 +91,11 @@ class MergedCatalogEngineDeviceTest {
             if (current.editions.size > 1) editions.change(ref(a), current.editions.single { it.current },
                 current.revision, EditionChange.Unlink)
         }
-        created.reversed().forEach { it.cleanup() }
+        val readingPages = ReadingPages(ctx)
+        created.reversed().forEach { comic ->
+            readingPages.close(ActivityBook("manga", comic.comicIdValue, comic.sourceKey))
+            comic.cleanup()
+        }
         gateway.close()
     }
 
