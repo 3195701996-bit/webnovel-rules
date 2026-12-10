@@ -47,6 +47,9 @@ class MangaUpdateCheckParseTest {
         assertFalse(broken.ok)
         assertTrue(broken.label.contains("失败"))
         ev("异常响应：${broken.label}")
+        val incomplete = EngineData.mangaUpdateCheck("""{"ok":true}""")
+        assertFalse(incomplete.ok)
+        assertTrue(incomplete.label.contains("未取得检查结果"))
 
         // 5) missing 为字符串数组时也能取到 id
         val strIds = EngineData.mangaUpdateCheck(

@@ -197,7 +197,7 @@ def _source_lines():
     return out
 
 
-def _storage_lines():
+def _storage_lines(cap_files=20000):
     out = []
     try:
         from engine.config import (DATA_DIR, SOURCES_DIR, MANGA_DIR,
@@ -206,19 +206,25 @@ def _storage_lines():
         record_error("config.import", e)
         return ["（读取目录配置失败：%s）" % scrub_text(e, 120)]
 
-    def _size(p, cap_files=20000):
+    def _size(p):
         total = 0
         n = 0
-        for root, _dirs, files in os.walk(p):
+        unreadable = False
+
+        def on_error(_exc):
+            nonlocal unreadable
+            unreadable = True
+
+        for root, _dirs, files in os.walk(p, onerror=on_error):
             for f in files:
+                if n >= cap_files:
+                    return total, n, True, unreadable
                 try:
                     total += os.path.getsize(os.path.join(root, f))
                     n += 1
-                except OSError:
-                    pass
-                if n >= cap_files:
-                    return total, n, True
-        return total, n, False
+                except OSError as exc:
+                    on_error(exc)
+        return total, n, False, unreadable
 
     for label, p in (("数据目录", DATA_DIR), ("书源目录", SOURCES_DIR),
                      ("小说书库", BOOKS_DIR), ("漫画目录", MANGA_DIR),
@@ -227,9 +233,14 @@ def _storage_lines():
             if not os.path.isdir(p):
                 out.append("  %-8s 不存在" % label)
                 continue
-            size, n, capped = _size(p)
-            out.append("  %-8s %s / %d 个文件%s" % (
-                label, _human(size), n, "（已达统计上限）" if capped else ""))
+            size, n, capped, unreadable = _size(p)
+            if capped:
+                summary = f"仅统计前 {n} 个文件，共 {_human(size)}（目录总量未知）"
+            else:
+                summary = f"{_human(size)} / {n} 个文件"
+            if unreadable:
+                summary += "（部分路径无法读取，仅含可统计文件）"
+            out.append(f"  {label:<8} {summary}")
         except Exception as e:
             out.append("  %-8s 统计失败：%s" % (label, scrub_text(e, 80)))
     try:

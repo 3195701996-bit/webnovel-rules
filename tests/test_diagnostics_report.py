@@ -144,3 +144,21 @@ def test_background_queue_failures_are_visible_without_exporting_book_ids(monkey
     text = diag.build_report()
     assert "图片 196/197，失败章节 1" in text
     assert "private-book" not in text and "private-url" not in text
+
+
+def test_storage_report_distinguishes_complete_and_partial_counts(tmp_path, monkeypatch):
+    from engine import config
+    downloads = tmp_path / "manga" / "downloads"
+    downloads.mkdir(parents=True)
+    for key, path in (("DATA_DIR", tmp_path), ("MANGA_DIR", downloads.parent),
+                      ("MANGA_DOWNLOADS_DIR", downloads), ("BOOKS_DIR", tmp_path / "books"),
+                      ("SOURCES_DIR", tmp_path / "sources")):
+        monkeypatch.setattr(config, key, str(path))
+    for i in range(2):
+        (downloads / str(i)).write_bytes(b"ab")
+    def download_line():
+        return next(row for row in diag._storage_lines(cap_files=2) if "漫画下载" in row)
+    assert "4 B / 2 个文件" in download_line()
+    assert "仅统计" not in download_line()
+    (downloads / "2").write_bytes(b"ab")
+    assert "仅统计前 2 个文件，共 4 B" in download_line()

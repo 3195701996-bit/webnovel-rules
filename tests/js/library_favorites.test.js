@@ -255,7 +255,7 @@ failureContext.load().then(async () => {
   const calls = [];
   const ids = Array.from({length: 275}, (_, i) => String(i));
   let restore;
-  shelfContext.setTimeout = (fn, delay) => { if (delay === 4000) restore = fn; };
+  shelfContext.setTimeout = (fn, delay) => { if (delay === 4000 || delay === 3000) restore = fn; };
   shelfContext.fetch = async (url, options) => {
     calls.push(url.split('/').at(-1));
     if (options.body) assert.deepEqual(JSON.parse(options.body).new_chapters, ids);
@@ -268,6 +268,18 @@ failureContext.load().then(async () => {
   restore();
   await update.onclick(event);
   assert.deepEqual(calls, ['check-update','download-new','check-update']);
+  // Return to check mode, then simulate an unavailable API with a JSON response.
+  await update.onclick(event);
+  restore();
+  shelfContext.fetch = async () => ({ok:false, status:503, json:async () => ({})});
+  await update.onclick(event);
+  assert.match(update.textContent, /检查失败/);
+  restore();
+  assert.equal(update.disabled, false);
+  shelfContext.fetch = async () => ({ok:true, json:async () =>
+    ({ok:true, has_update:false, missing_count:8, missing_ids:[]})});
+  await update.onclick(event);
+  assert.match(update.textContent, /8 个章节未下载/);
 
   assert.match(loadBox.innerHTML, /收藏暂不可读取/,
     'an unavailable favorites API must produce an actionable error');

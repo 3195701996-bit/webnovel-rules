@@ -1809,7 +1809,9 @@ object EngineData {
         val o = runCatching { JSONObject(body) }.getOrNull()
             ?: return MangaUpdateCheck(false, false, 0, "", "响应无法解析", emptyList())
         val err = o.optString("error")
-        val ok = o.optBoolean("ok", err.isBlank())
+        if (err.isNotBlank() || (o.has("ok") && o.opt("ok") != true)) {
+            return MangaUpdateCheck(false, false, 0, "", err, emptyList())
+        }
         val arr = o.optJSONArray("missing")
         val selected = o.optJSONArray("missing_ids") ?: arr
         val ids = (0 until (selected?.length() ?: 0)).mapNotNull { i ->
@@ -1819,6 +1821,11 @@ object EngineData {
                 else -> null
             }?.takeIf { it.isNotBlank() }
         }.distinct()
+        // Older batch results omit ok and older single-book responses may carry only IDs.
+        val hasResult = o.opt("has_update") is Boolean || o.optInt("missing_count", -1) >= 0 || ids.isNotEmpty()
+        if (!hasResult) {
+            return MangaUpdateCheck(false, false, 0, "", "未取得检查结果", emptyList())
+        }
         val diff = o.optJSONObject("catalog_diff")
         val summary = if (diff?.optBoolean("baseline_available") == true)
             "目录新增 ${diff.optInt("added_missing_count")} 项，原目录待补 ${diff.optInt("existing_missing_count")} 项"
@@ -1829,7 +1836,7 @@ object EngineData {
         diff?.optInt("same_name_new_id_count")?.takeIf { it > 0 }?.let { warnings += "$it 项同名新身份" }
         diff?.optInt("duplicate_name_count")?.takeIf { it > 0 }?.let { warnings += "$it 组同名章节" }
         return MangaUpdateCheck(
-            ok = ok,
+            ok = true,
             hasUpdate = o.optBoolean("has_update"),
             missingCount = o.optInt("missing_count", ids.size),
             latest = o.optString("latest"),

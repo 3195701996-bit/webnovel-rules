@@ -805,7 +805,9 @@ async function loadMangaLibrary() {
             r = await fetch('/api/manga/' + c.source + '/' + encodeURIComponent(c.comic_id) + '/check-update', {method:'POST', signal: ctrl.signal});
           } finally { clearTimeout(timer); }
           const d = await r.json();
-          if (d.error) throw new Error(d.error);
+          if (!r.ok || !d || d.ok !== true || typeof d.has_update !== 'boolean' || d.error) {
+            throw new Error(d?.error || '未取得检查结果');
+          }
           const ids = [...new Set((d.missing_ids || (d.missing || []).map(row => row.id)).filter(Boolean))];
           if (d.has_update && !ids.length) throw new Error('未取得章节清单');
           if (d.has_update && ids.length) {
@@ -822,13 +824,15 @@ async function loadMangaLibrary() {
                   body: JSON.stringify({title: c.title, cover: c.cover || '', new_chapters: ids})
                 });
                 const d2 = await r2.json();
-                if (d2.ok) { updBtn.textContent = '🔄 已开始补下'; toast('🔄 已开始补充下载', 'ok'); }
+                if (r2.ok && d2.ok) { updBtn.textContent = '🔄 已开始补下'; toast('🔄 已开始补充下载', 'ok'); }
                 else { updBtn.textContent = '⚠ ' + (d2.error || '启动失败'); }
               } catch (err) { updBtn.textContent = '⚠ 启动失败'; }
               setTimeout(() => { updBtn.textContent = '🔄 检查更新'; updBtn.classList.remove('manga-library-action--download'); updBtn.onclick = checkUpdate; updBtn.disabled = false; }, 4000);
             };
           } else {
-            updBtn.textContent = d.downloading ? '已有下载任务' : '✅ 已是最新（' + (d.latest || '') + '）';
+            if (d.downloading) updBtn.textContent = '已有下载任务';
+            else if (d.missing_count > 0) updBtn.textContent = '有 ' + d.missing_count + ' 个章节未下载';
+            else updBtn.textContent = '✅ 已是最新' + (d.latest ? '（' + d.latest + '）' : '');
             setTimeout(() => { updBtn.textContent = '🔄 检查更新'; updBtn.disabled = false; }, 3000);
           }
         } catch (e) {

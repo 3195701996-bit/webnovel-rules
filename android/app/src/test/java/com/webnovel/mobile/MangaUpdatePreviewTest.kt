@@ -55,6 +55,16 @@ class MangaUpdatePreviewTest {
     }
 
     @Test
+    fun incompleteReplyCannotClaimShelfIsCurrent() {
+        for (body in listOf("{}", """{"ok":true}""", """{"has_update":"unknown"}""",
+                            """{"ok":true,"error":"离线","has_update":false}""")) {
+            val result = EngineData.mangaUpdateCheck(body)
+            assertFalse(result.ok)
+            assertTrue(result.label.contains("检查失败"))
+        }
+    }
+
+    @Test
     fun checkFailureIsNotPresentedAsUpToDate() {
         val result = EngineData.mangaUpdateCheck("""{"ok":false,"error":"目录读取失败"}""")
         assertTrue(result.label.contains("检查失败"))
