@@ -2987,7 +2987,7 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
                 regenerated, _ = build(prefix, preview=False, describe_accessibility=prior.describe_accessibility)
                 with regenerated:
                     prior = prior.verify(regenerated)
-            edition = Edition(book_key, prior)
+            edition = Edition(book_key, prior, parent_sha256=file_sha)
         artifact, report = build(state, preview, inspect_epub, edition=edition)
         if update:
             source_revision = report['revision']

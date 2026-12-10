@@ -119,6 +119,32 @@ def test_two_updates_and_read_history(book, tmp_path):
     expect(dialog).to_contain_text("原件已有 1 条修订记录")
     third = tmp_path / "第三版.epub"
     download_copy(page, dialog, second, third)
+    # Follow both revision anchors in the actual downloaded XHTML with a browser.
+    # The surviving chapters changed order. The removed chapter must not link to its old slot.
+    with ZipFile(third) as archive:
+        history = json.loads(archive.read("META-INF/webnovel-edition.json"))["history"]
+        assert [change["parent_sha256"] for change in history] == [
+            hashlib.sha256(path.read_bytes()).hexdigest() for path in (first, second)]
+        members = {name: archive.read(name) for name in archive.namelist()
+                   if name.startswith("EPUB/") and name.endswith((".xhtml", ".css"))}
+    def serve_member(route):
+        member = urlsplit(route.request.url).path.removeprefix("/test-book/")
+        if member not in members:
+            route.fulfill(status=404)
+            return
+        mime = "text/css" if member.endswith(".css") else "application/xhtml+xml"
+        route.fulfill(content_type=mime, body=members[member])
+    page.route("**/test-book/EPUB/**", serve_member)
+    journal = base + "/test-book/EPUB/revisions.xhtml"
+    for version, title, content in [(2, "当时目录第 1 章 · 灯标", "改为白色信号灯"),
+                                    (1, "当时目录第 3 章 · 北港", "潮水已退")]:
+        page.goto(journal + "#revision-" + str(version))
+        expect(page.locator(":target")).to_contain_text(f"第 {version} 次更新")
+        expect(page.get_by_role("link", name="原目录第 3 章 · 礁岸")).to_have_count(0)
+        link = page.get_by_role("link", name=title)
+        link.focus()
+        link.press("Enter")
+        expect(page.locator("body")).to_contain_text(content)
     # Re-import the downloaded artifact through the shelf and actually read its historical appendix.
     page.goto(base + "/library?tab=downloaded")
     page.locator("#local-book-file").set_input_files(third)

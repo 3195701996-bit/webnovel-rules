@@ -17,6 +17,7 @@ import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -167,12 +168,45 @@ class MissingChapterExportDeviceTest {
         ui.pickDocumentNode { it.text?.toString() == managed.label(doc) }
         button("epub_update_confirm").performClick()
         waitNode(hasText("已更新原文档", substring = true))
-        val updated = epubPages(managed.data(doc).readBytes())
+        val second = managed.data(doc).readBytes()
+        val updated = epubPages(second)
         assertEquals(70, updated.size)
         assertTrue(updated[41].contains("第42章重新下载的正文"))
         assertFalse(updated[41].contains("〔缺章〕"))
         assertTrue(updated[69].contains("本章尚无已下载的正文"))
         assertArrayEquals(original, ctx.contentResolver.openInputStream(managed.uri(ManagedEpubs.PREVIOUS + doc))!!.use { it.readBytes() })
+        // A second update repairs the last gap and moves chapter 42 to the front.
+        val stateFile = File(directory, "_state.json")
+        val state = JSONObject(stateFile.readText())
+        val catalog = state.getJSONArray("chapters")
+        val moved = JSONArray().put(catalog.getJSONObject(41))
+        for (i in 0 until catalog.length()) if (i != 41) moved.put(catalog.getJSONObject(i))
+        stateFile.writeText(state.put("chapters", moved).toString())
+        cache(70).writeText("最后补回的潮汐表。")
+        val uri = managed.uri(doc)
+        runBlocking {
+            val files = EpubUpdateFiles(ctx, id, "clean=1&omit_promotions=1&keep_missing=1")
+            val ep = (gateway.connect() as EngineState.Ready).endpoint
+            val changes = files.preview(uri, ep)
+            assertTrue(changes.reordered)
+            assertEquals(listOf(UpdateRow(70, "第70章")), changes.revised)
+            val staged = files.prepare(uri, changes, ep)
+            try { managed.replace(uri, changes.sha, staged) } finally { staged.file.delete() }
+        }
+        val third = unzip(managed.data(doc).readBytes())
+        val manifest = JSONObject(third.getValue("META-INF/webnovel-edition.json").decodeToString())
+        val history = manifest.getJSONArray("history")
+        assertEquals(2, history.length())
+        fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        assertEquals(sha(original), history.getJSONObject(0).getString("parent_sha256"))
+        assertEquals(sha(second), history.getJSONObject(1).getString("parent_sha256"))
+        val journal = third.getValue("EPUB/revisions.xhtml").decodeToString()
+        for ((number, body) in listOf(42 to "第42章重新下载的正文", 70 to "最后补回的潮汐表")) {
+            assertTrue(journal.contains("href=\"chapter-$number.xhtml\""))
+            assertTrue(third.getValue("EPUB/chapter-$number.xhtml").decodeToString().contains(body))
+        }
+        assertEquals("chapter-42", manifest.getJSONArray("chapters").getJSONObject(0).getString("cid"))
+        assertArrayEquals(second, managed.data(ManagedEpubs.PREVIOUS + doc).readBytes())
     }
 
     @Test fun selectedVolumeSavesBothFormatsWithMissingChapters() {

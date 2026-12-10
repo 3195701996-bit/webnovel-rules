@@ -199,3 +199,54 @@ def test_replaced_source_in_same_library_slot_cannot_update_old_file(library):
     state["book"]["book_url"] = "urn:different-edition"
     (folder / "_state.json").write_text(json.dumps(state))
     assert update(client, original_file).status_code == 409
+
+
+def test_historical_link_never_moves_to_a_reused_title_or_ordinal(library):
+    app, folder, state = library
+    client = app.test_client()
+    a = original(client)
+    removed = state["chapters"][-1]
+    (folder / (cache_key_of(removed["url"]) + ".cache")).write_text("潮汐表已修订。")
+    change = update(client, a).json
+    b = update(client, a, change["revision"]).data
+    state["chapters"].remove(removed)
+    append(folder, state, removed["name"], "同名的新章节。", "different-url")
+    change = update(client, b).json
+    c = update(client, b, change["revision"]).data
+    with ZipFile(io.BytesIO(c)) as archive:
+        journal = ET.fromstring(archive.read("EPUB/revisions.xhtml"))
+        assert "EPUB/chapter-2.xhtml" not in archive.namelist()
+        assert [(link.get("href"), link.text) for link in journal.findall(".//{*}a")] == [
+            ("chapter-3.xhtml", "当时目录第 2 章 · 雨夜")]
+        text = "".join(journal.itertext())
+        assert "原目录第 2 章 · 雨夜" in text
+        assert [h.get("id") for h in journal.findall(".//{*}h2")] == ["revision-2", "revision-1"]
+
+
+def test_old_revision_without_identity_keeps_its_original_label(library):
+    from engine.epub_editions import digest
+    app, folder, state = library
+    client = app.test_client()
+    a = original(client)
+    append(folder, state, "雨夜", "海面的月光。", "bay")
+    b = update(client, a, update(client, a).json["revision"]).data
+    legacy = io.BytesIO()
+    with ZipFile(io.BytesIO(b)) as src, ZipFile(legacy, "w") as dst:
+        for name in src.namelist():
+            data = src.read(name)
+            if name == MANIFEST:
+                manifest = json.loads(data)
+                change, = manifest["history"]
+                del change["parent_sha256"]
+                del change["added"][0]["cid"]
+                del manifest["checksum"]
+                manifest["checksum"] = digest(manifest)
+                data = json.dumps(manifest).encode()
+            dst.writestr(src.getinfo(name), data)
+    old = legacy.getvalue()
+    append(folder, state, "港口", "钟声响起。", "shore")
+    c = update(client, old, update(client, old).json["revision"]).data
+    with ZipFile(io.BytesIO(c)) as archive:
+        journal = ET.fromstring(archive.read("EPUB/revisions.xhtml"))
+        assert "当时目录第 3 章 · 雨夜" in "".join(journal.itertext())
+        assert [link.text for link in journal.findall(".//{*}a")] == ["当时目录第 4 章 · 港口"]

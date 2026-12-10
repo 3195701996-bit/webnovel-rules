@@ -105,6 +105,8 @@ class LegacyEdition:
 def _valid_change(change):
     if not isinstance(change, dict) or not isinstance(change.get("date"), str):
         return False
+    if "parent_sha256" in change and not is_digest(change["parent_sha256"]):
+        return False
     for key in ("added", "revised", "removed"):
         entries = change.get(key)
         if not isinstance(entries, list) or not all(
@@ -112,6 +114,8 @@ def _valid_change(change):
             and isinstance(row.get("name"), str)
             and type(row.get("index")) is int
             and row["index"] > 0
+            and ("cid" not in row or isinstance(row["cid"], str)
+                 and re.fullmatch(r"chapter-[1-9][0-9]{0,8}", row["cid"]))
             for row in entries
         ):
             return False
@@ -192,9 +196,10 @@ def read_previous(stream, key):
 
 
 class Edition:
-    def __init__(self, book_key, previous=None):
+    def __init__(self, book_key, previous=None, *, parent_sha256=None):
         self.book = digest(book_key)
         self.previous = previous or {}
+        self.parent_sha256 = parent_sha256
         self.original = {r["key"]: r for r in self.previous.get("chapters", [])}
         self.serial = self.previous.get("serial", 0)
         self.rows = []
@@ -253,16 +258,21 @@ class Edition:
     def append_history(self, writer):
         history = list(self.previous.get("history", []))
         if self.previous and any(self.changes.values()):
-            history.append(
-                dict(
-                    date=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                    **self.changes,
-                )
-            )
+            change = dict(self.changes, date=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
+            if self.parent_sha256:
+                change["parent_sha256"] = self.parent_sha256
+            for field in ("added", "revised", "removed"):
+                catalog = self.previous["chapters"] if field == "removed" else self.rows
+                change[field] = [
+                    dict(row, cid=catalog[row["index"] - 1]["cid"])
+                    for row in self.changes[field]
+                ]
+            history.append(change)
         if history:
             blocks = []
-            for change in reversed(history):
-                blocks.append("<h2>" + _xml(change["date"]) + "</h2>")
+            current_ids = {row["cid"] for row in self.rows}
+            for number, change in reversed(list(enumerate(history, 1))):
+                blocks.append(f'<h2 id="revision-{number}">第 {number} 次更新 · ' + _xml(change["date"]) + "</h2>")
                 for field, label in [
                     ("added", "新增"),
                     ("revised", "修订"),
@@ -270,12 +280,16 @@ class Edition:
                 ]:
                     if change[field]:
                         blocks.append("<h3>" + label + "</h3><ul>")
-                        blocks.extend(
-                            "<li>"
-                            + _xml(row["name"] or f"第{int(row['index'])}章")
-                            + "</li>"
-                            for row in change[field]
-                        )
+                        for row in change[field]:
+                            catalog = "原目录" if field == "removed" else "当时目录"
+                            caption = f"{catalog}第 {row['index']} 章"
+                            if row["name"]:
+                                caption += " · " + row["name"]
+                            text = _xml(caption)
+                            cid = row.get("cid")
+                            if field != "removed" and cid in current_ids:
+                                text = f'<a href="{cid}.xhtml">{text}</a>'
+                            blocks.append("<li>" + text + "</li>")
                         blocks.append("</ul>")
                 if change["reordered"]:
                     blocks.append("<p>调整了章节顺序。</p>")
