@@ -229,6 +229,10 @@ class SelfTestComic(
         fullDetailCache.writeText(cached.toString(), Charsets.UTF_8)
     }
 
+    fun removeDownloadManifest() {
+        check(File(comicDir, "_info.json").delete())
+    }
+
     fun mediaDigest(): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         comicDir.walkTopDown().filter { it.isFile && it.extension == "jpg" }

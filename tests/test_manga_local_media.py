@@ -347,3 +347,90 @@ def test_bulk_disk_selection_preserves_linked_chapters(media_env):
                            json={"chapter_ids": ["chosen"], "identity_mode": "disk"})
     assert response.status_code == 409
     assert (book / "chosen/0000.jpg").is_file() and (sibling / "retained/0000.jpg").is_file()
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_local_detail_recovers_downloads_when_the_download_manifest_is_unavailable(media_env, damaged, monkeypatch):
+    client, downloads, cache = media_env
+    source, comic = "mangadex", "recovered-atlas"
+    base = downloads / source / comic
+    page(base / "v1")
+    page(base / "c2")
+    if damaged:
+        (base / "_info.json").write_text("{", encoding="utf-8")
+    page(cache / source / comic / "read-online")
+    metadata = {"title": "海岸图志", "volumes": [{"id": "v1", "name": "上册", "download_page_count": 3}],
+                "chapters": [{"id": "c2", "name": "第02话", "download_page_count": 1},
+                             {"id": "read-online", "name": "第03话"}, {"id": "new", "name": "第04话"}]}
+    (cache / source / comic / "_info_full.json").write_text(json.dumps({"data": metadata}), encoding="utf-8")
+    url = f"/api/manga/{source}/{comic}"
+    response = client.get(url + "?catalog=local")
+    assert response.status_code == 200
+    catalog = response.json
+    assert catalog["title"] == "海岸图志" and catalog["local_only"]
+    assert [(r["id"], r["name"]) for r in catalog["volumes"]] == [("v1", "上册")]
+    assert [(r["id"], r["name"]) for r in catalog["chapters"]] == [("c2", "第02话")]
+    assert catalog["downloaded"] == ["c2"] and catalog["partial_downloaded"] == ["v1"]
+    for chapter in ("v1", "c2"):
+        result = client.get(f"{url}/chapter/{chapter}/urls?catalog=local&prefetch=0")
+        assert result.status_code == 200 and result.json["count"] == 1
+        assert client.get(result.json["images"][0]["url"]).data == (base / chapter / "0000.jpg").read_bytes()
+    from server import manga_api
+    monkeypatch.setattr(manga_api, "_manga_adapter", lambda _: None)
+    offline = client.get(url)
+    assert offline.status_code == 200 and offline.json["offline"] and offline.json["local_only"]
+    assert offline.json["volumes"] == catalog["volumes"] and offline.json["chapters"] == catalog["chapters"]
+    if damaged:
+        assert (base / "_info.json").read_text() == "{"
+    else:
+        assert not (base / "_info.json").exists()
+
+
+def test_local_detail_without_any_metadata_keeps_disk_ids(media_env):
+    client, downloads, cache = media_env
+    book = "mangadex/survey-without-labels"
+    page(downloads / book / "saved-id")
+    page(cache / book / "browsed-id")
+    catalog = client.get(f"/api/manga/{book}?catalog=local").get_json()
+    assert catalog["title"] == "survey-without-labels"
+    assert [(row["id"], row["name"]) for row in catalog["chapters"]] == [("saved-id", "saved-id")]
+    assert catalog["downloaded"] == ["saved-id"] and catalog["volumes"] == []
+
+
+def test_browser_enters_full_catalog_from_recovered_local_book(reader_browser, isolated_comic_library, monkeypatch):
+    from io import BytesIO
+    from unittest.mock import Mock
+
+    from PIL import Image
+    from playwright.sync_api import expect
+    from engine.manga import Chapter, ComicDetails, MangaAdapter
+    from server import manga_api
+
+    _, root = isolated_comic_library
+    base_url, browser = reader_browser
+    source, comic = "mangadex", "local-survey-41"
+    media = root / "downloads" / source / comic / "c41" / "0000.jpg"
+    media.parent.mkdir(parents=True)
+    buffer = BytesIO()
+    Image.new("RGB", (125, 240), "#726543").save(buffer, "JPEG")
+    media.write_bytes(buffer.getvalue())
+    cache = root / "cache" / source / comic
+    cache.mkdir(parents=True)
+    cached = {"title": "测绘续集", "chapters": [{"id": "c41", "name": "第41话", "download_page_count": 1}]}
+    (cache / "_info_full.json").write_text(json.dumps({"data": cached}), encoding="utf-8")
+    adapter = Mock(spec=MangaAdapter)
+    adapter.name = "测试书目"
+    adapter.comic_info.return_value = ComicDetails(comic, "测绘续集", chapters=[
+        Chapter("c41", "第41话"), Chapter("c42", "第42话")])
+    monkeypatch.setattr(manga_api, "_manga_adapter", lambda _: adapter)
+    monkeypatch.setattr(manga_api, "_manga_read_adapter", lambda _: adapter)
+    url = base_url + f"/manga_detail?source={source}&id={comic}"
+    browser.goto(url + "&catalog=local")
+    expect(browser.locator('[data-chapter-id="c41"]')).to_contain_text("已下载")
+    expect(browser.locator('[data-chapter-id="c42"]')).to_have_count(0)
+    adapter.comic_info.assert_not_called()
+    browser.locator("#online-catalog-link").click()
+    expect(browser.locator('[data-chapter-id="c42"]')).to_contain_text("第42话")
+    expect(browser.locator('[data-chapter-id="c41"]')).to_contain_text("已下载")
+    expect(browser.locator("#dl-btn")).to_be_visible()
+    assert adapter.comic_info.called and media.read_bytes() == buffer.getvalue()

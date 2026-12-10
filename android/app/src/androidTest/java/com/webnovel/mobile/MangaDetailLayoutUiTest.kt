@@ -8,7 +8,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -19,11 +18,12 @@ class MangaDetailLayoutUiTest {
     private lateinit var ep: EngineEndpoint
     private val title = hasTestTag("detail_pane_title")
 
-    @Before fun open() {
+    private fun open(missingManifest: Boolean = false) {
         check(Shell.run("getprop ro.kernel.qemu").trim() == "1")
         gateway = EngineGateway(ui.activity.applicationContext)
         ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
         comic = SelfTestComic(resumeAtChapter = 2).also { it.create(); it.makeFirstUnitPartialVolume() }
+        if (missingManifest) comic.removeDownloadManifest()
         MangaFavoriteStartupCheck.claim(ep.instanceId)
         ui.activityRule.scenario.recreate()
         ui.openCachedShelf()
@@ -45,6 +45,7 @@ class MangaDetailLayoutUiTest {
     }
 
     @Test fun localAndFullCatalogSelectionAndNestedBack() {
+        open()
         val media = comic.mediaDigest()
         ui.onAllNodesWithTag("manga_read_primary").assertCountEquals(1)
         ui.onNodeWithTag("manga_read_primary").assertIsDisplayed()
@@ -96,7 +97,23 @@ class MangaDetailLayoutUiTest {
         waitFor(hasText("本地目录"))
     }
 
+    @Test fun missingDownloadManifestStillOpensLocalVolumesAndNewOnlineChapters() {
+        open(missingManifest = true)
+        val media = comic.mediaDigest()
+        ui.onNodeWithTag("detail_chapter:ch-1").assertTextContains("第01卷", substring = true)
+        ui.onNodeWithTag("detail_chapter:ch-2").assertExists()
+        ui.onNodeWithTag("detail_chapter:ch-3").assertDoesNotExist()
+        ui.onNodeWithText("查看完整目录").performClick()
+        waitFor(hasText("完整目录"))
+        ui.onNodeWithTag("detail_chapter:ch-3").assertExists()
+        ui.onNodeWithText("下载").performClick()
+        ui.onNodeWithTag("detail_chapter:ch-3").performScrollTo().performClick()
+        ui.onNodeWithTag("download_selected").performScrollTo().assertIsEnabled()
+        assertEquals(media, comic.mediaDigest())
+    }
+
     @Test fun rotationPreservesCatalogAndKeyboardOpensTools() {
+        open()
         ui.onNodeWithText("查看完整目录").performClick()
         waitFor(hasText("完整目录"))
         val keyboard = InstrumentationRegistry.getInstrumentation()

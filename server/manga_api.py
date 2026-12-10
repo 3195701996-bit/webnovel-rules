@@ -1883,35 +1883,8 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
         if not (_local_catalog or _dl_ok or has_local_chapters):
             abort(404, "作品已退出在线目录")
         _local_catalog = True
-    elif not ad and not _dl_ok and not _local_catalog:
+    elif not ad and not _dl_ok and not has_local_chapters and not _local_catalog:
         abort(404, "漫画源不存在")
-    # 本地书库详情必须严格由可验证的下载实盘驱动。若章节媒体已删除，不能
-    # 继续落入下面的完整详情缓存/SWR 路径，否则书架会把在线章节伪装成本地目录。
-    # 在线搜索、阅读历史和收藏入口不带 catalog=local，不受此分支影响。
-    if _local_catalog and not _dl_ok and not archived:
-        _local_meta = {}
-        _full_cache = os.path.join(manga_cache_dir(MANGA_DIR), source, comic_id,
-                                   "_info_full.json")
-        try:
-            with open(_full_cache, encoding="utf-8") as _f:
-                _cached = json.load(_f)
-            _local_meta = _cached.get("data") or {}
-        except Exception:
-            pass
-        return jsonify(_ensure_identity({
-            "id": comic_id,
-            "comic_id": comic_id,
-            "title": _local_meta.get("title") or comic_id,
-            "content_topics": _local_meta.get("content_topics", []),
-            "cover": _local_meta.get("cover") or "",
-            "source": source,
-            "source_name": source_name,
-            "chapters": [],
-            "volumes": [],
-            "downloaded": [],
-            "quick": True,
-            "local_only": True,
-        }))
     # 本地已下载快速路径：downloads/_info.json 有章节列表 → 秒回本地元数据，
     # 完整详情（简介/推荐等）后台刷新——避免冷启动 Playwright 渲染 15s 白屏
     if os.path.exists(_dl_info) and (_local_catalog or ad is None):
@@ -1978,33 +1951,33 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
                 return jsonify(_ensure_identity(_quick, local_download_snapshot=(_downloaded, _partial)))
         except Exception:
             pass
-    # R49i: 适配器不存在(如 copymanga APP 已停用)但有本地数据 → 直接返回本地结构
     if ad is None:
-        _li = {}
-        try:
-            with open(_dl_info, encoding="utf-8") as _f:
-                _li = json.load(_f)
-        except Exception:
-            pass
-        downloaded = _scan_downloaded_chapters(source, comic_id)
-        partial = _scan_partial_downloaded_chapters(source, comic_id)
-        # Missing or damaged manifests can still leave recoverable pages under their disk IDs.
-        chapters = [{"id": cid, "name": cid} for cid in sorted(set(downloaded) | set(partial))]
-        return jsonify(_ensure_identity({
-            "id": comic_id, "comic_id": comic_id,
-            "title": (_li.get("title") if isinstance(_li, dict) else None) or comic_id,
-            "content_topics": _li.get("content_topics", []) if isinstance(_li, dict) else [],
-            "description": (_li.get("description") if isinstance(_li, dict) else "") or "",
-            "cover": (_li.get("cover") if isinstance(_li, dict) else "") or "",
-            "source": source,
-            "source_name": source_name,
-            "chapters": chapters,
-            "volumes": [],
-            "downloaded": downloaded,
-            "local_only": True,
-            "offline": True,
-            "integrity": _integrity_summary(source, comic_id),
-        }))
+        # A missing download manifest must neither hide surviving pages nor turn a
+        # previously browsed catalog into a local one. Only exact disk IDs qualify.
+        from engine.manga.download_manager import _is_volume_only
+        from server.state import _manga_manifest_chapters
+
+        manifests = _manga_book_manifests(_manga_media_bases(source, comic_id))
+        meta = next((info for info in manifests.values() if info.get("title")), {})
+        labels = _manga_local_chapter_rows(manifests)
+        volume_ids = {str(row["id"]) for info in manifests.values()
+                      for row in _manga_manifest_chapters(info, ("volumes",))}
+        complete = set(_scan_downloaded_chapters(source, comic_id))
+        partial = set(_scan_partial_downloaded_chapters(source, comic_id)) - complete
+        volumes, episodes = [], []
+        for cid in sorted(complete | partial):
+            row = labels.get(cid, {"id": cid, "name": cid})
+            is_volume = source == "komga" or cid in volume_ids or _is_volume_only(row["name"])
+            (volumes if is_volume else episodes).append(row)
+        payload = {
+            "id": comic_id, "comic_id": comic_id, "source": source, "source_name": source_name,
+            "title": meta.get("title") or comic_id, "description": meta.get("description") or "",
+            "cover": meta.get("cover") or "", "content_topics": meta.get("content_topics") or [],
+            "chapters": episodes, "volumes": volumes, "local_only": True, "quick": True,
+        }
+        if not _local_catalog or archived or _dl_ok:
+            payload.update(offline=True, integrity=_integrity_summary(source, comic_id))
+        return jsonify(_ensure_identity(payload, local_download_snapshot=(complete, partial)))
     # 详情缓存（SWR：stale-while-revalidate，对齐 Mihon 扩展"详情入库后不重拉"思路）
     # - TTL 内：直接返回缓存（详情请求频率压到最低 = 最友好防爬）
     # - TTL 后：仍先返回旧缓存 + 后台异步刷新（风控期也不阻塞用户，刷新失败不影响）
