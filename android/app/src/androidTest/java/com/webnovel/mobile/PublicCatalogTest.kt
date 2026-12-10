@@ -15,6 +15,12 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PublicCatalogTest {
+    private fun liveStep(stage: String) {
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply {
+            putString("stream", "\nPUBLIC_CATALOG " + stage + "\n")
+        })
+    }
+
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun publicOpdsDownloadsAndReopens(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -336,31 +342,36 @@ class PublicCatalogTest {
     @Test fun classicEditionsUseTheirOwnChapterFiles(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        liveStep("准备候选引擎")
         val gateway = EngineGateway(ctx)
-        check(gateway.connect() is EngineState.Ready)
-        val port = gateway.currentEndpoint()!!.port
-        val uid = "zh.wikisource.org"
-        val search = gateway.httpText(port, "/api/search?source=$uid&q=" + android.net.Uri.encode("水浒传"))
-        assertTrue(search.body.take(200), search.ok)
-        val groups = JSONObject(search.body).getJSONArray("groups")
-        assertEquals(setOf("水滸傳 (70回本)", "水滸傳 (100回本)", "水滸傳 (120回本)"),
-            (0 until groups.length()).map { groups.getJSONObject(it).getString("name") }.toSet())
-        val book = "https://zh.wikisource.org/wiki/" + android.net.Uri.encode("官場現形記")
-        val toc = gateway.httpPost(port, "/api/search-toc", JSONObject().put("source_uid", uid).put("book_url", book).toString())
-        assertTrue(toc.body.take(200), toc.ok)
-        val chapters = JSONObject(toc.body).getJSONArray("chapters")
-        assertEquals(60, chapters.length())
-        assertTrue(chapters.getJSONObject(56).getString("url").endsWith("/57"))
-        assertTrue(chapters.getJSONObject(57).getString("url").endsWith("/58"))
-        val python = com.chaquo.python.Python.getInstance()
-        val crawler = python.getModule("engine.crawler").callAttr("SourceCrawler",
-            python.getModule("engine.source_mgr").callAttr("get_by_uid", uid))
-        val previous = crawler.callAttr("get_content", chapters.getJSONObject(56).getString("url")).toString()
-        val next = crawler.callAttr("get_content", chapters.getJSONObject(57).getString("url")).toString()
-        assertTrue("两章均有独立正文", previous.length > 1000 && next.length > 1000 && previous != next)
-        assertTrue(next.contains("鬍子") || next.contains("胡子"))
-        assertTrue(!next.contains("domainfalsefalse"))
-        android.util.Log.i("CatalogAcceptance", "官場現形記 57/58 · ${previous.length}/${next.length} characters")
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            liveStep("引擎就绪")
+            val port = gateway.currentEndpoint()!!.port
+            val uid = "zh.wikisource.org"
+            val search = gateway.httpText(port, "/api/search?source=$uid&q=" + android.net.Uri.encode("水浒传"))
+            assertTrue(search.body.take(200), search.ok)
+            val groups = JSONObject(search.body).getJSONArray("groups")
+            assertEquals(setOf("水滸傳 (70回本)", "水滸傳 (100回本)", "水滸傳 (120回本)"),
+                (0 until groups.length()).map { groups.getJSONObject(it).getString("name") }.toSet())
+            val book = "https://zh.wikisource.org/wiki/" + android.net.Uri.encode("官場現形記")
+            val toc = gateway.httpPost(port, "/api/search-toc", JSONObject().put("source_uid", uid).put("book_url", book).toString())
+            assertTrue(toc.body.take(200), toc.ok)
+            val chapters = JSONObject(toc.body).getJSONArray("chapters")
+            assertEquals(60, chapters.length())
+            assertTrue(chapters.getJSONObject(56).getString("url").endsWith("/57"))
+            assertTrue(chapters.getJSONObject(57).getString("url").endsWith("/58"))
+            val python = com.chaquo.python.Python.getInstance()
+            val crawler = python.getModule("engine.crawler").callAttr("SourceCrawler",
+                python.getModule("engine.source_mgr").callAttr("get_by_uid", uid))
+            val previous = crawler.callAttr("get_content", chapters.getJSONObject(56).getString("url")).toString()
+            val next = crawler.callAttr("get_content", chapters.getJSONObject(57).getString("url")).toString()
+            liveStep("维基文库两章正文 ${previous.length}/${next.length} 字符")
+            assertTrue("两章均有独立正文", previous.length > 1000 && next.length > 1000 && previous != next)
+            assertTrue(next.contains("鬍子") || next.contains("胡子"))
+            assertTrue(!next.contains("domainfalsefalse"))
+            android.util.Log.i("CatalogAcceptance", "官場現形記 57/58 · ${previous.length}/${next.length} characters")
+        } finally { gateway.close() }
     }
 
     @Test fun yueFeiCatalogAndDistantChapters(): Unit = runBlocking {
@@ -436,92 +447,102 @@ class PublicCatalogTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
         assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        liveStep("准备候选引擎")
         val gateway = EngineGateway(ctx)
-        check(gateway.connect() is EngineState.Ready)
-        val port = gateway.currentEndpoint()!!.port
-        val source = "www.aozora.gr.jp"
-        val checkPath = "/api/sources/$source/sample-check"
-        val started = gateway.httpPost(port, checkPath)
-        assertTrue("样章启动失败 ${started.body}", started.ok)
-        val job = JSONObject(started.body).getString("job_id")
-        withTimeout(100_000) {
-            while (true) {
-                val report = JSONObject(gateway.httpText(port, checkPath).body)
-                if (!report.getBoolean("running")) {
-                    assertEquals(job, report.getString("record_job_id"))
-                    assertTrue(report.toString(), report.getString("excerpt").contains("メロスは激怒した"))
-                    break
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            liveStep("引擎就绪")
+            val port = gateway.currentEndpoint()!!.port
+            val source = "www.aozora.gr.jp"
+            val checkPath = "/api/sources/$source/sample-check"
+            val started = gateway.httpPost(port, checkPath)
+            assertTrue("样章启动失败 ${started.body}", started.ok)
+            val job = JSONObject(started.body).getString("job_id")
+            withTimeout(100_000) {
+                while (true) {
+                    val report = JSONObject(gateway.httpText(port, checkPath).body)
+                    if (!report.getBoolean("running")) {
+                        assertEquals(job, report.getString("record_job_id"))
+                        assertTrue(report.toString(), report.getString("excerpt").contains("メロスは激怒した"))
+                        break
+                    }
+                    delay(700)
                 }
-                delay(700)
             }
-        }
-        val body = JSONObject().put("source_uid", source)
-        val toc = gateway.httpPost(port, "/api/search-toc",
-            body.put("book_url", "https://www.aozora.gr.jp/cards/000148/card789.html").toString())
-        assertTrue(toc.body.take(120), toc.ok)
-        val chapters = JSONObject(toc.body).getJSONArray("chapters")
-        assertEquals(11, chapters.length())
-        assertEquals("十一", chapters.getJSONObject(10).getString("name"))
-        val task = gateway.httpPost(port, "/api/tasks",
-            body.put("book_url", "https://www.aozora.gr.jp/cards/000035/card1567.html").toString())
-        assertTrue(task.body.take(120), task.ok || task.code == 409)
-        val exportPath = "/api/books/www.aozora.gr.jp_0ae89ab838/txt"
-        val preview = withTimeout(100_000) {
-            var ready: JSONObject? = null
-            while (ready == null) {
-                val response = gateway.httpText(port, "$exportPath/preview")
-                if (response.ok) ready = JSONObject(response.body).takeIf { it.optInt("exported_count") == 1 }
-                if (ready == null) delay(800)
+            val body = JSONObject().put("source_uid", source)
+            val toc = gateway.httpPost(port, "/api/search-toc",
+                body.put("book_url", "https://www.aozora.gr.jp/cards/000148/card789.html").toString())
+            assertTrue(toc.body.take(120), toc.ok)
+            val chapters = JSONObject(toc.body).getJSONArray("chapters")
+            assertEquals(11, chapters.length())
+            assertEquals("十一", chapters.getJSONObject(10).getString("name"))
+            val task = gateway.httpPost(port, "/api/tasks",
+                body.put("book_url", "https://www.aozora.gr.jp/cards/000035/card1567.html").toString())
+            assertTrue(task.body.take(120), task.ok || task.code == 409)
+            val exportPath = "/api/books/www.aozora.gr.jp_0ae89ab838/txt"
+            val preview = withTimeout(100_000) {
+                var ready: JSONObject? = null
+                while (ready == null) {
+                    val response = gateway.httpText(port, "$exportPath/preview")
+                    if (response.ok) ready = JSONObject(response.body).takeIf { it.optInt("exported_count") == 1 }
+                    if (ready == null) delay(800)
+                }
+                ready
             }
-            ready
-        }
-        val export = gateway.httpText(port, "$exportPath?layout=reader&revision=${preview.getString("revision")}")
-        assertTrue("导出 HTTP ${export.code}", export.ok)
-        assertTrue(export.body.contains("メロスは激怒した"))
-        assertTrue(export.body.contains("勇者は、ひどく赤面した"))
+            val export = gateway.httpText(port, "$exportPath?layout=reader&revision=${preview.getString("revision")}")
+            assertTrue("导出 HTTP ${export.code}", export.ok)
+            assertTrue(export.body.contains("メロスは激怒した"))
+            assertTrue(export.body.contains("勇者は、ひどく赤面した"))
+            liveStep("青空文库目录及 TXT 首尾核对完成")
+        } finally { gateway.close() }
     }
 
     @Test fun newSourcesDeliverActualContent() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa"))
         assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        liveStep("准备候选引擎")
         val gateway = EngineGateway(ctx)
-        check(gateway.connect() is EngineState.Ready)
-        val port = gateway.currentEndpoint()!!.port
-        val outcomes = mutableListOf<String>()
-        for ((prefix, id) in listOf("/api/sources" to "zh.wikisource.org", "/api/manga/sources" to "xkcd")) {
-            val novel = prefix == "/api/sources"
-            val options = JSONObject().put(if (novel) "uids" else "keys", JSONArray().put(id))
-                .put("limit", 1).put("skip_verified_days", 0)
-            assertTrue(gateway.httpPost(port, "$prefix/verify", options.toString()).ok)
-            val row = withTimeout(160_000) {
-                while (true) {
-                    delay(500)
-                    val result = gateway.httpText(port, "$prefix/verify/status")
-                    if (JSONObject(result.body).optString("status") != "running") break
+        try {
+            check(gateway.connect() is EngineState.Ready)
+            liveStep("引擎就绪")
+            val port = gateway.currentEndpoint()!!.port
+            val outcomes = mutableListOf<String>()
+            for ((prefix, id) in listOf("/api/sources" to "zh.wikisource.org", "/api/manga/sources" to "xkcd")) {
+                val novel = prefix == "/api/sources"
+                val options = JSONObject().put(if (novel) "uids" else "keys", JSONArray().put(id))
+                    .put("limit", 1).put("skip_verified_days", 0)
+                assertTrue(gateway.httpPost(port, "$prefix/verify", options.toString()).ok)
+                val row = withTimeout(160_000) {
+                    while (true) {
+                        delay(500)
+                        val result = gateway.httpText(port, "$prefix/verify/status")
+                        if (JSONObject(result.body).optString("status") != "running") break
+                    }
+                    val rows = JSONObject(gateway.httpText(port, "$prefix/verify/results").body).getJSONArray("items")
+                    (0 until rows.length()).map { rows.getJSONObject(it) }
+                        .first { it.optString(if (novel) "uid" else "key") == id }
                 }
-                val rows = JSONObject(gateway.httpText(port, "$prefix/verify/results").body).getJSONArray("items")
-                (0 until rows.length()).map { rows.getJSONObject(it) }
-                    .first { it.optString(if (novel) "uid" else "key") == id }
+                outcomes.add(row.optString("status"))
+                liveStep("$id ${row.optString("status")}")
+                android.util.Log.i("CatalogAcceptance", "$id ${row.optString("status")} ${row.optString("reason").take(120)}")
             }
-            outcomes.add(row.optString("status"))
-            android.util.Log.i("CatalogAcceptance", "$id ${row.optString("status")} ${row.optString("reason").take(120)}")
-        }
-        assertEquals(listOf("verified", "verified"), outcomes)
-        val path = "/api/manga/xkcd/353"
-        val start = gateway.httpPost(port, "$path/download",
-            JSONObject().put("title", "Python").put("chapters", JSONArray().put("353")).toString())
-        assertTrue(start.ok)
-        withTimeout(100_000) {
-            while (true) {
-                val local = gateway.httpText(port, "$path?catalog=local")
-                if (local.ok && JSONObject(local.body).optJSONArray("downloaded")?.optString(0) == "353") break
-                delay(1000)
+            assertEquals(listOf("verified", "verified"), outcomes)
+            val path = "/api/manga/xkcd/353"
+            val start = gateway.httpPost(port, "$path/download",
+                JSONObject().put("title", "Python").put("chapters", JSONArray().put("353")).toString())
+            assertTrue(start.ok)
+            withTimeout(100_000) {
+                while (true) {
+                    val local = gateway.httpText(port, "$path?catalog=local")
+                    if (local.ok && JSONObject(local.body).optJSONArray("downloaded")?.optString(0) == "353") break
+                    delay(1000)
+                }
             }
-        }
-        val folder = java.io.File(ctx.filesDir, "runtime/manga/downloads/xkcd/353/353")
-        val picture = folder.listFiles().orEmpty().first { it.name.substringBefore('.').all(Char::isDigit) }
-        assertTrue(android.graphics.BitmapFactory.decodeFile(picture.absolutePath).width > 0)
+            val folder = java.io.File(ctx.filesDir, "runtime/manga/downloads/xkcd/353/353")
+            val picture = folder.listFiles().orEmpty().first { it.name.substringBefore('.').all(Char::isDigit) }
+            assertTrue(android.graphics.BitmapFactory.decodeFile(picture.absolutePath).width > 0)
+        } finally { gateway.close() }
     }
 
     @Test fun mangaDexSearchOpensRealPage(): Unit = runBlocking {
