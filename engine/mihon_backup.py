@@ -158,7 +158,9 @@ def read(stream):
             ident, name = row.get(2, 0), _text(row.get(1, b""))
             table = sources if field == 101 else groups
             if ident in table and table[ident] != name:
-                raise ValueError("备份中的来源或分组重名冲突")
+                if field == 101:
+                    raise ValueError("备份中的同一来源编号对应不同名称，请在原阅读器核对后重新导出")
+                raise ValueError("备份中的分组序号重复，请在原阅读器重新排列分组后导出")
             table[ident] = name
     if not works:
         raise ValueError("文件中没有可识别的漫画书目。请确认备份包含书库并使用受支持的格式。")

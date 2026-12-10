@@ -1,0 +1,114 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MihonImportDeviceTest:
+INSTRUMENTATION_STATUS: test=chooseBothExtensionsCancelAndCorrectWrongFile
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=chooseBothExtensionsCancelAndCorrectWrongFile
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=importSharedTidesFixtureViaSaf
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=importSharedTidesFixtureViaSaf
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=importOfficialMihonExportViaSaf
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=importOfficialMihonExportViaSaf
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=selectiveMergeAndRetryAfterConcurrentEdit
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=selectiveMergeAndRetryAfterConcurrentEdit
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=importOfficialSuwayomiExportWithExplicitSourceViaSaf
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=importOfficialSuwayomiExportWithExplicitSourceViaSaf
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=changedFileRequiresFreshPreviewAndOversizeCannotBeApplied
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MihonImportDeviceTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition (Text + EditableText contains '备份文件已变化' (ignoreCase: false) as substring) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MihonImportDeviceTest.inList(MihonImportDeviceTest.kt:74)
+	at com.webnovel.mobile.MihonImportDeviceTest.changedFileRequiresFreshPreviewAndOversizeCannotBeApplied(MihonImportDeviceTest.kt:217)
+
+INSTRUMENTATION_STATUS: stream=
+Error in changedFileRequiresFreshPreviewAndOversizeCannotBeApplied(com.webnovel.mobile.MihonImportDeviceTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition (Text + EditableText contains '备份文件已变化' (ignoreCase: false) as substring) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MihonImportDeviceTest.inList(MihonImportDeviceTest.kt:74)
+	at com.webnovel.mobile.MihonImportDeviceTest.changedFileRequiresFreshPreviewAndOversizeCannotBeApplied(MihonImportDeviceTest.kt:217)
+
+INSTRUMENTATION_STATUS: test=changedFileRequiresFreshPreviewAndOversizeCannotBeApplied
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 42.896
+There was 1 failure:
+1) changedFileRequiresFreshPreviewAndOversizeCannotBeApplied(com.webnovel.mobile.MihonImportDeviceTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition (Text + EditableText contains '备份文件已变化' (ignoreCase: false) as substring) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.MihonImportDeviceTest.inList(MihonImportDeviceTest.kt:74)
+	at com.webnovel.mobile.MihonImportDeviceTest.changedFileRequiresFreshPreviewAndOversizeCannotBeApplied(MihonImportDeviceTest.kt:217)
+
+FAILURES!!!
+Tests run: 6,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

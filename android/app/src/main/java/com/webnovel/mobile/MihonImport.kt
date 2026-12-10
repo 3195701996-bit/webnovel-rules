@@ -38,7 +38,7 @@ private suspend fun backupName(resolver: ContentResolver, uri: Uri) = withContex
         check(it.moveToFirst()) { "文件已移除，请重新选择。" }
         val name = it.getString(0).orEmpty()
         require(name.endsWith(".tachibk", true) || name.endsWith(".proto.gz", true)) {
-            "请选择 .tachibk 或 .proto.gz 格式的 Mihon 备份。"
+            "请选择 .tachibk 或 .proto.gz 格式的阅读器备份。"
         }
         require(it.isNull(1) || it.getLong(1) <= MAX_BACKUP) { "备份超过 32 MiB，请选择较小的文件。" }
         name
@@ -47,7 +47,7 @@ private suspend fun backupName(resolver: ContentResolver, uri: Uri) = withContex
 
 private suspend fun uploadBackup(resolver: ContentResolver, ep: EngineEndpoint, uri: Uri, name: String,
                                  fields: Map<String, String>): JSONObject = withContext(Dispatchers.IO) {
-    val path = if (fields.isEmpty()) "/api/imports/mihon/preview" else "/api/imports/mihon/apply"
+    val path = if ("revision" !in fields) "/api/imports/mihon/preview" else "/api/imports/mihon/apply"
     val connection = URL("http://127.0.0.1:${ep.port}$path").openConnection() as HttpURLConnection
     val boundary = "reader-" + UUID.randomUUID()
     val wireName = name.map { if (it.isISOControl() || it in "\"/\\") '_' else it }.joinToString("")
@@ -127,6 +127,12 @@ internal class MihonImportSession : ViewModel() {
         private set
     var showingResult by mutableStateOf(false)
         private set
+    var unmatchedSources by mutableStateOf(emptyMap<String, String>())
+        private set
+    var sourceOptions by mutableStateOf(emptyMap<String, String>())
+        private set
+    var sourceMap by mutableStateOf(emptyMap<String, String>())
+        private set
     private var retryIds: Set<String>? = null
 
     fun reset() {
@@ -140,6 +146,9 @@ internal class MihonImportSession : ViewModel() {
         outcomes = emptyMap()
         retryIds = null
         showingResult = false
+        unmatchedSources = emptyMap()
+        sourceOptions = emptyMap()
+        sourceMap = emptyMap()
         error = ""
     }
 
@@ -172,8 +181,17 @@ internal class MihonImportSession : ViewModel() {
         run {
             val filename = backupName(resolver, uri)
             name = filename
-            val data = uploadBackup(resolver, ep, uri, filename, emptyMap())
+            val data = uploadBackup(resolver, ep, uri, filename, mappingFields())
             val candidates = withContext(Dispatchers.Default) { previewRows(data) }
+            fun sourceRows(field: String): Map<String, String> {
+                val array = data.optJSONArray(field) ?: return emptyMap()
+                return (0 until array.length()).associate { i ->
+                    val row = array.getJSONObject(i)
+                    row.getString("id") to row.getString("name")
+                }
+            }
+            unmatchedSources = sourceRows("unmatched_sources")
+            sourceOptions = sourceRows("source_options")
             val rows = retryIds?.let { ids -> candidates.filter { it.id in ids } } ?: candidates
             revision = data.getString("revision")
             review = rows
@@ -187,11 +205,24 @@ internal class MihonImportSession : ViewModel() {
         }
     }
 
+    private fun mappingFields(): Map<String, String> = if (sourceMap.isEmpty()) emptyMap()
+        else mapOf("source_map" to JSONObject(sourceMap).toString())
+
+    fun bindSource(id: String, source: String, resolver: ContentResolver, ep: EngineEndpoint) {
+        if (busy || id !in unmatchedSources || (source.isNotEmpty() && source !in sourceOptions)) return
+        sourceMap = if (source.isEmpty()) sourceMap - id else sourceMap + (id to source)
+        selected = emptySet()
+        outcomes = emptyMap()
+        retryIds = null
+        showingResult = false
+        preview(resolver, ep)
+    }
+
     fun apply(resolver: ContentResolver, ep: EngineEndpoint) {
         val uri = file ?: return
         val rows = review.orEmpty().filter { it.ready && it.id in selected }
         if (!canApply || rows.isEmpty()) return
-        val fields = mapOf("revision" to revision,
+        val fields = mappingFields() + mapOf("revision" to revision,
             "selected" to JSONArray(rows.map { JSONObject().put("id", it.id).put("version", it.version) }).toString(),
             "options" to JSONObject().apply { MihonOption.entries.forEach { put(it.field, it in options) } }.toString())
         run {

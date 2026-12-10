@@ -23,7 +23,7 @@ def button(page, name):
 
 
 def choose(page, name, raw):
-    page.get_by_label('选择 Mihon 备份').set_input_files(
+    page.get_by_label('选择阅读器备份').set_input_files(
         {'name': name, 'mimeType': 'application/octet-stream', 'buffer': raw})
 
 
@@ -31,6 +31,68 @@ def open_import(base, page, parent):
     page.goto(base + parent)
     page.get_by_role('link', name='导入其他阅读器备份').click()
     expect(page.get_by_role('heading', name='导入其他阅读器备份')).to_be_visible()
+
+
+@pytest.mark.parametrize('width', [320, 1280])
+def test_suwayomi_missing_source_is_reviewed_before_import(reader_browser, libraries, tmp_path, monkeypatch, width):
+    from requests.sessions import Session
+    from server import manga_api, shelves
+
+    _, use = libraries
+    use('suwayomi-source')
+    base, page = reader_browser
+    page.set_viewport_size({'width': width, 'height': 820})
+    errors = []
+    page.on('pageerror', lambda err: errors.append(str(err)))
+    page.on('console', lambda msg: errors.append(msg.text) if msg.type in ('error', 'warning') else None)
+    def offline(*args, **kwargs):
+        pytest.fail('Backup migration must not fetch a provider')
+    monkeypatch.setattr(Session, 'send', offline)
+    stores = [Path(p) for p in (manga_api.MANGA_FAV_FILE, manga_api.MANGA_HISTORY_FILE, shelves._path())]
+    def snapshot():
+        return [p.read_bytes() if p.exists() else None for p in stores]
+    before = snapshot()
+    open_import(base, page, '/library?view=settings')
+    sample = SAMPLE.with_name('suwayomi-2.4.2373-harbour.tachibk')
+    choose(page, sample.name, sample.read_bytes())
+    target = page.get_by_label('Harbour Suwayomi 078', exact=True)
+    expect(target).to_be_disabled()
+    source = page.get_by_role('combobox', name='来源 2499283573021220255')
+    source.select_option('copymanga')
+    expect(page.get_by_role('status')).to_contain_text('预览完成')
+    expect(target).to_be_disabled()
+    source.select_option('mangadex')
+    expect(target).to_be_enabled()
+    target.check()
+    expect(button(page, '确认导入（1 部）')).to_be_enabled()
+    source.select_option('')
+    expect(target).to_be_disabled()
+    expect(button(page, '确认导入（0 部）')).to_be_disabled()
+    source.select_option('mangadex')
+    expect(target).to_be_enabled()
+    expect(target).not_to_be_checked()
+    assert snapshot() == before
+    target.check()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.evaluate('window.scrollTo({top:0,behavior:"instant"})')
+    page.screenshot(path=tmp_path / f'suwayomi-mapping-{width}.png', full_page=True)
+    button(page, '确认导入（1 部）').click()
+    expect(page.get_by_role('status')).to_contain_text('已导入 1 部')
+    key = 'mangadex:76baaf07-5678-4e79-b345-000000000078'
+    current = snapshot()
+    record = json.loads(current[1])[key]
+    assert record['pos'] == 'Tide 3 P2' and len(record['read_chapter_ids']) == 2
+    assert list(json.loads(current[0])) == [key]
+    button(page, '重新预览').click()
+    expect(target).to_be_enabled()
+    expect(source).to_have_value('mangadex')
+    target.check()
+    button(page, '确认导入（1 部）').click()
+    expect(page.get_by_role('status')).to_contain_text('已是最新 1 部')
+    assert snapshot() == current and not errors
+    choose(page, SAMPLE.name, SAMPLE.read_bytes())
+    expect(page.get_by_role('combobox', name='来源 测试旧源')).to_have_value('')
+    expect(page.get_by_label('潮汐图录', exact=True)).to_be_enabled()
 
 
 def test_backup_selected_before_import_script_is_ready(reader_browser, libraries):
@@ -44,7 +106,7 @@ def test_backup_selected_before_import_script_is_ready(reader_browser, libraries
     with page.expect_request('**/static/js/mihon_import.js'):
         page.get_by_role('link', name='导入其他阅读器备份').click()
     try:
-        picker = page.get_by_label('选择 Mihon 备份')
+        picker = page.get_by_label('选择阅读器备份')
         with page.expect_file_chooser() as chooser:
             picker.press('Enter')
         chooser.value.set_files(str(SAMPLE))
@@ -153,7 +215,7 @@ def test_validation_and_replacing_pending_file(reader_browser):
     expect(page.get_by_role('status')).to_contain_text('最大 32 MiB')
     assert not held
     button(page, '清除所选文件').click()
-    expect(page.get_by_label('选择 Mihon 备份')).to_be_focused()
+    expect(page.get_by_label('选择阅读器备份')).to_be_focused()
     page.get_by_role('link', name='返回已下载').click()
     assert urlsplit(page.url).query == 'tab=downloaded'
 
@@ -208,7 +270,7 @@ def test_real_backup_preview_apply_reimport_and_readback(reader_browser, librari
     backup = tmp_path / filename
     backup.write_bytes(raw)
     with page.expect_file_chooser() as chooser:
-        page.get_by_label('选择 Mihon 备份').press('Enter')
+        page.get_by_label('选择阅读器备份').press('Enter')
     with page.expect_response('**' + PATH + 'preview') as preview:
         chooser.value.set_files(backup)
     assert preview.value.ok and preview.value.json()['format'] == 'Mihon'

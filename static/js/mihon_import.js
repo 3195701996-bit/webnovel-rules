@@ -8,6 +8,7 @@
   let preview = null, page = 0, phase = 'empty', previewRequest;
   const selected = new Set();
   const outcomes = new Map();
+  const sourceMap = new Map();
 
   function sync() {
     const ready = phase === 'review';
@@ -18,6 +19,8 @@
     el('preview-again').hidden = !fileInput.files.length || phase === 'invalid';
     el('preview-again').disabled = pending || phase === 'loading';
     el('review').hidden = !preview;
+    el('source-mapping').disabled = pending || phase === 'loading';
+    el('source-mapping').hidden = !preview?.unmatched_sources?.length;
     if (!preview) return;
     const matched = preview.rows.filter(row => row.status === 'ready').length;
     el('counts').textContent = '共 ' + preview.rows.length + ' 部，可导入 ' + matched + ' 部，未匹配 ' +
@@ -40,6 +43,23 @@
     parent.append(p);
   }
   function render() {
+    const choices = el('source-choices');
+    choices.replaceChildren();
+    for (const source of preview?.unmatched_sources || []) {
+      const label = document.createElement('label');
+      label.textContent = '来源 ' + (source.name || source.id) + ' ';
+      const select = document.createElement('select');
+      select.add(new Option('暂不指定', ''));
+      for (const option of preview.source_options || []) select.add(new Option(option.name, option.id));
+      select.value = sourceMap.get(source.id) || '';
+      select.onchange = () => {
+        if (select.value) sourceMap.set(source.id, select.value);
+        else sourceMap.delete(source.id);
+        selected.clear(); outcomes.clear();
+        inspect();
+      };
+      label.append(select); choices.append(label);
+    }
     const list = el('works');
     list.replaceChildren();
     if (preview) {
@@ -121,6 +141,7 @@
     try {
       const form = new FormData();
       form.append('backup', file);
+      if (sourceMap.size) form.append('source_map', JSON.stringify(Object.fromEntries(sourceMap)));
       const data = await post('/api/imports/mihon/preview', form, controller.signal);
       if (controller.signal.aborted) return;
       if (!validPreview(data)) throw Error('预览版本或作品列表无效');
@@ -153,6 +174,7 @@
       .map(({id, version}) => ({id, version}));
     const form = new FormData();
     form.append('backup', fileInput.files[0]);
+    if (sourceMap.size) form.append('source_map', JSON.stringify(Object.fromEntries(sourceMap)));
     form.append('revision', preview.revision);
     form.append('selected', JSON.stringify(submitted));
     form.append('options', JSON.stringify(Object.fromEntries(types.map(input => [input.name, input.checked]))));
@@ -186,7 +208,7 @@
   function reset() {
     previewRequest?.abort();
     preview = null; page = 0; phase = 'empty';
-    selected.clear(); outcomes.clear();
+    selected.clear(); outcomes.clear(); sourceMap.clear();
     el('notice').textContent = '';
     render();
   }

@@ -53,7 +53,7 @@ class MihonImportDeviceTest {
     }
 
     private fun pick(name: String?) {
-        inList(hasText("选择 Mihon 备份") and hasClickAction() and isEnabled()).performClick()
+        inList(hasText("选择阅读器备份") and hasClickAction() and isEnabled()).performClick()
         val system = inst.uiAutomation
         ui.waitUntil(15_000) { system.rootInActiveWindow?.packageName?.toString()?.endsWith("documentsui") == true }
         system.waitForIdle(200, 5000)
@@ -214,7 +214,7 @@ class MihonImportDeviceTest {
         inList(hasText("旧画集") and isToggleable()).performClick()
         requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(backup("新版画集")) }
         click("确认导入（1）")
-        inList(hasText("备份文件已变化", substring = true))
+        inList(hasText("备份文件或来源对应已变化，请重新预览", substring = true))
         val fav = File(root, "manga/_favorites.json")
         assertFalse(fav.isFile && JSONObject(fav.readText()).has("mangadex:$key"))
         click("重新预览失败项")
@@ -243,9 +243,16 @@ class MihonImportDeviceTest {
                 "9398caef-0315-5831-ab24-a95417888e28"), listOf("Tide 1", "Tide 2", "Tide 3"), 2, 0)
     }
 
+    @Test fun importOfficialSuwayomiExportWithExplicitSourceViaSaf() {
+        verifyExternalLibrary("suwayomi-2.4.2373-harbour.tachibk", "Harbour Suwayomi 078", "Suwayomi Harbour",
+            "76baaf07-5678-4e79-b345-000000000078",
+            (1..3).map { "76baaf07-5678-4e79-b345-" + it.toString().padStart(12, '0') },
+            listOf("Tide 1", "Tide 2", "Tide 3"), 2, 0, confirmSource = true)
+    }
+
     private fun verifyExternalLibrary(asset: String, title: String, group: String, key: String,
                                       ids: List<String>, labels: List<String>, page: Int, unmatched: Int,
-                                      unsupported: String? = null) {
+                                      unsupported: String? = null, confirmSource: Boolean = false) {
         open()
         val root = OfflineStore.runtimeDir(inst.targetContext)
         val cache = File(root, "manga/_cache/mangadex/$key")
@@ -264,6 +271,21 @@ class MihonImportDeviceTest {
         try {
             val bytes = inst.context.assets.open(asset).use { it.readBytes() }
             pick(create("$suffix-$asset", "application/octet-stream", bytes))
+            if (confirmSource) {
+                fun bind(current: String, next: String) {
+                    inList(hasText(current) and hasClickAction() and hasAnyAncestor(hasTestTag("mihon_source_2499283573021220255"))).performClick()
+                    click(next)
+                    inList(hasText("选择阅读器备份") and hasClickAction() and isEnabled())
+                }
+                inList(hasText(title) and isToggleable()).assertIsNotEnabled()
+                bind("暂不指定", "拷贝漫画")
+                inList(hasText(title) and isToggleable()).assertIsNotEnabled()
+                bind("拷贝漫画", "MangaDex")
+                inList(hasText(title) and isToggleable()).assertIsEnabled().performClick()
+                bind("MangaDex", "暂不指定")
+                inList(hasText(title) and isToggleable()).assertIsNotEnabled().assertIsOff()
+                bind("暂不指定", "MangaDex")
+            }
             inList(hasText(title) and isToggleable()).assertIsOff()
             inList(hasText("已读可匹配 2 话 · 未匹配 ${unmatched} 话") and hasText(title))
             if (unsupported != null) inList(hasText(unsupported) and isToggleable()).assertIsNotEnabled()
@@ -319,7 +341,7 @@ class MihonImportDeviceTest {
         val current = create("seasons-$suffix.tachibk", "application/octet-stream", backup)
         val legacy = create("seasons-$suffix.proto.gz", "application/gzip", backup)
         pick(bad)
-        node(hasText("请选择 .tachibk 或 .proto.gz 格式的 Mihon 备份。"))
+        node(hasText("请选择 .tachibk 或 .proto.gz 格式的阅读器备份。"))
         pick(current)
         node(hasText(current))
         pick(null)

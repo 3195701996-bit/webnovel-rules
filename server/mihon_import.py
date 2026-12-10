@@ -31,6 +31,12 @@ _NAMES = {
 _HOSTS = {host: source for host, (source, _) in _WORK_PATHS.items()}
 _HOSTS.update({"api.mangadex.org": "mangadex", "appcn.baozimh.com": "baozi"})
 _OPTIONS = {"favorites", "groups", "read", "resume"}
+_SOURCE_LABELS = {
+    "mangadex": "MangaDex",
+    "copymanga": "拷贝漫画",
+    "baozi": "包子漫画",
+    "nhentai": "nhentai",
+}
 
 
 def _digest(value):
@@ -57,13 +63,17 @@ def _parts(url):
     return parts, path
 
 
-def _target(name, url):
-    parts, path = _parts(url)
-    host = (parts.hostname or "").removeprefix("www.")
+def _named_source(name):
     label = re.sub(
         r"\s*\((?:[a-z]{2}(?:-[a-z]+)?|all)\)\s*$", "", name.casefold()
     ).strip()
-    named = _NAMES.get(label)
+    return _NAMES.get(label)
+
+
+def _target(name, url):
+    parts, path = _parts(url)
+    host = (parts.hostname or "").removeprefix("www.")
+    named = _named_source(name)
     source = _HOSTS.get(host) if host else named
     if not source or (host and named and source != named):
         raise ValueError("来源与作品地址无法对应")
@@ -362,10 +372,28 @@ def _load():
     request.max_content_length = mihon_backup.MAX_UPLOAD + (3 << 20)
     uploads = request.files.getlist("backup")
     if len(uploads) != 1:
-        raise ValueError("请选择一个 Mihon 备份")
+        raise ValueError("请选择一个阅读器备份")
     revision, works, sources, groups = mihon_backup.read(uploads[0].stream)
+    missing = [
+        {"id": str(ident), "name": sources.get(ident, "")}
+        for ident in sorted({work.source for work in works})
+        if not _named_source(sources.get(ident, ""))
+    ]
+    source_map = json.loads(request.form.get("source_map", "{}"))
+    if (
+        not isinstance(source_map, dict)
+        or not source_map.keys() <= {row["id"] for row in missing}
+        or any(not isinstance(v, str) or v not in _SOURCE_LABELS for v in source_map.values())
+    ):
+        raise ValueError("请选择备份中待确认的来源，已识别的来源不能改配")
+    if source_map:
+        source_map = {key: source_map[key] for key in sorted(source_map)}
+        revision = _digest([revision, source_map])
+        sources = dict(sources)
+        for ident, source in source_map.items():
+            sources[int(ident)] = _SOURCE_LABELS[source]
     duplicate_ids = Counter((w.source, w.url) for w in works)
-    return revision, [_preview(w, sources, groups, duplicate_ids) for w in works]
+    return revision, [_preview(w, sources, groups, duplicate_ids) for w in works], missing
 
 
 @bp.errorhandler(ValueError)
@@ -375,17 +403,19 @@ def invalid(exc):
 
 @bp.post("/preview")
 def preview():
-    revision, proposals = _load()
+    revision, proposals, missing = _load()
     return jsonify(
-        format="Mihon", revision=revision, rows=[row for row, _, _ in proposals]
+        format="Mihon", revision=revision, rows=[row for row, _, _ in proposals],
+        unmatched_sources=missing,
+        source_options=[{"id": key, "name": name} for key, name in _SOURCE_LABELS.items()],
     )
 
 
 @bp.post("/apply")
 def apply():
-    revision, proposals = _load()
+    revision, proposals, _ = _load()
     if revision != request.form.get("revision"):
-        return jsonify(error="备份文件已变化，请重新预览"), 409
+        return jsonify(error="备份文件或来源对应已变化，请重新预览"), 409
     selected = json.loads(request.form.get("selected", "null"))
     options = json.loads(request.form.get("options", "null"))
     if (

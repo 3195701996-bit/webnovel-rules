@@ -139,7 +139,7 @@ android.sourceSets.androidTest.assets.srcDir(buildIdentityDir)
 def mihonTestAssets = layout.buildDirectory.dir('generated/mihon-test-assets')
 def syncMihonTestAssets = tasks.register('syncMihonTestAssets', Sync) {
     from(rootProject.file('../tests/fixtures')) {
-        include 'mihon-library.tachibk', 'mihon-0.21.3-harbour.tachibk'
+        include 'mihon-library.tachibk', 'mihon-0.21.3-harbour.tachibk', 'suwayomi-2.4.2373-*.tachibk'
     }
     into mihonTestAssets
 }

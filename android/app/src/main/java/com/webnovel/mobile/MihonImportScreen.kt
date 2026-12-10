@@ -54,10 +54,35 @@ internal fun MihonImportScreen(ep: EngineEndpoint, close: () -> Unit) {
                 contentPadding = PaddingValues(vertical = WnSpace.sm),
                 verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                 item {
-                    Text("已验证 Mihon 0.21.3 导出的书库。请选择 gzip 格式的 .tachibk 或 .proto.gz，最大 32 MiB。")
-                    OutlinedButton(enabled = !state.busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择 Mihon 备份") }
+                    Text("支持 Mihon 与 Suwayomi 的 gzip 书库备份（.tachibk 或 .proto.gz），最大 32 MiB。")
+                    OutlinedButton(enabled = !state.busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择阅读器备份") }
                     if (state.name.isNotBlank()) Text(state.name)
                     if (state.error.isNotBlank()) Text(state.error, color = MaterialTheme.colorScheme.error)
+                }
+                if (!state.showingResult && state.unmatchedSources.isNotEmpty()) {
+                    item {
+                        Text("确认备份来源", style = MaterialTheme.typography.titleMedium)
+                        Text("来源名称缺失或无法识别时，请手动指定。选择后会重新预览，不会联网或写入书库。")
+                    }
+                    items(state.unmatchedSources.keys.toList(), key = { "source:$it" }) { id ->
+                        var expanded by remember { mutableStateOf(false) }
+                        Column(Modifier.testTag("mihon_source_$id")) {
+                            Text("来源 " + state.unmatchedSources.getValue(id).ifBlank { id })
+                            Box {
+                                OutlinedButton(enabled = !state.busy, onClick = { expanded = true }) {
+                                    Text(state.sourceOptions[state.sourceMap[id]] ?: "暂不指定")
+                                }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    for ((source, name) in mapOf("" to "暂不指定") + state.sourceOptions) {
+                                        DropdownMenuItem(text = { Text(name) }, onClick = {
+                                            expanded = false
+                                            state.bindSource(id, source, resolver, ep)
+                                        })
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 if (state.showingResult) {
                     item {

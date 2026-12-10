@@ -176,6 +176,63 @@ def test_official_harbour_backup_recognized_by_payload_not_filename(library):
     assert not list(root.rglob("*.json"))
 
 
+SUWAYOMI = (Path(__file__).parent / "fixtures/suwayomi-2.4.2373-harbour.tachibk").read_bytes()
+SUWAYOMI_SOURCE = "2499283573021220255"
+SUWAYOMI_WORK = "76baaf07-5678-4e79-b345-000000000078"
+
+
+def test_actual_suwayomi_export_requires_explicit_source_and_binds_review(library):
+    client, root = library
+    first = upload(client, "preview", SUWAYOMI).json
+    assert first["unmatched_sources"] == [{"id": SUWAYOMI_SOURCE, "name": ""}]
+    assert all(row["status"] == "unmatched" for row in first["rows"])
+    mapping = json.dumps({SUWAYOMI_SOURCE: "mangadex"})
+    preview = upload(client, "preview", SUWAYOMI, source_map=mapping).json
+    assert len(preview["rows"]) == 2 and all(row["status"] == "ready" for row in preview["rows"])
+    row = next(row for row in preview["rows"] if row["key"] == SUWAYOMI_WORK)
+    assert row["groups"] == ["Suwayomi Harbour"] and row["read_count"] == 2 and row["can_resume"]
+    assert not list(root.rglob("*.json"))
+    form = dict(revision=preview["revision"], selected=json.dumps([{k: row[k] for k in ("id", "version")}]),
+                options=json.dumps(OPTIONS))
+    for replacement in (None, json.dumps({SUWAYOMI_SOURCE: "copymanga"})):
+        kwargs = {} if replacement is None else {"source_map": replacement}
+        assert upload(client, "apply", SUWAYOMI, **form, **kwargs).status_code == 409
+        assert not list(root.rglob("*.json"))
+    result = upload(client, "apply", SUWAYOMI, source_map=mapping, **form)
+    assert result.json["rows"][0]["status"] == "imported", result.json
+    rec = json.loads(Path(manga_api.MANGA_HISTORY_FILE).read_text())["mangadex:" + SUWAYOMI_WORK]
+    assert set(rec["read_chapter_ids"]) == {f"76baaf07-5678-4e79-b345-{n:012d}" for n in (1, 3)}
+    assert rec["pos"] == "Tide 3 P2"
+    before = {p: p.read_bytes() for p in root.rglob("*.json")}
+    assert upload(client, "apply", SUWAYOMI, source_map=mapping, **form).json["rows"][0]["status"] == "unchanged"
+    assert before == {p: p.read_bytes() for p in root.rglob("*.json")}
+
+
+@pytest.mark.parametrize("mapping", [[], {SUWAYOMI_SOURCE: "invalid"}, {"unknown": "mangadex"}, {SUWAYOMI_SOURCE: 123}])
+def test_invalid_source_assignment_does_not_write(library, mapping):
+    client, root = library
+    for action in ("preview", "apply"):
+        response = upload(client, action, SUWAYOMI, source_map=json.dumps(mapping))
+        assert response.status_code == 400 and "来源" in response.json["error"]
+    assert not list(root.rglob("*.json"))
+
+
+def test_recognized_source_cannot_be_overridden(library):
+    client, root = library
+    response = upload(client, "preview", source_map=json.dumps({"873511234567890123": "copymanga"}))
+    assert response.status_code == 400
+    assert not list(root.rglob("*.json"))
+
+
+def test_suwayomi_conflicting_category_orders_are_actionable_without_writes(library):
+    client, root = library
+    raw = (Path(__file__).parent / "fixtures/suwayomi-2.4.2373-conflicting-groups.tachibk").read_bytes()
+    for action in ("preview", "apply"):
+        response = upload(client, action, raw)
+        assert response.status_code == 400 and "重新排列分组" in response.json["error"]
+    assert not list(root.rglob("*.json"))
+
+
 def test_batched_selection_persists_each_store_once_per_batch_and_is_repeatable(
     library, monkeypatch
 ):

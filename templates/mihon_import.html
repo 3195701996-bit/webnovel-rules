@@ -20,14 +20,20 @@
   .mihon-import summary { cursor:pointer; color:var(--text-secondary); }
   .mihon-import .commit { margin-top:1rem; }
   .mihon-import [hidden] { display:none!important; }
+  #source-choices { width:100%; }
+  #source-choices label { display:flex; flex-wrap:wrap; gap:.5rem; margin:.5rem 0; }
+  #source-choices select { font:inherit; min-height:44px; min-width:10rem; max-width:100%;
+    border:1px solid var(--border); border-radius:.5rem; padding:.4rem; color:var(--text); background:var(--bg); }
 </style></head><body class="reader-shell shell-child">
 {% set settings = request.args.get('from') == 'settings' %}
 {% set destination = 'settings' if settings else 'library' %}{% include 'reader_shell_nav.html' %}
 <main class="mihon-import" id="shell-main" tabindex="-1">
 <a class="btn" data-reader-parent href="{{ '/library?view=settings' if settings else '/library' }}">← {{ '返回设置' if settings else '返回书架' }}</a>
 <h1>导入其他阅读器备份</h1>
-<p id="file-help">已验证 Mihon 0.21.3 导出的书库。请选择 gzip 格式的 .tachibk 或 .proto.gz，最大 32 MiB。确认预览后才写入书库。</p>
-<div class="tools"><label for="backup">选择 Mihon 备份</label><input type="file" id="backup" accept=".tachibk,.proto.gz" aria-describedby="file-help"></div>
+<p id="file-help">支持 Mihon 与 Suwayomi 的 gzip 书库备份（.tachibk 或 .proto.gz），最大 32 MiB。确认预览后才写入书库。</p>
+<div class="tools"><label for="backup">选择阅读器备份</label><input type="file" id="backup" accept=".tachibk,.proto.gz" aria-describedby="file-help"></div>
+<fieldset id="source-mapping" class="choices" hidden><legend>确认备份来源</legend>
+<p>来源名称缺失或无法识别时，请手动指定。选择后会重新预览，不会联网或写入书库。</p><div id="source-choices"></div></fieldset>
 <p id="notice" role="status" aria-live="polite"></p>
 <div class="tools"><button id="preview-again" class="btn" type="button" hidden>重新预览</button>
 <button id="clear" class="btn" type="button" hidden>清除所选文件</button></div>
