@@ -1,0 +1,212 @@
+[
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_browser_owner_and_standard_client_isolate_versions_and_note_revisions",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_metadata_only_expiry_host_origin_and_shutdown",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_replaced_source_edition_loses_access",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_engine_process_exit_and_restart_require_fresh_grant",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_imported_comic_metadata_only_and_invalid_note_pair",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_revoke_during_read_and_restart_of_client",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_assistant_mcp",
+    "name": "test_switch_of_library_root_does_not_follow_equal_content",
+    "reason": "通用客户端验收需要 Node 和 @modelcontextprotocol/sdk（见 docs/api/assistant-mcp.md）"
+  },
+  {
+    "classname": "tests.test_audio_alignment",
+    "name": "test_desktop_actual_recording_review",
+    "reason": "需要本地语音模型及自制录音，见录音草稿验收说明"
+  },
+  {
+    "classname": "tests.test_comicinfo_export",
+    "name": "test_official_schema_and_independent_parser",
+    "reason": "provide COMICINFO_V2_XSD for the independent schema/reader test"
+  },
+  {
+    "classname": "tests.test_comicinfo_export",
+    "name": "test_independent_reader_of_imported_chapter[+0-0]",
+    "reason": "provide COMICINFO_V2_XSD for the independent schema/reader test"
+  },
+  {
+    "classname": "tests.test_comicinfo_export",
+    "name": "test_independent_reader_of_imported_chapter[-1-None]",
+    "reason": "provide COMICINFO_V2_XSD for the independent schema/reader test"
+  },
+  {
+    "classname": "tests.test_eink_book",
+    "name": "test_external_interoperability[epub]",
+    "reason": "install epubcheck or set EPUBCHECK_JAR"
+  },
+  {
+    "classname": "tests.test_eink_book",
+    "name": "test_external_interoperability[cbz]",
+    "reason": "set COMICINFO_V2_XSD to the published ComicInfo 2.0 schema"
+  },
+  {
+    "classname": "tests.test_epub_editions",
+    "name": "test_official_epubcheck_for_updated_copy",
+    "reason": "install EPUBCheck or set EPUBCHECK_JAR"
+  },
+  {
+    "classname": "tests.test_komga_server_integration",
+    "name": "test_offline_page_only_returns_to_its_server_account",
+    "reason": "requires a local Komga JAR"
+  },
+  {
+    "classname": "tests.test_manga_dialogue_web",
+    "name": "test_published_pixels_and_native_speech_callbacks",
+    "reason": "opt-in published page and audible local Chrome"
+  },
+  {
+    "classname": "tests.test_manga_dialogue_web",
+    "name": "test_simplified_chinese_in_reader",
+    "reason": "opt-in CJK font and host chi_sim data"
+  },
+  {
+    "classname": "tests.test_manga_metadata_cbz_web",
+    "name": "test_near_gib_http_download",
+    "reason": "opt-in ~1 GiB download"
+  },
+  {
+    "classname": "tests.test_manga_translation_web",
+    "name": "test_local_bubbles_pixels_and_page_ownership",
+    "reason": "requires the #054 verified local models"
+  },
+  {
+    "classname": "tests.test_manga_translation_web",
+    "name": "test_cancel_pending_language_change",
+    "reason": "requires the #054 verified local models"
+  },
+  {
+    "classname": "tests.test_manga_translation_web",
+    "name": "test_read_device_screenshot_balloons",
+    "reason": "requires the screenshots from MangaTranslationDeviceTest"
+  },
+  {
+    "classname": "tests.test_media_folder_web",
+    "name": "test_native_directory_permission_restart_and_readback",
+    "reason": "需桌面 Chrome 系统目录选择和授权"
+  },
+  {
+    "classname": "tests.test_novel_pronunciation_web",
+    "name": "test_sample_with_real_local_voice",
+    "reason": "opt-in system speech"
+  },
+  {
+    "classname": "tests.test_novel_speech_web",
+    "name": "test_audible_local_chrome",
+    "reason": "opt-in audible desktop Chrome"
+  },
+  {
+    "classname": "tests.test_panel_edits_web",
+    "name": "test_read_android_document_in_chrome",
+    "reason": "requires a copy exported by Android DocumentsUI"
+  },
+  {
+    "classname": "tests.test_paragraph_translation",
+    "name": "test_real_model_alignment_chapter_switch_and_return",
+    "reason": "需要已安装的校验语言包目录"
+  },
+  {
+    "classname": "tests.test_private_s3",
+    "name": "test_private_s3_browser_pagination_and_offline",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "classname": "tests.test_private_s3",
+    "name": "test_s3_coexists_with_saved_dav_and_excludes_transfer_packages",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "classname": "tests.test_private_s3",
+    "name": "test_object_service_checks_signature_and_bucket_permission",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "classname": "tests.test_private_s3",
+    "name": "test_selected_epub_and_cbz_import_through_the_local_readers",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "classname": "tests.test_private_s3",
+    "name": "test_stale_object_is_not_published",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "classname": "tests.test_private_s3",
+    "name": "test_literal_key_prefix_is_respected_for_listing_and_fetch",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "classname": "tests.test_r36_volume_filter",
+    "name": "test_real_library_volume_entries_are_skipped",
+    "reason": "本机无已下载漫画数据"
+  },
+  {
+    "classname": "tests.test_r36_volume_filter",
+    "name": "test_real_library_volume_extras_are_kept",
+    "reason": "本机无已下载漫画数据"
+  },
+  {
+    "classname": "tests.test_reading_sync_android",
+    "name": "test_phone_desktop",
+    "reason": "set WR_BACKUP_QA_SERIAL for the dedicated empty emulator"
+  },
+  {
+    "classname": "tests.test_rss_issue",
+    "name": "test_official_epubcheck",
+    "reason": "install EPUBCheck or set EPUBCHECK_JAR"
+  },
+  {
+    "classname": "tests.test_speech_material_web",
+    "name": "test_local_chrome_voice_completes_filtered_epub_utterances",
+    "reason": "requires desktop Chrome with local speech"
+  },
+  {
+    "classname": "tests.test_suwayomi_backup_integration",
+    "name": "test_real_producer_roundtrip_preserves_sparse_reads",
+    "reason": "requires the official Suwayomi 2.4.2373 JAR"
+  },
+  {
+    "classname": "tests.test_vocabulary_anki",
+    "name": "test_anki_native_import_preserves_review_after_reopen",
+    "reason": "could not import 'anki.collection': No module named 'anki'"
+  },
+  {
+    "classname": "tests.test_wikisource_catalog_expansion",
+    "name": "test_recorded_official_directory_and_sample_bodies[\\u4e09\\u4fe0\\u4e94\\u7fa9-children0]",
+    "reason": "需要官方 parse JSON 响应目录"
+  },
+  {
+    "classname": "tests.test_wikisource_catalog_expansion",
+    "name": "test_recorded_official_directory_and_sample_bodies[\\u7da0\\u91ce\\u4ed9\\u8e64-children1]",
+    "reason": "需要官方 parse JSON 响应目录"
+  },
+  {
+    "classname": "tests.test_wikisource_catalog_expansion",
+    "name": "test_recorded_official_directory_and_sample_bodies[\\u597d\\u9011\\u50b3-children2]",
+    "reason": "需要官方 parse JSON 响应目录"
+  }
+]

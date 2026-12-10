@@ -36,3 +36,9 @@ Samba 通过私有配置和临时运行目录启动，不启用系统文件共�
 ![Android：关闭共享后的原生第二章](android-offline.png)
 
 外部 NAS、Windows SMB、Kerberos 及远端逐页读取未由此轮证明。凭据与服务器路径边界见[功能契约](../../../docs/api/private-smb.md)。
+
+## 后续固定提交全量回归
+
+独立 worktree 固定在 `309ab3de`：**4,665 通过、42 跳过、0 失败**，耗时 2303.88 秒。[完整日志](full-309ab3de.txt) · [跳过项](full-309ab3de-skips.json)。包含实际 SMB 用例，不包含之后 `17bc62df` 的随机读取或本次阅读器接入。两项旧卷目录检查因隔离 checkout 没有日常已下载漫画而跳过；未复制用户书库来掩盖该条件。其余跳过按日志保留。
+
+后续逐页阅读的双端证据见 [stream-reader](stream-reader/README.md)，不能把本次固定提交全量结果用于证明之后的改动。

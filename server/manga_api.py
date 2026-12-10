@@ -25,6 +25,7 @@ from werkzeug.exceptions import NotFound
 
 from engine.manga.base import ImageAddressRejected
 from engine.komga_client import KomgaError
+from engine.private_dav import DavError
 from engine.app_utils import _read_json, update_json, atomic_write, read_progress_map, InvalidProgressStore
 from engine.manga.download_manager import (
     _CHAPTER_NUMERAL, _read_library_list, chapter_number, latest_main_chapter, MangaLibraryWriteError,
@@ -105,6 +106,13 @@ def _release_source_package(_exc):
 @bp.before_request
 def _validate_private_book():
     args = request.view_args or {}
+    payload = request.get_json(silent=True) if request.is_json else None
+    source = args.get("source") or request.args.get("source") or (payload.get("source") if isinstance(payload, dict) else None)
+    if source == "private_cbz":
+        g.private_comic_request = True
+        from server.net_api import _is_loopback
+        if not (_is_loopback() or g.get("authenticated_owner")):
+            return _err_json("请从本机或登录后的站点阅读私有画册", 403)
     if args.get("source") == "komga" and "chapter_id" in args:
         from engine.komga_client import item_id
         try:
@@ -115,9 +123,14 @@ def _validate_private_book():
 
 @bp.after_request
 def _private_book_response(response):
-    if (request.view_args or {}).get("source") in PRIVATE_SOURCE_KEYS:
+    if g.get("private_comic_request") or (request.view_args or {}).get("source") in PRIVATE_SOURCE_KEYS:
         response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+@bp.errorhandler(DavError)
+def _private_comic_error(error):
+    return _err_json(str(error), error.status)
 
 
 def _img_fail_hint(exc):
@@ -1861,7 +1874,7 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
         source, comic_id,
         lambda: _refresh_detail_cache(source, comic_id, _info_p, _fast_web))
     if _derr is not None:
-        if isinstance(_derr, KomgaError):
+        if isinstance(_derr, (KomgaError, DavError)):
             return _err_json(str(_derr), _derr.status)
         if isinstance(_derr, DetailUnavailable):
             # 冷却中 / 等待同书在飞构建超时：明确"暂不可用"
@@ -1931,7 +1944,7 @@ def _refresh_detail_cache(source, comic_id, _info_p, _fast_web=None):
     try:
         d = ad.comic_info(comic_id)
     except Exception as e:
-        if source == "komga":
+        if source in PRIVATE_SOURCE_KEYS:
             raise
         # 404（漫画下架/不存在）与风控(210/502)区分提示（对齐 Kotatsu 建议）
         _msg = str(e)
@@ -2159,7 +2172,7 @@ def api_manga_chapter(source, comic_id, chapter_id):
         return jsonify({"images": imgs, "count": len(imgs),
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id})
-    except KomgaError as exc:
+    except (KomgaError, DavError) as exc:
         return _err_json(str(exc), exc.status)
     except Exception as e:
         return _err_response(e, 500, _img_fail_hint(e))
@@ -2475,7 +2488,7 @@ def api_manga_chapter_urls(source, comic_id, chapter_id):
         return jsonify({"images": out, "count": len(out),
                         "source": source, "comic_id": comic_id,
                         "chapter_id": chapter_id})
-    except KomgaError as exc:
+    except (KomgaError, DavError) as exc:
         return _err_json(str(exc), exc.status)
     except Exception as e:
         return _err_response(e, 500, _img_fail_hint(e))
@@ -5620,7 +5633,7 @@ def api_manga_image(source, comic_id, chapter_id, idx):
         return _resp
     except NotFound:
         return _err_json("当前章节目录没有这一页，请重新打开章节", 404)
-    except KomgaError as exc:
+    except (KomgaError, DavError) as exc:
         return _err_json(str(exc), exc.status)
     except Exception as e:
         stale = _stale_response(f"{type(e).__name__}: {str(e)[:120]}")

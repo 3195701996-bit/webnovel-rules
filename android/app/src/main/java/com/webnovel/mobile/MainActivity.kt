@@ -2421,11 +2421,13 @@ private fun ReaderWebView(gateway: EngineGateway, ep: EngineEndpoint, path: Stri
                                     if (u.path == "/novel_detail") u.getQueryParameter("key")?.let {
                                         onOpenLocal(Dest.Detail(it, localCatalog = true)); return true
                                     }
-                                    if (u.path == "/manga_detail" && u.getQueryParameter("catalog") == "local") {
+                                    if (u.path == "/manga_detail" && (u.getQueryParameter("catalog") == "local" ||
+                                            u.getQueryParameter("source") == "private_cbz")) {
                                         val source = u.getQueryParameter("source")
                                         val id = u.getQueryParameter("id")
                                         if (!source.isNullOrBlank() && !id.isNullOrBlank()) {
-                                            onOpenLocal(Dest.MangaDetail(source, id, localCatalog = true)); return true
+                                            onOpenLocal(Dest.MangaDetail(source, id,
+                                                localCatalog = u.getQueryParameter("catalog") == "local")); return true
                                         }
                                     }
                                 }

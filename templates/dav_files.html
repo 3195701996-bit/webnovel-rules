@@ -5,6 +5,7 @@
 <title>{{ '个人 S3 书库' if s3 else '局域网书库 · SMB' if smb else '私有文件 · WebDAV' }}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
 <style>
 .dav{max-width:48rem;margin:auto;padding:1rem;overflow-wrap:anywhere}.dav h1{font-size:1.5rem}.dav label,.dav li{display:block;margin:.7rem 0}.dav input{display:block;box-sizing:border-box;width:100%;padding:.55rem}.dav ul{padding:0}.dav section,.dav details{margin:1rem 0}.dav button,.dav summary{min-height:44px;white-space:normal}.dav [role=status]{margin:.8rem 0}
+.dav .comic-file{display:flex;flex-wrap:wrap;gap:.5rem;padding:.75rem 0}.dav .file-name{flex-basis:100%}
 </style></head><body class="reader-shell">{% if not request.args.get('mobile') %}{% set destination='browse' %}{% include 'reader_shell_nav.html' %}{% endif %}
 <main class="dav" id="shell-main" data-kind="{{ kind }}">{% if not request.args.get('mobile') %}<h1>{{ '个人 S3 书库' if s3 else '局域网书库 · SMB' if smb else '私有文件' }}</h1>{% endif %}
 <details id="add"><summary>{{ '添加 S3 位置' if s3 else '添加 SMB 位置' if smb else '添加 WebDAV 位置' }}</summary><form id="connect" autocomplete="off">

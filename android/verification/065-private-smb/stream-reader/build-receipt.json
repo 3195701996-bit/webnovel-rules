@@ -1,0 +1,10 @@
+{
+  "base": "17bc62dfb6a2d8b8d2f525b1156e19caba4cbe79",
+  "scope": "base plus private CBZ reader working changes",
+  "package": "com.webnovel.mobile.inboxqa",
+  "device": "ReaderPdf151 API 35 emulator-5554",
+  "versionCode": 180,
+  "apk_sha256": "27d320ad1ec0469c495b803f8c8362b02bc563cbea14fb45f63390d0f703ce25",
+  "native_seed": "passed",
+  "native_new_process_origin_off": "passed"
+}

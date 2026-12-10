@@ -930,7 +930,7 @@ class ImageDownloader:
         if ext.lower() not in ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'):
             ext = '.webp'
         cp = self.cache_path(comic_id, chapter_id, idx, ext)
-        private_book = getattr(self.adapter, "key", None) == "komga"
+        private_book = getattr(self.adapter, "key", None) in ("komga", "private_cbz")
         folder = os.path.dirname(cp)
 
         def current_copy(**options):
@@ -1009,7 +1009,9 @@ class ImageDownloader:
                     if private_book:
                         # Resolve by account, book and page, never by a cached or client-supplied URL.
                         _check_image_cancelled(owner_cancelled)
-                        content, _ = self.adapter.fetch_page(comic_id, chapter_id, idx)
+                        cancellable = getattr(self.adapter, "fetch_page_cancellable", None)
+                        content, _ = (cancellable(comic_id, chapter_id, idx, cancel_check=owner_cancelled)
+                                      if cancellable else self.adapter.fetch_page(comic_id, chapter_id, idx))
                         _check_image_cancelled(owner_cancelled)
                         from .image_validation import page_info
                         page_info(content, "家庭书库页", ("JPEG", "PNG", "GIF", "WEBP", "AVIF"))

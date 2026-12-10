@@ -1,5 +1,5 @@
 """Owner-only remote directories and cancellable staging of one selected work."""
-from contextlib import closing, contextmanager, suppress
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, jsonify, make_response, render_template, request
 
-from engine import private_dav as dav, private_s3, private_smb, book_transfer as pack
+from engine import private_dav as dav, private_s3, private_smb, private_file_store as store, book_transfer as pack
 from engine.local_books import import_local_novel
 from server import state, transfer_api as packages
 from server.net_api import _is_loopback
@@ -57,21 +57,7 @@ def staged(token):
 
 @contextmanager
 def db():
-    folder = directory()
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = folder / "connections.sqlite3"
-    os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
-    with closing(sqlite3.connect(path, timeout=15)) as conn, conn:
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA secure_delete=ON")
-        conn.execute("""CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,name TEXT NOT NULL,
-                     url TEXT NOT NULL, username TEXT NOT NULL, password TEXT NOT NULL)""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS transfers(id TEXT PRIMARY KEY,root TEXT NOT NULL,
-                     path TEXT NOT NULL,etag TEXT NOT NULL,size INTEGER,state TEXT NOT NULL,
-                     result TEXT,expires REAL NOT NULL)""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS s3_roots(root TEXT PRIMARY KEY,bucket TEXT NOT NULL,
-                     prefix TEXT NOT NULL,region TEXT NOT NULL,session TEXT NOT NULL)""")
-        conn.execute("CREATE TABLE IF NOT EXISTS smb_roots(root TEXT PRIMARY KEY)")
+    with store.database(state.DATA_DIR) as conn:
         yield conn
 
 
@@ -91,16 +77,7 @@ def collect(conn):
 
 
 def lookup(conn, key):
-    row = conn.execute("SELECT * FROM roots WHERE id=?", (key,)).fetchone()
-    if not row:
-        raise dav.DavError("位置已移除", 404)
-    s3 = conn.execute("SELECT * FROM s3_roots WHERE root=?", (key,)).fetchone()
-    if s3:
-        return private_s3.Directory(row["url"], row["username"], row["password"], s3["bucket"],
-                                    s3["prefix"], s3["region"], s3["session"])
-    if conn.execute("SELECT 1 FROM smb_roots WHERE root=?", (key,)).fetchone():
-        return private_smb.Directory(row["url"], row["username"], row["password"])
-    return dav.Directory(row["url"], row["username"], row["password"])
+    return store.location(conn, key)
 
 
 def body():
@@ -178,6 +155,12 @@ def browse(key):
     with db() as conn:
         client = lookup(conn, key)
     return jsonify(client.page(client.path_parts(data.get("path")), data.get("cursor", "")))
+
+
+@bp.post("/api/private-files/<key>/read")
+def read_comic(key):
+    data = body()
+    return jsonify(store.add_comic(state.DATA_DIR, key, data.get("path"), data.get("etag"), data.get("size")))
 
 
 def release(token):

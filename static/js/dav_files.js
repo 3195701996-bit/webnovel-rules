@@ -20,6 +20,7 @@
   }
   function row(list, ...children) {
     const li = document.createElement('li'); li.append(...children); list.append(li);
+    return li;
   }
   function cancelUrl(token) { return api + '/transfers/' + token + '/cancel'; }
   async function cancel() {
@@ -33,8 +34,16 @@
     catch (e) { status('未收到取消回执：' + e.message); }
   };
   window.addEventListener('pagehide', () => {
+    ++generation;
     if (!committing && selected?.token) navigator.sendBeacon(cancelUrl(selected.token));
     if (!committing) { selected = null; id('selection').hidden = true; }
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      committing = false; id('browser').inert = false;
+      id('cancel').disabled = id('publish').disabled = false;
+      status('');
+    }
   });
 
   async function choose(file) {
@@ -71,6 +80,21 @@
       if (selected === job) { id('selection').hidden = true; selected = null; status(e.message); }
     }
   }
+  async function readComic(file) {
+    if (committing || selected) return;
+    const turn = ++generation;
+    committing = true;
+    id('browser').inert = true;
+    id('open').hidden = true;
+    status('正在读取画册目录，不会先下载整本…');
+    try {
+      const book = await call(api + '/' + root.id + '/read', 'POST',
+        {path:[...path, file.name], size:file.size, etag:file.etag});
+      if (turn !== generation) return;
+      location.assign('/manga_detail?' + new URLSearchParams({source:book.source, id:book.id, catalog:'full'}));
+    } catch (e) { status(e.message); }
+    finally { committing = false; id('browser').inert = false; }
+  }
   id('publish').onclick = async () => {
     if (!selected?.token || committing) return;
     committing = true; id('cancel').disabled = id('publish').disabled = true;
@@ -80,6 +104,7 @@
       const dest = saved.source ? '/manga_detail?' + new URLSearchParams({source:saved.source,id:saved.key,catalog:'local'})
         : '/novel_detail?' + new URLSearchParams({key:saved.key,catalog:'local'});
       id('open').href = dest; id('open').hidden = false;
+      id('open').textContent = '打开本地作品';
       selected = null; id('selection').hidden = true;
       status(saved.created ? '已加入本地书架' : '书架已有相同副本，已保留阅读进度');
     } catch (e) { status(e.message); }
@@ -96,8 +121,21 @@
     id('next').disabled = !nextCursor;
     id('browser').hidden = false; id('path').textContent = [root.name,...path].join(' / ');
     id('up').disabled = !path.length; id('files').replaceChildren();
-    for (const item of items) row(id('files'), button((item.folder ? '目录 · ' : '取回 · ') + item.name,
-      () => item.folder ? browse(root,[...path,item.name]) : choose(item)));
+    for (const item of items) {
+      if (!item.folder && item.name.toLowerCase().endsWith('.cbz') && kind === 'smb') {
+        const title = document.createElement('strong'); title.textContent = item.name;
+        title.className = 'file-name';
+        const read = button('逐页阅读', () => readComic(item));
+        read.setAttribute('aria-label', '逐页阅读 · ' + item.name);
+        const take = button('取回整本', () => choose(item));
+        take.setAttribute('aria-label', '取回 · ' + item.name);
+        row(id('files'), title, read, take).className = 'comic-file';
+        continue;
+      }
+      const actions = [button((item.folder ? '目录 · ' : '取回 · ') + item.name,
+        () => item.folder ? browse(root,[...path,item.name]) : choose(item))];
+      row(id('files'), ...actions);
+    }
     status(items.length ? '' : nextCursor ? '本页没有支持的作品，可查看下一页。' : '本页没有可浏览的文件夹或支持的作品。');
   }
   async function browse(location, next, token = '', prior = []) {

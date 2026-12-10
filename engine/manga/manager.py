@@ -3,12 +3,13 @@
 import threading
 
 from .komga import Komga
+from .private_archive import PrivateArchive
 
 # Historical identities remain readable locally and must not start online work.
 RETIRED_SOURCE_KEYS = frozenset({"wukong_friends", "peppercarrot"})
 
-PRIVATE_SOURCE_KEYS = frozenset({Komga.key})
-_REGISTRY = {Komga.key: Komga}
+PRIVATE_SOURCE_KEYS = frozenset({Komga.key, PrivateArchive.key})
+_REGISTRY = {Komga.key: Komga, PrivateArchive.key: PrivateArchive}
 _LOCK = threading.Lock()
 
 

@@ -1483,7 +1483,7 @@ def _manga_adapter(key):
     """获取漫画源适配器（单例缓存：避免每次 new 实例导致初始化请求绕过限流/状态混乱）"""
     from engine.manga.manager import get_adapter
     _load_manga_adapters()
-    if key.startswith("ext_"):
+    if key.startswith("ext_") or key == "private_cbz":
         return get_adapter(key, state_dir=MANGA_STATE_DIR)
     if key not in _manga_adapter_instances:
         state_dir = MANGA_STATE_DIR
@@ -1501,7 +1501,7 @@ def _manga_read_adapter(key):
     """阅读通道适配器（throttle=False）：img/urls 端点专用，逐张读图不串行"""
     from engine.manga.manager import get_adapter
     _load_manga_adapters()
-    if key.startswith("ext_"):
+    if key.startswith("ext_") or key == "private_cbz":
         return get_adapter(key, state_dir=MANGA_STATE_DIR)
     if key not in _manga_read_instances:
         ad = get_adapter(key, state_dir=MANGA_STATE_DIR)

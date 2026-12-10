@@ -27,10 +27,10 @@ Web 与 Android 从「浏览 → 局域网书库 · SMB」进入，填写位置�
 
 [Android](../../android/app/src/androidTest/java/com/webnovel/mobile/PrivateSmbDeviceTest.kt)在 API 35 专用模拟器与 `.inboxqa` 包中完成 SMB 目录、取回、关闭服务器、原生导入、第二章阅读与返回续读；原件 SHA-256 匹配。未用日常手机书库或私人 NAS 测试。实际 NAS、Windows SMB、域 Kerberos 不在本轮已验范围。
 
-## 逐页引擎阶段：尚无用户阅读入口
+## 逐页画册与原阅读器
 
 `Directory.open_random()` 提供同一文件版本下的可定位 SMB 读取。`engine/private_comic.py` 先读 ZIP 索引和元数据，再按章节及页号解码所选图像，使用原有 ComicInfo、自然排序和图片校验，卷排在单话之前。不会先暂存整份 CBZ，不会为了缩略图或推断跨页去读所有图片。
 
 画册上限 1 GiB，索引单次读取上限 8 MiB，所选图像上限 48 MiB。底层请求分为 64 KiB，单次操作另有总读取预算；声明超大索引会在请求该索引正文前拒绝。每次打开时核对目录版本和长度，所选成员解压时核对 ZIP CRC，再实际解码图像。已损坏但未选中的图像不会阻止其他页读取。
 
-[实际 SMB 引擎测试](../../tests/test_private_comic.py)使用三张不同像素的图像和 2 MiB 未选数据，分别覆盖存储／Deflate 压缩。索引读取少于 4 KiB，目标页操作请求量小于该页原件加 8 KiB，且没有请求未选数据的中部。另验源文件变化、所选／其他页损坏、大索引和截断读取。本阶段未接上 Web／Android 阅读器、逐页缓存与重开恢复；WebDAV／S3 的随机读取提供器也尚未接入，因此不能据此结项第 065 项。
+[实际 SMB 引擎测试](../../tests/test_private_comic.py)使用三张不同像素的图像和 2 MiB 未选数据，分别覆盖存储／Deflate 压缩。索引读取少于 4 KiB，目标页操作请求量小于该页原件加 8 KiB，且没有请求未选数据的中部。另验源文件变化、所选／其他页损坏、大索引和截断读取。Web 与 Android 的目录现可选择「逐页阅读」或「取回整本」。逐页入口直接打开既有漫画详情与阅读器，沿用章节身份、阅读进度、图片缓存及所选卷下载。移除连接后已缓存页仍可读；未缓存页提示重新连接。两端均已验证来源关闭后的第二页续读，Android 另经强停后新进程核对引擎缓存字节。[双端操作证据](../../android/verification/065-private-smb/stream-reader/README.md)。WebDAV／S3 的随机读取提供器仍未接入，因此第 065 项继续保留。
