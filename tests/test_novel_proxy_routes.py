@@ -60,6 +60,9 @@ def test_setting_proxy_routes_new_chapters_without_interrupting_old_request(
     for name in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY",
                  "HTTPS_PROXY", "ALL_PROXY", "no_proxy", "NO_PROXY", "WR_PROXY"):
         monkeypatch.delenv(name, raising=False)
+    # set_proxy writes os.environ directly. Register the absent/old value too,
+    # otherwise delenv on an already absent key cannot undo that later write.
+    monkeypatch.setenv("WR_PROXY", "")
     monkeypatch.setenv("WR_PROXY_FILE", str(tmp_path / "proxy.txt"))
     monkeypatch.setenv("WR_PROXY_HEALTHCHECK", "0")
     monkeypatch.setattr(netproxy, "_cached", None)

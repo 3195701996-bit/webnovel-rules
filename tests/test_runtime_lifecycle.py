@@ -180,13 +180,16 @@ def test_serve_and_stop_closes_port():
     c.register_worker("task-watchdog", _dummy_worker)
     c.start(wsgi_app=_mk_app(), host="127.0.0.1", port=0, server="werkzeug",
             start_workers=True, profile="desktop", env={})
-    st = c.status()
-    assert st["state"] == rt.STATE_READY and st["port"] > 0, st
-    with urllib.request.urlopen(f"http://127.0.0.1:{st['port']}/health", timeout=5) as r:
-        assert r.status == 200 and b'"ok":true' in r.read()
-    c.stop("test")
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        st = c.status()
+        assert st["state"] == rt.STATE_READY and st["port"] > 0, st
+        with local.open(f"http://127.0.0.1:{st['port']}/health", timeout=5) as r:
+            assert r.status == 200 and b'"ok":true' in r.read()
+    finally:
+        c.stop("test")
     with pytest.raises(Exception):
-        urllib.request.urlopen(f"http://127.0.0.1:{st['port']}/health", timeout=3)
+        local.open(f"http://127.0.0.1:{st['port']}/health", timeout=3)
 
 
 def test_port_conflict_fails_without_leaking_service():

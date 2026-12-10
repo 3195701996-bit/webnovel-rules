@@ -1,0 +1,44 @@
+......F....................................F........................     [100%]
+=================================== FAILURES ===================================
+___________________ test_redirect_hop_is_actually_validated ____________________
+venv/lib/python3.12/site-packages/curl_cffi/requests/session.py:830: in _request_once
+    c.perform()
+venv/lib/python3.12/site-packages/curl_cffi/curl.py:587: in perform
+    self._check_error(ret, "perform")
+venv/lib/python3.12/site-packages/curl_cffi/curl.py:320: in _check_error
+    raise error
+E   curl_cffi.curl.CurlError: Failed to perform, curl: (7) Failed to connect to 127.0.0.1:60492 over proxy 127.0.0.1 after 0 ms: Could not connect to server. See https://curl.se/libcurl/c/libcurl-errors.html first for more details.
+
+The above exception was the direct cause of the following exception:
+tests/test_r35b_ssrf_depth.py:180: in test_redirect_hop_is_actually_validated
+    fetcher.get(JUMP, source={}, timeout=5, retries=1)
+engine/fetcher.py:820: in get
+    return self._request('GET', url, source=source, timeout=timeout,
+engine/fetcher.py:1057: in _request
+    raise last
+engine/fetcher.py:952: in _request
+    resp = self._send_checked(lease.session, method, url,
+engine/fetcher.py:870: in _send_checked
+    resp = sess.get(cur, headers=headers, timeout=timeout,
+venv/lib/python3.12/site-packages/curl_cffi/requests/session.py:952: in get
+    return self.request(method="GET", url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv/lib/python3.12/site-packages/curl_cffi/requests/session.py:903: in request
+    return self._request_once(
+venv/lib/python3.12/site-packages/curl_cffi/requests/session.py:837: in _request_once
+    raise error(str(e), e.code, rsp) from e
+E   curl_cffi.requests.exceptions.ConnectionError: Failed to perform, curl: (7) Failed to connect to 127.0.0.1:60492 over proxy 127.0.0.1 after 0 ms: Could not connect to server. See https://curl.se/libcurl/c/libcurl-errors.html first for more details.
+____________________ test_pick_proxy_ignores_internal_proxy ____________________
+tests/test_r35b_ssrf_depth.py:501: in test_pick_proxy_ignores_internal_proxy
+    assert got is None or "127.0.0.1" not in str(got)
+E   assert ({'http': 'http://127.0.0.1:60492', 'https': 'http://127.0.0.1:60492'} is None or '127.0.0.1' not in "{'http': 'h....0.1:60492'}"
+E     
+E     '127.0.0.1' is contained here:
+E       {'http': 'http://127.0.0.1:60492', 'https': 'http://127.0.0.1:60492'}
+E     ?                  +++++++++)
+----------------------------- Captured stdout call -----------------------------
+[fetcher] ⛔ 书源 proxy 指向非公网地址，已忽略: http://127.0.0.1:8080
+=========================== short test summary info ============================
+FAILED tests/test_r35b_ssrf_depth.py::test_redirect_hop_is_actually_validated
+FAILED tests/test_r35b_ssrf_depth.py::test_pick_proxy_ignores_internal_proxy
+2 failed, 66 passed in 22.15s

@@ -1,0 +1,16 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________ test_save_waits_for_other_audio_catalog_writer ________________
+tests/test_rss_audio.py:284: in test_save_waits_for_other_audio_catalog_writer
+    assert not completed.wait(.2), pending.result().json
+E   AssertionError: {'error': '本地音频存储不可用，请检查本地空间后重试'}
+E   assert not True
+E    +  where True = wait(0.2)
+E    +    where wait = <threading.Event at 0x10b88f800: set>.wait
+----------------------------- Captured stdout call -----------------------------
+[req] 370241700814 POST /api/rss 201 3ms
+[req] bae74c7e2414 GET /api/rss/7216f30b8edd4ddf981acc43b76d412a/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+[req] ed7aa492fbb3 POST /api/rss/7216f30b8edd4ddf981acc43b76d412a/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 2ms
+=========================== short test summary info ============================
+FAILED tests/test_rss_audio.py::test_save_waits_for_other_audio_catalog_writer
+1 failed in 0.82s

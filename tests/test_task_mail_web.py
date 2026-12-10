@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 import pytest
 
@@ -110,6 +110,9 @@ def host(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
+    # This probe only checks our own loopback process, not an outbound route.
+    # urllib's global opener may retain a previous test's proxy configuration.
+    local = build_opener(ProxyHandler({}))
     env = {k: v for k, v in os.environ.items() if not k.startswith("WR_")}
     env.update(WR_DATA_DIR=str(data), WR_SOURCES_DIR=str(tmp_path / "sources"),
                WR_DISABLE_BACKGROUND="1", WR_BG_TASK_MAIL="1", WR_DEFER_INIT="1",
@@ -124,7 +127,7 @@ def host(tmp_path):
                 def live():
                     assert proc.poll() is None
                     try:
-                        with urlopen(base + "/api/health", timeout=1) as res:
+                        with local.open(base + "/api/health", timeout=1) as res:
                             return json.load(res)["ok"]
                     except OSError:
                         return False

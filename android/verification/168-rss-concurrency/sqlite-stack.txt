@@ -1,0 +1,31 @@
+...F
+=================================== FAILURES ===================================
+_________________________________ test_race[3] _________________________________
+/private/tmp/wn4_rss_race_probe.py:32: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(200, {'created': True, 'id': '4fa4902229a21b08b166b55976d1b2bb049efe1577e2c6a3c490fe041914fc19', 'ok': True}), (503,...rue}), (200, {'created': False, 'id': '4fa4902229a21b08b166b55976d1b2bb049efe1577e2c6a3c490fe041914fc19', 'ok': True})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x10b6e1d80>)
+----------------------------- Captured stdout call -----------------------------
+[req] 0156a34ef363 POST /api/rss 201 6ms
+[req] 748e6d11fd09 GET /api/rss/0755f3df8f7942f586b901bb33c3c1fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] a826fc4378a7 POST /api/rss/0755f3df8f7942f586b901bb33c3c1fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 16ms
+[req] f6f897934ec7 POST /api/rss/0755f3df8f7942f586b901bb33c3c1fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 18ms
+[req] 86f58c358cf0 POST /api/rss/0755f3df8f7942f586b901bb33c3c1fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 26ms
+[req] 36d8c650d549 POST /api/rss/0755f3df8f7942f586b901bb33c3c1fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 42ms
+----------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "/Users/luoamnke/爬虫系统/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/luoamnke/爬虫系统/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/luoamnke/爬虫系统/webnovel_rules/server/rss_audio.py", line 156, in episode
+    db.execute("""INSERT INTO audio_shelf.books(id,blob,meta,imported) VALUES(?,?,?,?)
+sqlite3.OperationalError: database is locked
+=========================== short test summary info ============================
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[3] - Assertio...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 3 passed in 2.34s

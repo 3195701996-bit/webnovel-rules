@@ -1,0 +1,94 @@
+......F....F.F...F.........FF.                                           [100%]
+=================================== FAILURES ===================================
+_________________________________ test_race[6] _________________________________
+/private/tmp/wn4_rss_race_probe.py:31: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(200, {'created': False, 'id': 'b8c050362ab054fc5d0c1b685762c16aa18e52ad9b29b621d22281f740cf65d7', 'ok': True}), (200...050362ab054fc5d0c1b685762c16aa18e52ad9b29b621d22281f740cf65d7', 'ok': True}), (503, {'error': '本地音频存储不可用，请检查本地空间后重试'})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x10a45de50>)
+----------------------------- Captured stdout call -----------------------------
+[req] e4a1ad746c69 POST /api/rss 201 6ms
+[req] 6042b52c2f44 GET /api/rss/a566c34c93f14882b6021a1c6e7147e8/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] 1b8a887b09c8 POST /api/rss/a566c34c93f14882b6021a1c6e7147e8/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 18ms
+[req] 19c44ffeed3c POST /api/rss/a566c34c93f14882b6021a1c6e7147e8/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 21ms
+[req] d9d222b9dc20 POST /api/rss/a566c34c93f14882b6021a1c6e7147e8/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 21ms
+[req] c1cbdd5b4ca9 POST /api/rss/a566c34c93f14882b6021a1c6e7147e8/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 28ms
+________________________________ test_race[11] _________________________________
+/private/tmp/wn4_rss_race_probe.py:31: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(503, {'error': '本地音频存储不可用，请检查本地空间后重试'}), (200, {'created': True, 'id': 'bb31ef1c517e5c0b19ba6e2847404cd7e9165edf4c9e...rue}), (200, {'created': False, 'id': 'bb31ef1c517e5c0b19ba6e2847404cd7e9165edf4c9e96a70386c5fe6f310dcd', 'ok': True})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x1091252f0>)
+----------------------------- Captured stdout call -----------------------------
+[req] a58773c7e69b POST /api/rss 201 7ms
+[req] 2cfbf17fab1c GET /api/rss/877f0434c5734cd39227ed471766e4fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] fbcecbea2273 POST /api/rss/877f0434c5734cd39227ed471766e4fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 19ms
+[req] d32a68ef4d42 POST /api/rss/877f0434c5734cd39227ed471766e4fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 22ms
+[req] becffd151493 POST /api/rss/877f0434c5734cd39227ed471766e4fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 22ms
+[req] dfd2aa17452c POST /api/rss/877f0434c5734cd39227ed471766e4fe/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 30ms
+________________________________ test_race[13] _________________________________
+/private/tmp/wn4_rss_race_probe.py:31: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(200, {'created': True, 'id': '15bee56e5b6505a569138b067998d4ed0f52b8365185dae45608329ec5dfed26', 'ok': True}), (503,...rue}), (200, {'created': False, 'id': '15bee56e5b6505a569138b067998d4ed0f52b8365185dae45608329ec5dfed26', 'ok': True})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x10a39adc0>)
+----------------------------- Captured stdout call -----------------------------
+[req] dce4dc699bad POST /api/rss 201 8ms
+[req] 976deadbc7d8 GET /api/rss/de800f1c8f244338ac98e3500640a14e/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] 838e190ba6ef POST /api/rss/de800f1c8f244338ac98e3500640a14e/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 17ms
+[req] 79f8419a49e2 POST /api/rss/de800f1c8f244338ac98e3500640a14e/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 20ms
+[req] b13043a24386 POST /api/rss/de800f1c8f244338ac98e3500640a14e/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 21ms
+[req] 12d48f006961 POST /api/rss/de800f1c8f244338ac98e3500640a14e/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 22ms
+________________________________ test_race[17] _________________________________
+/private/tmp/wn4_rss_race_probe.py:31: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(503, {'error': '本地音频存储不可用，请检查本地空间后重试'}), (200, {'created': False, 'id': '092ca4ac45757fa4c4ac185e0d421870928fe3090aa...True}), (200, {'created': True, 'id': '092ca4ac45757fa4c4ac185e0d421870928fe3090aa6778f534ab4055c5ee548', 'ok': True})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x1091252f0>)
+----------------------------- Captured stdout call -----------------------------
+[req] 774a8d9c840e POST /api/rss 201 7ms
+[req] 2c8977e34350 GET /api/rss/ea8428fba39e4ef790ca7af408fcb81c/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] 62fc1f3c2b02 POST /api/rss/ea8428fba39e4ef790ca7af408fcb81c/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 18ms
+[req] 1fcee588eb0e POST /api/rss/ea8428fba39e4ef790ca7af408fcb81c/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 19ms
+[req] 31d10f3f32ee POST /api/rss/ea8428fba39e4ef790ca7af408fcb81c/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 19ms
+[req] 79a6ac2fab50 POST /api/rss/ea8428fba39e4ef790ca7af408fcb81c/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 21ms
+________________________________ test_race[27] _________________________________
+/private/tmp/wn4_rss_race_probe.py:31: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(200, {'created': True, 'id': '7427f3684ac7502c317c6d233e226b3ce3db4223a2e7e8f455b92ad0fb24054e', 'ok': True}), (200,...重试'}), (200, {'created': False, 'id': '7427f3684ac7502c317c6d233e226b3ce3db4223a2e7e8f455b92ad0fb24054e', 'ok': True})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x10a45dff0>)
+----------------------------- Captured stdout call -----------------------------
+[req] 93aec2ae8a23 POST /api/rss 201 6ms
+[req] b8e148aef38f GET /api/rss/fbcf8333bad044fb948f7423da397e4b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] 22c487300f99 POST /api/rss/fbcf8333bad044fb948f7423da397e4b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 19ms
+[req] 6ab2d81b0d6e POST /api/rss/fbcf8333bad044fb948f7423da397e4b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 22ms
+[req] 4a0d95ba3664 POST /api/rss/fbcf8333bad044fb948f7423da397e4b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 23ms
+[req] d43b73ccad16 POST /api/rss/fbcf8333bad044fb948f7423da397e4b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 25ms
+________________________________ test_race[28] _________________________________
+/private/tmp/wn4_rss_race_probe.py:31: in test_race
+    assert all(s==200 for s,_ in responses),responses
+E   AssertionError: [(200, {'created': True, 'id': '5de2d1098ae665d7b17803aabd623c85939d08f5b71d8fdf55d340a234293891', 'ok': True}), (200,...2d1098ae665d7b17803aabd623c85939d08f5b71d8fdf55d340a234293891', 'ok': True}), (503, {'error': '本地音频存储不可用，请检查本地空间后重试'})]
+E   assert False
+E    +  where False = all(<generator object test_race.<locals>.<genexpr> at 0x10a45f510>)
+----------------------------- Captured stdout call -----------------------------
+[req] 95a8da69de57 POST /api/rss 201 8ms
+[req] bd3898d40697 GET /api/rss/07375f4cfa4941d6a03fa4f46c09f31b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 0ms
+AUDIO_STORAGE_CAUSE OperationalError('database is locked') SQLITE_BUSY
+[req] 4a216d4fe265 POST /api/rss/07375f4cfa4941d6a03fa4f46c09f31b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 503 20ms
+[req] 783ec3ab8364 POST /api/rss/07375f4cfa4941d6a03fa4f46c09f31b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 22ms
+[req] d9d8e0813a89 POST /api/rss/07375f4cfa4941d6a03fa4f46c09f31b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 22ms
+[req] cc1ad7f11529 POST /api/rss/07375f4cfa4941d6a03fa4f46c09f31b/entries/00cf4ce3935c8a60a1acd094b602276fed4618903839231e5d206dce24c0fe0f/audio 200 26ms
+=========================== short test summary info ============================
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[6] - Assertio...
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[11] - Asserti...
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[13] - Asserti...
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[17] - Asserti...
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[27] - Asserti...
+FAILED ../../../../private/tmp/wn4_rss_race_probe.py::test_race[28] - Asserti...
+6 failed, 24 passed in 16.02s

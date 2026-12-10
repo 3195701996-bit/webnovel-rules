@@ -142,11 +142,10 @@ def episode(fid, eid):
         # Initialize the existing player catalog before the two-file atomic transaction.
         with audiobooks.catalog(write=True):
             pass
-        with _database(write=True) as db:
+        with _database(write=True, audio_shelf=True) as db:
             current = _article(db, key)
             if current["revision"] != row["revision"]:
                 raise AudioError("下载期间附件已变化，请重新核对", 409)
-            _attach(db)
             existing = db.execute("SELECT blob FROM audio_shelf.books WHERE id=?", (book,)).fetchone()
             if not existing or not audiobooks.intact(existing["blob"], size):
                 meta = {"id": book, "title": current["title"], "filename": "分集录音." + row["format"],

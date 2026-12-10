@@ -82,12 +82,16 @@ def _migrate(db):
 
 
 @contextmanager
-def _database(write=False):
+def _database(write=False, *, audio_shelf=False):
     os.makedirs(state.DATA_DIR, exist_ok=True)
     with closing(sqlite3.connect(os.path.join(state.DATA_DIR, "rss.sqlite3"), timeout=10)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         _migrate(db)
+        if audio_shelf:
+            # BEGIN IMMEDIATE must reserve both stores. Attaching after BEGIN
+            # leaves audio writes as an unsafe deferred read-to-write upgrade.
+            rss_audio._attach(db)
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db

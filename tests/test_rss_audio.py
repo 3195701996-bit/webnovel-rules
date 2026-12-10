@@ -4,6 +4,7 @@ from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from runpy import run_path
+from threading import Barrier, Event
 
 import pytest
 
@@ -230,13 +231,66 @@ def test_concurrent_saves_publish_one_copy(publisher, tmp_path):
     client = app.test_client()
     _, path = paths(client)
     revision = client.get(path).json["current"]["revision"]
-    with ThreadPoolExecutor(2) as workers:
-        results = list(workers.map(lambda _: save(app.test_client(), path, len(publisher.mp3), revision).json, range(2)))
-    assert sorted(r["created"] for r in results) == [False, True]
-    assert results[0]["id"] == results[1]["id"]
+    start = Barrier(4)
+    def download(_):
+        start.wait(5)
+        response = save(app.test_client(), path, len(publisher.mp3), revision)
+        assert response.status_code == 200, response.json
+        return response.json
+    with ThreadPoolExecutor(4) as workers:
+        results = list(workers.map(download, range(4)))
+    assert sorted(r["created"] for r in results) == [False, False, False, True]
+    assert len({r["id"] for r in results}) == 1
     assert len(client.get(path).json["editions"]) == 1
     media = list((tmp_path / "audiobooks/media").iterdir())
     assert len(media) == 1 and media[0].read_bytes() == publisher.mp3
+
+
+def test_save_waits_for_other_audio_catalog_writer(publisher, tmp_path, monkeypatch):
+    """Another player update must not turn an audio save into a spurious disk error."""
+    from app import app
+    from server import audiobooks, rss_audio
+    client = app.test_client()
+    _, path = paths(client)
+    revision = client.get(path).json["current"]["revision"]
+    attached, writing, release, completed = Event(), Event(), Event(), Event()
+    attach = rss_audio._attach
+
+    def attach_while_writer_waits(db):
+        attach(db)
+        attached.set()
+        assert writing.wait(5)
+
+    monkeypatch.setattr(rss_audio, "_attach", attach_while_writer_waits)
+    def other_writer():
+        assert attached.wait(5)
+        with audiobooks.catalog(write=True):
+            writing.set()
+            assert release.wait(5)
+
+    def download():
+        try:
+            return save(app.test_client(), path, len(publisher.mp3), revision)
+        finally:
+            completed.set()
+
+    with ThreadPoolExecutor(2) as workers:
+        writer = workers.submit(other_writer)
+        pending = workers.submit(download)
+        try:
+            assert writing.wait(5)
+            # A real SQLITE_BUSY during a read-to-write upgrade returns immediately.
+            # Reserving both stores instead waits until the existing writer leaves.
+            assert not completed.wait(.2), pending.result().json
+        finally:
+            release.set()
+        writer.result(timeout=5)
+        response = pending.result(timeout=5)
+    assert response.status_code == 200, response.json
+    editions = client.get(path).json["editions"]
+    assert len(editions) == 1 and editions[0]["id"] == response.json["id"]
+    assert client.get("/api/audiobooks/" + response.json["id"] + "/audio").data == publisher.mp3
+    assert len(list(tmp_path.joinpath("audiobooks/media").iterdir())) == 1
 
 
 def test_unwritable_store_preserves_summary(publisher, tmp_path):
