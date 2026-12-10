@@ -26,6 +26,12 @@ P50 取中位数，P95 取 20 次中的第 19 个升序值。模拟器分辨率 
 
 三组均读到了正确的末章页。每章只有一页，结果用于衡量目录规模对交互的影响。长章、多页大图的读取成本仍需单独测量。
 
+## 同一话有多个译组
+
+在 iQOO 的独立书库中，同一部漫画有两份均叫「第41话」的简体中文译本。先从详情点「山川组」，实际打开蓝页；返回后点「海洋组」，实际打开红页。已下载目录、阅读器选章和本机记录目录复用同一份章节译组名。另有文件用例覆盖下载清单遗漏译组、完整目录可补回的旧数据。
+
+加入此修复后真机重跑全部 10 项离线漫画界面用例均通过。该轮 5,000 章样书首次打开 1,549 毫秒，单次返回 176 毫秒，点末章至像素核对 362 毫秒。上表保留此前 20 次的分布，两次首次打开分别计时。
+
 ## 复查
 
 [Android 界面用例](../../app/src/androidTest/java/com/webnovel/mobile/OfflineMangaNextUnreadUiTest.kt)覆盖续读、选章、同名版本与大目录。运行其中的 `largeIncompleteManifestOpensLastChapterFromDiskDetail`，分别传入 instrumentation 参数 `scaleChapters=100/1000/5000`（每次选一个值）和 `scaleWarmSamples=20`，可取得每次测量值。[文件目录用例](../../app/src/test/java/com/webnovel/mobile/OfflineMangaNextUnreadTest.kt)覆盖分散存储的完整章节、缺页、同名歧义和修复临时目录。

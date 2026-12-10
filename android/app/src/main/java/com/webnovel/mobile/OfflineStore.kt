@@ -582,14 +582,14 @@ object OfflineStore {
         private val groups: Map<String, String> = emptyMap(),
         private val exactIds: Set<String> = emptySet(),
         val bookTitle: String = "",
+        private val releaseLabels: Map<String, String> = emptyMap(),
     ) {
-        val readingChapters by lazy {
-            chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty()) }
-        }
+        private fun chapter(id: String) =
+            MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty(), releaseLabels[id].orEmpty())
+
+        val readingChapters by lazy { chapters.map { (id, _) -> chapter(id) } }
         val recordedChapters by lazy {
-            labels.keys.filter { stableId(it) == it }.map { id ->
-                MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty())
-            }
+            labels.keys.filter { stableId(it) == it }.map(::chapter)
         }
         private val localIds by lazy { chapters.mapTo(HashSet()) { it.first } }
         // Include undownloaded manifest rows when deciding whether an old label is unique.
@@ -761,6 +761,7 @@ object OfflineStore {
                         val named = if (saved.sortName.isBlank() || saved.sortName == id) hint else saved
                         named.copy(ordinal = saved.ordinal, group = saved.group.ifBlank { hint.group },
                             isVolume = named.isVolume || (hint.isVolume && named.sortName == hint.sortName),
+                            releaseLabel = saved.releaseLabel.ifBlank { hint.releaseLabel },
                             exactIdOnly = saved.exactIdOnly || hint.exactIdOnly)
                     }
                 }
@@ -854,7 +855,8 @@ object OfflineStore {
         val sorted = orderedIds.mapNotNull { id -> pagesById[id]?.let { id to it } }
         val direction = roots.firstNotNullOfOrNull { it.direction?.takeIf { d -> d == "rtl" || d == "ltr" } }
         return MangaFileCatalog(sorted, orderedIds.associateWith { metadata[it]?.sortName.orEmpty() }, aliasesById, direction == "rtl",
-            metadata.mapValues { it.value.group }, exactIds, roots.firstOrNull { it.title.isNotBlank() }?.title.orEmpty())
+            metadata.mapValues { it.value.group }, exactIds, roots.firstOrNull { it.title.isNotBlank() }?.title.orEmpty(),
+            metadata.mapNotNull { (id, row) -> row.releaseLabel.takeIf { it.isNotEmpty() }?.let { id to it } }.toMap())
     }
 
     private data class MangaChapterMetadata(
@@ -867,6 +869,7 @@ object OfflineStore {
         val sortName: String,
         val group: String,
         val exactIdOnly: Boolean,
+        val releaseLabel: String,
     )
 
     /** Use the persisted source catalog for both completeness checks and volume-first reading. */
@@ -896,6 +899,7 @@ object OfflineStore {
                         sortVolume = sort.third,
                         sortName = name,
                         group = row.optString("group").takeUnless { row.isNull("group") }.orEmpty(),
+                        releaseLabel = row.optJSONObject("release")?.mangaReleaseLabel().orEmpty(),
                         exactIdOnly = row.optBoolean("local_archive") ||
                             (row.optJSONObject("release")?.length() ?: 0) > 0 ||
                             (!row.isNull("release_slot") && row.optString("release_slot").isNotBlank()),

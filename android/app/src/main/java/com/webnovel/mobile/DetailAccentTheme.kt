@@ -239,7 +239,7 @@ internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> 
                     TextButton(onClick = { onRead(chapter.id, 1) },
                         modifier = Modifier.fillMaxWidth().testTag("disk_manga_chapter:${chapter.id}")) {
                         Column(Modifier.fillMaxWidth()) {
-                            Text(chapter.label)
+                            Text(chapter.catalogLabel)
                             if (chapter.group.isNotBlank()) Text(chapter.group, style = MaterialTheme.typography.labelSmall)
                         }
                     }

@@ -35,8 +35,12 @@ private fun JSONArray.groups() = List(length()) { i ->
 }
 
 internal fun JSONObject.mangaReleaseLabel(): String {
-    val names = optJSONArray("groups")?.groups().orEmpty().map { it.name }.distinct()
-    return listOfNotNull(optString("language").takeIf { it.isNotBlank() }?.let(::languageName),
+    val groups = optJSONArray("groups")
+    val names = (0 until (groups?.length() ?: 0)).mapNotNull { i ->
+        val group = groups?.optJSONObject(i) ?: return@mapNotNull null
+        group.optString("name").takeUnless { group.isNull("name") || it.isBlank() }
+    }.distinct()
+    return listOfNotNull(optString("language").takeUnless { isNull("language") || it.isBlank() }?.let(::languageName),
         names.joinToString("、").ifBlank { "未知译组" }).joinToString(" · ")
 }
 

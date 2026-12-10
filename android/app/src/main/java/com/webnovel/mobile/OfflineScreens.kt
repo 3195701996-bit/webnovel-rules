@@ -105,6 +105,9 @@ internal data class OfflineShelfData(
     val total: Int get() = novels.size + manga.size
 }
 
+private val MangaChapter.offlineCatalogLabel: String
+    get() = if (group.isBlank() || group == releaseLabel) catalogLabel else "$catalogLabel\n$group"
+
 @Composable
 internal fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Composable (T) -> Unit) {
     key(identity) {
@@ -857,7 +860,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             text = { LazyColumn {
                 items(catalog.recordedChapters.size) { i ->
                     val row = catalog.recordedChapters[i]
-                    Text(row.label + if (row.id in readable) " · 本地可读" else " · 未下载")
+                    Text(row.offlineCatalogLabel + if (row.id in readable) " · 本地可读" else " · 未下载")
                 }
             } }, confirmButton = { TextButton(onClick = { recordedOpen = false }) { Text("关闭") } })
     }
@@ -1215,7 +1218,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     LazyColumn(state = rememberLazyListState(chapterIdx.coerceAtLeast(0))) {
                         itemsIndexed(chapters) { index, chapter ->
                             TextButton(onClick = { openChapter(index) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(chapter.label)
+                                Text(chapter.offlineCatalogLabel)
                             }
                         }
                     }

@@ -89,6 +89,26 @@ class OfflineMangaNextUnreadTest {
         }
     }
 
+    @Test fun cachedReleaseNamesFollowExactChapterIdsAcrossBothOfflineCatalogs() {
+        val rows = listOf("a" to "第2话", "b" to "第2话", "missing" to "第3话")
+        manifest("mangadex", rows, setOf("a", "b"))
+        val dir = File(tmp.root, "manga/_cache/mangadex/book").apply { mkdirs() }
+        val chapters = JSONArray()
+        for ((id, name) in rows) {
+            val groups = JSONArray().put(JSONObject.NULL).put(JSONObject().put("name", "译组-$id"))
+            chapters.put(JSONObject().put("id", id).put("name", name)
+                .put("release", JSONObject().put("language", "zh").put("groups", groups)))
+        }
+        File(dir, "_info_full.json").writeText(JSONObject().put("data", JSONObject().put("chapters", chapters)).toString())
+        val catalog = OfflineStore.mangaFileCatalog(tmp.root, "mangadex", "book")
+        for (chapter in catalog.recordedChapters + catalog.readingChapters) {
+            assertEquals("简体中文 · 译组-${chapter.id}", chapter.releaseLabel)
+        }
+        assertEquals(setOf("a", "b"), catalog.readingChapters.map { it.id }.toSet())
+        assertEquals(3, catalog.recordedChapters.size)
+        assertNull(catalog.resolveReadId("", "第2话"))
+    }
+
     @Test fun equivalentMainGroupNamesStillShareLegacyIds() {
         manifest("copymanga", listOf("new" to "第2话"), setOf("new")) { it.put("group", "默認") }
         manifest("copymanga_web", listOf("old" to "第2话"), emptySet()) { it.put("group", "正篇") }

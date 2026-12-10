@@ -205,7 +205,7 @@ class OfflineMangaNextUnreadUiTest {
         }
     }
 
-    private fun openDiskDetail() {
+    private fun openDiskDetail(source: String = "copymanga") {
         rule.runOnUiThread {
             val activity = host
             val isolated = object : ContextWrapper(activity) { override fun getFilesDir(): File = files }
@@ -213,13 +213,46 @@ class OfflineMangaNextUnreadUiTest {
                 var reader by remember { mutableStateOf<Dest.OfflineManga?>(null) }
                 CompositionLocalProvider(LocalContext provides isolated) {
                     val entry = reader
-                    if (entry == null) DiskMangaAccentDetail("copymanga", "series", {}, {}, {}, {}) { id, page ->
-                        reader = Dest.OfflineManga("copymanga", "series", id, page)
+                    if (entry == null) DiskMangaAccentDetail(source, "series", {}, {}, {}, {}) { id, page ->
+                        reader = Dest.OfflineManga(source, "series", id, page)
                     } else OfflineMangaReaderScreen(entry.source, entry.comicId, loader, entry.chapterId, entry.page) {
                         reader = null
                     }
                 }
             }
+        }
+    }
+
+    @Test fun chooseSameNumberedChapterByTranslationGroupFromDisk() {
+        val dir = File(files, "runtime/manga/downloads/mangadex/series")
+        val chapters = JSONArray()
+        for ((id, group, color) in listOf(Triple("a", "海洋组", android.graphics.Color.RED),
+            Triple("b", "山川组", android.graphics.Color.BLUE))) {
+            val groups = JSONArray().put(JSONObject().put("id", id).put("name", group))
+            chapters.put(JSONObject().put("id", id).put("name", "第41话")
+                .put("release", JSONObject().put("language", "zh").put("groups", groups)))
+            val media = File(dir, id).apply { mkdirs() }
+            val image = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            image.eraseColor(color)
+            File(media, "0000.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            image.recycle()
+        }
+        File(dir, "_info.json").writeText(JSONObject().put("chapters", chapters).toString())
+        openDiskDetail("mangadex")
+        at("已下载 2 话 · 2 张图")
+        for ((group, index) in listOf("山川组" to 2, "海洋组" to 1)) {
+            val label = "第41话\n简体中文 · $group"
+            rule.onNodeWithTag("disk_manga_catalog").performScrollToNode(hasText(label))
+            rule.onNodeWithText(label).tap()
+            at("第41话 · $index/2")
+            rule.waitUntil(10_000) {
+                val image = rule.onNodeWithContentDescription("0000.png").captureToImage().toPixelMap()
+                val center = image[image.width / 2, image.height / 2]
+                if (index == 2) center.blue > 0.9f && center.red < 0.1f
+                else center.red > 0.9f && center.blue < 0.1f
+            }
+            rule.onNodeWithContentDescription("返回").tap()
+            at("已下载 2 话 · 2 张图")
         }
     }
 
