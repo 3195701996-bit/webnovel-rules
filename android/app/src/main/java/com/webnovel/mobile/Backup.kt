@@ -573,8 +573,11 @@ object Backup {
         ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit, readArchive: (Context, Uri) -> Checked,
     ): RestoreReport = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
-            flushOfflineMangaReads(ctx)
-            val checked = readArchive(ctx, uri)
+            val checked = synchronized(OfflineMangaReads) {
+                val archive = readArchive(ctx, uri)
+                flushOfflineMangaReads(ctx)
+                archive
+            }
             val data = dataDir(ctx)
             val personal = File(data, PERSONAL_DIR)
             // The personal record contains the cover bytes. Keep an identical file's cache identity.
@@ -606,8 +609,9 @@ object Backup {
     suspend fun review(ctx: Context, uri: Uri): JSONObject = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val archive = readArchive(ctx, uri, strict = true)
-            flushOfflineMangaReads(ctx)
-            val review = reviewModule(ctx).callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash)
+            val review = synchronized(OfflineMangaReads) {
+                reviewModule(ctx).callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash)
+            }
             JSONObject(review.toString()).apply {
                 put("created", archive.preview.createdAt)
                 put("files", archive.files.size)
@@ -619,12 +623,13 @@ object Backup {
     suspend fun trial(ctx: Context, uri: Uri, revision: String): JSONArray = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val archive = readArchive(ctx, uri, strict = true)
-            flushOfflineMangaReads(ctx)
             val scratch = File(ctx.cacheDir, "trial-" + java.util.UUID.randomUUID())
             check(scratch.mkdir()) { "无法创建隔离书库" }
             try {
                 val module = reviewModule(ctx)
-                module.callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash, revision, scratch.path)
+                synchronized(OfflineMangaReads) {
+                    module.callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash, revision, scratch.path)
+                }
                 val plan = archive.raw.map { (name, bytes) ->
                     val target = restoreTarget(scratch, name)
                     val merged = if (annotationPath.matches(name)) {

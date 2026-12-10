@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from engine import annotation_archive as annotations, novel_annotations
+from engine.manga.history import pending_read_events, projected_history
 from engine.app_utils import read_progress_map
 from engine.backup_scope import EXCLUDED, TOTAL, category, limit, names_on_disk, target
 
@@ -23,12 +24,19 @@ def current(data, sources, *, catalogs_locked=False):
         result[name] = raw
     for name in names_on_disk(data, sources):
         path = target(data, sources, name)
-        if not path.exists():
+        events = pending_read_events(data / "manga") if name == "manga/_history.json" else []
+        content = None
+        if path.exists():
+            if not path.is_file():
+                raise ValueError("无法读取本机配置文件：" + name)
+            with path.open("rb") as stream:
+                content = stream.read(limit(name) + 1)
+            if len(content) > limit(name):
+                raise ValueError("当前配置超过预演容量上限")
+        if events:
+            content = projected_history(content, events)
+        if content is None:
             continue
-        if not path.is_file():
-            raise ValueError("无法读取本机配置文件：" + name)
-        with path.open("rb") as stream:
-            content = stream.read(limit(name) + 1)
         total += len(content)
         if len(content) > limit(name) or total > TOTAL:
             raise ValueError("当前配置超过预演容量上限")
@@ -69,10 +77,48 @@ def records(name, raw):
     return {"": raw}
 
 
-def label(ident, row):
+def tracked_chapters(row):
+    """Known chapter IDs in this edition; label-only legacy positions have no exact match."""
+    chapters = {}
+    entries = row.get("read_chapters")
+    for item in entries if isinstance(entries, list) else ():
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
+            chapters[item["id"]] = str(item.get("label") or item["id"])
+    ids = row.get("read_chapter_ids")
+    for ident in ids if isinstance(ids, list) else ():
+        if isinstance(ident, str) and ident:
+            chapters.setdefault(ident, ident)
+    cursor = row.get("chapter_id")
+    if isinstance(cursor, str) and cursor and not row.get("position_claimed"):
+        chapters.setdefault(cursor, str(row.get("chapter_label") or cursor))
+    return chapters
+
+
+def chapter_difference(current, other):
+    sample = []
+    count = 0
+    for ident, name in current.items():
+        if ident not in other:
+            count += 1
+            if len(sample) < 3:
+                sample.append(name[:100])
+    if not count:
+        return ""
+    summary = "、".join(sample)
+    return " · 独有已读 " + (summary if count <= 3 else f"{summary}等 {count} 话")
+
+
+def label(ident, row, path=None, *, chapters=None):
     name = " / ".join(ident) if isinstance(ident, tuple) else ident
     if isinstance(row, dict):
         values = [row.get(k) for k in ("book_title", "title", "label", "name", "note", "bookSourceName")]
+        if path == "manga/_history.json":
+            if row.get("pos"):
+                values.append(str(row["pos"]))
+            if chapters is None:
+                chapters = tracked_chapters(row)
+            if chapters:
+                values.append(f"已记录 {len(chapters)} 话")
         if "pct" in row:
             values.append(f"{row['pct']}%")
         if "page" in row:
@@ -100,9 +146,17 @@ def compare(incoming, local, identity):
             else:
                 action = "保留本地编辑" if annotation else "替换"
             key = " / ".join(ident) if isinstance(ident, tuple) else ident
+            left = right = None
+            if name == "manga/_history.json":
+                left = tracked_chapters(before) if isinstance(before, dict) else {}
+                right = tracked_chapters(after) if isinstance(after, dict) else {}
+            old_label = label(ident, before, name, chapters=left) if before is not None else ""
+            new_label = label(ident, after, name, chapters=right) if after is not None else ""
+            if left is not None and before is not None and after is not None:
+                old_label += chapter_difference(left, right)
+                new_label += chapter_difference(right, left)
             rows.append(dict(action=action, category=category(name), path=name, record=key,
-                             before=label(ident, before) if before is not None else "",
-                             after=label(ident, after) if after is not None else ""))
+                             before=old_label, after=new_label))
     return dict(revision=revision(incoming, local, identity), rows=rows, excluded=EXCLUDED)
 
 
@@ -153,7 +207,7 @@ def read_trial(root):
         if not path.is_file() or name in ("book_progress.json", "personal_shelves.json"):
             continue
         for ident, value in records(name, path.read_bytes()).items():
-            detail = label(ident, value)
+            detail = label(ident, value, name)
             lines.append(f"{category(name)} · {detail or name}")
     return lines
 

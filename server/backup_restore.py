@@ -145,7 +145,6 @@ def review_books(data, payload):
 
 
 def review_snapshot(data, sources, payload):
-    commit_offline_reads(data / "manga")
     with locked(data, sources, payload, review_books(data, payload)):
         for name, raw in payload.items():
             if name.startswith("novel_annotations/"):
@@ -155,6 +154,10 @@ def review_snapshot(data, sources, payload):
 
 def restore(data, sources, payload, progress=lambda *args: None, *, expected=None, point_id=None, invalidate_cache=True):
     progress("正在准备恢复文件", 0, len(payload))
+    if expected is not None and any((data / "manga/_offline_reads").glob("*.json")):
+        local = review_snapshot(data, sources, payload)
+        if restore_review.revision(payload, local, point_id) != expected:
+            raise restore_review.StaleReview()
     commit_offline_reads(data / "manga")
     journal = journal_path(data)
     token = uuid4().hex

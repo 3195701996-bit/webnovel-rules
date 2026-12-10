@@ -188,10 +188,53 @@ def test_configuration_backup_captures_offline_pages_before_engine_history_reque
     observe(31)
     def apply(version):
         return client.post(path + "/restore", json=dict(confirm=ident, revision=version))
+    original = snapshot(data / "manga")
     assert apply(revision).status_code == 409
+    review = client.get(path + "/preview").json
+    row, = [item for item in review["rows"] if item["path"] == "manga/_history.json"]
+    assert "第31话 P2" in row["before"] and "第12话 P2" in row["after"]
+    readback = client.post(path + "/trial", json=dict(revision=review["revision"])).json
+    assert any("第12话 P2" in entry for entry in readback["records"])
+    assert snapshot(data / "manga") == original
+    assert apply(review["revision"]).status_code == 200
     history = data / "manga" / "_history.json"
-    assert json.loads(history.read_bytes())["jm:123"]["pos"] == "第31话 P2"
-    assert apply(client.get(path + "/preview").json["revision"]).status_code == 200
     restored = json.loads(history.read_bytes())["jm:123"]
     assert (restored["read_chapter_ids"], restored["pos"]) == (["12"], "第12话 P2")
     assert not list(pending.iterdir())
+
+
+def test_same_cursor_and_count_show_different_actually_read_chapters(library, reader_browser):
+    client, data, _, _, _ = library
+    path = data / "manga/_history.json"
+    path.parent.mkdir(exist_ok=True)
+    def history(ids):
+        return json.dumps({"jm:42": {
+            "title": "潮汐", "pos": "第9话 P4", "chapter_id": "ch9", "chapter_label": "第9话",
+            "read_chapters": [dict(id=f"ch{i}", label=f"第{i}话") for i in ids],
+            "read_chapter_ids": [f"ch{i}" for i in ids],
+        }}, ensure_ascii=False)
+    path.write_text(history([1, 3, 5, 7, 9]))
+    ident = client.post("/api/backups").json["last_success"]["id"]
+    path.write_text(history([2, 4, 6, 8, 9]))
+    base, page = reader_browser
+    page.goto(base + "/library?view=settings")
+    page.get_by_role("link", name="自动备份与恢复").click()
+    page.get_by_label("选择恢复点").select_option(ident)
+    page.get_by_role("button", name="恢复所选备份").click()
+    page.locator("summary").filter(has_text="替换").first.click()
+    review = page.locator("#review")
+    expect(review).to_contain_text("本机：潮汐 · 第9话 P4 · 已记录 5 话 · 独有已读 第2话、第4话、第6话等 4 话")
+    expect(review).to_contain_text("备份：潮汐 · 第9话 P4 · 已记录 5 话 · 独有已读 第1话、第3话、第5话等 4 话")
+    page.get_by_role("button", name="取消").click()
+    assert path.read_text() == history([2, 4, 6, 8, 9])
+
+
+def test_claimed_cursor_without_an_observed_page_does_not_count_as_read():
+    from engine.restore_review import compare
+    path = "manga/_history.json"
+    cursor = {"idx": 8, "chapter_id": "nine", "pos": "第9话 P2", "chapter_label": "第9话"}
+    def store(record):
+        return {path: json.dumps({"jm:42": record}).encode()}
+    row, = compare(store(dict(cursor, position_claimed=True)), store(cursor), "test")["rows"]
+    assert "独有已读 第9话" in row["before"]
+    assert "已记录" not in row["after"] and "第9话 P2" in row["after"]

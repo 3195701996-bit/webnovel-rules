@@ -52,12 +52,22 @@ class OfflineMangaBackupDeviceTest {
             observe(target, 31, 3)
             WidgetDiskReading.save(Backup.dataDir(target), "copymanga:book", true,
                 JSONObject().put("pos", "第31话 P3"))
+            fun snapshot() = Backup.dataDir(target).walkTopDown().filter { it.isFile }
+                .associate { it.relativeTo(Backup.dataDir(target)).path to it.readBytes().toList() }
+            val original = snapshot()
             val stale = runCatching { Backup.restoreReviewed(target, uri, revision) { _, _, _ -> } }
             assertTrue("An offline read must invalidate a previous review", stale.isFailure)
-            assertEquals("第31话 P3", record(target).getString("pos"))
-            val checked = Backup.review(target, uri).getString("revision")
-            Backup.trial(target, uri, checked)
-            assertEquals("第31话 P3", record(target).getString("pos"))
+            assertEquals(original, snapshot())
+            val review = Backup.review(target, uri)
+            val rows = review.getJSONArray("rows")
+            val change = (0 until rows.length()).map(rows::getJSONObject).single { it.getString("path") == history }
+            assertTrue(change.getString("before").contains("第31话 P3"))
+            assertTrue(change.getString("after").contains("第12话 P7"))
+            assertTrue(change.getString("before").contains("独有已读 第31话"))
+            assertTrue(change.getString("after").contains("等 25 话"))
+            val checked = review.getString("revision")
+            assertTrue(Backup.trial(target, uri, checked).toString().contains("第12话 P7"))
+            assertEquals(original, snapshot())
             assertNotNull(WidgetDiskReading.latest(Backup.dataDir(target)))
             Backup.restoreReviewed(target, uri, checked) { _, _, _ -> }
             assertNull(WidgetDiskReading.latest(Backup.dataDir(target)))

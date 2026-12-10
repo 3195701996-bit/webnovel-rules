@@ -1,6 +1,7 @@
 """Merge observed manga pages into portable reading history without starting the server."""
 import json
 import math
+import os
 import re
 import threading
 import unicodedata
@@ -211,27 +212,46 @@ def _merge_offline_reads(history, observations):
     return history
 
 
+def _read_receipts(folder):
+    files, events = [], []
+    for path in sorted(folder.glob("*.json")):
+        try:
+            event = json.loads(path.read_bytes())
+        except FileNotFoundError:
+            continue  # Android has already published a newer page in this chapter.
+        if (not isinstance(event, dict) or
+                any(not isinstance(event.get(k), str) or not event[k]
+                    for k in ("source", "comic_id", "chapter_id", "pos")) or
+                not isinstance(event.get("chapter_label"), str) or
+                type(event.get("idx")) is not int or event["idx"] < 0 or
+                type(event.get("ts")) not in (int, float) or
+                not math.isfinite(event["ts"]) or event["ts"] <= 0):
+            raise InvalidProgressStore("离线阅读记录异常")
+        events.append(event)
+        files.append(path)
+    return files, events
+
+
+def pending_read_events(manga_dir):
+    """Read before opening canonical history: a writer acknowledges only after publishing it."""
+    return _read_receipts(Path(manga_dir, "_offline_reads"))[1]
+
+
+def projected_history(raw, events):
+    history = json.loads(raw) if raw is not None else {}
+    if not isinstance(history, dict):
+        raise InvalidProgressStore("阅读历史格式异常")
+    # Match the on-disk serialization of app_utils.atomic_write, including Windows newlines.
+    encoded = json.dumps(_merge_offline_reads(history, events), ensure_ascii=False, indent=1)
+    return encoded.replace("\n", os.linesep).encode("utf-8")
+
+
 def commit_offline_reads(manga_dir, history_file=None):
     folder = Path(manga_dir, "_offline_reads")
     if not folder.is_dir():
         return
     with _offline_reads_lock:
-        files, events = [], []
-        for path in folder.glob("*.json"):
-            try:
-                event = json.loads(path.read_bytes())
-            except FileNotFoundError:
-                continue  # Android has already published a newer page in this chapter.
-            if (not isinstance(event, dict) or
-                    any(not isinstance(event.get(k), str) or not event[k]
-                        for k in ("source", "comic_id", "chapter_id", "pos")) or
-                    not isinstance(event.get("chapter_label"), str) or
-                    type(event.get("idx")) is not int or event["idx"] < 0 or
-                    type(event.get("ts")) not in (int, float) or
-                    not math.isfinite(event["ts"]) or event["ts"] <= 0):
-                raise InvalidProgressStore("离线阅读记录异常")
-            events.append(event)
-            files.append(path)
+        files, events = _read_receipts(folder)
         if events:
             update_json(str(history_file or Path(manga_dir, "_history.json")), lambda h: _merge_offline_reads(h, events),
                         {}, require_mapping=True)
