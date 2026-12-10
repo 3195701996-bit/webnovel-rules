@@ -18,12 +18,12 @@ class MangaDetailLayoutUiTest {
     private lateinit var ep: EngineEndpoint
     private val title = hasTestTag("detail_pane_title")
 
-    private fun open(missingManifest: Boolean = false) {
+    private fun open(prepare: SelfTestComic.() -> Unit = {}) {
         check(Shell.run("getprop ro.kernel.qemu").trim() == "1")
         gateway = EngineGateway(ui.activity.applicationContext)
         ep = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint
         comic = SelfTestComic(resumeAtChapter = 2).also { it.create(); it.makeFirstUnitPartialVolume() }
-        if (missingManifest) comic.removeDownloadManifest()
+        comic.prepare()
         MangaFavoriteStartupCheck.claim(ep.instanceId)
         ui.activityRule.scenario.recreate()
         ui.openCachedShelf()
@@ -98,7 +98,7 @@ class MangaDetailLayoutUiTest {
     }
 
     @Test fun missingDownloadManifestStillOpensLocalVolumesAndNewOnlineChapters() {
-        open(missingManifest = true)
+        open { removeDownloadManifest() }
         val media = comic.mediaDigest()
         ui.onNodeWithTag("detail_chapter:ch-1").assertTextContains("第01卷", substring = true)
         ui.onNodeWithTag("detail_chapter:ch-2").assertExists()
@@ -109,6 +109,19 @@ class MangaDetailLayoutUiTest {
         ui.onNodeWithText("下载").performClick()
         ui.onNodeWithTag("detail_chapter:ch-3").performScrollTo().performClick()
         ui.onNodeWithTag("download_selected").performScrollTo().assertIsEnabled()
+        assertEquals(media, comic.mediaDigest())
+    }
+
+    @Test fun volumeOmittedFromDownloadManifestOpensFromShelf() {
+        open { omitFirstDownloadedUnit() }
+        val media = comic.mediaDigest()
+        ui.onNodeWithTag("detail_chapter:ch-3").assertDoesNotExist()
+        val volume = ui.onNodeWithTag("detail_chapter:ch-1")
+        volume.assertTextContains("第01卷", substring = true).performScrollTo().performClick()
+        waitFor(hasContentDescription("第 1 页"))
+        pressDetailBack()
+        waitFor(hasText("本地目录"))
+        ui.onNodeWithTag("detail_chapter:ch-2").assertExists()
         assertEquals(media, comic.mediaDigest())
     }
 

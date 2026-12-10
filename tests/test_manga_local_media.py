@@ -386,6 +386,33 @@ def test_local_detail_recovers_downloads_when_the_download_manifest_is_unavailab
         assert not (base / "_info.json").exists()
 
 
+def test_local_detail_includes_chapters_omitted_by_a_readable_manifest(media_env):
+    client, downloads, cache = media_env
+    book = "copymanga/local-survey-incomplete-index"
+    base = downloads / book
+    for cid in ("v1", "old", "new", "c42"):
+        page(base / cid)
+    page(cache / book / "read-online")
+    (base / "_info.json").write_text(json.dumps({"title": "测绘图志", "chapters": [
+        {"id": "old", "name": "第41话", "group": "初版"},
+        {"id": "online-only", "name": "第43话"}]}))
+    full = {"volumes": [{"id": "v1", "name": "上册", "download_page_count": 2}],
+            "chapters": [{"id": "new", "name": "第41话", "group": "修订版"},
+                         {"id": "c42", "name": "第42话"}, {"id": "read-online", "name": "序"}]}
+    (cache / book / "_info_full.json").write_text(json.dumps({"data": full}))
+    manifest = (base / "_info.json").read_bytes()
+    catalog = client.get(f"/api/manga/{book}?catalog=local").get_json()
+    assert [(r["id"], r["name"]) for r in catalog["volumes"]] == [("v1", "上册")]
+    assert {(r["id"], r.get("group", "")) for r in catalog["chapters"]} == {
+        ("new", "修订版"), ("old", "初版"), ("c42", "")}
+    assert sorted(catalog["downloaded"]) == ["c42", "new", "old"]
+    assert catalog["partial_downloaded"] == ["v1"]
+    assert (base / "_info.json").read_bytes() == manifest
+    for cid in ("v1", "new", "c42"):
+        pages = client.get(f"/api/manga/{book}/chapter/{cid}/urls?catalog=local&prefetch=0").get_json()
+        assert client.get(pages["images"][0]["url"]).data == (base / cid / "0000.jpg").read_bytes()
+
+
 def test_local_detail_without_any_metadata_keeps_disk_ids(media_env):
     client, downloads, cache = media_env
     book = "mangadex/survey-without-labels"
@@ -397,7 +424,9 @@ def test_local_detail_without_any_metadata_keeps_disk_ids(media_env):
     assert catalog["downloaded"] == ["saved-id"] and catalog["volumes"] == []
 
 
-def test_browser_enters_full_catalog_from_recovered_local_book(reader_browser, isolated_comic_library, monkeypatch):
+@pytest.mark.parametrize("has_stale_index", [False, True], ids=["missing", "outdated"])
+def test_browser_enters_full_catalog_from_recovered_local_book(
+        reader_browser, isolated_comic_library, monkeypatch, has_stale_index):
     from io import BytesIO
     from unittest.mock import Mock
 
@@ -414,6 +443,9 @@ def test_browser_enters_full_catalog_from_recovered_local_book(reader_browser, i
     buffer = BytesIO()
     Image.new("RGB", (125, 240), "#726543").save(buffer, "JPEG")
     media.write_bytes(buffer.getvalue())
+    if has_stale_index:
+        (media.parent.parent / "_info.json").write_text(json.dumps({
+            "title": "测绘续集", "chapters": [{"id": "c40", "name": "第40话"}]}))
     cache = root / "cache" / source / comic
     cache.mkdir(parents=True)
     cached = {"title": "测绘续集", "chapters": [{"id": "c41", "name": "第41话", "download_page_count": 1}]}

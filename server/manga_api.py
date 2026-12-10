@@ -1885,72 +1885,39 @@ def api_manga_detail(source, comic_id, *, local_catalog=None):
         _local_catalog = True
     elif not ad and not _dl_ok and not has_local_chapters and not _local_catalog:
         abort(404, "漫画源不存在")
-    # 本地已下载快速路径：downloads/_info.json 有章节列表 → 秒回本地元数据，
-    # 完整详情（简介/推荐等）后台刷新——避免冷启动 Playwright 渲染 15s 白屏
-    if os.path.exists(_dl_info) and (_local_catalog or ad is None):
+    # Read a healthy manifest directly. If it omits any verified download,
+    # rebuild the response below from all local roots, preserving exact IDs.
+    if ad is None and _dl_ok:
         try:
-            with open(_dl_info, encoding="utf-8") as _f:
-                _li = json.load(_f)
-            _chs = _li.get("chapters") or []
-            if _chs:
-                # 有持久下载且仍有可读页的章节可在本地打开，缺页状态单独展示。
-                _downloaded = set(_downloaded_ids_for_chapters(source, comic_id, _chs))
-                _partial = set(_partial_downloaded_ids_for_chapters(source, comic_id, _chs))
-                _local_ids = _downloaded | _partial
-                from engine.manga.download_manager import _is_volume_only
-                _volumes, _episodes = [], []
-                for c in _chs:
-                    if str(c.get("id")) not in _local_ids:
-                        continue
-                    if source == "komga":
-                        _volumes.append(c)  # Preserve the server's komga_order field.
-                    else:
-                        unit = {"id": c.get("id"), "name": c.get("name"), "group": c.get("group", "")}
-                        (_volumes if _is_volume_only(unit["name"] or "") else _episodes).append(unit)
-                _quick = {
-                    # 0.63.1：**必须同时给 comic_id**。客户端用 (source, comic_id) 去
-                    # /api/manga/history 里找阅读进度；此前 quick 路径只给 "id"，
-                    # 客户端读到的 comic_id 是空串 → 进度匹配失败 → 续读落点退回
-                    # "第一个已下载话/第 1 话"，表现为"明明记了进度，重进却从第一话开始"
-                    # （用户 2026-09-16 反馈，实测复现）。
-                    "id": comic_id, "comic_id": comic_id,
-                    "title": _li.get("title") or comic_id,
-                    "content_topics": _li.get("content_topics", []),
-                    "description": _li.get("description") or "",
-                    "cover": _li.get("cover") or "",
-                    "source": source,
-                    "source_name": source_name,
-                    "chapters": _episodes,
-                    "volumes": _volumes,
-                    "quick": True,
-                    "local_only": True,
+            with open(_dl_info, encoding="utf-8") as stream:
+                info = json.load(stream)
+        except (OSError, ValueError):
+            info = None
+        rows = info.get("chapters") if isinstance(info, dict) else None
+        if isinstance(rows, list) and rows and all(isinstance(row, dict) and row.get("id") for row in rows):
+            listed = {str(row["id"]) for row in rows}
+            complete = set(_downloaded_ids_for_chapters(source, comic_id, rows))
+            partial = set(_scan_partial_downloaded_chapters(source, comic_id))
+            if len(rows) == len(listed) and (complete | partial) <= listed:
+                partial = set(_partial_downloaded_ids_for_chapters(source, comic_id, rows))
+                local_ids = complete | partial
+                local_rows = [row for row in rows if str(row["id"]) in local_ids]
+                if source == "komga":
+                    volumes, episodes = local_rows, []
+                else:
+                    from engine.manga.download_manager import _is_volume_only
+                    volumes, episodes = [], []
+                    for row in local_rows:
+                        unit = {"id": row["id"], "name": row.get("name"), "group": row.get("group", "")}
+                        (volumes if _is_volume_only(unit["name"] or "") else episodes).append(unit)
+                payload = {
+                    "id": comic_id, "comic_id": comic_id, "source": source, "source_name": source_name,
+                    "title": info.get("title") or comic_id, "description": info.get("description") or "",
+                    "cover": info.get("cover") or "", "content_topics": info.get("content_topics") or [],
+                    "chapters": episodes, "volumes": volumes, "quick": True, "local_only": True,
+                    "integrity": _integrity_summary(source, comic_id),
                 }
-                # 本地快路径也必须提交单飞刷新；此前构造函数在后文，导致
-                # 该路径引用不到刷新闭包（NameError 被外围吞掉），详情永不预热。
-                _quick_info_p = os.path.join(manga_cache_dir(MANGA_DIR), source,
-                                             comic_id, "_info_full.json")
-                # R25: 少章节告警（quick 路径同样提示）
-                if ad is not None and 0 < len(_episodes) + len(_volumes) <= 2:
-                    _quick["warning"] = (
-                        f"⚠ 该源仅收录 {len(_episodes) + len(_volumes)} 话，"
-                        f"可能存在更完整版本（试试其他源或含“日版”的条目）")
-                _quick["integrity"] = _integrity_summary(source, comic_id)
-                # 本地书库目录必须保持纯本地：进入本地阅读时不应暗中请求
-                # 源站详情/在线阅读能力。搜索、历史、收藏走完整目录时仍使用
-                # SWR 预热，不影响在线详情体验。
-                if not _local_catalog and ad is not None:
-                    _detail_refresh_async(
-                        source, comic_id,
-                        lambda s=source, c=comic_id, p=_quick_info_p:
-                            _refresh_detail_cache(s, c, p),
-                        delay=0.2)
-                # 0.64.0（**关键**）：这一条是"已下载 → 立即返回本地详情"的快捷路径，
-                # 书库里的漫画几乎全走它。此前它**绕过** `_ensure_identity`，于是
-                # 身份字段与续读解析（resume）在这条路径上全都不生效——服务端的续读
-                # 修复对"已下载的漫画"等于没做（实测：详情响应里根本没有 resume）。
-                return jsonify(_ensure_identity(_quick, local_download_snapshot=(_downloaded, _partial)))
-        except Exception:
-            pass
+                return jsonify(_ensure_identity(payload, local_download_snapshot=(complete, partial)))
     if ad is None:
         # A missing download manifest must neither hide surviving pages nor turn a
         # previously browsed catalog into a local one. Only exact disk IDs qualify.

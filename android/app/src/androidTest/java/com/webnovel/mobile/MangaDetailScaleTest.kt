@@ -42,6 +42,7 @@ class MangaDetailScaleTest {
         require(chapterCount in 3..10_000 && warmSamples in 1..100)
         comic = SelfTestComic(chapterCount = chapterCount)
         comic.create()
+        if (arguments.getString("scaleOmitFirst") == "true") comic.omitFirstDownloadedUnit()
         // The shelf may already have loaded before the new disk fixture was written.
         rule.activityRule.scenario.recreate()
     }

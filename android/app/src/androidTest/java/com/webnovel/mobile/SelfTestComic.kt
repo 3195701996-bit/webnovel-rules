@@ -229,6 +229,14 @@ class SelfTestComic(
         fullDetailCache.writeText(cached.toString(), Charsets.UTF_8)
     }
 
+    fun omitFirstDownloadedUnit() {
+        val manifest = File(comicDir, "_info.json")
+        val info = JSONObject(manifest.readText())
+        check(info.getJSONArray("chapters").getJSONObject(0).getString("id") == CH1_ID)
+        info.getJSONArray("chapters").remove(0)
+        manifest.writeText(info.toString())
+    }
+
     fun removeDownloadManifest() {
         check(File(comicDir, "_info.json").delete())
     }
