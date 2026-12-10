@@ -21,4 +21,6 @@ opencc-python-reimplemented
 rarfile==4.5
 pillow==11.0.0
 cryptography==42.0.8
+smbprotocol==1.17.0
+pyspnego==0.13.0
 pdfminer.six==20260107

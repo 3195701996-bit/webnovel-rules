@@ -1,0 +1,12 @@
+...............F..                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_links_cannot_escape_selected_subdirectory ________________
+tests/test_private_smb.py:80: in test_links_cannot_escape_selected_subdirectory
+    assert client.page([], "")["items"] == []
+E   assert [{'name': 'do...c13bce25d7"'}] == []
+E
+E     Left contains one more item: {'name': 'door.txt', 'folder': False, 'size': 30, 'etag': '"0826e6609635014f6146e45654f5e1f3dc8a87468baa6972ab658fc13bce25d7"'}
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/test_private_smb.py::test_links_cannot_escape_selected_subdirectory
+1 failed, 17 passed in 1.94s

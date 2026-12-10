@@ -18,6 +18,8 @@ curl-cffi>=0.7,<1
 opencc-python-reimplemented>=0.1.7,<0.2
 # Authenticated encryption for local personal reading backups.
 cryptography>=42,<51
+smbprotocol==1.17.0    # Low-level SMB handle API and Android NTLM adapter verified together.
+pyspnego==0.13.0
 
 # Inspect RAR4 solid comic metadata before decoding entries.
 rarfile>=4.5,<5

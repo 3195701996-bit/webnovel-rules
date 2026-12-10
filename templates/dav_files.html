@@ -1,11 +1,13 @@
 {% set s3 = request.args.get('kind') == 's3' %}
+{% set smb = request.args.get('kind') == 'smb' %}
+{% set kind = 's3' if s3 else 'smb' if smb else 'webdav' %}
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ '个人 S3 书库' if s3 else '私有文件 · WebDAV' }}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
+<title>{{ '个人 S3 书库' if s3 else '局域网书库 · SMB' if smb else '私有文件 · WebDAV' }}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/reader_shell.css">
 <style>
 .dav{max-width:48rem;margin:auto;padding:1rem;overflow-wrap:anywhere}.dav h1{font-size:1.5rem}.dav label,.dav li{display:block;margin:.7rem 0}.dav input{display:block;box-sizing:border-box;width:100%;padding:.55rem}.dav ul{padding:0}.dav section,.dav details{margin:1rem 0}.dav button,.dav summary{min-height:44px;white-space:normal}.dav [role=status]{margin:.8rem 0}
 </style></head><body class="reader-shell">{% if not request.args.get('mobile') %}{% set destination='browse' %}{% include 'reader_shell_nav.html' %}{% endif %}
-<main class="dav" id="shell-main" data-kind="{{ 's3' if s3 else 'webdav' }}"><h1>{{ '个人 S3 书库' if s3 else '私有文件' }}</h1>
-<details id="add"><summary>{{ '添加 S3 位置' if s3 else '添加 WebDAV 位置' }}</summary><form id="connect" autocomplete="off">
+<main class="dav" id="shell-main" data-kind="{{ kind }}">{% if not request.args.get('mobile') %}<h1>{{ '个人 S3 书库' if s3 else '局域网书库 · SMB' if smb else '私有文件' }}</h1>{% endif %}
+<details id="add"><summary>{{ '添加 S3 位置' if s3 else '添加 SMB 位置' if smb else '添加 WebDAV 位置' }}</summary><form id="connect" autocomplete="off">
 <label>位置名称<input name="name" required maxlength="100"></label>{% if s3 %}
 <p>凭据保存在运行书库的设备上。浏览目录后，只有点「取回」的作品会下载。</p>
 <label>对象服务端点<input type="url" name="url" required placeholder="https://s3.us-east-1.amazonaws.com"></label>
@@ -13,6 +15,10 @@
 <label>签名区域<input name="region" required value="us-east-1"></label>
 <label>访问密钥 ID<input name="username" required></label><label>访问密钥<input name="password" type="password" autocomplete="new-password" required></label>
 <label>临时会话令牌（可选）<input name="session" type="password" autocomplete="new-password"></label>
+{% elif smb %}<p>使用 SMB 3 加密连接，不自动降级。凭据只保存在运行书库的设备上，只有所选文件会取回。</p>
+<label>共享目录地址<input type="url" name="url" required placeholder="smb://192.168.1.10/books/"></label>
+<label>账号（可填写域\账号）<input name="username" required autocomplete="off"></label>
+<label>密码<input name="password" type="password" required autocomplete="new-password"></label>
 {% else %}<label>授权目录地址<input type="url" name="url" required placeholder="https://dav.example/books/"></label>
 <label>账号<input name="username" required></label><label>密码或应用专用密码<input name="password" type="password" required autocomplete="new-password"></label>
 {% endif %}<button class="btn" type="submit">验证并保存位置</button></form></details>

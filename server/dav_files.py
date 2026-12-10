@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, jsonify, make_response, render_template, request
 
-from engine import private_dav as dav, private_s3, book_transfer as pack
+from engine import private_dav as dav, private_s3, private_smb, book_transfer as pack
 from engine.local_books import import_local_novel
 from server import state, transfer_api as packages
 from server.net_api import _is_loopback
@@ -71,6 +71,7 @@ def db():
                      result TEXT,expires REAL NOT NULL)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS s3_roots(root TEXT PRIMARY KEY,bucket TEXT NOT NULL,
                      prefix TEXT NOT NULL,region TEXT NOT NULL,session TEXT NOT NULL)""")
+        conn.execute("CREATE TABLE IF NOT EXISTS smb_roots(root TEXT PRIMARY KEY)")
         yield conn
 
 
@@ -97,6 +98,8 @@ def lookup(conn, key):
     if s3:
         return private_s3.Directory(row["url"], row["username"], row["password"], s3["bucket"],
                                     s3["prefix"], s3["region"], s3["session"])
+    if conn.execute("SELECT 1 FROM smb_roots WHERE root=?", (key,)).fetchone():
+        return private_smb.Directory(row["url"], row["username"], row["password"])
     return dav.Directory(row["url"], row["username"], row["password"])
 
 
@@ -109,6 +112,8 @@ def body():
 
 @bp.get("/private-files")
 def page():
+    if request.args.get("kind", "webdav") not in ("webdav", "s3", "smb"):
+        raise dav.DavError("未知的位置类型")
     return render_template("dav_files.html")
 
 
@@ -124,6 +129,8 @@ def roots():
         if kind == "s3":
             settings = (data.get("bucket"), data.get("prefix",""), data.get("region","us-east-1"), data.get("session",""))
             client = private_s3.Directory(*credentials, *settings)
+        elif kind == "smb":
+            client = private_smb.Directory(*credentials)
         elif kind == "webdav":
             client = dav.Directory(*credentials)
         else:
@@ -135,12 +142,20 @@ def roots():
                          (ident, name.strip(), *credentials))
             if kind == "s3":
                 conn.execute("INSERT INTO s3_roots VALUES(?,?,?,?,?)", (ident, *settings))
+            elif kind == "smb":
+                conn.execute("INSERT INTO smb_roots VALUES(?)", (ident,))
         return jsonify(id=ident, name=name.strip(), **page), 201
+    kind = request.args.get("kind", "webdav")
+    if kind not in ("webdav", "s3", "smb"):
+        raise dav.DavError("未知的位置类型")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         collect(conn)
-        rows = conn.execute("""SELECT id,name FROM roots LEFT JOIN s3_roots ON root=id
-                               WHERE (root IS NOT NULL) = ? ORDER BY name,id""", (request.args.get("kind") == "s3",))
+        rows = conn.execute("""SELECT id,name FROM roots LEFT JOIN s3_roots s3 ON s3.root=id
+                               LEFT JOIN smb_roots smb ON smb.root=id
+                               WHERE CASE WHEN s3.root IS NOT NULL THEN 's3'
+                                 WHEN smb.root IS NOT NULL THEN 'smb' ELSE 'webdav' END = ?
+                               ORDER BY name,id""", (kind,))
         return jsonify(items=[dict(row) for row in rows])
 
 
@@ -150,6 +165,7 @@ def forget(key):
         conn.execute("BEGIN IMMEDIATE")
         tokens = discard(conn, "root=?", (key,))
         conn.execute("DELETE FROM s3_roots WHERE root=?", (key,))
+        conn.execute("DELETE FROM smb_roots WHERE root=?", (key,))
         conn.execute("DELETE FROM roots WHERE id=?", (key,))
     for token in tokens:
         interrupt(token)
@@ -332,7 +348,8 @@ def publish(token):
             return jsonify(result)
         if row["state"] != "ready":
             raise dav.DavError("请先取回完整文件", 409)
-        source = "s3" if conn.execute("SELECT 1 FROM s3_roots WHERE root=?", (row["root"],)).fetchone() else "webdav"
+        source = "smb" if conn.execute("SELECT 1 FROM smb_roots WHERE root=?", (row["root"],)).fetchone() else (
+            "s3" if conn.execute("SELECT 1 FROM s3_roots WHERE root=?", (row["root"],)).fetchone() else "webdav")
         name = json.loads(row["path"])[-1]
         with staged(token).open("rb") as stream:
             if stream.read(512).lstrip().lower().startswith((b"<!doctype html", b"<html")):

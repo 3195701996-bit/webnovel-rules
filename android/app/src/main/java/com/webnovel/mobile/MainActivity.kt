@@ -1898,6 +1898,9 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
         item { ListRow("个人 S3 书库", "浏览指定桶和前缀，取回所选作品", Modifier.testTag("private_s3")) {
             onOpen(Dest.Web("/private-files?kind=s3", "个人 S3 书库"))
         } }
+        item { ListRow("局域网书库 · SMB", "浏览本人 SMB 3 共享，取回所选作品", Modifier.testTag("private_smb")) {
+            onOpen(Dest.Web("/private-files?kind=smb", "局域网书库 · SMB"))
+        } }
         item { ListRow("私有文件 · WebDAV", "浏览授权目录，取回所选作品", Modifier.testTag("private_dav")) {
             onOpen(Dest.Web("/private-files", "私有文件"))
         } }

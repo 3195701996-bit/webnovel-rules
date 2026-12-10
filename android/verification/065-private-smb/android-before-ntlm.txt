@@ -1,0 +1,44 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PrivateSmbDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.PrivateSmbDeviceTest:
+INSTRUMENTATION_STATUS: test=encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PrivateSmbDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition (document.querySelector('#files').textContent.includes('观测 & 海岸')) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.PrivateFilesDeviceUi.until(PrivateFilesDeviceUi.kt:29)
+	at com.webnovel.mobile.PrivateSmbDeviceTest.encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal(PrivateSmbDeviceTest.kt:29)
+
+INSTRUMENTATION_STATUS: stream=
+Error in encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal(com.webnovel.mobile.PrivateSmbDeviceTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition (document.querySelector('#files').textContent.includes('观测 & 海岸')) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.PrivateFilesDeviceUi.until(PrivateFilesDeviceUi.kt:29)
+	at com.webnovel.mobile.PrivateSmbDeviceTest.encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal(PrivateSmbDeviceTest.kt:29)
+
+INSTRUMENTATION_STATUS: test=encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 27.561
+There was 1 failure:
+1) encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal(com.webnovel.mobile.PrivateSmbDeviceTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition (document.querySelector('#files').textContent.includes('观测 & 海岸')) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.PrivateFilesDeviceUi.until(PrivateFilesDeviceUi.kt:29)
+	at com.webnovel.mobile.PrivateSmbDeviceTest.encryptedShareThenNativeOfflineReaderPreservesSelectedOriginal(PrivateSmbDeviceTest.kt:29)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

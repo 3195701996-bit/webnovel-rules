@@ -180,6 +180,8 @@ chaquopy {
             install "lxml==5.3.0"
             install "pillow==11.0.0"
             install "cryptography==42.0.8"
+            install "smbprotocol==1.17.0"
+            install "pyspnego==0.13.0"
             // 小说域/图片通道的降级引擎（设计 §4）：curl-cffi 在 Android 无可用
             // wheel（要求 cffi>=2.0.0 而索引只到 1.17.1），故按设计走
             // requests/cloudscraper 路径；能力台账会如实标注受影响能力。

@@ -30,10 +30,12 @@ Pygments==2.21.0
 pyparsing==3.3.2
 pypdfium2==5.15.2
 PySocks==1.7.1
+pyspnego==0.13.0
 pytest==9.1.1
 rarfile==4.5
 requests==2.34.2
 requests-toolbelt==1.0.0
+smbprotocol==1.17.0
 soupsieve==2.9.2
 typing_extensions==4.16.0
 urllib3==2.7.0

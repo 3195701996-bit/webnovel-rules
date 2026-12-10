@@ -1,0 +1,22 @@
+{
+  "base_revision": "6f86a2b90ca87ca6942646a885748fdb1d022116",
+  "note": "working changes recorded by content digest; daily phone not installed",
+  "package": "com.webnovel.mobile.inboxqa",
+  "version_name": "4.0.0",
+  "version_code": 180,
+  "avd": "ReaderPdf151",
+  "api": 35,
+  "sha256": {
+    "engine/private_smb.py": "4d35bbd95f6abd1e5d6ec2b459dc58731cd5609eb4a29d11558d7880eddc9c74",
+    "engine/smb_ntlm.py": "74ed7073c73e312b8d82f4184e0650fe1a8314ae593b7e726a91de9101070d0c",
+    "server/dav_files.py": "aa1c42ccfb1162762931bf406a2714bd37ad0b7c0b079aace4e54ea2f61eee90",
+    "templates/dav_files.html": "8a05f9e7c0eaaf70c7be9645ad070a4a87d78b2f3f8b1ac46445b947677396df",
+    "templates/index.html": "a7102dee173e60fbe74b6f550429470bc3b6f9d8d8cc3c40d0b5f325f7cefe99",
+    "templates/manga.html": "94cbb90007115d18933b591c9cfd6740a84e4f805f1a9901349e39c73738b655",
+    "android/app/build.gradle": "383f6a5ef7b4c99f8fb0e7de9b1d730758c999fbce1f3d1c9e990548890a3b0a",
+    "android/app/src/main/java/com/webnovel/mobile/MainActivity.kt": "0a8c0b4b8295978706885aa889fcb9532e5d348bc7cd665863473753b329ab84",
+    "android/app/src/androidTest/java/com/webnovel/mobile/PrivateSmbDeviceTest.kt": "707e7a31ffaf4e57f7212950d89aaec4529139ab11a6b4d18dcbd95e1dcd172d",
+    "android/app/build/outputs/apk/debug/app-debug.apk": "1fdad0718461e8c1ecc4e5dfcad1d2f33c39031aedb43b8b5dde5fbb6b92cd7d",
+    "android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk": "1f07ca851019267a17e62b23086f0be1088f06caf6380c6af7187fe1a06a4cb2"
+  }
+}
