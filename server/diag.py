@@ -14,6 +14,7 @@ import os
 import threading
 import time
 from collections import deque
+from datetime import date
 from urllib.parse import urlsplit
 
 # 失败请求与异常的有界环形缓冲：只要足够定位，不无限增长
@@ -142,8 +143,15 @@ def _manga_lines():
         out.append("  · %s（%s）依赖判定=%s 实测=%s" % (
             a.get("name") or key, key, st, rec.get("status") or "未实测"))
         if rec:
-            out.append("      自检时间：%s" % scrub_text(
-                rec.get("tested_at") or "旧记录未保存时间，不能判断是否仍然有效", 100))
+            tested = scrub_text(rec.get("tested_at"), 100)
+            age = ""
+            try:
+                days = (date.today() - date.fromisoformat(tested.split(" ", 1)[0])).days
+                if days > 0:
+                    age = f"（{days} 天前）"
+            except ValueError:
+                pass
+            out.append("      自检时间：" + (tested or "旧记录未保存时间，不能判断是否仍然有效") + age)
         if rec.get("reason"):
             out.append("      原因：%s" % scrub_text(rec.get("reason"), 140))
         for stage, info in (rec.get("stages") or {}).items():
@@ -405,20 +413,20 @@ def _net_lines():
     except Exception as e:                                   # noqa: BLE001
         return ["  （代理状态不可用：%s）" % scrub_text(e, 120)]
     out = []
-    val = netproxy.current_proxy()
+    val = netproxy.current_proxy_raw()
     cfg = netproxy.config_path()
     if val:
-        src = netproxy.source()
+        src = netproxy.configured_source()
         where = {"env": "用户设的环境变量 WR_PROXY",
                  "set": "本机设置页写入（已落盘，重启引擎仍生效）",
                  "file": "应用配置文件"}.get(src, src)
-        out.append("  出站代理：已启用 %s（来源：%s）"
+        out.append("  应用代理：已配置 %s（来源：%s）"
                    % (netproxy.redact_proxy(val), where))
     else:
-        out.append("  出站代理：未配置（全部直连）")
+        out.append("  应用代理：未配置，由系统选择网络路径")
     _h = netproxy.health()
-    if _h.get("configured") and not _h.get("ok"):
-        out.append("  ⚠ 配置的代理**当前不可达**（%s）→ 已在临时直连；"
+    if _h.get("enabled") and _h.get("fell_back") and not _h.get("stale"):
+        out.append("  ⚠ 上次探测时应用代理不可达（%s），请求临时交由系统路由；"
                    "地址仍保留在配置里" % scrub_text(_h.get("err") or "连接失败", 80))
     out.append("  配置文件：%s" % (scrub_path(cfg) if cfg else "（未设置 WR_PROXY_FILE）"))
     out.append("  说明：代理只改变网络路径，不绕过任何站点的风控；"

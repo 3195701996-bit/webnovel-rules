@@ -23,6 +23,24 @@ import android.provider.Settings
  */
 object NetState {
 
+    /** Snapshot of the default network for this app at report time. Individual hosts may use different routes. */
+    fun reportRoute(ctx: Context): String {
+        val manager = ctx.getSystemService(ConnectivityManager::class.java) ?: return "无法读取"
+        return try {
+            val network = manager.activeNetwork ?: return "无活动网络"
+            val caps = manager.getNetworkCapabilities(network) ?: return "网络切换中，状态未知"
+            val transports = buildList {
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) add("VPN")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add("Wi-Fi")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add("移动网络")
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) add("以太网")
+            }
+            transports.joinToString("、").ifEmpty { "其他网络" }
+        } catch (_: SecurityException) {
+            "系统未提供网络状态"
+        }
+    }
+
     /** offline is advisory; offline_confirmed also has an explicit radios-off signal. */
     fun header(ctx: Context): String {
         // Airplane mode alone is not proof of disconnection: Wi-Fi (and VPN

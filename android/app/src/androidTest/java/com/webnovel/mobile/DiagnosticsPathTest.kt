@@ -47,6 +47,9 @@ class DiagnosticsPathTest {
 
     @Test
     fun report_isUsableAndSanitized() = runBlocking {
+        val route = NetState.reportRoute(InstrumentationRegistry.getInstrumentation().targetContext)
+        assertTrue("应返回设备路由摘要", route.isNotBlank())
+        ev("导出时应用默认网络=$route")
         val ep = gateway.currentEndpoint()!!
 
         // 1) 先制造一条可追溯的失败请求

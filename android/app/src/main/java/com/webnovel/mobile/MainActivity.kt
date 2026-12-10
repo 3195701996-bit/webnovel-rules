@@ -2172,6 +2172,7 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
                             .append("（API ").append(android.os.Build.VERSION.SDK_INT).append("）")
                             .append(" · ").append(android.os.Build.SUPPORTED_ABIS.joinToString(","))
                             .append('\n')
+                        append("导出时应用默认网络：").append(NetState.reportRoute(diagCtx)).append('\n')
                         append("引擎地址：127.0.0.1:").append(ep.port)
                             .append("（实例 ").append(ep.instanceId.take(8)).append("）").append('\n')
                         append('\n')

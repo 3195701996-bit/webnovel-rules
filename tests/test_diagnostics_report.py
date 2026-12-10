@@ -51,9 +51,15 @@ def test_manga_diagnostics_distinguish_saved_checks_from_live_network(monkeypatc
     monkeypatch.setattr(capabilities, "source_status", lambda _: {"status": "supported"})
     monkeypatch.setattr(verify, "results_payload", lambda: {"items": [
         {"key": "fixture", "status": "failed", "tested_at": "2026-10-10 21:40:00"}]})
+    from datetime import date
+    class ReportDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 10)
+    monkeypatch.setattr(diag, "date", ReportDate)
     text = "\n".join(diag._manga_lines())
     assert "不代表导出时重新联网验证" in text
-    assert "自检时间：2026-10-10 21:40:00" in text
+    assert "自检时间：2026-10-10 21:40:00（61 天前）" in text
 
 
 def test_report_records_failed_requests_without_query(client):

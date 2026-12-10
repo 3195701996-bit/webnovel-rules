@@ -279,12 +279,27 @@ def test_report_states_direct_and_proxied(client, monkeypatch):
     monkeypatch.setattr(diag, "latency_lines", lambda *a, **k: ["  （本用例未测速）"])
     text = client.get("/api/diagnostics/report").get_json()["text"]
     assert "【7. 出站网络路径（代理）】" in text
-    assert "未配置（全部直连）" in text
+    assert "应用代理：未配置，由系统选择网络路径" in text
 
     client.post("/api/net/proxy", json={"proxy": "socks5://u:p@127.0.0.1:1080"})
     text = client.get("/api/diagnostics/report").get_json()["text"]
     assert "socks5://127.0.0.1:1080" in text
     assert "u:p" not in text, "报告的代理串必须脱敏（报告会被发出来）"
+
+
+def test_report_uses_cached_health_without_probing_or_reusing_another_proxy_failure(monkeypatch):
+    from server import diag
+    monkeypatch.setenv("WR_PROXY", "http://127.0.0.1:9010")
+    monkeypatch.setattr(NP, "_probe", lambda *_: pytest.fail("导出报告时不应发起代理探测"))
+    monkeypatch.setattr(NP, "_health_enabled", lambda: True)
+    monkeypatch.setattr(NP, "_HEALTH", {
+        "value": "http://127.0.0.1:9010", "ts": 1, "ok": False, "fell_back": True,
+    })
+    report = "\n".join(diag._net_lines())
+    assert "应用代理：已配置" in report and "上次探测时应用代理不可达" in report
+    monkeypatch.setenv("WR_PROXY", "http://127.0.0.1:9020")
+    report = "\n".join(diag._net_lines())
+    assert "9020" in report and "不可达" not in report
 
 
 def test_redact_proxy():

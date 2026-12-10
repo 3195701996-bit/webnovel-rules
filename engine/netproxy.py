@@ -206,11 +206,14 @@ def source():
     别人改过（实测就是这样误导排查的）。
     代理配了但**不可达**时这里返回 `direct`（本次真的在直连），原因见 `health()`。
     """
-    if not current_proxy():
-        return "direct"
+    return configured_source() if current_proxy() else "direct"
+
+
+def configured_source():
+    """Origin of the saved proxy setting, without opening a connection."""
     env = _valid(os.environ.get("WR_PROXY"))
     if not env:
-        return "file"
+        return "file" if current_proxy_raw() else "direct"
     if _env_pushed and _valid(_env_pushed) == env:
         return "set"
     return "env"
