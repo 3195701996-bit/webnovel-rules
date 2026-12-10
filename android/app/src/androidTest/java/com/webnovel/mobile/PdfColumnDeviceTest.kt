@@ -62,7 +62,14 @@ class PdfColumnDeviceTest {
         assertEquals(Color.parseColor("#$expected"), p)
     }
 
+    private fun showTools() {
+        ui.waitUntil(30_000) { ui.onAllNodesWithTag("pdf_controls_toggle").fetchSemanticsNodes().isNotEmpty() }
+        if (ui.onAllNodesWithText("查找文字").fetchSemanticsNodes().isEmpty())
+            ui.onNodeWithTag("pdf_controls_toggle").performClick()
+    }
+
     private fun quadrant(n: Int) {
+        showTools()
         val label = "第 ${n / 4 + 1} / 2 页 · ${names[n % 4]}"
         ui.waitUntil(label, 30_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         pixel(.5, .70, colors[n])
@@ -97,6 +104,7 @@ class PdfColumnDeviceTest {
             val title = nameHint.substringBeforeLast('.')
             ui.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText(title))
             ui.onNodeWithText(title).performClick()
+            showTools()
             ui.waitUntil(35_000) { ui.onAllNodesWithText("第 1 / $pages 页 · 整页").fetchSemanticsNodes().isNotEmpty() }
             return nameHint
         }
@@ -122,6 +130,7 @@ class PdfColumnDeviceTest {
             ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots","显示根目录","显示根文件夹") }
             ui.pickDownloadsRoot()
             ui.pickDocumentNode { it.text?.toString() == name }
+            showTools()
             ui.waitUntil(35_000) { ui.onAllNodesWithText("第 1 / $pages 页 · 整页").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             assertArrayEquals(bytes, resolver.openInputStream(uri)!!.use { it.readBytes() })
             return name
@@ -157,6 +166,34 @@ class PdfColumnDeviceTest {
         quadrant(2)
         ui.activityRule.scenario.recreate()
         quadrant(2)
+    }
+
+    @Test fun centerControlsAreSmallHideAfterIdleAndKeepEdgePageTurnsImmersive() {
+        openFixture("pdf151/two-columns.pdf", "pdf151-immersive.pdf", 2)
+        ui.onNodeWithTag("pdf_page").performTouchInput { click(center) }
+        ui.onNodeWithText("查找文字").assertDoesNotExist()
+        ui.onNodeWithTag("pdf_page").performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(width * .5f, height * .4f))
+        }
+        ui.onNodeWithText("查找文字").assertDoesNotExist()
+        ui.onNodeWithTag("pdf_page").performTouchInput { click(center) }
+        ui.onNodeWithText("查找文字").assertIsDisplayed()
+        ui.onNodeWithTag("pdf_progress").assertIsDisplayed()
+        ui.waitUntil("空闲后隐藏阅读工具", 6500) {
+            ui.onAllNodesWithText("查找文字").fetchSemanticsNodes().isEmpty()
+        }
+        ui.onNodeWithTag("pdf_page").performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(width * .9f, height * .5f))
+        }
+        ui.waitUntil("第二张原页已完成绘制", 20_000) {
+            runCatching { pixel(.03, .03, colors[4]) }.isSuccess
+        }
+        ui.onNodeWithText("查找文字").assertDoesNotExist()
+        capture("immersive")
+        showTools()
+        ui.onNodeWithText("第 2 / 2 页 · 整页").assertIsDisplayed()
+        ui.onNodeWithText("双栏阅读").performClick()
+        quadrant(4)
     }
 
     @Test fun seekPhysicalPageResetsColumnAndSurvivesReaderRecreation() {
@@ -262,6 +299,7 @@ class PdfColumnDeviceTest {
         ui.onNodeWithText("返回阅读位置").performClick()
         ui.onNodeWithText(start).assertIsDisplayed()
         ui.activityRule.scenario.recreate()
+        showTools()
         ui.waitUntil(30_000) { ui.onAllNodesWithText(start).fetchSemanticsNodes().isNotEmpty() }
         original("survey.pdf")
     }

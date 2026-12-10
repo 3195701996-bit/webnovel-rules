@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
+from test_pdf_columns import show_tools
 
 from engine import pdf_search
 
@@ -102,6 +103,7 @@ def test_search_copy_and_return_to_saved_column(reader_browser):
     page.set_viewport_size({"width": 390, "height": 800})
     page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
     key, raw = open_book(page, base, "survey.pdf")
+    show_tools(page)
     page.get_by_role("button", name="双栏阅读").click()
     for _ in range(2):
         page.get_by_role("button", name="下一步").click()
@@ -134,6 +136,7 @@ def test_search_copy_and_return_to_saved_column(reader_browser):
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page.locator("output")).to_have_text(start)
     page.reload()
+    show_tools(page)
     expect(page.locator("output")).to_have_text(start)
     assert page.request.get(base + "/api/books/" + key + "/original").body() == raw
     page.get_by_role("button", name="查找文字").click()
@@ -145,6 +148,7 @@ def test_search_copy_and_return_to_saved_column(reader_browser):
 def test_scan_page_is_not_a_text_miss(reader_browser):
     base, page = reader_browser
     key, raw = open_book(page, base, "scan.pdf")
+    show_tools(page)
     page.get_by_role("button", name="查找文字").click()
     page.get_by_label("在原件中查找").fill("Survey mark")
     page.get_by_role("button", name="查找", exact=True).click()

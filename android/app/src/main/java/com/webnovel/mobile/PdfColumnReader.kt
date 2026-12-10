@@ -5,6 +5,9 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.graphics.Paint
 import android.graphics.Rect
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,6 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +33,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private val pdfKey = Regex("local_pdf_[a-f0-9]{64}")
@@ -126,18 +133,40 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
         } else { page += delta; slot = 0 }
     }
     var searching by rememberSaveable(key) { mutableStateOf(false) }
+    var controls by remember(key) { mutableStateOf(false) }
+    val density = LocalDensity.current.density
+    val controlsTimeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
+        4000L, containsControls = true
+    ) ?: 4000L
+    LaunchedEffect(controls, searching, seeking, frame, page, slot, columns, overview, controlsTimeout) {
+        if (controls && !searching && seeking == null && frame != null) {
+            delay(controlsTimeout)
+            controls = false
+        }
+    }
+    BackHandler(enabled = controls && !searching) { controls = false }
+    val previous = frame != null && !overview && (page > 1 || part && slot > 0)
+    val next = frame != null && !overview && (page < frame.pages || part && slot < 3)
     if (searching && frame != null) {
         PdfTextSearch(File(OfflineStore.runtimeDir(context), "books/$key/original.pdf"), frame.pages) { searching = false }
         return
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (controls) Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("返回书架") }
             if (overview) TextButton(onClick = { overview = false; columns = false }) { Text("整页翻页") }
             TextButton(onClick = { searching = true }, enabled = frame != null) { Text("查找文字") }
             Text(frame?.title ?: "PDF 阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.fillMaxWidth().weight(1f).background(Color.DarkGray), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f).background(Color.DarkGray)
+            .pointerInput(frame, previous, next, controls, page, slot, columns, overview) {
+                detectTapGestures { tap ->
+                    if (isReaderControlHotZone(tap.x, tap.y, size.width.toFloat(), size.height.toFloat(), density)) {
+                        controls = !controls
+                    } else if (tap.x < size.width / 3f && previous) move(-1)
+                    else if (tap.x > size.width * 2f / 3f && next) move(1)
+                }
+            }, contentAlignment = Alignment.Center) {
             if (frame != null && crop != null) {
                 Canvas(Modifier.fillMaxSize().testTag("pdf_page").semantics { contentDescription = section }) {
                     drawContext.canvas.nativeCanvas.drawBitmap(frame.image, crop, fitPageViewport(size, crop), paint)
@@ -148,8 +177,12 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
                 Button(onClick = { retry++ }) { Text("重新读取") }
                 if (page > 1) TextButton(onClick = { page = 1; slot = 0 }) { Text("返回首页") }
             } else CircularProgressIndicator()
+            Box(Modifier.align(Alignment.Center).widthIn(max = 96.dp).heightIn(max = 96.dp)
+                .fillMaxWidth(.22f).fillMaxHeight(.14f).testTag("pdf_controls_toggle")
+                .clickable(onClickLabel = if (controls) "隐藏阅读工具" else "显示阅读工具") { controls = !controls }
+                .semantics { contentDescription = "PDF 阅读工具" })
         }
-        if (frame != null) {
+        if (controls && frame != null) {
             Text(
                 seeking?.let { "跳到第 ${it.roundToInt() + 1} / ${frame.pages} 页" }
                     ?: "第 $page / ${frame.pages} 页 · $section",
@@ -168,12 +201,12 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
                     .testTag("pdf_progress").semantics { contentDescription = "PDF 原页进度" }
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { move(-1) }, enabled = frame != null && !overview && (page > 1 || part && slot > 0)) { Text("上一步") }
+        if (controls) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = { move(-1) }, enabled = previous) { Text("上一步") }
             TextButton(onClick = { if (columns) overview = !overview else columns = true }, enabled = frame != null) {
                 Text(if (overview) "返回原栏" else if (columns) "查看整页" else "双栏阅读")
             }
-            TextButton(onClick = { move(1) }, enabled = frame != null && !overview && (page < frame.pages || part && slot < 3)) { Text("下一步") }
+            TextButton(onClick = { move(1) }, enabled = next) { Text("下一步") }
         }
     }
 }

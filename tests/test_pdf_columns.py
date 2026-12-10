@@ -2,12 +2,18 @@ import hashlib
 import io
 from pathlib import Path
 
+import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
 FIXTURE = Path(__file__).resolve().parents[1] / 'android/app/src/androidTest/assets/pdf151/two-columns.pdf'
 COLORS = ('d6eaf4', 'f2d8b9', 'c5e8cc', 'ecd0df', 'd6cffa', 'b6e7df', 'f6e6ac', 'cbd7eb')
 SLOT = ('左上', '左下', '右上', '右下')
+
+
+def show_tools(page):
+    if page.locator("#pdf-header").is_hidden():
+        page.get_by_role("button", name="显示阅读工具", exact=True).click()
 
 
 def test_import_original_and_pdf_boundaries(tmp_path, monkeypatch):
@@ -37,6 +43,7 @@ def test_narrow_chrome_reads_pixels_in_column_order_and_returns(reader_browser, 
         page.locator('label.shelf-import').filter(has=page.locator('#local-book-file')).click()
     event.value.set_files(str(FIXTURE))
     page.get_by_role('link', name='打开作品').click()
+    show_tools(page)
     mode = page.locator('#mode')
     view = page.locator('main')
     output = page.locator('output')
@@ -51,6 +58,7 @@ def test_narrow_chrome_reads_pixels_in_column_order_and_returns(reader_browser, 
         return bytes(image.getpixel((round((image.width-w)/2+w*x), round((image.height-h)/2+h*y)))).hex()
 
     def quadrant(n):
+        show_tools(page)
         expect(output).to_have_text(f'第 {n//4 + 1} / 2 页 · {SLOT[n%4]}')
         expect(mode).to_be_enabled()
         assert sample(capture(), .5, .70) == COLORS[n]
@@ -95,6 +103,7 @@ def test_pdf_progress_preview_commit_keyboard_and_reopen(reader_browser, tmp_pat
     page.goto(base + "/library?tab=downloaded")
     page.locator("#local-book-file").set_input_files(str(FIXTURE))
     page.get_by_role("link", name="打开作品").click()
+    show_tools(page)
     slider = page.get_by_role("slider", name="PDF 原页进度")
     mode = page.locator("#mode")
     expect(slider).to_be_enabled()
@@ -105,12 +114,15 @@ def test_pdf_progress_preview_commit_keyboard_and_reopen(reader_browser, tmp_pat
     page.on("request", lambda r: pages.append(r.url) if "/api/pdf/" in r.url else None)
     slider.evaluate("(s)=>{s.value='2';s.dispatchEvent(new Event('input',{bubbles:true}));}")
     expect(page.locator("output")).to_have_text("跳到第 2 / 2 页")
+    page.wait_for_timeout(4200)  # Hold a preview past the normal idle timeout.
+    expect(slider).to_be_visible()
     assert pages == []
     slider.dispatch_event("change")
     expect(mode).to_be_enabled()
     expect(page.locator("output")).to_have_text("第 2 / 2 页 · 左上")
     assert len(pages) == 1 and pages[0].endswith("/page/2.png")
     page.reload()
+    show_tools(page)
     expect(slider).to_be_enabled()
     expect(page.locator("output")).to_have_text("第 2 / 2 页 · 左上")
     slider.focus()
@@ -121,3 +133,39 @@ def test_pdf_progress_preview_commit_keyboard_and_reopen(reader_browser, tmp_pat
     assert not errors
     assert not page.locator("vite-error-overlay,nextjs-portal").count()
     assert page.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
+
+
+@pytest.mark.parametrize("width", [360, 1180])
+def test_pdf_small_center_controls_hide_without_consuming_outer_page_taps(reader_browser, tmp_path, monkeypatch, width):
+    from server import novel_api
+    monkeypatch.setattr(novel_api, "BOOKS_DIR", str(tmp_path / "books"))
+    base, page = reader_browser
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(base + "/library?tab=downloaded")
+    page.locator("#local-book-file").set_input_files(str(FIXTURE))
+    page.get_by_role("link", name="打开作品").click()
+    expect(page.locator("main img")).to_be_visible()
+    expect(page.locator("#pdf-header")).to_be_hidden()
+    expect(page.locator("#pdf-footer")).to_be_hidden()
+    image = page.locator("main")
+    bounds = image.bounding_box()
+    page.mouse.click(bounds["x"] + bounds["width"] * .5, bounds["y"] + bounds["height"] * .4)
+    expect(page.locator("#pdf-footer")).to_be_hidden()
+    page.get_by_role("button", name="显示阅读工具").click()
+    expect(page.locator("#pdf-header")).to_be_visible()
+    expect(page.get_by_role("slider", name="PDF 原页进度")).to_be_visible()
+    toggle = page.locator("#pdf-tools-toggle").bounding_box()
+    assert toggle["width"] <= min(bounds["width"] * .22 + 1, 96 if width >= 600 else width)
+    expect(page.locator("#pdf-footer")).to_be_hidden(timeout=6500)
+    bounds = image.bounding_box()
+    page.mouse.click(bounds["x"] + bounds["width"] * .9, bounds["y"] + bounds["height"] * .5)
+    page.wait_for_function("document.querySelector('main img').src.endsWith('/page/2.png') && !document.querySelector('main img').hidden")
+    expect(page.locator("#pdf-footer")).to_be_hidden()
+    page.get_by_role("button", name="显示阅读工具").click()
+    expect(page.locator("output")).to_have_text("第 2 / 2 页 · 整页")
+    page.get_by_role("button", name="双栏阅读").click()
+    expect(page.locator("#pdf-footer")).to_be_hidden(timeout=6500)
+    page.get_by_role("button", name="显示阅读工具").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#pdf-header")).to_be_hidden()
+    page.screenshot(path=str(tmp_path / f"pdf-immersive-{width}.png"))

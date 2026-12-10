@@ -7,9 +7,15 @@
 <link rel="stylesheet" href="/static/css/pdf_search.css">
 <style>
 * {box-sizing:border-box}
+[hidden] {display:none !important}
 body {margin:0; height:100dvh; display:flex; flex-direction:column; color:#242728;
   background:#f4f2ee; font:1rem system-ui,sans-serif}
 header,nav {display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.6rem}
+#pdf-tools-toggle {position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:22%; height:14%; padding:0; min-height:0; border:0; background:transparent; color:transparent}
+#pdf-tools-toggle:focus-visible {outline:2px solid #fff; background:#ffffff22}
+@media (min-width:600px) {
+#pdf-tools-toggle {max-width:96px; max-height:96px}}
 header strong {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 header a {white-space:nowrap; color:inherit}
 main {position:relative; flex:1; min-height:0; overflow:hidden; background:#303432}
@@ -19,9 +25,9 @@ button {padding:.5rem; min-height:44px; flex:1; font:inherit}
 </style>
 </head>
 <body data-key="{{ book_key }}" data-pages="{{ pages }}" data-private="{{ 1 if private else 0 }}">
-<header><a href="/library?tab=downloaded">返回书架</a><strong>{{ title }}</strong><button id="open-search">查找文字</button><button id="single" hidden style="flex:none">整页翻页</button></header>
-<main class="page-view"><img class="page-img" hidden alt="PDF 原页"></main>
-<footer><output aria-live="polite"></output>
+<header id="pdf-header" hidden><a href="/library?tab=downloaded">返回书架</a><strong>{{ title }}</strong><button id="open-search">查找文字</button><button id="single" hidden style="flex:none">整页翻页</button></header>
+<main class="page-view"><img class="page-img" hidden alt="PDF 原页"><button id="pdf-tools-toggle" aria-label="显示阅读工具" aria-expanded="false"></button></main>
+<footer id="pdf-footer" hidden><output aria-live="polite"></output>
 <input id="page-progress" type="range" min="1" max="{{ pages }}" value="1" step="1" aria-label="PDF 原页进度" disabled>
 <nav aria-label="翻页"><button id="prev" disabled>上一步</button><button id="mode" disabled>双栏阅读</button><button id="next" disabled>下一步</button></nav></footer>
 <dialog id="pdf-search" aria-label="PDF 文字检索">

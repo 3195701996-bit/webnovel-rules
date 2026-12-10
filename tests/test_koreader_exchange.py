@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 from playwright.sync_api import expect
+from test_pdf_columns import show_tools
 
 FIXTURES = Path(__file__).parent / "fixtures/koreader088"
 
@@ -48,6 +49,7 @@ def test_real_device_to_shelf_backread_export_and_late_copy(reader_browser, tmp_
     page.goto(base + '/library?tab=downloaded')
     page.locator('#local-book-file').set_input_files(a / 'Atlas.pdf')
     page.get_by_role('link', name='打开作品').click()
+    show_tools(page)
     expect(page.locator('#mode')).to_be_enabled()
     page.goto(settings)
     page.get_by_role('link', name='与 KOReader 交换 PDF 进度').click()
@@ -61,6 +63,7 @@ def test_real_device_to_shelf_backread_export_and_late_copy(reader_browser, tmp_
     page.screenshot(path=tmp_path / 'exchange-preview.png', full_page=True)
     page.get_by_role('button', name='使用设备原页').click()
     page.locator('#read').click()
+    show_tools(page)
     expect(page.locator('output')).to_have_text('第 3 / 6 页 · 整页')
     expect(page.locator('#mode')).to_be_enabled()
     page.screenshot(path=tmp_path / 'shelf-import-page3.png')
@@ -103,12 +106,14 @@ def test_real_device_to_shelf_backread_export_and_late_copy(reader_browser, tmp_
     other = page.context.new_page()
     try:
         other.goto(base + '/reader/' + key(a))
+        show_tools(other)
         other.get_by_role('button', name='上一步').click()
         expect(other.locator('#mode')).to_be_enabled()
         expect(other.locator('output')).to_contain_text('第 1 / 6 页')
         page.locator('#import-page').click()
         expect(page.locator('#status')).to_contain_text('核对后位置已改变')
         other.reload()
+        show_tools(other)
         expect(other.locator('output')).to_contain_text('第 1 / 6 页')
     finally:
         other.close()
