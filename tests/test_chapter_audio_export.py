@@ -72,6 +72,30 @@ def test_unavailable_missing_changed_and_unselected(library, monkeypatch):
     assert client.post(url + "/next", json={"attempt": retry["attempt"]}).status_code == 409
 
 
+def test_selection_explains_missing_or_ambiguous_local_chapters(library, reader_browser, monkeypatch):
+    from playwright.sync_api import expect
+
+    _, folder = library
+    # Different original URLs can resolve to one legacy cache filename.
+    aliases = ["urn:local/a", "urn:local?a"]
+    rows = [dict(name=n, url=u) for n, u in zip(TITLES, URLS)]
+    write_catalog(folder, rows + [dict(name=f"异版{i}", url=u) for i, u in enumerate(aliases)])
+    cache(folder, aliases[0], "同名缓存正文")
+    monkeypatch.setattr(audio, "voices", lambda: ([{"name": "本机", "locale": "zh_CN"}], ""))
+    base, page = reader_browser
+    page.goto(base + "/books/" + KEY + "/chapter-audio")
+    expect(page.get_by_role("checkbox", name="1 · 北堤初读")).to_be_enabled()
+    missing = page.get_by_role("checkbox", name="4 · 无缓存 · 本地正文不可用")
+    expect(missing).to_be_disabled()
+    for i in range(2):
+        expect(page.get_by_role("checkbox", name=f"{5+i} · 异版{i} · 缓存对应多个章节")).to_be_disabled()
+    cache(folder, URLS[3], "已经补回的测量记录。")
+    page.get_by_label("筛选章节").fill("无缓存")
+    page.get_by_role("button", name="查找").click()
+    page.get_by_role("checkbox", name="4 · 无缓存", exact=True).check()
+    expect(page.get_by_role("button", name="生成所选章节")).to_be_enabled()
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="Requires an installed macOS offline speech voice")
 def test_chrome_cancel_mid_speech_resume_and_play_files(library, reader_browser, tmp_path):
     from playwright.sync_api import expect

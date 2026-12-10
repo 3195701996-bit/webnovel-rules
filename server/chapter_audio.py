@@ -6,7 +6,8 @@ from pathlib import Path
 from flask import Blueprint, jsonify, render_template, request, send_file
 
 from engine import chapter_audio as audio, config, reading_mind_map
-from engine.novel_locations import LocationError
+from engine.app_utils import cache_key_of, chapter_cache_valid
+from engine.novel_locations import LocationError, ambiguous_cache_keys, chapter_urls
 from server.novel_annotations import _book
 from server.state import _safe_seg
 
@@ -58,6 +59,13 @@ def page(key):
 def catalog(key):
     with _book(key, annotations=False) as (directory, saved):
         result = reading_mind_map.catalog(directory, saved, request.args.get("page", 1), request.args.get("q", ""))
+        ambiguous = ambiguous_cache_keys(chapter_urls(saved["chapters"]))
+        for row in result["items"]:
+            cache_key = cache_key_of(row["url"])
+            if cache_key in ambiguous:
+                row["unavailable"] = "缓存对应多个章节"
+            elif not chapter_cache_valid(directory / (cache_key + ".cache")):
+                row["unavailable"] = "本地正文不可用"
     if request.args.get("voices") == "1":
         result["voices"], result["notice"] = audio.voices()
     return jsonify(result)

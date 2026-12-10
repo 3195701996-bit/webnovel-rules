@@ -71,14 +71,17 @@
     el('chapters').replaceChildren(...data.items.map(item => {
       const label = document.createElement('label'), box = document.createElement('input');
       box.type = 'checkbox'; box.checked = chosen.has(item.url);
+      box.disabled = Boolean(item.unavailable) && !box.checked;
       box.onchange = () => {
         if (box.checked && chosen.size >= 24) {
           box.checked = false; el('status').textContent = '每次最多选择 24 章。'; return;
         }
         if (box.checked) chosen.add(item.url); else chosen.delete(item.url);
+        if (item.unavailable) box.disabled = !box.checked;
         changed();
       };
-      label.append(box, ' ' + item.index + ' · ' + item.title); return label;
+      label.append(box, ' ' + [item.index, item.title, item.unavailable].filter(Boolean).join(' · '));
+      return label;
     })); controls();
   }
   const error = e => { el('status').textContent = e.message; };
