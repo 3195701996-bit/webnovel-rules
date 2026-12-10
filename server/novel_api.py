@@ -2966,11 +2966,11 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
     vertical = request.args.get("vertical", "0")
     if vertical not in ("0", "1") or (vertical == "1" and output_format != "epub"):
         return _err_json("竖排选项仅适用于 EPUB，取值为 0 或 1", 400)
-    def build(snapshot, preview, inspect=False, edition=None, *, legacy_prefix=False):
+    def build(snapshot, preview, inspect=False, edition=None, *, describe_accessibility=True):
         return build_reader_export(d, snapshot.get("chapters") or [], preserve=kept_ids(d),
                                    clean=clean == "1", omit_promotions=omit == "1", keep_missing=keep_missing == "1",
                                    preview=preview, inspect_epub=inspect, output_format=output_format, edition=edition,
-                                   describe_accessibility=not legacy_prefix, vertical=vertical == "1", **reader_book_options(book_key, snapshot))
+                                   describe_accessibility=describe_accessibility, vertical=vertical == "1", **reader_book_options(book_key, snapshot))
 
     try:
         edition = None
@@ -2984,7 +2984,7 @@ def _reader_edition(book_key, preview=False, output_format="txt", inspect_epub=F
                     raise EditionConflict('旧版 EPUB 有章节在本机缺失，请保留原件并另行导出。')
                 end = current[prior.count - 1]['source_index']
                 prefix = {**state, 'chapters': state['chapters'][:end]}
-                regenerated, _ = build(prefix, preview=False, legacy_prefix=True)
+                regenerated, _ = build(prefix, preview=False, describe_accessibility=prior.describe_accessibility)
                 with regenerated:
                     prior = prior.verify(regenerated)
             edition = Edition(book_key, prior)

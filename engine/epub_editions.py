@@ -41,7 +41,7 @@ class EditionConflict(ValueError):
     pass
 
 
-def _check_book(archive, key):
+def _verified_package(archive, key):
     from .epub_import import _xml as read_xml
 
     if "EPUB/package.opf" not in archive.namelist():
@@ -51,6 +51,7 @@ def _check_book(archive, key):
     expected = uuid.uuid5(uuid.NAMESPACE_URL, "urn:webnovel-rules:book:" + key)
     if ids != ["urn:uuid:" + str(expected)]:
         raise EditionConflict("所选 EPUB 的书籍标识不一致。")
+    return package
 
 
 def _legacy_files(archive):
@@ -80,7 +81,10 @@ def _legacy_files(archive):
 
 
 class LegacyEdition:
-    def __init__(self, archive):
+    def __init__(self, archive, package):
+        self.describe_accessibility = bool(package.xpath(
+            '//*[local-name()="metadata"]/*[local-name()="meta" and @property="schema:accessMode"]'
+        ))
         self.count = sum(
             bool(re.fullmatch(r"EPUB/chapter-[1-9][0-9]*\.xhtml", name))
             for name in archive.namelist()
@@ -131,9 +135,9 @@ def read_previous(stream, key):
                 raise ValueError("该文件过大、已加密或不是可更新的 EPUB")
             if archive.comment or any(i.comment for i in infos):
                 raise EditionConflict("文件包含额外的批注，请保留原件并另行导出。")
-            _check_book(archive, key)
+            package = _verified_package(archive, key)
             if MANIFEST not in archive.namelist():
-                return LegacyEdition(archive)
+                return LegacyEdition(archive, package)
             if archive.getinfo(MANIFEST).file_size > _MANIFEST_LIMIT:
                 raise ValueError("此 EPUB 的修订资料过大")
             prior = json.loads(archive.read(MANIFEST))

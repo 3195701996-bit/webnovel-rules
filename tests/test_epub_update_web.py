@@ -285,7 +285,16 @@ def test_cancel_pending_update_and_reopen(book, tmp_path, monkeypatch):
     page.on("download", lambda item: downloads.append(item.suggested_filename))
     try:
         choose(page, dialog.locator("[data-confirm]"), source)
-        page.wait_for_function("() => window.updateEntered()")
+        # Keep Playwright dispatching the routed upload while waiting for the
+        # server thread. The exposed Python callback returns a JavaScript Promise.
+        assert page.evaluate("""async () => {
+            const until = performance.now() + 8000;
+            while (performance.now() < until) {
+                if (await window.updateEntered()) return true;
+                await new Promise(resolve => setTimeout(resolve, 25));
+            }
+            return false;
+        }"""), "更新端点应已经读完原件并生成副本"
         page.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
         page.get_by_role("button", name="更新已有 EPUB").press("Enter")
