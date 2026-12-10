@@ -152,7 +152,7 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
         return
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (controls) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (controls || result?.isFailure == true) Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("返回书架") }
             if (overview) TextButton(onClick = { overview = false; columns = false }) { Text("整页翻页") }
             TextButton(onClick = { searching = true }, enabled = frame != null) { Text("查找文字") }
@@ -177,7 +177,7 @@ internal fun PdfColumnReader(key: String, privateReading: Boolean, onBack: () ->
                 Button(onClick = { retry++ }) { Text("重新读取") }
                 if (page > 1) TextButton(onClick = { page = 1; slot = 0 }) { Text("返回首页") }
             } else CircularProgressIndicator()
-            Box(Modifier.align(Alignment.Center).widthIn(max = 96.dp).heightIn(max = 96.dp)
+            if (frame != null) Box(Modifier.align(Alignment.Center).widthIn(max = 96.dp).heightIn(max = 96.dp)
                 .fillMaxWidth(.22f).fillMaxHeight(.14f).testTag("pdf_controls_toggle")
                 .clickable(onClickLabel = if (controls) "隐藏阅读工具" else "显示阅读工具") { controls = !controls }
                 .semantics { contentDescription = "PDF 阅读工具" })
