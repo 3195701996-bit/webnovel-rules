@@ -46,6 +46,20 @@ class DiagnosticsPathTest {
     }
 
     @Test
+    fun lastPageFailureSurvivesRestart() = runBlocking {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue(inst.targetContext.packageName.endsWith(".inboxqa"))
+        val port = gateway.currentEndpoint()!!.port
+        if (InstrumentationRegistry.getArguments().getString("phase") != "reopen") {
+            val response = gateway.httpText(port, "/api/manga/jm/91300001/chapter/91300002/img/3?catalog=local&note=private-page-check")
+            assertEquals(404, response.code)
+        }
+        val text = report(port)
+        assertTrue(text.contains("章节 91300002，第 4 页，HTTP 404，本地页面读取失败"))
+        assertFalse(text.contains("private-page-check"))
+    }
+
+    @Test
     fun report_isUsableAndSanitized() = runBlocking {
         val route = NetState.reportRoute(InstrumentationRegistry.getInstrumentation().targetContext)
         assertTrue("应返回设备路由摘要", route.isNotBlank())

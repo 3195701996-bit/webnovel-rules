@@ -11,6 +11,7 @@
   - 实例 id 只留前 8 位；不写任何源站凭据。
 """
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -75,6 +76,40 @@ def record_request(method, path, status, ms):
         return
     with _lock:
         _failed.append((_now(), str(method)[:6], p, st, int(ms or 0)))
+
+
+def _page_failure_file():
+    from engine.config import DATA_DIR
+    return os.path.join(DATA_DIR, "diagnostics", "last-jm-page.json")
+
+
+def record_page_failure(chapter, index, status, reason, local):
+    """Keep one structured event across restarts, without URLs, titles or query strings."""
+    from engine.app_utils import atomic_write
+    if not re.fullmatch(r"[0-9]{1,16}", str(chapter)) or not isinstance(index, int) or not 0 <= index < 100000:
+        return
+    record = {"time": _now(), "chapter": chapter, "page": index + 1, "status": status,
+              "category": "address" if reason == "image-address-rejected" else "local" if local else "image"}
+    atomic_write(_page_failure_file(), record)
+
+
+def _last_page_failure():
+    from engine.app_utils import load_json
+    record = load_json(_page_failure_file())
+    if not isinstance(record, dict):
+        return ""
+    try:
+        label = {"address": "图片地址未通过公网校验", "local": "本地页面读取失败",
+                 "image": "图片请求失败"}[record["category"]]
+        stamp = str(record["time"])
+        if (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}", stamp)
+                or not re.fullmatch(r"[0-9]{1,16}", str(record["chapter"]))
+                or not 1 <= int(record["page"]) <= 100000 or not 400 <= int(record["status"]) <= 599):
+            return ""
+        return (f"  最近一次禁漫取图失败（含上次运行） [{stamp}] 章节 {record['chapter']}，"
+                f"第 {int(record['page'])} 页，HTTP {int(record['status'])}，{label}")
+    except (KeyError, TypeError, ValueError):
+        return ""
 
 
 def record_error(where, exc, msg=None):
@@ -514,6 +549,8 @@ def build_report():
                 lines.append(f"    图片 {done}/{total}，失败章节 {chapters}")
     except (TypeError, ValueError, OSError):
         lines.append("  下载队列统计暂不可读")
+    if page_failure := _last_page_failure():
+        lines.append(page_failure)
     ev = events()
     if not ev["failed_requests"] and not ev["errors"]:
         lines.append("  （本次运行未记录到失败请求）")

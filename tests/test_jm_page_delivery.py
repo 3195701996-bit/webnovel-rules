@@ -321,6 +321,10 @@ def test_reader_explains_rejected_online_image_address(reader_browser, isolated_
     from playwright.sync_api import expect
     from engine.manga.base import ImageAddressRejected
     from server import manga_api
+    from engine import config
+    import os
+    import subprocess
+    import sys
     base, page = reader_browser
     api = "/api/manga/jm/910042"
     chapter = api + "/chapter/910042"
@@ -338,3 +342,10 @@ def test_reader_explains_rejected_online_image_address(reader_browser, isolated_
     page.goto(base + "/manga_reader?source=jm&cid=910042&chapter_id=910042&ch=0")
     expect(page.get_by_text("图片地址未通过公网校验", exact=False).first).to_be_visible(timeout=20000)
     expect(page.get_by_role("button", name="重试这一页").first).to_be_visible()
+    # A fresh engine has an empty request ring, but can still export the page failure.
+    report = subprocess.check_output(
+        [sys.executable, "-c", "from server.diag import _last_page_failure; print(_last_page_failure())"],
+        env={**os.environ, "WR_DATA_DIR": str(config.DATA_DIR)}, text=True,
+    )
+    assert "章节 910042，第 1 页，HTTP 502，图片地址未通过公网校验" in report
+    assert "private detail" not in report
