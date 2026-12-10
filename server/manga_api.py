@@ -50,7 +50,7 @@ from server.state import (
     _local_chapter_images, _get_chapter_images, _manga_search_cached,
     _downloaded_ids_for_chapters,
     _partial_downloaded_ids_for_chapters,
-    _manga_chapter_name_key,
+    _manga_current_chapter_index, _manga_manifest_identities,
     _manga_search_singleflight,
     _prefetch_next_chapter_images,
     _integrity_summary, _manga_check_state, _manga_check_lock,
@@ -3424,29 +3424,25 @@ def _chapter_delete_matches(bases, requested, exact_disk, detail_base):
     if exact_disk:
         return result
 
-    manifests = _manga_book_manifests(bases)
-    requested_by_name = {}
-    names_by_base = {}
-    for (base, filename), manifest in manifests.items():
-        if filename == "_info_full.json" and base != detail_base:
-            continue
-        names = {}
-        for field in (("chapters", "volumes") if filename == "_info_full.json" else ("chapters",)):
-            for row in manifest.get(field) or ():
-                if isinstance(row, dict) and row.get("id"):
-                    label = _manga_chapter_name_key(row.get("name"))
-                    if label:
-                        names.setdefault(label, set()).add(str(row["id"]))
-        for label, matches in names.items():
-            if len(matches) == 1 and matches & requested:
-                requested_by_name.setdefault(label, set()).update(matches)
-        if filename == "_info.json":
-            names_by_base[base] = names
-    for base, names in names_by_base.items():
-        for label, matches in names.items():
-            if len(matches) == 1 and label in requested_by_name:
-                physical = next(iter(matches))
-                result[base].setdefault(physical, set()).update(requested_by_name[label])
+    cache_bases = [detail_base] + [base for root, base in bases
+                                  if root == MANGA_CACHE_DIR and base != detail_base]
+    current = _manga_current_chapter_index(cache_bases)
+    # Each transport can have its own old ID. An exact saved ID takes priority
+    # over title matching everywhere, including the other transport.
+    transports = {}
+    for root, base in bases:
+        transport = os.path.basename(os.path.dirname(base))
+        transports.setdefault(transport, []).append((root, base))
+    snapshots = [_manga_manifest_identities(paths) for paths in transports.values()]
+    exact_ids = {key for saved, _ in snapshots for key in saved.name_by_id}
+    unresolved = requested - exact_ids
+    for saved, locations in snapshots:
+        for chapter_id in unresolved:
+            physical = current.legacy_id(chapter_id, saved)
+            if physical:
+                for base, local_ids in locations.items():
+                    if physical in local_ids:
+                        result[base].setdefault(physical, set()).add(chapter_id)
     return result
 
 
@@ -3460,7 +3456,7 @@ def _delete_manga_chapters_reserved(source, comic_id, ids, identity_mode):
              for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR) for variant in variants]
     if any(linked_book(root, variant, comic_id) for root in (MANGA_DOWNLOADS_DIR, MANGA_CACHE_DIR) for variant in variants):
         return _err_json("本地漫画目录是符号链接，请核对存储路径后再删除", 409)
-    matches = _chapter_delete_matches(bases, set(ids), identity_mode == "disk",
+    matches = _chapter_delete_matches(bases, set(ids), identity_mode == "disk" or source == "komga",
                                       os.path.join(MANGA_CACHE_DIR, source, comic_id))
     deleted = freed = 0
     removed_requests = set()

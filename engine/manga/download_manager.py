@@ -40,6 +40,33 @@ STOP_KIND_DONE = "done"
 _DOWNLOAD_INFO_LOCK = threading.Lock()
 
 
+def _checked_copy_detail(cache_root, source, comic_id, selected_ids, manifest):
+    """Reuse a recent, source-verified mobile update for the explicit selection."""
+    from .base import Chapter, ComicDetails
+    snapshot = Path(cache_root, source, comic_id, "_favorites_catalog.json")
+    try:
+        with snapshot.open(encoding="utf-8") as stream:
+            envelope = json.load(stream)
+        timestamp = float(envelope["ts"])
+        if not 0 <= time.time() - timestamp <= 600:
+            return None
+        if os.path.isfile(manifest) and timestamp < os.path.getmtime(manifest):
+            return None
+        meta = envelope["download_metadata"]
+        if (meta["source"], meta["comic_id"], meta["transport"]) != (source, comic_id, "copymanga"):
+            return None
+        data = envelope["data"]
+        rows = data["volumes"] + data["chapters"]
+        ids = {row["id"] for row in rows}
+        if not selected_ids or not selected_ids <= ids or len(ids) != len(rows):
+            return None
+        chapters = [Chapter(id=row["id"], name=row["name"], group=row.get("group") or "") for row in rows]
+        return ComicDetails(id=comic_id, title=meta["title"], cover=meta["cover"],
+                            chapters=chapters, content_topics=meta["content_topics"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 class MangaLibraryWriteError(RuntimeError):
     """书库索引不能安全更新；下载媒体必须保留并允许用户恢复重试。"""
 
@@ -1319,6 +1346,9 @@ class DownloadManager:
         按章节新建实例会重复初始化会话/指纹，几十章的任务开销明显，
         故缓存在实例上。构造失败返回 None 由调用方处理。
         """
+        from ..config import IS_MOBILE
+        if IS_MOBILE:
+            return None
         _wa = getattr(self, "_web_fb", None)
         if _wa is not None:
             return _wa
@@ -1493,14 +1523,18 @@ class DownloadManager:
                     # UnboundLocalError，导致"降级明明拿到了章节却仍判失败"。
                     fallback_catalog = False
                     try:
-                        _detail = ad.comic_info(comic_id)
+                        if IS_MOBILE and transport_source == "copymanga" and selected_ids:
+                            _detail = _checked_copy_detail(self._get_cache_root(), source, comic_id,
+                                                           selected_ids, info_p)
+                        if _detail is None:
+                            _detail = ad.comic_info(comic_id)
                         chapters = [c.row() if source == "komga" else
                                     chapter_row(c) for c in _detail.chapters]
                     except Exception as _e1:
                         print(f"[manga-dl] worker {key} 源章节失败: {_e1}，尝试降级渠道", flush=True)
                         chapters = None
                         # copymanga 源失败 → 降级 copymanga_web（网页版不受 APP IP 风控）
-                        if source == "copymanga":
+                        if source == "copymanga" and not IS_MOBILE:
                             try:
                                 from .manager import get_adapter as _ga
                                 _web = _ga("copymanga_web", state_dir=self._get_state_dir())

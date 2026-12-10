@@ -53,6 +53,31 @@ def test_download_scan_excludes_untracked_read_cache_but_keeps_downloads(
     ]) == {"downloaded"}
 
 
+def test_update_and_reader_keep_same_label_in_other_series_separate(tmp_path, monkeypatch):
+    from engine.manga.base import Chapter, ComicDetails
+    from types import SimpleNamespace
+    import server.state as state
+
+    source, comic = "copymanga", "group-transition"
+    downloads, cache = tmp_path / "downloads", tmp_path / "cache"
+    monkeypatch.setattr(state, "MANGA_DOWNLOADS_DIR", str(downloads))
+    monkeypatch.setattr(state, "MANGA_CACHE_DIR", str(cache))
+    base = downloads / "copymanga_web" / comic
+    rows = [{"id": "main-41", "name": "第41話", "group": "默認"},
+            {"id": "special-42", "name": "第42話", "group": "其他系列"}]
+    for row in rows:
+        _page(base / row["id"])
+    (base / "_info.json").write_text(json.dumps({"chapters": rows}), encoding="utf8")
+    online = [Chapter("main-41", "第41話", "默认"), Chapter("main-42", "第42話", "默认")]
+    monkeypatch.setattr(state, "_manga_adapter", lambda _: SimpleNamespace(
+        comic_info=lambda _: ComicDetails(id=comic, title="隔离样书", chapters=online)))
+    checked = state._manga_check_one(source, comic, force_refresh=True)
+    assert checked["ok"] and checked["missing_ids"] == ["main-42"]
+    assert checked["latest_chapter_id"] == "main-42"
+    assert state._manga_local_media_dirs(source, comic, "main-42") == []
+    assert str(base / "special-42") in state._manga_local_media_dirs(source, comic, "special-42")
+
+
 def test_download_scan_reuses_verified_pages_and_invalidates_after_change(
         tmp_path, monkeypatch):
     import server.state as state

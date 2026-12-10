@@ -183,6 +183,32 @@ def test_invalid_exact_delete_parameters_preserve_media(media_env, body):
     assert (directory / "0000.jpg").read_bytes() == before
 
 
+@pytest.mark.parametrize("withdrawn,group,deleted", [
+    (False, "其他系列", 0), (True, "默認", 0), (False, "默認", 1),
+])
+def test_delete_uses_latest_checked_group_and_preserves_withdrawn_media(media_env, withdrawn, group, deleted):
+    client, downloads, cache = media_env
+    base = downloads / "copymanga_web" / "latest-group"
+    image = base / "saved" / "0000.jpg"
+    page(image.parent)
+    before = image.read_bytes()
+    (base / "_info.json").write_text(json.dumps({"chapters": [
+        {"id": "saved", "name": "第42話", "group": group, "local_archive": withdrawn}]}))
+    current = cache / "copymanga" / "latest-group"
+    current.mkdir(parents=True)
+    for filename, label, ts in [("_info_full.json", "其他系列", 1), ("_favorites_catalog.json", "默认", 2)]:
+        (current / filename).write_text(json.dumps({"ts": ts, "data": {"chapters": [
+            {"id": "current", "name": "第42話", "group": label}]}}))
+    response = client.post("/api/manga/copymanga/latest-group/chapters/delete",
+                           json={"chapter_ids": ["current"]})
+    assert response.status_code == 200
+    assert response.get_json()["deleted"] == deleted
+    if deleted:
+        assert not image.exists()
+    else:
+        assert image.read_bytes() == before
+
+
 @pytest.mark.parametrize("mode,deleted", [("disk", 0), ("compatible", 1)])
 def test_missing_disk_id_does_not_fall_back_but_legacy_mode_remains_compatible(media_env, mode, deleted):
     client, downloads, cache = media_env

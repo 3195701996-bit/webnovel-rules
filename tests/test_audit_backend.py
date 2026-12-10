@@ -715,6 +715,21 @@ def test_forced_copy_update_bypasses_short_catalog_cache(monkeypatch, client, tm
     assert checked["catalog_diff"]["baseline_available"]
     assert checked["catalog_diff"]["added_missing_count"] == 1
     assert checked["catalog_diff"]["existing_missing_count"] == 0
+    from engine.manga.download_manager import _checked_copy_detail
+    def selection(ids):
+        return _checked_copy_detail(tmp_path / "cache", "copymanga", "fixture-series", ids, manifest)
+    assert [c.id for c in selection({"new-42"}).chapters] == ["old-41", "new-42"]
+    assert selection({"absent"}) is None and selection(set()) is None
+    snapshot = tmp_path / "cache/copymanga/fixture-series/_favorites_catalog.json"
+    original = json.loads(snapshot.read_text())
+    for changes in ({"ts": original["ts"] - 601},
+                    {"download_metadata": dict(original["download_metadata"], transport="copymanga_web")},
+                    {"data": {"volumes": [], "chapters": original["data"]["chapters"] * 2}}):
+        snapshot.write_text(json.dumps({**original, **changes}))
+        assert selection({"new-42"}) is None
+    snapshot.write_text(json.dumps(original))
+    os.utime(manifest, (original["ts"] + 1, original["ts"] + 1))
+    assert selection({"new-42"}) is None
 
 
 def test_favorite_update_keeps_full_catalog_beyond_public_limit(

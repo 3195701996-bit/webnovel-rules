@@ -30,6 +30,9 @@ def editions(libraries, monkeypatch):
         payload = dict(id=work["key"], source=work["source"], title=work["title"], volumes=[
             dict(id=i, name=n) for i,n in volumes], chapters=[
             dict(id=row[0], name=row[1], group=row[2] if len(row)>2 else "") for row in chapters])
+        if work["source"] == "mangadex":
+            for chapter in payload["chapters"]:
+                chapter["release"] = {"language": "zh"}
         path.write_text(json.dumps(dict(ts=time.time(), data=payload)))
     return client, catalog
 

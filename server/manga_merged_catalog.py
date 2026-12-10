@@ -58,8 +58,8 @@ def _edition_choices(member, local):
 def _group_key(section, choice):
     name = state._manga_chapter_name_key(choice["label"])
     ordinal = manga_source_migration.ordinal(name)
-    group = state._manga_chapter_name_key(choice["group"])
-    if group in ("默认", "默認", "default", "正篇", "正片", "本篇", "主线", "主線"):
+    group = state._manga_group_name_key(choice["group"])
+    if group == "default":
         group = ""
     return section, group, ordinal or name
 

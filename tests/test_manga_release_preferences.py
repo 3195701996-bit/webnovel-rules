@@ -168,6 +168,7 @@ def test_release_with_missing_local_media_cannot_borrow_other_translation():
     for field in ({"release_slot": '["","3"]'}, {"release": {"language": "zh"}}):
         current = state._MangaChapterIndex([{"id": "preferred", "name": "3", **field}])
         assert current.legacy_id("preferred", saved) is None
+        assert saved.legacy_id("alternate", current) is None
 
 
 def test_refresh_legacy_catalog_only_on_request(isolated_comic_library, monkeypatch):

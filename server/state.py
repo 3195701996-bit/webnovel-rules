@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import threading
 import time
 import unicodedata
@@ -2074,7 +2075,7 @@ def _manga_catalog_invalidate(source, comic_id):
         _manga_chapters_cache.pop(key, None)
 
 
-def _manga_save_checked_catalog(source, comic_id, chapters):
+def _manga_save_checked_catalog(source, comic_id, chapters, *, download_metadata=None):
     """Persist a verified chapter generation without marking old detail metadata fresh."""
     from engine.manga.base import Chapter
     episodes, volumes = _sort_split_chapters([
@@ -2084,17 +2085,24 @@ def _manga_save_checked_catalog(source, comic_id, chapters):
     if not episodes and not volumes:
         return
     timestamp = time.time()
-    atomic_write(os.path.join(MANGA_CACHE_DIR, source, comic_id, "_favorites_catalog.json"),
-                 {"ts": timestamp, "data": {"chapters": episodes, "volumes": volumes}})
+    snapshot = {"ts": timestamp, "data": {"chapters": episodes, "volumes": volumes}}
+    if download_metadata:
+        snapshot["download_metadata"] = download_metadata
+    atomic_write(os.path.join(MANGA_CACHE_DIR, source, comic_id, "_favorites_catalog.json"), snapshot)
     _manga_catalog_publish(source, comic_id, volumes + episodes, timestamp)
 
 
 def _manga_newer_checked_catalog(source, comic_id, timestamp):
+    paths = (os.path.join(MANGA_CACHE_DIR, alias, comic_id, "_favorites_catalog.json")
+             for alias in manga_source_aliases(source))
+    return _latest_checked_manga_catalog(paths, timestamp)
+
+
+def _latest_checked_manga_catalog(paths, timestamp):
     candidates = []
-    for alias in manga_source_aliases(source):
+    for path in paths:
         try:
-            with open(os.path.join(MANGA_CACHE_DIR, alias, comic_id,
-                                   "_favorites_catalog.json"), encoding="utf-8") as stream:
+            with open(path, encoding="utf-8") as stream:
                 snapshot = json.load(stream)
             stamp = float(snapshot.get("ts") or 0)
             data = snapshot.get("data") or {}
@@ -2631,12 +2639,20 @@ def _manga_chapter_name_key(value):
     return " ".join(unicodedata.normalize("NFKC", str(value or "")).split()).casefold()
 
 
+def _manga_group_name_key(value):
+    group = _manga_chapter_name_key(value)
+    if group in ("默认", "默認", "default", "正篇", "正片", "本篇", "主线", "主線"):
+        return "default"
+    return group
+
+
 class _MangaChapterIndex:
     """Exact IDs include unnamed and archived rows. None marks a conflicting binding."""
 
     def __init__(self, rows):
         self.name_by_id = {}
         self.id_by_name = {}
+        self.group_by_id = {}
         self.release_ids = set()
         for row in rows:
             chapter_id = str(row.get("id") or "") if isinstance(row, dict) else ""
@@ -2644,6 +2660,9 @@ class _MangaChapterIndex:
                 continue
             if row.get("release") or row.get("release_slot"):
                 self.release_ids.add(chapter_id)
+            group = _manga_group_name_key(row.get("group"))
+            if group and self.group_by_id.setdefault(chapter_id, group) != group:
+                self.group_by_id[chapter_id] = None
             name = _manga_chapter_name_key(row.get("name"))
             previous = self.name_by_id.setdefault(chapter_id, "")
             if row.get("local_archive") or (name and previous not in ("", name)):
@@ -2662,8 +2681,14 @@ class _MangaChapterIndex:
             return None
         old_id = saved.id_by_name.get(name)
         if (not old_id or saved.name_by_id.get(old_id) != name
-                or old_id in self.name_by_id or chapter_id in saved.name_by_id):
+                or old_id in self.name_by_id or chapter_id in saved.name_by_id
+                or old_id in saved.release_ids):
             return None  # A surviving exact ID already owns that binding.
+        current_group = self.group_by_id.get(chapter_id, "")
+        saved_group = saved.group_by_id.get(old_id, "")
+        if (current_group is None or saved_group is None
+                or (current_group and saved_group and current_group != saved_group)):
+            return None
         if old_id not in (".", "..") and re.fullmatch(r"[A-Za-z0-9_.-]{1,240}", old_id):
             return old_id
         return None
@@ -2677,10 +2702,12 @@ def _manga_media_bases(source, comic_id):
 
 def _manga_metadata_revision(path):
     try:
-        stat = os.stat(path)
-        return path, (stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+        info = os.lstat(path)
+        if stat.S_ISREG(info.st_mode):
+            return path, (info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size)
     except OSError:
-        return path, None
+        pass
+    return path, None
 
 
 @lru_cache(maxsize=32)
@@ -2765,7 +2792,7 @@ def _manga_media_root(source, comic_id, chapter_id=None):
 
 
 @lru_cache(maxsize=32)
-def _manga_reader_chapter_index(source, comic_id, detail_revisions, checked_revisions):
+def _manga_reader_chapter_index(detail_revisions, checked_revisions):
     # A usable requested-source catalog is authoritative. Fall back as a whole
     # when only the other transport has a catalog; never mix two ID namespaces.
     payload = None
@@ -2783,8 +2810,8 @@ def _manga_reader_chapter_index(source, comic_id, detail_revisions, checked_revi
         except (TypeError, ValueError):
             pass
         break
-    if any(rev is not None for _, rev in checked_revisions):
-        payload = _manga_newer_checked_catalog(source, comic_id, timestamp) or payload
+    checked = (path for path, revision in checked_revisions if revision is not None)
+    payload = _latest_checked_manga_catalog(checked, timestamp) or payload
     rows = []
     if isinstance(payload, dict):
         for field in ("chapters", "volumes"):
@@ -2793,15 +2820,16 @@ def _manga_reader_chapter_index(source, comic_id, detail_revisions, checked_revi
     return _MangaChapterIndex(rows)
 
 
+def _manga_current_chapter_index(cache_bases):
+    def revisions(filename):
+        return tuple(_manga_metadata_revision(os.path.join(base, filename)) for base in cache_bases)
+    return _manga_reader_chapter_index(revisions("_info_full.json"), revisions("_favorites_catalog.json"))
+
+
 def _manga_reader_ids(source, comic_id, chapter_id, bases, saved):
     candidates = [chapter_id]
     if source != "komga" and saved.id_by_name and chapter_id not in saved.name_by_id:
-        details = tuple(_manga_metadata_revision(os.path.join(base, "_info_full.json"))
-                        for root, base in bases if root == MANGA_CACHE_DIR)
-        checked = tuple(_manga_metadata_revision(os.path.join(
-            MANGA_CACHE_DIR, alias, comic_id, "_favorites_catalog.json"))
-            for alias in manga_source_aliases(source))
-        current = _manga_reader_chapter_index(source, comic_id, details, checked)
+        current = _manga_current_chapter_index([base for root, base in bases if root == MANGA_CACHE_DIR])
         old_id = current.legacy_id(chapter_id, saved)
         if old_id:
             candidates.append(old_id)
@@ -3467,6 +3495,7 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         cur_chapters = None
         _update_time = ""
         release_fields = {}
+        download_metadata = None
         # force_refresh：跳过快照缓存，直接源站（批量一键检查用）
         _dl_info = (os.path.join(MANGA_DOWNLOADS_DIR, source, comic_id,
                                  "_info.json") if not force_refresh else "")
@@ -3525,6 +3554,10 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         if cur_chapters is None:
             # R57: 统一网页渲染(copy4000 域, 稳定); copymanga 与 web 同库
             d = ad.comic_info(comic_id)
+            if _mobile and source in ("copymanga", "copymanga_web"):
+                download_metadata = dict(source=source, comic_id=comic_id, transport="copymanga",
+                                         title=getattr(d, "title", ""), cover=getattr(d, "cover", ""),
+                                         content_topics=getattr(d, "content_topics", []))
             announced = str(getattr(d, "publisher_next_date", "") or "")
             try:
                 from datetime import date
@@ -3582,7 +3615,7 @@ def _manga_check_one(source, comic_id, force_refresh=False):
         catalog_warning = ""
         if force_refresh:
             try:
-                _manga_save_checked_catalog(source, comic_id, cur_chapters)
+                _manga_save_checked_catalog(source, comic_id, cur_chapters, download_metadata=download_metadata)
             except Exception as exc:
                 print(f"[manga-check] 目录快照保存失败: {type(exc).__name__}", flush=True)
                 catalog_warning = "源站检查成功，但新目录未能保存，请检查存储后重试。"
