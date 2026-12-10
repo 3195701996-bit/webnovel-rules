@@ -96,6 +96,53 @@ class OfflineMangaNextUnreadTest {
         assertEquals("new", catalog.resolveReadId("old", "第2话"))
     }
 
+    @Test fun fullCatalogRecoversExactDiskChaptersWithoutPromotingReaderCache() {
+        manifest("copymanga", listOf("old" to "第41话"), setOf("old")) { it.put("group", "初版") }
+        val book = File(tmp.root, "manga/downloads/copymanga/book")
+        val cache = File(tmp.root, "manga/_cache/copymanga/book")
+        val page = File(book, "old/0000.jpg").readBytes()
+        for (id in listOf("volume", "new", "short", "old.repair_old")) {
+            File(book, id).apply { mkdirs() }.resolve("0000.jpg").writeBytes(page)
+        }
+        File(cache, "preview").apply { mkdirs() }.resolve("0000.jpg").writeBytes(page)
+        val file = File(cache, "_info_full.json")
+        val snapshot = """{"data":{"title":"测绘集","volumes":[{"id":"volume","name":"上册"}],
+            "chapters":[{"id":"new","name":"第41话","group":"修订版"},
+            {"id":"short","name":"第42话","download_page_count":2},{"id":"preview","name":"第43话"}]}}"""
+        file.writeText(snapshot)
+        fun catalog() = OfflineStore.mangaFileCatalog(tmp.root, "copymanga", "book")
+        val recovered = catalog()
+        assertEquals(listOf("volume", "old", "new"), recovered.readingChapters.map { it.id })
+        assertEquals(listOf("volume", "old", "new", "short", "preview"), recovered.recordedChapters.map { it.id })
+        assertEquals(listOf("上册", "第41话", "第41话"), recovered.readingChapters.map { it.label })
+        assertEquals(setOf("初版", "修订版"), recovered.readingChapters.drop(1).map { it.group }.toSet())
+        assertNull(recovered.resolveReadId("", "第41话"))
+        assertNull(recovered.resolveReadId("preview", "第43话"))
+        assertEquals("volume", recovered.resolveReadId("", "上册"))
+        assertEquals("测绘集", OfflineStore.diskManga(tmp.root, "copymanga", "book")?.title)
+        file.writeText(snapshot.replace("上册", "上册修订"))
+        assertEquals("上册修订", catalog().readingChapters.first().label)
+        assertSame(catalog(), catalog())
+    }
+
+    @Test fun compatibleFragmentsNeedAllExpectedPagesAndTheSameId() {
+        val name = listOf("v" to "第一卷")
+        manifest("copymanga", name, setOf("v")) { it.put("download_page_count", 3) }
+        manifest("copymanga_web", name, emptySet())
+        val canonical = File(tmp.root, "manga/downloads/copymanga/book/v")
+        val legacy = File(tmp.root, "manga/downloads/copymanga_web/book/v").apply { mkdirs() }
+        val page = File(canonical, "0000.jpg").readBytes()
+        File(legacy, "0002.jpg").writeBytes(page)
+        fun catalog() = OfflineStore.mangaFileCatalog(tmp.root, "copymanga", "book")
+        assertTrue(catalog().chapters.isEmpty())
+        File(legacy, "0001.jpg").writeBytes(page)
+        OfflineStore.invalidateMangaIndex(tmp.root, "copymanga", "book")
+        assertEquals(listOf(File(canonical, "0000.jpg"), File(legacy, "0001.jpg"), File(legacy, "0002.jpg")),
+            catalog().chapters.single().second)
+        manifest("copymanga_web", name, emptySet()) { it.put("download_page_count", 4) }
+        assertTrue(catalog().chapters.isEmpty())
+    }
+
     @Test fun onlyIdentityAliasesOfTheSameWorkCanSupplyReadHistory() {
         assertTrue(OfflineStore.matchesMangaHistoryKey("copymanga_web:series:one", "copymanga", "series:one"))
         assertTrue(OfflineStore.matchesMangaHistoryKey("jm:JM 0123", "jm", "0123"))

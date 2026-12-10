@@ -13,6 +13,8 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -173,52 +175,76 @@ internal fun DetailAccentScaffold(cover: DetailCover, revision: Any? = null, top
     }
 }
 
+private data class DiskMangaDetailData(
+    val book: OfflineStore.OfflineManga,
+    val chapters: List<MangaChapter>,
+    val unread: Int?,
+    val resume: MangaShortcutPosition?,
+    val claimed: Boolean,
+    val missingPosition: Boolean,
+)
+
+private fun diskMangaDetail(root: java.io.File, source: String, comic: String): DiskMangaDetailData? {
+    val book = OfflineStore.diskManga(root, source, comic) ?: return null
+    val catalog = OfflineStore.mangaFileCatalog(root, source, comic)
+    val history = try { OfflineStore.mangaFileHistory(root, source, comic, catalog) }
+    catch (error: kotlinx.coroutines.CancellationException) { throw error }
+    catch (_: Exception) { null }
+    val widget = runCatching { WidgetDiskReading.latest(root) }.getOrNull()?.takeIf {
+        it.manga && OfflineStore.matchesMangaHistoryKey(it.key, source, comic) && it.ts > (history?.timestamp ?: 0.0)
+    }
+    val cursor = widget?.let { MangaShortcutPosition.from(it.record) } ?: history?.position
+    val resume = cursor?.let(catalog::readablePosition)
+    return DiskMangaDetailData(book, catalog.readingChapters, history?.let { book.chapterCount - it.readIds.size },
+        resume, widget == null && history?.claimed == true, cursor != null && resume == null)
+}
+
 @Composable
 internal fun DiskMangaAccentDetail(source: String, comic: String, onBack: () -> Unit,
                                    onActivity: (String) -> Unit, onReconnect: () -> Unit, onReread: () -> Unit,
                                    onPrivateRead: ((String?, Int) -> Unit)? = null, onRead: (String?, Int) -> Unit) {
-    val ctx = LocalContext.current
-    var book by remember(source, comic) { mutableStateOf<OfflineStore.OfflineManga?>(null) }
-    var loading by remember(source, comic) { mutableStateOf(true) }
-    var badge by remember(source, comic) { mutableStateOf("") }
-    var claim by remember(source, comic) { mutableStateOf<MangaShortcutPosition?>(null) }
-    LaunchedEffect(source, comic) {
-        val (copy, history) = withContext(Dispatchers.IO) {
-            val root = OfflineStore.runtimeDir(ctx)
-            val copy = OfflineStore.diskManga(root, source, comic)
-            val history = copy?.let {
-                val catalog = OfflineStore.mangaFileCatalog(root, source, comic)
-                try { OfflineStore.mangaFileHistory(root, source, comic, catalog) }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { null }
-            }
-            copy to history
-        }
-        if (copy != null) badge = history?.let { "本地未读 ${copy.chapterCount - it.readIds.size} 话" } ?: "本地已读记录暂不可用"
-        claim = history?.claimedPosition
-        book = copy
-        loading = false
-    }
+    val root = OfflineStore.runtimeDir(LocalContext.current)
     DetailAccentScaffold(DetailCover.Manga(source, comic)) { pad ->
-        Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            TextButton(onClick = onBack) { Text("← 返回") }
-            book?.let {
-                ReadingPageTitle(ActivityBook("manga", comic, source), it.title)
-                Text(it.title, style = MaterialTheme.typography.headlineSmall)
-                Text(it.label)
-                Text(badge, Modifier.testTag("disk_manga_unread"))
-                val position = claim
-                Button(onClick = { onRead(position?.id, position?.page ?: 1) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("manga_read_primary")) {
-                    Text(if (position == null) "阅读本地漫画" else "从认领位置续读 · 第 ${position.page} 页")
+        OfflineFileContent(source to comic, { diskMangaDetail(root, source, comic) }) { detail ->
+            if (detail != null) ReadingPageTitle(ActivityBook("manga", comic, source), detail.book.title)
+            LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("disk_manga_catalog"),
+                contentPadding = PaddingValues(16.dp)) {
+                item {
+                    TextButton(onClick = onBack) { Text("← 返回") }
+                    detail?.let {
+                        val copy = detail.book
+                        Text(copy.title, style = MaterialTheme.typography.headlineSmall)
+                        Text(copy.label)
+                        Text(detail.unread?.let { "本地未读 $it 话" } ?: "本地已读记录暂不可用", Modifier.testTag("disk_manga_unread"))
+                        val resume = detail.resume
+                        Button(enabled = !detail.missingPosition, onClick = { onRead(resume?.id, resume?.page ?: 1) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("manga_read_primary")) {
+                            Text(when {
+                                detail.missingPosition -> "原阅读位置不可用，请从目录选章"
+                                resume == null -> "阅读本地漫画"
+                                detail.claimed -> "从认领位置续读 · 第 ${resume.page} 页"
+                                else -> "继续阅读 ${resume.label} · 第 ${resume.page} 页"
+                            })
+                        }
+                        onPrivateRead?.let { open ->
+                            PrivateReadingEntry(detail.chapters.isNotEmpty()) { open(resume?.id, resume?.page ?: 1) }
+                        }
+                        BookActivityEntry { onActivity(copy.title) }
+                        DiskRetentionEntry(onReconnect)
+                        TextButton(onClick = onReread) { Text("从本地首话重读") }
+                        Text("本地目录", style = MaterialTheme.typography.titleMedium)
+                    } ?: Text("本机没有可读的漫画内容")
                 }
-                onPrivateRead?.let { open ->
-                    PrivateReadingEntry(it.chapterCount > 0) { open(position?.id, position?.page ?: 1) }
+                items(detail?.chapters.orEmpty(), key = { it.id }) { chapter ->
+                    TextButton(onClick = { onRead(chapter.id, 1) },
+                        modifier = Modifier.fillMaxWidth().testTag("disk_manga_chapter:${chapter.id}")) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(chapter.label)
+                            if (chapter.group.isNotBlank()) Text(chapter.group, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
-                BookActivityEntry { onActivity(it.title) }
-                DiskRetentionEntry(onReconnect)
-                TextButton(onClick = onReread) { Text("从本地首话重读") }
-            } ?: Text(if (loading) "正在读取本地书库…" else "本机没有可读的漫画内容")
+            }
         }
     }
 }

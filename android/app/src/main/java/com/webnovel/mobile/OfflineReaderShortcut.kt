@@ -146,9 +146,6 @@ internal fun offlineManga(root: File, source: String, comic: String, cursor: Man
     } else comic
     OfflineStore.invalidateMangaIndex(root, source, diskId)
     val catalog = OfflineStore.mangaFileCatalog(root, source, diskId)
-    val matched = catalog.resolveReadId(cursor.id, if (cursor.id.isBlank()) cursor.label else "") ?: return unavailableOffline
-    val page = cursor.page
-    val pages = catalog.chapters.singleOrNull { it.first == matched }?.second ?: return unavailableOffline
-    if (page !in 1..pages.size) return unavailableOffline
-    return ShortcutResult.Open(Dest.OfflineManga(source, diskId, matched, page))
+    val matched = catalog.readablePosition(cursor) ?: return unavailableOffline
+    return ShortcutResult.Open(Dest.OfflineManga(source, diskId, matched.id, matched.page))
 }

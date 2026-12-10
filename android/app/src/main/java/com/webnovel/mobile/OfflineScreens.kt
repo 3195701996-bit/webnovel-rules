@@ -106,7 +106,7 @@ internal data class OfflineShelfData(
 }
 
 @Composable
-private fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Composable (T) -> Unit) {
+internal fun <T> OfflineFileContent(identity: Any, read: () -> T, content: @Composable (T) -> Unit) {
     key(identity) {
         var attempt by remember { mutableIntStateOf(0) }
         val result by produceState<Result<T>?>(null, attempt) {

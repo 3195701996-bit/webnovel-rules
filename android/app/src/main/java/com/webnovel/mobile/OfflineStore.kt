@@ -57,9 +57,10 @@ object OfflineStore {
                 buildString {
                     append(comic.absolutePath).append(':')
                     append(comic.lastModified()).append(':').append(comic.exists())
-                    val manifest = File(comic, "_info.json")
-                    append("|manifest:").append(manifest.length()).append('@')
-                        .append(manifest.lastModified())
+                    for (name in listOf("_info.json", "_info_full.json")) {
+                        val manifest = File(comic, name)
+                        append('|').append(manifest.length()).append('@').append(manifest.lastModified())
+                    }
                 }
             }
         }
@@ -549,11 +550,12 @@ object OfflineStore {
     }
 
     private fun diskManga(rootDir: File, source: String, comicId: String, titles: Map<String, String>): OfflineManga? {
-        val chapters = mangaFileCatalog(rootDir, source, comicId).chapters
+        val catalog = mangaFileCatalog(rootDir, source, comicId)
+        val chapters = catalog.chapters
         if (chapters.isEmpty()) return null
         val title = mangaSourceAliases(source).asSequence()
             .mapNotNull { titles["$it|$comicId"]?.takeIf(String::isNotBlank) }
-            .firstOrNull() ?: comicId
+            .firstOrNull { it != comicId } ?: catalog.bookTitle.ifBlank { comicId }
         return OfflineManga(
             source = source,
             comicId = comicId,
@@ -579,13 +581,15 @@ object OfflineStore {
         val rightToLeft: Boolean = false,
         private val groups: Map<String, String> = emptyMap(),
         private val exactIds: Set<String> = emptySet(),
+        val bookTitle: String = "",
     ) {
         val readingChapters by lazy {
             chapters.map { (id, _) -> MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty()) }
         }
         val recordedChapters by lazy {
-            val known = labels.map { (id, label) -> MangaChapter(stableId(id), label, groups[id].orEmpty()) }
-            (known + readingChapters).distinctBy { it.id }
+            labels.keys.filter { stableId(it) == it }.map { id ->
+                MangaChapter(id, labels[id].orEmpty(), groups[id].orEmpty())
+            }
         }
         private val localIds by lazy { chapters.mapTo(HashSet()) { it.first } }
         // Include undownloaded manifest rows when deciding whether an old label is unique.
@@ -595,6 +599,12 @@ object OfflineStore {
         }
 
         private fun stableId(id: String) = if (id in localIds) id else aliases[id] ?: id
+
+        fun readablePosition(cursor: MangaShortcutPosition): MangaShortcutPosition? {
+            val id = resolveReadId(cursor.id, if (cursor.id.isBlank()) cursor.label else "") ?: return null
+            val pages = chapters.firstOrNull { it.first == id }?.second ?: return null
+            return if (cursor.page in 1..pages.size) cursor.copy(id = id, label = labels[id].orEmpty().ifBlank { id }) else null
+        }
 
         fun resolveReadId(id: String, label: String): String? {
             val stable = stableId(id)
@@ -616,7 +626,10 @@ object OfflineStore {
     internal fun canonicalMangaId(source: String, id: String): String =
         if (source == "jm") jmBookNumber.matchEntire(id.trim())?.groupValues?.get(1) ?: id.trim() else id
 
-    internal data class MangaFileHistory(val readIds: Set<String>, val claimedPosition: MangaShortcutPosition?)
+    internal data class MangaFileHistory(val readIds: Set<String>, val position: MangaShortcutPosition?,
+                                         val timestamp: Double = 0.0, val claimed: Boolean = false) {
+        val claimedPosition get() = position.takeIf { claimed }
+    }
     private data class FileCursor(val at: Double, val claimed: Boolean, val position: MangaShortcutPosition)
 
     /** Read the shared history as a stream. Only the selected work contributes read IDs. */
@@ -643,7 +656,8 @@ object OfflineStore {
             reader.endObject()
             check(reader.peek() == JsonToken.END_DOCUMENT)
         }
-        return MangaFileHistory(ids, newest?.takeIf { it.claimed }?.position)
+        return MangaFileHistory(ids, newest?.position?.takeIf { it.id.isNotBlank() || it.label.isNotBlank() },
+            newest?.at ?: 0.0, newest?.claimed == true)
     }
 
     private fun readMangaHistoryRow(reader: JsonReader, record: (String, String) -> Unit): FileCursor {
@@ -702,25 +716,56 @@ object OfflineStore {
             val alias: String,
             val dir: File,
             val metadata: Map<String, MangaChapterMetadata>,
+            val full: Map<String, MangaChapterMetadata>,
+            val directories: Set<String>,
             val legacyCache: Boolean,
             val direction: String?,
+            val title: String,
         )
-        data class Candidate(val root: MangaRoot, val pages: List<File>)
 
         val mangaDir = File(rootDir, "manga")
-        val roots = mangaSourceAliases(source).flatMap { alias ->
+        val aliases = mangaSourceAliases(source)
+        val cacheRoot = MangaCacheLocation.rootFor(rootDir)
+        if (aliases.none { alias ->
+                File(mangaDir, "downloads/$alias/$comicId").isDirectory ||
+                    File(cacheRoot, "$alias/$comicId/_info.json").isFile
+            }) return MangaFileCatalog(emptyList(), emptyMap(), emptyMap())
+        val roots = aliases.flatMap { alias ->
             listOf(
                 File(mangaDir, "downloads/$alias/$comicId") to false,
-                File(MangaCacheLocation.rootFor(rootDir), "$alias/$comicId") to true,
+                File(cacheRoot, "$alias/$comicId") to true,
             ).mapNotNull { (dir, legacyCache) ->
                 if (!dir.isDirectory) return@mapNotNull null
                 val manifest = readJson(File(dir, "_info.json"))
-                MangaRoot(alias, dir, chapterMetadata(dir, manifest), legacyCache, manifest?.optString("page_direction"))
+                val full = readJson(File(dir, "_info_full.json"))?.optJSONObject("data")
+                val saved = chapterMetadata(dir, manifest)
+                val directories = if (legacyCache && saved.isEmpty()) emptySet() else dir.listFiles().orEmpty().asSequence()
+                    .filter { (!legacyCache || it.name in saved) && !it.name.endsWith(".repair_old") && it.isDirectory }
+                    .map { it.name }.toSet()
+                MangaRoot(alias, dir, saved, chapterMetadata(dir, full, fullCatalog = true),
+                    directories, legacyCache, manifest?.optString("page_direction")?.takeIf(String::isNotBlank)
+                        ?: full?.optString("page_direction"),
+                    manifest?.optString("title").orEmpty().ifBlank { full?.optString("title").orEmpty() })
             }
         }
-        // Use one persisted catalog where available, but gather media from both legacy roots.
+        // Download manifests own their IDs. Cached catalogs can fill missing fields by exact ID.
         val metadata = LinkedHashMap<String, MangaChapterMetadata>()
         roots.forEach { root -> root.metadata.forEach { (id, row) -> metadata.putIfAbsent(id, row) } }
+        val declaredIds = metadata.keys.toSet()
+        roots.forEach { root ->
+            root.full.forEach { (id, hint) ->
+                val saved = metadata[id]
+                metadata[id] = when {
+                    saved == null -> hint
+                    else -> {
+                        val named = if (saved.sortName.isBlank() || saved.sortName == id) hint else saved
+                        named.copy(ordinal = saved.ordinal, group = saved.group.ifBlank { hint.group },
+                            isVolume = named.isVolume || (hint.isVolume && named.sortName == hint.sortName),
+                            exactIdOnly = saved.exactIdOnly || hint.exactIdOnly)
+                    }
+                }
+            }
+        }
         // Old CopyManga APP/Web adapters may persist different chapter IDs for the
         // same source chapter. Match their persisted Unicode-normalized labels, but
         // only when each alias has at most one row for that label; duplicate labels
@@ -730,42 +775,48 @@ object OfflineStore {
         val ambiguousNames = mutableSetOf<String>()
         val exactIds = mutableSetOf<String>()
         roots.forEach { root ->
-            root.metadata.forEach { (id, row) ->
+            for ((id, row) in root.metadata.asSequence() + root.full.asSequence()) {
                 if (row.exactIdOnly) exactIds.add(id)
                 val name = mangaChapterIdentityName(row.sortName)
                 if (name.isNotEmpty()) {
+                    val chosenName = mangaChapterIdentityName(metadata[id]?.sortName.orEmpty())
+                    if (chosenName != name) {
+                        ambiguousNames.add(chosenName)
+                        ambiguousNames.add(name)
+                    }
                     val ids = idsByNameAndAlias.getOrPut(name) { mutableMapOf() }
                         .getOrPut(root.alias) { mutableSetOf() }
                     ids.add(id)
                     val group = mangaGroupIdentityName(row.group)
                     val previousGroup = if (group.isEmpty()) null else groupByName.putIfAbsent(name, group)
-                    if (row.exactIdOnly || ids.size > 1 || (previousGroup != null && previousGroup != group)) {
+                    if (id !in declaredIds || row.exactIdOnly || ids.size > 1 || (previousGroup != null && previousGroup != group)) {
                         ambiguousNames.add(name)
                     }
                 }
             }
         }
-        val ids = LinkedHashSet<String>()
-        roots.forEach { root ->
-            root.dir.listFiles().orEmpty().filter { it.isDirectory }
-                .sortedBy { it.name }.forEach { ids.add(it.name) }
-        }
-
+        val transports = roots.groupBy { it.alias }
+        val ids = roots.flatMap { it.directories }.toSortedSet()
         val out = ids.mapNotNull { chapterId ->
-            val candidates = roots.mapNotNull { root ->
-                // `_cache` also contains ordinary online reader cache. Only promote
-                // chapters explicitly present in its legacy download manifest.
-                if (root.legacyCache && chapterId !in root.metadata) return@mapNotNull null
-                val dir = File(root.dir, chapterId).takeIf(File::isDirectory)
-                    ?: return@mapNotNull null
-                val pages = completeChapterPages(dir, root.metadata[chapterId]?.expectedPageCount)
-                pages.takeIf(List<File>::isNotEmpty)?.let { Candidate(root, it) }
+            val counts = mutableSetOf<Int>()
+            val copies = mutableListOf<MangaPageCopy>()
+            for (transport in transports.values) {
+                val hintedCounts = transport.mapNotNull { it.full[chapterId]?.expectedPageCount }.toSet()
+                val effective = mutableSetOf<Int>()
+                for (root in transport) {
+                    val declared = root.metadata[chapterId]
+                    val hasPagesDir = chapterId in root.directories
+                    if (declared == null && !hasPagesDir) continue
+                    val expected = declared?.expectedPageCount ?: root.full[chapterId]?.expectedPageCount
+                    val sizes = expected?.let(::setOf) ?: hintedCounts
+                    effective.addAll(sizes)
+                    if (!hasPagesDir) continue
+                    val pages = indexedChapterPages(File(root.dir, chapterId))
+                    if (pages.isNotEmpty()) copies += MangaPageCopy(pages, sizes.singleOrNull(), root.legacyCache)
+                }
+                counts.addAll(effective.ifEmpty { hintedCounts })
             }
-            candidates.maxWithOrNull(
-                compareBy<Candidate> { it.pages.size }
-                    .thenBy { if (!it.root.legacyCache) 1 else 0 }
-                    .thenBy { if (it.root.alias == canonicalMangaSource(source)) 1 else 0 },
-            )?.let { chapterId to it.pages }
+            readableChapterPages(copies, counts)?.let { chapterId to it }
         }
 
         val canonicalIds = roots.filter {
@@ -787,23 +838,23 @@ object OfflineStore {
             stableId to bestPages.second
         }
 
-        val sorted = if (source == "local_cbz") {
-            deduplicated.sortedWith(compareBy(
-                { if (metadata[it.first]?.isVolume == true) 0 else 1 },
-                { metadata[it.first]?.ordinal ?: Int.MAX_VALUE },
-            ))
-        } else deduplicated.sortedWith(compareBy<Pair<String, List<File>>>(
-            { metadata[it.first]?.let { row -> if (row.isVolume) 0 else 1 } ?: 1 },
-            { metadata[it.first]?.sortCategory ?: Int.MAX_VALUE },
-            { metadata[it.first]?.sortNumber ?: Double.POSITIVE_INFINITY },
-            { metadata[it.first]?.sortVolume ?: Double.POSITIVE_INFINITY },
-            { metadata[it.first]?.sortName ?: "" },
-            { metadata[it.first]?.ordinal ?: Int.MAX_VALUE },
-            { it.first },
-        ))
+        val volumeRank = { id: String -> if (metadata[id]?.isVolume == true) 0 else 1 }
+        val order = if (source == "local_cbz") {
+            compareBy(volumeRank, { id -> metadata[id]?.ordinal ?: Int.MAX_VALUE })
+        } else compareBy(volumeRank,
+            { id -> metadata[id]?.sortCategory ?: Int.MAX_VALUE },
+            { id -> metadata[id]?.sortNumber ?: Double.POSITIVE_INFINITY },
+            { id -> metadata[id]?.sortVolume ?: Double.POSITIVE_INFINITY },
+            { id -> metadata[id]?.sortName.orEmpty() },
+            { id -> metadata[id]?.ordinal ?: Int.MAX_VALUE },
+            { id -> id },
+        )
+        val pagesById = deduplicated.toMap()
+        val orderedIds = (metadata.keys + pagesById.keys).sortedWith(order)
+        val sorted = orderedIds.mapNotNull { id -> pagesById[id]?.let { id to it } }
         val direction = roots.firstNotNullOfOrNull { it.direction?.takeIf { d -> d == "rtl" || d == "ltr" } }
-        return MangaFileCatalog(sorted, metadata.mapValues { it.value.sortName }, aliasesById, direction == "rtl",
-            metadata.mapValues { it.value.group }, exactIds)
+        return MangaFileCatalog(sorted, orderedIds.associateWith { metadata[it]?.sortName.orEmpty() }, aliasesById, direction == "rtl",
+            metadata.mapValues { it.value.group }, exactIds, roots.firstOrNull { it.title.isNotBlank() }?.title.orEmpty())
     }
 
     private data class MangaChapterMetadata(
@@ -819,22 +870,26 @@ object OfflineStore {
     )
 
     /** Use the persisted source catalog for both completeness checks and volume-first reading. */
-    private fun chapterMetadata(comicDir: File, manifest: JSONObject?): Map<String, MangaChapterMetadata> {
-        return try {
-            val rows = manifest?.optJSONArray("chapters")
-                ?: return emptyMap()
-            buildMap {
+    private fun chapterMetadata(comicDir: File, manifest: JSONObject?, fullCatalog: Boolean = false): Map<String, MangaChapterMetadata> {
+        if (manifest == null) return emptyMap()
+        return buildMap {
+            val fields = if (fullCatalog) listOf("volumes", "chapters") else listOf("chapters")
+            for (field in fields) {
+                val rows = manifest.optJSONArray(field) ?: continue
                 for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
+                    if (row.isNull("id")) continue
                     val id = row.optString("id")
-                    if (id.isBlank()) continue
-                    val name = row.optString("name")
+                    if (id.isBlank() || containsKey(id)) continue
+                    val name = if (row.isNull("name")) "" else row.optString("name")
                     val sort = mangaChapterSortKey(name)
                     val count = row.optInt("download_page_count", 0).takeIf { it > 0 }
                     put(id, MangaChapterMetadata(
-                        ordinal = i,
+                        ordinal = size,
                         isVolume = if (comicDir.parentFile?.name == "local_cbz")
-                            isVolumeOnlyTitle(name.substringAfterLast('/')) else sort.first == 1 && sort.third.isFinite(),
+                            isVolumeOnlyTitle(name.substringAfterLast('/'))
+                        else (sort.first == 1 && sort.third.isFinite()) ||
+                            (field == "volumes" && !volumeMarker.containsMatchIn(name)),
                         expectedPageCount = count,
                         sortCategory = sort.first,
                         sortNumber = sort.second,
@@ -847,8 +902,6 @@ object OfflineStore {
                     ))
                 }
             }
-        } catch (_: Exception) {
-            emptyMap()
         }
     }
 
@@ -911,26 +964,42 @@ object OfflineStore {
         return Triple(1, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY)
     }
 
-    /** New manifests require the same complete, zero-based sequence as server.state. */
-    private fun completeChapterPages(chapterDir: File, expectedCount: Int?): List<File> {
+    private data class MangaPageCopy(val pages: Map<Int, File>, val expected: Int?, val cache: Boolean)
+
+    private fun indexedChapterPages(dir: File): Map<Int, File> {
         val pages = sortedMapOf<Int, File>()
-        for (file in chapterDir.listFiles().orEmpty().sortedBy { it.name }) {
+        for (file in dir.listFiles().orEmpty().sortedBy { it.name }) {
             val index = pageIndex(file.name) ?: continue
-            if (isReadableImage(file) && index !in pages) pages[index] = file
+            if (index !in pages && isReadableImage(file)) pages[index] = file
         }
-        if (pages.isEmpty()) return emptyList()
-        // Even legacy manifests without an authoritative page count must reject
-        // provable interior gaps. Otherwise a partial download such as 0000, 0002
-        // is incorrectly exposed as a complete offline chapter.
-        if (pages.keys.withIndex().any { (position, page) -> page != position }) {
-            return emptyList()
-        }
-        if (expectedCount != null && pages.size != expectedCount) return emptyList()
-        return pages.values.toList()
+        return pages
     }
 
+    /** Prefer a verified complete copy, then join only fragments with compatible page counts. */
+    private fun readableChapterPages(copies: List<MangaPageCopy>, counts: Set<Int>): List<File>? {
+        fun complete(pages: Map<Int, File>, expected: Int?) = pages.isNotEmpty() &&
+            (expected == null || pages.size == expected) && pages.keys.withIndex().all { (i, page) -> i == page }
+
+        if (copies.isEmpty()) return null
+        val preferred = copies.sortedWith(compareByDescending<MangaPageCopy> { it.pages.size }.thenBy { it.cache })
+        val verified = preferred.firstOrNull { it.expected != null && complete(it.pages, it.expected) }
+        if (verified != null) return verified.pages.values.toList()
+        if (counts.size > 1) return null
+        val expected = counts.singleOrNull()
+        val longest = preferred.first()
+        if (complete(longest.pages, expected)) {
+            val coversAll = expected != null || preferred.all { longest.pages.keys.containsAll(it.pages.keys) }
+            if (coversAll) return longest.pages.values.toList()
+        }
+        val merged = sortedMapOf<Int, File>()
+        for (copy in preferred) copy.pages.forEach { (i, page) -> merged.putIfAbsent(i, page) }
+        return merged.takeIf { complete(it, expected) }?.values?.toList()
+    }
+
+    private val pageFileName = Regex("^(\\d+)(?:\\.[^.]+)?$")
+
     internal fun pageIndex(name: String): Int? {
-        val match = Regex("^(\\d+)(?:\\.[^.]+)?$").matchEntire(name) ?: return null
+        val match = pageFileName.matchEntire(name) ?: return null
         return match.groupValues[1].toIntOrNull()
     }
 
@@ -1005,10 +1074,11 @@ internal fun mangaReadIdentityLabel(label: String): String {
 }
 
 /** Keep alias matching aligned with the server's NFKC/whitespace/case-fold key. */
+private val identityWhitespace = Regex("\\s+")
+
 private fun mangaChapterIdentityName(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFKC)
-        .trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-        .joinToString(" ").lowercase(Locale.ROOT)
+        .trim().replace(identityWhitespace, " ").lowercase(Locale.ROOT)
 
 private fun mangaGroupIdentityName(value: String): String = when (val key = mangaChapterIdentityName(value)) {
     "默认", "默認", "default", "正篇", "正片", "本篇", "主线", "主線" -> "default"

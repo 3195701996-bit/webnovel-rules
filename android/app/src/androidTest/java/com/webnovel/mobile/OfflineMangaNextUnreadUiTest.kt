@@ -67,7 +67,7 @@ class OfflineMangaNextUnreadUiTest {
         if (::files.isInitialized) files.deleteRecursively()
     }
 
-    private fun openReader(initialTitle: String = "第一卷 · 1/5") {
+    private fun openReader(initialTitle: String = "第一卷 · 1/5", chapterId: String? = null, page: Int = 1) {
         rule.activityRule.scenario.onActivity { activity ->
             val isolated = object : ContextWrapper(activity) {
                 override fun getFilesDir(): File = files
@@ -77,7 +77,7 @@ class OfflineMangaNextUnreadUiTest {
                 val holder = rememberSaveableStateHolder()
                 CompositionLocalProvider(LocalContext provides isolated) {
                     if (open) holder.SaveableStateProvider("offline-series") {
-                        OfflineMangaReaderScreen("copymanga", "series", loader) { open = false }
+                        OfflineMangaReaderScreen("copymanga", "series", loader, chapterId, page) { open = false }
                     } else Button(onClick = { open = true }) { Text("重新打开") }
                 }
             }
@@ -164,6 +164,138 @@ class OfflineMangaNextUnreadUiTest {
         at("第41话 · 2/2")
         checkColor(false)
         rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+    }
+
+    @Test fun legacyCursorReopensRecoveredVolumeAtSecondPage() {
+        val dir = File(files, "runtime/manga/downloads/copymanga/series")
+        val media = File(dir, "opaque-id").apply { mkdirs() }
+        val cache = File(files, "runtime/manga/_cache/copymanga/series").apply { mkdirs() }
+        File(cache, "_info_full.json").writeText("""{"data":{"volumes":[{"id":"opaque-id","name":"上册","download_page_count":2}]}}""")
+        for ((i, color) in listOf(android.graphics.Color.RED, android.graphics.Color.GREEN).withIndex()) {
+            val bitmap = Bitmap.createBitmap(240, 900, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(color)
+            File(media, "000$i.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        val pos = MangaShortcutPosition.from(JSONObject().put("pos", "上册 P2"))
+        val result = offlineManga(File(files, "runtime"), "copymanga", "series", pos)
+        val dest = (result as ShortcutResult.Open).dest as Dest.OfflineManga
+        assertEquals("opaque-id", dest.chapterId)
+        assertEquals(2, dest.page)
+        openReader("上册 · 3/6", dest.chapterId, dest.page)
+        rule.waitUntil(10_000) {
+            val pixels = rule.onNodeWithContentDescription("0001.png").captureToImage().toPixelMap()
+            val center = pixels[pixels.width / 2, pixels.height / 2]
+            center.green > 0.9f && center.red < 0.1f
+        }
+    }
+
+    private fun openDiskDetail() {
+        rule.activityRule.scenario.onActivity { activity ->
+            val isolated = object : ContextWrapper(activity) { override fun getFilesDir(): File = files }
+            activity.setContent {
+                var reader by remember { mutableStateOf<Dest.OfflineManga?>(null) }
+                CompositionLocalProvider(LocalContext provides isolated) {
+                    val entry = reader
+                    if (entry == null) DiskMangaAccentDetail("copymanga", "series", {}, {}, {}, {}) { id, page ->
+                        reader = Dest.OfflineManga("copymanga", "series", id, page)
+                    } else OfflineMangaReaderScreen(entry.source, entry.comicId, loader, entry.chapterId, entry.page) {
+                        reader = null
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun diskDetailResumesSavedPageAndLetsReaderPickAnotherChapter() {
+        val dir = File(files, "runtime/manga/downloads/copymanga/series")
+        File(dir, "e2/0001.jpg").writeBytes(SelfTestComic.makeJpeg(7))
+        history.writeText("""{"copymanga_web:series":{"pos":"第2话 P2","ts":1}}""")
+        openDiskDetail()
+        at("继续阅读 第2话 · 第 2 页")
+        rule.onNodeWithTag("manga_read_primary").tap()
+        at("第2话 · 4/5")
+        rule.onNodeWithContentDescription("0001.jpg").assertIsDisplayed()
+        rule.onNodeWithContentDescription("返回").tap()
+        val chapter = hasTestTag("disk_manga_chapter:e3")
+        rule.onNodeWithTag("disk_manga_catalog").performScrollToNode(chapter)
+        rule.onNode(chapter).tap()
+        at("第3话 · 5/5")
+        rule.onNodeWithContentDescription("0000.jpg").assertIsDisplayed()
+        val widget = File(files, "runtime/recent_widget_position.json")
+        rule.waitUntil(10_000) {
+            widget.isFile && JSONObject(widget.readText()).getJSONObject("record").optString("chapter_id") == "e3"
+        }
+        rule.onNodeWithContentDescription("返回").tap()
+        at("继续阅读 第3话 · 第 1 页")
+        assertEquals("""{"copymanga_web:series":{"pos":"第2话 P2","ts":1}}""", history.readText())
+    }
+
+    @Test fun removedSavedPageLeavesOtherDownloadedChaptersSelectable() {
+        history.writeText("""{"copymanga:series":{"chapter_id":"e4","pos":"第4话 P1","ts":200}}""")
+        val root = File(files, "runtime")
+        WidgetDiskReading.save(root, "copymanga:another-book", true,
+            JSONObject().put("chapter_id", "v1").put("pos", "第一卷 P1"))
+        openDiskDetail()
+        at("原阅读位置不可用，请从目录选章")
+        rule.onNodeWithTag("manga_read_primary").assertIsNotEnabled()
+        val available = hasTestTag("disk_manga_chapter:e2")
+        rule.onNodeWithTag("disk_manga_catalog").performScrollToNode(available)
+        rule.onNodeWithTag("disk_manga_chapter:e4").assertDoesNotExist()
+        rule.onNode(available).tap()
+        at("第2话 · 4/5")
+        rule.onNodeWithContentDescription("0.jpg").assertIsDisplayed()
+    }
+
+    @Test fun largeIncompleteManifestOpensLastChapterFromDiskDetail() {
+        val runtime = File(files, "runtime")
+        val book = File(runtime, "manga/downloads/copymanga/series")
+        book.deleteRecursively()
+        val full = JSONArray()
+        val jpg = SelfTestComic.makeJpeg(9)
+        val args = androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        val total = args.getString("scaleChapters")?.toInt() ?: 5_000
+        val repeats = args.getString("scaleWarmSamples")?.toInt() ?: 1
+        require(total in 1..10_000 && repeats in 1..100)
+        for (n in 1..total) {
+            val id = "unit-$n"
+            full.put(JSONObject().put("id", id).put("name", "第${n}话").put("download_page_count", 1))
+            File(book, id).apply { mkdirs() }.resolve("0000.jpg").writeBytes(jpg)
+        }
+        File(book, "_info.json").writeText("""{"chapters":[{"id":"unit-1","name":"第1话"}]}""")
+        File(runtime, "manga/_cache/copymanga/series").apply { mkdirs() }.resolve("_info_full.json")
+            .writeText(JSONObject().put("data", JSONObject().put("chapters", full)).toString())
+        val times = android.os.Bundle()
+        fun now() = android.os.SystemClock.elapsedRealtime()
+        val start = now()
+        openDiskDetail()
+        at("已下载 $total 话 · $total 张图")
+        times.putLong("detail_cold_ms", now() - start)
+        val pageMs = mutableListOf<Long>()
+        val returnMs = mutableListOf<Long>()
+        var sampledPss = android.os.Debug.getPss()
+        repeat(repeats) {
+            rule.onNodeWithTag("disk_manga_catalog").performScrollToIndex(total)
+            val open = now()
+            rule.onNodeWithTag("disk_manga_chapter:unit-$total").tap()
+            at("第${total}话 · $total/$total")
+            rule.waitUntil(10_000) {
+                val pixels = rule.onNodeWithContentDescription("0000.jpg").captureToImage().toPixelMap()
+                val c = pixels[pixels.width / 2, pixels.height / 4]
+                c.red > c.blue + 0.04f
+            }
+            pageMs.add(now() - open)
+            val back = now()
+            rule.onNodeWithContentDescription("返回").tap()
+            at("已下载 $total 话 · $total 张图")
+            returnMs.add(now() - back)
+            sampledPss = maxOf(sampledPss, android.os.Debug.getPss())
+        }
+        times.putString("last_page_ms", pageMs.joinToString(","))
+        times.putString("detail_return_ms", returnMs.joinToString(","))
+        times.putLong("sampled_pss_kib", sampledPss)
+        times.putString("sample_jpeg_sha256", sha256(jpg).joinToString("") { "%02x".format(it) })
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(0, times)
     }
 
     @Test fun controllerChapterStepAndMenuPreserveOfflineHistory() {
