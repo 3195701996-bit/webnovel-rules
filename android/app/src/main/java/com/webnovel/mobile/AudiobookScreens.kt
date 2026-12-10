@@ -114,12 +114,12 @@ internal fun audiobookImportAction(gateway: EngineGateway, ep: EngineEndpoint, i
     else if (busy) AlertDialog(onDismissRequest = {}, text = { Text("正在读取有声书…") }, confirmButton = {})
     if (error.isNotEmpty()) AlertDialog(onDismissRequest = { error = "" }, title = { Text("有声书导入") },
         text = { Text(error) }, confirmButton = { TextButton(onClick = { error = "" }) { Text("知道了") } })
-    return { if (!busy && token.isEmpty()) picker.launch(arrayOf("audio/*", "video/mp4", "application/mp4", "application/octet-stream")) }
+    return { if (!busy && token.isEmpty()) picker.launch(arrayOf("audio/*", "video/mp4", "application/mp4", "application/zip", "application/x-zip-compressed", "application/octet-stream")) }
 }
 
 @Composable
 internal fun AudioImportButton(choose: () -> Unit) {
-    OutlinedButton(onClick = choose, modifier = Modifier.testTag("import_audiobook")) { Text("导入 MP3 或 M4B 有声书") }
+    OutlinedButton(onClick = choose, modifier = Modifier.testTag("import_audiobook")) { Text("导入有声书（MP3、M4B、DAISY）") }
 }
 
 @Composable
@@ -181,7 +181,8 @@ internal fun AudiobookScreen(gateway: EngineGateway, ep: EngineEndpoint, id: Str
             var scrub by remember(p) { mutableStateOf<Long?>(null) }
             var showSpeed by remember { mutableStateOf(false) }
             var showRewind by remember { mutableStateOf(false) }
-            val activeChapter = book.chapters.indexOfLast { it.start <= p.position }
+            val activeChapter = if (book.headings.isEmpty()) book.chapters.indexOfLast { it.start <= p.position }
+                else book.headings.indexOfLast { it.start != null && it.start <= p.position }
             LazyColumn(Modifier.padding(pad).fillMaxSize().testTag("audiobook_player"),
                 contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -225,7 +226,15 @@ internal fun AudiobookScreen(gateway: EngineGateway, ep: EngineEndpoint, id: Str
                     }
                     if (book.chapters.isNotEmpty()) Text("章节", style = MaterialTheme.typography.titleMedium)
                 }
-                items(book.chapters.size) { index ->
+                if (book.headings.isNotEmpty()) items(book.headings.size) { index ->
+                    val h = book.headings[index]
+                    val current = index == activeChapter
+                    ListItem(headlineContent = { Text(h.title) }, supportingContent = {
+                        Text("${h.level} 级 · ${h.breadcrumb} · " + (h.start?.let(::audioTime) ?: h.error) + if (current) " · 当前章节" else "")
+                    }, modifier = Modifier.padding(start = ((h.level - 1) * 12).dp).fillMaxWidth()
+                        .clickable(enabled = h.start != null && p.ready && !p.reload) { h.start?.let(p::seek) }
+                        .testTag("audio_chapter:$index"))
+                } else items(book.chapters.size) { index ->
                     val chapter = book.chapters[index]
                     ListItem(headlineContent = { Text(chapter.title) },
                         supportingContent = { Text(audioTime(chapter.start) + if (index == activeChapter) " · 当前章节" else "") },

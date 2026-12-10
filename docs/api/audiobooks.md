@@ -1,7 +1,7 @@
 # 本地有声书
 
 - `GET /api/audiobooks` 返回 `{books:[book]}`。仅列出已确认的作品。
-- `POST /api/audiobooks/preview` 接受 multipart 文件字段 `file`，单个 MP3 或 M4B 最大 2 GiB。返回 `{token,existing,book}`。临时令牌有效期 24 小时。
+- `POST /api/audiobooks/preview` 接受 multipart 文件字段 `file`，支持单个 MP3、M4B 或 DAISY 2.02 ZIP，最大 2 GiB。返回 `{token,existing,book}`。临时令牌有效期 24 小时。
 - `POST /api/audiobooks/import` 接受 JSON `{token}`，返回 `{ok:true,created,book}`。相同文件重复导入保留已有进度。确认前可用 `DELETE /api/audiobooks/preview/<token>` 取消。
 - `GET /api/audiobooks/<id>` 返回 `{book}`。`GET` 或 `HEAD /api/audiobooks/<id>/audio` 按原始字节提供媒体，支持单段 Range 和 ETag。
 - `POST /api/audiobooks/<id>/progress` 接受 `{position_ms,speed,revision}` 并返回 `{ok:true,book}`。范围为 0 到时长及 0.5 到 3 倍速。过期写入返回 409 和 `{error,book}`，供客户端重新核对。Web 可附同一播放器会话的 `writer` 和递增 `sequence`，用于归并离开页面时在途的最后一次保存。
@@ -9,6 +9,14 @@
 `book` 含 `id`（本地导入为文件 SHA-256，RSS 录音按订阅、分集与内容指纹生成独立标识，长度为 64 个十六进制字符）、`title`、`filename`、`format`（mp3 或 m4b）、`size`、`duration_ms`、`chapters:[{title,start_ms,end_ms}]`、`position_ms`、`speed`、`revision` 和 `last_played`（Unix 秒，初始 0）。章节时间相对当前媒体开头。无章标时返回空列表。默认进度为 0 毫秒、1 倍速、版本 0。
 
 两份验收文件均由本地生成的单音编码而成。M4B 第二章开始于 3250 毫秒。[无标签 MP3](../../tests/fixtures/audiobooks/harbour.mp3) · [带章标 AAC/M4B](../../tests/fixtures/audiobooks/harbour.m4b)
+
+## DAISY 2.02 目录和续听
+
+从同一导入入口选择包含 `ncc.html` 的本地 ZIP。书架保留原件，按标题层级展示篇、章和小节。每个目录按钮显示或朗读上级标题路径。缺少录音、越界或指向包外的片段会在对应目录项显示原因，其余有效小节可继续播放。
+
+详情返回 `navigation`、`segments` 和 `tracks`。选择小节时，两端把书内进度换算为 SMIL 指定的音轨和起始毫秒，片段结束后切到下一段。音轨通过 `GET /api/audiobooks/<id>/tracks/<index>` 从原 ZIP 读取，支持字节范围请求。当前支持 MP3 与 PCM WAV。目录无需逐句正文。章节进度、倍速和冲突检查沿用有声书接口。
+
+验收样本有三级标题、两个名为「海湾」的小节和两条不同音高的原始录音。浏览器可用键盘选择「下篇 / 海湾」，测试核对解码得到的 440 Hz 录音及重新打开后的音轨位置。[浏览器和接口用例](../../tests/test_daisy_audio.py) · [Android 设备用例](../../android/app/src/androidTest/java/com/webnovel/mobile/AudiobookDeviceTest.kt)
 
 ## Web 操作与复验
 

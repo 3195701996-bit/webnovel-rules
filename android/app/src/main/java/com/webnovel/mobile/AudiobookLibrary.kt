@@ -18,19 +18,31 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 internal data class AudioChapter(val title: String, val start: Long, val end: Long)
+internal data class AudioClip(val track: Int, val start: Long, val begin: Long, val end: Long)
+internal data class AudioHeading(val title: String, val level: Int, val start: Long?, val error: String, val breadcrumb: String)
 internal data class Audiobook(val id: String, val title: String, val filename: String, val format: String,
                               val duration: Long, val chapters: List<AudioChapter>, val position: Long,
-                              val speed: Float, val revision: Long) {
+                              val speed: Float, val revision: Long, val clips: List<AudioClip> = emptyList(),
+                              val headings: List<AudioHeading> = emptyList()) {
     companion object {
         fun parse(value: JSONObject): Audiobook {
             val id = value.getString("id")
             require(id.matches(Regex("[0-9a-f]{64}"))) { "有声书身份无效" }
             val chapters = value.getJSONArray("chapters")
+            val clips = value.optJSONArray("segments")
+            val headings = value.optJSONArray("navigation")
             return Audiobook(id, value.getString("title"), value.getString("filename"), value.getString("format"),
                 value.getLong("duration_ms"), List(chapters.length()) { index ->
                     val row = chapters.getJSONObject(index)
                     AudioChapter(row.getString("title"), row.getLong("start_ms"), row.getLong("end_ms"))
-                }, value.getLong("position_ms"), value.getDouble("speed").toFloat(), value.getLong("revision"))
+                }, value.getLong("position_ms"), value.getDouble("speed").toFloat(), value.getLong("revision"),
+                List(clips?.length() ?: 0) { i ->
+                    val c = requireNotNull(clips).getJSONObject(i)
+                    AudioClip(c.getInt("track"), c.getLong("start_ms"), c.getLong("begin_ms"), c.getLong("end_ms"))
+                }, List(headings?.length() ?: 0) { i ->
+                    val h = requireNotNull(headings).getJSONObject(i)
+                    AudioHeading(h.getString("title"), h.getInt("level"), h.optLong("start_ms", -1).takeIf { it >= 0 }, h.optString("error"), h.optString("breadcrumb"))
+                })
         }
     }
 }
@@ -53,7 +65,7 @@ internal suspend fun previewAudio(resolver: ContentResolver, ep: EngineEndpoint,
             check(cursor.moveToFirst()) { "所选文件已移除。" }
             cursor.getString(0).orEmpty() to if (cursor.isNull(1)) -1L else cursor.getLong(1)
         } ?: error("无法读取文件信息。")
-        require(name.endsWith(".mp3", true) || name.endsWith(".m4b", true)) { "请选择 MP3 或 M4B 文件。" }
+        require(name.endsWith(".mp3", true) || name.endsWith(".m4b", true) || name.endsWith(".zip", true)) { "请选择 MP3、M4B 或 DAISY ZIP。" }
         require(size <= MAX_AUDIO) { "有声书超过 2 GiB 上限。" }
         val job = currentCoroutineContext()
         val body = object : RequestBody() {

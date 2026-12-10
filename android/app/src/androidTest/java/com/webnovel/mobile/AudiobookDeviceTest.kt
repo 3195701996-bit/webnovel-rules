@@ -138,6 +138,34 @@ class AudiobookDeviceTest {
         return book(id).position
     }
 
+    @Test fun nestedDaisyClipCanBeSelectedAndResumed() {
+        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
+        val bytes = inst.context.assets.open("harbour-daisy.zip").use { it.readBytes() }
+        val id = digest(bytes)
+        check(books().none { it.id == id })
+        ownedEditions += id
+        pick(file("航海录音.zip", bytes, "application/zip"))
+        click("确认入架")
+        ui.waitUntil(15_000) { books().any { it.id == id } }
+        open(id)
+        val list = node(hasTestTag("audiobook_player"))
+        list.performScrollToNode(hasTestTag("audio_chapter:3"))
+        node(hasTestTag("audio_chapter:3")).assertIsNotEnabled()
+        list.performScrollToNode(hasTestTag("audio_chapter:5"))
+        node(hasTestTag("audio_chapter:5") and hasText("海湾")).performClick()
+        ui.waitUntil(6000) { book(id).position == 1000L }
+        list.performScrollToIndex(0)
+        node(hasTestTag("audio_play") and isEnabled())
+        val paused = listenAndPause(id, 1050L..2999L)
+        click("← 返回")
+        open(id)
+        assertEquals(paused, book(id).position)
+        click("播放")
+        ui.waitUntil(5000) { realAudio() }
+        ui.waitUntil(9000) { !realAudio() && book(id).position == 5000L }
+    }
+
     @Test fun resumeAfterLongPauseStartsAudioAtChapterBoundaryAndRespectsManualSeek() {
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }

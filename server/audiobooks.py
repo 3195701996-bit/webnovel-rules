@@ -10,10 +10,12 @@ import time
 from contextlib import closing, contextmanager
 from pathlib import Path
 from uuid import uuid4
+from zipfile import BadZipFile, ZipFile
 
-from flask import Blueprint, jsonify, render_template, request, send_file
+from flask import Blueprint, Response, jsonify, render_template, request, send_file
+from werkzeug.wsgi import wrap_file
 
-from engine import audiobook_media
+from engine import audiobook_media, daisy_audio
 from server import state
 from server.backup_restore import sync_dir
 
@@ -50,9 +52,13 @@ def catalog(*, write=False):
         yield db
 
 
-def model(row):
+def model(row, *, summary=False):
+    metadata = json.loads(row["meta"])
+    if summary:
+        for key in ("navigation", "segments", "tracks"):
+            metadata.pop(key, None)
     return {
-        **json.loads(row["meta"]),
+        **metadata,
         **{k: row[k] for k in ("position_ms", "speed", "revision", "last_played")},
     }
 
@@ -128,7 +134,7 @@ def listing():
     if (directory() / "shelf.sqlite3").is_file():
         with catalog() as db:
             books = [
-                model(r)
+                model(r, summary=True)
                 for r in db.execute("SELECT * FROM books ORDER BY imported DESC,id")
             ]
     return jsonify(books=books)
@@ -139,11 +145,11 @@ def preview():
     request.max_content_length = LIMIT + (1 << 20)
     upload = request.files.get("file")
     if not upload or not upload.filename:
-        return error("请选择本地 MP3 或 M4B 文件", 400)
+        return error("请选择本地 MP3、M4B 或 DAISY 2.02 ZIP", 400)
     name = upload.filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
     fmt = Path(name).suffix.lower().lstrip(".")
-    if fmt not in {"mp3", "m4b"} or len(name) > 255 or any(ord(c) < 32 for c in name):
-        return error("请选择扩展名为 .mp3 或 .m4b 的本地文件", 400)
+    if fmt not in {"mp3", "m4b", "zip"} or len(name) > 255 or any(ord(c) < 32 for c in name):
+        return error("请选择 MP3、M4B 或 DAISY 2.02 ZIP 文件", 400)
     cleanup(scan=False)
     token = uuid4().hex
     target = blob(token)
@@ -161,16 +167,20 @@ def preview():
                 stream.write(block)
             stream.flush()
             os.fsync(stream.fileno())
-        title, duration, chapters = audiobook_media.inspect(temp, fmt)
+        if fmt == "zip":
+            fmt = "daisy"
+            publication = daisy_audio.inspect(temp)
+        else:
+            title, duration, chapters = audiobook_media.inspect(temp, fmt)
+            publication = {"title": title, "duration_ms": duration, "chapters": chapters}
         key = digest.hexdigest()
         meta = {
             "id": key,
-            "title": title or Path(name).stem,
+            **publication,
+            "title": publication["title"] or Path(name).stem,
             "filename": name,
             "format": fmt,
             "size": size,
-            "duration_ms": duration,
-            "chapters": chapters,
         }
         with catalog(write=True) as db:
             existing = lookup(db, key)
@@ -272,6 +282,8 @@ def audio(key):
     path = blob(row["blob"])
     if not path.is_file() or path.stat().st_size != meta["size"]:
         return error("本地音频缺失或大小已变化", 409)
+    if meta["format"] == "daisy":
+        return error("请从 DAISY 目录选择录音片段", 400)
     response = send_file(
         path,
         mimetype="audio/mpeg" if meta["format"] == "mp3" else "audio/mp4",
@@ -281,6 +293,36 @@ def audio(key):
     )
     response.headers["Accept-Ranges"] = "bytes"
     return response
+
+
+@bp.get("/api/audiobooks/<key>/tracks/<int:track>")
+def daisy_track(key, track):
+    row = saved(key)
+    if row is None:
+        return error("这部有声书不在本地书架", 404)
+    meta = json.loads(row["meta"])
+    tracks = meta.get("tracks", [])
+    if meta["format"] != "daisy" or not 0 <= track < len(tracks):
+        return error("所选音轨不存在", 404)
+    if not intact(row["blob"], meta["size"]):
+        return error("本地 DAISY 原件缺失或大小已变化", 409)
+    entry = tracks[track]
+    try:
+        with ZipFile(blob(row["blob"])) as archive:
+            member = archive.getinfo(entry["path"])
+            stream = archive.open(member)
+    except (KeyError, BadZipFile, ValueError):
+        return error("DAISY 原件中的音轨已损坏", 409)
+    response = Response(wrap_file(request.environ, stream), mimetype=entry["type"])
+    response.content_length = member.file_size
+    response.set_etag(f"{key}-{track}")
+    response.headers["Accept-Ranges"] = "bytes"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    try:
+        return response.make_conditional(request, accept_ranges=True, complete_length=member.file_size)
+    except Exception:
+        stream.close()
+        raise
 
 
 @bp.post("/api/audiobooks/<key>/progress")
@@ -315,7 +357,7 @@ def progress(key):
         row = lookup(db, key)
         if row is None:
             return error("这部有声书不在本地书架", 404)
-        book = model(row)
+        book = model(row, summary=True)
         if not 0 <= pos <= book["duration_ms"]:
             return error("续听位置超出音轨范围", 400)
         same = (
@@ -349,7 +391,7 @@ def progress(key):
                 key,
             ),
         )
-        return jsonify(ok=True, book=model(lookup(db, key)))
+        return jsonify(ok=True, book=model(lookup(db, key), summary=True))
 
 
 @bp.post("/api/audiobooks/<key>/resume")
@@ -371,7 +413,7 @@ def resume(key):
         row = lookup(db, key)
         if row is None:
             return error("这部有声书不在本地书架", 404)
-        book = model(row)
+        book = model(row, summary=True)
         if revision != row["revision"]:
             return jsonify(error="续听位置已在别处更新，请重新载入", book=book), 409
         position = book["position_ms"]
@@ -392,5 +434,5 @@ def resume(key):
                 "UPDATE books SET revision=revision+1,writer='',sequence=0,writer_base=0 WHERE id=?",
                 (key,),
             )
-            book = model(lookup(db, key))
+            book = model(lookup(db, key), summary=True)
         return jsonify(ok=True, book=book, start_ms=position)

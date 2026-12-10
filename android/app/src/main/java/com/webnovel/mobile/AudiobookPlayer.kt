@@ -61,39 +61,12 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
     var message by mutableStateOf("")
         private set
 
+    private var clipIndex = -1
+    private val clip get() = book.clips.getOrNull(clipIndex)
+    private var boundary: kotlinx.coroutines.Job? = null
+
     fun open() {
-        val media = MediaPlayer()
-        decoder = media
-        try {
-            media.setAudioAttributes(attrs)
-            media.setOnErrorListener { _, _, _ -> failDecoder(); true }
-            media.setOnSeekCompleteListener {
-                if (decoder !== media) return@setOnSeekCompleteListener
-                seeking = false
-                val next = wantedSeek
-                wantedSeek = null
-                if (next != null) seekDecoder(media, next) else {
-                    ready = true
-                    if (startOnSeek) startDecoder(media)
-                }
-            }
-            media.setOnPreparedListener {
-                if (decoder !== media) return@setOnPreparedListener
-                if (position > 0) seekDecoder(media, position) else ready = true
-            }
-            media.setOnCompletionListener {
-                if (decoder !== media || seeking) return@setOnCompletionListener
-                position = book.duration
-                playing = false
-                pauseFlag = false
-                dirty = true
-                abandonFocus()
-                scope.launch { save() }
-            }
-            media.setDataSource(context, android.net.Uri.parse(ep.origin + "/api/audiobooks/${book.id}/audio"),
-                mapOf("X-Mobile-Token" to ep.token, "android-allow-cross-domain-redirect" to "0"))
-            media.prepareAsync()
-        } catch (_: Exception) { failDecoder() }
+        prepareAt(position, false)
         scope.launch {
             var ticks = 0
             while (!closed) {
@@ -102,6 +75,79 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
                     sample()
                     if (++ticks >= 20) { ticks = 0; save() }
                 }
+            }
+        }
+    }
+
+    private fun prepareAt(target: Long, autoplay: Boolean) {
+        boundary?.cancel()
+        decoder?.release()
+        clipIndex = book.clips.indexOfLast { it.start <= target }
+        position = target
+        ready = false
+        playing = false
+        seeking = false
+        wantedSeek = null
+        startOnSeek = autoplay
+        val media = MediaPlayer()
+        decoder = media
+        try {
+            media.setAudioAttributes(attrs)
+            media.setOnErrorListener { _, _, _ -> if (decoder === media) failDecoder(); true }
+            media.setOnSeekCompleteListener {
+                if (decoder !== media) return@setOnSeekCompleteListener
+                seeking = false
+                val next = wantedSeek
+                wantedSeek = null
+                if (next != null) seekDecoder(media, next) else {
+                    ready = true
+                    if (startOnSeek) startDecoder(media) else if (playing) scheduleBoundary(media)
+                }
+            }
+            media.setOnPreparedListener {
+                if (decoder !== media) return@setOnPreparedListener
+                if (trackPosition(position) > 0) seekDecoder(media, position)
+                else {
+                    ready = true
+                    if (startOnSeek) startDecoder(media)
+                }
+            }
+            media.setOnCompletionListener {
+                if (decoder !== media || seeking) return@setOnCompletionListener
+                finishClip()
+            }
+            val resource = clip?.let { "tracks/${it.track}" } ?: "audio"
+            media.setDataSource(context, android.net.Uri.parse(ep.origin + "/api/audiobooks/${book.id}/$resource"),
+                mapOf("X-Mobile-Token" to ep.token, "android-allow-cross-domain-redirect" to "0"))
+            media.prepareAsync()
+        } catch (_: Exception) { failDecoder() }
+    }
+
+    private fun finishClip() {
+        if (clipIndex >= 0 && clipIndex + 1 < book.clips.size) {
+            prepareAt(book.clips[clipIndex + 1].start, true)
+            return
+        }
+        boundary?.cancel()
+        decoder?.let { if (it.isPlaying) it.pause() }
+        position = book.duration
+        playing = false
+        pauseFlag = false
+        dirty = true
+        abandonFocus()
+        scope.launch { save() }
+    }
+
+    private fun trackPosition(ms: Long): Long = clip?.let { it.begin + ms - it.start } ?: ms
+
+    private fun scheduleBoundary(media: MediaPlayer) {
+        boundary?.cancel()
+        val section = clip ?: return
+        boundary = scope.launch {
+            while (decoder === media && playing && !seeking) {
+                val remaining = section.end - media.currentPosition
+                if (remaining <= 0) { finishClip(); return@launch }
+                delay((remaining / speed).toLong().coerceAtLeast(12))
             }
         }
     }
@@ -119,15 +165,22 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
 
     private fun sample() {
         if (playing && !seeking) decoder?.let {
-            position = it.currentPosition.toLong().coerceIn(0, book.duration)
+            val now = it.currentPosition.toLong()
+            position = clip?.let { c -> c.start + now.coerceIn(c.begin, c.end) - c.begin }
+                ?: now.coerceIn(0, book.duration)
             dirty = true
         }
     }
 
     private fun seekDecoder(media: MediaPlayer, target: Long) {
+        if (clip != null && clipIndex != book.clips.indexOfLast { it.start <= target }) {
+            prepareAt(target, playing || startOnSeek)
+            return
+        }
         seeking = true
-        if (Build.VERSION.SDK_INT >= 26) media.seekTo(target, MediaPlayer.SEEK_CLOSEST)
-        else media.seekTo(target.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        val offset = trackPosition(target)
+        if (Build.VERSION.SDK_INT >= 26) media.seekTo(offset, MediaPlayer.SEEK_CLOSEST)
+        else media.seekTo(offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     }
 
     fun seek(ms: Long) {
@@ -148,6 +201,7 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
         try {
             if (playing) media.playbackParams = media.playbackParams.setSpeed(value)
             speed = value
+            if (playing) scheduleBoundary(media)
             dirty = true
             scope.launch { save() }
         } catch (_: IllegalArgumentException) { message = "系统解码器不支持这个倍速。" }
@@ -221,6 +275,7 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
             manualStart = false
             pauseFlag = false
             playing = true
+            scheduleBoundary(media)
             dirty = true
         } catch (_: RuntimeException) { failDecoder() }
     }
@@ -232,6 +287,7 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
     }
 
     private fun pauseDecoder() {
+        boundary?.cancel()
         playIntent++
         starting = false
         startOnSeek = false

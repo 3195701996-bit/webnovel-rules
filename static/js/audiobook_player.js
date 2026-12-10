@@ -1,6 +1,7 @@
 (() => {
   const el = id => document.getElementById(id);
-  const audio = el('audio'), slider = el('time'), speed = el('speed');
+  let audio = el('audio');
+  const slider = el('time'), speed = el('speed');
   const base = '/api/audiobooks/' + encodeURIComponent(el('shell-main').dataset.key);
   const writer = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
   let book, ready = false, restoring = false, engaged = false, conflict = false, dragging = false;
@@ -17,7 +18,7 @@
     slider.value = ms;
     el('clock').textContent = window.audioBookTime(ms, audio.paused) + ' / ' + window.audioBookTime(book.duration_ms);
     slider.setAttribute('aria-valuetext', window.audioBookTime(ms, true));
-    const idx = book.chapters.findLastIndex(c => c.start_ms <= ms);
+    const idx = (book.navigation || book.chapters).findLastIndex(c => c.start_ms <= ms);
     if (idx !== active) {
       if (active >= 0) el('chapters').children[active]?.firstChild.removeAttribute('aria-current');
       if (idx >= 0) el('chapters').children[idx].firstChild.setAttribute('aria-current','true');
@@ -70,7 +71,7 @@
   }
   function restored() {
     restoring = false; ready = true; engaged = false;
-    el('transport').disabled = false;
+    el('transport').disabled = false; el('chapters').inert = false;
     lastSent = signature();
     draw(pos()); say('可从 ' + window.audioBookTime(pos(), true) + ' 开始收听');
   }
@@ -86,7 +87,7 @@
     visit++; manualStart = false; pauseFlag = undefined;
     ready = false; restoring = true; engaged = false; conflict = false; dragging = false; sequence++;
     audio.pause();
-    el('transport').disabled = true; el('retry').hidden = el('reload').hidden = true;
+    el('transport').disabled = true; el('chapters').inert = true; el('retry').hidden = el('reload').hidden = true;
     try {
       const res = await fetch(base, {cache:'no-store'});
       const data = await res.json();
@@ -100,13 +101,23 @@
       speed.value = String(book.speed);
       el('chapters').replaceChildren(); active = -1;
       el('chapter-info').textContent = book.chapters.length ? book.chapters.length + ' 章' : '此音频没有内嵌章标。';
-      for (const c of book.chapters) {
+      for (const c of book.navigation || book.chapters) {
         const li = document.createElement('li'), button = document.createElement('button');
-        button.className = 'btn'; button.textContent = c.title + ' · ' + window.audioBookTime(c.start_ms, true);
-        button.onclick = () => seek(c.start_ms);
+        button.className = 'btn'; button.textContent = c.title + ' · ' + window.audioBookTime(c.start_ms || 0, true);
+        if (c.level) {
+          li.style.marginInlineStart = (c.level - 1) * .8 + 'rem';
+          button.setAttribute('aria-label', c.level + ' 级 · ' + c.breadcrumb + (c.error ? ' · ' + c.error : ' · ' + window.audioBookTime(c.start_ms, true)));
+        }
+        if (c.error) { button.disabled = true; button.textContent = c.title + ' · ' + c.error; }
+        else button.onclick = () => seek(c.start_ms);
         li.append(button); el('chapters').append(li);
       }
-      if (audio.readyState >= 1 && !audio.error) position();
+      if (book.format === 'daisy' && !(audio instanceof DaisyAudio)) {
+        audio = new DaisyAudio(audio, book, base);
+        bindAudio();
+        audio.load();
+      } else if (audio.readyState >= 1 && !audio.error) position();
+      else if (book.format === 'daisy') audio.load();
       else { audio.src = base + '/audio'; audio.load(); }
     } catch (e) { say('无法打开有声书：' + e.message); el('reload').hidden = false; }
   }
@@ -157,28 +168,31 @@
       starting = false;
     }
   };
-  audio.onplaying = () => { el('play').textContent = '暂停'; say('正在播放'); };
-  audio.onpause = () => {
-    el('play').textContent = '播放';
-    if (ready && !dragging) draw(pos());
-    if (ready && engaged && !audio.ended && !manualStart) pauseFlag = true;
-    save();
-  };
-  audio.onended = () => { el('play').textContent = '播放'; save(); };
-  audio.onerror = () => {
-    ready = false; el('transport').disabled = true; el('reload').hidden = false;
-    say('无法解码或读取本地音频，请检查文件后重新载入。');
-  };
-  audio.onloadedmetadata = position;
-  audio.onseeked = () => {
-    if (restoring) restored();
-    else if (ready) { draw(pos()); save(); }
-  };
-  audio.ontimeupdate = () => {
-    if (!ready || dragging || restoring || audio.seeking) return;
-    draw(pos());
-    if (!audio.paused && performance.now()-lastWrite >= 4000) save();
-  };
+  function bindAudio() {
+    audio.onplaying = () => { el('play').textContent = '暂停'; say('正在播放'); };
+    audio.onpause = () => {
+      el('play').textContent = '播放';
+      if (ready && !dragging) draw(pos());
+      if (ready && engaged && !audio.ended && !manualStart) pauseFlag = true;
+      save();
+    };
+    audio.onended = () => { el('play').textContent = '播放'; save(); };
+    audio.onerror = () => {
+      ready = false; el('transport').disabled = true; el('reload').hidden = false;
+      say('无法解码或读取本地音频，请检查文件后重新载入。');
+    };
+    audio.onloadedmetadata = position;
+    audio.onseeked = () => {
+      if (restoring) restored();
+      else if (ready) { draw(pos()); save(); }
+    };
+    audio.ontimeupdate = () => {
+      if (!ready || dragging || restoring || audio.seeking) return;
+      draw(pos());
+      if (!audio.paused && performance.now()-lastWrite >= 4000) save();
+    };
+  }
+  bindAudio();
   slider.oninput = () => { dragging = true; draw(Number(slider.value)); };
   slider.onchange = () => seek(Number(slider.value));
   slider.onpointercancel = () => { dragging = false; draw(pos()); };

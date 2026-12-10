@@ -56,7 +56,7 @@ window.audioBookTime = function(ms, precise = false) {
     try {
       await previous;
       if (controller.signal.aborted || !f) return;
-      if (!/\.(mp3|m4b)$/i.test(f.name) || !f.size || f.size > 2 * 1024 ** 3) throw Error('请选择非空的 MP3 或 M4B，最大 2 GiB');
+      if (!/\.(mp3|m4b|zip)$/i.test(f.name) || !f.size || f.size > 2 * 1024 ** 3) throw Error('请选择非空的 MP3、M4B 或 DAISY ZIP，最大 2 GiB');
       cancel.hidden = false;
       status.textContent = '正在核对 ' + f.name + '…';
       const form = new FormData(); form.append('file', f);
