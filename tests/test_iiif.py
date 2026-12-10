@@ -116,8 +116,9 @@ def test_small_or_invalid_body_never_becomes_an_offline_page(collection, monkeyp
     def broken(url, *args, **kwargs):
         assert url == survey.BASE + "image/fault"
         yield url, "image/png", BytesIO(image)
-    monkeypatch.setattr(opds, "resource", broken)
-    assert client.post(book + "/pages/" + p["key"] + "/save").status_code == 400
+    with monkeypatch.context() as temporary:
+        temporary.setattr(opds, "resource", broken)
+        assert client.post(book + "/pages/" + p["key"] + "/save").status_code == 400
     assert not client.get(book).json["pages"][4]["saved"]
     assert not list((root / "manga/downloads/iiif").rglob("*.img"))
 
