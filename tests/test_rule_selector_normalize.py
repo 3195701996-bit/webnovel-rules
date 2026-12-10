@@ -37,17 +37,9 @@ def test_parse_header_reads_declared_json():
 
 
 def test_source_declared_ua_wins():
-    """书源声明的 UA 优先于按站点判断的默认 UA。
-
-    为什么在这里 reload：本用例单跑通过、在全量套件里失败（拿到的是随机移动 UA），
-    原因是同套件其它模块会动模块级状态/重新导入。为了不被别人的替换影响，
-    本用例显式取一份干净的模块对象再断言。
-    """
-    import importlib
-    import engine.fetcher as F
-    F = importlib.reload(F)
-    ua = F.Fetcher._pick_ua({"bookSourceUrl": "https://m.example.com/",
-                             "header": '{"User-Agent": "MyCustomUA/1.0"}'})
+    """书源声明的 UA 优先于按站点判断的默认 UA。"""
+    ua = Fetcher._pick_ua({"bookSourceUrl": "https://m.example.com/",
+                          "header": '{"User-Agent": "MyCustomUA/1.0"}'})
     assert ua == "MyCustomUA/1.0", ua
 
 
