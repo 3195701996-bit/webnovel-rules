@@ -207,6 +207,31 @@
   window.escapeHtml = esc;   // 别名：task.html / reader.html 原用 escapeHtml
   window.toast = toast;
   window.$ = $;
+  window.createCbzDownloadFrame = function(url, onError) {
+    // Attachment responses go to the download manager. Only an inline response (e.g. a
+    // JSON error) commits a document here; load is never a download-completion signal.
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.setAttribute('sandbox', 'allow-same-origin allow-downloads');
+    frame.onload = () => {
+      if (!frame.isConnected) return;
+      let reason = '浏览器未收到 CBZ 文件';
+      try {
+        const doc = frame.contentDocument;
+        if (doc?.URL === 'about:blank') return;
+        const code = frame.contentWindow.performance?.getEntriesByType?.('navigation')?.[0]?.responseStatus;
+        if (code >= 400) reason = 'HTTP ' + code;
+        if (doc?.contentType === 'application/json') {
+          const data = JSON.parse((doc.querySelector('pre') || doc.body).textContent);
+          if (data.error) reason = code >= 400 ? reason + ' · ' + data.error : data.error;
+        }
+      } catch { /* Browser-generated error documents may be inaccessible. */ }
+      onError(reason);
+    };
+    frame.src = url;
+    return frame;
+  };
+
   window.requestJSON = requestJSON;
   window.editionQuery = editionQuery;
   window.createPoller = createPoller;

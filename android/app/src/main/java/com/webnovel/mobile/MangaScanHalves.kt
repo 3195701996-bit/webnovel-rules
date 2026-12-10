@@ -67,9 +67,9 @@ internal fun scanDiskLeaves(directory: File?, rows: List<DiskSpread>): List<Disk
     }
 }
 
-private fun scanEngine(ctx: Context) = synchronized(Python::class.java) {
+internal fun scanEngine(ctx: Context, module: String = "scan_halves") = synchronized(Python::class.java) {
     if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
-    Python.getInstance().getModule("engine.manga.scan_halves")
+    Python.getInstance().getModule("engine.manga.$module")
 }
 
 @Composable

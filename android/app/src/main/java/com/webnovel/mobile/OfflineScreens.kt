@@ -1171,7 +1171,10 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 timelineOpen = false
             }
         }
+        var panelsOpen by rememberSaveable { mutableStateOf(false) }
         var splitOpen by rememberSaveable { mutableStateOf(false) }
+        if (panelsOpen && current != null && originals.isNotEmpty())
+            MangaPanelEdits(requireNotNull(originals.first().parentFile), originalAt(currentSlot), rtl, loader) { panelsOpen = false }
         if (splitOpen && current != null && originals.isNotEmpty()) {
             MangaScanHalves(requireNotNull(originals.first().parentFile), originalAt(currentSlot), leaves.getOrNull(currentSlot)?.scanSide.orEmpty(), rtl, loader,
                 close = { splitOpen = false }) { page, side ->
@@ -1196,6 +1199,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
             onTurnSettings = { turnDialog = true }, layoutActions = {
             if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); splitOpen = true }) { Text("扫描跨页分半") }
+            if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); panelsOpen = true }) { Text("校正本页分镜") }
             if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); halfOpen = true }) {
                 Text("拼接相邻半页")
             }

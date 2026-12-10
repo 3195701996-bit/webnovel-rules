@@ -68,33 +68,15 @@ function mountMangaMetadataCbz(trigger, dialog, source, comicId, getDetail) {
   }
 
   function downloadAttachment(url) {
-    // Attachment responses go to the download manager. Only an inline response (e.g. a
-    // JSON error) commits a document here; load is never a download-completion signal.
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.setAttribute('sandbox', 'allow-same-origin allow-downloads');
-    frame.onload = () => {
-      if (downloadFrame !== frame) return;
-      let reason = '浏览器未收到 CBZ 文件';
-      try {
-        const doc = frame.contentDocument;
-        if (doc?.URL === 'about:blank') return;
-        const code = frame.contentWindow.performance?.getEntriesByType?.('navigation')?.[0]?.responseStatus;
-        if (code >= 400) reason = 'HTTP ' + code;
-        if (doc?.contentType === 'application/json') {
-          const data = JSON.parse((doc.querySelector('pre') || doc.body).textContent);
-          if (data.error) reason = code >= 400 ? reason + ' · ' + data.error : data.error;
-        }
-      } catch { /* Browser-generated error documents may be inaccessible. */ }
+    const frame = createCbzDownloadFrame(url, reason => {
       status.textContent = '导出失败：' + reason;
       removeDownloadFrame();
       submit.disabled = false;
-    };
+    });
     downloadFrame = frame;
     fields.disabled = false;
     cancel.textContent = '关闭';
     status.textContent = '准备期间可关闭窗口或更改选项取消。下载开始后，可在浏览器下载列表查看或取消。';
-    frame.src = url;
     dialog.append(frame);
   }
 

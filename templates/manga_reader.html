@@ -283,7 +283,8 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
         <button type="button" class="st-btn" id="magnifier-toggle" aria-pressed="false"
           aria-describedby="magnifier-help">局部放大镜</button>
       </div>
-      {% if not private %}<button id="scan-halves-open" class="st-btn" type="button" hidden>扫描跨页分半</button>{% endif %}
+      {% if not private %}<button id="scan-halves-open" class="st-btn" type="button" hidden>扫描跨页分半</button>
+      <button id="panel-edit-open" class="st-btn" type="button" hidden>校正本页分镜</button>{% endif %}
       <button id="half-open" class="st-btn" type="button" hidden>拼接相邻半页</button>
       <button id="dialogue-open" class="st-btn" type="button" aria-haspopup="dialog">对白气泡</button>
       <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
@@ -478,6 +479,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   </fieldset>
 </dialog>
 {% include "manga_scan_halves.html" %}
+{% include "manga_panel_edits.html" %}
 <dialog id="half-spreads" aria-labelledby="half-title">
   <h2 id="half-title">拼接相邻半页</h2>
   <fieldset><label>起始原页 <input type="number" min="1" step="1"></label>
@@ -497,6 +499,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
 <script src="/static/js/manga_page_marks.js"></script>
 <script src="/static/js/manga_half_spreads.js"></script>
 <script src="/static/js/manga_scan_halves.js"></script>
+<script src="/static/js/manga_panel_edits.js"></script>
 <script src="/static/js/manga_reader_prefetch.js"></script>
 <script src="/static/js/manga_local_page_repair.js"></script>
 <script src="/static/js/manga_offline_reserve.js"></script>
@@ -2124,6 +2127,7 @@ window.readerWorkTabs?.bindReader(mangaTabWork, () => {
 });
 bindHalfSpreads();
 bindScanHalves();
+bindPanelEdits();
 if (!SOURCE || !CID) {
   // 参数缺失/解码失败：不发请求，直接提示
   $('#stage').innerHTML = '<div class="chap-banner">缺少作品信息。<a href="/manga">返回漫画浏览</a></div>';

@@ -1,0 +1,17 @@
+<dialog id="panel-edits" aria-labelledby="panel-edit-title" style="width:min(33rem,92vw);max-height:90dvh;overflow:auto">
+  <h2 id="panel-edit-title">校正本页分镜</h2>
+  <fieldset style="border:0;padding:0" hidden>
+    <figure style="position:relative;width:fit-content;margin:0 auto">
+      <img alt="原页与分镜位置" style="display:block;max-width:100%;max-height:38dvh">
+      <span class="region" aria-hidden="true" style="position:absolute;box-sizing:border-box;border:3px solid #fff;outline:2px solid #202020;box-shadow:inset 0 0 0 1px #202020;pointer-events:none"></span>
+    </figure>
+    <label>当前画格 <select></select></label>
+    <label>拆分位置（从左或上算起） <input type="range" min="1" max="99" value="50"> <output>50%</output></label>
+    <p><button class="btn" data-action="horizontal">上下拆分</button> <button class="btn" data-action="vertical">左右拆分</button></p>
+    <p><button class="btn" data-action="earlier">提前一格</button> <button class="btn" data-action="later">推后一格</button></p>
+    <button class="btn" data-action="save">保存本页校订</button>
+    <button class="btn" data-action="export">导出全书校订副本</button>
+  </fieldset>
+  <p role="status" aria-live="polite"></p>
+  <button class="btn" data-close>返回阅读</button>
+</dialog>

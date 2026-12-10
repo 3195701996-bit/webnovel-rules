@@ -2117,15 +2117,17 @@ fun MangaReaderScreen(
         }
     }
     var halfOpen by rememberSaveable { mutableStateOf(false) }
+    var panelsOpen by rememberSaveable { mutableStateOf(false) }
     var splitOpen by rememberSaveable { mutableStateOf(false) }
     val joinPages = pages
-    if (splitOpen && joinPages != null && !loading) {
+    if ((splitOpen || panelsOpen) && joinPages != null && !loading) {
         val id = loadedChapterId
         val directory = remember(comicId, id) {
             val candidates = mangaMediaRoots(OfflineStore.runtimeDir(ctx)).map { root -> File(root, "local_cbz/$comicId/$id") }
             candidates.firstOrNull { it.isDirectory } ?: candidates.first()
         }
-        MangaScanHalves(directory, joinPages.originalPage(pageNo), joinPages.entries.getOrNull(pageNo - 1)?.scanSide.orEmpty(), rtl, loader,
+        if (panelsOpen) MangaPanelEdits(directory, joinPages.originalPage(pageNo), rtl, loader) { panelsOpen = false }
+        else MangaScanHalves(directory, joinPages.originalPage(pageNo), joinPages.entries.getOrNull(pageNo - 1)?.scanSide.orEmpty(), rtl, loader,
             close = { splitOpen = false }) { page, side ->
             splitOpen = false
             setScanAnchor(ctx, comicId, id, page, side)
@@ -2191,6 +2193,7 @@ fun MangaReaderScreen(
             }) else null)
             if (source == "local_cbz" && joinPages != null && !loading) {
                 if (!privateReading) TextButton(onClick = { handsFree.stop(); toolsOpen = false; splitOpen = true }) { Text("扫描跨页分半") }
+                if (!privateReading) TextButton(onClick = { handsFree.stop(); toolsOpen = false; panelsOpen = true }) { Text("校正本页分镜") }
                 TextButton(onClick = { handsFree.stop(); toolsOpen = false; halfOpen = true }) { Text("拼接相邻半页") }
             }
             PanelGuideButton(guide, pageNo - 1) {
