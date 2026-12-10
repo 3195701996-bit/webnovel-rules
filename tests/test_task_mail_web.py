@@ -47,6 +47,8 @@ class Inbox(socketserver.StreamRequestHandler):
         reply(b"220 localhost isolated inbox")
         while raw := self.rfile.readline():
             command = raw.partition(b" ")[0].strip().upper()
+            if command in {b"EHLO", b"HELO"}:
+                self.server.hellos.append(raw.split()[1].decode("ascii"))
             if command == b"EHLO" and self.server.security:
                 reply(b"250-localhost")
                 reply(b"250 AUTH PLAIN" if isinstance(self.connection, ssl.SSLSocket) else b"250 STARTTLS")
@@ -89,6 +91,7 @@ def inbox(tmp_path):
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Inbox) as smtp:
         smtp.daemon_threads = True
         smtp.root, smtp.messages = tmp_path, []
+        smtp.hellos = []
         smtp.security, smtp.authenticated = "", False
         smtp.reject = smtp.hold = False
         smtp.release = threading.Event()
@@ -324,6 +327,9 @@ def test_manga_followup_batch_and_explicit_cancellation(host, inbox, browser, tm
 @pytest.mark.parametrize("security", ["tls", "starttls"])
 def test_authenticated_tls_relay(inbox, tmp_path, monkeypatch, security):
     from engine import task_mail
+    def no_reverse_dns(*args, **kwargs):
+        pytest.fail("SMTP must not resolve the local machine name before greeting")
+    monkeypatch.setattr(socket, "getfqdn", no_reverse_dns)
 
     openssl = shutil.which("openssl")
     if not openssl:
@@ -352,8 +358,24 @@ def test_authenticated_tls_relay(inbox, tmp_path, monkeypatch, security):
     task_mail.change(tmp_path, failed["id"], "retry")
     assert task_mail.dispatch(tmp_path)
     assert inbox.authenticated and task_mail.view(tmp_path)[1][0]["state"] == "sent"
+    assert inbox.hellos and set(inbox.hellos) == {"[127.0.0.1]"}
     mail, = inbox.messages
     read_mail(mail, "下载完成", "TLS")
+
+
+def test_loopback_smtp_greeting_needs_no_local_reverse_dns(inbox, monkeypatch):
+    from email.message import EmailMessage
+    from engine import task_mail
+    def no_reverse_dns(*args, **kwargs):
+        pytest.fail("SMTP must not resolve the local machine name before greeting")
+    monkeypatch.setattr(socket, "getfqdn", no_reverse_dns)
+    cfg = {**task_mail.DEFAULT, "host": "127.0.0.1", "port": inbox.server_address[1], "security": "loopback"}
+    message = EmailMessage()
+    message["From"], message["To"] = "local@reader.test", "inbox@reader.test"
+    message.set_content("本地 SMTP 握手样本。")
+    task_mail.send_message(cfg, message)
+    assert inbox.hellos == ["[127.0.0.1]"]
+    assert len(inbox.messages) == 1
 
 
 def test_competing_senders_share_one_receipt(inbox, tmp_path):

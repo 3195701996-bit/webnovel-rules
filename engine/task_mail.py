@@ -252,12 +252,16 @@ def deliver(cfg, row):
 
 
 def send_message(cfg, message):
-    opts = {"host": cfg["host"], "port": cfg["port"], "timeout": 8}
+    # smtplib otherwise resolves getfqdn() for EHLO outside its socket timeout.
+    # Supply a placeholder, then use the connected interface's numeric address.
+    opts = {"host": cfg["host"], "port": cfg["port"], "timeout": 8, "local_hostname": "localhost"}
     if cfg["security"] == "tls":
         conn = smtplib.SMTP_SSL(**opts, context=ssl.create_default_context())
     else:
         conn = smtplib.SMTP(**opts)
     try:
+        local = ipaddress.ip_address(conn.sock.getsockname()[0].split("%", 1)[0])
+        conn.local_hostname = "[" + ("IPv6:" if local.version == 6 else "") + str(local) + "]"
         if cfg["security"] == "starttls":
             conn.starttls(context=ssl.create_default_context())
         if cfg["username"]:

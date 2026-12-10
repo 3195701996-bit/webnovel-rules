@@ -1,0 +1,110 @@
+F.....                                                                   [100%]
+=================================== FAILURES ===================================
+______________________ test_export_to_reader_from_chrome _______________________
+tests/test_reader_mail.py:89: in test_export_to_reader_from_chrome
+    page.get_by_role("button", name="确认发送这份副本").click()
+venv/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17876: in click
+    self._sync(
+venv/lib/python3.12/site-packages/playwright/_impl/_locator.py:165: in click
+    return await self._frame._click(self._selector, strict=True, **params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv/lib/python3.12/site-packages/playwright/_impl/_frame.py:593: in _click
+    await self._channel.send("click", self._timeout, locals_to_params(locals()))
+venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:76: in send
+    return await self._connection.wrap_api_call(
+venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for get_by_role("button", name="确认发送这份副本")
+E       - locator resolved to <button type="submit" class="btn primary">确认发送这份副本</button>
+E     - attempting click action
+E       - waiting for element to be visible, enabled and stable
+E       - element is visible, enabled and stable
+E       - scrolling into view if needed
+E       - done scrolling
+E       - performing click action
+E       - click action done
+E       - waiting for scheduled navigations to finish
+---------------------------- Captured stdout setup -----------------------------
+[req] 2e94064b6b9c POST /api/books/import 201 3ms
+----------------------------- Captured stdout call -----------------------------
+[req] 06dabbbde69c GET /library 200 12ms
+[req] b17f7949c480 GET /api/net-ips 200 9ms
+[req] faa4699f65e9 GET /settings/reader-mail 200 8ms
+[req] 70d8c4fe3a00 POST /settings/reader-mail 303 2ms
+[req] d5cc9a5072c8 GET /settings/reader-mail 200 0ms
+[req] 3e2531710621 GET /novel_detail 200 11ms
+[req] e2e6a38192c0 GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 200 0ms
+[req] 46b12e228e77 GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f/progress 200 0ms
+[req] 65ffcd6e5262 POST /api/content-advisories/evaluate 200 0ms
+[req] eedc98d398ea GET /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 200 3ms
+[req] 5ec8687bd7f4 GET /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 200 0ms
+------------------------------ Captured log call -------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /library?view=settings HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /static/js/common.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /static/css/reader_shell.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /static/js/netip.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /static/js/settings_cache.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /api/net-ips?t=1796936060867 HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /settings/reader-mail HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:20] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "[32mPOST /settings/reader-mail HTTP/1.1[0m" 303 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /settings/reader-mail?saved=address HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /novel_detail?key=local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/content_advisories.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/epub_update.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/novel_cleaning.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/novel_txt_chapters.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/related_works.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/edition_links.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/reader_shell.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/detail_accent.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/work_retention.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/reading_position.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/catalog_match.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_illustrations.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/related_works.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_recent_chapters.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/issue_coverage.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/edition_links.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/work_retention.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/reading_position.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/common.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/private_reading.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/detail_accent.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/content_advisories.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/toc_render.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_chapter_filters.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_cleaning.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_cleaning_batches.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_cleaning_rules.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_repeated_footers.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/novel_volume_export.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_recovery.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/epub_update.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_volume_export.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/catalog_match.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/reader_export.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_recap.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_txt_chapters.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/novel_metadata.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/work_parent.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/book_activity_sessions.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/excerpt_vault_file.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/js/excerpt_vault.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f/progress HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "POST /api/content-advisories/evaluate HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f?format=epub&clean=1&omit_promotions=0&vertical=0 HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:21] "GET /static/css/style.css HTTP/1.1" 200 -
+--------------------------- Captured stdout teardown ---------------------------
+[req] 88a122ba7576 POST /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 303 30051ms
+---------------------------- Captured log teardown -----------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:54:51] "[32mPOST /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f?format=epub&clean=1&omit_promotions=0&vertical=0 HTTP/1.1[0m" 303 -
+=========================== short test summary info ============================
+FAILED tests/test_reader_mail.py::test_export_to_reader_from_chrome - playwri...
+1 failed, 5 passed in 55.18s

@@ -1,0 +1,280 @@
+........................................................................ [  1%]
+........................................................................ [  3%]
+.........................................................sssssss........ [  4%]
+....s................................................................... [  6%]
+........................................................................ [  7%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+..........................................................s....ss....... [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+......................................ss................................ [ 24%]
+.....s.................................................................. [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+.............s.......................................................... [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+.....................s.s................................................ [ 41%]
+........................[req] 14e595973214 GET /api/manga/favorites/xkcd/calibration 200 0ms
+................................................ [ 43%]
+........................................................................ [ 44%]
+...................s.................................................... [ 46%]
+......................................................[req] cdbf7b7b25f0 POST /api/manga/history 200 1ms
+.................. [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+..........................................................ss.s.......... [ 52%]
+........................................................................ [ 53%]
+..[req] 25e41162eed1 GET /api/manga/history 200 0ms
+.............s........................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+...................................[req] 9692e6410715 POST /api/book-activity/sessions 200 0ms
+............s........................ [ 63%]
+...................................................[req] 05d01e8968fe GET /api/books/coastal-speech/annotations 200 1ms
+[req] bf6383d1127c GET /api/books/coastal-speech/chapter/2 200 0ms
+..[req] 8995a4a79123 GET /api/books/coastal-speech/annotations 200 1ms
+...s.....[req] 9e7d551ec3ba GET /api/books 200 1ms
+.......... [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+.......................s.s.............................................. [ 69%]
+..[req] cdf3669dfb2c GET /api/books/local_375d2f1987cd3fe67f755478f6d9e6f4d5167136908269d03a3e0aa3125a233b 200 0ms
+....................................[req] 41ca6f2fa3bf POST /api/reading-stats/intervals 200 2ms
+..sss.....sss..................... [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+.........................[req] 695aa7437aed POST /api/content-advisories/evaluate 200 0ms
+...............F...F........................... [ 78%]
+............................................s........................... [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................s............... [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+.......................................................................s [ 92%]
+........................................................................ [ 94%]
+...........................s............................................ [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+...............[req] ba3f2a9090bd GET /api/books/local_e2272b293c0f2f4e4326dd3f905a9c635e8936b3612a346dd6925ca912b853c3/annotations 200 0ms
+...s............................sss............           [100%]
+=================================== FAILURES ===================================
+______________________ test_export_to_reader_from_chrome _______________________
+tests/test_reader_mail.py:89: in test_export_to_reader_from_chrome
+    page.get_by_role("button", name="确认发送这份副本").click()
+venv/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17876: in click
+    self._sync(
+venv/lib/python3.12/site-packages/playwright/_impl/_locator.py:165: in click
+    return await self._frame._click(self._selector, strict=True, **params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv/lib/python3.12/site-packages/playwright/_impl/_frame.py:593: in _click
+    await self._channel.send("click", self._timeout, locals_to_params(locals()))
+venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:76: in send
+    return await self._connection.wrap_api_call(
+venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for get_by_role("button", name="确认发送这份副本")
+E       - locator resolved to <button type="submit" class="btn primary">确认发送这份副本</button>
+E     - attempting click action
+E       - waiting for element to be visible, enabled and stable
+E       - element is visible, enabled and stable
+E       - scrolling into view if needed
+E       - done scrolling
+E       - performing click action
+E       - click action done
+E       - waiting for scheduled navigations to finish
+---------------------------- Captured stdout setup -----------------------------
+[req] 88950df71805 POST /api/books/import 201 1ms
+----------------------------- Captured stdout call -----------------------------
+[req] 6b7928238d25 GET /library 200 0ms
+[req] f8f07f2cffa0 GET /api/net-ips 200 10ms
+[req] 5c30bf17c551 GET /settings/reader-mail 200 1ms
+[req] bb2a94f909a2 POST /settings/reader-mail 303 1ms
+[req] 0d0fcecc53c6 GET /settings/reader-mail 200 0ms
+[req] f047d5fc690a GET /novel_detail 200 0ms
+[req] 6f8bb37402f6 GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 200 0ms
+[req] 8f25e504fe86 GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f/progress 200 0ms
+[req] 6265b6fad0fe POST /api/content-advisories/evaluate 200 0ms
+[req] f36b68868765 GET /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 200 1ms
+[req] 680122fbcd5d GET /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 200 0ms
+------------------------------ Captured log call -------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /library?view=settings HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/reader_shell.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/common.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/netip.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/settings_cache.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /api/net-ips?t=1796935760732 HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /settings/reader-mail HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "[32mPOST /settings/reader-mail HTTP/1.1[0m" 303 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /settings/reader-mail?saved=address HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /novel_detail?key=local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/epub_update.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/content_advisories.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/novel_cleaning.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/novel_txt_chapters.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/related_works.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/edition_links.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/reader_shell.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/detail_accent.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/work_retention.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/catalog_match.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/reading_position.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/related_works.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_illustrations.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_recent_chapters.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/issue_coverage.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/edition_links.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/work_retention.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/reading_position.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/common.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/private_reading.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/detail_accent.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/content_advisories.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/toc_render.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_chapter_filters.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_cleaning_rules.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_cleaning.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_cleaning_batches.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_repeated_footers.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_recovery.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/css/novel_volume_export.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_volume_export.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/epub_update.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/reader_export.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/catalog_match.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_metadata.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_txt_chapters.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/novel_recap.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/work_parent.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/book_activity_sessions.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/excerpt_vault_file.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /static/js/excerpt_vault.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "GET /api/books/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f/progress HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:20] "POST /api/content-advisories/evaluate HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:21] "GET /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f?format=epub&clean=1&omit_promotions=0&vertical=0 HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:21] "GET /static/css/style.css HTTP/1.1" 200 -
+--------------------------- Captured stdout teardown ---------------------------
+[req] 8e1739bcf9ca POST /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f 303 30076ms
+---------------------------- Captured log teardown -----------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:49:51] "[32mPOST /reader-mail/local_6733e34c1cfb99d514e62158469b3e99b9645aedeff3862e71594f281254e48f?format=epub&clean=1&omit_promotions=0&vertical=0 HTTP/1.1[0m" 303 -
+________________________ test_comic_scope_and_real_cbz _________________________
+tests/test_reader_mail.py:178: in test_comic_scope_and_real_cbz
+    page.get_by_role("button", name="确认发送这份副本").click()
+venv/lib/python3.12/site-packages/playwright/sync_api/_generated.py:17876: in click
+    self._sync(
+venv/lib/python3.12/site-packages/playwright/_impl/_locator.py:165: in click
+    return await self._frame._click(self._selector, strict=True, **params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+venv/lib/python3.12/site-packages/playwright/_impl/_frame.py:593: in _click
+    await self._channel.send("click", self._timeout, locals_to_params(locals()))
+venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:76: in send
+    return await self._connection.wrap_api_call(
+venv/lib/python3.12/site-packages/playwright/_impl/_connection.py:632: in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+E   Call log:
+E     - waiting for get_by_role("button", name="确认发送这份副本")
+E       - locator resolved to <button type="submit" class="btn primary">确认发送这份副本</button>
+E     - attempting click action
+E       - waiting for element to be visible, enabled and stable
+E       - element is visible, enabled and stable
+E       - scrolling into view if needed
+E       - done scrolling
+E       - performing click action
+E       - click action done
+E       - waiting for scheduled navigations to finish
+----------------------------- Captured stdout call -----------------------------
+[req] 119ffe016288 GET /settings/reader-mail 200 0ms
+[req] 6dad8980191e POST /settings/reader-mail 303 0ms
+[req] c5471b85730f GET /manga_detail 200 0ms
+[req] fcca85dde431 GET /api/manga/xkcd/survey-atlas 200 1ms
+[req] 29494caecd2b GET /api/manga/history 200 0ms
+[req] 3b0b2d0fa66d GET /api/manga/favorites/xkcd/survey-atlas 200 0ms[req] 7e78cabde41c POST /api/content-advisories/evaluate 200 0ms
+
+[req] 47e7f06e4ac7 GET /api/manga/xkcd/survey-atlas/local-media 200 0ms
+[req] 9bc3cef6a7c6 GET /reader-mail/comic/xkcd/survey-atlas 200 4ms
+------------------------------ Captured log call -------------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /manga_detail?source=xkcd&id=survey-atlas&catalog=local HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/content_advisories.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/style.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/manga_detail.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/manga_volume_export.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/manga_eink_export.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/edition_links.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/related_works.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/manga_merged_catalog.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/reader_shell.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/detail_accent.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/work_retention.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/catalog_match.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/reading_position.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/manga_source_migration.css HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/issue_coverage.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/edition_links.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_merged_catalog.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/related_works.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_duplicates.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_volume_export.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_metadata_cbz.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_eink_export.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/work_retention.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/reading_position.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_source_migration.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/private_reading.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/detail_accent.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/common.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/content_advisories.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/catalog_match.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_description.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_personal_metadata.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_release_preference.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_local_manager.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_update_preview.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_offline_reserve.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_reserve_budget.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_favorite_auto_download.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/library_favorite_undo.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/manga_chapter_tools.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/work_parent.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/js/book_activity_sessions.js HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /api/manga/xkcd/survey-atlas?catalog=local HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /api/manga/history?source=xkcd&comic_id=survey-atlas HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /api/manga/favorites/xkcd/survey-atlas HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "POST /api/content-advisories/evaluate HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /api/manga/xkcd/survey-atlas/local-media HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /reader-mail/comic/xkcd/survey-atlas?direction=auto&chapter_id=断面+%26+07 HTTP/1.1" 200 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:51:31] "GET /static/css/style.css HTTP/1.1" 200 -
+--------------------------- Captured stdout teardown ---------------------------
+[req] b3ef3f9dc3eb POST /reader-mail/comic/xkcd/survey-atlas 303 30032ms
+[req] 24f332ae7de2 GET /reader-mail/comic/xkcd/survey-atlas 200 1ms
+---------------------------- Captured log teardown -----------------------------
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:52:01] "[32mPOST /reader-mail/comic/xkcd/survey-atlas?direction=auto&chapter_id=断面+%26+07 HTTP/1.1[0m" 303 -
+INFO     werkzeug:_internal.py:97 127.0.0.1 - - [11/Dec/2026 04:52:01] "GET /reader-mail/comic/xkcd/survey-atlas?format=cbz&direction=auto&chapter_id=断面+%26+07 HTTP/1.1" 200 -
+=========================== short test summary info ============================
+FAILED tests/test_reader_mail.py::test_export_to_reader_from_chrome - playwri...
+FAILED tests/test_reader_mail.py::test_comic_scope_and_real_cbz - playwright....
+2 failed, 4628 passed, 40 skipped in 2364.07s (0:39:24)

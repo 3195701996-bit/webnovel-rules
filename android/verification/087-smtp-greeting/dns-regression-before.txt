@@ -1,0 +1,17 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_loopback_smtp_greeting_needs_no_local_reverse_dns ____________
+tests/test_task_mail_web.py:376: in test_loopback_smtp_greeting_needs_no_local_reverse_dns
+    task_mail.send_message(cfg, message)
+engine/task_mail.py:259: in send_message
+    conn = smtplib.SMTP(**opts)
+           ^^^^^^^^^^^^^^^^^^^^
+/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/smtplib.py:265: in __init__
+    fqdn = socket.getfqdn()
+           ^^^^^^^^^^^^^^^^
+tests/test_task_mail_web.py:370: in no_reverse_dns
+    pytest.fail("SMTP must not resolve the local machine name before greeting")
+E   Failed: SMTP must not resolve the local machine name before greeting
+=========================== short test summary info ============================
+FAILED tests/test_task_mail_web.py::test_loopback_smtp_greeting_needs_no_local_reverse_dns
+1 failed in 0.62s

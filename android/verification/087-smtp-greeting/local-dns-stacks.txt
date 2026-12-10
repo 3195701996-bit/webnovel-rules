@@ -1,0 +1,179 @@
+Timeout (0:00:06)!
+Thread 0x0000000173c9f000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socket.py", line 720 in readinto
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/tests/test_task_mail_web.py", line 48 in handle
+  File "/private/tmp/wn4_reader_mail_probe.py", line 17 in traced
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 766 in __init__
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 362 in finish_request
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 697 in process_request_thread
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x0000000172c93000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socket.py", line 808 in getfqdn
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/smtplib.py", line 265 in __init__
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/engine/task_mail.py", line 259 in send_message
+  File "/private/tmp/wn4_reader_mail_probe.py", line 17 in traced
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/server/reader_mail.py", line 196 in send
+  File "/private/tmp/wn4_reader_mail_probe.py", line 17 in traced
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/server/reader_mail.py", line 127 in page
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 902 in dispatch_request
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 917 in full_dispatch_request
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 1511 in wsgi_app
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 1536 in __call__
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 332 in execute
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 371 in run_wsgi
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/http/server.py", line 428 in handle_one_request
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/http/server.py", line 440 in handle
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 399 in handle
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 766 in __init__
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 362 in finish_request
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 697 in process_request_thread
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x0000000171c87000 (most recent call first):
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/tests/test_task_mail_web.py", line 31 in wait_for
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/tests/test_reader_mail.py", line 82 in concurrent_submit
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/thread.py", line 59 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/thread.py", line 93 in _worker
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x0000000170c7b000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/thread.py", line 90 in _worker
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000000016fc6f000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/unix_events.py", line 1408 in _do_waitpid
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000000016ec63000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/selectors.py", line 415 in select
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 235 in serve_forever
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 820 in serve_forever
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000000016dc57000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/selectors.py", line 415 in select
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 235 in serve_forever
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x00000002094e8300 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/selectors.py", line 566 in select
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 1961 in _run_once
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 645 in run_forever
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 678 in run_until_complete
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/playwright/sync_api/_context_manager.py", line 56 in greenlet_main
+Timeout (0:00:06)!
+Thread 0x0000000173c9f000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socket.py", line 720 in readinto
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/tests/test_task_mail_web.py", line 48 in handle
+  File "/private/tmp/wn4_reader_mail_probe.py", line 17 in traced
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 766 in __init__
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 362 in finish_request
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 697 in process_request_thread
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x0000000172c93000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socket.py", line 808 in getfqdn
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/smtplib.py", line 265 in __init__
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/engine/task_mail.py", line 259 in send_message
+  File "/private/tmp/wn4_reader_mail_probe.py", line 17 in traced
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/server/reader_mail.py", line 196 in send
+  File "/private/tmp/wn4_reader_mail_probe.py", line 17 in traced
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/server/reader_mail.py", line 127 in page
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 902 in dispatch_request
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 917 in full_dispatch_request
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 1511 in wsgi_app
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/flask/app.py", line 1536 in __call__
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 332 in execute
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 371 in run_wsgi
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/http/server.py", line 428 in handle_one_request
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/http/server.py", line 440 in handle
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 399 in handle
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 766 in __init__
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 362 in finish_request
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 697 in process_request_thread
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x0000000171c87000 (most recent call first):
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/tests/test_task_mail_web.py", line 31 in wait_for
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/tests/test_reader_mail.py", line 82 in concurrent_submit
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/thread.py", line 59 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/thread.py", line 93 in _worker
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x0000000170c7b000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/thread.py", line 90 in _worker
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000000016fc6f000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/unix_events.py", line 1408 in _do_waitpid
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000000016ec63000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/selectors.py", line 415 in select
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 235 in serve_forever
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/werkzeug/serving.py", line 820 in serve_forever
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x000000016dc57000 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/selectors.py", line 415 in select
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/socketserver.py", line 235 in serve_forever
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1012 in run
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1075 in _bootstrap_inner
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/threading.py", line 1032 in _bootstrap
+
+Thread 0x00000002094e8300 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/selectors.py", line 566 in select
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 1961 in _run_once
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 645 in run_forever
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 678 in run_until_complete
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/playwright/sync_api/_context_manager.py", line 56 in greenlet_main
+Timeout (0:00:06)!
+Thread 0x00000002094e8300 (most recent call first):
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py", line 698 in _rmtree_safe_fd
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/shutil.py", line 759 in rmtree
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/pathlib.py", line 167 in rm_rf
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/pathlib.py", line 290 in maybe_delete_a_numbered_dir
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/pathlib.py", line 338 in try_cleanup
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/pathlib.py", line 367 in cleanup_numbered_dir
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/contextlib.py", line 478 in _exit_wrapper
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/contextlib.py", line 595 in __exit__
+  File "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/contextlib.py", line 618 in close
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/tmpdir.py", line 340 in pytest_sessionfinish
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/pluggy/_callers.py", line 121 in _multicall
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/pluggy/_manager.py", line 120 in _hookexec
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/pluggy/_hooks.py", line 512 in __call__
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/main.py", line 365 in wrap_session
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/main.py", line 377 in pytest_cmdline_main
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/pluggy/_callers.py", line 121 in _multicall
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/pluggy/_manager.py", line 120 in _hookexec
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/pluggy/_hooks.py", line 512 in __call__
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/config/__init__.py", line 229 in _main
+  File "/Users/luoamnke/\u722c\u866b\u7cfb\u7edf/webnovel_rules/venv/lib/python3.12/site-packages/_pytest/config/__init__.py", line 201 in main
+  File "/private/tmp/wn4_reader_mail_probe.py", line 23 in <module>
