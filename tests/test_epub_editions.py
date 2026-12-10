@@ -284,8 +284,65 @@ def test_resume_an_imported_revision_with_reordered_identical_titles(library, mo
     assert client.get(f"/api/books/{old['key']}/progress").json["idx"] == 2
     assert client.get(f"/api/books/{new['key']}/progress").json["pct"] == 37
 
+    independent, _ = imported(original(client))
+    assert post(client, "preview", independent, previous=old).json["suggestion"] is None
+    old_original = folder.parent / old["key"] / "original.epub"
+    intact = old_original.read_bytes()
+    try:
+        old_original.write_bytes(b"changed original")
+        assert post(client, "preview", new, previous=old).json["suggestion"] is None
+    finally:
+        old_original.write_bytes(intact)
+
     state["chapters"] = [left]
     append(folder, state, right["name"], "同名新正文", "another")
     third = update(client, second, update(client, second).json["revision"]).data
     replacement, _ = imported(third)
     assert post(client, "preview", replacement, previous=old).json["suggestion"] is None
+
+
+def test_browser_claims_reordered_epub_then_reads_the_surviving_passage(library, reader_browser, monkeypatch):
+    from playwright.sync_api import expect
+    from server import novel_api
+    from test_reading_position import save_novel
+    from test_reading_position_web import open_recovery, button, api_response
+
+    app, folder, state = library
+    client = app.test_client()
+    monkeypatch.setattr(novel_api, "BOOK_PROGRESS_FILE", str(folder.parent / "progress.json"))
+    base, page = reader_browser
+
+    def upload(raw):
+        page.goto(base + "/library?tab=downloaded")
+        with page.expect_response(lambda r: "/import?filename=" in r.url) as imported:
+            page.get_by_label("导入 TXT、EPUB 或 CBZ").set_input_files(
+                {"name": "雨夜.epub", "mimeType": "application/epub+zip", "buffer": raw})
+        assert imported.value.status == 201
+        key = imported.value.json()["key"]
+        page.get_by_role("link", name="打开作品", exact=True).click()
+        return {"kind": "novel", "key": key}, json.loads((folder.parent / key / "_state.json").read_text())["chapters"]
+
+    first = original(client)
+    old, chapters = upload(first)
+    save_novel(client, old, chapters[1], 2, 0)
+    initial = client.get(f"/api/books/{old['key']}/progress").json
+    state["chapters"] = list(reversed(state["chapters"][-2:]))
+    (folder / "_state.json").write_text(json.dumps(state))
+    updated = update(client, first, update(client, first).json["revision"]).data
+    target, revised = upload(updated)
+    dialog = open_recovery(page, "novel")
+    with api_response(page, "preview") as proof:
+        button(dialog.locator("article").filter(has_text=old["key"]), "选择此旧版本").click()
+    assert proof.value.json()["suggestion"]["id"] == revised[0]["url"]
+    row = dialog.locator("article").filter(has_text=revised[0]["name"])
+    expect(row).to_contain_text("建议")
+    button(row, "选择此章").click()
+    dialog.get_by_label("所选章开头").check()
+    with api_response(page, "apply") as applied:
+        button(dialog, "确认使用此位置").click()
+    assert applied.value.json()["index"] == 1
+    button(dialog, "关闭").click()
+    page.locator("#read-btn").click()
+    expect(page.locator("#toolbar-chapter")).to_contain_text(revised[0]["name"])
+    expect(page.locator("body")).to_contain_text("她收起蓝色的雨伞。")
+    assert client.get(f"/api/books/{old['key']}/progress").json == initial

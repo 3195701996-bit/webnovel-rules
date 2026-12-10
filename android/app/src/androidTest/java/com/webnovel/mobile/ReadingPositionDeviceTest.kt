@@ -68,8 +68,7 @@ class ReadingPositionDeviceTest {
     private fun post(path: String, body: JSONObject) = runBlocking { gateway.httpPost(ep.port, path, body.toString()).parsed() }
     private fun folder(w: PositionWork) = if (w.kind == "novel") File(root, "books/${w.key}")
         else File(root, "manga/downloads/${w.source}/${w.key}")
-    private fun upload(bytes: ByteArray, manga: Boolean): PositionWork {
-        val ext = if (manga) "cbz" else "txt"
+    private fun upload(bytes: ByteArray, manga: Boolean, ext: String = if (manga) "cbz" else "txt"): PositionWork {
         val collection = if (manga) "manga" else "books"
         val file = File.createTempFile("position", ".$ext", context.cacheDir)
         try {
@@ -189,6 +188,80 @@ class ReadingPositionDeviceTest {
         ui.novelInfoNode(hasTestTag("novel_detail_read")).assertTextContains("第 3 章", substring = true).performClick()
         wait(hasText("修订 · 第二章 回港", substring = true)).assertIsDisplayed()
         shot("小说续读")
+    }
+
+    @Test fun reimportedEpubReorderingUsesStableChapterAndOpensItsOriginalText() {
+        val source = SelfTestBook("position-epub-" + UUID.randomUUID().toString().take(8), title)
+        source.create()
+        restore += { source.cleanupFixtureOnly() }
+        val sourceDir = File(root, "books/" + source.bookKey)
+        val stateFile = File(sourceDir, "_state.json")
+        val state = JSONObject(stateFile.readText())
+        val rows = JSONArray()
+        for (id in listOf("a", "b")) {
+            val url = "urn:survey:$id"
+            rows.put(JSONObject().put("name", "雨夜").put("url", url))
+            File(sourceDir, OfflineStore.cacheKeyOf(url) + ".cache").writeText(
+                (1..90).joinToString("\n") { "$id 号观测，原始记录第 $it 段，潮水漫过石阶。" })
+        }
+        state.put("chapters", rows).put("completed", JSONArray(listOf("urn:survey:a", "urn:survey:b")))
+        stateFile.writeText(state.toString())
+        val options = "clean=0&omit_promotions=0&vertical=0"
+        fun exchange(path: String, body: ByteArray? = null): ByteArray {
+            val connection = java.net.URL("http://127.0.0.1:${ep.port}$path").openConnection() as java.net.HttpURLConnection
+            return try {
+                connection.setRequestProperty("X-Mobile-Token", ep.token)
+                connection.connectTimeout = 10000
+                connection.readTimeout = 30000
+                if (body != null) {
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", EPUB_MIME)
+                    connection.outputStream.use { it.write(body) }
+                }
+                assertEquals(200, connection.responseCode)
+                connection.inputStream.use { it.readBytes() }
+            } finally { connection.disconnect() }
+        }
+        val route = bookPath(source.bookKey, "/epub")
+        val revision = get("$route/preview?$options").getString("revision")
+        val original = exchange("$route?$options&revision=$revision")
+        val old = upload(original, false, "epub")
+        val oldChapter = get(bookPath(old.key)).getJSONArray("chapters").getJSONObject(1)
+        post(bookPath(old.key, "/progress"), JSONObject().put("idx", 2).put("name", oldChapter.getString("name"))
+            .put("chapter_url", oldChapter.getString("url")).put("pct", 38))
+        val oldCursor = stored(old).toString()
+        state.put("chapters", JSONArray().put(rows.getJSONObject(1)).put(rows.getJSONObject(0)))
+        stateFile.writeText(state.toString())
+        val proof = JSONObject(String(exchange("$route/update/preview?$options", original)))
+        val updated = exchange("$route/update?$options&revision=${proof.getString("revision")}", original)
+        for (directory in listOf(sourceDir, folder(old))) {
+            val file = File(directory, "_state.json")
+            val info = JSONObject(file.readText())
+            info.getJSONObject("book").put("name", title + "-旧版-" + directory.name)
+            file.writeText(info.toString())
+        }
+        val target = upload(updated, false, "epub")
+        val wanted = get(bookPath(target.key)).getJSONArray("chapters").getJSONObject(0)
+        openTarget(target)
+        chooseOld(old)
+        tag("position_chapter:" + wanted.getString("url")).assertTextContains("建议章节", substring = true).performClick()
+        tag("position_previous").performClick()
+        assertEquals(oldCursor, stored(old).toString())
+        tag("position_apply").performClick()
+        tag("position_saved")
+        assertEquals(1, stored(target).getInt("idx"))
+        assertEquals(38, stored(target).getInt("pct"))
+        wait(hasText("返回详情")).performClick()
+        ui.closeNovelTools()
+        ui.novelInfoNode(hasTestTag("novel_detail_read")).performClick()
+        ui.waitUntil("修订目录中所选原文可见", 15_000) {
+            val visible = ui.onAllNodes(hasText("b 号观测", substring = true))
+            visible.fetchSemanticsNodes().indices.any { visible[it].isDisplayed() }
+        }
+        assertEquals(oldCursor, stored(old).toString())
+        shot("EPUB修订原文")
+        ReadingPages(context).close(ActivityBook("novel", target.key))
     }
 
     @Test fun searchableOldHistorySurvivesFiveHundredBooksAndFailedRead() {
