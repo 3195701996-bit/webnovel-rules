@@ -81,9 +81,11 @@ internal fun ProxySettingsScreen(
     fun applyState(o: JSONObject?) {
         val proxy = o?.optString("proxy").orEmpty()
         val src = o?.optString("source").orEmpty()
-        if (proxy.contains("://")) {
-            val head = proxy.substringBefore("://")
-            val tail = proxy.substringAfter("://")
+        val health = o?.optJSONObject("health")
+        val configured = health?.optString("configured").orEmpty().ifBlank { proxy }
+        if (configured.contains("://")) {
+            val head = configured.substringBefore("://")
+            val tail = configured.substringAfter("://")
             scheme = if (head.startsWith("socks")) "socks5" else "http"
             addr = tail
         } else {
@@ -92,30 +94,21 @@ internal fun ProxySettingsScreen(
         // 代理配了但连不上（电脑关机/换网络/地址写错）：必须**当面说清**。
         // 真机事故：用户按说明把代理指向电脑，之后电脑关机 → 所有源都超时，
         // 而界面只显示“经代理”，看不出原因。现在引擎会自动临时直连并在这里告知。
-        val health = o?.optJSONObject("health")
         val fellBack = health != null && health.optBoolean("fell_back")
         stateText = when {
-            fellBack -> "⚠ 你配置的代理当前**连不上**，已临时改用直连（地址仍保留）：\n" +
+            fellBack -> "应用代理暂不可达，当前由系统选择网络路径（地址仍保留）：\n" +
                 (health?.optString("err").orEmpty().take(120)) +
                 "\n要真正走代理请确认：代理已开启、手机与它在同一网络、地址端口没写错。"
-            proxy.isBlank() -> "当前：直连（未配置代理 —— 这是默认、也是正常的运行方式，" +
-                "App 独立运行，不需要电脑或云端）"
+            proxy.isBlank() -> "当前：由系统选择网络路径，包括系统 VPN 的分流规则。"
             src == "env" -> "当前：经代理 $proxy（来源：环境变量，优先级高于这里）"
             else -> "当前：经代理 $proxy（保存在应用私有目录，重启引擎仍生效）"
         }
         o?.optString("config_path")?.takeIf { it.isNotBlank() }?.let {
             stateText += "\n配置文件：$it"
         }
-        // 小说侧是**另一套实现**（指南 P1-2）：上面那个开关只对漫画/图片通道生效，
-        // 小说书源还可能走 环境变量 WR_PROXY 或 data/proxies.txt 代理池 —— 必须分开说清，
-        // 否则用户看到"直连"会以为小说也直连（或反之），无从自查。
         o?.optJSONObject("novel")?.let { nv ->
-            stateText += "\n\n小说书源代理（与上面**不是同一个开关**）：" + when (nv.optString("mode")) {
-                "env" -> "经环境变量 WR_PROXY = ${nv.optString("env_proxy")}（优先级高于代理池）"
-                "pool" -> "使用代理池 data/proxies.txt（${nv.optInt("pool_size")} 条；" +
-                    "仅对**直连失败过**的域名启用，当前快代理 ${nv.optInt("good_count")} 条）"
-                else -> "直连（无 WR_PROXY、代理池为空）"
-            }
+            stateText += "\n\n小说来源：${novelProxySummary(nv)}" +
+                "\n书源如单独指定代理，会优先使用书源设置。"
         }
         loading = false
     }
@@ -195,8 +188,7 @@ internal fun ProxySettingsScreen(
             color = WnColors.inkDim,
         )
         Text(
-            "没有自己的代理就别配：默认直连就是这个 App 的正常运行方式，" +
-                "它不需要电脑或云端。只有你本来就有代理（机场/公司/局域网）时才在这里填。",
+            "使用手机上的 VPN 时，通常无需填写这里。只有需要单独指定 HTTP 或 SOCKS 代理时才填写。",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.testTag("proxy_optional_note"),
@@ -217,7 +209,9 @@ internal fun ProxySettingsScreen(
                             "保存失败：HTTP ${r.code} · " +
                                 (o?.optString("error")?.take(120) ?: r.body.take(120))
                         }
-                        applyState(o?.optJSONObject("data"))
+                        if (r.ok && o?.optBoolean("ok") == true) {
+                            applyState(o.optJSONObject("data"))
+                        }
                         busy = false
                     }
                 },
@@ -230,7 +224,7 @@ internal fun ProxySettingsScreen(
                     scope.launch {
                         val body = JSONObject().put("proxy", "").toString()
                         val r = gateway.httpPost(ep.port, "/api/net/proxy", body)
-                        msg = if (r.ok) "已清除代理，恢复直连" else "清除失败：HTTP ${r.code}"
+                        msg = if (r.ok) "已清除应用代理，由系统选择网络路径" else "清除失败：HTTP ${r.code}"
                         applyState(runCatching {
                             JSONObject(r.body).optJSONObject("data")
                         }.getOrNull())

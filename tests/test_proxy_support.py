@@ -379,3 +379,67 @@ def test_curl_path_direct_passes_none_proxy(monkeypatch):
     assert pins == [None]
     assert sess.sent[0][1].get("proxies") is None
     assert not lock.locked()
+
+
+def test_novel_fetcher_switches_proxy_without_closing_an_active_request(monkeypatch):
+    from engine.fetcher import Fetcher
+
+    class Session:
+        def __init__(self, proxy):
+            self.proxy = proxy
+            self.closed = False
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(Fetcher, "_states", {})
+    monkeypatch.setattr(Fetcher, "_session_pool_size", classmethod(lambda cls: 2))
+    def build(cls, source, prefer=None):
+        proxy = cls._pick_proxy(source)
+        return Session(proxy), "fixture", "test-agent", proxy
+    monkeypatch.setattr(Fetcher, "_build_session", classmethod(build))
+    source = {"bookSourceUrl": "https://proxy-route.example"}
+    NP.set_proxy("http://127.0.0.1:8001", persist=False)
+    state = Fetcher._session_for(source)
+    old_pool = list(state.pool)
+    active = Fetcher._lease_session(state, source)
+    semaphore = state.sem
+    state.rate_win.append(1234.5)
+    try:
+        NP.set_proxy("http://127.0.0.1:8002", persist=False)
+        assert state.pool == []
+        assert not active.session.closed
+        assert old_pool[1].session.closed
+        assert state.sem is semaphore and state.rate_win == [1234.5]
+        replacement = Fetcher._lease_session(state, source)
+        try:
+            assert replacement.session.proxy["https"] == "http://127.0.0.1:8002"
+            NP.set_proxy("", persist=False)
+            assert not replacement.session.closed
+            direct = Fetcher._lease_session(state, source)
+            try:
+                assert direct.session.proxy is None
+            finally:
+                direct.release()
+        finally:
+            replacement.release()
+        assert replacement.session.closed
+    finally:
+        active.release()
+        Fetcher.close_all()
+    assert active.session.closed
+
+
+def test_novel_fetcher_reads_saved_proxy_and_honors_mobile_fallback(tmp_path, monkeypatch):
+    from engine.fetcher import Fetcher
+    config = tmp_path / "proxy.txt"
+    config.write_text("http://127.0.0.1:8003")
+    monkeypatch.setenv("WR_PROXY_FILE", str(config))
+    assert "WR_PROXY" not in os.environ
+    assert Fetcher._pick_proxy({}) == {"http": "http://127.0.0.1:8003", "https": "http://127.0.0.1:8003"}
+    monkeypatch.setenv("WR_PROXY_HEALTHCHECK", "1")
+    monkeypatch.setattr(NP, "_probe", lambda value: (False, "fixture offline"))
+    monkeypatch.setattr(Fetcher, "_load_proxy_pool", lambda: pytest.fail("Configured fallback uses the system route"))
+    assert Fetcher._pick_proxy({}) is None
+    assert NP.health()["fell_back"]
+    # A source's explicit proxy still takes precedence over the app setting.
+    assert Fetcher._pick_proxy({"proxy": "http://8.8.8.8:8004"})["https"] == "http://8.8.8.8:8004"

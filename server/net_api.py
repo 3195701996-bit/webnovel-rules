@@ -63,18 +63,12 @@ def _write_allowed():
 
 
 def _novel_proxy_state():
-    """**小说侧**代理状态（指南 P1-2：与漫画侧 `netproxy` 是**两套实现**，必须分开显示）。
-
-    优先级（`engine/fetcher.py`）：**书源自带的 `proxy` 字段 > 环境变量 `WR_PROXY` >
-    代理池**（`data/proxies.txt`，且**只对"直连失败过"的域名**轮换，并带健康/延迟记忆、
-    进程中还有 `_proxy_good` 快代理优先表）。
-
-    所以小说侧与漫画侧不是同一个开关：漫画侧只有一个显式代理（`/api/net/proxy` 设的那个），
-    小说侧可能来自环境变量或池子，用户在 App 里**看不到就无从自查** ✗ —— 这里如实给出。
-    """
+    """小说默认跟随应用代理；另列来源覆盖与仅失败域启用的代理池。"""
     from engine.config import DATA_DIR
     from engine.fetcher import Fetcher
-    env_p = (os.environ.get("WR_PROXY") or "").strip()
+    env_p = netproxy._valid(os.environ.get("WR_PROXY"))
+    configured = netproxy.current_proxy_raw()
+    effective = netproxy.current_proxy()
     pool = []
     try:
         with open(os.path.join(DATA_DIR, "proxies.txt"), encoding="utf-8") as f:
@@ -88,12 +82,16 @@ def _novel_proxy_state():
     show = _is_loopback()
     return {
         "env_proxy": env_p if show else redact_proxy(env_p),
+        "configured_proxy": configured if show else redact_proxy(configured),
+        "effective_proxy": effective if show else redact_proxy(effective),
         "pool_size": len(pool),
         "good_count": len(good),
         "good": [g if show else redact_proxy(g) for g in good[:12]],
-        "mode": ("env" if env_p else ("pool" if pool else "direct")),
-        "note": ("书源自带 proxy 字段时以它为准；池只对**直连失败过**的域名启用，"
-                 "不是全局开关。已下过的小说正文不需要代理即可离线阅读。"),
+        "mode": (netproxy.configured_source() if effective else
+                 ("system" if configured else ("pool" if pool else "direct"))),
+        "note": ("小说与漫画默认使用同一应用代理；书源单独指定代理时优先使用书源设置。"
+                 "未配置应用代理时，代理池仅用于直连失败过的域名；"
+                 "已下载正文可离线阅读。"),
     }
 
 
@@ -116,7 +114,7 @@ def _state():
         "config_path": netproxy.config_path(),
         "supported": ["http://", "https://", "socks5://", "socks5h://"],
         "probe_targets": [name for name, _ in PROBE_TARGETS],
-        # 小说侧（另一套实现）：与上面 4 个字段**不是同一个开关**，必须分开看
+        # 来源指定代理及仅失败域启用的代理池仍需单独列示。
         "novel": _novel_proxy_state(),
     }
 

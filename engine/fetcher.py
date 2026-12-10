@@ -262,7 +262,7 @@ class Fetcher:
 
     @classmethod
     def _pick_proxy(cls, source):
-        """代理优先级：书源 proxy 字段 > WR_PROXY > 代理池（仅直连失败过的域名走池，
+        """代理优先级：书源 proxy 字段 > 应用代理（环境或配置文件）> 代理池（仅直连失败过的域名走池，
         避免正常源被慢代理拖累）"""
         p = (source or {}).get('proxy')
         # R35b(SSRF): 书源 proxy 字段用户可控。代理模式下真实 TCP 连接建立到
@@ -275,9 +275,9 @@ class Fetcher:
             return p
         if isinstance(p, str) and p.strip():
             return {'http': p.strip(), 'https': p.strip()}
-        env_p = os.environ.get('WR_PROXY', '').strip()
-        if env_p:
-            return {'http': env_p, 'https': env_p}
+        from . import netproxy
+        if netproxy.current_proxy_raw():
+            return netproxy.proxy_dict()
         # 仅直连失败过的域名（IP级封锁）才用代理池
         host = cls._host_of(source)
         if host not in cls._direct_fail_hosts:
@@ -676,6 +676,31 @@ class Fetcher:
                 print(f"[fetcher] {host} 会话池重建失败: {e}", flush=True)
 
     @classmethod
+    def reset_sessions(cls):
+        """Replace network sessions after a proxy change, retaining work and host budgets."""
+        with cls._state_lock:
+            states = list(cls._states.values())
+        for st in states:
+            old_to_close = []
+            with st.rebuild_lock, st.session_lock:
+                entries = st.pool
+                st.pool = []
+                st.backend = st.ua = st.proxy = None
+                st.session_generation += 1
+                for entry in entries:
+                    key = id(entry.session)
+                    if st.session_users.get(key, 0):
+                        st.retired_sessions.add(key)
+                    else:
+                        st.session_users.pop(key, None)
+                        old_to_close.append(entry.session)
+            for session in old_to_close:
+                try:
+                    session.close()
+                except Exception:
+                    pass
+
+    @classmethod
     def close_all(cls):
         """进程退出/域名清理：关闭全部域名池内会话（尽力而为）。
         退休（retired）会话由持有租约的请求线程在 release 时关闭。"""
@@ -832,13 +857,18 @@ class Fetcher:
             # 失败抛 DNSResolveUnavailable；非 curl 无法建立受控绑定抛
             # PinUnavailable（可重试网络错误，绝不静默退回未绑定连接）。
             pin_curl_session(sess, cur)
+            # requests merges environment proxies before Session.proxies. Pass the
+            # explicitly selected app/source proxy per request so a system proxy
+            # cannot silently replace it. With no app proxy, retain system routing.
+            configured = getattr(sess, 'proxies', None)
+            route = {'proxies': dict(configured)} if isinstance(configured, dict) and configured else {}
             if method == 'POST' and hop == 0:
                 resp = sess.post(cur, data=data, headers=headers,
-                                 timeout=timeout, allow_redirects=False)
+                                 timeout=timeout, allow_redirects=False, **route)
             else:
                 # 303 及 301/302 对 POST 的实际行为均为转 GET
                 resp = sess.get(cur, headers=headers, timeout=timeout,
-                                allow_redirects=False)
+                                allow_redirects=False, **route)
             if resp.status_code not in (301, 302, 303, 307, 308):
                 return resp
             loc = (resp.headers or {}).get('Location') \

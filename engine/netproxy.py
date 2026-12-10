@@ -236,8 +236,14 @@ def redact_proxy(value):
 
 
 def reset_channel_sessions():
-    """切换代理后重置各通道会话（图片池 / jm API / copymanga）。返回重置项数。"""
+    """切换代理后重置小说与漫画各通道会话。返回重置项数。"""
     n = 0
+    try:
+        from engine.fetcher import Fetcher
+        Fetcher.reset_sessions()
+        n += 1
+    except Exception:
+        pass
     try:
         import engine.manga.downloader as dl
         for fn in ("_reset_pool", "_reset_sessions"):

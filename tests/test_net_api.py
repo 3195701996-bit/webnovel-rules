@@ -136,6 +136,32 @@ def test_set_reports_reset_sessions(client, monkeypatch):
 
 # ------------------------------------------------------------------- 探测
 
+def test_novel_route_uses_saved_app_proxy_after_restart(client, _proxy_env):
+    _proxy_env.parent.mkdir(parents=True, exist_ok=True)
+    _proxy_env.write_text("127.0.0.1:7897\n", encoding="utf-8")
+    data = client.get("/api/net/proxy").get_json()["data"]
+    assert data["novel"]["mode"] == "file"
+    assert data["novel"]["effective_proxy"] == data["proxy"]
+    assert data["novel"]["configured_proxy"] == "http://127.0.0.1:7897"
+
+
+def test_novel_route_reports_system_fallback_instead_of_a_dead_proxy(client, monkeypatch):
+    monkeypatch.setenv("WR_PROXY_HEALTHCHECK", "1")
+    monkeypatch.setattr(NP, "_probe", lambda value: (False, "fixture offline"))
+    data = client.post("/api/net/proxy", json={"proxy": "127.0.0.1:1"}).get_json()["data"]
+    assert data["novel"]["mode"] == "system"
+    assert data["novel"]["effective_proxy"] == ""
+    assert data["novel"]["configured_proxy"] == "http://127.0.0.1:1"
+
+
+def test_novel_route_marks_app_setting_and_redacts_credentials(remote_owner):
+    local = remote_owner.post("/api/net/proxy", json={"proxy": "http://u:p@127.0.0.1:7897"}).get_json()["data"]
+    assert local["novel"]["mode"] == "set"
+    assert local["novel"]["effective_proxy"] == local["proxy"]
+    response = remote_owner.get("/api/net/proxy", environ_base={"REMOTE_ADDR": "192.168.1.20"})
+    assert response.get_json()["data"]["novel"]["configured_proxy"] == "http://127.0.0.1:7897"
+    assert "u:p" not in response.get_data(as_text=True)
+
 def test_probe_compares_direct_and_proxied(client, monkeypatch):
     """探测必须两列并排：代理没带来可达域时要看得出来。"""
     calls = []
