@@ -421,7 +421,9 @@ def test_resume_rejects_stale_view_and_preserves_manual_start(reader_browser, sh
         "audio.addEventListener('playing', () => {window.firstSample = audio.currentTime}, {once:true})"
     )
     page.get_by_role("button", name="播放", exact=True).click()
-    page.wait_for_function("!audio.paused && audio.currentTime > firstSample + .12")
+    page.wait_for_function(
+        "Number.isFinite(window.firstSample) && !audio.paused && audio.currentTime > window.firstSample + .12"
+    )
     assert abs(page.evaluate("firstSample") - 2.2) < 0.12
     assert claims == []
 

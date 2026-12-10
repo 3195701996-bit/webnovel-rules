@@ -389,6 +389,7 @@ class FakeIO {
 const rcEls = new Map();
 const rcGet = (sel) => { if (!rcEls.has(sel)) rcEls.set(sel, makeEl('div')); return rcEls.get(sel); };
 const rcSandbox = {
+  crypto: require("node:crypto").webcrypto,
   console, JSON, Promise, encodeURIComponent, decodeURIComponent, Math, Array, String, Object,
   document: {
     title: '', hidden: false, body: { scrollHeight: 1000 }, documentElement: { style: {} },
