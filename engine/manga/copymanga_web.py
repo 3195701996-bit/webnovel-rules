@@ -94,10 +94,21 @@ def _set_my_browser(b):
     _tlocal.browser = b
 
 
-def _bump_use():
-    n = getattr(_tlocal, "uses", 0) + 1
-    _tlocal.uses = n
-    return n
+def _close_worker_browser():
+    """A synchronous Playwright driver must be stopped on its owning thread."""
+    browser = _my_browser()
+    _set_my_browser(None)
+    _tlocal.uses = 0
+    if browser is None:
+        return
+    try:
+        browser["ctx"].close()
+    except Exception:
+        pass
+    try:
+        browser["pw"].stop()
+    except Exception:
+        pass
 
 
 _pw_lock = threading.Lock()
@@ -137,17 +148,7 @@ def _kill_my_chrome():
     except Exception:
         pass
     # 本线程句柄也清掉(其它 worker 线程的句柄在各自任务失败时各自清理)
-    _b = _my_browser()
-    if _b is not None:
-        try:
-            _b["ctx"].close()
-        except Exception:
-            pass
-        try:
-            _b["pw"].stop()
-        except Exception:
-            pass
-        _set_my_browser(None)
+    _close_worker_browser()
 
 
 def _run_pw(fn):
@@ -169,17 +170,7 @@ def _run_pw(fn):
         try:
             return fn()
         except BaseException:
-            _b = _my_browser()
-            if _b is not None:
-                try:
-                    _b["ctx"].close()
-                except Exception:
-                    pass
-                try:
-                    _b["pw"].stop()
-                except Exception:
-                    pass
-            _set_my_browser(None)
+            _close_worker_browser()
             raise
 
     try:
@@ -282,12 +273,7 @@ def _get_page():
     if _b is not None:
         _tlocal.uses = getattr(_tlocal, "uses", 0) + 1
         if _tlocal.uses >= _PW_RECYCLE:
-            _tlocal.uses = 0
-            try:
-                _b["ctx"].close()
-            except Exception:
-                pass
-            _set_my_browser(None)
+            _close_worker_browser()
         else:
             try:
                 pg = _b["ctx"].new_page()
@@ -295,11 +281,7 @@ def _get_page():
                 return pg
             except Exception:
                 # context 已关闭 → 重建
-                try:
-                    _b["ctx"].close()
-                except Exception:
-                    pass
-                _set_my_browser(None)
+                _close_worker_browser()
     # 慢路径：本 worker 线程重建浏览器
     _launch_browser()
     _b = _my_browser()
@@ -349,13 +331,6 @@ def _launch_browser():
         _set_my_browser(None)
         raise MangaError("网页版浏览器启动失败") from e
     try:
-        _old = _my_browser()
-        if _old:
-            try:
-                _old.get("pw").stop()
-            except Exception:
-                pass
-            _set_my_browser(None)
         _pw = sync_playwright().start()
         try:
             _ctx = _pw.chromium.launch_persistent_context(

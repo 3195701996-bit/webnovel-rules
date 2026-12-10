@@ -107,3 +107,27 @@ def test_catalog_long_entity_encoded_attribute_with_quotes():
     page = cw.parse_browse_html(body)
     assert len(page) == 30 and page.total == 300
     assert page[0].title == rows[0]["name"]
+
+
+@pytest.mark.parametrize("lost_context", [False, True])
+def test_replacing_worker_browser_stops_previous_driver(monkeypatch, lost_context):
+    import threading
+    from unittest.mock import Mock
+    from engine.manga import copymanga_web as web
+
+    old_context, old_driver, replacement = Mock(), Mock(), Mock()
+    monkeypatch.setattr(web, "_tlocal", threading.local())
+    web._set_my_browser({"ctx": old_context, "pw": old_driver})
+    if lost_context:
+        old_context.new_page.side_effect = RuntimeError("Target closed")
+    else:
+        web._tlocal.uses = web._PW_RECYCLE - 1
+
+    def launch():
+        old_context.close.assert_called_once()
+        old_driver.stop.assert_called_once()
+        assert web._my_browser() is None
+        web._set_my_browser({"ctx": replacement, "pw": Mock()})
+
+    monkeypatch.setattr(web, "_launch_browser", launch)
+    assert web._get_page() is replacement.new_page.return_value

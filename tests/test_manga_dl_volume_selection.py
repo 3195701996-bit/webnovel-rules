@@ -248,8 +248,10 @@ def test_worker_rechecks_and_fills_only_missing_pages_across_image_formats(
     assert manager.status(key)["status"] == "done"
     assert requested == [0, 1, 2, 1], "只应复用已验证页并请求唯一缺页"
     chapter_dir = root / source / comic_id / "v1"
-    assert sorted(path.name for path in chapter_dir.iterdir()) == [
-        "0000.avif", "0001.jpg", "0002.gif"]
+    pages = ["0000.avif", "0001.jpg", "0002.gif"]
+    sizes = chapter_dir / "_reserve_page_sizes.json"
+    assert sorted(path.name for path in chapter_dir.iterdir()) == [*pages, sizes.name]
+    assert json.loads(sizes.read_text()) == [(chapter_dir / name).stat().st_size for name in pages]
 
 
 def test_worker_publishes_done_only_after_library_index_is_written(
