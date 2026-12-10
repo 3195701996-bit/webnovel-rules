@@ -27,7 +27,20 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val mutex = Mutex()
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) pause() }
+    private var ducked = false
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                ducked = true
+                decoder?.setVolume(0.2f, 0.2f)
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                ducked = false
+                decoder?.setVolume(1f, 1f)
+            }
+            else -> if (change < 0) pause()
+        }
+    }
     private var focus: AudioFocusRequest? = null
     private var decoder: MediaPlayer? = null
     private var seeking = false
@@ -218,7 +231,7 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
         if (!ready || playing || starting || reload || closed) return
         val granted = if (Build.VERSION.SDK_INT >= 26) {
             val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
-                .setWillPauseWhenDucked(true).setOnAudioFocusChangeListener(focusListener).build()
+                .setWillPauseWhenDucked(false).setOnAudioFocusChangeListener(focusListener).build()
             focus = req
             audio.requestAudioFocus(req)
         } else audio.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
@@ -269,6 +282,8 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
         starting = false
         startOnSeek = false
         try {
+            val volume = if (ducked) 0.2f else 1f
+            media.setVolume(volume, volume)
             media.playbackParams = media.playbackParams.setSpeed(speed)
             media.start()
             message = ""
@@ -284,6 +299,7 @@ internal class AudiobookPlayer(private val context: Context, private val gateway
         if (Build.VERSION.SDK_INT >= 26) focus?.let(audio::abandonAudioFocusRequest)
         else audio.abandonAudioFocus(focusListener)
         focus = null
+        ducked = false
     }
 
     private fun pauseDecoder() {

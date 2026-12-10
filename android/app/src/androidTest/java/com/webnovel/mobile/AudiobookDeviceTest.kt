@@ -144,7 +144,12 @@ class AudiobookDeviceTest {
     @Test fun damagedDaisySectionsDoNotPreventPlayback() =
         verifyDaisyPlayback("harbour-damaged.zip", listOf(3, 7, 8, 9))
 
-    private fun verifyDaisyPlayback(asset: String, unavailable: List<Int>) {
+    @Test fun nestedDaisyDirectoryCanBeNavigatedWithTalkBack() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("daisyTalkBack") == "true")
+        verifyDaisyPlayback("harbour-daisy.zip", listOf(3), talkBack = true)
+    }
+
+    private fun verifyDaisyPlayback(asset: String, unavailable: List<Int>, talkBack: Boolean = false) {
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
         val bytes = inst.context.assets.open(asset).use { it.readBytes() }
@@ -161,6 +166,10 @@ class AudiobookDeviceTest {
             list.performScrollToNode(tag)
             node(tag).assertIsNotEnabled()
         }
+        if (talkBack) {
+            assertTalkBackChapter(list, 2, "上篇", id, 0)
+            assertTalkBackChapter(list, 5, "下篇", id, 1000)
+        }
         list.performScrollToNode(hasTestTag("audio_chapter:5"))
         node(hasTestTag("audio_chapter:5") and hasText("海湾")).performClick()
         ui.waitUntil(6000) { book(id).position == 1000L }
@@ -173,6 +182,122 @@ class AudiobookDeviceTest {
         click("播放")
         ui.waitUntil(5000) { realAudio() }
         ui.waitUntil(9000) { !realAudio() && book(id).position == 5000L }
+    }
+
+    private fun assertTalkBackChapter(list: SemanticsNodeInteraction, index: Int, parent: String,
+                                     id: String, position: Long) {
+        list.performScrollToNode(hasTestTag("audio_chapter:$index"))
+        val automation = inst.getUiAutomation(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        fun shell(command: String): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            automation.executeShellCommand(command)).bufferedReader().use { it.readText() }
+        check("uid=0" in shell("su 0 id")) { "该读屏日志用例仅支持可读取系统日志的隔离 AVD" }
+        fun root() = automation.windows.firstNotNullOfOrNull { window ->
+            window.root?.takeIf { it.packageName?.toString() == ctx.packageName }
+        } ?: automation.rootInActiveWindow?.takeIf { it.packageName?.toString() == ctx.packageName }
+        fun label(n: android.view.accessibility.AccessibilityNodeInfo): String = buildString {
+            append(n.text?.toString().orEmpty()); append(' '); append(n.contentDescription?.toString().orEmpty())
+            for (child in 0 until n.childCount) n.getChild(child)?.let { append(' '); append(label(it)) }
+        }
+        fun find(n: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+            if (n == null) return null
+            val text = label(n)
+            if (n.isClickable && n.isVisibleToUser && "海湾" in text && parent in text) return n
+            return (0 until n.childCount).firstNotNullOfOrNull { find(n.getChild(it)) }
+        }
+        fun until(message: String, condition: () -> Boolean) {
+            val end = SystemClock.elapsedRealtime() + 15_000
+            while (true) {
+                if (condition()) return
+                if (SystemClock.elapsedRealtime() >= end) throw AssertionError(message)
+                SystemClock.sleep(150)
+            }
+        }
+        until("需要启用实际 TalkBack 服务") {
+            shell("dumpsys accessibility").lineSequence().any { "Bound services:" in it && "TalkBack" in it }
+        }
+        val talkBackPid = shell("pidof com.google.android.marvin.talkback").trim()
+        check(talkBackPid.toIntOrNull() != null) { "需要一个运行中的 TalkBack 主进程：$talkBackPid" }
+        until("目录项需要提供可区分的上级路径") { find(root()) != null }
+        val target = checkNotNull(find(root()))
+        shell("su 0 logcat -c")
+        println("DAISY_TALKBACK_TARGET $parent: $target; label=${label(target)}")
+        if (target.isAccessibilityFocused) {
+            target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+            until("清除目录项旧的读屏焦点") { find(root())?.isAccessibilityFocused == false }
+        }
+        until("目录项可获取实际读屏焦点：$target") {
+            find(root())?.let { it.isAccessibilityFocused || it.performAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) } == true
+        }
+        var spoken = ""
+        var raw = ""
+        try {
+            until("TalkBack 应读出 $parent 下的海湾及层级") {
+                raw = shell("su 0 logcat -d -v brief --pid=$talkBackPid")
+                spoken = raw.lineSequence()
+                    .filter { "SpeechControllerImpl" in it && "Speaking fragment text=" in it }
+                    .joinToString("\n")
+                "海湾" in spoken && parent in spoken && "3" in spoken
+            }
+        } finally {
+            File(ctx.getExternalFilesDir(null), "daisy-talkback-raw.log").writeText(raw)
+            println("DAISY_TALKBACK_RAW ${raw.takeLast(1800)}")
+        }
+        File(ctx.getExternalFilesDir(null), "daisy-talkback-feedback.log").appendText("$parent\n$spoken\n")
+        println("DAISY_TALKBACK_EVIDENCE $parent: $spoken")
+        val bounds = android.graphics.Rect().also { target.getBoundsInScreen(it) }
+        // A real TalkBack double-tap activates the accessibility-focused section.
+        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+        SystemClock.sleep(75)
+        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+        until("TalkBack 选章需要命中对应录音片段") { book(id).position == position }
+    }
+
+    @Test fun duckingKeepsPlaybackMovingButPermanentFocusLossRequiresExplicitPlay() {
+        check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 26)
+        ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
+        val bytes = inst.context.assets.open("harbour.m4b").use { it.readBytes() }
+        val id = digest(bytes)
+        check(books().none { it.id == id })
+        ownedEditions += id
+        pick(file("焦点回归.m4b", bytes, "audio/mp4"))
+        click("确认入架")
+        ui.waitUntil(15_000) { books().any { it.id == id } }
+        open(id)
+        click("1.0 倍速"); click("0.5 倍")
+        click("播放")
+        ui.waitUntil(5000) { realAudio() }
+        fun clock() = ui.onNodeWithTag("audio_clock").fetchSemanticsNode().config[
+            androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+        val before = clock()
+        val audio = ctx.getSystemService(android.media.AudioManager::class.java)
+        val attrs = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        val duck = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(attrs).setOnAudioFocusChangeListener { }.build()
+        try {
+            assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(duck))
+            ui.waitUntil(5000) { clock() != before && realAudio() }
+            node(hasTestTag("audio_play") and hasText("暂停")).assertIsDisplayed()
+        } finally { audio.abandonAudioFocusRequest(duck) }
+        val takeover = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attrs).setOnAudioFocusChangeListener { }.build()
+        try {
+            assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(takeover))
+            ui.waitUntil(5000) { !realAudio() }
+            node(hasTestTag("audio_play") and hasText("播放")).assertIsDisplayed()
+        } finally { audio.abandonAudioFocusRequest(takeover) }
+        SystemClock.sleep(400)
+        assertFalse("焦点归还不能擅自恢复被停止的录音", realAudio())
+        click("播放")
+        ui.waitUntil(5000) { realAudio() }
+        click("暂停")
+        ui.waitUntil(5000) { !realAudio() }
+        println("AUDIO_FOCUS_EVIDENCE transient duck preserved audio and advancing clock; permanent loss stopped; explicit play resumed")
     }
 
     @Test fun resumeAfterLongPauseStartsAudioAtChapterBoundaryAndRespectsManualSeek() {

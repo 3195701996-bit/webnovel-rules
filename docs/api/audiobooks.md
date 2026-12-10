@@ -18,6 +18,8 @@
 
 从同一导入入口选择包含 `ncc.html` 的本地 ZIP。书架保留原件，按标题层级展示篇、章和小节。每个目录按钮显示或朗读上级标题路径。缺少录音、越界或指向包外的片段会在对应目录项显示原因，其余有效小节可继续播放。
 
+API 35 已用真实 TalkBack 核对上篇、下篇两个同名小节的层级反馈、双击选章与续听。Android 在读屏短暂请求降音时保持录音播放并降低音量，焦点恢复后还原；其他焦点丢失继续暂停，避免自动恢复已经停止的录音。[读屏、音频焦点及六项回归](../../android/verification/169-daisy-talkback/README.md)
+
 详情返回 `navigation`、`segments` 和 `tracks`。选择小节时，两端把书内进度换算为 SMIL 指定的音轨和起始毫秒，片段结束后切到下一段。音轨通过 `GET /api/audiobooks/<id>/tracks/<index>` 从原 ZIP 读取，支持字节范围请求。当前支持 MP3 与 PCM WAV。目录无需逐句正文。章节进度、倍速和冲突检查沿用有声书接口。
 
 验收样本有三级标题、两个名为「海湾」的小节和两条不同音高的原始录音。浏览器可用键盘选择「下篇 / 海湾」，测试核对解码得到的 440 Hz 录音及重新打开后的音轨位置。[浏览器和接口用例](../../tests/test_daisy_audio.py) · [Android 设备用例](../../android/app/src/androidTest/java/com/webnovel/mobile/AudiobookDeviceTest.kt)

@@ -1,0 +1,4 @@
+上篇
+V/talkback: SpeechControllerImpl( 3328): Speaking fragment text="海湾. 3 级 · 沿海 / 上篇 / 海湾 · 0:00 · 当前章节. In list", utteranceId=talkback_1, spans=null, event=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_ACCESSIBILITY_FOCUSED displayId:0 time:2058465
+下篇
+V/talkback: SpeechControllerImpl( 3328): Speaking fragment text="海湾. 3 级 · 沿海 / 下篇 / 海湾 · 0:01", utteranceId=talkback_3, spans=null, event=type:EVENT_TYPE_ACCESSIBILITY subtype:TYPE_VIEW_ACCESSIBILITY_FOCUSED displayId:0 time:2059916

@@ -1,0 +1,53 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.AudiobookDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.AudiobookDeviceTest:
+INSTRUMENTATION_STATUS: test=nestedDaisyDirectoryCanBeNavigatedWithTalkBack
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.AudiobookDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition (((Text + EditableText contains '暂停' (ignoreCase: false)) && (OnClick is defined)) && (is enabled)) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.AudiobookDeviceTest.node(AudiobookDeviceTest.kt:47)
+	at com.webnovel.mobile.AudiobookDeviceTest.click(AudiobookDeviceTest.kt:50)
+	at com.webnovel.mobile.AudiobookDeviceTest.listenAndPause(AudiobookDeviceTest.kt:136)
+	at com.webnovel.mobile.AudiobookDeviceTest.verifyDaisyPlayback(AudiobookDeviceTest.kt:178)
+	at com.webnovel.mobile.AudiobookDeviceTest.nestedDaisyDirectoryCanBeNavigatedWithTalkBack(AudiobookDeviceTest.kt:149)
+
+INSTRUMENTATION_STATUS: stream=
+Error in nestedDaisyDirectoryCanBeNavigatedWithTalkBack(com.webnovel.mobile.AudiobookDeviceTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition (((Text + EditableText contains '暂停' (ignoreCase: false)) && (OnClick is defined)) && (is enabled)) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.AudiobookDeviceTest.node(AudiobookDeviceTest.kt:47)
+	at com.webnovel.mobile.AudiobookDeviceTest.click(AudiobookDeviceTest.kt:50)
+	at com.webnovel.mobile.AudiobookDeviceTest.listenAndPause(AudiobookDeviceTest.kt:136)
+	at com.webnovel.mobile.AudiobookDeviceTest.verifyDaisyPlayback(AudiobookDeviceTest.kt:178)
+	at com.webnovel.mobile.AudiobookDeviceTest.nestedDaisyDirectoryCanBeNavigatedWithTalkBack(AudiobookDeviceTest.kt:149)
+
+INSTRUMENTATION_STATUS: test=nestedDaisyDirectoryCanBeNavigatedWithTalkBack
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 37.572
+There was 1 failure:
+1) nestedDaisyDirectoryCanBeNavigatedWithTalkBack(com.webnovel.mobile.AudiobookDeviceTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition (((Text + EditableText contains '暂停' (ignoreCase: false)) && (OnClick is defined)) && (is enabled)) still not satisfied after 25000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.AudiobookDeviceTest.node(AudiobookDeviceTest.kt:47)
+	at com.webnovel.mobile.AudiobookDeviceTest.click(AudiobookDeviceTest.kt:50)
+	at com.webnovel.mobile.AudiobookDeviceTest.listenAndPause(AudiobookDeviceTest.kt:136)
+	at com.webnovel.mobile.AudiobookDeviceTest.verifyDaisyPlayback(AudiobookDeviceTest.kt:178)
+	at com.webnovel.mobile.AudiobookDeviceTest.nestedDaisyDirectoryCanBeNavigatedWithTalkBack(AudiobookDeviceTest.kt:149)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
