@@ -43,12 +43,12 @@ class PdfColumnDeviceTest {
         return crop.asImageBitmap().toPixelMap()
     }
 
-    // Before PixelCopy, a system screenshot can still show the previous composed frame.
+    // PixelCopy and IME resizing can expose a frame before the final page transform settles.
     private fun assertRendered(assertion: () -> Unit) {
         val deadline = android.os.SystemClock.uptimeMillis() + 5_000
         while (true) {
             try { return assertion() } catch (failure: AssertionError) {
-                if (android.os.Build.VERSION.SDK_INT >= 26 || android.os.SystemClock.uptimeMillis() >= deadline) throw failure
+                if (android.os.SystemClock.uptimeMillis() >= deadline) throw failure
                 android.os.SystemClock.sleep(80)
             }
         }
@@ -86,6 +86,9 @@ class PdfColumnDeviceTest {
         val resolver = ctx.contentResolver
         val bytes = inst.context.assets.open(asset).use { it.readBytes() }
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        fun importedTitle(): String = org.json.JSONObject(
+            File(OfflineStore.runtimeDir(ctx), "books/local_pdf_$digest/_state.json").readText()
+        ).getJSONObject("book").getString("name")
         // Each scenario starts at page one. Reimporting identical bytes deliberately
         // retains progress in production, even when the fixture has a different filename.
         ctx.getSharedPreferences("pdf_positions", 0).edit().remove("local_pdf_$digest").commit()
@@ -101,12 +104,12 @@ class PdfColumnDeviceTest {
             } finally { source.delete() }
             ui.activityRule.scenario.recreate()
             ui.openCachedShelf()
-            val title = nameHint.substringBeforeLast('.')
+            val title = importedTitle()
             ui.onNodeWithTag("shelf_cached_list").performScrollToNode(hasText(title))
             ui.onNodeWithText(title).performClick()
             showTools()
             ui.waitUntil(35_000) { ui.onAllNodesWithText("第 1 / $pages 页 · 整页").fetchSemanticsNodes().isNotEmpty() }
-            return nameHint
+            return importedTitle() + ".pdf"
         }
         val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             val uniqueName = "${nameHint.substringBeforeLast('.')}-${System.nanoTime()}.pdf"
@@ -133,7 +136,7 @@ class PdfColumnDeviceTest {
             showTools()
             ui.waitUntil(35_000) { ui.onAllNodesWithText("第 1 / $pages 页 · 整页").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             assertArrayEquals(bytes, resolver.openInputStream(uri)!!.use { it.readBytes() })
-            return name
+            return importedTitle() + ".pdf"
         } finally { resolver.delete(uri, null, null) }
     }
 
@@ -194,6 +197,43 @@ class PdfColumnDeviceTest {
         ui.onNodeWithText("第 2 / 2 页 · 整页").assertIsDisplayed()
         ui.onNodeWithText("双栏阅读").performClick()
         quadrant(4)
+    }
+
+    @Test fun missingOriginalKeepsSavedCursorAndRetryButtonRestoresTheActualPage() {
+        openFixture("pdf151/two-columns.pdf", "pdf151-retry.pdf", 2)
+        val bytes = inst.context.assets.open("pdf151/two-columns.pdf").use { it.readBytes() }
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val key = "local_pdf_$sha"
+        val file = File(OfflineStore.runtimeDir(ctx), "books/$key/original.pdf")
+        val saved = File(ctx.cacheDir, "pdf151-preserved.pdf")
+        val prefs = ctx.getSharedPreferences("pdf_positions", 0)
+        val position = prefs.getString(key, null)
+        assertTrue(position?.startsWith("1,") == true)
+        assertTrue(file.renameTo(saved))
+        try {
+            ui.onNodeWithText("下一步").performClick()
+            ui.waitUntil(20_000) { ui.onAllNodesWithText("第 2 页无法显示").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("pdf_controls_toggle").assertDoesNotExist()
+            ui.onNodeWithText("返回书架").assertIsDisplayed()
+            ui.onNodeWithText("重新读取").assertIsDisplayed()
+            assertEquals(position, prefs.getString(key, null))
+            capture("failed")
+            assertTrue(saved.renameTo(file))
+            ui.onNodeWithText("重新读取").performClick()
+            showTools()
+            ui.waitUntil("重新读取后的第二页", 20_000) {
+                runCatching { pixel(.03, .03, colors[4]) }.isSuccess
+            }
+            ui.onNodeWithText("第 2 / 2 页 · 整页").assertIsDisplayed()
+            assertTrue(prefs.getString(key, "")!!.startsWith("2,"))
+            assertArrayEquals(bytes, file.readBytes())
+            ui.activityRule.scenario.recreate()
+            showTools()
+            ui.onNodeWithText("第 2 / 2 页 · 整页").assertIsDisplayed()
+            assertArrayEquals(bytes, file.readBytes())
+        } finally {
+            if (saved.exists()) assertTrue(saved.renameTo(file))
+        }
     }
 
     @Test fun seekPhysicalPageResetsColumnAndSurvivesReaderRecreation() {
