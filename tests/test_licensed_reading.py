@@ -132,10 +132,13 @@ def test_ambiguous_or_oversized_metadata_stops_before_launch(tmp_path):
 
 def test_linux_reader_startup_error_is_reported(monkeypatch, tmp_path):
     from subprocess import CalledProcessError
-    fake_reader = tmp_path / 'reader'
-    fake_reader.write_text('#!/bin/sh\nexit 127\n')
-    fake_reader.chmod(0o700)
+    import sys
+    # Use an installed executable so OS assessment of a freshly created binary
+    # cannot consume the entire startup observation window on a macOS host.
+    failure = tmp_path / 'reader_startup.py'
+    failure.write_text('raise SystemExit(127)')
     monkeypatch.setattr(desktop.sys, 'platform', 'linux')
-    monkeypatch.setattr(desktop, '_LINUX_THORIUM', fake_reader)
-    with pytest.raises(CalledProcessError):
-        desktop._open('/tmp/selected.epub')
+    monkeypatch.setattr(desktop, '_LINUX_THORIUM', sys.executable)
+    with pytest.raises(CalledProcessError) as exc:
+        desktop._open(str(failure))
+    assert exc.value.returncode == 127
