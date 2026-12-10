@@ -198,6 +198,17 @@ class Directory:
         return {"items": sorted(rows.values(), key=lambda r: (not r["folder"], r["name"].casefold()))}
 
     @contextmanager
+    def open_random(self, path, etag, size, monitor=None):
+        from .remote_file import RemoteFile
+        if not etag or etag != dav.strong_tag(etag):
+            raise dav.DavError("逐页读取需要已核对的文件版本，请刷新目录", 409)
+        with self.request("GET", path, etag, monitor) as body:
+            if body.size != size:
+                raise dav.DavError("远端画册长度已变化，请刷新目录", 409)
+            with RemoteFile(size, body.opened.read) as stream:
+                yield stream
+
+    @contextmanager
     def request(self, method, path, etag="", monitor=None):
         if method != "GET" or not path:
             raise dav.DavError("请选择一个 SMB 文件")
