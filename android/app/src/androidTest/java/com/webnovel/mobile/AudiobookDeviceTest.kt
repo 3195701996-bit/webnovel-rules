@@ -138,10 +138,16 @@ class AudiobookDeviceTest {
         return book(id).position
     }
 
-    @Test fun nestedDaisyClipCanBeSelectedAndResumed() {
+    @Test fun nestedDaisyClipCanBeSelectedAndResumed() =
+        verifyDaisyPlayback("harbour-daisy.zip", listOf(3))
+
+    @Test fun damagedDaisySectionsDoNotPreventPlayback() =
+        verifyDaisyPlayback("harbour-damaged.zip", listOf(3, 7, 8, 9))
+
+    private fun verifyDaisyPlayback(asset: String, unavailable: List<Int>) {
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
-        val bytes = inst.context.assets.open("harbour-daisy.zip").use { it.readBytes() }
+        val bytes = inst.context.assets.open(asset).use { it.readBytes() }
         val id = digest(bytes)
         check(books().none { it.id == id })
         ownedEditions += id
@@ -150,8 +156,11 @@ class AudiobookDeviceTest {
         ui.waitUntil(15_000) { books().any { it.id == id } }
         open(id)
         val list = node(hasTestTag("audiobook_player"))
-        list.performScrollToNode(hasTestTag("audio_chapter:3"))
-        node(hasTestTag("audio_chapter:3")).assertIsNotEnabled()
+        for (index in unavailable) {
+            val tag = hasTestTag("audio_chapter:$index")
+            list.performScrollToNode(tag)
+            node(tag).assertIsNotEnabled()
+        }
         list.performScrollToNode(hasTestTag("audio_chapter:5"))
         node(hasTestTag("audio_chapter:5") and hasText("海湾")).performClick()
         ui.waitUntil(6000) { book(id).position == 1000L }

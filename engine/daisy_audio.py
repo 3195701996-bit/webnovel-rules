@@ -2,6 +2,7 @@
 
 import posixpath
 import wave
+import zlib
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from zipfile import BadZipFile, ZipFile
@@ -35,7 +36,10 @@ def _track_length(archive, path, mime):
         if mime == "audio/mpeg":
             return mp3(stream, info.file_size)[1]
         with wave.open(stream, "rb") as wav:
-            return round(wav.getnframes() * 1000 / wav.getframerate())
+            rate = wav.getframerate()
+            if rate <= 0:
+                raise ValueError("录音采样率无效")
+            return round(wav.getnframes() * 1000 / rate)
 
 
 def _time_ms(value):
@@ -48,7 +52,7 @@ def inspect(path):
             return _inspect(archive)
     except OverflowError as exc:
         raise ValueError("DAISY 播放索引过大") from exc
-    except (BadZipFile, NotImplementedError) as exc:
+    except (BadZipFile, NotImplementedError, EOFError, zlib.error) as exc:
         raise ValueError("无法读取 DAISY ZIP") from exc
 
 
@@ -109,8 +113,10 @@ def _inspect(archive):
                     raise OverflowError("DAISY 播放索引过大")
                 try:
                     docs[source] = _smil(archive, source)
-                except ValueError:
-                    docs[source] = ([], {})
+                except (ValueError, BadZipFile, NotImplementedError, EOFError, zlib.error):
+                    docs[source] = None
+            if docs[source] is None:
+                raise ValueError("小节的 SMIL 播放索引损坏或无法读取")
             clips, anchors = docs[source]
             at = anchors.get(fragment)
             if at is None or at >= len(clips):
@@ -158,7 +164,7 @@ def _inspect(archive):
                 if not 0 <= begin < end <= track["duration_ms"]:
                     raise ValueError("录音时间超出本音轨")
                 section.append({"track": track["id"], "begin_ms": begin, "end_ms": end})
-        except (ValueError, wave.Error, EOFError, BadZipFile) as exc:
+        except (ValueError, wave.Error, EOFError, BadZipFile, NotImplementedError, zlib.error) as exc:
             node["error"] = str(exc) or "录音片段损坏"
             continue
         starts[target] = node["start_ms"] = elapsed

@@ -3,12 +3,16 @@
 import io
 import math
 import wave
+from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+
+import pytest
 
 from test_audiobooks import API, commit, stage
 from test_audiobooks import shelf as isolated_shelf
 
 shelf = isolated_shelf
+DAMAGED_SAMPLE = Path(__file__).parent / "fixtures/audiobooks/harbour-damaged.zip"
 
 
 def sample_book():
@@ -77,13 +81,14 @@ def test_local_tracks_ranges_and_heading_identity(shelf):
     assert client.get(path + "/audio").status_code == 400
 
 
-def test_keyboard_select_play_restore_across_tracks(reader_browser, shelf):
+@pytest.mark.parametrize("damaged", [False, True], ids=["original", "partially-damaged"])
+def test_keyboard_select_play_restore_across_tracks(reader_browser, shelf, damaged):
     from playwright.sync_api import expect
     from test_audiobooks_web import open_shelf, pick
 
     client, _ = shelf
     base, page = reader_browser
-    raw, _ = sample_book()
+    raw = DAMAGED_SAMPLE.read_bytes() if damaged else sample_book()[0]
     open_shelf(base, page)
     pick(page, "航海.zip", raw)
     page.get_by_role("button", name="确认加入书架").click()
@@ -93,6 +98,9 @@ def test_keyboard_select_play_restore_across_tracks(reader_browser, shelf):
     expect(
         page.get_by_role("button", name="2 级 · 沿海 / 停航", exact=False)
     ).to_be_disabled()
+    if damaged:
+        for title in ("Bad index", "Same index", "Bad recording"):
+            expect(page.get_by_role("button", name=f"2 级 · 沿海 / {title}", exact=False)).to_be_disabled()
     second = page.get_by_role("button", name="3 级 · 沿海 / 下篇 / 海湾", exact=False)
     second.press("Enter")
     expect(second).to_have_attribute("aria-current", "true")
@@ -134,3 +142,18 @@ def test_archive_with_no_local_playable_audio_leaves_no_edition(shelf):
     assert res.status_code == 400 and "没有可播放" in res.json["error"]
     assert not list((root / "audiobooks/media").iterdir())
     assert client.get(API).json["books"] == []
+
+
+def test_damaged_resources_leave_other_sections_readable(shelf):
+    client, _ = shelf
+    _, tracks = sample_book()
+    # This fixture has a bad SMIL CRC and a WAV declaring a zero sample rate.
+    damaged = DAMAGED_SAMPLE.read_bytes()
+    preview = stage(client, "damaged.zip", damaged)
+    assert preview.status_code == 200, preview.get_data(as_text=True)
+    book = commit(client, preview.json["token"]).json["book"]
+    assert book["duration_ms"] == 5000
+    for node in book["navigation"][-3:]:
+        assert node["error"] and "start_ms" not in node
+    response = client.get(f"{API}/{book['id']}/tracks/1")
+    assert response.status_code == 200 and response.data == tracks[1]
