@@ -34,8 +34,8 @@ def fake_pool():
 
     def _fill(n):
         dl_mod._SESSION_POOL_SIZE = n
-        dl_mod._session_pool[:] = [FakeSession() for _ in range(n)]
-        dl_mod._session_pool_locks[:] = [threading.Lock() for _ in range(n)]
+        dl_mod._session_pool = [FakeSession() for _ in range(n)]
+        dl_mod._session_pool_locks = [threading.Lock() for _ in range(n)]
 
     dl_mod._ensure_pool = lambda: None  # 池已由 _fill 填好
     try:
