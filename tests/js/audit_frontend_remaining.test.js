@@ -42,6 +42,7 @@ function makeEl(tag) {
     style: {}, dataset: {}, children: [], attributes: {}, isConnected: true, checked: false,
     setAttribute(name, value) { el.attributes[name] = String(value); },
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    append(...nodes) { el.children.push(...nodes); },
     appendChild(c) { el.children.push(c); return c; },
     remove() { el._removed = true; },
     querySelector(sel) {
@@ -353,7 +354,7 @@ let _resume = null;
 let _resumeInexact = false;
 `;
 const RC_RENDERSCROLL = slice(READER,
-  'function renderScroll(imgs, chName, gen, chId) {', '\n// 挂载单张图片');
+  'function readerPageDescription(imgs, index) {', '\n// 挂载单张图片');
 const RC_MOUNT = slice(READER,
   'function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {',
   "\ndocument.addEventListener('keydown'");
@@ -466,11 +467,13 @@ async function testReader() {
 
   // (a) renderScroll 建 IO；切章后旧 IO 回调必须 disconnect 且不再挂图
   R.curGen = 100; R.curChId = 'CH1';
+  imgsA.pageNumbers = [2, 4];
   R.renderScroll(imgsA, 'ch1', 100, 'CH1');
   assert.strictEqual(rcIOs.length, 1, 'renderScroll 应创建 IntersectionObserver');
   const ioA = rcIOs[0];
   const wrapsA = wrapsOf(stage);
   assert.strictEqual(wrapsA.length, 2, '应创建 2 个 img-wrap');
+  assert.equal(wrapsA[0].querySelector('.img-placeholder').textContent, '第 2 页 加载中…');
   R.curGen = 101;                                   // 模拟切章
   ioA.cb([{ isIntersecting: true, target: wrapsA[0] }]);
   assert.strictEqual(ioA.disconnected, true, '切章后旧 IO 回调应 disconnect');

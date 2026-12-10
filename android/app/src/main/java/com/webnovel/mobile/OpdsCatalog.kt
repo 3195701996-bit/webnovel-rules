@@ -164,7 +164,11 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                             scope.launch {
                                                 try {
                                                     if (streaming) {
-                                                        val args = JSONObject(file.toString()).put("title", book.getString("title"))
+                                                        val args = JSONObject().put("url", file.getString("url"))
+                                                            .put("mime", file.getString("mime"))
+                                                            .put("count", file.getInt("count"))
+                                                            .put("last_read", file.opt("last_read"))
+                                                            .put("title", book.getString("title"))
                                                         streamKey = gateway.httpPost(ep.port, "/api/opds/stream", args.toString()).catalogData().getString("key")
                                                         scan = ""
                                                         return@launch

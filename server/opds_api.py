@@ -65,7 +65,9 @@ def open_stream():
     from server.iiif_api import library
     body = request.get_json(silent=True)
     _require_object(body)
-    return jsonify(key=library().open_stream(body))
+    key = library().open_stream(url=body.get("url"), mime=body.get("mime"), count=body.get("count"),
+                                title=body.get("title"), last_read=body.get("last_read"))
+    return jsonify(key=key)
 
 
 @bp.route("/api/opds/import", methods=["POST"])

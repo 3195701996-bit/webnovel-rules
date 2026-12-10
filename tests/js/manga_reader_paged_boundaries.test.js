@@ -28,7 +28,7 @@ for (const file of ['manga_half_spreads', 'manga_scan_halves']) {
   vm.runInContext(fs.readFileSync('static/js/' + file + '.js', 'utf8'), ctx);
 }
 vm.runInContext('settings.turn = mangaTurnPreferences()',ctx);
-for(const name of ['readerNavigationCovered','readerSpreadLayout','readerProgressState','mountReaderPageZones','showPage','renderPaged','flipPage','seekReaderProgress']) {
+for(const name of ['readerNavigationCovered','readerSpreadLayout','readerProgressState','mountReaderPageZones','readerPageDescription','showPage','renderPaged','flipPage','seekReaderProgress']) {
   assert.ok(extract(name),name);
   vm.runInContext(extract(name),ctx);
 }

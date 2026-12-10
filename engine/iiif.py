@@ -166,12 +166,11 @@ class Library:
             atomic_write(path, dict(book, url=url, key=key))
         return key
 
-    def open_stream(self, body):
-        stream = opds.page_stream(body.get("url"), body.get("mime"), body.get("count"), body.get("last_read"))
+    def open_stream(self, *, url, mime, count, title, last_read=None):
+        stream = opds.page_stream(url, mime, count, last_read)
         if not stream:
             raise ValueError("逐页阅读链接、图片类型或页数无效")
         opds.require_available_acquisition(stream["url"])
-        title = body.get("title")
         if not isinstance(title, str) or not title.strip() or len(title) > 1024:
             raise ValueError("书目标题无效")
         key = digest("opds-pse:" + stream["url"])
