@@ -83,7 +83,7 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
                         output_format="txt", book_key="", book_title="", author="", language="", page_direction="", vertical=False, preserve=frozenset(),
                         book_metadata=None, local_import=None, inspect_epub=False, edition=None,
                         start_index=1, allow_empty_preview=False, keep_missing=False,
-                        failed_urls=(), completed_urls=()):
+                        failed_urls=(), completed_urls=(), describe_accessibility=True):
     """返回文件与目录清单。预览仅计算清单和内容摘要，文件位置返回 None。
 
     每个导出章节按连续序号命名，原始序号/标题在清单中保留。
@@ -119,7 +119,8 @@ def build_reader_export(book_dir, chapters, *, clean=True, omit_promotions=False
         archive = epub = None
         if output is not None and output_format == "epub":
             archive = resources.enter_context(ZipFile(output, "w", compression=ZIP_DEFLATED))
-            epub = EpubWriter(archive, language, page_direction, vertical=vertical)
+            epub = EpubWriter(archive, language, page_direction, vertical=vertical,
+                              describe_accessibility=describe_accessibility)
             if edition is None:
                 edition = Edition(book_key)
         if output_format == "epub":
