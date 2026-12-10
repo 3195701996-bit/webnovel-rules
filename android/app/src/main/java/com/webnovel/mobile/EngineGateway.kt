@@ -367,6 +367,7 @@ open class EngineGateway private constructor(private val appContext: Context, pr
             c.connectTimeout = if (readingPriority) 2_000 else 8_000
             c.readTimeout = when {
                 readingPriority -> 2_000
+                path.substringBefore('?') == "/api/diagnostics/latency" -> 180_000
                 path == "/api/chapter-ranges/preview" -> 75_000
                 path.endsWith("/txt-chapters/preview") || path.endsWith("/txt-chapters/apply") -> 180_000
                 path == "/api/opds/import" || path.startsWith("/api/sources/repositories/") && path.endsWith("/action") -> 180_000

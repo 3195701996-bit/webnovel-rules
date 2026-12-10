@@ -3825,7 +3825,14 @@ def api_manga_reading_priority(source, comic_id):
             return _err_json("章节标识过长", 400)
         if cid:
             _safe_seg(cid, "章节")
-    applied = _manga_dl.prioritize_reading(_manga_dl_key(source, comic_id), chapter_id, next_id)
+    position = None
+    stamp = data.get("reader_position")
+    if stamp is not None:
+        match = re.fullmatch(r"([a-f0-9]{32})/([1-9][0-9]{0,15})", stamp) if isinstance(stamp, str) else None
+        if not match:
+            return _err_json("阅读位置序号无效", 400)
+        position = (match[1], int(match[2]))
+    applied = _manga_dl.prioritize_reading(_manga_dl_key(source, comic_id), chapter_id, next_id, position)
     return jsonify({"applied": applied})
 
 

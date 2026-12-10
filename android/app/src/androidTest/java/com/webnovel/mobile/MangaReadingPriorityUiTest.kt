@@ -226,6 +226,8 @@ class MangaReadingPriorityUiTest {
         val json = JSONObject(requireNotNull(call.body))
         val expected = if (n == 62) mapOf("chapter_id" to id(n))
             else mapOf("chapter_id" to id(n), "next_id" to id(n + 1))
+        assertTrue(json.getString("reader_position").matches(Regex("[a-f0-9]{32}/[1-9][0-9]*")))
+        json.remove("reader_position")
         assertEquals(expected, json.keys().asSequence().associateWith { json.get(it) })
     }
 

@@ -490,7 +490,7 @@ class Jm(MangaAdapter):
     def base_url(self):
         return f"https://{self._servers[0]}"
 
-    def _get(self, url, timeout=15):
+    def _get(self, url, timeout=15, *, refresh=True):
         t = int(time.time())
         token = hashlib.md5(f"{t}{AUTH_SECRET}".encode()).hexdigest()
         headers = {
@@ -533,9 +533,9 @@ class Jm(MangaAdapter):
                     raise
                 except Exception:
                     pass
-            if self.refresh_domains():
+            if refresh and self.refresh_domains():
                 url = re.sub(r"https://[^/]+", self.base_url, url)
-                return self._get(url, timeout)
+                return self._get(url, timeout, refresh=False)
             raise MangaError(f"禁漫请求失败: {e}") from e
         return self._decrypt_body(body, t)
 
@@ -789,8 +789,20 @@ class Jm(MangaAdapter):
 
     def images(self, comic_id, chapter_id):
         # 图片按 chapter_id 取，comic_id 不参与请求（原 cid 变量未被使用）
-        j = json.loads(self._get(f"{self.base_url}/chapter?id={chapter_id}"))
-        imgs = j.get("images") or []
+        path = f"/chapter?id={chapter_id}"
+        for attempt in range(2):
+            data = json.loads(self._get(self.base_url + path))
+            if not isinstance(data, dict) or not isinstance(data.get("images"), list):
+                raise MangaError("禁漫章节响应缺少图片清单")
+            if data.get("id") is not None and str(data["id"]) != str(chapter_id):
+                raise MangaError("禁漫返回的章节与请求不符")
+            imgs = data["images"]
+            if imgs:
+                if not all(isinstance(name, str) and name.strip() for name in imgs):
+                    raise MangaError("禁漫章节图片清单含无效文件名")
+                break
+            if attempt or not self._rotate_server(_host_of(self.base_url)):
+                raise MangaError("禁漫章节图片清单为空")
         urls = [self.get_image_url(chapter_id, img) for img in imgs]
         # 拿到真实图片地址后探一次域质量（每进程一次）：选对了域，整话都快
         try:

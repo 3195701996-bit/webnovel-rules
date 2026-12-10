@@ -54,6 +54,7 @@ def chart(reader_browser, isolated_comic_library, monkeypatch):
     }), encoding="utf-8")
 
     hints, downloads, originals, errors = [], [], [], []
+    chart_positions = []
     expected_http_errors = set()
 
     def record_console(message):
@@ -68,7 +69,9 @@ def chart(reader_browser, isolated_comic_library, monkeypatch):
         if path.endswith(PRIORITY):
             assert req.url == base + prefix + PRIORITY
             assert req.method == "POST" and req.headers["content-type"] == "application/json"
-            hints.append(req.post_data_json)
+            body = req.post_data_json
+            chart_positions.append(body.pop("reader_position"))
+            hints.append(body)
         elif req.method == "POST" and "/download" in path:
             downloads.append(path)
         if req.url.startswith(art):
@@ -81,7 +84,7 @@ def chart(reader_browser, isolated_comic_library, monkeypatch):
     yield SimpleNamespace(
         base=base, page=page, cid=cid, prefix=prefix, endpoint=base + prefix + PRIORITY,
         detail=base + "/manga_detail?" + urlencode({"source": "xkcd", "id": cid}),
-        hints=hints, originals=originals, client=client, manager=api._manga_dl,
+        hints=hints, positions=chart_positions, originals=originals, client=client, manager=api._manga_dl,
         expected_http_errors=expected_http_errors,
     )
     assert errors == [] and downloads == []
@@ -173,6 +176,9 @@ def test_slow_hint_rapid_jumps_coalesce_and_503_preserves_reading(chart):
     expect(page.locator("#stage")).not_to_contain_text("调度暂不可用")
     page.wait_for_load_state("networkidle")
     assert chart.hints == [{"chapter_id": FIRST, "next_id": MIXED}, {"chapter_id": LAST}]
+    session, seq = chart.positions[0].split("/")
+    assert len(bytes.fromhex(session)) == 16 and seq == "1"
+    assert chart.positions[1] == session + "/2"
 
 
 def test_mixed_online_local_and_cbz(chart, monkeypatch):

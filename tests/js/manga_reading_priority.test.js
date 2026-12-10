@@ -12,7 +12,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function reader() {
   const requests = [], timers = new Set();
   const context = {
-    AbortController,
+    AbortController, crypto: require("node:crypto").webcrypto,
     setTimeout(fn) { timers.add(fn); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
     fetch(url, options) {
@@ -21,7 +21,8 @@ function reader() {
       assert.equal(options.headers['Content-Type'], 'application/json');
       return new Promise((resolve, reject) => {
         options.signal.addEventListener('abort', () => reject(Error('timeout')));
-        requests.push({body: JSON.parse(options.body), resolve, reject});
+        const {reader_position: position, ...body} = JSON.parse(options.body);
+        requests.push({body, position, resolve, reject});
       });
     }
   };
@@ -66,4 +67,21 @@ test('reload, local-only and stale waiting hints stay silent, even after a timeo
   assert.equal(requests.length, 1);
   priority.pageShown(online);
   assert.deepEqual(requests[1].body, {chapter_id: 'unopened'});
+});
+
+
+test('a timed-out POST and the next confirmed chapter have distinct ordered positions', async () => {
+  const {priority, requests, timers} = reader();
+  priority.select('outbound', false);
+  priority.pageShown(online);
+  priority.select('return', false);
+  priority.pageShown(online);
+  [...timers][0]();
+  await tick();
+  assert.equal(requests.length, 2);
+  const [session, first] = requests[0].position.split('/');
+  assert.match(session, /^[a-f0-9]{32}$/);
+  assert.equal(first, '1');
+  assert.equal(requests[1].position, session + '/2');
+  requests[1].resolve({status: 200});
 });

@@ -244,7 +244,7 @@ def _human(n):
 # ── 阅读链路分段测速（0.71.0）────────────────────────────────────────────
 # 为什么放进诊断：提速与"源站风控"这类问题**必须在目标机上量**才有结论。
 # 用户反馈"禁漫很慢"时，我们要的是"哪一段慢、走的是哪条传输"，
-# 而不是靠猜。这里做一次**有界、只读**的测量（每步超时 10s，失败如实记录）。
+# 而不是靠猜。这里做一次**有界、只读**的测量（按阶段记录结果和耗时）。
 def measure_latency(source="jm", comic_id="", timeout=10):
     """分段测量某个漫画源的取数耗时（搜索/详情/章节/首图）。
 
@@ -304,7 +304,8 @@ def measure_latency(source="jm", comic_id="", timeout=10):
         _hits["cid"] = str((res[0].id if res else "") or "")
         return "命中 %d 条，首条 id=%s" % (len(res or []), _hits["cid"])
 
-    _step("search", _search)
+    if not comic_id:
+        _step("search", _search)
     _cid = comic_id or _hits.get("cid") or ""
     if _cid:
         def _detail():
@@ -315,7 +316,9 @@ def measure_latency(source="jm", comic_id="", timeout=10):
     if _cid and _hits.get("chapter"):
         def _chapter():
             imgs = ad.images(_cid, _hits["chapter"])
-            _hits["img0"] = (imgs or [""])[0]
+            if not imgs:
+                raise ValueError("章节图片清单为空")
+            _hits["img0"] = imgs[0]
             return "图片 %d 张" % len(imgs or [])
         _step("chapter", _chapter)
     if _hits.get("img0"):
@@ -329,7 +332,11 @@ def measure_latency(source="jm", comic_id="", timeout=10):
             r = fetch_image_checked(
                 _hits["img0"], h, timeout=timeout, source=source,
                 priority="prefetch")
-            return "%d 字节" % len(getattr(r, "content", b"") or b"")
+            if r.status_code != 200:
+                raise ValueError(f"首图返回 HTTP {r.status_code}")
+            from engine.manga.image_validation import page_info
+            fmt, width, height = page_info(r.content, "首图", ("JPEG", "PNG", "WEBP", "GIF", "AVIF"))
+            return f"{fmt} {width}×{height}，{len(r.content)} 字节"
         _step("first_image", _first_image)
     # 本机缓存/预热参数（都是只读常量，便于对照"为什么慢"）
     try:
@@ -475,6 +482,19 @@ def build_report():
 
     lines.append("")
     lines.append("【6. 最近的失败请求与异常】")
+    from server.state import _manga_dl
+    try:
+        failed_tasks = [task for task in _manga_dl.all_tasks().values() if task.get("status") == "error"]
+        if failed_tasks:
+            lines.append(f"  漫画下载队列仍有 {len(failed_tasks)} 个失败任务")
+            for task in failed_tasks[-10:]:
+                # Counts only: older error strings and book IDs can contain private URLs.
+                done = int(task.get("images_done") or 0)
+                total = int(task.get("images_total") or 0)
+                chapters = int(task.get("failed_chapters") or 0)
+                lines.append(f"    图片 {done}/{total}，失败章节 {chapters}")
+    except (TypeError, ValueError, OSError):
+        lines.append("  下载队列统计暂不可读")
     ev = events()
     if not ev["failed_requests"] and not ev["errors"]:
         lines.append("  （本次运行未记录到失败请求）")
@@ -488,7 +508,7 @@ def build_report():
     lines.extend(_net_lines())
 
     lines.append("")
-    lines.append("【8. 阅读链路分段测速（只读；每步超时 10s，失败如实记录）】")
+    lines.append("【8. 阅读链路分段测速（只读；按阶段记录结果和耗时）】")
     try:
         for _ln in _report_latency_lines():
             lines.append(_ln)

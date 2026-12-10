@@ -267,3 +267,23 @@ def test_current_marker_does_not_make_a_truncated_page_readable(isolated_comic_l
         content=full, status_code=200, headers={"Content-Type": "image/jpeg"}))
     assert transfer.get(url, album, album, 0)[0] == full
     assert client.get(local).data == full
+
+
+@pytest.mark.parametrize("next_pages", [[], ["002.jpg"]])
+def test_empty_chapter_manifest_is_rechecked_once_without_switching_chapters(monkeypatch, tmp_path, next_pages):
+    from engine.manga import jm
+    from engine.manga.base import MangaError
+    adapter = jm.Jm(state_dir=str(tmp_path))
+    adapter._servers = ["first.invalid", "second.invalid"]
+    monkeypatch.setattr(adapter, "_probe_domains_once", lambda *_: None)
+    calls = []
+    def chapter(url):
+        calls.append(url)
+        return json.dumps({"id": 12, "images": [] if len(calls) == 1 else next_pages})
+    monkeypatch.setattr(adapter, "_get", chapter)
+    if next_pages:
+        assert adapter.images("9", "12")[0].endswith("/12/002.jpg")
+    else:
+        with pytest.raises(MangaError, match="图片清单为空"):
+            adapter.images("9", "12")
+    assert calls == ["https://first.invalid/chapter?id=12", "https://second.invalid/chapter?id=12"]

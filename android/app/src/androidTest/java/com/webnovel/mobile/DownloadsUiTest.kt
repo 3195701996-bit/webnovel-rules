@@ -100,20 +100,20 @@ class DownloadsUiTest {
 
         // 2) 队列必须有确定状态：要么空队列说明，要么任务分组标题
         val empty = rule.onAllNodesWithText("当前没有下载任务").fetchSemanticsNodes().size
-        val groups = listOf("进行中（", "已暂停 / 已停止（", "已结束（").sumOf { g ->
+        val groups = listOf("进行中（", "已暂停 / 已停止（", "下载失败（", "已结束（").sumOf { g ->
             rule.onAllNodesWithText(g, substring = true).fetchSemanticsNodes().size
         }
         if (empty == 0 && groups == 0) {
             // 空队列时若仍在加载，等一下再判断
             rule.waitUntil(20_000) {
                 rule.onAllNodesWithText("当前没有下载任务").fetchSemanticsNodes().isNotEmpty() ||
-                    listOf("进行中（", "已暂停 / 已停止（", "已结束（").any { g ->
+                    listOf("进行中（", "已暂停 / 已停止（", "下载失败（", "已结束（").any { g ->
                         rule.onAllNodesWithText(g, substring = true).fetchSemanticsNodes().isNotEmpty()
                     }
             }
         }
         val emptyNow = rule.onAllNodesWithText("当前没有下载任务").fetchSemanticsNodes().size
-        val groupsNow = listOf("进行中（", "已暂停 / 已停止（", "已结束（").sumOf { g ->
+        val groupsNow = listOf("进行中（", "已暂停 / 已停止（", "下载失败（", "已结束（").sumOf { g ->
             rule.onAllNodesWithText(g, substring = true).fetchSemanticsNodes().size
         }
         if (emptyNow > 0) {

@@ -14,6 +14,7 @@ import shutil
 import threading
 import time
 import traceback
+from collections import OrderedDict
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
@@ -220,20 +221,38 @@ library_change_hook = None
 diagnostic_error_hook = None
 
 
-def _report_worker_error(exc):
+def _report_worker_error(exc, where="manga.download.worker", reason=""):
     """Record exception type and code locations, never URLs or exception values."""
     if diagnostic_error_hook is None:
         return
     try:
         locations = " -> ".join(f"{frame.name}:{frame.lineno}"
                                 for frame in traceback.extract_tb(exc.__traceback__)[-8:])
-        diagnostic_error_hook("manga.download.worker", exc,
-                              msg=locations or "worker failed before traceback")
+        diagnostic_error_hook(where, exc, msg=" ".join(filter(None, (reason, locations))) or "worker failed before traceback")
     except Exception:
         pass  # Diagnostics must never prevent task termination/slot release.
 
 
 import re as _re
+
+def _download_failure_reason(exc):
+    # Return only controlled labels. Transport exceptions can contain signed URLs.
+    message = str(exc).lower()
+    status = _re.search(r"\bhttp\s+([45]\d{2})\b", message)
+    if status:
+        return f"HTTP {status[1]}"
+    if "图片清单为空" in message or "图片列表为空" in message:
+        return "章节图片清单为空"
+    if "安全策略拒绝" in message:
+        return "图片地址未通过公网校验"
+    if isinstance(exc, TimeoutError) or "timed out" in message or "timeout" in message:
+        return "请求超时"
+    if "connection refused" in message:
+        return "连接被拒绝"
+    if "certificate_verify_failed" in message or "certificate verify failed" in message:
+        return "证书校验失败"
+    return "请求未成功"
+
 
 # 附加类命名关键词（无话号时判定为附加内容，不参与正片序号提取）——
 # "特別篇2/休載公告1" 等名称里的数字是附加内容自己的编号，不是正片话号
@@ -459,6 +478,7 @@ class DownloadManager:
         self._speed_samples = {}
         self._reading_orders = {}
         self._reading_hints = {}
+        self._reader_sequences = OrderedDict()
         # 本地媒体删除预约：与 start/resume 共用 _lock，阻止删除校验后新任务插队。
         self._media_deleting = set()
         self._save_io_lock = threading.Lock()
@@ -807,7 +827,7 @@ class DownloadManager:
             return {k for k in keys if k.startswith("jm:") and _work_identity(k) == identity} | {key, identity}
         return {key}
 
-    def prioritize_reading(self, key, chapter_id, next_id=""):
+    def prioritize_reading(self, key, chapter_id, next_id="", position=None):
         """Offer an active reader's window without admitting any new download."""
         ids = (chapter_id, next_id) if next_id else (chapter_id,)
         if not _valid_download_ids(ids):
@@ -816,9 +836,22 @@ class DownloadManager:
             related = self._related_keys_locked(key)
             if related & self._media_deleting:
                 return False
+            if position is not None and any(candidate in self._tasks for candidate in related):
+                sender, sequence = position
+                scope = (_work_identity(key), sender)
+                if sequence <= self._reader_sequences.get(scope, 0):
+                    return False
+                # Keep the watermark across pause/resume. A timed-out POST can
+                # arrive after the reader has successfully sent its next position.
+                self._reader_sequences[scope] = sequence
+                self._reader_sequences.move_to_end(scope)
+                if len(self._reader_sequences) > 256:
+                    self._reader_sequences.popitem(last=False)
             for candidate in (key, *sorted(related - {key})):
                 task = self._tasks.get(candidate)
-                if not task or task["status"] not in ("running", "queued") or task.get("paused"):
+                if not task:
+                    continue
+                if task["status"] not in ("running", "queued") or task.get("paused"):
                     continue
                 order = self._reading_orders.get(candidate)
                 if order is not None:
@@ -1627,6 +1660,16 @@ class DownloadManager:
                 done = 0
                 images_done = 0
                 images_total = 0
+                failure_samples = {}
+
+                def remember_failure(stage, exc):
+                    reason = _download_failure_reason(exc)
+                    with self._lock:
+                        first = stage not in failure_samples
+                        failure_samples[stage] = reason
+                    if first:
+                        _report_worker_error(exc, f"manga.download.{stage}", reason)
+
                 _zero_streak = 0   # 连续零字节章节计数（连续全灭自动暂停用）
                 t0 = time.time()
                 last_speed_t = t0
@@ -1743,9 +1786,10 @@ class DownloadManager:
                                 _storage_errors.append(
                                     _disk_text(_storage_error) or str(_storage_error))
                                 return -2    # 本地写不进去：立刻终止任务并如实报错
-                            except Exception:
+                            except Exception as exc:
                                 if self._checkpoint(key):
                                     return 2
+                                remember_failure("image", exc)
                                 return 0    # 网络/临时失败：可重试
                             # R49h: 单张下载成功即更新内存进度——前端轮询(1.5s)
                             # 实时可见图片级进度;单章几十张不再"几分钟不动"
@@ -1851,7 +1895,7 @@ class DownloadManager:
                                         if _done_here == 0 and _skip_here == 0 else 0)
                         if _zero_streak >= 3:
                             _msg = (f"连续 {_zero_streak} 话一张图都没取到"
-                                    "（源站可能在风控/限流本机 IP），已自动暂停；"
+                                    f"（{failure_samples.get('image', '没有可用图片')}），已自动暂停；"
                                     "已下载的图片保留，稍后点「继续」接着下")
                             print(f"[manga-dl] {key} {_msg}", flush=True)
                             self.pause(key)
@@ -1876,6 +1920,7 @@ class DownloadManager:
                                     # "估算中"），不再写 0 被误读为"即将完成"
                                     t["eta"] = int(rem / rate) if rate > 0 else None
                     except Exception as e:
+                        remember_failure("chapter", e)
                         print(f"[manga-dl] {ch.get('name')} 失败: {e}", flush=True)
                         # 章节失败：记录失败章节数（不 mark done，保留任务为 error 可重试）
                         with self._lock:
@@ -2049,7 +2094,9 @@ class DownloadManager:
                             print(f"[manga-dl] 复查后任务完成: {key}"
                                   + (f"({_note})" if _note else ""), flush=True)
                         else:
-                            _err = f"{failed} 个章节下载失败（源风控/网络），可重新启动续传"
+                            stages = {"chapter": "章节", "image": "取图"}
+                            detail = "；".join(f"{stages[k]}：{v}" for k, v in failure_samples.items())
+                            _err = f"{failed} 个章节下载失败" + (f"（{detail}）" if detail else "") + "，可继续下载"
                             if _removed:
                                 _err += f"；另有 {len(_removed)} 章已被源站移除"
                             self._mark_done(key, "error", error=_err)

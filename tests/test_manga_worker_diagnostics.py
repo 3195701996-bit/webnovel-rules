@@ -65,3 +65,12 @@ def test_broken_diagnostic_sink_cannot_change_task_failure_handling(monkeypatch)
 
     monkeypatch.setattr(module, "diagnostic_error_hook", broken)
     module._report_worker_error(ValueError("original failure"))
+
+
+@pytest.mark.parametrize("message, summary", [
+    ("HTTP 503", "HTTP 503"), ("read timed out", "请求超时"),
+    ("目标地址被安全策略拒绝", "图片地址未通过公网校验"), ("unknown", "请求未成功"),
+])
+def test_page_failure_summary_never_exports_request_details(message, summary):
+    from engine.manga.download_manager import _download_failure_reason
+    assert _download_failure_reason(RuntimeError(message + " https://private.invalid/?key=secret")) == summary

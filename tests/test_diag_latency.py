@@ -126,3 +126,22 @@ def test_latency_endpoint_shape(monkeypatch):
     j = r.get_json()
     assert j["ok"] is True and isinstance(j["data"], dict) and j["text"]
     assert "search" in j["text"]
+
+
+@pytest.mark.parametrize("pages, status, expected_step, reason", [
+    ([], 200, "chapter", "清单为空"), (["page"], 503, "first_image", "503"),
+    (["page"], 200, "first_image", "首图"),
+])
+def test_empty_manifest_and_non_image_responses_fail_the_probe(monkeypatch, pages, status, expected_step, reason):
+    from types import SimpleNamespace
+    from engine.manga import downloader
+    from server import state
+    adapter = SimpleNamespace(search=lambda _: [], comic_info=lambda _: SimpleNamespace(
+        chapters=[SimpleNamespace(id="same")]), images=lambda *_: pages)
+    monkeypatch.setattr(state, "_manga_read_adapter", lambda _: adapter)
+    monkeypatch.setattr(downloader, "fetch_image_checked", lambda *args, **kw: SimpleNamespace(
+        status_code=status, content=b"<html>bad gateway</html>"))
+    steps = diag.measure_latency("test", comic_id="book")["steps"]
+    assert not steps[expected_step]["ok"] and reason in steps[expected_step]["detail"]
+    if not pages:
+        assert "first_image" not in steps

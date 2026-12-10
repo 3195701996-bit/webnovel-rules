@@ -1,0 +1,56 @@
+from contextlib import nullcontext
+from types import SimpleNamespace
+
+import pytest
+
+from engine.manga import copy_image_dns as route
+from engine.manga.base import MangaError
+
+URL = "https://sq.mangafunb.fun/pages/0.jpg?key=private"
+
+
+def addresses(*ips):
+    return [(2, 1, 6, "", (ip, 443)) for ip in ips]
+
+
+def test_normal_and_unrelated_targets_do_not_use_external_lookup(monkeypatch):
+    monkeypatch.setattr(route, "_addresses", lambda *args: pytest.fail("unexpected lookup"))
+    for url in ("http://sq.mangafunb.fun/x", "https://sq.mangafunb.fun:444/x",
+                "https://x@sq.mangafunb.fun/x", "https://other.invalid/x"):
+        assert route.fetch_if_synthetic(url, {}, 1, lambda: None) is None
+    for ips in (["8.8.8.8"], ["198.18.1.50", "127.0.0.1"], ["192.168.1.1"]):
+        monkeypatch.setattr(route.socket, "getaddrinfo", lambda *args, **kw: addresses(*ips))
+        assert route.fetch_if_synthetic(URL, {}, 1, lambda: None) is None
+
+
+@pytest.mark.parametrize("answer", [[], ["192.168.1.1"], ["8.8.8.8", "198.18.0.1"]])
+def test_independent_dns_answer_must_be_entirely_public(answer, monkeypatch):
+    monkeypatch.setattr(route, "_cache", {})
+    def resolver(url, params, **kw):
+        assert params["name"] == "sq.mangafunb.fun" and "private" not in str(params)
+        assert not kw["allow_redirects"]
+        return nullcontext(SimpleNamespace(status_code=200, json=lambda: {"Status": 0, "Answer": [
+            {"type": 1, "data": ip, "TTL": 60} for ip in answer]}))
+    monkeypatch.setattr(route.requests, "get", resolver)
+    with pytest.raises(MangaError):
+        route._addresses("sq.mangafunb.fun", 1, None)
+
+
+def test_tls_host_numeric_tunnel_and_redirect_refusal(monkeypatch):
+    host = "sq.mangafunb.fun"
+    monkeypatch.setattr(route.socket, "getaddrinfo", lambda *a, **kw: addresses("198.18.1.50", "2001:2::e8"))
+    monkeypatch.setattr(route, "_addresses", lambda *a: ["8.8.8.8"])
+    monkeypatch.setattr(route.netproxy, "current_proxy", lambda: "http://localhost:7890")
+    def get(method, dest, headers, **kw):
+        assert dest == "https://8.8.8.8/pages/0.jpg?key=private"
+        assert headers == {"Host": host}
+        assert not kw["redirect"] and not kw["retries"]
+        return nullcontext(SimpleNamespace(status=302))
+    def manager(proxy, **kw):
+        assert proxy == "http://localhost:7890"
+        assert kw["assert_hostname"] == kw["server_hostname"] == host
+        assert kw["cert_reqs"] == "CERT_REQUIRED"
+        return nullcontext(SimpleNamespace(urlopen=get))
+    monkeypatch.setattr(route.urllib3, "ProxyManager", manager)
+    with pytest.raises(MangaError, match="HTTP 302"):
+        route.fetch_if_synthetic(URL, {"Authorization": "ignore"}, 1, lambda: None)

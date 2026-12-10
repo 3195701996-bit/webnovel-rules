@@ -5,9 +5,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
 internal const val READING_PRIORITY_SUFFIX = "/download/reading-priority"
+
+private val readerProcessId = UUID.randomUUID().toString().replace("-", "")
+private val readerSequence = AtomicLong()
 
 internal data class MangaReadingPriority(
     val source: String,
@@ -15,7 +20,8 @@ internal data class MangaReadingPriority(
     val chapterId: String,
     val nextId: String?,
 ) {
-    fun json(): String = JSONObject().put("chapter_id", chapterId).apply {
+    fun json(): String = JSONObject().put("chapter_id", chapterId)
+        .put("reader_position", "$readerProcessId/${readerSequence.incrementAndGet()}").apply {
         if (nextId != null) put("next_id", nextId)
     }.toString()
 }

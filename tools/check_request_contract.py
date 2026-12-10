@@ -603,6 +603,17 @@ def _tuple_request_keys(handler, functions, scopes=None):
     return keys
 
 
+def _route_string(expr, constants):
+    """Resolve a literal route or a concatenation of module-level string constants."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value
+    if isinstance(expr, ast.Name) and expr.id in constants:
+        return constants[expr.id]
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        return _route_string(expr.left, constants) + _route_string(expr.right, constants)
+    raise ValueError(f"无法静态核对路由路径: {ast.unparse(expr)}")
+
+
 def server_routes():
     """{规范化路径: (键集合, 原文路径)}"""
     out = {}
@@ -618,6 +629,9 @@ def server_routes():
                     scope.update({f"{prefix}.{name}": child for name, child in local.get(alias.name + ".py", {}).items()})
         scopes.update({child: scope for child in local[fn].values()})
     for fn, module in modules.items():
+        constants = {target.id: node.value.value for node in module if isinstance(node, ast.Assign)
+                     and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+                     for target in node.targets if isinstance(target, ast.Name)}
         bounded_routes = _bounded_json_routes(_server_file(fn))
         functions = local[fn]
         factories = {name for name, fn in functions.items() if not fn.args.args and _returns_request_object(fn)}
@@ -635,7 +649,7 @@ def server_routes():
                 methods = (ast.literal_eval(options["methods"]) if "methods" in options
                            else [deco.func.attr.upper()])
                 for method in set(methods) & {"POST", "PUT", "DELETE"}:
-                    path = prefix.rstrip("/") + ast.literal_eval(deco.args[0])
+                    path = prefix.rstrip("/") + _route_string(deco.args[0], constants)
                     flags = {arg.arg: default.value for arg, default in
                              zip(reversed(handler.args.args), reversed(handler.args.defaults))
                              if isinstance(default, ast.Constant) and isinstance(default.value, bool)

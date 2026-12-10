@@ -217,7 +217,7 @@ def test_release_preferences_match_the_keys_read_by_the_validator():
 
 def test_reading_priority_daily_plan_and_alias_search_contracts_in_real_sources():
     expected = {
-        "/api/manga/*/*/download/reading-priority": ("MangaScreens.kt", {"chapter_id", "next_id"}),
+        "/api/manga/*/*/download/reading-priority": ("MangaScreens.kt", {"chapter_id", "next_id", "reader_position"}),
         "/api/books/*/daily-plan": ("NovelDailyPlanDialog.kt", {"action", "day", "revision", "target_chars"}),
         "/api/books/*/text-search": ("NovelLocationsDialog.kt", {"q", "cursor", "han", "aliases"}),
     }

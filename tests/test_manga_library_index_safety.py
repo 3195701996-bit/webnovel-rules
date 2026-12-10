@@ -74,7 +74,16 @@ def test_cache_clean_skips_manga_cache_when_library_index_is_unreadable(
     monkeypatch.setattr(state, "TOC_CACHE_FILE", str(tmp_path / "toc.json"))
     monkeypatch.setattr(state, "DATA_DIR", str(data))
 
-    _freed, cleaned = state._clean_caches()
+    log = data / "logs" / "server.log"
+    log.parent.mkdir()
+    with log.open("a") as writer:
+        writer.write("before cleanup\n")
+        writer.flush()
+        original = log.stat().st_ino
+        _freed, cleaned = state._clean_caches()
+        writer.write("after cleanup\n")
+    assert log.stat().st_ino == original
+    assert log.read_text() == "before cleanup\nafter cleanup\n"
 
     assert image.read_bytes() == b"legacy user media"
     assert any("已安全跳过" in name and size == 0 for name, size in cleaned)

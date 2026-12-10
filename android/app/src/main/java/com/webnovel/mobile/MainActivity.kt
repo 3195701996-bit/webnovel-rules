@@ -2214,7 +2214,7 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
             },
             enabled = !speedBusy,
             modifier = Modifier.testTag("measure_latency"),
-        ) { Text(if (speedBusy) "测速中…（最多约 30 秒）" else "一键测速（禁漫阅读链路）") }
+        ) { Text(if (speedBusy) "正在依次测试搜索、详情、章节和首图…" else "一键测速（禁漫阅读链路）") }
         speedMsg?.let {
             Spacer(Modifier.height(4.dp))
             Text(it, style = MaterialTheme.typography.labelSmall,

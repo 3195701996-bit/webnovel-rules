@@ -598,7 +598,7 @@ def api_diagnostics_latency():
     "哪一段慢、走的是哪条传输"，不必靠复述。
 
     参数：source（默认 jm）、comic_id（可选，省一次搜索）。
-    只读、每步超时 10s、失败如实记录；不会写盘、不改缓存。
+    返回各阶段的耗时和结果。
     """
     from server import diag as _diag
     from engine.manga.manager import RETIRED_SOURCE_KEYS

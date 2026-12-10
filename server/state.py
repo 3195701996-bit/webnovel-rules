@@ -1086,14 +1086,7 @@ def _clean_caches(scope="cache"):
     with _cache_flush_lock:
         _cache_flush_dirty["search"] = False
         _cache_flush_dirty["toc"] = False
-    # 4) 服务器日志（保留当前）
-    _log_f = os.path.join(DATA_DIR, "logs", "server.log")
-    if os.path.exists(_log_f):
-        sz = os.path.getsize(_log_f)
-        os.remove(_log_f)
-        freed += sz
-        cleaned.append(("server.log", sz))
-    # 5) scope=all 时清软删除垃圾
+    # 运行日志是诊断记录，服务仍可能持有追加写入的文件句柄。
     if scope == "all":
         _trash = os.path.join(DATA_DIR, "trash")
         if os.path.isdir(_trash):

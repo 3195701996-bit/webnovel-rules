@@ -636,6 +636,13 @@ def fetch_image_checked(url, headers, timeout=20, acquire_timeout=None, *,
         return _fetch_image_checked_unlimited(
             url, headers, timeout=timeout, acquire_timeout=acquire_timeout,
             cancel_check=cancel_check)
+    except SSRFBlocked:
+        if os.environ.get("WR_PROFILE") != "mobile":
+            from .copy_image_dns import fetch_if_synthetic
+            recovered = fetch_if_synthetic(url, headers, timeout, lambda: _check_image_cancelled(cancel_check))
+            if recovered is not None:
+                return recovered
+        raise
     finally:
         if _gate is not None:
             _gate.release()

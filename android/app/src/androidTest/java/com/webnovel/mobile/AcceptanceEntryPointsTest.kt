@@ -145,7 +145,7 @@ class AcceptanceEntryPointsTest {
         assertTrue("下载页必须有「暂停全部漫画」", texts("暂停全部漫画") > 0)
         assertTrue("下载页必须有「继续全部漫画」", texts("继续全部漫画") > 0)
         val empty = texts("当前没有下载任务") > 0
-        val groups = listOf("进行中（", "已暂停 / 已停止（", "已结束（").any {
+        val groups = listOf("进行中（", "已暂停 / 已停止（", "下载失败（", "已结束（").any {
             texts(it, substring = true) > 0
         }
         assertTrue("下载页必须有确定状态：空队列说明或任务分组（文档 §3.H 按此指路）",

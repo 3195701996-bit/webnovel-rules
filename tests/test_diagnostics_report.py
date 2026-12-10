@@ -129,3 +129,12 @@ def test_scrub_text_masks_keys():
 def test_scrub_path_keeps_path_only():
     assert diag.scrub_path("/api/search?q=秘密&page=2") == "/api/search"
     assert diag.scrub_path("") == "/"
+
+
+def test_background_queue_failures_are_visible_without_exporting_book_ids(monkeypatch):
+    from server import diag, state
+    monkeypatch.setattr(state._manga_dl, "all_tasks", lambda: {"private-book": dict(
+        status="error", images_done=196, images_total=197, failed_chapters=1, error="private-url")})
+    text = diag.build_report()
+    assert "图片 196/197，失败章节 1" in text
+    assert "private-book" not in text and "private-url" not in text

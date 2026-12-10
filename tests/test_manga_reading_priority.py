@@ -187,10 +187,12 @@ class Replay:
         key, _ = self.manager.start(source, book, TITLE, chapters=selection)
         return key
 
-    def hint(self, chapter, successor=None, book=BOOK, source=SOURCE):
+    def hint(self, chapter, successor=None, book=BOOK, source=SOURCE, position=None):
         data = {'chapter_id': chapter}
         if successor is not None:
             data['next_id'] = successor
+        if position is not None:
+            data['reader_position'] = position
         response = self.client.post(f'/api/manga/{source}/{book}/download/reading-priority', json=data)
         assert response.status_code == 200, f'reading-priority returned HTTP {response.status_code}'
         applied = response.get_json()['applied']
@@ -208,7 +210,7 @@ class Replay:
             sleep(.005)
         pytest.fail(f'workers did not drain: {self.manager.all_tasks()}')
 
-    def verify(self, key, chapters):
+    def verify(self, key, chapters, interrupted=()):
         source, book = key.split(':')
         expected = {page_path(book, c, p) for c in chapters for p in range(page_count(book, c))}
         assert self.manager.status(key)['status'] == 'done', self.manager.status(key)
@@ -219,7 +221,7 @@ class Replay:
         for path, file in actual.items():
             assert file.read_bytes() == self.plates[path], path
         counts = {p: n for p, n in self.requests.items() if p.startswith(f'/{book}/')}
-        assert counts == dict.fromkeys(expected, 1), 'missing, duplicated or unselected image GET'
+        assert counts == {path: 1 + (path in interrupted) for path in expected}, 'unexpected image GET count'
 
 
 @pytest.fixture
@@ -420,3 +422,43 @@ def test_normal_and_queued_work_under_repeated_jumps(replay):
               f'same-source queue to first saved page={(first_queued_page - enqueued_at)/1e6:.3f} ms '
               f'({main_pages} main-book writes), independent work finished at the first gate, '
               'duplicate GETs=0')
+
+def test_late_focus_after_resume_and_jump_back_preserves_files_and_fifo(replay):
+    sender = "d4b8eab2c1364c90964bab8975153e84"
+    with replay("resume-jump-back") as r:
+        selection = [IDS[n] for n in (1, 2, 3, 4, 60)]
+        r.hold(IDS[1], 1)
+        r.hold(IDS[60], 0)
+        key = r.start(selection=selection)
+        with r.mid_page() as first:
+            assert first == page_path(BOOK, IDS[1], 1)
+            assert r.hint(IDS[3], position=sender + "/1")
+            assert r.manager.pause(key)
+            assert not r.hint(IDS[4], position=sender + "/2")
+        r.wait()
+        assert not (r.root / SOURCE / first.lstrip("/")).exists()
+        saved_path = page_path(BOOK, IDS[1], 0)
+        saved = r.root / SOURCE / saved_path.lstrip("/")
+        saved_time = saved.stat().st_mtime_ns
+        assert saved.read_bytes() == r.plates[saved_path]
+        r.hold(IDS[1], 1)
+        assert r.manager.resume_result(key) == "resumed"
+        with r.mid_page() as resumed:
+            assert resumed == first
+            earlier = r.start("levee", [IDS[1]])
+            later = r.start("harbor", [IDS[2]])
+            assert r.hint(IDS[60], position=sender + "/4")
+            # The client already gave up waiting for the old HTTP request.
+            assert not r.hint(IDS[4], position=sender + "/3")
+        with r.mid_page() as remote:
+            assert remote == page_path(BOOK, IDS[60], 0)
+            assert r.hint(IDS[1], position=sender + "/5")
+            assert not r.hint(IDS[60], position=sender + "/4")
+        r.wait()
+        r.verify(key, selection, interrupted=[first])
+        r.verify(earlier, [IDS[1]])
+        r.verify(later, [IDS[2]])
+        assert saved.stat().st_mtime_ns == saved_time
+        assert r.writes[remote] < r.writes[page_path(BOOK, IDS[1], 3)] < r.writes[page_path(BOOK, IDS[60], 1)]
+        assert max(at for p, at in r.writes.items() if p.startswith("/levee/")) < min(
+            at for p, at in r.first_get.items() if p.startswith("/harbor/"))

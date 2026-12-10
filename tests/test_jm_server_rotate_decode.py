@@ -118,3 +118,16 @@ def test_rotate_retry_without_data_field_raises_manga_error(monkeypatch):
     with pytest.raises(JM.MangaError) as ei:
         ad._get("https://first.example/x", timeout=3)
     assert "格式异常" in str(ei.value)
+
+
+def test_failed_servers_refresh_directory_only_once(monkeypatch):
+    class Offline:
+        def get(self, *args, **kwargs):
+            raise TimeoutError("offline")
+
+    ad = _bare_adapter(monkeypatch, Offline())
+    refreshes = []
+    ad.refresh_domains = lambda: refreshes.append(1) or True
+    with pytest.raises(JM.MangaError):
+        ad._get("https://first.example/chapter?id=42", timeout=1)
+    assert len(refreshes) == 1

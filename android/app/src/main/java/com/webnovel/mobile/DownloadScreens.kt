@@ -350,9 +350,9 @@ internal fun DownloadsScreen(
                 )
             }
         }
-        if (paused.isNotEmpty()) {
-            item { WnSectionHeader("已暂停 / 已停止", count = paused.size) }
-            items(paused, key = { it.id }) { t ->
+        for ((failed, group) in paused.groupBy { it.status == "error" }) {
+            item { WnSectionHeader(if (failed) "下载失败" else "已暂停 / 已停止", count = group.size) }
+            items(group, key = { it.id }) { t ->
                 TaskCard(t, busy = false,
                     onPause = null,
                     onResume = {
