@@ -102,3 +102,37 @@ class DiagnosticsPathTest {
         ev("事件接口可用：HTTP ${evr.code}")
     }
 }
+
+@RunWith(AndroidJUnit4::class)
+class PausedQueueDiagnosticsTest {
+    @Test
+    fun coldStartReportSeparatesPausedTasksWithAndWithoutFailedChapters() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue(ctx.packageName.endsWith(".inboxqa"))
+        val snapshot = java.io.File(OfflineStore.runtimeDir(ctx), "manga/_tasks.json")
+        snapshot.parentFile!!.mkdirs()
+        check(snapshot.createNewFile()) { "此用例需要空白的隔离测试书库" }
+        val gateway = EngineGateway(ctx)
+        try {
+            snapshot.writeText("""{
+                "jm:private-one":{"status":"paused","images_done":5,"images_total":7,"failed_ids":["page-private"]},
+                "jm:private-two":{"status":"paused","failed_chapters":0},
+                "jm:private-three":{"status":"error","images_done":2,"images_total":9,"failed_chapters":1}
+            }""")
+            assertTrue(gateway.connect() is EngineState.Ready)
+            val response = gateway.httpText(gateway.currentEndpoint()!!.port, "/api/diagnostics/report")
+            assertTrue(response.ok)
+            val section = JSONObject(response.body).getString("text")
+                .substringAfter("【6. 最近的失败请求与异常】").substringBefore("【7.")
+            assertTrue(section.contains("1 个暂停或停止的任务留有失败章节记录"))
+            assertTrue(section.contains("1 个失败任务"))
+            assertTrue(section.contains("图片 5/7，失败章节 1"))
+            assertTrue(section.contains("图片 2/9，失败章节 1"))
+            assertFalse(section.contains("private"))
+        } finally {
+            gateway.stopEngine()
+            snapshot.delete()
+        }
+        Unit
+    }
+}

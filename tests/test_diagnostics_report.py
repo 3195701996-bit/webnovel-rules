@@ -146,6 +146,24 @@ def test_background_queue_failures_are_visible_without_exporting_book_ids(monkey
     assert "private-book" not in text and "private-url" not in text
 
 
+def test_paused_queue_reports_only_recorded_failures_and_handles_legacy_counts(monkeypatch):
+    from server import state
+    tasks = {str(i): {"status": "paused", "failed_chapters": 3} for i in range(16)}
+    tasks.update({
+        "legacy": {"status": "stopped", "failed_chapters": "bad", "failed_ids": ["private", "private"]},
+        "ordinary": {"status": "paused", "failed_chapters": 0, "images_done": 71},
+        "finished": {"status": "done", "failed_chapters": 2},
+        "broken": {"status": "error", "images_done": "bad", "images_total": "22"},
+    })
+    monkeypatch.setattr(state._manga_dl, "all_tasks", lambda: tasks)
+    report = diag.build_report().split("【6. 最近的失败请求与异常】")[1].split("【7.")[0]
+    assert "17 个暂停或停止的任务留有失败章节记录" in report
+    assert "另有 7 个任务未展开" in report
+    assert "1 个失败任务" in report and "图片 未知/22，失败章节 未知" in report
+    assert "图片 未知/未知，失败章节 1" in report
+    assert "private" not in report and "71/" not in report
+
+
 def test_storage_report_distinguishes_complete_and_partial_counts(tmp_path, monkeypatch):
     from engine import config
     downloads = tmp_path / "manga" / "downloads"

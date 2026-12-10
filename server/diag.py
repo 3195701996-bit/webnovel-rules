@@ -483,6 +483,43 @@ def _net_lines():
     return out
 
 
+def _queue_failure_lines(tasks):
+    def count(task, field):
+        value = task.get(field)
+        if type(value) is int and value >= 0:
+            return value
+        if isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}", value):
+            return int(value)
+        return None
+
+    failed, interrupted = [], []
+    for task in tasks.values():
+        if not isinstance(task, dict):
+            continue
+        status = task.get("status")
+        chapters = count(task, "failed_chapters")
+        ids = task.get("failed_ids")
+        if chapters is None and isinstance(ids, list):
+            chapters = len({i for i in ids if isinstance(i, str) and i})
+        if status == "error":
+            group = failed
+        elif status in ("paused", "stopped") and chapters:
+            group = interrupted
+        else:
+            continue
+        done, total = count(task, "images_done"), count(task, "images_total")
+        group.append("    图片 %s/%s，失败章节 %s" % tuple(
+            "未知" if n is None else n for n in (done, total, chapters)))
+    lines = []
+    for group, label in ((failed, "个失败任务"), (interrupted, "个暂停或停止的任务留有失败章节记录")):
+        if group:
+            lines.append(f"  漫画下载队列有 {len(group)} {label}")
+            lines.extend(group[-10:])
+            if len(group) > 10:
+                lines.append(f"    另有 {len(group) - 10} 个任务未展开")
+    return lines
+
+
 def build_report():
     """生成脱敏诊断报告（纯文本）。任何一节失败都只影响该节，不整篇报错。"""
     lines = []
@@ -541,15 +578,7 @@ def build_report():
     lines.append("【6. 最近的失败请求与异常】")
     from server.state import _manga_dl
     try:
-        failed_tasks = [task for task in _manga_dl.all_tasks().values() if task.get("status") == "error"]
-        if failed_tasks:
-            lines.append(f"  漫画下载队列仍有 {len(failed_tasks)} 个失败任务")
-            for task in failed_tasks[-10:]:
-                # Counts only: older error strings and book IDs can contain private URLs.
-                done = int(task.get("images_done") or 0)
-                total = int(task.get("images_total") or 0)
-                chapters = int(task.get("failed_chapters") or 0)
-                lines.append(f"    图片 {done}/{total}，失败章节 {chapters}")
+        lines.extend(_queue_failure_lines(_manga_dl.all_tasks()))
     except (TypeError, ValueError, OSError):
         lines.append("  下载队列统计暂不可读")
     if page_failure := _last_page_failure():
