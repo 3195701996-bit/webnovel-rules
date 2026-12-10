@@ -56,3 +56,35 @@ def test_tls_host_numeric_tunnel_and_redirect_refusal(monkeypatch, shard):
     monkeypatch.setattr(route.urllib3, "ProxyManager", manager)
     with pytest.raises(MangaError, match="HTTP 302"):
         route.fetch_if_synthetic(URL.replace("sq.mangafunb.fun", host), {"Authorization": "ignore"}, 1, lambda: None)
+
+
+@pytest.mark.parametrize("declared,limit,expected_bytes", [
+    (True, 2048, 2048), (True, 1500, 0), (False, 1500, 1500),
+])
+def test_offline_reserve_measures_synthetic_route_before_saving(
+        tmp_path, monkeypatch, declared, limit, expected_bytes):
+    from io import BytesIO
+    from engine.manga import downloader, reserve_budget
+    from urllib3.response import HTTPResponse
+
+    monkeypatch.setenv("WR_PROFILE", "desktop")
+    monkeypatch.setattr(downloader, "url_is_public_resolved", lambda _: (False, "synthetic"))
+    monkeypatch.setattr(route.socket, "getaddrinfo", lambda *a, **kw: addresses("198.18.0.6"))
+    monkeypatch.setattr(route, "_addresses", lambda *args: ["8.8.8.8"])
+    monkeypatch.setattr(route.netproxy, "current_proxy", lambda: "http://localhost:7890")
+    payload = b"x" * 2048
+
+    def get(method, url, headers, **kwargs):
+        assert headers["Accept-Encoding"] == "identity"
+        return HTTPResponse(body=BytesIO(payload), status=200, preload_content=False,
+                            headers={"Content-Length": str(len(payload))} if declared else {})
+
+    monkeypatch.setattr(route.urllib3, "ProxyManager", lambda *args, **kwargs:
+                        nullcontext(SimpleNamespace(urlopen=get)))
+    pages = reserve_budget.MeteredPages(SimpleNamespace(key="copymanga"), tmp_path, limit, 0, 0)
+    if limit == len(payload):
+        assert pages._fetch_page(URL, {}, 1, None).content == payload
+    else:
+        with pytest.raises(reserve_budget.BudgetStop, match="字节预算"):
+            pages._fetch_page(URL, {}, 1, None)
+    assert pages.transferred == expected_bytes

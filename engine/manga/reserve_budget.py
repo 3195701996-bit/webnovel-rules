@@ -228,37 +228,48 @@ class MeteredPages(downloader.ImageDownloader):
         ) as response:
             if response.status_code != 200:
                 return response
-            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                raise BudgetStop("来源使用了不能按原字节计量的传输编码")
-            length = response.headers.get("Content-Length")
-            self.declared_size = int(length) if length and length.isascii() and length.isdigit() else None
-            if self.declared_size is not None:
-                self.require_space(self.declared_size)
-                if self.declared_size > MAX_PAGE:
+            response._content = self._read_body(response.raw, response.headers, cancel_check)
+            response._content_consumed = True
+            return response
+
+    def _read_body(self, raw, headers, cancel_check):
+        if headers.get("Content-Encoding", "identity").lower() != "identity":
+            raise BudgetStop("来源使用了不能按原字节计量的传输编码")
+        length = headers.get("Content-Length")
+        self.declared_size = int(length) if length and length.isascii() and length.isdigit() else None
+        if self.declared_size is not None:
+            self.require_space(self.declared_size)
+            if self.declared_size > MAX_PAGE:
+                raise BudgetStop("页图超过单页上限")
+        with BytesIO() as body:
+            read = getattr(raw, "read1", raw.read)
+            while self.declared_size != body.tell() and not raw.isclosed():
+                downloader._check_image_cancelled(cancel_check)
+                self.require_space(1)
+                amount = min(65536, self.capacity(), MAX_PAGE - body.tell())
+                if amount <= 0:
                     raise BudgetStop("页图超过单页上限")
-            with BytesIO() as body:
-                read = getattr(response.raw, "read1", response.raw.read)
-                while self.declared_size != body.tell() and not response.raw.isclosed():
-                    downloader._check_image_cancelled(cancel_check)
-                    self.require_space(1)
-                    amount = min(65536, self.capacity(), MAX_PAGE - body.tell())
-                    if amount <= 0:
-                        raise BudgetStop("页图超过单页上限")
-                    block = read(amount, decode_content=False)
-                    if not block:
-                        break
-                    self.transferred += len(block)
-                    body.write(block)
-                if self.declared_size is not None and body.tell() != self.declared_size:
-                    raise OSError("页图下载不完整")
-                response._content = body.getvalue()
-                response._content_consumed = True
-                return response
+                block = read(amount, decode_content=False)
+                if not block:
+                    break
+                self.transferred += len(block)
+                body.write(block)
+            if self.declared_size is not None and body.tell() != self.declared_size:
+                raise OSError("页图下载不完整")
+            return body.getvalue()
 
     def _fetch_page(self, url, headers, timeout, cancel_check):
-        return downloader._fetch_image_checked_requests(
-            url, headers, timeout, cancel_check=cancel_check, request_image=self._request
-        )
+        try:
+            return downloader._fetch_image_checked_requests(
+                url, headers, timeout, cancel_check=cancel_check, request_image=self._request
+            )
+        except downloader.SSRFBlocked:
+            from .copy_image_dns import fetch_if_synthetic
+            check = lambda: downloader._check_image_cancelled(cancel_check)
+            response = fetch_if_synthetic(url, headers, timeout, check, read_body=self._read_body)
+            if response is None:
+                raise
+            return response
 
     def fetch_missing(self, url, chapter, folder, index, cancel, *, comic_id):
         # Budgeted filling only creates missing files, using the ordinary source gate and decoder.

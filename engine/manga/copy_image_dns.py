@@ -1,5 +1,6 @@
 """Fetch Copy's public image CDN over a verified numeric connection on synthetic DNS networks."""
 from io import BytesIO
+import os
 import ipaddress
 import re
 import socket
@@ -42,7 +43,9 @@ def _addresses(host, timeout, proxy):
     return ips
 
 
-def fetch_if_synthetic(url, headers, timeout, check_cancelled):
+def fetch_if_synthetic(url, headers, timeout, check_cancelled, *, read_body=None):
+    if os.environ.get("WR_PROFILE", "").strip().lower() == "mobile":
+        return None
     target = urlsplit(url)
     host = target.hostname
     if (not _CDN_SHARD.fullmatch(host or "") or target.scheme != "https" or target.netloc.lower() != host
@@ -61,6 +64,8 @@ def fetch_if_synthetic(url, headers, timeout, check_cancelled):
                    ca_certs=requests.certs.where())
     supplied = {k: v for k, v in headers.items() if k.lower() in {"referer", "user-agent", "accept"}}
     supplied["Host"] = host
+    if read_body is not None:
+        supplied["Accept-Encoding"] = "identity"
     if proxy:
         if urlsplit(proxy).scheme not in ("http", "https"):
             raise MangaError("当前代理不支持向已核验的公网图片地址建立 HTTPS 隧道")
@@ -78,6 +83,9 @@ def fetch_if_synthetic(url, headers, timeout, check_cancelled):
                                      redirect=False, retries=False, timeout=timeout) as response:
                     if response.status != 200:
                         raise MangaError(f"图片服务返回 HTTP {response.status}")
+                    if read_body is not None:
+                        data = read_body(response, response.headers, check_cancelled)
+                        return SimpleNamespace(status_code=200, headers=response.headers, content=data)
                     with BytesIO() as body:
                         for chunk in response.stream(65536):
                             check_cancelled()
