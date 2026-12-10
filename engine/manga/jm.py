@@ -18,6 +18,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from ..adapters.content_evidence import content_topics
+from .identity import normalize_jm_id
 from .base import Comic, ComicDetails, Chapter, MangaAdapter, MangaError
 
 UA = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36"
@@ -762,9 +763,7 @@ class Jm(MangaAdapter):
         """禁漫码归一化：JM1234567 / jm1234567 / 1234567 指向同一 album。
         原实现用 startswith("jm") 逐处剥前缀——大小写敏感（JM 前缀漏剥，
         导致 album?id=JM123 请求失败），且散落多处易漏改。"""
-        s = str(comic_id or "").strip()
-        m = re.match(r"^(?:jm)?\s*(\d+)$", s, re.I)
-        return m.group(1) if m else s
+        return normalize_jm_id(comic_id)
 
     def get_cover_url(self, cid):
         return f"{self._img_domain}/media/albums/{self.normalize_id(cid)}_3x4.jpg"

@@ -54,12 +54,14 @@ internal object WidgetBookTitle {
 
 /** Single cross-book cursor used by the launcher widget. */
 internal object WidgetDiskReading {
-    private fun storage(root: File) = AtomicFile(File(root, "recent_widget_position.json"))
+    const val FILENAME = "recent_widget_position.json"
+    private fun storage(root: File) = AtomicFile(File(root, FILENAME))
 
     @Synchronized fun latest(root: File): DiskCursor? {
         val json = try {
             storage(root).openRead().bufferedReader().use { JSONObject(it.readText()) }
         } catch (_: FileNotFoundException) { return null }
+        if (json.optBoolean("restored")) return null
         return DiskCursor(json.getString("key"), json.getJSONObject("record"), json.getDouble("ts"),
             json.getBoolean("manga"))
     }

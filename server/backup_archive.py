@@ -10,6 +10,7 @@ from pathlib import Path
 
 from engine import annotation_archive, source_mgr
 from engine.app_utils import _json_lock
+from engine.manga.history import commit_offline_reads
 from engine.backup_scope import EXCLUDED, FIXED, FOLDERS, MIB, TOTAL, category, limit, names_on_disk, target
 from server import manga_metadata, manga_releases, source_groups
 
@@ -81,6 +82,7 @@ def capture(data, sources, created):
         validate(name, raw)
         payload[name] = raw
 
+    commit_offline_reads(Path(data, "manga"))
     # Catalog locks used by annotation_archive precede the common JSON lock.
     for name, raw in annotation_archive.backup_records(data):
         add(name, raw)

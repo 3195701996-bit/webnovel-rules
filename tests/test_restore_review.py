@@ -171,3 +171,27 @@ def test_cancel_an_inflight_trial_discards_its_result(library, reader_browser, m
     page.keyboard.press("Escape")
     assert isolated and not isolated[0].exists()
     assert snapshot(data, sources) == before
+
+
+def test_configuration_backup_captures_offline_pages_before_engine_history_request(library):
+    client, data, _, _, _ = library
+    pending = data / "manga" / "_offline_reads"
+    pending.mkdir(parents=True, exist_ok=True)
+    def observe(chapter):
+        event = dict(source="jm", comic_id="JM123", chapter_id=str(chapter), idx=chapter - 1,
+                     chapter_label=f"第{chapter}话", pos=f"第{chapter}话 P2", ts=chapter)
+        (pending / f"{chapter}.json").write_text(json.dumps(event))
+    observe(12)
+    ident = client.post("/api/backups").json["last_success"]["id"]
+    path = f"/api/backups/{ident}"
+    revision = client.get(path + "/preview").json["revision"]
+    observe(31)
+    def apply(version):
+        return client.post(path + "/restore", json=dict(confirm=ident, revision=version))
+    assert apply(revision).status_code == 409
+    history = data / "manga" / "_history.json"
+    assert json.loads(history.read_bytes())["jm:123"]["pos"] == "第31话 P2"
+    assert apply(client.get(path + "/preview").json["revision"]).status_code == 200
+    restored = json.loads(history.read_bytes())["jm:123"]
+    assert (restored["read_chapter_ids"], restored["pos"]) == (["12"], "第12话 P2")
+    assert not list(pending.iterdir())

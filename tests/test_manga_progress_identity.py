@@ -1064,7 +1064,7 @@ def test_new_offline_page_survives_acknowledging_an_older_file(client, library_c
         return value
 
     with monkeypatch.context() as patch:
-        patch.setattr(mapi, "update_json", commit_and_turn_page)
+        patch.setattr(mapi.manga_history, "update_json", commit_and_turn_page)
         mapi.commit_offline_reads()
     assert [p.name for p in pending.iterdir()] == ["new.json"]
     row, = client.get(f"/api/manga/history?source={SRC}&comic_id={CID}").get_json()["history"]

@@ -118,7 +118,7 @@ object Backup {
                     val row = entries.optJSONObject(index) ?: continue
                     if (!File(transaction, "$index.started").isFile) continue
                     val relative = row.optString("path")
-                    if (!isAllowedPath(relative)) {
+                    if (!isAllowedPath(relative) && relative != WidgetDiskReading.FILENAME) {
                         failures += "$relative: invalid journal path"
                         continue
                     }
@@ -423,6 +423,7 @@ object Backup {
         val snapshotDir = File(ctx.cacheDir, "backup-snapshot-${java.util.UUID.randomUUID()}")
         if (!snapshotDir.mkdirs()) throw IOException("无法创建备份临时快照")
         return try {
+        flushOfflineMangaReads(ctx)
         val files = collectFiles(dir).map { rel(dir, it) to it }.toMutableList()
         if (File(dir, "novel_annotations").isDirectory ||
             File(dir, "books").listFiles()?.any { File(it, "_annotations.sqlite3").isFile } == true) {
@@ -572,6 +573,7 @@ object Backup {
         ctx: Context, uri: Uri, progress: (String, Int, Int?) -> Unit, readArchive: (Context, Uri) -> Checked,
     ): RestoreReport = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
+            flushOfflineMangaReads(ctx)
             val checked = readArchive(ctx, uri)
             val data = dataDir(ctx)
             val personal = File(data, PERSONAL_DIR)
@@ -581,7 +583,17 @@ object Backup {
                     sha256File(file) == sha256(bytes)
             }
             val transaction = File(data, ".restore-${java.util.UUID.randomUUID()}")
-            commitRestorePlan(changed, transaction, progress = progress)
+            synchronized(WidgetDiskReading) {
+                val plan = changed.toMutableList()
+                // The widget also supplies the offline detail screen's recent cursor.
+                // Roll its derived state back with the history if the transaction fails.
+                if (changed.any { it.first == File(data, "manga/_history.json") } &&
+                    WidgetDiskReading.latest(data)?.manga == true) {
+                    plan.add(File(data, WidgetDiskReading.FILENAME) to
+                        JSONObject().put("restored", true).toString().toByteArray())
+                }
+                commitRestorePlan(plan, transaction, progress = progress)
+            }
             RestoreReport(changed.size, checked.preview.skipped, checked.preview.createdAt)
         }
     }
@@ -594,6 +606,7 @@ object Backup {
     suspend fun review(ctx: Context, uri: Uri): JSONObject = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val archive = readArchive(ctx, uri, strict = true)
+            flushOfflineMangaReads(ctx)
             val review = reviewModule(ctx).callAttr("native_review", dataDir(ctx).path, archive.raw, archive.manifestHash)
             JSONObject(review.toString()).apply {
                 put("created", archive.preview.createdAt)
@@ -606,6 +619,7 @@ object Backup {
     suspend fun trial(ctx: Context, uri: Uri, revision: String): JSONArray = withContext(Dispatchers.IO) {
         synchronized(archiveLock) {
             val archive = readArchive(ctx, uri, strict = true)
+            flushOfflineMangaReads(ctx)
             val scratch = File(ctx.cacheDir, "trial-" + java.util.UUID.randomUUID())
             check(scratch.mkdir()) { "无法创建隔离书库" }
             try {
@@ -788,6 +802,16 @@ object Backup {
     }
 
     @Synchronized
+    private fun flushOfflineMangaReads(ctx: Context): Unit = synchronized(OfflineMangaReads) {
+        val manga = File(dataDir(ctx), "manga")
+        val pending = File(manga, "_offline_reads")
+        if (!pending.exists()) return@synchronized
+        val entries = pending.list() ?: throw IOException("无法读取本地漫画阅读记录")
+        if (entries.none { it.endsWith(".json") }) return@synchronized
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
+        Python.getInstance().getModule("engine.manga.history").callAttr("commit_offline_reads", manga.path)
+    }
+
     private fun annotationModule(ctx: Context): com.chaquo.python.PyObject {
         if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
         return Python.getInstance().getModule("engine.annotation_archive")

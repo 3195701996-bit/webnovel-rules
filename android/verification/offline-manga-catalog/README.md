@@ -43,3 +43,9 @@ P50 取中位数，P95 取 20 次中的第 19 个升序值。模拟器分辨率 
 ## 复查
 
 [Android 界面用例](../../app/src/androidTest/java/com/webnovel/mobile/OfflineMangaNextUnreadUiTest.kt)覆盖续读、选章、同名版本与大目录。运行其中的 `largeIncompleteManifestOpensLastChapterFromDiskDetail`，分别传入 instrumentation 参数 `scaleChapters=100/1000/5000`（每次选一个值）和 `scaleWarmSamples=20`，可取得每次测量值。[文件目录用例](../../app/src/test/java/com/webnovel/mobile/OfflineMangaNextUnreadTest.kt)覆盖分散存储的完整章节、缺页、同名歧义和修复临时目录。
+
+## 离线阅读后立即备份
+
+12 月 10 日在 iQOO V2304A 上通过两个隔离书库验证。源书库离线读过 1–13、19–30 话，回读到第 12 话第 7 页后直接创建配置 ZIP。标准历史条目包含 25 个已读章节和最后页码。目标书库预览后又读了第 31 话，旧预览被拒绝。重新预览并试恢复后，目标书库仍停在第 31 话。确认恢复后，目标历史与源书库一致，旧小组件游标已清除。[真机用例](../../app/src/androidTest/java/com/webnovel/mobile/OfflineMangaBackupDeviceTest.kt)
+
+同轮独立测试包对禁漫两章重新执行在线读图和下载。系统图片解码器读出了各章在线首尾页，随后从本地读出了全部 6 页和 8 页，用例耗时 26.6 秒。这个结果对应开发版的样本章节。手机日常 3.0.0 导出的报告只保留了搜索连接错误，无法从中确定以前失败的原页。

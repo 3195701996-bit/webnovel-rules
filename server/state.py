@@ -17,6 +17,7 @@ from typing import NamedTuple
 
 from flask import jsonify, g, request, abort, has_request_context
 
+from engine.manga.identity import _norm_comic_id, manga_identity_source, manga_source_aliases
 from engine import task_mail
 from engine.novel_locations import resume_position
 from engine.recent_chapters import ReviewUnavailable, review as review_recent_chapters
@@ -2032,18 +2033,6 @@ def _save_cover_bytes(source, comic_id, data):
         return None
 
 
-def manga_identity_source(source):
-    """Canonical durable identity source; CopyManga transports share one work identity."""
-    source = str(source or "")
-    return "copymanga" if source in ("copymanga", "copymanga_web") else source
-
-
-def manga_source_aliases(source):
-    """Known transport aliases for a durable manga identity (never guess other sources)."""
-    canonical = manga_identity_source(source)
-    return ("copymanga", "copymanga_web") if canonical == "copymanga" else (canonical,)
-
-
 _MANGA_TOTAL_TTL = 300           # 详情缓存里的总话数，5 分钟记忆
 _manga_catalog_lock = threading.RLock()
 
@@ -3828,19 +3817,6 @@ def _safe_seg(name, what="参数"):
     if not name or not _SAFE_SEG_RE.match(name) or ".." in name:
         abort(404, f"{what}非法")
     return name
-
-
-def _norm_comic_id(source, comic_id):
-    """漫画 ID 归一化（当前仅 jm 需要）。
-
-    禁漫码 JM1234567 与 1234567 是同一部漫画，前缀只是书写差异。
-    不归一化时同一部漫画会按两种 ID 各自建缓存目录、各写一条书库/历史，
-    表现为"下载过却显示未下载""收藏出现重复项"。
-    """
-    if source == "jm":
-        from engine.manga.jm import Jm
-        return Jm.normalize_id(comic_id)
-    return comic_id
 
 
 def _safe_comic_id(source, comic_id):
