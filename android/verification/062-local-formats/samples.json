@@ -1,0 +1,17 @@
+[
+  {
+    "path": "android/app/src/androidTest/assets/local_formats/沿岸观测图记.epub",
+    "bytes": 1892,
+    "sha256": "b8fe1c1e79e01a66a4731057b050b62c0c449c829defd9187e5a795292dc2329"
+  },
+  {
+    "path": "android/app/src/androidTest/assets/local_formats/测站手记.txt",
+    "bytes": 92,
+    "sha256": "4d6969ac8688a71a7e06a355c7ced450e7b7f6aa5dad3fdeac7cc8cdc4fa9063"
+  },
+  {
+    "path": "android/app/src/androidTest/assets/pdf151/two-columns.pdf",
+    "bytes": 3207,
+    "sha256": "be610b5483f4158f40ccef55c8a042b918c00e382e903ca5e067ff951f85372f"
+  }
+]

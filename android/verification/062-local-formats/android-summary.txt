@@ -1,0 +1,2 @@
+12-11 04:38:10.720  3840  3895 I System.out: FORMATS062 seed pid=3840 formats=txt,epub,pdf SAF=3
+12-11 04:39:08.412  4107  4122 I System.out: FORMATS062 cold pid=4107 formats=txt,epub,pdf TXT/EPUB=chapter2 PDF=page2 originals=unchanged

@@ -32,7 +32,7 @@ ____________________ test_pick_proxy_ignores_internal_proxy ____________________
 tests/test_r35b_ssrf_depth.py:501: in test_pick_proxy_ignores_internal_proxy
     assert got is None or "127.0.0.1" not in str(got)
 E   assert ({'http': 'http://127.0.0.1:60492', 'https': 'http://127.0.0.1:60492'} is None or '127.0.0.1' not in "{'http': 'h....0.1:60492'}"
-E     
+E
 E     '127.0.0.1' is contained here:
 E       {'http': 'http://127.0.0.1:60492', 'https': 'http://127.0.0.1:60492'}
 E     ?                  +++++++++)
