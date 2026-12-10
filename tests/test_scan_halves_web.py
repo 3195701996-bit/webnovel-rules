@@ -46,6 +46,9 @@ def test_read_scan_halves_and_download(imported_atlas, monkeypatch):
         dialog.get_by_role("button", name=name, exact=True).click()
 
     def frame(side):
+        # Saving a new order can land on the same physical half. Its previous
+        # label and pixels are still visible underneath the pending editor.
+        expect(dialog).to_be_hidden()
         label = "左半" if side == "left" else "右半"
         expect(page.locator("#reader-page-label")).to_contain_text(label)
         image = page.locator(".page-view img")
