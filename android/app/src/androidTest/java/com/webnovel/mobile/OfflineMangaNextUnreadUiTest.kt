@@ -14,7 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil.ImageLoader
 import org.json.JSONArray
@@ -31,7 +34,8 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class OfflineMangaNextUnreadUiTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rule = createEmptyComposeRule()
+    private lateinit var host: MainActivity
     private lateinit var files: File
     private lateinit var history: File
     private lateinit var loader: ImageLoader
@@ -43,8 +47,17 @@ class OfflineMangaNextUnreadUiTest {
     }"""
 
     @Before fun createFiles() {
-        assertEquals("仅限模拟器", "1", Shell.run("getprop ro.kernel.qemu").trim())
-        files = File(rule.activity.cacheDir, "offline-unread-${UUID.randomUUID()}")
+        val pkg = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        require(pkg == "com.webnovel.mobile.inboxqa" ||
+            Shell.run("getprop ro.kernel.qemu").trim() == "1") { "真机仅运行于独立测试包" }
+        Shell.run("am start -W -n $pkg/com.webnovel.mobile.MainActivity")
+        rule.waitUntil(10_000) {
+            rule.runOnUiThread {
+                val resumed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                resumed.filterIsInstance<MainActivity>().firstOrNull()?.also { host = it } != null
+            }
+        }
+        files = File(host.cacheDir, "offline-unread-${UUID.randomUUID()}")
         val manga = File(files, "runtime/manga")
         val dir = File(manga, "downloads/copymanga/series").apply { mkdirs() }
         val rows = listOf("e3" to "第3话", "v2" to "第二卷", "e1" to "第1话",
@@ -59,16 +72,18 @@ class OfflineMangaNextUnreadUiTest {
         }
         File(dir, "_info.json").writeText(JSONObject().put("chapters", chapters).toString())
         history = File(manga, "_history.json")
-        loader = ImageLoader.Builder(rule.activity).build()
+        loader = ImageLoader.Builder(host).build()
     }
 
     @After fun cleanup() {
+        if (::host.isInitialized) rule.runOnUiThread { host.finishAndRemoveTask() }
         if (::loader.isInitialized) loader.shutdown()
         if (::files.isInitialized) files.deleteRecursively()
     }
 
     private fun openReader(initialTitle: String = "第一卷 · 1/5", chapterId: String? = null, page: Int = 1) {
-        rule.activityRule.scenario.onActivity { activity ->
+        rule.runOnUiThread {
+            val activity = host
             val isolated = object : ContextWrapper(activity) {
                 override fun getFilesDir(): File = files
             }
@@ -191,7 +206,8 @@ class OfflineMangaNextUnreadUiTest {
     }
 
     private fun openDiskDetail() {
-        rule.activityRule.scenario.onActivity { activity ->
+        rule.runOnUiThread {
+            val activity = host
             val isolated = object : ContextWrapper(activity) { override fun getFilesDir(): File = files }
             activity.setContent {
                 var reader by remember { mutableStateOf<Dest.OfflineManga?>(null) }
