@@ -30,10 +30,14 @@ def _ordinal_token(token):
     return str(int(number)) if math.isfinite(number) else token
 
 
+def _normalized_label(label):
+    text = " ".join(unicodedata.normalize("NFKC", str(label or "")).split()).casefold()
+    return text.translate(_READ_VARIANTS)
+
+
 def _label_key(label):
     """Legacy identity preserving ranges, volume type, and any subtitle."""
-    text = " ".join(unicodedata.normalize("NFKC", str(label or "")).split()).casefold()
-    text = text.translate(_READ_VARIANTS)
+    text = _normalized_label(label)
     if not text:
         return ""
     suffix = _READ_SUFFIX.fullmatch(text)
@@ -52,6 +56,32 @@ def _label_key(label):
     if end:
         bounds += "-" + _ordinal_token(end)
     return kind + ":" + bounds
+
+
+def chapter_ordinal(name, *, mangadex_title=False):
+    """Identify a chapter number for a reviewed cross-source match."""
+    text = _normalized_label(name)
+    if mangadex_title:
+        number, sep, title = text.partition(": ")
+        if sep and title and _READ_PLAIN.fullmatch(number):
+            return _label_key(number)
+    # Preserve ranges, fractional installments and volume vs episode. A number
+    # buried in a title, year or subtitle is not an episode identity.
+    for pattern in (_READ_SUFFIX, _READ_PREFIX):
+        match = pattern.match(text)
+        if not match:
+            continue
+        tail = text[match.end() :]
+        if tail and tail[0] not in " :·-—(【[" and not text.startswith("第"):
+            continue
+        if (
+            _READ_SUFFIX.search(tail)
+            or _READ_PREFIX.search(tail)
+            or re.match(r"^\s*[-–—~至到]\s*\d", tail)
+        ):
+            return None
+        return _label_key(match.group())
+    return _label_key(text) if _READ_PLAIN.fullmatch(text) else None
 
 
 def _read_record_key(record):

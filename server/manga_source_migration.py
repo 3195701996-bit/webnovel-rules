@@ -1,7 +1,6 @@
 """Manually map read evidence from another work to a cached online manga catalog."""
 
 import json
-import re
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -11,6 +10,7 @@ from flask import Blueprint, jsonify
 from engine.app_utils import InvalidProgressStore, read_progress_map, update_json
 from engine.book_activity import ActivityError
 from engine.manga.download_manager import _sort_chapters, is_extra_chapter
+from engine.manga.history import chapter_ordinal as ordinal
 from engine.manga.manager import local_only_work
 from engine.manga.position import history_label, history_page
 from server import manga_api as manga
@@ -122,37 +122,10 @@ def online_catalog(work, transport):
     return detail.get("title") or manga_metadata.source_fields(source, key).get("title") or key, chapters
 
 
-def ordinal(name):
-    text = state._manga_chapter_name_key(name).translate(manga._READ_VARIANTS)
-    # Preserve ranges, fractional installments and volume vs episode. A number
-    # buried in a title, year or subtitle is not an episode identity.
-    for pattern in (manga._READ_SUFFIX, manga._READ_PREFIX):
-        match = pattern.match(text)
-        if not match:
-            continue
-        tail = text[match.end() :]
-        if tail and tail[0] not in " :·-—(【[" and not text.startswith("第"):
-            continue
-        if (
-            manga._READ_SUFFIX.search(tail)
-            or manga._READ_PREFIX.search(tail)
-            or re.match(r"^\s*[-–—~至到]\s*\d", tail)
-        ):
-            return None
-        return manga._label_key(match.group())
-    return manga._label_key(text) if manga._READ_PLAIN.fullmatch(text) else None
-
-
 def migration_number(chapter, source):
     if is_extra_chapter(chapter):
         return None
-    name = state._manga_chapter_name_key(chapter["name"])
-    # MangaDex formats its structured chapter number and title as "3: 河口".
-    if source == "mangadex":
-        number, sep, title = name.partition(": ")
-        if sep and title and manga._READ_PLAIN.fullmatch(number):
-            return manga._label_key(number)
-    return ordinal(name)
+    return ordinal(chapter["name"], mangadex_title=source == "mangadex")
 
 
 def old_entries(work, record):
