@@ -64,9 +64,9 @@ class LocalChapterRefetchDeviceTest {
         }
     }
 
-    private fun open() {
+    private fun open(page: Int = 1) {
         ui.setContent { MaterialTheme {
-            MangaReaderScreen(gateway, endpoint, "jm", id, 0, 1, loader, {},
+            MangaReaderScreen(gateway, endpoint, "jm", id, 0, page, loader, {},
                 startChapterId = id, localCatalog = true, requireChapterId = true)
         } }
     }
@@ -87,12 +87,16 @@ class LocalChapterRefetchDeviceTest {
         val pager = waitFor(hasTestTag("manga_pager"))
         colors.forEachIndexed { i, color ->
             pager.performScrollToIndex(i)
-            val node = hasContentDescription("第 ${i + 1} 页")
-            ui.waitUntil("第 ${i + 1} 页显示新色卡的中心像素", 30_000) {
-                if (ui.onAllNodes(node, useUnmergedTree = true).fetchSemanticsNodes().size != 1) false else {
-                    val pixels = ui.onNode(node, useUnmergedTree = true).captureToImage().toPixelMap()
-                    pixels[pixels.width / 2, pixels.height / 2].toArgb() == color
-                }
+            verifyCurrentPixels(i, color)
+        }
+    }
+
+    private fun verifyCurrentPixels(i: Int, color: Int) {
+        val node = hasContentDescription("第 ${i + 1} 页")
+        ui.waitUntil("第 ${i + 1} 页显示新色卡的中心像素", 30_000) {
+            if (ui.onAllNodes(node, useUnmergedTree = true).fetchSemanticsNodes().size != 1) false else {
+                val pixels = ui.onNode(node, useUnmergedTree = true).captureToImage().toPixelMap()
+                pixels[pixels.width / 2, pixels.height / 2].toArgb() == color
             }
         }
     }
@@ -148,6 +152,18 @@ class LocalChapterRefetchDeviceTest {
         sample.put("mode", "ready")
         confirm()
         verifyPixels()
+        assertEquals(listOf("/manifest", "/0.png", "/1.png", "/2.png"), hits())
+    }
+
+    @Test fun repairingSparseChapterStaysOnOriginalPage() {
+        sample.callAttr("seed_truncated", 1)
+        assertTrue(java.io.File(sample["chapter"].toString(), "0000.png").delete())
+        open(page = 2)
+        waitFor(hasText("第 2 页本地图片损坏"))
+        assertTrue(hits().isEmpty())
+        sample.put("mode", "ready")
+        confirm()
+        verifyCurrentPixels(1, colors[1])
         assertEquals(listOf("/manifest", "/0.png", "/1.png", "/2.png"), hits())
     }
 

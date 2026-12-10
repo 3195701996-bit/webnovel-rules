@@ -1304,6 +1304,12 @@ setInterval(() => {
   scheduleProgressSave();
 }, 5000);
 
+function readerPageDescription(imgs, index) {
+  const entry = imgs[index];
+  if (entry?.joined_first) return '拼接原第 ' + entry.joined_first + '、' + (entry.joined_first + 1) + ' 页';
+  return '第 ' + (imgs.pageNumbers?.[index] ?? index + 1) + ' 页' + scanSideLabel(entry);
+}
+
 function renderScroll(imgs, chName, gen, chId) {
   const _gen = (gen === undefined ? _curGen : gen);
   const _chid = (chId === undefined ? _curChId : chId);
@@ -1317,7 +1323,10 @@ function renderScroll(imgs, chName, gen, chId) {
     w.className = 'img-wrap';
     w.dataset.idx = i;
     // 已下载 → 本地 API 路径（快）；未下载 → 源站 CDN 直连（浏览器直接加载）
-    w.innerHTML = '<div class="img-placeholder" id="ph-' + i + '">第 ' + (i+1) + '/' + imgs.length + ' 页 加载中…</div>';
+    const ph = document.createElement('div');
+    ph.className = 'img-placeholder'; ph.id = 'ph-' + i;
+    ph.textContent = readerPageDescription(imgs, i) + ' 加载中…';
+    w.append(ph);
     stage.appendChild(w);
     wraps.push(w);
   });
@@ -1337,10 +1346,10 @@ function imageRetryDelay(item, url) {
   return !LOCAL_CATALOG && !item?.local && url.startsWith('/api/') ? IMAGE_RETRY_MS : 0;
 }
 
-function showMangaPageRetry(ph, page, retryAt, url, img, retry) {
+function showMangaPageRetry(ph, pageLabel, retryAt, url, img, retry) {
   if (!ph) return;
   const message = document.createElement('span');
-  message.textContent = '第 ' + page + ' 页加载失败';
+  message.textContent = pageLabel + '加载失败';
   ph.replaceChildren(message);
   // Use the actual attempt (including its retry URL), so an earlier failure cannot mask a bad image.
   const timing = performance.getEntriesByName(img.currentSrc || img.src, 'resource')
@@ -1389,7 +1398,7 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   const u = item && typeof item === 'object' ? (item.url || '') : item;
   const img = readerPageWindow.claim(idx);
   img.loading = 'eager';
-  img.alt = item?.joined_first ? '拼接原第 ' + item.joined_first + '、' + (item.joined_first + 1) + ' 页' : 'p' + (idx+1);
+  img.alt = readerPageDescription(imgs, idx);
   img.id = 'manga-page-' + idx;
   // 源站 CDN 图片需带 Referer 防盗链 → 用 no-referrer 策略（部分源需要 referer）
   if (item && typeof item === 'object' && !item.local) {
@@ -1448,19 +1457,19 @@ function _mountImg(w, item, idx, imgs, force, onDone, gen, chId) {
   img.onerror = async () => {
     if (_gen !== _curGen) return;  // 已切章：旧图错误不得改动 DOM
     if (LOCAL_CATALOG && SOURCE === 'jm' && ph &&
-        await showLocalPageRepair(ph, img, _orig(), idx + 1, _chid, _gen)) {
+        await showLocalPageRepair(ph, img, _orig(), img.alt, _chid, _gen)) {
       _done();
       return;
     }
     if (_retry(force ? 300 : 1200)) return;
-    showMangaPageRetry(ph, idx + 1, Date.now() + imageRetryDelay(item, _orig()), _orig(), img, () => {
+    showMangaPageRetry(ph, img.alt, Date.now() + imageRetryDelay(item, _orig()), _orig(), img, () => {
       if (_gen !== _curGen || !img.isConnected) return;
       _settled = false;
       delete img.dataset.mountSettled;
       delete img.dataset.retried;
       img.dataset.tries = '0';
       delete img.dataset.hung;
-      ph.textContent = '第 ' + (idx+1) + '/' + imgs.length + ' 页加载中…';
+      ph.textContent = img.alt + ' 加载中…';
       img.src = _retryUrl(_orig());
     });
     _done();
@@ -1918,10 +1927,11 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
     const u = item && typeof item === 'object' ? (item.url || '') : item;
     const ph = document.createElement('div');
     ph.className = 'page-ph';
-    ph.textContent = '第 ' + (idx + i + 1) + '/' + imgs.length + ' 页 加载中…';
+    const pageLabel = readerPageDescription(imgs, idx + i);
+    ph.textContent = pageLabel + ' 加载中…';
     const img = readerPageWindow.claim(idx + i);
     img.className = 'page-img';
-    img.alt = item?.joined_first ? '拼接原第 ' + item.joined_first + '、' + (item.joined_first + 1) + ' 页' : '原第 ' + (imgs.pageNumbers?.[idx + i] ?? idx + i + 1) + ' 页';
+    img.alt = pageLabel;
     img.id = 'manga-page-' + (idx + i);
     if (item && typeof item === 'object' && !item.local) img.referrerPolicy = 'no-referrer';
     img.onload = () => {
@@ -1943,7 +1953,7 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
       // CDN 直连失败 → 降级服务器代理（带 Referer 防盗链 + 本地缓存）
       const orig = (item && typeof item === 'object' ? item.url : u) || '';
       if (LOCAL_CATALOG && SOURCE === 'jm' &&
-          await showLocalPageRepair(ph, img, orig, idx + i + 1, _chid, _gen)) return;
+          await showLocalPageRepair(ph, img, orig, pageLabel, _chid, _gen)) return;
       const cooldown = imageRetryDelay(item, orig);
       if (!img.dataset.retried) {
         img.dataset.retried = '1';
@@ -1959,9 +1969,9 @@ function showPage(view, imgs, per, gen, chId, fromEnd = false) {
             + '/chapter/' + encodeURIComponent(_chid) + '/proxy?u=' + encodeURIComponent(orig);
         }, Math.max(400, cooldown));
       } else {
-        showMangaPageRetry(ph, idx + i + 1, Date.now() + cooldown, orig, img, () => {
+        showMangaPageRetry(ph, pageLabel, Date.now() + cooldown, orig, img, () => {
           if (_gen !== _curGen || !img.isConnected) return;
-          ph.textContent = '第 ' + (idx + i + 1) + ' 页加载中…';
+          ph.textContent = pageLabel + ' 加载中…';
           if (orig.startsWith('/api/')) {
             const retry = new URL(orig, location.origin);
             retry.searchParams.set('r', Date.now());

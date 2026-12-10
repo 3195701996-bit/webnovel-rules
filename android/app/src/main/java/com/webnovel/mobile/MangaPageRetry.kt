@@ -116,7 +116,7 @@ internal fun RetryableMangaPage(
     val cooldown = cooldowns[model]
     val failure: @Composable (String?) -> Unit = { hint ->
         markFailed()
-        FailedMangaPage(index, attempt, cooldown, hint, failureModifier) {
+        FailedMangaPage(index, contentDescription, attempt, cooldown, hint, failureModifier) {
             onRetry(attempt, model)
         }
     }
@@ -133,7 +133,7 @@ internal fun RetryableMangaPage(
                     markFailed()
                     LaunchedEffect(model, reason) { onLocalRepair(reason) }
                     Box(failureModifier, contentAlignment = Alignment.Center) {
-                        Text("第 ${index + 1} 页$reason", color = WnColors.danger)
+                        Text("$contentDescription$reason", color = WnColors.danger)
                     }
                 } else failure(cooldowns.failureHint(state.result.throwable))
             })
@@ -141,7 +141,7 @@ internal fun RetryableMangaPage(
 }
 
 @Composable
-private fun FailedMangaPage(index: Int, attempt: Int, cooldown: MangaPageCooldown?, hint: String?, modifier: Modifier, retry: () -> Unit) {
+private fun FailedMangaPage(index: Int, pageLabel: String, attempt: Int, cooldown: MangaPageCooldown?, hint: String?, modifier: Modifier, retry: () -> Unit) {
     val start = remember(attempt, cooldown) { cooldown?.startedAt ?: SystemClock.elapsedRealtime() }
     val until = cooldown?.until ?: 0L
     val currentRetry by rememberUpdatedState(retry)
@@ -163,7 +163,7 @@ private fun FailedMangaPage(index: Int, attempt: Int, cooldown: MangaPageCooldow
         currentRetry()
     }
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("第 ${index + 1} 页加载失败" + if (attempt < 2) "，自动重试中…" else "",
+        Text("${pageLabel}加载失败" + if (attempt < 2) "，自动重试中…" else "",
             color = WnColors.danger, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))

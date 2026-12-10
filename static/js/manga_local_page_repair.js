@@ -1,5 +1,5 @@
 // Images do not expose HTTP error details. Probe only a failed local page on this reader.
-async function showLocalPageRepair(placeholder, image, url, slot, chapter, generation) {
+async function showLocalPageRepair(placeholder, image, url, pageLabel, chapter, generation) {
   const endpoint = '/api/manga/jm/' + encodeURIComponent(CID) + '/chapter/' + encodeURIComponent(chapter);
   if (!url.startsWith(endpoint + '/img/')) return false;
   const active = () => generation === _curGen && image.isConnected && placeholder.isConnected;
@@ -19,7 +19,7 @@ async function showLocalPageRepair(placeholder, image, url, slot, chapter, gener
   else return false;
 
   const message = document.createElement('span');
-  message.textContent = '第 ' + slot + ' 页' + reason + '。';
+  message.textContent = pageLabel + reason + '。';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn small retry-btn';
