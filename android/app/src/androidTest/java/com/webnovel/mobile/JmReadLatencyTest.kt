@@ -39,6 +39,87 @@ class JmReadLatencyTest {
 
     private fun runBlockingDelay(ms: Long) = runBlocking { kotlinx.coroutines.delay(ms) }
 
+    private fun checkpoint(message: String) {
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply {
+            putString("stream", "\n$message\n")
+        })
+    }
+
+    private fun decodePage(ep: EngineEndpoint, path: String, label: String) {
+        val url = java.net.URL(ep.imageOrigin + path)
+        val connection = url.openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 5000
+            connection.readTimeout = 90000
+            connection.setRequestProperty("X-Mobile-Token", ep.token)
+            check(connection.responseCode == 200) { "$label HTTP ${connection.responseCode}" }
+            val bitmap = connection.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+            checkNotNull(bitmap) { "$label 无法解码" }
+            try {
+                check(bitmap.width > 0 && bitmap.height > 0)
+                checkpoint("$label 已解码 ${bitmap.width}x${bitmap.height}")
+            } finally { bitmap.recycle() }
+        } finally { connection.disconnect() }
+    }
+
+    /** Opt-in field diagnostic. Fetch through the reader and exercise the device bitmap decoder. */
+    @Test
+    fun selectedChaptersDecodeOnDevice() = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        val album = args.getString("jmAlbum").orEmpty()
+        val chapters = args.getString("jmChapters").orEmpty().split(",")
+        org.junit.Assume.assumeTrue("需要给出实测书号与章节", album.isNotEmpty())
+        require(album.matches(Regex("[0-9]+")) && chapters.all { it.matches(Regex("[0-9]+")) })
+        check(ctx.packageName.endsWith(".inboxqa"))
+        val gateway = EngineGateway(ctx)
+        try {
+            val ep = (gateway.connect(::checkpoint) as EngineState.Ready).endpoint
+            checkpoint("引擎就绪")
+            val counts = mutableMapOf<String, Int>()
+            for (chapter in chapters) {
+                val path = "/api/manga/jm/$album/chapter/$chapter"
+                checkpoint("读取章节 $chapter")
+                val listing = gateway.httpText(ep.port, "$path/urls?prefetch=0")
+                check(listing.ok) { "目录 HTTP ${listing.code}" }
+                val count = JSONObject(listing.body).getInt("count")
+                check(count > 0) { "章节没有页图" }
+                counts[chapter] = count
+                checkpoint("取得 $count 页")
+                for (idx in listOf(0, count - 1).distinct()) {
+                    decodePage(ep, "$path/img/$idx", "章节 $chapter 第 ${idx + 1}/$count 页")
+                }
+            }
+            if (args.getString("jmDownload") == "yes") {
+                val body = JSONObject().put("chapters", org.json.JSONArray(chapters)).toString()
+                val queued = gateway.httpPost(ep.port, "/api/manga/jm/$album/download", body)
+                check(queued.ok) { "提交下载 HTTP ${queued.code}" }
+                checkpoint("下载已提交")
+                kotlinx.coroutines.withTimeout(150000) {
+                    while (true) {
+                        val reply = gateway.httpText(ep.port, "/api/manga/download/status?source=jm&cid=$album")
+                        check(reply.ok) { "下载状态 HTTP ${reply.code}" }
+                        val job = JSONObject(reply.body)
+                        val state = job.optString("status")
+                        if (state == "done") break
+                        check(state !in setOf("error", "paused", "stopped")) {
+                            "下载状态 $state，已存 ${job.optInt("images_done")} 页"
+                        }
+                        kotlinx.coroutines.delay(500)
+                    }
+                }
+                for ((chapter, count) in counts) {
+                    val path = "/api/manga/jm/$album/chapter/$chapter"
+                    val local = gateway.httpText(ep.port, "$path/urls?catalog=local")
+                    val manifest = JSONObject(local.body)
+                    check(local.ok && manifest.optBoolean("local_only") && manifest.getInt("count") == count)
+                    for (idx in 0 until count) decodePage(ep, "$path/img/$idx?catalog=local",
+                        "本地章节 $chapter 第 ${idx + 1}/$count 页")
+                }
+            }
+        } finally { gateway.close() }
+    }
+
     @Test
     fun profileJmChapterReadLatency() = runBlocking {
         val gw = EngineGateway(ctx)
