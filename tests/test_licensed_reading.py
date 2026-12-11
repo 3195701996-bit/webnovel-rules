@@ -142,3 +142,78 @@ def test_linux_reader_startup_error_is_reported(monkeypatch, tmp_path):
     with pytest.raises(CalledProcessError) as exc:
         desktop._open(str(failure))
     assert exc.value.returncode == 127
+
+
+def test_windows_availability_requires_reader_and_system_picker(monkeypatch, tmp_path):
+    monkeypatch.setattr(desktop.sys, 'platform', 'win32')
+    for key in ('LOCALAPPDATA', 'ProgramFiles', 'ProgramFiles(x86)', 'SystemRoot'):
+        monkeypatch.delenv(key, raising=False)
+    # An executable next to the server must never be picked up through cwd.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'Thorium.exe').touch()
+    assert not desktop._installed()
+    local = tmp_path / '本人 AppData'
+    reader = local / 'Programs/Thorium/Thorium.exe'
+    reader.parent.mkdir(parents=True)
+    reader.touch()
+    monkeypatch.setenv('LOCALAPPDATA', str(local))
+    assert desktop._windows_thorium() == reader
+    assert not desktop._installed()
+    system = tmp_path / 'Windows'
+    picker = system / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    picker.parent.mkdir(parents=True)
+    picker.touch()
+    monkeypatch.setenv('SystemRoot', str(system))
+    assert desktop._installed()
+    reader.unlink()
+    assert not desktop._installed()
+
+
+@pytest.mark.parametrize('output', ['', 'C:\\本人书库\\授权书 & $name.epub'])
+def test_windows_picker_cancel_and_unicode_are_not_shell_commands(monkeypatch, tmp_path, output):
+    import base64
+    import subprocess
+    monkeypatch.setattr(desktop.sys, 'platform', 'win32')
+    picker = tmp_path / 'powershell.exe'
+    monkeypatch.setattr(desktop, '_windows_powershell', lambda: picker)
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args, 0, stdout=output)
+
+    monkeypatch.setattr(desktop.subprocess, 'run', run)
+    assert desktop._choose() == output
+    args, options = calls[0]
+    assert args[:5] == [str(picker), '-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand']
+    assert base64.b64decode(args[5]).decode('utf-16le') == desktop._WINDOWS_PICK
+    assert options['check'] and options['encoding'] == 'utf-8' and options['timeout'] == 120
+    assert not options.get('shell')
+
+
+def test_windows_handoff_uses_specific_reader_and_preserves_filename(monkeypatch, tmp_path):
+    from subprocess import TimeoutExpired, CalledProcessError
+    monkeypatch.setattr(desktop.sys, 'platform', 'win32')
+    reader = tmp_path / 'Programs/Thorium/Thorium.exe'
+    monkeypatch.setattr(desktop, '_windows_thorium', lambda: reader)
+    path = 'C:\\本人书库\\我的书 & $(command).epub'
+    calls = []
+
+    class Running:
+        def __init__(self, args, **options):
+            self.args = args
+            calls.append((args, options))
+
+        def wait(self, timeout):
+            raise TimeoutExpired(self.args, timeout)
+
+    monkeypatch.setattr(desktop.subprocess, 'Popen', Running)
+    desktop._open(path)
+    assert calls[0][0] == [str(reader), path]
+    assert not calls[0][1].get('shell')
+    monkeypatch.setattr(Running, 'wait', lambda *a, **kw: 127)
+    with pytest.raises(CalledProcessError):
+        desktop._open(path)
+    monkeypatch.setattr(desktop, '_windows_thorium', lambda: None)
+    with pytest.raises(FileNotFoundError):
+        desktop._open(path)

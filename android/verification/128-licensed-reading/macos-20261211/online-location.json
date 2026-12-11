@@ -1,0 +1,37 @@
+{
+  "0b3c3671-763b-48eb-8dbb-0727f2059df7": {
+    "docInfo": {
+      "isFixedLayout": false,
+      "isRightToLeft": false,
+      "isVerticalWritingMode": false
+    },
+    "headings": [
+      {
+        "id": "ch1",
+        "level": 2,
+        "txt": "I. THE BURIAL OF THE DEAD"
+      },
+      {
+        "id": "titlepage",
+        "level": 1,
+        "txt": "The Waste Land"
+      }
+    ],
+    "locEventID": 2,
+    "locator": {
+      "href": "EPUB/wasteland-content.xhtml",
+      "locations": {
+        "cfi": "/4/4[bodymatter]/2[ch1]/4/4",
+        "cssSelector": "#ch1 > .linegroup:nth-child(2) > div:nth-child(2)",
+        "progression": 0.02564102564102564
+      },
+      "title": "The Waste Land"
+    },
+    "paginationInfo": {
+      "currentColumn": 1,
+      "isTwoPageSpread": false,
+      "spreadIndex": 1,
+      "totalColumns": 39
+    }
+  }
+}

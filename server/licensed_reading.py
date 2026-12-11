@@ -22,6 +22,47 @@ _PICK = '''try
 on error number -128
     return ""
 end try'''
+_WINDOWS_PICK = '''$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.OpenFileDialog
+try {
+    $dialog.Title = '选择交给 Thorium 的本人授权 EPUB'
+    $dialog.Filter = 'EPUB / LCPL|*.epub;*.lcpl'
+    $dialog.Multiselect = $false
+    $dialog.CheckFileExists = $true
+    $dialog.CheckPathExists = $true
+    $dialog.RestoreDirectory = $true
+    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        [Console]::Write($dialog.FileName)
+    }
+} finally {
+    $dialog.Dispose()
+}'''
+
+
+def _windows_thorium():
+    # Official NSIS installs use these fixed directories. Do not launch a
+    # similarly named executable from the working directory or PATH.
+    for variable, suffix in (
+            ('LOCALAPPDATA', ('Programs', 'Thorium', 'Thorium.exe')),
+            ('ProgramFiles', ('Thorium', 'Thorium.exe')),
+            ('ProgramFiles(x86)', ('Thorium', 'Thorium.exe'))):
+        root = os.environ.get(variable)
+        if root and Path(root).is_absolute():
+            candidate = Path(root).joinpath(*suffix)
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def _windows_powershell():
+    root = os.environ.get('SystemRoot')
+    if root and Path(root).is_absolute():
+        candidate = Path(root) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _local():
@@ -37,11 +78,26 @@ def _local():
 def _installed():
     if sys.platform == 'darwin':
         return (_THORIUM / 'Contents/MacOS/Thorium').is_file()
+    if sys.platform == 'win32':
+        return _windows_thorium() is not None and _windows_powershell() is not None
     return (sys.platform.startswith('linux') and bool(os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
             and _LINUX_THORIUM.is_file() and _ZENITY.is_file())
 
 
 def _choose():
+    if sys.platform == 'win32':
+        import base64
+        powershell = _windows_powershell()
+        if powershell is None:
+            raise FileNotFoundError('Windows PowerShell is unavailable')
+        # The command is constant; no selected filename is evaluated as code.
+        encoded = base64.b64encode(_WINDOWS_PICK.encode('utf-16le')).decode('ascii')
+        result = subprocess.run(
+            [str(powershell), '-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', encoded],
+            check=True, capture_output=True, encoding='utf-8', timeout=120,
+            creationflags=0x08000000,  # CREATE_NO_WINDOW: only the native picker is shown.
+        )
+        return result.stdout
     if sys.platform.startswith('linux'):
         result = subprocess.run([str(_ZENITY), '--file-selection', '--title=选择交给 Thorium 的本人授权 EPUB',
                                  '--file-filter=EPUB / LCPL | *.epub *.EPUB *.lcpl *.LCPL'],
@@ -56,9 +112,14 @@ def _choose():
 
 
 def _open(path):
-    if sys.platform.startswith('linux'):
-        process = subprocess.Popen([str(_LINUX_THORIUM), path], stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if sys.platform.startswith('linux') or sys.platform == 'win32':
+        windows = sys.platform == 'win32'
+        reader = _windows_thorium() if windows else _LINUX_THORIUM
+        if reader is None:
+            raise FileNotFoundError('Thorium is unavailable')
+        options = {'creationflags': 0x08000000} if windows else {'start_new_session': True}
+        process = subprocess.Popen([str(reader), path], stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
         try:
             code = process.wait(timeout=0.5)
         except subprocess.TimeoutExpired:

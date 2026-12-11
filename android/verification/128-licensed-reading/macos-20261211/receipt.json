@@ -1,0 +1,40 @@
+{
+  "host": [
+    "ProductName:\t\tmacOS",
+    "ProductVersion:\t\t27.2",
+    "BuildVersion:\t\t26B5091g"
+  ],
+  "reader": "Official Thorium 3.5.1 arm64, Developer ID notarized",
+  "download": "https://github.com/edrlab/thorium-reader/releases/download/v3.5.1/Thorium-3.5.1-arm64.dmg",
+  "sha256": {
+    "Thorium-3.5.1-arm64.dmg": "23b7d9ab62eaae7a7ef67cbbef579a655c556dce5877278be8c28e96d1fca3a5",
+    "The Waste Land - licensed.epub": "6074dd74ae061cac1b0136a1403931782c64b224c3e46466e68982d4751eef41",
+    "the-waste-land-original.epub": "b5183da1095e48c6dd9865b6ce022a3a0345b9c0a6200e6404fc166ddd1d908a"
+  },
+  "profile": "independent empty profile via --user-data-dir; preexisting default profile absent",
+  "publisher_sample": "https://www.edrlab.org/readium-lcp/testing-readium-lcp-compliant-devices/",
+  "license_profile": "http://readium.org/lcp/profile-2.1",
+  "license_or_encrypted_text_modified": false,
+  "verified": [
+    "native Thorium picker imported full book",
+    "publisher passphrase accepted",
+    "actual decrypted page rendered",
+    "next page visibly rendered",
+    "quit and new process resumed identical locator and visible page"
+  ],
+  "preflight_and_handoff_tests": {
+    "tests": 35,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "not_passed": [
+    "macOS shelf native picker in development host context timed out; picker process inherited protected host app identity",
+    "macOS offline attempt: nested sandbox initialization failed, exit 133; no offline success claimed",
+    "Windows native picker and actual reader handoff not exercised on Windows",
+    "production-signed expired complete book unavailable"
+  ],
+  "network_settings_or_VPN_changed": false,
+  "chromium_sandbox_disabled": false,
+  "cleanup": "owned server and diagnostic pickers stopped; reader quit; empty default profile accidentally created by failed-process auto-launch archived after verifying no publications"
+}

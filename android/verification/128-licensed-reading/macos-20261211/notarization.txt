@@ -1,0 +1,2 @@
+/private/tmp/wn4-licensed-macos/mount/Thorium.app: accepted
+source=Notarized Developer ID
