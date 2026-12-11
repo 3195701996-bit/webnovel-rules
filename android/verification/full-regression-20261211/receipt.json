@@ -1,0 +1,39 @@
+{
+  "source_commit": "e35daac01190cf1d52c7f86e0747110c85091b9f",
+  "started_utc": "2026-12-11T10:58:29.306535+00:00",
+  "scope": "complete current Python + JavaScript + contracts + API smoke; stage verification, not final release gate",
+  "environment": {
+    "NODE_PATH": "/private/tmp/wn4-mcp-sdk-dec11/node_modules",
+    "PYTHONPATH": "/private/tmp/wn4-comicinfo-dec11/python",
+    "COMICINFO_V2_XSD": "/private/tmp/wn4-comicinfo-dec11/ComicInfo.xsd",
+    "EPUBCHECK_JAR": "/private/tmp/wn4-official-epubcheck.LZmiMaUn/epubcheck-5.4.0/epubcheck.jar",
+    "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+  },
+  "preexisting_worktree_changes": [
+    " M docs/4.0.0-development.md",
+    " M docs/README.md",
+    " M docs/competitor-feature-gaps.md",
+    " M docs/design/reader-ui/feature-map.md",
+    " M docs/iteration-backlog.md",
+    "?? docs/research/github-reader-round-8-features.tsv",
+    "?? docs/research/github-reader-round-8-supplement.md",
+    "?? docs/research/github-reader-round-8-supplement.tsv",
+    "?? docs/research/github-reader-round-8.md",
+    "?? docs/research/github-reader-round-8.tsv",
+    "?? docs/research/github-reader-round-9.md",
+    "?? docs/research/github-reader-round-9.tsv",
+    "?? docs/research/reader-workflows-round-8.md",
+    "?? docs/research/reader-workflows-round-9.md"
+  ],
+  "counts": {
+    "tests": 4799,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 64,
+    "passed": 4735
+  },
+  "python": "3.9.6 (default, Oct 19 2026, 19:18:13) \n[Clang 21.0.0 (clang-2100.4.1.1)]",
+  "node": "v26.4.0",
+  "junit_sha256": "42c77e14b7ffc2a9b8bddcc742b284f3dc1cd64936f66902e33367a2b52c7659",
+  "elapsed_seconds": 2272.367
+}

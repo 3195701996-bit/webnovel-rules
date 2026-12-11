@@ -1,0 +1,246 @@
+[
+  {
+    "name": "python",
+    "returncode": 0
+  },
+  {
+    "name": "js-audit_frontend_remaining.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-audit_search_poller.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-build_identity.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-chapter_cache.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-diagnostics.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-download_task_filters.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-group_merge.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-home_mobile_search.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-index_sources_fallback.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-koreader_state.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-library_favorites.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_browse.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_catalog.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_chapter_tools.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_description.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_detail_cover.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_detail_more.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_favorite_auto_download.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_identity_parity.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_local_manager.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_entry_identity.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_fractional_seek.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_image_settings.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_keyboard_scope.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_next_unread.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_paged_boundaries.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_seek_generation.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reader_visual_controls.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_reading_priority.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_responsive.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_resume_feedback.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_search_state.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_update_preview.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-manga_url_params.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-netip_loopback.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_chapter_filters.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_chapter_preview.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_cleaning.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_detail_intent.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_download_badge.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_explore.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_han_display.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_jump_history.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_metadata.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_name_aliases.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_recovery.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-novel_references.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-reader_export.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-reader_fetch.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-reader_screen_awake.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-reading_intervals.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-search_seq.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-task_detail.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-tasks_responsive.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-toc_render.test",
+    "returncode": 0
+  },
+  {
+    "name": "js-visual_system.test",
+    "returncode": 0
+  },
+  {
+    "name": "request-contract",
+    "returncode": 0
+  },
+  {
+    "name": "response-contract",
+    "returncode": 0
+  },
+  {
+    "name": "doclinks",
+    "returncode": 0
+  },
+  {
+    "name": "api-smoke",
+    "returncode": 0
+  }
+]

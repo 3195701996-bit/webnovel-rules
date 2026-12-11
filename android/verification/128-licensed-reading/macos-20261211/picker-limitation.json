@@ -1,0 +1,16 @@
+{
+  "scope": "independent BookHandoffQA owns localhost test server; original product picker used",
+  "picker_service": "com.apple.appkit.xpc.openAndSavePanelService",
+  "observed": "real picker XPC service created; main app accessibility did not expose it",
+  "CUA_result": "native XPC service cannot be opened as an application, kLSApplicationNotFoundErr",
+  "owned_picker_pids_terminated": [
+    85800
+  ],
+  "macOS_handoff_verified": false,
+  "production_modified": false,
+  "cleanup_verified": {
+    "launcher_stopped": true,
+    "python_wrapper_and_server_stopped": true,
+    "loopback_port_closed": true
+  }
+}

@@ -1,0 +1,258 @@
+[
+  {
+    "test": "tests.test_audio_alignment::test_desktop_actual_recording_review",
+    "reason": "需要本地语音模型及自制录音，见录音草稿验收说明"
+  },
+  {
+    "test": "tests.test_komga_server_integration::test_offline_page_only_returns_to_its_server_account",
+    "reason": "requires a local Komga JAR"
+  },
+  {
+    "test": "tests.test_manga_dialogue_web::test_published_pixels_and_native_speech_callbacks",
+    "reason": "opt-in published page and audible local Chrome"
+  },
+  {
+    "test": "tests.test_manga_dialogue_web::test_simplified_chinese_in_reader",
+    "reason": "opt-in CJK font and host chi_sim data"
+  },
+  {
+    "test": "tests.test_manga_metadata_cbz_web::test_near_gib_http_download",
+    "reason": "opt-in ~1 GiB download"
+  },
+  {
+    "test": "tests.test_manga_translation_web::test_local_bubbles_pixels_and_page_ownership",
+    "reason": "requires the #054 verified local models"
+  },
+  {
+    "test": "tests.test_manga_translation_web::test_cancel_pending_language_change",
+    "reason": "requires the #054 verified local models"
+  },
+  {
+    "test": "tests.test_manga_translation_web::test_read_device_screenshot_balloons",
+    "reason": "requires the screenshots from MangaTranslationDeviceTest"
+  },
+  {
+    "test": "tests.test_media_folder_web::test_native_directory_permission_restart_and_readback",
+    "reason": "需桌面 Chrome 系统目录选择和授权"
+  },
+  {
+    "test": "tests.test_novel_pronunciation_web::test_sample_with_real_local_voice",
+    "reason": "opt-in system speech"
+  },
+  {
+    "test": "tests.test_novel_speech_web::test_audible_local_chrome",
+    "reason": "opt-in audible desktop Chrome"
+  },
+  {
+    "test": "tests.test_panel_edits_web::test_read_android_document_in_chrome",
+    "reason": "requires a copy exported by Android DocumentsUI"
+  },
+  {
+    "test": "tests.test_paragraph_translation::test_real_model_alignment_chapter_switch_and_return",
+    "reason": "需要已安装的校验语言包目录"
+  },
+  {
+    "test": "tests.test_private_comic::test_actual_smb_index_then_selected_page_does_not_read_other_members[0]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic::test_actual_smb_index_then_selected_page_does_not_read_other_members[8]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic::test_actual_smb_page_revision_cannot_mix_with_a_changed_archive",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic::test_actual_smb_corrupt_member_only_blocks_that_page[True]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic::test_actual_smb_corrupt_member_only_blocks_that_page[False]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic::test_actual_smb_malicious_large_directory_is_bounded_before_body_read",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_index_only_and_cached_page_survives_origin_stop_and_connection_removal",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_source_version_changes_do_not_replace_a_cached_page",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_private_book_routes_require_owner_and_never_expose_connection_credentials",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_explicit_selected_volume_download_remains_strictly_local",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_stalled_private_page_cancel_releases_socket_and_can_retry",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_chrome_directory_to_existing_reader_then_cached_resume[360]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_reader::test_chrome_directory_to_existing_reader_then_cached_resume[1180]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_comic_services::test_real_service_index_page_version_and_existing_offline_cache[webdav]",
+    "reason": "Need isolated WsgiDAV/boto3 Python and actual SeaweedFS executable"
+  },
+  {
+    "test": "tests.test_private_comic_services::test_real_service_index_page_version_and_existing_offline_cache[s3]",
+    "reason": "Need isolated WsgiDAV/boto3 Python and actual SeaweedFS executable"
+  },
+  {
+    "test": "tests.test_private_comic_services::test_real_service_chrome_normal_reader_and_origin_off_resume[webdav-360]",
+    "reason": "Need isolated WsgiDAV/boto3 Python and actual SeaweedFS executable"
+  },
+  {
+    "test": "tests.test_private_comic_services::test_real_service_chrome_normal_reader_and_origin_off_resume[webdav-1180]",
+    "reason": "Need isolated WsgiDAV/boto3 Python and actual SeaweedFS executable"
+  },
+  {
+    "test": "tests.test_private_comic_services::test_real_service_chrome_normal_reader_and_origin_off_resume[s3-360]",
+    "reason": "Need isolated WsgiDAV/boto3 Python and actual SeaweedFS executable"
+  },
+  {
+    "test": "tests.test_private_comic_services::test_real_service_chrome_normal_reader_and_origin_off_resume[s3-1180]",
+    "reason": "Need isolated WsgiDAV/boto3 Python and actual SeaweedFS executable"
+  },
+  {
+    "test": "tests.test_private_opds_services::test_actual_tls_catalog_originals_and_local_reads[basic]",
+    "reason": "requires an independently started TLS Komga producer"
+  },
+  {
+    "test": "tests.test_private_opds_services::test_actual_tls_catalog_originals_and_local_reads[api_key]",
+    "reason": "requires an independently started TLS Komga producer"
+  },
+  {
+    "test": "tests.test_private_opds_services::test_tls_chain_and_hostname_are_verified",
+    "reason": "requires an independently started TLS Komga producer"
+  },
+  {
+    "test": "tests.test_private_opds_web::test_real_https_provider_through_shelf_and_readers[320-basic]",
+    "reason": "requires an independently started TLS Komga producer"
+  },
+  {
+    "test": "tests.test_private_opds_web::test_real_https_provider_through_shelf_and_readers[1180-api_key]",
+    "reason": "requires an independently started TLS Komga producer"
+  },
+  {
+    "test": "tests.test_private_s3::test_private_s3_browser_pagination_and_offline",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "test": "tests.test_private_s3::test_s3_coexists_with_saved_dav_and_excludes_transfer_packages",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "test": "tests.test_private_s3::test_object_service_checks_signature_and_bucket_permission",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "test": "tests.test_private_s3::test_selected_epub_and_cbz_import_through_the_local_readers",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "test": "tests.test_private_s3::test_stale_object_is_not_published",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "test": "tests.test_private_s3::test_literal_key_prefix_is_respected_for_listing_and_fetch",
+    "reason": "需要已填充测试样书的本机 S3 对象服务"
+  },
+  {
+    "test": "tests.test_private_smb::test_actual_encrypted_list_and_selected_file_match_original",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb::test_changed_file_and_bad_credentials_are_not_cached",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb::test_server_transparent_alias_is_not_a_client_filesystem_boundary",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb::test_server_share_policy_can_deny_underlying_links",
+    "reason": "Set WR_RUN_SMB_TESTS=1 for a separate Samba service"
+  },
+  {
+    "test": "tests.test_private_smb::test_cancel_closes_only_its_socket_while_a_server_is_stalled",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb::test_server_without_smb3_is_not_silently_downgraded",
+    "reason": "Set WR_RUN_SMB_TESTS=1 for a real SMB2-only server"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_smb_import_is_scoped_versioned_and_keeps_original_after_disconnect",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_stale_smb_file_and_cancelled_selection_cannot_publish",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_smb_credentials_require_owner_and_kind_is_explicit",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_smb_supported_originals_are_validated_and_read_locally[epub]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_smb_supported_originals_are_validated_and_read_locally[pdf]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_smb_supported_originals_are_validated_and_read_locally[cbz]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_chrome_smb_entry_selected_file_and_offline_second_chapter[360]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_private_smb_integration::test_chrome_smb_entry_selected_file_and_offline_second_chapter[1180]",
+    "reason": "Set WR_RUN_SMB_TESTS=1 with a separate Samba binary for real SMB tests"
+  },
+  {
+    "test": "tests.test_reading_sync_android::test_phone_desktop",
+    "reason": "set WR_BACKUP_QA_SERIAL for the dedicated empty emulator"
+  },
+  {
+    "test": "tests.test_speech_material_web::test_local_chrome_voice_completes_filtered_epub_utterances",
+    "reason": "requires desktop Chrome with local speech"
+  },
+  {
+    "test": "tests.test_suwayomi_backup_integration::test_real_producer_roundtrip_preserves_sparse_reads",
+    "reason": "requires the official Suwayomi 2.4.2373 JAR"
+  },
+  {
+    "test": "tests.test_vocabulary_anki::test_anki_native_import_preserves_review_after_reopen",
+    "reason": "could not import 'anki.collection': No module named 'anki'"
+  },
+  {
+    "test": "tests.test_wikisource_catalog_expansion::test_recorded_official_directory_and_sample_bodies[\\u4e09\\u4fe0\\u4e94\\u7fa9-children0]",
+    "reason": "需要官方 parse JSON 响应目录"
+  },
+  {
+    "test": "tests.test_wikisource_catalog_expansion::test_recorded_official_directory_and_sample_bodies[\\u7da0\\u91ce\\u4ed9\\u8e64-children1]",
+    "reason": "需要官方 parse JSON 响应目录"
+  },
+  {
+    "test": "tests.test_wikisource_catalog_expansion::test_recorded_official_directory_and_sample_bodies[\\u597d\\u9011\\u50b3-children2]",
+    "reason": "需要官方 parse JSON 响应目录"
+  }
+]

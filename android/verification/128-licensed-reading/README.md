@@ -34,6 +34,10 @@ Windows 路径的取消、中文文件名、指定阅读器、组件缺失和启
 
 128 继续保留三组未决：macOS 从书架交接及离线复读、Windows 实际交接、生产签名过期整书。正式冻结与升级发布门不受专项结果替代。
 
+随后使用单独的 AppKit 测试启动器和空数据目录再验 macOS 原生交接。实际 osascript 和系统 `Open and Save Panel Service` 均被创建，面板归属于独立启动器；电脑控制接口仍不能把该 XPC 服务定位为可操作应用，返回 `kLSApplicationNotFoundErr`。因此最初宿主进程身份并非唯一限制，本项继续未通过。测试选书进程、服务和启动器均已关闭，记录见[系统面板限制](macos-20261211/picker-limitation.json)。
+
+Windows 增加[独立原生验收脚本](../../../tools/verify_licensed_windows.py)与[Windows 流程](../../../.github/workflows/licensed-windows.yml)：真实 Web 书架触发系统选书框，使用未修改的官方 Thorium 3.5.1 和发行方样书，依次验证取消、过期、缺许可、中文文件名、实际解锁翻页及新进程原位续读。脚本与流程存在不代表操作通过；以运行的退出码、原生截图和结果文件确认。
+
 ## 复核选择器
 
 - Python 与桌面 Chrome：`python -m pytest tests/test_licensed_reading.py tests/test_epub_import.py`。自动化 Chrome 测试替代系统选书框和阅读器启动函数；上表的专用桌面验收使用真实选书框和正式阅读器。
