@@ -1,0 +1,65 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.HomeLibraryLanDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.HomeLibraryLanDeviceTest:
+INSTRUMENTATION_STATUS: test=directHttpsImportOfflineProcessAndReconnect
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.HomeLibraryLanDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=com.chaquo.python.PyException: AttributeError: 'dict' object has no attribute 'directory' and no __dict__ for setting new attributes
+	at <python>.chaquopy_java.Java_com_chaquo_python_PyObject_putNative(chaquopy_java.pyx:394)
+	at com.chaquo.python.PyObject.putNative(Native Method)
+	at com.chaquo.python.PyObject.put(PyObject.java:288)
+	at com.chaquo.python.PyObject.put(PyObject.java:282)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.pendingPage(HomeLibraryLanDeviceTest.kt:158)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.directHttpsImportOfflineProcessAndReconnect$lambda$13(HomeLibraryLanDeviceTest.kt:203)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.$r8$lambda$4Ojst_sgh4iC84-TFfMJN8eckRc(Unknown Source:0)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:434)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.directHttpsImportOfflineProcessAndReconnect(HomeLibraryLanDeviceTest.kt:203)
+
+INSTRUMENTATION_STATUS: stream=
+Error in directHttpsImportOfflineProcessAndReconnect(com.webnovel.mobile.HomeLibraryLanDeviceTest):
+com.chaquo.python.PyException: AttributeError: 'dict' object has no attribute 'directory' and no __dict__ for setting new attributes
+	at <python>.chaquopy_java.Java_com_chaquo_python_PyObject_putNative(chaquopy_java.pyx:394)
+	at com.chaquo.python.PyObject.putNative(Native Method)
+	at com.chaquo.python.PyObject.put(PyObject.java:288)
+	at com.chaquo.python.PyObject.put(PyObject.java:282)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.pendingPage(HomeLibraryLanDeviceTest.kt:158)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.directHttpsImportOfflineProcessAndReconnect$lambda$13(HomeLibraryLanDeviceTest.kt:203)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.$r8$lambda$4Ojst_sgh4iC84-TFfMJN8eckRc(Unknown Source:0)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:434)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.directHttpsImportOfflineProcessAndReconnect(HomeLibraryLanDeviceTest.kt:203)
+
+INSTRUMENTATION_STATUS: test=directHttpsImportOfflineProcessAndReconnect
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 46.441
+There was 1 failure:
+1) directHttpsImportOfflineProcessAndReconnect(com.webnovel.mobile.HomeLibraryLanDeviceTest)
+com.chaquo.python.PyException: AttributeError: 'dict' object has no attribute 'directory' and no __dict__ for setting new attributes
+	at <python>.chaquopy_java.Java_com_chaquo_python_PyObject_putNative(chaquopy_java.pyx:394)
+	at com.chaquo.python.PyObject.putNative(Native Method)
+	at com.chaquo.python.PyObject.put(PyObject.java:288)
+	at com.chaquo.python.PyObject.put(PyObject.java:282)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.pendingPage(HomeLibraryLanDeviceTest.kt:158)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.directHttpsImportOfflineProcessAndReconnect$lambda$13(HomeLibraryLanDeviceTest.kt:203)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.$r8$lambda$4Ojst_sgh4iC84-TFfMJN8eckRc(Unknown Source:0)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:434)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.directHttpsImportOfflineProcessAndReconnect(HomeLibraryLanDeviceTest.kt:203)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

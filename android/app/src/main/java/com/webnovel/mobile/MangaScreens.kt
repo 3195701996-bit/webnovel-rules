@@ -1609,6 +1609,7 @@ private fun rememberMangaMatte(background: MangaPageBackground, drawable: Drawab
 
 @Composable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@android.annotation.SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 fun MangaReaderScreen(
     gateway: EngineGateway,
     ep: EngineEndpoint,
@@ -2303,8 +2304,10 @@ fun MangaReaderScreen(
                 }
             }
         },
-    ) { pad ->
-        Box(Modifier.fillMaxSize().background(bg).padding(pad)) {
+    ) { _ ->
+        // Reader chrome overlays the canvas: showing it must not resize a
+        // short final page, change the visible slot, or overwrite progress.
+        Box(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
             val d = detail
             val p = pages
             when {
@@ -2419,7 +2422,7 @@ fun MangaReaderScreen(
                     LaunchedEffect(ch.id, p.count, paged) {
                         // 两种模式共用同一套进度保存：连续模式看首个可见项，翻页模式看当前页
                         val flow = if (paged) snapshotFlow { pagerState.currentPage }
-                                   else snapshotFlow { listState.firstVisibleItemIndex }
+                                   else snapshotFlow { listState.mangaProgressSlot(p.count) }
                         // 实时记录（用户要求"应该实时记录阅读进度"）：位置一变就**先写一次**
                         // （两次写之间至少间隔 2s），停稳后再补一次尾写。
                         // 旧实现是 collectLatest + delay(1200)：连续滚动时每次都被取消，

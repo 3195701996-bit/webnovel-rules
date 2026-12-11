@@ -2,6 +2,7 @@ package com.webnovel.mobile
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerLayoutInfo
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,6 +35,26 @@ internal fun mangaIntersectsViewport(start: Int, end: Int, viewport: Int, zoom: 
     return clippedStart < clippedEnd &&
         (clippedStart - center) * zoom + center + pan < viewport &&
         (clippedEnd - center) * zoom + center + pan > 0
+}
+
+// A short final image cannot be aligned to the top: LazyColumn backfills the
+// previous image to fill its viewport. At the end, a fully visible final image
+// owns progress, rather than that preceding image's remaining strip.
+internal fun mangaScrollProgressSlot(count: Int, first: Int,
+                                     lastStart: Int?, lastEnd: Int?, viewportStart: Int, viewportEnd: Int): Int {
+    if (count <= 0) return 0
+    // The chapter's action row may still be below the viewport. It is not a
+    // reading page, so canScrollForward must not demote a fully visible image.
+    if (lastStart != null && lastEnd != null && lastEnd > lastStart &&
+        lastStart >= viewportStart && lastEnd <= viewportEnd) return count - 1
+    return first.coerceIn(0, count - 1)
+}
+
+internal fun LazyListState.mangaProgressSlot(count: Int): Int {
+    val layout = layoutInfo
+    val last = layout.visibleItemsInfo.firstOrNull { it.index == count - 1 }
+    return mangaScrollProgressSlot(count, firstVisibleItemIndex,
+        last?.offset, last?.let { it.offset + it.size }, layout.viewportStartOffset, layout.viewportEndOffset)
 }
 
 internal fun LazyListLayoutInfo.visibleMangaSlots(count: Int, zoom: Float, pan: Offset): Set<Int> {

@@ -1,0 +1,44 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.HomeLibraryLanDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.HomeLibraryLanDeviceTest:
+INSTRUMENTATION_STATUS: test=directHttpsImportOfflineProcessAndReconnect
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.HomeLibraryLanDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition ((TestTag = 'reader_progress_label') && (Text + EditableText contains '3/3页' (ignoreCase: false) as substring)) still not satisfied after 40000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.wait(HomeLibraryLanDeviceTest.kt:94)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.dedicated(HomeLibraryLanDeviceTest.kt:78)
+
+INSTRUMENTATION_STATUS: stream=
+Error in directHttpsImportOfflineProcessAndReconnect(com.webnovel.mobile.HomeLibraryLanDeviceTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition ((TestTag = 'reader_progress_label') && (Text + EditableText contains '3/3页' (ignoreCase: false) as substring)) still not satisfied after 40000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.wait(HomeLibraryLanDeviceTest.kt:94)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.dedicated(HomeLibraryLanDeviceTest.kt:78)
+
+INSTRUMENTATION_STATUS: test=directHttpsImportOfflineProcessAndReconnect
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 70.609
+There was 1 failure:
+1) directHttpsImportOfflineProcessAndReconnect(com.webnovel.mobile.HomeLibraryLanDeviceTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition ((TestTag = 'reader_progress_label') && (Text + EditableText contains '3/3页' (ignoreCase: false) as substring)) still not satisfied after 40000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:313)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.wait(HomeLibraryLanDeviceTest.kt:94)
+	at com.webnovel.mobile.HomeLibraryLanDeviceTest.dedicated(HomeLibraryLanDeviceTest.kt:78)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

@@ -3,6 +3,7 @@ from contextlib import suppress
 from hashlib import sha256
 from io import BytesIO
 import json
+import ipaddress
 import os
 from pathlib import Path
 import re
@@ -36,7 +37,12 @@ def novel():
 
 
 class KomgaService:
-    def __init__(self, root, jar, java=None, openssl=None):
+    def __init__(self, root, jar, java=None, openssl=None, bind="127.0.0.1"):
+        address = ipaddress.ip_address(bind)
+        local = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+        if address.version != 4 or not (address.is_loopback or any(address in net for net in local)):
+            raise ValueError("Bind the isolated producer to one loopback or RFC1918 IPv4 address")
+        self.bind = str(address)
         self.root = Path(root)
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         marker = self.root / '.owned-opds-fixture'
@@ -67,7 +73,7 @@ class KomgaService:
             '-keyout','authority.key','-out','authority.pem')
         self._run('req','-new','-newkey','rsa:2048','-noenc','-subj','/CN=localhost','-keyout','server.key','-out','server.csr')
         (self.root/'server.ext').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n'
-            'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1\n')
+            f'extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1,IP:{self.bind}\n')
         self._run('x509','-req','-in','server.csr','-CA','authority.pem','-CAkey','authority.key','-CAcreateserial',
             '-days','3','-extfile','server.ext','-out','server.pem')
         self._run('pkcs12','-export','-in','server.pem','-inkey','server.key','-certfile','authority.pem',
@@ -98,7 +104,7 @@ class KomgaService:
             raise RuntimeError('Komga already running')
         self.log=(self.root/'komga.log').open('a')
         command=[self.java,'-Xmx448m',f'-Duser.home={self.root}','-jar',str(self.jar),
-            '--server.address=127.0.0.1',f'--server.port={self.port}',f'--komga.config-dir={self.root/"config"}',
+            f'--server.address={self.bind}',f'--server.port={self.port}',f'--komga.config-dir={self.root/"config"}',
             '--spring.main.banner-mode=off','--server.ssl.enabled=true',f'--server.ssl.key-store=file:{self.root/"server.p12"}',
             '--server.ssl.key-store-type=PKCS12',f'--server.ssl.key-store-password={self.store_password}']
         self.process=subprocess.Popen(command,cwd=self.root,stdout=self.log,stderr=subprocess.STDOUT,
@@ -107,7 +113,7 @@ class KomgaService:
         while self.process.poll() is None and time.monotonic()<deadline:
             found=re.findall(r'Tomcat started on port (\d+)',(self.root/'komga.log').read_text(errors='replace'))
             if found:
-                self.port=int(found[-1]); self.url=f'https://127.0.0.1:{self.port}'
+                self.port=int(found[-1]); self.url=f'https://{self.bind}:{self.port}'
                 # Old log records remain after restart. Require the new socket to answer.
                 try:
                     reply=self.request('GET','/api/v1/claim')
@@ -166,8 +172,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--root',required=True);parser.add_argument('--jar',required=True);parser.add_argument('--java')
     parser.add_argument('--openssl')
+    parser.add_argument('--bind', default='127.0.0.1', help='One local IPv4 interface; never a wildcard address')
     args=parser.parse_args()
-    service=KomgaService(args.root,args.jar,args.java,args.openssl)
+    service=KomgaService(args.root,args.jar,args.java,args.openssl,bind=args.bind)
     try:
         print('Starting isolated TLS Komga',flush=True)
         service.start();service.seed()

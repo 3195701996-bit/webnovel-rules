@@ -411,7 +411,7 @@ class MangaPrefetchUiTest {
         expectPages(visited + 24)
         assertTrue("章尾不得隐式读取下一章", fixture.manifests("b").isEmpty() && fixture.imagePages("b").isEmpty())
         showControls()
-        rule.onNodeWithText("下一话").performClick()
+        rule.onNode(hasText("下一话") and hasAnyAncestor(hasTestTag("manga_reader_tools_panel"))).performClick()
         expectPages((1..11).toList(), "b")
         assertEquals("0", fixture.manifests("b").single().getQueryParameter("prefetch"))
     }
@@ -483,14 +483,14 @@ class MangaPrefetchUiTest {
         choose(5)
         expectPages((11..17).toList())
         showControls()
-        rule.onNodeWithText("12/24页", substring = true).assertExists()
+        rule.onNode(hasText("12/24页", substring = true) and hasAnyAncestor(hasTestTag("manga_reader_tools_panel"))).assertExists()
         rule.activityRule.scenario.recreate()
         val checkpoint = fixture.requests.size
         mount(start = 11)
         expectPages((12..17).toList(), since = checkpoint)
         assertEquals(12, fixture.imagePages("a", checkpoint).first())
         showControls()
-        rule.onNodeWithText("12/24页", substring = true).assertExists()
+        rule.onNode(hasText("12/24页", substring = true) and hasAnyAncestor(hasTestTag("manga_reader_tools_panel"))).assertExists()
         rule.onNodeWithText("预读 · 5 页").assertExists()
     }
 

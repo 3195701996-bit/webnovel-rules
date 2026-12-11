@@ -1,0 +1,25 @@
+[
+  {
+    "id": "0SGAQG3DW2SR8",
+    "name": "航道测量手记",
+    "readProgress": null
+  },
+  {
+    "id": "0SGAQG3E02YFA",
+    "name": "第2卷",
+    "readProgress": null
+  },
+  {
+    "id": "0SGAQG3E02YFB",
+    "name": "第1卷",
+    "readProgress": {
+      "page": 3,
+      "completed": true,
+      "readDate": "2026-12-11T08:42:38Z",
+      "created": "2026-12-11T08:39:55Z",
+      "lastModified": "2026-12-11T08:42:38Z",
+      "deviceId": "",
+      "deviceName": ""
+    }
+  }
+]

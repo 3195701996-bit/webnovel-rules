@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -806,6 +807,7 @@ internal fun OfflineMangaReaderScreen(
 }
 
 @Composable
+@android.annotation.SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 private fun OfflineMangaContent(source: String, comicId: String, catalog: OfflineStore.MangaFileCatalog, history: Result<Set<String>>?,
                                 loader: ImageLoader, startChapterId: String?, startPage: Int,
                                 panelEndpoint: EngineEndpoint?, onRetryHistory: () -> Unit, onBack: () -> Unit) {
@@ -945,7 +947,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             }
             pendingOriginal = null
         }
-        val currentSlot = anchoredSlot ?: listState.firstVisibleItemIndex
+        val currentSlot = anchoredSlot ?: listState.mangaProgressSlot(images.size)
         LaunchedEffect(controlsVisible, controllerControls, currentSlot, current?.id, progressDragging,
             toolsOpen, turnDialog, tocOpen, timelineOpen, handsFree.menu, imageControls.open, accessibility) {
             if (!controlsVisible || controllerControls || progressDragging || toolsOpen || turnDialog ||
@@ -1100,8 +1102,9 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 }, slider = slider, positionText = "${currentSlot + 1}/${images.size}页",
                     openTimeline = { handsFree.stop(); timelineOpen = true })
             }
-        }) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize().testTag("offline_manga_chapter:${current?.id}")) {
+        }) { _ ->
+            // Match the normal reader: controls overlay a stable image viewport.
+            Box(Modifier.safeDrawingPadding().fillMaxSize().testTag("offline_manga_chapter:${current?.id}")) {
                 Column(Modifier.fillMaxSize()) {
                     if (saveFailed) {
                         TextButton(onClick = { saveAttempt++ }) { Text("本地阅读进度保存失败 · 重试") }

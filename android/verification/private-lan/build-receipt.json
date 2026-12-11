@@ -1,0 +1,24 @@
+{
+  "base": "c6c18859ac542f5cf6c1bece83fdc43a85529a61",
+  "date": "2026-12-11",
+  "transport": "physical WLAN, no USB reverse",
+  "package": "com.webnovel.mobile.inboxqa",
+  "devices": [
+    "iQOO V2304A / Android16 / physical WLAN",
+    "ReaderAudit_API36 / Android16 / emulator"
+  ],
+  "installed_sha256": {
+    "com.webnovel.mobile.inboxqa": "07e993f456d27da3569cb61a570159a7b4be71de44fd6a07b7097a307ce15267",
+    "com.webnovel.mobile.inboxqa.test": "5e3eca854bcfe06c86ee0e13fb5776fd10cb585898c06ffa047d3eba514b08f5"
+  },
+  "source_sha256": {
+    "android/app/src/main/java/com/webnovel/mobile/MangaPrefetch.kt": "40b0616e1adc5c5e09a7cf41f55f93fe785076e37067f99b7134a1887416162f",
+    "android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt": "28e048ff39c3980b8a40cde7580707f6f275f44514cd2f925257584fd13e24cb",
+    "android/app/src/main/java/com/webnovel/mobile/OfflineScreens.kt": "993edd25693187ebd964f318a4c81a5d825f98ed91a3f9aef339b301ea7791dc",
+    "android/app/src/androidTest/java/com/webnovel/mobile/HomeLibraryLanDeviceTest.kt": "3528e56d7677c9c0f4512f095ede5c056fe0cffd823b5d8d0bf50d0089122e68",
+    "android/app/src/test/java/com/webnovel/mobile/MangaScrollProgressTest.kt": "a92ac946cb8b852ceef295be59af221744b3b2b616abadbc912868214333b34f",
+    "tests/private_opds_service.py": "300d73a38153866b79cf158cc9596c3fcb2eafb308f18210f201788a64a5bed0",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaPrefetchUiTest.kt": "a48fa845cc730472d73de5ce2e8c56e305234f3116c116b84aac06edf13f3448"
+  },
+  "same_main_and_test_on_both_devices": true
+}
