@@ -41,7 +41,7 @@ class PanelExchangeDeviceTest {
         ui.activityRule.scenario.onActivity { it.setContent { MaterialTheme {
             OfflineMangaReaderScreen("local_cbz", key, loader, startPage = 1) {}
         } } }
-        click("操作栏布局")
+        ui.openMangaReaderTools()
     }
     @Before fun setup() {
         Assume.assumeTrue(ctx.packageName.endsWith(".inboxqa") &&

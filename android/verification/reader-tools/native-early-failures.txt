@@ -1,0 +1,1941 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaReaderToolsUiTest:
+INSTRUMENTATION_STATUS: test=localLandscapeLargeTextKeepsArtworkAndEveryToolReachable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=localLandscapeLargeTextKeepsArtworkAndEveryToolReachable
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=normalReaderKeepsProgressAndMovesAdvancedActionsBehindMore
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=normalReaderKeepsProgressAndMovesAdvancedActionsBehindMore
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pureLocalReaderHidesBarsRejectsEdgeMenuAndCanSeek
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=pureLocalReaderHidesBarsRejectsEdgeMenuAndCanSeek
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaHandToolbarTest:
+INSTRUMENTATION_STATUS: test=leftAndRightSeekReopenAndRestoreDefault
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=leftAndRightSeekReopenAndRestoreDefault
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=shortLandscapeKeepsViewportAndScrollableToolsAccessible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=shortLandscapeKeepsViewportAndScrollableToolsAccessible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=diskReaderSharesHandAndListsOnlyDownloadedChapters
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy ((Text + EditableText contains '目录' (ignoreCase: false)) || (ContentDescription = '目录' (ignoreCase: false)))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.MangaHandToolbarTest.checkDock(MangaHandToolbarTest.kt:81)
+	at com.webnovel.mobile.MangaHandToolbarTest.diskReaderSharesHandAndListsOnlyDownloadedChapters(MangaHandToolbarTest.kt:176)
+
+INSTRUMENTATION_STATUS: stream=
+Error in diskReaderSharesHandAndListsOnlyDownloadedChapters(com.webnovel.mobile.MangaHandToolbarTest):
+java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy ((Text + EditableText contains '目录' (ignoreCase: false)) || (ContentDescription = '目录' (ignoreCase: false)))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.MangaHandToolbarTest.checkDock(MangaHandToolbarTest.kt:81)
+	at com.webnovel.mobile.MangaHandToolbarTest.diskReaderSharesHandAndListsOnlyDownloadedChapters(MangaHandToolbarTest.kt:176)
+
+INSTRUMENTATION_STATUS: test=diskReaderSharesHandAndListsOnlyDownloadedChapters
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaNextUnreadUiTest:
+INSTRUMENTATION_STATUS: test=fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: No node found that matches Text + EditableText contains '第 18 话' (ignoreCase: false) in scrollable container
+Semantics of the node:
+Node #3583 at (l=0.0, t=299.0, r=1080.0, b=2337.0)px, Tag: 'manga_toc'
+IsTraversalGroup = 'true'
+VerticalScrollAxisRange = 'ScrollAxisRange(value=15500.0, maxValue=15500.0, reverseScrolling=false)'
+CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@48ca5cf'
+Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+Has 1 child, 3 siblings
+Selector used: (TestTag = 'manga_toc')
+
+	at androidx.compose.ui.test.ActionsKt.performScrollToNode(Actions.kt:264)
+	at com.webnovel.mobile.MangaNextUnreadUiTest.fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices$selectFromToc(MangaNextUnreadUiTest.kt:78)
+	at com.webnovel.mobile.MangaNextUnreadUiTest.fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices(MangaNextUnreadUiTest.kt:116)
+
+INSTRUMENTATION_STATUS: stream=
+Error in fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices(com.webnovel.mobile.MangaNextUnreadUiTest):
+java.lang.AssertionError: No node found that matches Text + EditableText contains '第 18 话' (ignoreCase: false) in scrollable container
+Semantics of the node:
+Node #3583 at (l=0.0, t=299.0, r=1080.0, b=2337.0)px, Tag: 'manga_toc'
+IsTraversalGroup = 'true'
+VerticalScrollAxisRange = 'ScrollAxisRange(value=15500.0, maxValue=15500.0, reverseScrolling=false)'
+CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@48ca5cf'
+Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+Has 1 child, 3 siblings
+Selector used: (TestTag = 'manga_toc')
+
+	at androidx.compose.ui.test.ActionsKt.performScrollToNode(Actions.kt:264)
+	at com.webnovel.mobile.MangaNextUnreadUiTest.fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices$selectFromToc(MangaNextUnreadUiTest.kt:78)
+	at com.webnovel.mobile.MangaNextUnreadUiTest.fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices(MangaNextUnreadUiTest.kt:116)
+
+INSTRUMENTATION_STATUS: test=fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=removedSelectionDoesNotOpenTheReplacementAtItsOldIndex
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=removedSelectionDoesNotOpenTheReplacementAtItsOldIndex
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaTurnControlsUiTest:
+INSTRUMENTATION_STATUS: test=edgeActionsSwipeOnlyRotationAndReopen
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=edgeActionsSwipeOnlyRotationAndReopen
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 20000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.waitFor(MangaTurnControlsUiTest.kt:28)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.click(MangaTurnControlsUiTest.kt:32)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal(MangaTurnControlsUiTest.kt:219)
+
+INSTRUMENTATION_STATUS: stream=
+Error in diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal(com.webnovel.mobile.MangaTurnControlsUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 20000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.waitFor(MangaTurnControlsUiTest.kt:28)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.click(MangaTurnControlsUiTest.kt:32)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal(MangaTurnControlsUiTest.kt:219)
+
+INSTRUMENTATION_STATUS: test=diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=keyboardGamepadConflictsAndFocusedNote
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=keyboardGamepadConflictsAndFocusedNote
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaImageSettingsUiTest:
+INSTRUMENTATION_STATUS: test=onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #6914 at (l=625.0, t=1629.0, r=777.0, b=1734.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #6980 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.choosePigment(MangaImageSettingsUiTest.kt:381)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest(MangaImageSettingsUiTest.kt:429)
+
+INSTRUMENTATION_STATUS: stream=
+Error in onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest(com.webnovel.mobile.MangaImageSettingsUiTest):
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #6914 at (l=625.0, t=1629.0, r=777.0, b=1734.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #6980 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.choosePigment(MangaImageSettingsUiTest.kt:381)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest(MangaImageSettingsUiTest.kt:429)
+
+INSTRUMENTATION_STATUS: test=onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=offlineFilesRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7157 at (l=625.0, t=2031.0, r=777.0, b=2136.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7223 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.adjustAndReopen(MangaImageSettingsUiTest.kt:223)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.offlineFilesRenderAndRestoreImageSettings(MangaImageSettingsUiTest.kt:292)
+
+INSTRUMENTATION_STATUS: stream=
+Error in offlineFilesRenderAndRestoreImageSettings(com.webnovel.mobile.MangaImageSettingsUiTest):
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7157 at (l=625.0, t=2031.0, r=777.0, b=2136.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7223 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.adjustAndReopen(MangaImageSettingsUiTest.kt:223)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.offlineFilesRenderAndRestoreImageSettings(MangaImageSettingsUiTest.kt:292)
+
+INSTRUMENTATION_STATUS: test=offlineFilesRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=combinedSettingsMatchTheWebCalibrationSwatch
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.showControls(MangaImageSettingsUiTest.kt:144)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:148)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.combinedSettingsMatchTheWebCalibrationSwatch(MangaImageSettingsUiTest.kt:284)
+
+INSTRUMENTATION_STATUS: stream=
+Error in combinedSettingsMatchTheWebCalibrationSwatch(com.webnovel.mobile.MangaImageSettingsUiTest):
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.showControls(MangaImageSettingsUiTest.kt:144)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:148)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.combinedSettingsMatchTheWebCalibrationSwatch(MangaImageSettingsUiTest.kt:284)
+
+INSTRUMENTATION_STATUS: test=combinedSettingsMatchTheWebCalibrationSwatch
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7444 at (l=625.0, t=2031.0, r=777.0, b=2136.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7510 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.choosePigment(MangaImageSettingsUiTest.kt:381)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient(MangaImageSettingsUiTest.kt:455)
+
+INSTRUMENTATION_STATUS: stream=
+Error in offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient(com.webnovel.mobile.MangaImageSettingsUiTest):
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7444 at (l=625.0, t=2031.0, r=777.0, b=2136.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7510 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.choosePigment(MangaImageSettingsUiTest.kt:381)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient(MangaImageSettingsUiTest.kt:455)
+
+INSTRUMENTATION_STATUS: test=offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=onlinePagedAndContinuousRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7670 at (l=625.0, t=1629.0, r=777.0, b=1734.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7736 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.adjustAndReopen(MangaImageSettingsUiTest.kt:223)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.onlinePagedAndContinuousRenderAndRestoreImageSettings(MangaImageSettingsUiTest.kt:268)
+
+INSTRUMENTATION_STATUS: stream=
+Error in onlinePagedAndContinuousRenderAndRestoreImageSettings(com.webnovel.mobile.MangaImageSettingsUiTest):
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7670 at (l=625.0, t=1629.0, r=777.0, b=1734.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7736 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.adjustAndReopen(MangaImageSettingsUiTest.kt:223)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.onlinePagedAndContinuousRenderAndRestoreImageSettings(MangaImageSettingsUiTest.kt:268)
+
+INSTRUMENTATION_STATUS: test=onlinePagedAndContinuousRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPageBackgroundUiTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaPageBackgroundUiTest:
+INSTRUMENTATION_STATUS: test=localPageGuttersFollowTheDisplayedBitmapAndFixedChoice
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPageBackgroundUiTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=localPageGuttersFollowTheDisplayedBitmapAndFixedChoice
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaMagnifierUiTest:
+INSTRUMENTATION_STATUS: test=downloadedSurveyUsesProductionLoaderAndAuthenticatedImagePort
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: stream=
+Error in downloadedSurveyUsesProductionLoaderAndAuthenticatedImagePort(com.webnovel.mobile.MangaMagnifierUiTest):
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: test=downloadedSurveyUsesProductionLoaderAndAuthenticatedImagePort
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=wideRightOpeningSpreadSwitchesSourceWhileHeldAndKeepsBothPages
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: stream=
+Error in wideRightOpeningSpreadSwitchesSourceWhileHeldAndKeepsBothPages(com.webnovel.mobile.MangaMagnifierUiTest):
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: test=wideRightOpeningSpreadSwitchesSourceWhileHeldAndKeepsBothPages
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal$default(MangaMagnifierUiTest.kt:478)
+	at com.webnovel.mobile.MangaMagnifierUiTest.offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview(MangaMagnifierUiTest.kt:453)
+
+INSTRUMENTATION_STATUS: stream=
+Error in offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview(com.webnovel.mobile.MangaMagnifierUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal$default(MangaMagnifierUiTest.kt:478)
+	at com.webnovel.mobile.MangaMagnifierUiTest.offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview(MangaMagnifierUiTest.kt:453)
+
+INSTRUMENTATION_STATUS: test=offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=nativeSizePageRejectsLetterboxAndStationaryCenterReleaseKeepsControlsHidden
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: stream=
+Error in nativeSizePageRejectsLetterboxAndStationaryCenterReleaseKeepsControlsHidden(com.webnovel.mobile.MangaMagnifierUiTest):
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: test=nativeSizePageRejectsLetterboxAndStationaryCenterReleaseKeepsControlsHidden
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls(MangaMagnifierUiTest.kt:319)
+
+INSTRUMENTATION_STATUS: stream=
+Error in continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls(com.webnovel.mobile.MangaMagnifierUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls(MangaMagnifierUiTest.kt:319)
+
+INSTRUMENTATION_STATUS: test=continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout(MangaMagnifierUiTest.kt:362)
+
+INSTRUMENTATION_STATUS: stream=
+Error in pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout(com.webnovel.mobile.MangaMagnifierUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout(MangaMagnifierUiTest.kt:362)
+
+INSTRUMENTATION_STATUS: test=pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=phonePagerMagnifiesPixelsAndReleasesOnCentralHotZoneWithoutTurning
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: stream=
+Error in phonePagerMagnifiesPixelsAndReleasesOnCentralHotZoneWithoutTurning(com.webnovel.mobile.MangaMagnifierUiTest):
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+
+INSTRUMENTATION_STATUS: test=phonePagerMagnifiesPixelsAndReleasesOnCentralHotZoneWithoutTurning
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled(MangaMagnifierUiTest.kt:283)
+
+INSTRUMENTATION_STATUS: stream=
+Error in quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled(com.webnovel.mobile.MangaMagnifierUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled(MangaMagnifierUiTest.kt:283)
+
+INSTRUMENTATION_STATUS: test=quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=bluePigmentCoversFineMarksFromOriginalRegion
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (TestTag = 'manga_image_settings')
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaMagnifierUiTest.bluePigmentCoversFineMarksFromOriginalRegion(MangaMagnifierUiTest.kt:461)
+
+INSTRUMENTATION_STATUS: stream=
+Error in bluePigmentCoversFineMarksFromOriginalRegion(com.webnovel.mobile.MangaMagnifierUiTest):
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (TestTag = 'manga_image_settings')
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaMagnifierUiTest.bluePigmentCoversFineMarksFromOriginalRegion(MangaMagnifierUiTest.kt:461)
+
+INSTRUMENTATION_STATUS: test=bluePigmentCoversFineMarksFromOriginalRegion
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal$default(MangaMagnifierUiTest.kt:478)
+	at com.webnovel.mobile.MangaMagnifierUiTest.httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest(MangaMagnifierUiTest.kt:455)
+
+INSTRUMENTATION_STATUS: stream=
+Error in httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest(com.webnovel.mobile.MangaMagnifierUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal$default(MangaMagnifierUiTest.kt:478)
+	at com.webnovel.mobile.MangaMagnifierUiTest.httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest(MangaMagnifierUiTest.kt:455)
+
+INSTRUMENTATION_STATUS: test=httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedLensPreservesColorThroughOriginalTileDecode
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.invertedLensPreservesColorThroughOriginalTileDecode(MangaMagnifierUiTest.kt:457)
+
+INSTRUMENTATION_STATUS: stream=
+Error in invertedLensPreservesColorThroughOriginalTileDecode(com.webnovel.mobile.MangaMagnifierUiTest):
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.invertedLensPreservesColorThroughOriginalTileDecode(MangaMagnifierUiTest.kt:457)
+
+INSTRUMENTATION_STATUS: test=invertedLensPreservesColorThroughOriginalTileDecode
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.OfflineMangaNextUnreadUiTest:
+INSTRUMENTATION_STATUS: test=failedImageDoesNotConsumeAnUnreadChapter
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=failedImageDoesNotConsumeAnUnreadChapter
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=30
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=removedSavedPageLeavesOtherDownloadedChaptersSelectable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=30
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=removedSavedPageLeavesOtherDownloadedChaptersSelectable
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=31
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=controllerChapterStepAndMenuPreserveOfflineHistory
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=31
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 未显示「第二卷 · 2/5」
+Printing with useUnmergedTree = 'false'
+Node #9926 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+ |-Node #9946 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+   IsTraversalGroup = 'true'
+    |-Node #9955 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+      Focused = 'true'
+      CustomActions = '[CustomAccessibilityAction(label=显示阅读工具, action=com.webnovel.mobile.OfflineScreensKt$OfflineMangaContent$27$$ExternalSyntheticLambda0@7ec619e)]'
+      Actions = [RequestFocus]
+       |-Node #9956 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px, Tag: 'offline_manga_pages'
+         IsTraversalGroup = 'true'
+         VerticalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)'
+         CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@a0c50eb'
+         Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+          |-Node #9960 at (l=0.0, t=128.0, r=1080.0, b=2828.0)px
+            ContentDescription = '[0000.jpg]'
+            Role = 'Image'
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.at(OfflineMangaNextUnreadUiTest.kt:115)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.controllerChapterStepAndMenuPreserveOfflineHistory(OfflineMangaNextUnreadUiTest.kt:370)
+	... 54 trimmed
+Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.at(OfflineMangaNextUnreadUiTest.kt:113)
+	... 56 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in controllerChapterStepAndMenuPreserveOfflineHistory(com.webnovel.mobile.OfflineMangaNextUnreadUiTest):
+java.lang.AssertionError: 未显示「第二卷 · 2/5」
+Printing with useUnmergedTree = 'false'
+Node #9926 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+ |-Node #9946 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+   IsTraversalGroup = 'true'
+    |-Node #9955 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+      Focused = 'true'
+      CustomActions = '[CustomAccessibilityAction(label=显示阅读工具, action=com.webnovel.mobile.OfflineScreensKt$OfflineMangaContent$27$$ExternalSyntheticLambda0@7ec619e)]'
+      Actions = [RequestFocus]
+       |-Node #9956 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px, Tag: 'offline_manga_pages'
+         IsTraversalGroup = 'true'
+         VerticalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)'
+         CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@a0c50eb'
+         Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+          |-Node #9960 at (l=0.0, t=128.0, r=1080.0, b=2828.0)px
+            ContentDescription = '[0000.jpg]'
+            Role = 'Image'
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.at(OfflineMangaNextUnreadUiTest.kt:115)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.controllerChapterStepAndMenuPreserveOfflineHistory(OfflineMangaNextUnreadUiTest.kt:370)
+	... 54 trimmed
+Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.at(OfflineMangaNextUnreadUiTest.kt:113)
+	... 56 more
+
+INSTRUMENTATION_STATUS: test=controllerChapterStepAndMenuPreserveOfflineHistory
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=32
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=chooseSameNumberedChapterByTranslationGroupFromDisk
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=32
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=chooseSameNumberedChapterByTranslationGroupFromDisk
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=33
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=switchingBetweenSameNamedEditionsDisplaysTheirOwnPixels
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=33
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=switchingBetweenSameNamedEditionsDisplaysTheirOwnPixels
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=34
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=34
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy (Text + EditableText contains '下一话' (ignoreCase: false))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.tap(OfflineMangaNextUnreadUiTest.kt:121)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace(OfflineMangaNextUnreadUiTest.kt:462)
+
+INSTRUMENTATION_STATUS: stream=
+Error in corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace(com.webnovel.mobile.OfflineMangaNextUnreadUiTest):
+java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy (Text + EditableText contains '下一话' (ignoreCase: false))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.tap(OfflineMangaNextUnreadUiTest.kt:121)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace(OfflineMangaNextUnreadUiTest.kt:462)
+
+INSTRUMENTATION_STATUS: test=corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=35
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=persistsOnlyVisitedChaptersAcrossReaderSessions
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=35
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy (Text + EditableText contains '上一话' (ignoreCase: false))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.tap(OfflineMangaNextUnreadUiTest.kt:121)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.persistsOnlyVisitedChaptersAcrossReaderSessions(OfflineMangaNextUnreadUiTest.kt:436)
+
+INSTRUMENTATION_STATUS: stream=
+Error in persistsOnlyVisitedChaptersAcrossReaderSessions(com.webnovel.mobile.OfflineMangaNextUnreadUiTest):
+java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy (Text + EditableText contains '上一话' (ignoreCase: false))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.tap(OfflineMangaNextUnreadUiTest.kt:121)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.persistsOnlyVisitedChaptersAcrossReaderSessions(OfflineMangaNextUnreadUiTest.kt:436)
+
+INSTRUMENTATION_STATUS: test=persistsOnlyVisitedChaptersAcrossReaderSessions
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=36
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=privateReaderKeepsDecodedPagesOutOfReadHistory
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=36
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=privateReaderKeepsDecodedPagesOutOfReadHistory
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=37
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=37
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=38
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=legacyCursorReopensRecoveredVolumeAtSecondPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=38
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=legacyCursorReopensRecoveredVolumeAtSecondPage
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=39
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=diskDetailResumesSavedPageAndLetsReaderPickAnotherChapter
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=39
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=diskDetailResumesSavedPageAndLetsReaderPickAnotherChapter
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=40
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=largeIncompleteManifestOpensLastChapterFromDiskDetail
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: detail_cold_ms=508
+INSTRUMENTATION_STATUS: detail_return_ms=81
+INSTRUMENTATION_STATUS: last_page_ms=374
+INSTRUMENTATION_STATUS: sample_jpeg_sha256=53d4ce6af587fc15ac84f92c33f3beb887f4b7b8c9b046c7d891a5a729df1cff
+INSTRUMENTATION_STATUS: sampled_pss_kib=392249
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=40
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=40
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=largeIncompleteManifestOpensLastChapterFromDiskDetail
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 178.609
+There were 22 failures:
+1) diskReaderSharesHandAndListsOnlyDownloadedChapters(com.webnovel.mobile.MangaHandToolbarTest)
+java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy ((Text + EditableText contains '目录' (ignoreCase: false)) || (ContentDescription = '目录' (ignoreCase: false)))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.MangaHandToolbarTest.checkDock(MangaHandToolbarTest.kt:81)
+	at com.webnovel.mobile.MangaHandToolbarTest.diskReaderSharesHandAndListsOnlyDownloadedChapters(MangaHandToolbarTest.kt:176)
+2) fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices(com.webnovel.mobile.MangaNextUnreadUiTest)
+java.lang.AssertionError: No node found that matches Text + EditableText contains '第 18 话' (ignoreCase: false) in scrollable container
+Semantics of the node:
+Node #3583 at (l=0.0, t=299.0, r=1080.0, b=2337.0)px, Tag: 'manga_toc'
+IsTraversalGroup = 'true'
+VerticalScrollAxisRange = 'ScrollAxisRange(value=15500.0, maxValue=15500.0, reverseScrolling=false)'
+CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@48ca5cf'
+Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+Has 1 child, 3 siblings
+Selector used: (TestTag = 'manga_toc')
+
+	at androidx.compose.ui.test.ActionsKt.performScrollToNode(Actions.kt:264)
+	at com.webnovel.mobile.MangaNextUnreadUiTest.fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices$selectFromToc(MangaNextUnreadUiTest.kt:78)
+	at com.webnovel.mobile.MangaNextUnreadUiTest.fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices(MangaNextUnreadUiTest.kt:116)
+3) diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal(com.webnovel.mobile.MangaTurnControlsUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 20000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.waitFor(MangaTurnControlsUiTest.kt:28)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.click(MangaTurnControlsUiTest.kt:32)
+	at com.webnovel.mobile.MangaTurnControlsUiTest.diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal(MangaTurnControlsUiTest.kt:219)
+4) onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest(com.webnovel.mobile.MangaImageSettingsUiTest)
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #6914 at (l=625.0, t=1629.0, r=777.0, b=1734.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #6980 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.choosePigment(MangaImageSettingsUiTest.kt:381)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest(MangaImageSettingsUiTest.kt:429)
+5) offlineFilesRenderAndRestoreImageSettings(com.webnovel.mobile.MangaImageSettingsUiTest)
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7157 at (l=625.0, t=2031.0, r=777.0, b=2136.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7223 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.adjustAndReopen(MangaImageSettingsUiTest.kt:223)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.offlineFilesRenderAndRestoreImageSettings(MangaImageSettingsUiTest.kt:292)
+6) combinedSettingsMatchTheWebCalibrationSwatch(com.webnovel.mobile.MangaImageSettingsUiTest)
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.showControls(MangaImageSettingsUiTest.kt:144)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:148)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.combinedSettingsMatchTheWebCalibrationSwatch(MangaImageSettingsUiTest.kt:284)
+7) offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient(com.webnovel.mobile.MangaImageSettingsUiTest)
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7444 at (l=625.0, t=2031.0, r=777.0, b=2136.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7510 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.choosePigment(MangaImageSettingsUiTest.kt:381)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient(MangaImageSettingsUiTest.kt:455)
+8) onlinePagedAndContinuousRenderAndRestoreImageSettings(com.webnovel.mobile.MangaImageSettingsUiTest)
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but found '2' nodes that satisfy: (Text + EditableText contains '完成' (ignoreCase: false))
+Nodes found:
+1) Node #7670 at (l=625.0, t=1629.0, r=777.0, b=1734.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 2 siblings
+2) Node #7736 at (l=625.0, t=1433.0, r=777.0, b=1538.0)px
+Focused = 'false'
+Role = 'Button'
+Text = '[完成]'
+Actions = [OnClick, RequestFocus, SetTextSubstitution, ShowTextSubstitution, ClearTextSubstitution, GetTextLayoutResult]
+MergeDescendants = 'true'
+Has 3 siblings
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.settings(MangaImageSettingsUiTest.kt:153)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.adjustAndReopen(MangaImageSettingsUiTest.kt:223)
+	at com.webnovel.mobile.MangaImageSettingsUiTest.onlinePagedAndContinuousRenderAndRestoreImageSettings(MangaImageSettingsUiTest.kt:268)
+9) downloadedSurveyUsesProductionLoaderAndAuthenticatedImagePort(com.webnovel.mobile.MangaMagnifierUiTest)
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+10) wideRightOpeningSpreadSwitchesSourceWhileHeldAndKeepsBothPages(com.webnovel.mobile.MangaMagnifierUiTest)
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+11) offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview(com.webnovel.mobile.MangaMagnifierUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal$default(MangaMagnifierUiTest.kt:478)
+	at com.webnovel.mobile.MangaMagnifierUiTest.offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview(MangaMagnifierUiTest.kt:453)
+12) nativeSizePageRejectsLetterboxAndStationaryCenterReleaseKeepsControlsHidden(com.webnovel.mobile.MangaMagnifierUiTest)
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+13) continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls(com.webnovel.mobile.MangaMagnifierUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls(MangaMagnifierUiTest.kt:319)
+14) pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout(com.webnovel.mobile.MangaMagnifierUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout(MangaMagnifierUiTest.kt:362)
+15) phonePagerMagnifiesPixelsAndReleasesOnCentralHotZoneWithoutTurning(com.webnovel.mobile.MangaMagnifierUiTest)
+java.lang.IllegalStateException:
+   FocusRequester is not initialized. Here are some possible fixes:
+
+   1. Remember the FocusRequester: val focusRequester = remember { FocusRequester() }
+   2. Did you forget to add a Modifier.focusRequester() ?
+   3. Are you attempting to request focus during composition? Focus requests should be made in
+   response to some event. Eg Modifier.clickable { focusRequester.requestFocus() }
+
+	at androidx.compose.ui.focus.FocusRequester.findFocusTargetNode$ui_release(FocusRequester.kt:254)
+	at androidx.compose.ui.focus.FocusRequester.focus$ui_release(FocusRequester.kt:67)
+	at androidx.compose.ui.focus.FocusRequester.requestFocus(FocusRequester.kt:63)
+	at com.webnovel.mobile.ReaderControllerKt$readerInitialFocus$1$1.invokeSuspend(ReaderController.kt:88)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at androidx.compose.ui.test.ApplyingContinuationInterceptor$SendApplyContinuation.resumeWith(ApplyingContinuationInterceptor.kt:65)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor$TrampolinedTask.resume(FrameDeferringContinuationInterceptor.jvm.kt:137)
+	at androidx.compose.ui.test.FrameDeferringContinuationInterceptor.runWithoutResumingCoroutines(FrameDeferringContinuationInterceptor.jvm.kt:75)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.performFrame(TestMonotonicFrameClock.jvm.kt:132)
+	at androidx.compose.ui.test.TestMonotonicFrameClock.access$performFrame(TestMonotonicFrameClock.jvm.kt:53)
+	at androidx.compose.ui.test.TestMonotonicFrameClock$withFrameNanos$2$1$2.invokeSuspend(TestMonotonicFrameClock.jvm.kt:110)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:231)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:164)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:466)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl(CancellableContinuationImpl.kt:500)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$default(CancellableContinuationImpl.kt:489)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:587)
+	at kotlinx.coroutines.test.CancellableContinuationRunnable.run(TestDispatcher.kt:60)
+	at kotlinx.coroutines.test.TestDispatcher.processEvent$kotlinx_coroutines_test(TestDispatcher.kt:24)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy-LRDsOJo(TestCoroutineScheduler.kt:181)
+	at kotlinx.coroutines.test.TestCoroutineScheduler.advanceTimeBy(TestCoroutineScheduler.kt:153)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:66)
+	at androidx.compose.ui.test.AbstractMainTestClock$advanceDispatcher$1.invoke(AbstractMainTestClock.jvm.kt:65)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.runOnUiThread$lambda$0(AndroidSynchronization.android.kt:37)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt.$r8$lambda$opyMdTZ52jorqLaIG4SKpPr_Zno(Unknown Source:0)
+	at androidx.compose.ui.test.AndroidSynchronization_androidKt$$ExternalSyntheticLambda0.call(D8$$SyntheticClass:0)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2612)
+	at android.os.Handler.handleCallback(Handler.java:959)
+	at android.os.Handler.dispatchMessage(Handler.java:100)
+	at android.os.Looper.loopOnce(Looper.java:232)
+	at android.os.Looper.loop(Looper.java:317)
+	at android.app.ActivityThread.main(ActivityThread.java:8705)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
+16) quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled(com.webnovel.mobile.MangaMagnifierUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable$default(MangaMagnifierUiTest.kt:188)
+	at com.webnovel.mobile.MangaMagnifierUiTest.quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled(MangaMagnifierUiTest.kt:283)
+17) bluePigmentCoversFineMarksFromOriginalRegion(com.webnovel.mobile.MangaMagnifierUiTest)
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (TestTag = 'manga_image_settings')
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.MangaMagnifierUiTest.bluePigmentCoversFineMarksFromOriginalRegion(MangaMagnifierUiTest.kt:461)
+18) httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest(com.webnovel.mobile.MangaMagnifierUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal$default(MangaMagnifierUiTest.kt:478)
+	at com.webnovel.mobile.MangaMagnifierUiTest.httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest(MangaMagnifierUiTest.kt:455)
+19) invertedLensPreservesColorThroughOriginalTileDecode(com.webnovel.mobile.MangaMagnifierUiTest)
+androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.TestShelfNavigationKt.tapReaderCenterAndShowControls(TestShelfNavigation.kt:47)
+	at com.webnovel.mobile.TestShelfNavigationKt.openMangaReaderTools(TestShelfNavigation.kt:55)
+	at com.webnovel.mobile.MangaMagnifierUiTest.enable(MangaMagnifierUiTest.kt:189)
+	at com.webnovel.mobile.MangaMagnifierUiTest.verifyOriginal(MangaMagnifierUiTest.kt:481)
+	at com.webnovel.mobile.MangaMagnifierUiTest.invertedLensPreservesColorThroughOriginalTileDecode(MangaMagnifierUiTest.kt:457)
+20) controllerChapterStepAndMenuPreserveOfflineHistory(com.webnovel.mobile.OfflineMangaNextUnreadUiTest)
+java.lang.AssertionError: 未显示「第二卷 · 2/5」
+Printing with useUnmergedTree = 'false'
+Node #9926 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+ |-Node #9946 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+   IsTraversalGroup = 'true'
+    |-Node #9955 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+      Focused = 'true'
+      CustomActions = '[CustomAccessibilityAction(label=显示阅读工具, action=com.webnovel.mobile.OfflineScreensKt$OfflineMangaContent$27$$ExternalSyntheticLambda0@7ec619e)]'
+      Actions = [RequestFocus]
+       |-Node #9956 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px, Tag: 'offline_manga_pages'
+         IsTraversalGroup = 'true'
+         VerticalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=100.0, reverseScrolling=false)'
+         CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@a0c50eb'
+         Actions = [ScrollBy, ScrollByOffset, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+          |-Node #9960 at (l=0.0, t=128.0, r=1080.0, b=2828.0)px
+            ContentDescription = '[0000.jpg]'
+            Role = 'Image'
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.at(OfflineMangaNextUnreadUiTest.kt:115)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.controllerChapterStepAndMenuPreserveOfflineHistory(OfflineMangaNextUnreadUiTest.kt:370)
+	... 54 trimmed
+Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.at(OfflineMangaNextUnreadUiTest.kt:113)
+	... 56 more
+21) corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace(com.webnovel.mobile.OfflineMangaNextUnreadUiTest)
+java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy (Text + EditableText contains '下一话' (ignoreCase: false))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.tap(OfflineMangaNextUnreadUiTest.kt:121)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace(OfflineMangaNextUnreadUiTest.kt:462)
+22) persistsOnlyVisitedChaptersAcrossReaderSessions(com.webnovel.mobile.OfflineMangaNextUnreadUiTest)
+java.lang.AssertionError: Failed to perform checkIsDisplayed check: Expected at most 1 node but found 2 nodes that satisfy (Text + EditableText contains '上一话' (ignoreCase: false))
+	at androidx.compose.ui.test.AndroidAssertions_androidKt.checkIsDisplayed(AndroidAssertions.android.kt:35)
+	at androidx.compose.ui.test.AssertionsKt.isDisplayed(Assertions.kt:359)
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:33)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.tap(OfflineMangaNextUnreadUiTest.kt:121)
+	at com.webnovel.mobile.OfflineMangaNextUnreadUiTest.persistsOnlyVisitedChaptersAcrossReaderSessions(OfflineMangaNextUnreadUiTest.kt:436)
+
+FAILURES!!!
+Tests run: 40,  Failures: 22
+
+
+INSTRUMENTATION_CODE: -1

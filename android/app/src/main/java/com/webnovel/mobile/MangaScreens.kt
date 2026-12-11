@@ -1545,7 +1545,7 @@ fun MangaDetailScreen(
 // 实时进度：两次自动保存之间的最小间隔（毫秒）。太小会疯狂打本机接口，
 // 太大就"不实时"；2s 兼顾"翻页即记"与开销。
 private const val PROGRESS_MIN_GAP_MS = 2000L
-private const val READER_CONTROLS_IDLE_HIDE_MS = 4000L
+internal const val READER_CONTROLS_IDLE_HIDE_MS = 4000L
 
 /** Small reader-only hot zone: a deliberate center tap reveals controls without stealing page taps. */
 internal fun isReaderControlHotZone(x: Float, y: Float, width: Float, height: Float, density: Float): Boolean {
@@ -2152,19 +2152,20 @@ fun MangaReaderScreen(
             scope.launch { loadChapter(chapterIndex, explicitPage = anchor) }
         }
     }
+    val imageScanAction: (() -> Unit)? = if (!loading && error == null &&
+        missingOriginal == null && (pages?.count ?: 0) > 0) ({
+        handsFree.stop()
+        toolsOpen = false
+        scan.slot = pageNo - 1
+    }) else null
     val readingTools: @Composable () -> Unit = {
         FlowRow {
-            if (handPrefs.hand == MangaToolbarHand.Default) {
-                TextButton(onClick = ::openToolbarSettings,
-                    modifier = Modifier.readerInitialFocus(controllerControls && focusTools && !toolsOpen)) { Text("操作栏布局") }
-                TextButton(onClick = { handsFree.stop(); turnDialog = true }) { Text("翻页与快捷键") }
-            }
             TextButton(onClick = { toolsOpen = false; openNextUnread() }, enabled = unreadEnabled,
                 modifier = Modifier.testTag("manga_next_unread")) { Text(unreadLabel) }
             if (!localCatalog && !privateReading && detail?.localOnly == false && source != "local_cbz") {
                 ReserveEntry { toolsOpen = false; reserveOpen = true }
             }
-            MangaHandsFreeMenu(handsFree, paged, handsFreeAvailable) {
+            MangaHandsFreeMenu(handsFree, paged, handsFreeAvailable, showDialog = false, onOpen = { toolsOpen = false }) {
                 toolsOpen = false
                 controlsVisible = false
                 handsFree.start()
@@ -2186,12 +2187,7 @@ fun MangaReaderScreen(
                 toolsOpen = false
                 controlsVisible = false
             }
-            MangaImageSettingsButton(imageControls, onScan = if (!loading && error == null &&
-                missingOriginal == null && (pages?.count ?: 0) > 0) ({
-                handsFree.stop()
-                toolsOpen = false
-                scan.slot = pageNo - 1
-            }) else null)
+            MangaImageSettingsButton(imageControls, onScan = imageScanAction, showDialog = false) { toolsOpen = false }
             if (source == "local_cbz" && joinPages != null && !loading) {
                 if (!privateReading) TextButton(onClick = { handsFree.stop(); toolsOpen = false; splitOpen = true }) { Text("扫描跨页分半") }
                 if (!privateReading) TextButton(onClick = { handsFree.stop(); toolsOpen = false; panelsOpen = true }) { Text("校正本页分镜") }
@@ -2297,18 +2293,9 @@ fun MangaReaderScreen(
         bottomBar = {
             if (controlsVisible) {
                 if (handPrefs.hand == MangaToolbarHand.Default) {
-                    Surface(color = WnColors.surface) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = WnSpace.sm, vertical = WnSpace.xs)) {
-                            HorizontalDivider(color = WnColors.line)
-                            chapterControls()
-                            // Keep chapter and position controls reachable even with large fonts or a short window.
-                            val toolsHeight = (LocalConfiguration.current.screenHeightDp / 4).dp.coerceAtLeast(48.dp)
-                            Column(Modifier.heightIn(max = toolsHeight).verticalScroll(rememberScrollState())) {
-                                readingTools()
-                            }
-                            positionSlider()
-                        }
-                    }
+                    MangaDefaultToolbar(controllerControls && focusTools && !toolsOpen,
+                        ::openToolbarSettings, chapterControls, positionSlider,
+                        positionText = "$pageNo/${pageCount}页", openTimeline = ::openTimeline)
                 } else {
                     MangaHandToolbar(handPrefs, pageNo, pageCount, controllerControls && !toolsOpen && !focusTools,
                         ::openToolbarToc, ::seekPage, ::openToolbarSettings,
@@ -2673,8 +2660,7 @@ fun MangaReaderScreen(
                             drawRect(if (background == MangaPageBackground.Adaptive)
                                 scrollColors[listState.firstVisibleItemIndex] ?: WnColors.bg else fixedMatte)
                         }.testTag("manga_pages")
-                            .pointerInput(ch.id, turnSettings) {
-                                detectContinuousReaderTaps(onTap = { offset ->
+                            .continuousReaderTaps(ch.id, onTap = { offset ->
                                     when (turnSettings.tap(offset.x, offset.y, size.width.toFloat(),
                                         size.height.toFloat(), density, paged = false, rtl = false)) {
                                         ReaderKeyAction.MENU -> toggleTouchControls()
@@ -2687,8 +2673,7 @@ fun MangaReaderScreen(
                                         zoom = 1f
                                         panOffset = Offset.Zero
                                     } else zoom = 2f
-                                })
-                            },
+                                }),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(p.count) { i ->
@@ -3024,7 +3009,7 @@ fun MangaReaderScreen(
                                             color = if (i == chapterIndex) MaterialTheme.colorScheme.primary else WnColors.ink,
                                             style = MaterialTheme.typography.bodyMedium,
                                             maxLines = if (c.releaseLabel.isEmpty()) 1 else 3, overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.weight(1f).testTag("manga_toc_entry:${c.id}"),
                                         )
                                         if (d.downloaded.contains(c.id)) {
                                             Text("已下载", color = WnColors.inkDim,
@@ -3045,12 +3030,17 @@ fun MangaReaderScreen(
             }
         }
     }
+    MangaImageSettingsDialog(imageControls, imageScanAction)
+    MangaHandsFreeDialog(handsFree, paged, handsFreeAvailable) {
+        controlsVisible = false
+        handsFree.start()
+    }
     if (reserveOpen) MangaReserveDialog(gateway, ep.port, source, comicId, reserveNotice) {
         reserveOpen = false
         reserveNotice = ""
     }
     if (controlsVisible && toolsOpen) {
-        MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }, onTurnSettings = { turnDialog = true }) {
+        MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false }, onTurnSettings = { toolsOpen = false; turnDialog = true }) {
             chapterControls()
             readingTools()
         }

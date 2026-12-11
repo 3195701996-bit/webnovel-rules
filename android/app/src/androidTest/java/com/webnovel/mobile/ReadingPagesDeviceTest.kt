@@ -103,7 +103,7 @@ class ReadingPagesDeviceTest {
         ui.waitUntil(12000) { (persisted().active?.dest as? Dest.Manga)?.page == 2 }
         ui.onNodeWithTag("novel_chapter_body").assertDoesNotExist()
         ui.tapReaderCenterAndShowControls()
-        tap("操作栏布局")
+        ui.openMangaReaderTools()
         tag("reader_pages").performClick()
         val saved = persisted()
         assertEquals(2, saved.pages.size)

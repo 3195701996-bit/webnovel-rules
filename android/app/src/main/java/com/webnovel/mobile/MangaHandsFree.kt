@@ -2,11 +2,12 @@ package com.webnovel.mobile
 
 import android.content.Context
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,21 +98,28 @@ internal fun rememberMangaHandsFree(vararg sessionKeys: Any?): MangaHandsFree {
 
 @Composable
 internal fun MangaHandsFreeMenu(
-    session: MangaHandsFree, paged: Boolean, enabled: Boolean, onStart: () -> Unit,
+    session: MangaHandsFree, paged: Boolean, enabled: Boolean,
+    showDialog: Boolean = true, onOpen: () -> Unit = {}, onStart: () -> Unit,
 ) {
-    Box {
-        TextButton(enabled = enabled, onClick = { session.menu = true }) { Text("免手持") }
-        DropdownMenu(expanded = session.menu, onDismissRequest = { session.menu = false }) {
+    TextButton(enabled = enabled, onClick = { onOpen(); session.menu = true }) { Text("免手持") }
+    if (showDialog) MangaHandsFreeDialog(session, paged, enabled, onStart)
+}
+
+@Composable
+internal fun MangaHandsFreeDialog(session: MangaHandsFree, paged: Boolean, enabled: Boolean, onStart: () -> Unit) {
+    if (!session.menu) return
+    AlertDialog(onDismissRequest = { session.menu = false }, title = { Text("免手持阅读") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             val selected = if (paged) session.seconds else session.speed
             for (value in if (paged) turnIntervals else scrollSpeeds) {
                 val label = if (paged) "每 ${value} 秒翻屏" else scrollLabels.getValue(value)
-                DropdownMenuItem(text = { Text(if (selected == value) "✓ $label" else label) },
-                    onClick = { session.choose(paged, value) })
+                TextButton(onClick = { session.choose(paged, value) }) { Text(if (selected == value) "✓ $label" else label) }
             }
-            DropdownMenuItem(text = { Text(if (paged) "开始自动翻页" else "开始自动滚动") },
-                enabled = enabled, onClick = onStart)
-        }
-    }
+            Text("触摸画面或使用翻页按键可停止；离开章节后不会自动重新开始。")
+        } },
+        confirmButton = { TextButton(enabled = enabled, onClick = onStart) {
+            Text(if (paged) "开始自动翻页" else "开始自动滚动")
+        } }, dismissButton = { TextButton(onClick = { session.menu = false }) { Text("取消") } })
 }
 
 /** Observe before children handle the same event. The center tap, drag, or button still gets it. */

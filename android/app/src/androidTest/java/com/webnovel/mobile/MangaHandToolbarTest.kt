@@ -78,7 +78,7 @@ class MangaHandToolbarTest {
         if (left) assertTrue(box.center.x < root.center.x) else assertTrue(box.center.x > root.center.x)
         assertTrue(box.top > root.center.y)
         listOf("目录", "上一页", "下一页", "工具").forEach {
-            val button = ui.onNodeWithText(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val button = ui.onNode(hasText(it) or hasContentDescription(it)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(with(ui.density) { button.width >= 48.dp.toPx() - 1 && button.height >= 48.dp.toPx() - 1 })
         }
     }
@@ -86,7 +86,7 @@ class MangaHandToolbarTest {
     @Test fun leftAndRightSeekReopenAndRestoreDefault() {
         enterReader()
         ui.tapReaderCenterAndShowControls()
-        ui.onNodeWithText("操作栏布局").performClick()
+        ui.openMangaReaderTools()
         choose("左手", "展开")
         checkDock(left = true, compact = false)
         ui.onNodeWithText("上一页").assertIsNotEnabled()
@@ -95,7 +95,7 @@ class MangaHandToolbarTest {
         ui.onNodeWithText("下一页").assertIsNotEnabled()
         ui.onNodeWithTag("reader_progress_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
         await(hasText("1/2页"))
-        ui.onNodeWithText("工具").performClick()
+        ui.openMangaReaderTools()
         choose("右手", "紧凑")
         checkDock(left = false, compact = true)
         ui.onNodeWithText("下一页").performClick()
@@ -118,12 +118,12 @@ class MangaHandToolbarTest {
         await(hasTestTag("manga_pager"))
         ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
         await(hasText("工具"))
-        ui.onNodeWithText("工具").performClick()
+        ui.openMangaReaderTools()
         ui.onNodeWithText("默认").performClick()
         ui.onNodeWithText("完成").performClick()
         dock.assertDoesNotExist()
         ui.onNodeWithText("目录").assertIsDisplayed()
-        await(hasText("操作栏布局") and isFocused())
+        await(hasText("更多") and isFocused())
         ui.onNodeWithTag("reader_progress_label").assertTextContains("2/2页", substring = true)
         assertEquals(readerPrefs.copy(horizontalPaging = true, wideSpreads = false), ReaderPrefs.load(ui.activity))
     }
@@ -147,10 +147,11 @@ class MangaHandToolbarTest {
         checkDock(left = false, compact = false)
         val viewport = ui.onNodeWithTag("manga_pager").fetchSemanticsNode().boundsInRoot
         assertTrue(viewport.height >= with(ui.density) { 96.dp.toPx() })
-        ui.onNodeWithText("工具").performClick()
+        ui.openMangaReaderTools()
         ui.onNodeWithTag("manga_image_settings").performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithText("漫画图像设置").assertIsDisplayed()
         ui.onNode(hasText("完成") and hasAnyAncestor(hasAnyDescendant(hasText("漫画图像设置")))).performClick()
+        ui.openMangaReaderTools()
         choose("左手", "紧凑")
         checkDock(left = true, compact = true)
         ui.activityRule.scenario.recreate()
@@ -171,21 +172,24 @@ class MangaHandToolbarTest {
             loader = images
             activity.setContent { OfflineMangaReaderScreen(comic.sourceKey, comic.comicIdValue, images) {} }
         }
-        await(hasTestTag("manga_hand_toolbar"))
+        await(hasTestTag("offline_manga_pages"))
+        ui.tapReaderCenterAndShowControls()
         checkDock(left = true, compact = true)
         ui.onNodeWithText("下一页").performClick()
         await(hasText("2/2页"))
         ui.onNodeWithText("目录").performClick()
         ui.onNodeWithText("本地目录").assertIsDisplayed()
         ui.onNodeWithText(SelfTestComic.CH3_NAME).assertDoesNotExist()
-        ui.onNodeWithText(SelfTestComic.CH2_NAME).performClick()
+        ui.onNodeWithTag("offline_manga_toc:${SelfTestComic.CH2_ID}").performClick()
+        ui.tapReaderCenterAndShowControls()
         await(hasText("1/1页"))
         ui.onNodeWithText("下一页").assertIsNotEnabled()
         ui.onNodeWithTag("reader_progress_slider").assertDoesNotExist()
-        ui.onNodeWithText("工具").performClick()
+        ui.openMangaReaderTools()
         ui.onNodeWithText("默认").performClick()
         ui.onNodeWithText("完成").performClick()
-        ui.onNodeWithTag("offline_manga_next_unread").assertIsDisplayed()
+        ui.openMangaReaderTools()
+        ui.onNodeWithTag("offline_manga_next_unread").performScrollTo().assertIsDisplayed()
         assertEquals(before, entry())
     }
 }

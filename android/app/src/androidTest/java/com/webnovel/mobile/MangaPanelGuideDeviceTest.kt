@@ -244,7 +244,7 @@ class MangaPanelGuideDeviceTest {
                 OfflineMangaReaderScreen(book.sourceKey,book.comicIdValue,loader) {}
             } } }
             waitFor(hasContentDescription("0000.jpg"))
-            click("操作栏布局"); guide()
+            ui.openMangaReaderTools(); guide()
             position(1,1); centerPixel(blue)
             visible(hasText("下一格") and hasClickAction())
             captureSynthetic("guide-rtl")
@@ -259,7 +259,7 @@ class MangaPanelGuideDeviceTest {
             ui.waitUntil(5000) { WidgetDiskReading.latest(OfflineStore.runtimeDir(ctx))?.let {
                 it.key == "${book.sourceKey}:${book.comicIdValue}" && it.record.optString("pos").endsWith("P2")
             } == true }
-            click("操作栏布局"); guide()
+            ui.openMangaReaderTools(); guide()
             visible(hasText("未识别到画格，显示整页"))
             visible(hasText("第 2 页"))
             click("上一格"); position(1,2); centerPixel(red)

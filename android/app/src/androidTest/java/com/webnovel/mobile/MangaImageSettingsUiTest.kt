@@ -137,16 +137,28 @@ class MangaImageSettingsUiTest {
     }
 
     private fun showControls() {
-        if (!offline && ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty()) {
-            ui.onNodeWithTag(pageTag).performTouchInput { click(center) }
-            ui.mainClock.advanceTimeBy(450)
+        try {
+            ui.tapReaderCenterAndShowControls()
+        } catch (error: ComposeTimeoutException) {
+            val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            try {
+                File(ui.activity.getExternalFilesDir(null), "reader-tools-controls-failure.png").outputStream().use {
+                    shot.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally { shot.recycle() }
+            throw AssertionError("$pageTag 中央点击未显示操作栏\n${ui.onRoot().printToString()}", error)
+        }
+        ui.waitUntil(5_000) {
+            ui.mainClock.advanceTimeBy(32)
+            back.isDisplayed()
         }
         back.assertIsDisplayed()
     }
 
     private fun settings(change: () -> Unit) {
         showControls()
-        ui.onNodeWithTag("manga_image_settings").assertIsDisplayed().performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithTag("manga_image_settings").performScrollTo().assertIsDisplayed().performClick()
         ui.mainClock.advanceTimeBy(250)
         change()
         ui.onNodeWithText("完成").performClick()
@@ -176,7 +188,7 @@ class MangaImageSettingsUiTest {
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         return listOf(false, true).associateWith { focused ->
             // 关闭系统弹窗可将键盘焦点移到返回键。分别在同一焦点状态下比较整幅图标。
-            val target = if (focused) back else ui.onNodeWithTag("manga_image_settings")
+            val target = if (focused) back else ui.onNodeWithTag("manga_reader_tools")
             target.performSemanticsAction(SemanticsActions.RequestFocus)
             ui.mainClock.advanceTimeBy(250)
             target.assertIsFocused()
@@ -393,6 +405,7 @@ class MangaImageSettingsUiTest {
             """{"ok":true,"direction":"$direction","panels":[{"x":0.66,"y":0.25,"w":0.04,"h":0.5}]}"""
         }
         showControls()
+        ui.openMangaReaderTools()
         ui.onNodeWithTag("panel_guide_open").performScrollTo().performClick()
         ui.waitUntil(10000) {
             ui.mainClock.advanceTimeBy(50)

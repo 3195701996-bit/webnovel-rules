@@ -226,15 +226,16 @@ class MangaPrefetchUiTest {
     }
 
     private fun showControls() {
-        if (nodes("manga_prefetch") == 0) rule.onNodeWithTag("manga_pager").performTouchInput { click() }
+        rule.openMangaReaderTools()
         rule.waitUntil(5_000) { nodes("manga_prefetch") == 1 }
     }
 
     private fun choose(depth: Int) {
         showControls()
-        rule.onNodeWithTag("manga_prefetch").performClick()
+        rule.onNodeWithTag("manga_prefetch").performScrollTo().performClick()
         rule.onNodeWithTag("manga_prefetch_$depth").performClick()
         assertEquals(depth, ReaderPrefs.load(ctx).mangaPrefetchPages)
+        rule.onNodeWithText("完成").performClick()
     }
 
     private fun detailAndRetry(local: Boolean) {

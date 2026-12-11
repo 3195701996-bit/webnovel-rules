@@ -10,6 +10,9 @@ function bindMangaHandLayout(settings, saveSettings, arrangeToolbar) {
   const viewport = window.visualViewport;
 
   function fitViewport() {
+    // Font scaling changes the top bar's height even without a window resize.
+    document.documentElement.style.setProperty('--reader-toolbar-space',
+      (document.getElementById('reader-top').offsetHeight + 16) + 'px');
     if (!body.dataset.readerHand) return;
     const width = viewport?.width ?? innerWidth;
     const height = viewport?.height ?? innerHeight;
@@ -66,5 +69,6 @@ function bindMangaHandLayout(settings, saveSettings, arrangeToolbar) {
   viewport?.addEventListener('scroll', fitViewport);
   window.addEventListener('resize', fitViewport);
   new ResizeObserver(fitViewport).observe(bottom);
+  new ResizeObserver(fitViewport).observe(document.getElementById('reader-top'));
   apply();
 }

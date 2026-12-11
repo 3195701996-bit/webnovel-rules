@@ -56,7 +56,7 @@ class MangaTurnControlsUiTest {
             pager.performTouchInput { click(center) }
         ui.waitUntil { ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty() }
     }
-    private fun settings() { showControls(); click("翻页与快捷键") }
+    private fun settings() { showControls(); ui.openMangaReaderTools(); click("翻页与快捷键") }
     private fun bind(slot: MangaShortcut) {
         ui.onNodeWithTag("bind_${slot.name}").performScrollTo().performClick()
         waitFor(hasText("为「${slot.label}」绑定按键"))
@@ -216,13 +216,14 @@ class MangaTurnControlsUiTest {
         val start = offset()
         key(KeyEvent.KEYCODE_J)
         ui.waitUntil(10_000) { offset() > start }
+        ui.tapReaderCenterAndShowControls()
         click("目录")
         waitFor(hasText("本地目录"))
         val before = offset()
         key(KeyEvent.KEYCODE_J)
         assertEquals(before, offset(), 0f)
         click("关闭")
-        click("工具")
+        ui.openMangaReaderTools()
         click("翻页与快捷键")
         ui.onNodeWithTag("bind_Next").assertTextContains("下一页 · J")
     }

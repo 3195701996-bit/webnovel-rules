@@ -60,9 +60,7 @@ class MangaTranslationDeviceTest {
     }
 
     private fun open(number: Int, disk: Boolean, vertical: Boolean) {
-        if (disk) click("操作栏布局") else if (ui.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty()) {
-            node(hasTestTag("manga_pager")).performTouchInput { click(center) }
-        }
+        ui.openMangaReaderTools()
         node(hasTestTag("dialogue_open") and isEnabled()).performScrollTo().performClick()
         if (vertical) node(hasTestTag("dialogue_vertical")).performScrollTo().performClick()
         node(hasTestTag("dialogue_text"))

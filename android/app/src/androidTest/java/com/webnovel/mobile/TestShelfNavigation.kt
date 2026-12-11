@@ -14,6 +14,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 
 /** 测试夹具写入后回到根书架，并进入下载内容所在的「已缓存」分栏。 */
@@ -32,19 +40,48 @@ internal fun ComposeTestRule.openCachedShelf() {
 }
 
 /** 阅读会话初始为沉浸态；测试顶部章名/进度/返回前，按真实交互点中心唤出控件。 */
-internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>
-    .tapReaderCenterAndShowControls() {
-    val pageTag = if (onAllNodesWithTag("manga_pages").fetchSemanticsNodes().isNotEmpty()) {
-        "manga_pages"
-    } else {
-        "manga_pager"
+internal fun ComposeTestRule.tapReaderCenterAndShowControls() {
+    if (onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isNotEmpty()) return
+    mainClock.advanceTimeBy(64)
+    val pageTag = listOf("manga_pages", "manga_pager", "offline_manga_pages").first {
+        onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty()
     }
     onNodeWithTag(pageTag).performTouchInput {
         click(Offset(width / 2f, height / 2f))
     }
+    mainClock.advanceTimeBy(450)
     waitUntil(10_000) {
+        mainClock.advanceTimeBy(32)
         onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isNotEmpty()
     }
+}
+
+/** Advanced actions live behind the visible More entry in both reader paths. */
+internal fun ComposeTestRule.openMangaReaderTools() {
+    if (onAllNodesWithText("阅读工具").fetchSemanticsNodes().isNotEmpty()) return
+    tapReaderCenterAndShowControls()
+    if (onAllNodesWithTag("manga_reader_tools").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithTag("manga_reader_tools").performClick()
+    } else {
+        onNode((hasText("工具") or hasContentDescription("工具")) and hasClickAction()).performClick()
+    }
+    mainClock.advanceTimeBy(64)
+    waitUntil(5000) {
+        mainClock.advanceTimeBy(32)
+        onAllNodesWithText("阅读工具").fetchSemanticsNodes().isNotEmpty()
+    }
+}
+
+/** Hardware navigation is tested on the canvas, separately from focused toolbar controls. */
+internal fun ComposeTestRule.focusMangaReaderCanvas(pageTag: String) {
+    // Android's first hardware key leaves touch mode and restores a previous
+    // toolbar target. Enter keyboard mode before choosing the canvas to test.
+    androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB)
+    val canvas = SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus) and
+        hasAnyDescendant(hasTestTag(pageTag))
+    onNode(canvas).performSemanticsAction(SemanticsActions.RequestFocus)
+    waitUntil(5000) { onAllNodes(canvas and isFocused()).fetchSemanticsNodes().isNotEmpty() }
 }
 
 internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openCachedNovel(title: String) {

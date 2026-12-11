@@ -92,10 +92,7 @@ class PublisherDialogueDeviceTest {
             if (disk) OfflineMangaReaderScreen("local_cbz", id, loader, startPage = 1) {}
             else MangaReaderScreen(gateway,ep,"local_cbz",id,0,1,loader,{},localCatalog=true)
         } } }
-        if (disk) click("操作栏布局") else {
-            node(hasContentDescription("第 1 页"))
-            ui.tapReaderCenterAndShowControls()
-        }
+        ui.openMangaReaderTools()
         node(hasTestTag("panel_guide_open") and isEnabled()).performScrollTo().performClick()
     }
 

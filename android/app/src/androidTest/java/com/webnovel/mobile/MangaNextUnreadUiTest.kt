@@ -73,10 +73,13 @@ class MangaNextUnreadUiTest {
             rule.onNodeWithTag("reader_progress_label").assertTextContains("$number / 31", substring = true)
         }
         fun selectFromToc(number: Int) {
+            if (rule.onAllNodesWithTag("manga_reader_tools_panel").fetchSemanticsNodes().isNotEmpty()) {
+                rule.onNodeWithText("完成").performClick()
+            }
             rule.onNodeWithText("目录").performClick()
-            val label = "第 $number 话"
-            rule.onNodeWithTag("manga_toc").performScrollToNode(hasText(label))
-            rule.onNodeWithText(label).performClick()
+            val entry = "manga_toc_entry:ch-$number"
+            rule.onNodeWithTag("manga_toc", useUnmergedTree = true).performScrollToNode(hasTestTag(entry))
+            rule.onNodeWithTag(entry, useUnmergedTree = true).performClick()
             atChapter(number)
         }
         try {
@@ -106,6 +109,7 @@ class MangaNextUnreadUiTest {
             rule.waitUntil(30_000) { rule.onAllNodesWithText(resume).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(resume).performClick()
             atChapter(12)
+            rule.openMangaReaderTools()
             val unread = rule.onNodeWithTag("manga_next_unread")
             rule.waitUntil(15_000) {
                 rule.onAllNodes(hasTestTag("manga_next_unread") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
@@ -122,10 +126,13 @@ class MangaNextUnreadUiTest {
             rule.onNodeWithTag("manga_tail_next_unread").performClick()
             atChapter(31)
             assertEquals("第 31 话 P3", record().getString("pos"))
+            rule.openMangaReaderTools()
             unread.assertIsNotEnabled().assertTextContains("后续无未读")
             selectFromToc(18)
+            rule.openMangaReaderTools()
             unread.assertIsNotEnabled().assertTextContains("后续无未读")
             selectFromToc(14)
+            rule.openMangaReaderTools()
             unread.performClick()
             atChapter(15)
 

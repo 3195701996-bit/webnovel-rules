@@ -193,7 +193,7 @@ class MangaDialogueDeviceTest {
                 }
             }
             node(hasContentDescription("0000.jpg"))
-            click("操作栏布局")
+            ui.openMangaReaderTools()
             node(hasTestTag("dialogue_open") and isEnabled()).performScrollTo().performClick()
             node(hasText("海港灯光"))
             click("下一处")

@@ -5,10 +5,27 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Keep a gesture alive while the toolbar, input focus or preferences recompose. */
+@Composable
+internal fun Modifier.continuousReaderTaps(chapter: String?, onTap: PointerInputScope.(Offset) -> Unit,
+                                          onDoubleTap: () -> Unit): Modifier {
+    val tap by rememberUpdatedState(onTap)
+    val doubleTap by rememberUpdatedState(onDoubleTap)
+    return pointerInput(chapter) {
+        val input = this
+        detectContinuousReaderTaps({ tap(input, it) }, { doubleTap() })
+    }
+}
 
 internal fun isReaderTapDuration(pressedAt: Long, releasedAt: Long, longPressTimeout: Long): Boolean =
     longPressTimeout > 0 && releasedAt >= pressedAt && releasedAt - pressedAt < longPressTimeout

@@ -101,6 +101,14 @@ class OfflineMangaNextUnreadUiTest {
     }
 
     private fun at(label: String) {
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() ||
+                rule.onAllNodesWithTag("offline_manga_pages").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (rule.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() &&
+            rule.onAllNodesWithTag("offline_manga_pages").fetchSemanticsNodes().isNotEmpty()) {
+            rule.tapReaderCenterAndShowControls()
+        }
         try {
             rule.waitUntil(10_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         } catch (timeout: ComposeTimeoutException) {
@@ -112,10 +120,23 @@ class OfflineMangaNextUnreadUiTest {
     private fun SemanticsNodeInteraction.tap() =
         assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
 
+    private fun unread(): SemanticsNodeInteraction {
+        rule.openMangaReaderTools()
+        return rule.onNodeWithTag("offline_manga_next_unread").performScrollTo()
+    }
+
+    private fun chapterButton(label: String): SemanticsNodeInteraction {
+        val panel = hasTestTag("manga_reader_tools_panel")
+        return if (rule.onAllNodes(panel).fetchSemanticsNodes().isNotEmpty())
+            rule.onNode(hasText(label) and hasAnyAncestor(panel))
+        else rule.onNodeWithText(label)
+    }
+
     private fun nextUnread() {
+        rule.openMangaReaderTools()
         val enabled = hasTestTag("offline_manga_next_unread") and isEnabled()
         rule.waitUntil(10_000) { rule.onAllNodes(enabled).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(enabled).tap()
+        rule.onNode(enabled).performScrollTo().tap()
     }
 
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).toList()
@@ -178,7 +199,7 @@ class OfflineMangaNextUnreadUiTest {
         nextUnread()
         at("第41话 · 2/2")
         checkColor(false)
-        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        unread().assertIsNotEnabled()
     }
 
     @Test fun legacyCursorReopensRecoveredVolumeAtSecondPage() {
@@ -351,13 +372,20 @@ class OfflineMangaNextUnreadUiTest {
         history.writeText(savedHistory)
         val saved = history.readText()
         openReader()
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B) // hide touch controls
         ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_R1, repeats = 3)
         at("第二卷 · 2/5")
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B) // hide the title check
+        rule.waitUntil { rule.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty() }
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A) // reveal and focus directory
+        rule.waitUntil { rule.onAllNodes(hasText("目录") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
         ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
-        at("开始自动滚动")
-        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
-        at("第二卷 · 2/5")
-        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+        at("本地目录")
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B) // close directory
+        rule.waitUntil { rule.onAllNodesWithText("本地目录").fetchSemanticsNodes().isEmpty() }
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B) // hide controls
+        rule.waitUntil { rule.onAllNodesWithTag("reader_progress_label").fetchSemanticsNodes().isEmpty() }
+        ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B) // leave reading
         at("重新打开")
         assertEquals(saved, history.readText())
     }
@@ -396,7 +424,7 @@ class OfflineMangaNextUnreadUiTest {
         openReader()
         at("图片读取失败")
         assertTrue(OfflineMangaReads.pending(File(files, "runtime"), "copymanga", "series").isEmpty())
-        rule.onNodeWithText("下一话").tap()
+        chapterButton("下一话").tap()
         at("第二卷 · 2/5")
         rule.waitUntil(10_000) {
             OfflineMangaReads.pending(File(files, "runtime"), "copymanga", "series")
@@ -408,25 +436,27 @@ class OfflineMangaNextUnreadUiTest {
         history.writeText(savedHistory)
         val original = snapshot()
         openReader()
-        rule.onNodeWithText("自动保存已读和进度", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("manga_primary_toolbar").assertIsDisplayed()
         nextUnread()
         at("第2话 · 4/5")
         rule.onNodeWithContentDescription("0.jpg").assertIsDisplayed()
-        rule.onNodeWithText("下一话").tap()
+        chapterButton("下一话").tap()
         at("第3话 · 5/5")
-        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        unread().assertIsNotEnabled()
         val backAt = System.currentTimeMillis()
-        rule.onNodeWithText("上一话").tap()
+        chapterButton("上一话").tap()
         at("第2话 · 4/5")
-        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled().assertTextContains("后续无未读")
+        unread().assertIsNotEnabled().assertTextContains("后续无未读")
         assertReadingFiles(original, "e2", "第2话", backAt)
-        val beforeExit = snapshot()
+        rule.onNodeWithText("完成").tap()
         rule.onNodeWithContentDescription("返回").tap()
         at("重新打开")
-        assertEquals(beforeExit, snapshot())
+        // Closing tools briefly reveals the decoded page and may update its
+        // saved timestamp. Identity, read set and original files must survive.
+        assertReadingFiles(original, "e2", "第2话", backAt)
         rule.onNodeWithText("重新打开").tap()
         at("第一卷 · 1/5")
-        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        unread().assertIsNotEnabled()
         val root = File(files, "runtime")
         val catalog = OfflineStore.mangaFileCatalog(root, "copymanga", "series")
         assertEquals(setOf("e1", "e2", "e3", "v1", "v2"),
@@ -439,9 +469,9 @@ class OfflineMangaNextUnreadUiTest {
         val damaged = snapshot()
         openReader()
         at("本地阅读历史无法读取，仍可逐话阅读。")
-        rule.onNodeWithTag("offline_manga_next_unread").assertIsNotEnabled()
+        unread().assertIsNotEnabled()
         val nextAt = System.currentTimeMillis()
-        rule.onNodeWithText("下一话").tap()
+        chapterButton("下一话").tap()
         at("第二卷 · 2/5")
         assertReadingFiles(damaged, "v2", "第二卷", nextAt)
         history.writeText(savedHistory)

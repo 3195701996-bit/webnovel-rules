@@ -22,12 +22,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -85,8 +87,14 @@ private class ReaderStick {
 @Composable
 internal fun Modifier.readerInitialFocus(active: Boolean = true): Modifier {
     val requester = remember { FocusRequester() }
-    LaunchedEffect(requester, active) { if (active) requester.requestFocus() }
-    return focusRequester(requester)
+    var positioned by remember { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    // A new canvas or toolbar may be composed while its predecessor's modal is
+    // closing. Request only after the target has joined the layout/focus tree.
+    LaunchedEffect(requester, active, positioned, windowFocused) {
+        if (active && positioned && windowFocused) requester.requestFocus()
+    }
+    return focusRequester(requester).onGloballyPositioned { positioned = it.isAttached }
 }
 
 /** Keep the activity's toolbar and the covered reading surface outside the overlay's focus traversal. */
@@ -176,10 +184,10 @@ internal fun Modifier.readerController(
 internal fun Modifier.scrollingReaderController(
     state: LazyListState, enabled: Boolean, onChapter: ((Int) -> Unit)? = null,
     onMenu: (() -> Unit)? = null, onBack: (() -> Unit)? = null,
-    onTurn: () -> Unit = {}, shortcuts: MangaTurnSettings? = null,
+    onTurn: () -> Unit = {}, shortcuts: MangaTurnSettings? = null, requestFocus: Boolean = true,
 ): Modifier {
     val scope = rememberCoroutineScope()
-    return readerController(enabled, shortcuts = shortcuts, onPage = { direction ->
+    return readerController(enabled, requestFocus = requestFocus, shortcuts = shortcuts, onPage = { direction ->
         onTurn()
         scope.launch { state.scrollReaderPage(direction) }
     }, onChapter = onChapter, onMenu = onMenu, onBack = onBack)

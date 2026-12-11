@@ -1,4 +1,5 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.webnovel.mobile
 
@@ -12,6 +13,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -69,12 +72,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -823,6 +832,11 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
     val turnSettings = turnPrefs.settings
     var turnDialog by rememberSaveable { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(false) }
+    var controllerControls by remember { mutableStateOf(false) }
+    var progressDragging by remember { mutableStateOf(false) }
+    val accessibility = LocalAccessibilityManager.current
+    val inputMode = LocalInputModeManager.current
     var tocOpen by remember { mutableStateOf(false) }
     var timelineOpen by rememberSaveable { mutableStateOf(false) }
     val nextUnread = remember(history, chapterIdx, visited, chapters) {
@@ -832,6 +846,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         val target = chapters.getOrNull(index) ?: return
         tocOpen = false
         toolsOpen = false
+        controlsVisible = false
         handsFree.stop()
         entryPage = 1
         chapterId = target.id
@@ -871,6 +886,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         onBack()
     }
     BackHandler(onBack = ::leaveReader)
+    BackHandler(enabled = controlsVisible) { controlsVisible = false }
     // Title, visible pages and navigation controls must switch chapters together.
     var joinRevision by rememberSaveable(current?.id) { mutableIntStateOf(0) }
     var pendingOriginal by rememberSaveable(current?.id) { mutableStateOf<Int?>(null) }
@@ -930,6 +946,14 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             pendingOriginal = null
         }
         val currentSlot = anchoredSlot ?: listState.firstVisibleItemIndex
+        LaunchedEffect(controlsVisible, controllerControls, currentSlot, current?.id, progressDragging,
+            toolsOpen, turnDialog, tocOpen, timelineOpen, handsFree.menu, imageControls.open, accessibility) {
+            if (!controlsVisible || controllerControls || progressDragging || toolsOpen || turnDialog ||
+                tocOpen || timelineOpen || handsFree.menu || imageControls.open) return@LaunchedEffect
+            kotlinx.coroutines.delay(accessibility?.calculateRecommendedTimeoutMillis(READER_CONTROLS_IDLE_HIDE_MS,
+                containsIcons = true, containsText = true, containsControls = true) ?: READER_CONTROLS_IDLE_HIDE_MS)
+            controlsVisible = false
+        }
         LaunchedEffect(current?.id, currentSlot, leaves, pendingOriginal) {
             if (pendingOriginal == null) leaves.getOrNull(currentSlot)?.takeIf { it.scanSide.isNotEmpty() }?.let {
                 setScanAnchor(ctx, comicId, current?.id.orEmpty(), it.first, it.scanSide)
@@ -974,16 +998,15 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
         }
 
         val chapterButtons: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().padding(WnSpace.md),
-                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                OutlinedButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0,
-                    modifier = Modifier.weight(1f)) { Text("上一话") }
+            FlowRow(Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(WnSpace.sm),
+                verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                OutlinedButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0) { Text("上一话", maxLines = 1) }
                 OutlinedButton(onClick = { requestChapter(chapterIdx + 1) },
-                    enabled = chapterIdx < chapters.size - 1,
-                    modifier = Modifier.weight(1f)) { Text("下一话") }
+                    enabled = chapterIdx < chapters.size - 1) { Text("下一话", maxLines = 1) }
                 TextButton(onClick = { nextUnread?.let(::requestChapter) }, enabled = nextUnread != null,
-                    modifier = Modifier.weight(1f).testTag("offline_manga_next_unread")) {
-                    Text(if (history?.isSuccess == true && nextUnread == null) "后续无未读" else "下一条未读")
+                    modifier = Modifier.testTag("offline_manga_next_unread")) {
+                    Text(if (history?.isSuccess == true && nextUnread == null) "后续无未读" else "下一条未读", maxLines = 1)
                 }
             }
         }
@@ -1013,13 +1036,34 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             EinkPageDisplayed(imageControls.refresh, current.id, originalAt(currentSlot))
         }
         MangaHandsFreeMotion(handsFree, listState)
+        fun revealControls() {
+            handsFree.stop()
+            controllerControls = true
+            controlsVisible = true
+        }
+        val imageScanAction: (() -> Unit)? = if (images.isEmpty()) null else ({
+            handsFree.stop()
+            toolsOpen = false
+            scan.slot = listState.firstVisibleItemIndex.coerceIn(images.indices)
+        })
+        val imageTools: @Composable () -> Unit = {
+            MangaImageSettingsButton(imageControls, onScan = imageScanAction, showDialog = false) {
+                handsFree.stop(); toolsOpen = false
+            }
+        }
+        val slider: @Composable () -> Unit = {
+            MangaToolbarSlider(currentSlot + 1, images.size, seek = {
+                progressDragging = true
+                seekSlot(it - 1)
+            }, finished = { progressDragging = false })
+        }
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
+            if (controlsVisible) {
             TopAppBar(
                 title = {
                     Column {
                         Text(current?.let { "${it.label} · ${chapterIdx + 1}/${chapters.size}" } ?: "离线阅读",
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (handsFree.atEnd) Text("已到本地可读末页", style = MaterialTheme.typography.labelSmall)
                     }
                 },
                 navigationIcon = {
@@ -1028,140 +1072,145 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 },
                 actions = {
-                    MangaMagnifierToggle(magnifierEnabled) { magnifierEnabled = !magnifierEnabled }
-                    if (handsFree.running) {
-                        TextButton(onClick = { handsFree.stop() }) { Text("停止免手持") }
-                    } else {
-                        MangaHandsFreeMenu(handsFree, paged = false,
-                            enabled = images.isNotEmpty() && zoom == 1f && !listState.isScrollInProgress,
-                            onStart = handsFree::start)
+                    if (handPrefs.hand == MangaToolbarHand.Default) {
+                        TextButton(onClick = { handsFree.stop(); tocOpen = true },
+                            modifier = Modifier.readerInitialFocus(controllerControls)) { Text("目录") }
                     }
                 },
             )
+            }
         }, bottomBar = {
-            if (handPrefs.hand != MangaToolbarHand.Default) {
+            if (controlsVisible && handPrefs.hand != MangaToolbarHand.Default) {
                 val toolbarPage = currentSlot + 1
                 fun seekPage(target: Int) = seekSlot(target - 1)
-                MangaHandToolbar(handPrefs, toolbarPage, images.size, false,
+                MangaHandToolbar(handPrefs, toolbarPage, images.size, controllerControls,
                     { handsFree.stop(); tocOpen = true }, ::seekPage, { handsFree.stop(); toolsOpen = true },
                     openTimeline = { handsFree.stop(); timelineOpen = true }) {
-                    MangaToolbarSlider(toolbarPage, images.size, ::seekPage)
+                    slider()
                 }
+            } else if (controlsVisible) {
+                MangaDefaultToolbar(openTools = { handsFree.stop(); toolsOpen = true }, chapters = {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openChapter(chapterIdx - 1) }, enabled = chapterIdx > 0) { Text("上一话") }
+                        Text("${currentSlot + 1}/${images.size}页", Modifier.weight(1f).testTag("reader_progress_label"),
+                            style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        TimelineButton { handsFree.stop(); timelineOpen = true }
+                        TextButton(onClick = { requestChapter(chapterIdx + 1) }, enabled = chapterIdx < chapters.size - 1) { Text("下一话") }
+                    }
+                }, slider = slider, positionText = "${currentSlot + 1}/${images.size}页",
+                    openTimeline = { handsFree.stop(); timelineOpen = true })
             }
         }) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize()) {
-                val splitTools = LocalConfiguration.current.screenWidthDp <
-                    360 * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val imageTools: @Composable () -> Unit = {
-                    if (handPrefs.hand == MangaToolbarHand.Default) {
-                        TextButton(onClick = { handsFree.stop(); toolsOpen = true }) { Text("操作栏布局") }
+            Box(Modifier.padding(pad).fillMaxSize().testTag("offline_manga_chapter:${current?.id}")) {
+                Column(Modifier.fillMaxSize()) {
+                    if (saveFailed) {
+                        TextButton(onClick = { saveAttempt++ }) { Text("本地阅读进度保存失败 · 重试") }
                     }
-                    MangaImageSettingsButton(imageControls, onScan = if (images.isEmpty()) null else ({
-                        handsFree.stop()
-                        scan.slot = listState.firstVisibleItemIndex.coerceIn(images.indices)
-                    })) { handsFree.stop() }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = WnSpace.md), verticalAlignment = Alignment.CenterVertically) {
-                    if (handPrefs.hand == MangaToolbarHand.Default && current != null) TimelineButton {
-                        handsFree.stop(); timelineOpen = true
-                    }
-                    Text(if (LocalPrivateReading.current) "无痕阅读 · ${images.size} 张本地图" else "离线阅读 · ${images.size} 张本地图 · 自动保存已读和进度",
-                        style = MaterialTheme.typography.labelSmall, color = WnColors.inkDim,
-                        modifier = Modifier.weight(1f).padding(vertical = WnSpace.xs))
-                    if (!splitTools) imageTools()
-                }
-                if (splitTools) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { imageTools() }
-                if (saveFailed) {
-                    TextButton(onClick = { saveAttempt++ }) { Text("本地阅读进度保存失败 · 重试") }
-                }
-                if (history?.isFailure == true) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f).padding(start = WnSpace.md))
-                        TextButton(onClick = {
-                            handsFree.stop()
-                            onRetryHistory()
-                        }) { Text("重试读取历史") }
-                    }
-                }
-                MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
-                    imageFilter = imageControls.filter, pigment = imageControls.pigment,
-                    contentModifier = Modifier.fillMaxSize()
-                        .scrollingReaderController(listState, guide.slot < 0 && !handsFree.menu && !imageControls.open && !turnDialog &&
-                            !timelineOpen && !toolsOpen && !tocOpen && !recordedOpen && gapPrompt == null && images.isNotEmpty(), shortcuts = turnSettings,
-                            onChapter = { requestChapter(chapterIdx + it) },
-                            onMenu = {
+                    if (history?.isFailure == true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f).padding(start = WnSpace.md))
+                            TextButton(onClick = {
                                 handsFree.stop()
-                                if (handPrefs.hand == MangaToolbarHand.Default) handsFree.menu = true else toolsOpen = true
-                            }, onTurn = handsFree::stop)
-                        .graphicsLayer {
-                            scaleX = zoom; scaleY = zoom
-                            translationX = panOffset.x; translationY = panOffset.y
+                                onRetryHistory()
+                            }) { Text("重试读取历史") }
                         }
-                        // 只有放大状态才接管手势，否则让 LazyColumn 正常滚动
-                        .transformable(state = transformState, enabled = zoom > 1f),
-                ) { lensPages ->
-                    LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages")
-                        .pointerInput(current?.id, turnSettings) {
-                            detectContinuousReaderTaps(onTap = { point ->
-                                val action = turnSettings.tap(point.x, point.y, size.width.toFloat(),
-                                    size.height.toFloat(), density, paged = false, rtl = false)
-                                when (action) {
-                                    ReaderKeyAction.MENU -> { handsFree.stop(); toolsOpen = true }
-                                    ReaderKeyAction.NEXT_PAGE, ReaderKeyAction.PREVIOUS_PAGE -> if (zoom == 1f) {
-                                        handsFree.stop()
-                                        turnScope.launch { listState.scrollReaderPage(if (action == ReaderKeyAction.NEXT_PAGE) 1 else -1) }
+                    }
+                    MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
+                        imageFilter = imageControls.filter, pigment = imageControls.pigment,
+                        contentModifier = Modifier.fillMaxSize()
+                            .semantics {
+                                if (!controlsVisible) customActions = listOf(CustomAccessibilityAction("显示阅读工具") {
+                                    revealControls(); true
+                                })
+                            }
+                            .scrollingReaderController(listState, guide.slot < 0 && !handsFree.menu && !imageControls.open && !turnDialog &&
+                                !timelineOpen && !toolsOpen && !tocOpen && !recordedOpen && gapPrompt == null && images.isNotEmpty(), shortcuts = turnSettings,
+                                onChapter = { requestChapter(chapterIdx + it) },
+                                onMenu = {
+                                    inputMode.requestInputMode(InputMode.Keyboard)
+                                    revealControls()
+                                }, onTurn = handsFree::stop, requestFocus = !controlsVisible)
+                            .graphicsLayer {
+                                scaleX = zoom; scaleY = zoom
+                                translationX = panOffset.x; translationY = panOffset.y
+                            }
+                            // 只有放大状态才接管手势，否则让 LazyColumn 正常滚动
+                            .transformable(state = transformState, enabled = zoom > 1f),
+                    ) { lensPages ->
+                        LazyColumn(Modifier.fillMaxSize().testTag("offline_manga_pages")
+                            .continuousReaderTaps(current?.id, onTap = { point ->
+                                    val action = turnSettings.tap(point.x, point.y, size.width.toFloat(),
+                                        size.height.toFloat(), density, paged = false, rtl = false)
+                                    when (action) {
+                                        ReaderKeyAction.MENU -> {
+                                            handsFree.stop()
+                                            controllerControls = false
+                                            controlsVisible = !controlsVisible
+                                        }
+                                        ReaderKeyAction.NEXT_PAGE, ReaderKeyAction.PREVIOUS_PAGE -> if (zoom == 1f) {
+                                            handsFree.stop()
+                                            turnScope.launch { listState.scrollReaderPage(if (action == ReaderKeyAction.NEXT_PAGE) 1 else -1) }
+                                        }
+                                        else -> Unit
                                     }
-                                    else -> Unit
-                                }
-                            }, onDoubleTap = {
-                                if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else zoom = 2f
-                            })
-                        },
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
-                        itemsIndexed(images) { index, f ->
-                            // 与在线阅读器同一排版：按图片原始比例，不写死宽高比
-                            // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
-                            SubcomposeAsyncImage(
-                                model = scan.applied?.takeIf { it.slot == index }?.let {
-                                    ImageRequest.Builder(ctx).data(it.enhanced).allowHardware(false).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
-                                } ?: ImageRequest.Builder(ctx).data(f).allowHardware(false).build(),
-                                imageLoader = loader,
-                                contentDescription = f.name,
-                                contentScale = ContentScale.FillWidth,
-                                modifier = Modifier.fillMaxWidth().background(WnColors.bg),
-                                success = { state ->
-                                    guide.Track(index, state.result)
-                                    MarkDecodedPage(index, decoded)
-                                    SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
-                                        .mangaLensPage(lensPages, state.result, fit = false),
-                                        painter = pigmentPagePainter(state, imageControls.pigment), colorFilter = imageControls.filter)
-                                },
-                                loading = {
-                                    // Keep the requested page at the top while decoding. Backfilling
-                                    // a shorter placeholder with the preceding long strip changes the anchor.
-                                    val placeholder = if (initialSlot > 0 && index == initialSlot)
-                                        Modifier.fillMaxWidth().fillParentMaxHeight()
-                                    else Modifier.fillMaxWidth().aspectRatio(0.7f)
-                                    Box(placeholder, Alignment.Center) {
-                                        androidx.compose.material3.CircularProgressIndicator(
-                                            strokeWidth = 2.dp)
-                                    }
-                                },
-                                error = {
-                                    Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
-                                        Alignment.Center) {
-                                        Text("图片读取失败", color = WnColors.danger,
-                                            style = MaterialTheme.typography.labelSmall)
-                                    }
-                                },
-                            )
+                                }, onDoubleTap = {
+                                    if (zoom > 1f) { zoom = 1f; panOffset = Offset.Zero } else zoom = 2f
+                                }),
+                            state = listState,
+                            verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                            itemsIndexed(images) { index, f ->
+                                // 与在线阅读器同一排版：按图片原始比例，不写死宽高比
+                                // （此前固定 0.7f，长条漫在离线模式被裁掉一截）
+                                SubcomposeAsyncImage(
+                                    model = scan.applied?.takeIf { it.slot == index }?.let {
+                                        ImageRequest.Builder(ctx).data(it.enhanced).allowHardware(false).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
+                                    } ?: ImageRequest.Builder(ctx).data(f).allowHardware(false).build(),
+                                    imageLoader = loader,
+                                    contentDescription = f.name,
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth().background(WnColors.bg),
+                                    success = { state ->
+                                        guide.Track(index, state.result)
+                                        MarkDecodedPage(index, decoded)
+                                        SubcomposeAsyncImageContent(Modifier.fillMaxWidth()
+                                            .mangaLensPage(lensPages, state.result, fit = false),
+                                            painter = pigmentPagePainter(state, imageControls.pigment), colorFilter = imageControls.filter)
+                                    },
+                                    loading = {
+                                        // Keep the requested page at the top while decoding. Backfilling
+                                        // a shorter placeholder with the preceding long strip changes the anchor.
+                                        val placeholder = if (initialSlot > 0 && index == initialSlot)
+                                            Modifier.fillMaxWidth().fillParentMaxHeight()
+                                        else Modifier.fillMaxWidth().aspectRatio(0.7f)
+                                        Box(placeholder, Alignment.Center) {
+                                            androidx.compose.material3.CircularProgressIndicator(
+                                                strokeWidth = 2.dp)
+                                        }
+                                    },
+                                    error = {
+                                        Box(Modifier.fillMaxWidth().aspectRatio(0.7f),
+                                            Alignment.Center) {
+                                            Text("图片读取失败", color = WnColors.danger,
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-                if (handPrefs.hand == MangaToolbarHand.Default) chapterButtons()
+                if (handsFree.running) {
+                    Surface(Modifier.align(Alignment.BottomCenter).padding(WnSpace.md),
+                        color = WnColors.surface, shape = MaterialTheme.shapes.medium) {
+                        TextButton(onClick = { handsFree.stop() }) { Text("停止免手持") }
+                    }
+                } else if (handsFree.atEnd) {
+                    Text("已到本地可读末页", Modifier.align(Alignment.BottomCenter)
+                        .background(WnColors.surface).padding(WnSpace.sm),
+                        style = MaterialTheme.typography.labelSmall, color = WnColors.ink)
+                }
             }
         }
         if (timelineOpen && current != null) {
@@ -1210,8 +1259,14 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             pendingOriginal = original
             joinRevision++
         }
+        MangaImageSettingsDialog(imageControls, imageScanAction)
+        MangaHandsFreeDialog(handsFree, paged = false,
+            enabled = images.isNotEmpty() && zoom == 1f && !listState.isScrollInProgress) {
+            controlsVisible = false
+            handsFree.start()
+        }
         if (toolsOpen) MangaToolbarDialog(handPrefs, dismiss = { toolsOpen = false },
-            onTurnSettings = { turnDialog = true }, layoutActions = {
+            onTurnSettings = { toolsOpen = false; turnDialog = true }, layoutActions = {
             if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); splitOpen = true }) { Text("扫描跨页分半") }
             if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); panelsOpen = true }) { Text("校正本页分镜") }
             if (source == "local_cbz") TextButton(onClick = { toolsOpen = false; handsFree.stop(); halfOpen = true }) {
@@ -1221,14 +1276,27 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                 handsFree.stop()
                 toolsOpen = false
             }
-        }) { chapterButtons() }
+        }) {
+            chapterButtons()
+            imageTools()
+            MangaMagnifierToggle(magnifierEnabled) {
+                magnifierEnabled = !magnifierEnabled
+                toolsOpen = false
+                controlsVisible = false
+            }
+            MangaHandsFreeMenu(handsFree, paged = false,
+                enabled = images.isNotEmpty() && zoom == 1f && !listState.isScrollInProgress,
+                showDialog = false, onOpen = { toolsOpen = false },
+                onStart = { toolsOpen = false; controlsVisible = false; handsFree.start() })
+        }
         if (turnDialog) MangaTurnDialog(turnPrefs) { turnDialog = false }
         if (tocOpen) {
             AlertDialog(onDismissRequest = { tocOpen = false }, title = { Text("本地目录") },
                 text = {
                     LazyColumn(state = rememberLazyListState(chapterIdx.coerceAtLeast(0))) {
                         itemsIndexed(chapters) { index, chapter ->
-                            TextButton(onClick = { openChapter(index) }, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { openChapter(index) }, modifier = Modifier.fillMaxWidth()
+                                .testTag("offline_manga_toc:${chapter.id}")) {
                                 Text(chapter.offlineCatalogLabel)
                             }
                         }

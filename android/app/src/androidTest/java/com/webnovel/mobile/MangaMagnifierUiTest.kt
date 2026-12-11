@@ -186,8 +186,8 @@ class MangaMagnifierUiTest {
     }
 
     private fun enable(offline: Boolean = false) {
-        if (!offline) controls()
-        ui.onNodeWithText("长按放大镜 · 关").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("长按放大镜 · 关").performScrollTo().performClick()
         advance(64)
     }
 
@@ -237,7 +237,8 @@ class MangaMagnifierUiTest {
         advance(600)
         controls()
         ui.onNodeWithTag("reader_progress_label").assertTextContains("2/24页", substring = true)
-        ui.onNodeWithText("长按放大镜 · 关").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("长按放大镜 · 关").performScrollTo().performClick()
         advance(64)
         val page = image(2, paged = true)
         val delta = page.width * .025f
@@ -285,12 +286,14 @@ class MangaMagnifierUiTest {
         lens.assertDoesNotExist()
         controls()
         ui.onNodeWithText("复位").assertExists()
-        ui.onNodeWithText("长按放大镜 · 开").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("长按放大镜 · 开").performScrollTo().performClick()
         advance(64)
         pages.performTouchInput { doubleClick(center) }
         advance(450)
         controls()
         ui.onNodeWithText("放大").assertExists()
+        ui.openMangaReaderTools()
         ui.onNodeWithText("长按放大镜 · 关").assertExists()
     }
 
@@ -455,7 +458,8 @@ class MangaMagnifierUiTest {
 
     @Test fun bluePigmentCoversFineMarksFromOriginalRegion() {
         mount(paged = false, offline = true)
-        ui.onNodeWithTag("manga_image_settings").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithTag("manga_image_settings").performScrollTo().performClick()
         advance(300)
         ui.onNodeWithText("蓝晒").performScrollTo().performClick()
         ui.onNodeWithText("完成").performClick()

@@ -529,11 +529,11 @@ class LocalCbzInferredSpreadUiTest {
                 }
             }
             fun tools() {
-                ui.onNodeWithText("操作栏布局").performClick()
+                ui.openMangaReaderTools()
                 ui.onNodeWithText("拼接相邻半页").performScrollTo().performClick()
             }
             diskReader()
-            ui.waitUntil(20_000) { ui.onAllNodesWithText("操作栏布局").fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(20_000) { ui.onAllNodesWithTag("offline_manga_pages").fetchSemanticsNodes().isNotEmpty() }
             cursor()
             tools()
             ui.onNode(hasSetTextAction()).performTextReplacement("1")

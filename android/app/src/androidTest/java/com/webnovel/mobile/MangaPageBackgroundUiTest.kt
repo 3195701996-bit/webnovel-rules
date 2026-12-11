@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -66,8 +67,10 @@ class MangaPageBackgroundUiTest {
         }
         fun select(old: String, next: String) {
             showControls()
-            rule.onNodeWithText("背景 · $old").performClick()
+            rule.openMangaReaderTools()
+            rule.onNodeWithText("背景 · $old").performScrollTo().performClick()
             rule.onNodeWithText(next).performClick()
+            rule.onNodeWithText("完成").performClick()
         }
         try {
             comic.create()

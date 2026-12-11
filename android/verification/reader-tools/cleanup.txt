@@ -1,0 +1,8 @@
+Target AVD: ReaderPdf151; emulator-5554
+QA packages only; daily iQOO unchanged
+com.webnovel.mobile.inboxqa.test: Success
+com.webnovel.mobile.inboxqa: Success
+Reverse mappings: (none)
+Emulator stop: OK: killing emulator, bye bye
+OK
+Confirmed emulator-5554 absent from adb devices

@@ -146,7 +146,8 @@ class MangaHandsFreeUiTest {
 
     private fun start(rate: Int, controlsVisible: Boolean = false) {
         if (!controlsVisible) center()
-        ui.onNodeWithText("免手持").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().performClick()
         advance(250)
         val paged = pageTag == "manga_pager"
         val label = if (paged) "每 ${rate} 秒翻屏" else mapOf(30 to "慢速", 60 to "标准", 120 to "快速", 240 to "特快").getValue(rate)
@@ -155,6 +156,11 @@ class MangaHandsFreeUiTest {
         ui.onNodeWithText("✓ $label").assertExists()
         ui.onNodeWithText(if (paged) "开始自动翻页" else "开始自动滚动").performClick()
         advance(64)
+        ui.waitUntil(5000) {
+            advance(16)
+            ui.activity.hasWindowFocus() && ui.onAllNodes(isFocused() and hasAnyDescendant(hasTestTag(pageTag)))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun assertPosition(page: Int, count: Int = 5) {
@@ -177,11 +183,14 @@ class MangaHandsFreeUiTest {
         ControllerInput.press(KeyEvent.KEYCODE_BUTTON_A)
         awaitText("5/5页")
         assertPosition(5)
-        ui.onNodeWithText("背景 · ", substring = true).performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("背景 · ", substring = true).performScrollTo().performClick()
         awaitText("按页自适应")
         ControllerInput.press(KeyEvent.KEYCODE_DPAD_DOWN)
         ControllerInput.press(KeyEvent.KEYCODE_BUTTON_B)
         advance(400)
+        ui.onNodeWithText("完成").performClick()
+        advance(64)
         assertPosition(5)
         ui.onNodeWithText("目录").performClick()
         advance(100)
@@ -278,7 +287,8 @@ class MangaHandsFreeUiTest {
         advance(6000)
         center()
         assertPosition(2)
-        ui.onNodeWithText("免手持").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().performClick()
         advance(200)
         ui.onNodeWithText("✓ 每 5 秒翻屏").assertExists()
         ui.onNodeWithText("开始自动翻页").performClick()
@@ -308,7 +318,7 @@ class MangaHandsFreeUiTest {
         ui.onNodeWithText("目录").performClick()
         advance(5200)
         ui.onNodeWithText("停止免手持").assertDoesNotExist()
-        ui.onNodeWithText("潮位校核").performClick()
+        ui.onNodeWithTag("manga_toc_entry:survey-1", useUnmergedTree = true).performClick()
         ui.waitUntil(20_000) {
             advance(32)
             runCatching {
@@ -335,7 +345,8 @@ class MangaHandsFreeUiTest {
         pageTag = "manga_pages"
         advance(64)
         assertPosition(2)
-        ui.onNodeWithText("免手持").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().performClick()
         advance(200)
         ui.onNodeWithText("慢速", substring = true).performClick()
         advance(6500)
@@ -348,7 +359,8 @@ class MangaHandsFreeUiTest {
         ui.onNodeWithText("翻页").performClick()
         advance(64)
         assertPosition(2)
-        ui.onNodeWithText("免手持").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().performClick()
         advance(200)
         ui.onNodeWithText("✓ 每 2 秒翻屏").assertExists()
     }

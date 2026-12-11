@@ -9,12 +9,15 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.click
@@ -48,7 +51,10 @@ class MangaReaderControlsAutoHideTest {
     private fun nodes(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
     private fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) {
-        rule.waitUntil(timeoutMs, condition)
+        try { rule.waitUntil(timeoutMs, condition) }
+        catch (error: ComposeTimeoutException) {
+            throw AssertionError(rule.onNode(isRoot()).printToString(), error)
+        }
     }
 
     private fun rotateTo(requested: Int, expected: Int) {
@@ -299,9 +305,13 @@ class MangaReaderControlsAutoHideTest {
             waitFor { nodes("manga_pager") > 0 }
             ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
             waitFor { nodes("reader_progress_label") > 0 }
-            rule.onNodeWithText("本书页序 · 左开").performClick()
+            rule.openMangaReaderTools()
+            rule.onNodeWithText("本书页序 · 左开").performScrollTo().performClick()
             rule.onNodeWithText("从右向左").performClick()
             assertEquals("rtl", ReaderPrefs.bookDirection(rule.activity, comic.sourceKey, comic.comicIdValue))
+            rule.onNodeWithText("完成").performClick()
+            rule.waitUntil(5000) { rule.activity.hasWindowFocus() }
+            rule.mainClock.advanceTimeBy(250)
             rule.onNodeWithTag("reader_progress_slider").performTouchInput {
                 click(androidx.compose.ui.geometry.Offset(width * 0.96f, height / 2f))
             }
@@ -311,7 +321,11 @@ class MangaReaderControlsAutoHideTest {
             ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
             waitFor { nodes("reader_progress_label") > 0 }
             waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.openMangaReaderTools()
             assertTrue(rule.onAllNodesWithText("本书页序 · 右开").fetchSemanticsNodes().isNotEmpty())
+            rule.onNodeWithText("完成").performClick()
+            rule.waitUntil(5000) { rule.activity.hasWindowFocus() }
+            rule.mainClock.advanceTimeBy(250)
             ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
             waitFor { nodes("reader_progress_label") == 0 }
             ControllerInput.move(x = 0.85f)
@@ -364,15 +378,22 @@ class MangaReaderControlsAutoHideTest {
             rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
+        waitFor { rule.onNodeWithContentDescription("第 2 页").isDisplayed() }
         // Hardware direction keys use the same page ordering as touch in paged mode.
-        rule.onNodeWithTag(pageTag).performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.focusMangaReaderCanvas(pageTag)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
         waitFor(timeoutMs = 10_000) {
             rule.onAllNodesWithText("1/2页", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithTag(pageTag).performKeyInput { pressKey(Key.DirectionRight) }
+        waitFor { rule.onNodeWithContentDescription("第 1 页").isDisplayed() }
+        rule.focusMangaReaderCanvas(pageTag)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
         waitFor(timeoutMs = 10_000) {
             rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+        waitFor { rule.onNodeWithContentDescription("第 2 页").isDisplayed() }
 
         // Force real configuration changes in both directions. This recreates MainActivity
         // on the API35 AVD and must preserve the reader route and current page.

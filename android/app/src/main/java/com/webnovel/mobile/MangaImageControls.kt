@@ -89,10 +89,16 @@ internal fun rememberMangaImageControls(source: String? = null, comicId: String?
 }
 
 @Composable
-internal fun MangaImageSettingsButton(controls: MangaImageControls, onScan: (() -> Unit)? = null, onOpen: () -> Unit = {}) {
+internal fun MangaImageSettingsButton(controls: MangaImageControls, onScan: (() -> Unit)? = null,
+                                      showDialog: Boolean = true, onOpen: () -> Unit = {}) {
     TextButton(onClick = { onOpen(); controls.open = true }, modifier = Modifier.testTag("manga_image_settings")) {
         Text("图像设置")
     }
+    if (showDialog) MangaImageSettingsDialog(controls, onScan)
+}
+
+@Composable
+internal fun MangaImageSettingsDialog(controls: MangaImageControls, onScan: (() -> Unit)? = null) {
     if (!controls.open) return
     val settings = controls.settings
     val defaults = MangaImageSettings.Default

@@ -62,7 +62,7 @@ class OfflineMangaHandsFreeUiTest {
             val isolated = object : ContextWrapper(activity) {
                 override fun getFilesDir(): File = files
                 override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                    super.getSharedPreferences(if (name == "manga_hands_free") preferenceName else name, mode)
+                    super.getSharedPreferences(if (name in setOf("manga_hands_free", "reading_pages")) "$preferenceName-$name" else name, mode)
             }
             activity.setContent {
                 CompositionLocalProvider(LocalContext provides isolated) {
@@ -96,16 +96,18 @@ class OfflineMangaHandsFreeUiTest {
         ui.mainClock.autoAdvance = true
         ui.activityRule.scenario.close()
         if (::gateway.isInitialized) gateway.close()
-        app.deleteSharedPreferences(preferenceName)
+        for (name in listOf("manga_hands_free", "reading_pages")) app.deleteSharedPreferences("$preferenceName-$name")
         files.deleteRecursively()
     }
 
     private fun advance(ms: Long) { ui.mainClock.advanceTimeBy(ms); ui.waitForIdle() }
 
     private fun waitFor(matcher: SemanticsMatcher) {
-        ui.waitUntil(15_000) {
+        try { ui.waitUntil(15_000) {
             ui.mainClock.advanceTimeBy(32)
             ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        } } catch (error: ComposeTimeoutException) {
+            throw AssertionError("等待 $matcher\n${ui.onRoot().printToString()}", error)
         }
     }
 
@@ -117,8 +119,10 @@ class OfflineMangaHandsFreeUiTest {
     }
 
     private fun atChapter(index: Int) {
-        waitFor(hasText("${titles[index]} · ${index + 1}/3"))
+        waitFor(hasTestTag("offline_manga_chapter:survey-$index"))
         waitFor(hasTestTag("offline_manga_pages"))
+        ui.tapReaderCenterAndShowControls()
+        waitFor(hasText("${titles[index]} · ${index + 1}/3"))
         waitForSheet("0000.jpg")
     }
 
@@ -138,7 +142,8 @@ class OfflineMangaHandsFreeUiTest {
     }
 
     private fun start() {
-        ui.onNodeWithText("免手持").assertIsEnabled().performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().assertIsEnabled().performClick()
         advance(250)
         ui.onNodeWithText("开始自动翻页").assertDoesNotExist()
         ui.onNodeWithText("快速", substring = true).performClick()
@@ -175,11 +180,15 @@ class OfflineMangaHandsFreeUiTest {
         start()
         pages.performTouchInput { doubleClick(center) }
         advance(450)
-        ui.onNodeWithText("免手持").assertIsNotEnabled()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().assertIsNotEnabled()
         assertIdle()
+        ui.onNodeWithText("完成").performClick()
+        advance(64)
         pages.performTouchInput { doubleClick(center) }
         advance(450)
-        ui.onNodeWithText("免手持").assertIsEnabled()
+        ui.openMangaReaderTools()
+        ui.onNodeWithText("免手持").performScrollTo().assertIsEnabled()
         assertIdle()
         start()
         ui.onNodeWithText("停止免手持").performClick()
@@ -201,9 +210,10 @@ class OfflineMangaHandsFreeUiTest {
         assertTrue(position() > initial)
         advance((distance / 120f * 1000).toLong() + 800)
         ui.onNodeWithText("已到本地可读末页").assertIsDisplayed()
-        ui.onNodeWithText("${titles[0]} · 1/3").assertIsDisplayed()
         assertEquals(pages.getUnclippedBoundsInRoot().bottom.value, last.getUnclippedBoundsInRoot().bottom.value, 1f)
         assertIdle()
+        ui.tapReaderCenterAndShowControls()
+        ui.onNodeWithText("${titles[0]} · 1/3").assertIsDisplayed()
     }
 
     @Test fun backgroundChapterActionsAndBothBackPathsRequireExplicitRestart() {
@@ -220,14 +230,17 @@ class OfflineMangaHandsFreeUiTest {
         assertEquals(beforePause, position(), 0f)
 
         start()
-        ui.onNodeWithTag("offline_manga_next_unread").performClick()
+        ui.openMangaReaderTools()
+        ui.onNodeWithTag("offline_manga_next_unread").performScrollTo().performClick()
         atChapter(2)
         assertIdle()
         start()
+        ui.tapReaderCenterAndShowControls()
         ui.onNodeWithText("上一话").performClick()
         atChapter(1)
         assertIdle()
         start()
+        ui.tapReaderCenterAndShowControls()
         ui.onNodeWithText("下一话").performClick()
         atChapter(2)
         assertIdle()
@@ -237,6 +250,7 @@ class OfflineMangaHandsFreeUiTest {
         enterBook()
         assertIdle()
         start()
+        ui.tapReaderCenterAndShowControls()
         ui.onNodeWithContentDescription("返回").performClick()
         enterBook()
         assertIdle()

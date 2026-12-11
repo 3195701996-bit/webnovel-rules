@@ -1,0 +1,905 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaReaderControlsAutoHideTest:
+INSTRUMENTATION_STATUS: test=readerControlsStartHiddenRevealAtCenterAndHideAfterIdle
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Printing with useUnmergedTree = 'false'
+Node #2 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+ |-Node #355 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+   IsTraversalGroup = 'true'
+    |-Node #505 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+      Focused = 'true'
+      CustomActions = '[CustomAccessibilityAction(label=显示阅读工具, action=com.webnovel.mobile.MangaScreensKt$MangaReaderScreen$21$$ExternalSyntheticLambda11@6232217)]'
+      Actions = [RequestFocus]
+       |-Node #506 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px, Tag: 'manga_pager'
+         IsTraversalGroup = 'true'
+         HorizontalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=1080.0, reverseScrolling=false)'
+         CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@856e641'
+         Actions = [ScrollBy, ScrollByOffset, PageLeft, PageRight, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+          |-Node #512 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+            ContentDescription = '[第 1 页]'
+            Role = 'Image'
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.waitFor(MangaReaderControlsAutoHideTest.kt:54)
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.readerControlsStartHiddenRevealAtCenterAndHideAfterIdle(MangaReaderControlsAutoHideTest.kt:386)
+	... 55 trimmed
+Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.waitFor(MangaReaderControlsAutoHideTest.kt:52)
+	... 57 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in readerControlsStartHiddenRevealAtCenterAndHideAfterIdle(com.webnovel.mobile.MangaReaderControlsAutoHideTest):
+java.lang.AssertionError: Printing with useUnmergedTree = 'false'
+Node #2 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+ |-Node #355 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+   IsTraversalGroup = 'true'
+    |-Node #505 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+      Focused = 'true'
+      CustomActions = '[CustomAccessibilityAction(label=显示阅读工具, action=com.webnovel.mobile.MangaScreensKt$MangaReaderScreen$21$$ExternalSyntheticLambda11@6232217)]'
+      Actions = [RequestFocus]
+       |-Node #506 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px, Tag: 'manga_pager'
+         IsTraversalGroup = 'true'
+         HorizontalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=1080.0, reverseScrolling=false)'
+         CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@856e641'
+         Actions = [ScrollBy, ScrollByOffset, PageLeft, PageRight, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+          |-Node #512 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+            ContentDescription = '[第 1 页]'
+            Role = 'Image'
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.waitFor(MangaReaderControlsAutoHideTest.kt:54)
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.readerControlsStartHiddenRevealAtCenterAndHideAfterIdle(MangaReaderControlsAutoHideTest.kt:386)
+	... 55 trimmed
+Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.waitFor(MangaReaderControlsAutoHideTest.kt:52)
+	... 57 more
+
+INSTRUMENTATION_STATUS: test=readerControlsStartHiddenRevealAtCenterAndHideAfterIdle
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=continuousReaderCenterTapSurvivesScrollableChild
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=continuousReaderCenterTapSurvivesScrollableChild
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=spreadRotationAndDirectionKeepTheSelectedPhysicalPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=spreadRotationAndDirectionKeepTheSelectedPhysicalPage
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=eitherImageCanBeMarkedInRightToLeftSpread
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=eitherImageCanBeMarkedInRightToLeftSpread
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=sparseLocalPagesKeepOriginalPageAfterGapIsFilled
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=sparseLocalPagesKeepOriginalPageAfterGapIsFilled
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pageMarkCanBeRestoredAndOpenTheSameImageAfterFillingAGap
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderControlsAutoHideTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=pageMarkCanBeRestoredAndOpenTheSameImageAfterFillingAGap
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaReaderToolsUiTest:
+INSTRUMENTATION_STATUS: test=localLandscapeLargeTextKeepsArtworkAndEveryToolReachable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=7
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=localLandscapeLargeTextKeepsArtworkAndEveryToolReachable
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=normalReaderKeepsProgressAndMovesAdvancedActionsBehindMore
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=8
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=normalReaderKeepsProgressAndMovesAdvancedActionsBehindMore
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pureLocalReaderHidesBarsRejectsEdgeMenuAndCanSeek
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaReaderToolsUiTest
+INSTRUMENTATION_STATUS: current=9
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=pureLocalReaderHidesBarsRejectsEdgeMenuAndCanSeek
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaHandToolbarTest:
+INSTRUMENTATION_STATUS: test=leftAndRightSeekReopenAndRestoreDefault
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=10
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=leftAndRightSeekReopenAndRestoreDefault
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=shortLandscapeKeepsViewportAndScrollableToolsAccessible
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=11
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=shortLandscapeKeepsViewportAndScrollableToolsAccessible
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=diskReaderSharesHandAndListsOnlyDownloadedChapters
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandToolbarTest
+INSTRUMENTATION_STATUS: current=12
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=diskReaderSharesHandAndListsOnlyDownloadedChapters
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaNextUnreadUiTest:
+INSTRUMENTATION_STATUS: test=fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=13
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=fillsGapsWithinLocalCatalogAndKeepsExplicitChapterChoices
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=removedSelectionDoesNotOpenTheReplacementAtItsOldIndex
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=14
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=removedSelectionDoesNotOpenTheReplacementAtItsOldIndex
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaTurnControlsUiTest:
+INSTRUMENTATION_STATUS: test=edgeActionsSwipeOnlyRotationAndReopen
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=15
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=edgeActionsSwipeOnlyRotationAndReopen
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=16
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=diskReaderUsesTheSameBindingsAndKeepsTheCatalogModal
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=keyboardGamepadConflictsAndFocusedNote
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaTurnControlsUiTest
+INSTRUMENTATION_STATUS: current=17
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=keyboardGamepadConflictsAndFocusedNote
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaImageSettingsUiTest:
+INSTRUMENTATION_STATUS: test=onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=18
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=onlinePigmentsUseFiveStopsAndKeepOriginalPageAndRequest
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=offlineFilesRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=19
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=offlineFilesRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=combinedSettingsMatchTheWebCalibrationSwatch
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=20
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=combinedSettingsMatchTheWebCalibrationSwatch
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=21
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=offlineLongPageRemembersOnlyItsWorkAndPrivateVisitIsTransient
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=onlinePagedAndContinuousRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaImageSettingsUiTest
+INSTRUMENTATION_STATUS: current=22
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=onlinePagedAndContinuousRenderAndRestoreImageSettings
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPageBackgroundUiTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaPageBackgroundUiTest:
+INSTRUMENTATION_STATUS: test=localPageGuttersFollowTheDisplayedBitmapAndFixedChoice
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaPageBackgroundUiTest
+INSTRUMENTATION_STATUS: current=23
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=localPageGuttersFollowTheDisplayedBitmapAndFixedChoice
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaMagnifierUiTest:
+INSTRUMENTATION_STATUS: test=downloadedSurveyUsesProductionLoaderAndAuthenticatedImagePort
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: stream=Survey: defaultNetwork=none; observerControl=504; production=NETWORK; localCatalog=loopback; externalCacheOnly=504; reader/lens pixels verified
+
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=24
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=downloadedSurveyUsesProductionLoaderAndAuthenticatedImagePort
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=wideRightOpeningSpreadSwitchesSourceWhileHeldAndKeepsBothPages
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=25
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=wideRightOpeningSpreadSwitchesSourceWhileHeldAndKeepsBothPages
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=26
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=offlineLensRestoresFineSurveyGraduationsAbsentFromCoilPreview
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=nativeSizePageRejectsLetterboxAndStationaryCenterReleaseKeepsControlsHidden
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=27
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=nativeSizePageRejectsLetterboxAndStationaryCenterReleaseKeepsControlsHidden
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=28
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=continuousDragStaysAtScrolledOffsetAndQuickSwipeStillScrolls
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=29
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=pressStartingOnPlaceholderUsesPageDecodedBeforeLongPressTimeout
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=30
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=phonePagerMagnifiesPixelsAndReleasesOnCentralHotZoneWithoutTurning
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=30
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=phonePagerMagnifiesPixelsAndReleasesOnCentralHotZoneWithoutTurning
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=31
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=31
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=quickDoubleTapKeepsWholePageZoomWhenLensIsEnabled
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=32
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=bluePigmentCoversFineMarksFromOriginalRegion
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=32
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=bluePigmentCoversFineMarksFromOriginalRegion
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=33
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=33
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=httpDiskSnapshotRestoresFineGraduationsWithoutAnotherRequest
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=34
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=invertedLensPreservesColorThroughOriginalTileDecode
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaMagnifierUiTest
+INSTRUMENTATION_STATUS: current=34
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=invertedLensPreservesColorThroughOriginalTileDecode
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=35
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.OfflineMangaNextUnreadUiTest:
+INSTRUMENTATION_STATUS: test=failedImageDoesNotConsumeAnUnreadChapter
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=35
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=failedImageDoesNotConsumeAnUnreadChapter
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=36
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=removedSavedPageLeavesOtherDownloadedChaptersSelectable
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=36
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=removedSavedPageLeavesOtherDownloadedChaptersSelectable
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=37
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=controllerChapterStepAndMenuPreserveOfflineHistory
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=37
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=controllerChapterStepAndMenuPreserveOfflineHistory
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=38
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=chooseSameNumberedChapterByTranslationGroupFromDisk
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=38
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=chooseSameNumberedChapterByTranslationGroupFromDisk
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=39
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=switchingBetweenSameNamedEditionsDisplaysTheirOwnPixels
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=39
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=switchingBetweenSameNamedEditionsDisplaysTheirOwnPixels
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=40
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=40
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=corruptHistoryKeepsAdjacentNavigationAndCanBeRetriedInPlace
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=41
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=persistsOnlyVisitedChaptersAcrossReaderSessions
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=41
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=persistsOnlyVisitedChaptersAcrossReaderSessions
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=42
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=privateReaderKeepsDecodedPagesOutOfReadHistory
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=42
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=privateReaderKeepsDecodedPagesOutOfReadHistory
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=43
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=43
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=fileHistoryAcceptsKnownIdsAndUniqueLegacyLabelsWithoutInferringIndexRanges
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=44
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=legacyCursorReopensRecoveredVolumeAtSecondPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=44
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=legacyCursorReopensRecoveredVolumeAtSecondPage
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=45
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=diskDetailResumesSavedPageAndLetsReaderPickAnotherChapter
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=45
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=diskDetailResumesSavedPageAndLetsReaderPickAnotherChapter
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=46
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=largeIncompleteManifestOpensLastChapterFromDiskDetail
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: detail_cold_ms=440
+INSTRUMENTATION_STATUS: detail_return_ms=71
+INSTRUMENTATION_STATUS: last_page_ms=182
+INSTRUMENTATION_STATUS: sample_jpeg_sha256=53d4ce6af587fc15ac84f92c33f3beb887f4b7b8c9b046c7d891a5a729df1cff
+INSTRUMENTATION_STATUS: sampled_pss_kib=397349
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaNextUnreadUiTest
+INSTRUMENTATION_STATUS: current=46
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=largeIncompleteManifestOpensLastChapterFromDiskDetail
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=47
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.MangaHandsFreeUiTest:
+INSTRUMENTATION_STATUS: test=controllerUsesPhysicalRtlSpreadsAndReturnsFromRealMenus
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=47
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=controllerUsesPhysicalRtlSpreadsAndReturnsFromRealMenus
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=48
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=pagedBackgroundRestoreAndRecreateRequireExplicitRestartAtSavedPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=48
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=pagedBackgroundRestoreAndRecreateRequireExplicitRestartAtSavedPage
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=49
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=switchingModeKeepsPositionAndSettingsMenuOutlivesIdleHide
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=49
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=switchingModeKeepsPositionAndSettingsMenuOutlivesIdleHide
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=50
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=manualKeyTurnsOnlyOnceAndCatalogSelectionStaysIdle
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=50
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=manualKeyTurnsOnlyOnceAndCatalogSelectionStaysIdle
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=51
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=continuousScrollMovesWithinTheFinalSheetAndCenterRemainsATap
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=51
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=continuousScrollMovesWithinTheFinalSheetAndCenterRemainsATap
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=52
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=rtlSpreadsWaitOneIntervalAdvanceBySpreadAndStopAtOddFinalPage
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=52
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=rtlSpreadsWaitOneIntervalAdvanceBySpreadAndStopAtOddFinalPage
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=53
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=controllerScrollsWithinTallImagesAndStopsAtTheChapterBoundary
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.MangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=53
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=controllerScrollsWithinTallImagesAndStopsAtTheChapterBoundary
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=54
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.OfflineMangaHandsFreeUiTest:
+INSTRUMENTATION_STATUS: test=pressDragAndDoubleTapInterruptMotionWithoutLosingManualZoom
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=54
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=pressDragAndDoubleTapInterruptMotionWithoutLosingManualZoom
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=55
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=backgroundChapterActionsAndBothBackPathsRequireExplicitRestart
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=55
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=backgroundChapterActionsAndBothBackPathsRequireExplicitRestart
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=56
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=finalLongSheetScrollsToItsBottomAndStaysInTheChapter
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.OfflineMangaHandsFreeUiTest
+INSTRUMENTATION_STATUS: current=56
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=finalLongSheetScrollsToItsBottomAndStaysInTheChapter
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.NovelJumpHistoryUiTest
+INSTRUMENTATION_STATUS: current=57
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.NovelJumpHistoryUiTest:
+INSTRUMENTATION_STATUS: test=controllerPagesChaptersAndJumpBackUseDistinctActions
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.NovelJumpHistoryUiTest
+INSTRUMENTATION_STATUS: current=57
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=57
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=controllerPagesChaptersAndJumpBackUseDistinctActions
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 208.201
+There was 1 failure:
+1) readerControlsStartHiddenRevealAtCenterAndHideAfterIdle(com.webnovel.mobile.MangaReaderControlsAutoHideTest)
+java.lang.AssertionError: Printing with useUnmergedTree = 'false'
+Node #2 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+ |-Node #355 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+   IsTraversalGroup = 'true'
+    |-Node #505 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+      Focused = 'true'
+      CustomActions = '[CustomAccessibilityAction(label=显示阅读工具, action=com.webnovel.mobile.MangaScreensKt$MangaReaderScreen$21$$ExternalSyntheticLambda11@6232217)]'
+      Actions = [RequestFocus]
+       |-Node #506 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px, Tag: 'manga_pager'
+         IsTraversalGroup = 'true'
+         HorizontalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=1080.0, reverseScrolling=false)'
+         CollectionInfo = 'androidx.compose.ui.semantics.CollectionInfo@856e641'
+         Actions = [ScrollBy, ScrollByOffset, PageLeft, PageRight, IndexForKey, ScrollToIndex, GetScrollViewportLength]
+          |-Node #512 at (l=0.0, t=128.0, r=1080.0, b=2337.0)px
+            ContentDescription = '[第 1 页]'
+            Role = 'Image'
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.waitFor(MangaReaderControlsAutoHideTest.kt:54)
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.readerControlsStartHiddenRevealAtCenterAndHideAfterIdle(MangaReaderControlsAutoHideTest.kt:386)
+	... 55 trimmed
+Caused by: androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 10000 ms
+	at androidx.compose.ui.test.AndroidComposeUiTestEnvironment$AndroidComposeUiTestImpl.waitUntil(ComposeUiTest.android.kt:441)
+	at androidx.compose.ui.test.junit4.AndroidComposeTestRule.waitUntil(AndroidComposeTestRule.android.kt:306)
+	at com.webnovel.mobile.MangaReaderControlsAutoHideTest.waitFor(MangaReaderControlsAutoHideTest.kt:52)
+	... 57 more
+
+FAILURES!!!
+Tests run: 57,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

@@ -274,6 +274,7 @@ class MangaReleasePreferenceDeviceTest {
         // The full catalog still includes the English and alternate releases between these slots.
         for (key in listOf("a2", "b3")) {
             controls()
+            ui.openMangaReaderTools()
             val button = ui.onNodeWithTag("manga_next_unread")
             await("下一条未读可用") { runCatching { button.performScrollTo().assertIsEnabled() }.isSuccess }
             button.performClick()

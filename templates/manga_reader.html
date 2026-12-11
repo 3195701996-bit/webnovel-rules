@@ -112,12 +112,25 @@ body[data-manga-matte] :is(.chap-banner, .ch-nav, .page-ph, .img-placeholder, .p
 .toc-item.dl .toc-dl { float:right; color:var(--green); font-size:.72rem; }
 /* ── R19: 阅读模式(滚动/单页/双页) + 亮度设置 ── */
 .settings-wrap { position:relative; }
-.settings-panel { position:absolute; top:calc(100% + 8px); right:0; width:230px;
+.settings-panel { position:absolute; top:calc(100% + 8px); right:0;
   background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px;
-  box-shadow:0 8px 30px rgba(0,0,0,.5); z-index:200; padding:12px; display:none; }
+  box-shadow:0 8px 30px rgba(0,0,0,.5); z-index:200; padding:12px; display:none;
+  box-sizing:border-box; width:min(24rem, calc(100vw - 24px));
+  max-height:calc(100dvh - 96px - env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain; }
 .settings-panel.show { display:block; }
+.settings-panel h3 { font-size:.9rem; margin:1rem 0 .5rem; padding-top:.75rem; border-top:1px solid var(--border); }
+.settings-panel h3:first-of-type { margin-top:0; padding-top:0; border-top:0; }
+.settings-panel :is(button,select,summary) { min-height:44px; }
+.settings-panel :is(input,select) { min-width:0; max-width:100%; font:inherit; }
+.settings-panel .st-row { flex-wrap:wrap; }
+.settings-panel .st-row .st-label { white-space:normal; }
+.settings-panel .st-opt { min-width:0; }
+.settings-panel .st-btn { overflow-wrap:anywhere; }
+.settings-panel .settings-finish { display:flex; justify-content:flex-end; padding-top:.75rem; border-top:1px solid var(--border); }
+.settings-panel .settings-finish button { padding-inline:1rem; }
 .reader-top:has(.settings-panel.show) { z-index:80; }
 #settings-panel.editing-image > :not(.image-settings) { display:none !important; }
+#settings-panel.editing-image { max-height:min(calc(100dvh - var(--reader-toolbar-space, 96px) - env(safe-area-inset-bottom)), max(160px, calc(50dvh - var(--reader-toolbar-space, 96px)))); }
 .image-settings[hidden] { display:none; }
 .image-navigation { display:flex; justify-content:space-between; gap:8px; border-top:1px solid var(--border); padding-top:8px; }
 .image-navigation button, #image-settings-open { min-height:40px; }
@@ -263,8 +276,9 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
   </div>
   <div class="settings-wrap">
     <button class="nav-btn" id="settings-btn" aria-controls="settings-panel" aria-expanded="false" onclick="toggleSettings()" title="阅读设置" aria-label="阅读设置">⚙</button>
-    <div class="settings-panel" id="settings-panel">
+    <div class="settings-panel" id="settings-panel" role="region" aria-label="漫画阅读设置">
       <div id="reader-full-title"></div>
+      <h3>操作与布局</h3>
       <div class="st-row"><label for="toolbar-hand">操作栏位置</label>
         <select id="toolbar-hand" aria-describedby="toolbar-scope">
           <option value="system">系统默认</option><option value="left">左手</option><option value="right">右手</option>
@@ -275,6 +289,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
       </div>
       <small id="toolbar-scope">适用于本浏览器的所有漫画。</small>
       <div class="compact-action" id="reader-zoom-row"><span class="st-label">页面缩放</span></div>
+      <h3>画面与导读</h3>
       <div class="st-row"><span class="st-label">漫画画面</span>
         <button type="button" id="image-settings-open" class="st-btn" aria-expanded="false"
           aria-controls="image-settings" onclick="setImageSettingsView(true)">图像显示</button>
@@ -309,6 +324,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
           <button class="st-btn" data-direction="ltr" onclick="setBookDirection('ltr')">左开</button>
         </div>
       </div>
+      <h3>加载与自动阅读</h3>
       <div class="st-row"><label class="st-label" for="prefetch-pages">本章预读</label>
         <select id="prefetch-pages" onchange="setPrefetchPages(this.value)">
           <option value="0">0 页（仅可见页）</option><option value="2" selected>2 页</option>
@@ -398,6 +414,8 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
       <div class="compact-action" id="reader-download-row"></div>
       <label class="st-row">手柄导航 <input type="checkbox" id="reader-gamepad" aria-describedby="gamepad-help" checked></label>
       <small id="gamepad-help">按键并松开以唤醒手柄。方向键或左摇杆翻页，左右随横向阅读方向，上下按页序。LB / RB 切话。A 打开目录，上下选择，A 阅读选中话，B / Back 返回。</small>
+      <div class="settings-finish"><button type="button" class="st-btn" id="settings-close"
+        onclick="toggleSettings(); document.getElementById('settings-btn').focus()">完成</button></div>
     </div>
   </div>
   <button class="nav-btn" id="reader-download" onclick="downloadCurrent()" aria-label="下载本话" title="下载本话">↓<span class="action-label">下载本话</span></button>
