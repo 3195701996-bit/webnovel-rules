@@ -21,7 +21,7 @@ function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
     return caret && {node:caret.startContainer, offset:caret.startOffset};
   }
 
-  function visibleRun(node, offset, p, box, deadline) {
+  function* visibleRun(node, offset, p, box) {
     const range = document.createRange();
     const value = node.data;
     let left = offset, count = 0;
@@ -46,13 +46,15 @@ function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
     // Range geometry on a very large text node can be expensive. Keep the
     // main thread available even when only a short excerpt fits this sample.
     const limit = value.length > 32768 ? 48 : 160;
-    while (left > 0 && count < limit / 2 && performance.now() < deadline) {
+    while (left > 0 && count < limit / 2) {
+      yield;
       const previous = left - (/[\uDC00-\uDFFF]/.test(value[left - 1]) ? 2 : 1);
       if (!visible(previous, left)) break;
       left = previous;
       ++count;
     }
-    while (right < value.length && count < limit && performance.now() < deadline) {
+    while (right < value.length && count < limit) {
+      yield;
       const next = right + (value.codePointAt(right) > 0xffff ? 2 : 1);
       if (!visible(right, next)) break;
       right = next;
@@ -72,11 +74,10 @@ function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
     return count;
   }
 
-  function snapshot() {
-    const deadline = performance.now() + 10;
+  function* measurePassages() {
     const ch = chapter();
     const body = paper.querySelector('.reader-flow > .body');
-    if (!foreground() || !ch?.revision || !ch.url || !body) return null;
+    if (!ch?.revision || !ch.url || !body) return null;
     const flow = body.parentElement.getBoundingClientRect();
     const view = window.visualViewport;
     const left = Math.max(flow.left, view?.offsetLeft ?? 0);
@@ -87,13 +88,13 @@ function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
     const box = {left, top, right, bottom};
     const passages = new Map();
     for (let y = top + 2; y < bottom && passages.size < 12; y += 18) {
-      if (performance.now() >= deadline) break;
       for (const x of [(left + right) / 2, left + 4, right - 4]) {
+        yield;
         const p = document.elementFromPoint(x, y)?.closest('p[data-recap-paragraph]');
         if (p?.parentElement !== body || passages.has(p)) continue;
         const caret = caretAt(x, y);
         if (caret?.node.nodeType !== Node.TEXT_NODE || !p.contains(caret.node)) continue;
-        const run = visibleRun(caret.node, caret.offset, p, box, deadline);
+        const run = yield* visibleRun(caret.node, caret.offset, p, box);
         if (!run) continue;
         const paragraph = Number(p.dataset.recapParagraph), projection = projectionAt(paragraph);
         if (p.textContent !== projection.text) continue;
@@ -108,6 +109,21 @@ function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
     }
     return passages.size ? {chapter_url:ch.url, revision:ch.revision,
       passages:[...passages.values()].sort((a, b) => a.paragraph - b.paragraph)} : null;
+  }
+
+  async function snapshot(current) {
+    const scan = measurePassages();
+    // A layout flush can consume a whole slice before the first glyph. Resume
+    // the same scan next frame only while its original reading view is active.
+    while (current === generation && foreground()) {
+      const deadline = performance.now() + 10;
+      do {
+        const step = scan.next();
+        if (step.done) return step.value;
+      } while (performance.now() < deadline);
+      await new Promise(requestAnimationFrame);
+    }
+    return null;
   }
 
   function confirmed(first, second) {
@@ -128,15 +144,13 @@ function bindNovelRecapReader({key, paper, chapter, projectionAt, previewing}) {
     clearTimeout(timer);
     if (document.hidden || !document.hasFocus()) return;
     const current = generation;
-    timer = setTimeout(() => {
-      const first = snapshot();
-      if (!first) return;
+    timer = setTimeout(async () => {
+      const first = await snapshot(current);
+      if (!first || current !== generation) return;
       timer = setTimeout(async () => {
         if (current !== generation || sending) return;
-        // The time budget can produce different lengths. Only their actual
-        // intersection was seen at both ends of the uninterrupted dwell.
-        const body = confirmed(first, snapshot());
-        if (!body || body === lastSent) return;
+        const body = confirmed(first, await snapshot(current));
+        if (current !== generation || !body || body === lastSent) return;
         sending = true;
         try {
           const response = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json'}, body});

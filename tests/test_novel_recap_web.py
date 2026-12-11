@@ -223,3 +223,29 @@ def test_slow_chapter_jump_does_not_record_departure_while_waiting(shelf):
     assert len(held) == 1 and sent == []
     recorded(page, lambda: held[0].continue_())
     assert [e["quote"] for e in recap(page, base, key)["entries"]] == [LAST]
+
+
+def test_visible_passage_after_slow_layout_on_chapter_change(shelf):
+    base, page, add = shelf
+    key = add([FIRST, SKIPPED, LAST])
+    recorded(page, lambda: page.goto(f"{base}/reader/{key}?ch=1"))
+    # Charge real flow and glyph measurements against the JS clock. Either a
+    # layout flush or a glyph hit test can use up a frame's sampling budget.
+    page.evaluate("""() => {
+      let cost = 0;
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + cost;
+      const flowBounds = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function() {
+        if (this.matches('#paper .reader-flow')) cost += 15;
+        return flowBounds.call(this);
+      };
+      const glyphRects = Range.prototype.getClientRects;
+      Range.prototype.getClientRects = function() {
+        if (this.startContainer.parentElement?.closest('#paper .body')) cost += 15;
+        return glyphRects.call(this);
+      };
+    }""")
+    report = recorded(page, lambda: page.locator('#chapter-list [data-ch-idx="3"]').click())
+    assert report["passages"] == [{"paragraph": 0, "start": 0, "end": len(LAST)}]
+    assert [(e["index"], e["quote"]) for e in recap(page, base, key)["entries"]] == [(1, FIRST), (3, LAST)]
