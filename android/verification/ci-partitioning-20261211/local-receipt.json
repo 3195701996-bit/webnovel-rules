@@ -1,0 +1,26 @@
+{
+  "collected": 4809,
+  "selected": [
+    2571,
+    2238
+  ],
+  "overlap": 0,
+  "omitted": 0,
+  "kind": "collection-only; not full test execution",
+  "focused_tests": {
+    "passed": 30,
+    "failed": 0,
+    "skipped": 0
+  },
+  "inventory_sha256": {
+    "1": "af6e985df1cdc54bbced574fce3a8b1ec2c2108998d5503ea4c5937270bde9ca",
+    "2": "10975a88f9c14a8cb38d0047ffa45eaae859d2f303b733e0d2ecb756609a1947"
+  },
+  "source_sha256": {
+    "tools/pytest_ci_shard.py": "b4a9ec0ed9aacafb36e7d4483462186c17e9ab137d1fa05fd903ab55abbe6cfe",
+    "tools/check_ci_test_inventory.py": "6f63268db6784ffff8c9b44578eb55fca71a08c7a4897f1de8a0d69b520e49f5",
+    "tests/test_ci_test_inventory.py": "eaab432c0c3d17918b566ef32a6b4922b66f1aa12cf0da51498073546683c21c",
+    "tests/test_mihon_import.py": "efa670342bb63d7985ddef0cd8a6cc46115e8423c08041ba0a3b6251ad2c16ca",
+    ".github/workflows/ci.yml": "e39fdf17afbd2dec7d46e2b9ef0007561aa5d8baf2ab4224fa68529b5365a643"
+  }
+}

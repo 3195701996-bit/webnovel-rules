@@ -16,12 +16,13 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The full suite, including real browser flows, takes about 20 minutes locally.
+    # Preserve file fixtures/order; test-completeness checks the full partition union.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+        shard: [1, 2]
 
     steps:
       - uses: actions/checkout@v7
@@ -98,7 +99,12 @@ jobs:
           WR_TEST: "1"
           WR_DISABLE_BACKGROUND: "1"
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest tests/ -o addopts='' -q -p no:cacheprovider --timeout=120
+        run: >-
+          python -m pytest tests/ -o addopts='' -q -p no:cacheprovider
+          -p tools.pytest_ci_shard --ci-shard ${{ matrix.shard }}/2
+          --ci-results "$RUNNER_TEMP/pytest-results"
+          --junitxml="$RUNNER_TEMP/pytest-results/results.xml"
+          --timeout=120 --tb=short --durations=25 -ra
 
       - name: API smoke checklist (real server, key endpoints)
         run: python tools/smoke_api.py
@@ -110,6 +116,33 @@ jobs:
             git status --porcelain
             exit 1
           fi
+
+      - name: Preserve complete inventory and immediate failure evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pytest-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/pytest-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  test-completeness:
+    if: always()
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: pytest-*
+          path: ${{ runner.temp }}/pytest-inventories
+      - name: Require complete, disjoint and successful full collections
+        run: >-
+          python tools/check_ci_test_inventory.py "$RUNNER_TEMP/pytest-inventories"
+          --versions 3.11 3.12 --count 2 --revision "$GITHUB_SHA"
 
   android-compile:
     runs-on: ubuntu-latest

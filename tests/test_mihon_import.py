@@ -144,7 +144,8 @@ def test_changed_backup_or_catalog_aborts_before_writing(library):
     assert list(root.rglob("*.json")) == [catalog]
 
 
-@pytest.mark.parametrize("raw", [b"data", BACKUP[:-5], gzip.compress(b"\x0a\x06\x08")])
+@pytest.mark.parametrize("raw", [b"data", BACKUP[:-5], gzip.compress(b"\x0a\x06\x08")],
+                         ids=["unknown-container", "truncated-gzip", "malformed-protobuf"])
 def test_broken_file_does_not_modify_library(library, raw):
     client, root = library
     assert upload(client, "preview", raw=raw).status_code == 400
@@ -156,7 +157,7 @@ def test_broken_file_does_not_modify_library(library, raw):
     (BACKUP[:-5], "无法读取压缩备份"),
     (gzip.compress(b"\x28\x01"), "没有可识别的漫画书目"),
     (gzip.compress(b"\x0a\x02\x28\x01"), "未识别到作品标题或地址"),
-])
+], ids=["unsupported-zip", "truncated-gzip", "no-comics", "missing-title-and-url"])
 def test_unknown_container_or_message_never_imports_zero_books(library, raw, error):
     client, root = library
     for action in ("preview", "apply"):
