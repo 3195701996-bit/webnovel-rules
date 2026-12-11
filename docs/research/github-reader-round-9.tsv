@@ -1,0 +1,615 @@
+repo	github_id	stars	language	archived	pushed_at	queries	already_in_round8	match_basis	round8_table	verified_sha	verified_files	description
+TortugaPower/BookPlayer	63518857	2296	Swift		2026-12-02	T08	是	数字 ID	round-8 主表	50b7e7d1b8cb53113f976234428faed41c1c1783	README.md	Player for your DRM-free audiobooks
+nazdridoy/kokoro-tts	916766950	2061	Python		2026-08-22	T16	是	数字 ID	round-8 主表			A CLI text-to-speech tool using the Kokoro model, supporting multiple languages, voices (with blending), and various input formats including EPUB books and PDF documents.
+datawhalechina/agentic-rl-lab	1290768088	1656	Python		2026-12-01	T07	是	数字 ID	round-8 主表			Reproducing and studying RL algorithms for LLM agents, including GRPO, GSPO, DAPO, OPD, Search-R1, ReTool, ALFWorld and beyond.
+ttop32/MouseTooltipTranslator	324027147	1388	JavaScript		2026-11-14	T16	是	数字 ID	round-8 主表			Mouseover Translate Any Language At Once - Chrome Extension: PDF Translator, EBOOK, EPUB, OCR, TTS, NETFLIX, YOUTUBE DUAL SUBTITLES, GOOGLE DOCS, AI, VIEWER, GMAIL, WRITING, IMAGE,
+WhiskeyCoder/Qwen3-Audiobook-Converter	1141299888	1116	Python		2026-04-07	T16	否	—	—			Convert PDFs, EPUBs, DOCX, DOC, and TXT files into high-quality audiobooks using **Qwen3 TTS Voice Model** - an open-source voice synthesis system that excels at natural speech gen
+dengxibo/sumatrapdf-plus	1274967178	1034	C		2026-12-02	T16	是	全名兜底	round-8 主表			SumatraPDF fork: Chinese EPUB/MOBI, smart PDF dark mode, OCR, TTS, offline dictionary.
+aedocw/epub2tts	603215482	958	Python		2026-02-08	T16	是	数字 ID	round-8 主表			Turn an epub or text file into an audiobook
+richardr1126/openreader	918541572	609	TypeScript		2026-12-02	T16	是	全名兜底	round-8 主表			An open-source read-along document reader server with high-quality TTS options, synchronized highlighting, and audiobook export for EPUB, PDF, DOCX, TXT, and MD.
+prakharsr/audiobook-creator	930948415	536	Python		2025-11-17	T16	否	—	—			Audiobook Creator is an app that converts books (EPUB, PDF, TXT etc.) into fully voiced audiobooks with intelligent character voice attribution. It uses LLMs and Kokoro/Orpheus TTS
+HuangAntimony/Hoshi-Reader-Android	1223703779	521	Kotlin		2026-11-24	T16	是	全名兜底	round-8 主表			Hoshi Reader Android: Japanese EPUB reader with Yomitan lookup, Anki mining, audiobook read-along, text-to-speech(TTS), and e-ink support.
+AppFuton/Futon	1111804391	501	Kotlin		2026-12-02	T14,T15	否	—	—			Manga and novel reader for Android
+JeremiahM37/librarr	1161040897	313	Go		2026-11-25	T07	是	全名兜底	round-8 主表			Self-hosted book, audiobook, and manga search + download manager. 13 search sources, Torznab API, OPDS feed, request workflow, 4 download clients. The missing *arr for books.
+allaboutduncan/clu-comics	910532129	312	Python		2026-12-01	T13	是	全名兜底	round-8 主表			Self-hosted comic library manager — bulk CBR to CBZ conversion, CBZ editing, ComicInfo.xml metadata, download automation, track your reading, and user accounts to share with others
+ranobe-org/ranobe	578694750	271	Java		2026-11-15	T12	是	全名兜底	round-8 主表			A simple extensible light novel reader
+anansi-project/comicinfo	435807980	246			2026-06-23	T13	否	—	—	99e1453a163c777b4b5320a68732f6f133ac7918	CHANGELOG.md;DOCUMENTATION.md;README.md	ComicInfo.xml's new home
+aedocw/epub2tts-edge	785965816	216	Python		2025-01-16	T16	否	—	—			epub2tts-edge uses Microsoft Edge cloud-based TTS to create a full featured audiobook m4b from an epub or text file
+rafael1mc/epub-tts	903438566	216	Go		2025-01-02	T16	否	—	—			Create audio files from ePUB.
+jettbrains/-L-	218151890	177			2021-08-18	T11	是	数字 ID	round-8 主表			W3C Strategic Highlights  September 2019  This report was prepared for the September 2019 W3C Advisory Committee Meeting (W3C Member link). See the accompanying W3C Fact Sheet — Se
+yzfly/LightRead	1289796105	167	TypeScript		2026-11-29	T16	是	全名兜底	round-8 主表			轻阅 LightRead · 免费开源的全格式电子书阅读器 Free open-source ebook reader: EPUB / PDF / MOBI / AZW3 / FB2 / TXT / DjVu / 漫画 · 点睛阅读、打字机等多种阅读模式 · 听书 TTS · PDF 对照翻译 · Windows / macOS / Linux / Andr
+longluo/EbookReader	392237606	155	Java		2022-07-09	T16	是	数字 ID	round-8 主表			The EbookReader Android App. Support file format like epub, pdf, txt, html, mobi, azw, azw3, html, doc, docx,cbz, cbr.  Support tts.
+Phnem/Vetro	1137282151	139	Kotlin		2026-12-02	T08	否	—	—			A simple project for local storage of your watchlist: movies, TV shows, anime, and anything else you want
+karaoke-studio/StrangeUtaGame	1211491378	138	Python		2026-12-01	T08	否	—	—			一款由RhythmicaLyrics启发的打轴软件,Half-Vibecoding开发
+tsundoku-otaku/tsundoku	1110846404	129	Kotlin		2026-12-02	T15	是	全名兜底	round-8 主表			Free and open source novel and manga reader for Android
+jim0x/manga-lib-epub-bridge	1283317618	120	HTML		2026-12-02	T12	是	全名兜底	round-8 主表			Download Manga & Light Novels to EPUB & PDF 2026 – LibSaver
+Gent8/Taison	1079314421	120	Kotlin	yes	2026-08-02	T14	否	—	—			Free and open source manga reader for Android
+HnDK0/NoveLA	1103493123	116	Kotlin		2026-11-23	T12,T16	是	全名兜底	round-8 主表			Free Android reader for web novels, light novels, ranobe, webtoons & EPUB, FB2. 25+ sources, built-in Google/Gemini translator, TTS, offline reading, Cloudflare bypass. Alternative
+bust4cap/epub2cbz	850620078	110	C#		2026-11-24	T13	是	数字 ID	round-8 主表			C# program to extract .epub Manga and Comic ebooks into .cbz files, including a ComicInfo.xml file with chapter info, reading direction and more.
+pewaru-333/ShikiApp	828175152	103	Kotlin		2026-11-29	T12	否	—	—			Неофициальное мобильное приложение Shikimori
+hanxi/epub2mp3	1037090564	92	Python		2025-08-19	T16	是	数字 ID	round-8 主表			这是一个使用 Microsoft Edge TTS 服务将 EPUB 电子书转换为 MP3 音频文件的工具。
+aedocw/epub2tts-chatterbox	1001170007	85	Python		2026-10-29	T16	否	—	—			Create audiobooks from epub or text files using chatterbox-ttx
+xujialiu/Zotero-OpenReader	1342977758	82	JavaScript		2026-12-02	T10	是	数字 ID	round-8 主表			Text-to-speech for Zotero 10: more voices, word and sentence highlighting at once in your own colors, speed and navigation shortcuts, one voice across documents, settings backup an
+mirshapovalovak/YouTube-View-Bot	901791438	80			2025-10-10	T08	否	—	—			YouTube Booster is a tool designed to promote your YouTube channel, helping you increase views, engagement, and audience growth.
+NguyenSiTrung/VieNeuTTSApp	1347227766	76	Python		2026-12-02	T16	是	数字 ID	round-8 主表			Cross-platform, fully-offline Vietnamese/English text-to-speech desktop workstation powered by VieNeu-TTS v3 Turbo (ONNX/CUDA, Voice Cloning, EPUB Audiobooks, PySide6/QML)
+lxpio/omnigram	671111295	75	Dart		2026-09-15	T16	是	数字 ID	round-8 主表			Omnigram is a Flutter-based file reader and audiobook . It accommodates  EPUB and PDF and offers audiobook functionality, supporting TTS model and other AI chat technologies for en
+zeroma25/ranobelib-downloader	1026737547	71	Python		2026-11-27	T12	否	—	—			Программа для скачивания новелл с сайта ranobelib.me
+Taraflex/ranobe-ebook-loader	162556973	62	TypeScript		2022-04-27	T12	是	数字 ID	round-8 主表			Юзерскрипт для скачивания книг (fb2, epub) c https://ранобэ.рф/ , https://ranobes.com/ , https://tl.rulate.ru/ , https://jaomix.ru/
+nubesurrealista/Kumo	1018235239	59	Kotlin	yes	2026-08-20	T14	是	全名兜底	round-8 主表			A fork of Mihon with small custom changes and patches from other forks.
+adnjoo/kokoro-epub	1011605393	54	Python		2025-12-29	T16	否	—	—			converts EPUBs to MP3s/M4Bs using kokoro tts
+xyrlsz/XCimoc	888530826	50	Java		2026-11-14	T14	否	—	—			XCimoc 漫画阅读器，拥有众多漫画源，支持下载漫画和导出漫画
+ivanvit100/DownloadLib	1107927883	49	JavaScript		2026-11-17	T12	是	全名兜底	round-8 主表			DownloadLib — это расширение для браузера, позволяющее скачивать мангу с порталов MangaLib и RanobeLib в форматах FB2, EPUB, MOBI, PDF, TXT и JPEG.
+krruzic/libgen-opds	800829945	47	Go		2025-01-02	T07	是	全名兜底	round-8 主表			"A Library Genesis and OPDS ""bridge"". You can search and download books on LibGen via KOReaders OPDS Search. Most read lists from GoodReads are also parsed, and allow you to directl"
+aedocw/epub2tts-kokoro	933872648	47	Python		2026-06-26	T16	否	—	—			epub2tts-kokoro is a free and open source python app to easily create a full-featured audiobook from an epub or text file using realistic text-to-speech using Kokoro.
+shemanaev/inpxer	530260933	46	Go		2025-02-05	T07	是	全名兜底	round-8 主表			OPDS and web server for .inpx libraries with full-text search.
+gnoemes/Shimori	213210354	46	Kotlin		2025-05-27	T12	否	—	—			Work-in-progress Android/Desktop app for shikimori & more
+D3voz/audiobook-maker-pro	1070960803	42	Python		2026-07-18	T16	否	—	—			Fast, self-contained desktop audiobook creator with optimized local Chatterbox TTS, voice cloning, EPUB/PDF/TXT support, and optional TTS-WebUI API mode.
+joyeli/Yakuyomi	1257394751	39	Kotlin		2026-11-30	T14	否	—	—	582d61bd843b4f13670e3904b75f670ab4dc880d	README.md;README_zh.md;i18n/README.md	A manga reader with on-device AI translation — a mihon fork powered by yakuyomi-engine: detection, OCR and text removal run on device (all NCNN, CPU), translation via cloud LLM. An
+Yuneko-dev/Nekori	1312768983	39	Kotlin		2026-11-29	T15	否	—	—			Free and open source novel reader for Android
+khimaros/autiobook	1140847535	37	Python		2026-08-13	T16	否	—	—			convert epub files to audiobooks using qwen3-tts or with any openai compatible text-to-speech endpoint
+Capster/node-shikimori	82473668	36	TypeScript		2025-05-08	T12	否	—	—			🔌 TypeScript wrapper for the Shikimori API
+funway/audible-epub3-maker	1030090968	34	Python		2026-05-31	T16	是	数字 ID	round-8 主表			Generate audiobooks from plain EPUB files in EPUB 3 Media Overlays format (SMIL) using high-quality TTS engines like Azure and Kokoro.
+eezd/EhFavDL	749887677	32	Python		2026-10-01	T13	否	—	—			Download e-hentai/exhentai.org favorites, supporting Komga/LANraragi. Create .cbz And ComicInfo.xml
+dongkkase/BookManager	1256938513	31	JavaScript		2026-12-02	T13	是	全名兜底	round-8 主表			BookManager는 만화책/전자책/오디오북 파일을 정리하고, 압축 구조·파일명·메타데이터를 관리하는 Windows/macOS용 데스크톱 앱입니다.(comic cbz/zip, epub/pdf, mp3, comicinfo.xml)
+gfrangiamone/audiobook-maker	1164839024	31	Python		2026-12-02	T16	是	数字 ID	round-8 主表			Web tool to convert epub or txt book in audiobook via edge_tts lib
+yetisoldier/Hiby-R1-Audiobook-Mod	1256074097	30	C		2026-10-21	T08	否	—	—			
+xnohat/thereader	198100351	30	PHP		2019-08-12	T16	是	数字 ID	round-8 主表			Ebook PDF and Epub voice reader by using TTS based on Google TTS Unofficial API
+izum-vinipuhov/Izum-StoryFlow	1338878533	29	TypeScript		2026-10-26	T07,T16	是	数字 ID	round-8 主表			Izum StoryFlow is an open‑source cross‑platform ebook reader (Next.js/Tauri v2) supporting EPUB, PDF, MOBI, FB2, TXT, MD. Features: scroll/page modes, search, bookmarks, annotation
+chmouel/liseur-sync	1329730694	29	Go		2026-11-30	T10	是	全名兜底	round-8 主表			Self-hostable reading-position sync and statistics server for Liseur, KOReader, and friends
+resonada/resonada	1393832647	27			2026-11-25	T08	否	—	—			A bit-perfect, high-fidelity music player for Android. Features a native USB-DAC audio engine for bit-exact lossless playback, real-time audio analysis, parametric EQ/DSP, synced l
+dark-person/ComicInfo-Parser	723741536	27	Go		2026-11-29	T13	否	—	—			A simple GUI for making ComicInfo.xml.
+OrbitMPGH/Maki	1293806445	27	C#		2026-12-02	T13	是	数字 ID	round-8 主表			Self-hosted manga collection manager and reader. Auto-monitors sources for new chapters, downloads them, and packages into CBZ+ComicInfo.xml. Can be read via built-in reader, Kavit
+brandonzorn/Nlight	424609068	26	Python		2026-10-31	T12	是	数字 ID	round-8 主表			Application for watching anime, reading manga/light novels writen with python and PySide6
+nikhilprasanth/Auris	1230549659	26	Python		2026-07-21	T16	是	数字 ID	round-8 主表			Offline audiobook reader for EPUB, PDF, and TXT with local OmniVoice TTS, character voices, and synced highlighting.
+Zykrave/aniyomi-Kuro	1325158374	25	Kotlin	yes	2026-08-13	T14	否	—	—			An app for manga and anime
+bennybar/kitzi_abs_player	1049098223	24	Kotlin		2026-12-01	T08	否	—	—	346febde144190176ad7693b82e2679e47bf2a2b	README.md;REWRITE.md;ios/WATCH_FIXES.md	audiobookshelf flutter client
+Fundaments-Work/Theorem	1147956325	22	TypeScript		2026-12-01	T16	是	数字 ID	round-8 主表			Theorem — free, open-source, local-first reading app. Read EPUB, PDF, MOBI, CBZ, RSS. Highlight, annotate, TTS, vocabulary builder, P2P sync, Markdown export for Obsidian/Logseq. B
+Ambro86/Sonarpad	1122648293	21	Rust		2026-11-30	T05,T16	否	—	—			Modern Notepad in Rust: read PDF/EPUB/DOCX, play MP3 audiobooks, create audiobooks with high-quality TTS, and manage bookmarks.
+HnDK0/MiruTime	1414144384	21	Kotlin		2026-12-02	T12,T16	是	全名兜底	round-8 主表			Open-source Android reader for novels, manga and video: Lua-plugin sources, in-reader LLM translation, TTS with background playback, offline downloads, EPUB/FB2 library.
+cpttripzz/Chatterblez	1006036907	20	Python		2026-09-07	T16	否	—	—			Generate audiobooks from pdf or epub using Next-gen AI Chatterbox-tts from Resemble-AI
+FelixSiegel/itagger	1016371788	18	Python		2026-07-21	T13	是	全名兜底	round-8 主表			Commandline tool for generating ComicInfo.xml metadata files for manga using the AniList API. Perfect for Komga, Kavita, and other comic readers.
+Saud-97/taihon	1312995602	18	Kotlin		2026-11-17	T14	否	—	—	a917ea5ad1cf9968aec5d4241b3472c7a3ae55f4	CHANGELOG.md;README.md;i18n/README.md	Taihon is a fast, highly customizable Mihon fork and Tachiyomi alternative. It is a free and open-source manga reader for Android built for speed.
+daniel-pimenta-cc/ledor	1210481230	18	Dart		2026-11-05	T16	是	数字 ID	round-8 主表			Ledor — open-source speed reader: RSVP with ORP highlighting, e-reader, scroll & TTS modes. EPUB + web articles, reading stats, optional Drive sync. Flutter · Android/Linux. Words 
+KeloYuan/Origo-Reader	1157767140	18			2026-05-10	T16	是	数字 ID	round-8 主表			📚 小元读书 — An elegant cross-platform ebook reader built with Flutter & Rust. EPUB, PDF, TXT with smart pagination, TTS, WebDAV sync.
+AFK-Goblin/BusTAudioBooks	1291199182	17	JavaScript		2026-10-23	T08	否	—	—			BusTAudioBooks is a Stremio addon that searches for audiobooks and resolves playable or downloadable links directly through your TorBox account. There are no shared databases or se
+dongkkase/ComicZIP_Optimizer	1178726605	17	Python		2026-08-18	T13	是	全名兜底	round-8 主表			A smart GUI optimizer for comic/manga collectors. Easily auto-match metadata(ComicInfo.xml) via AI, convert to WebP, and reorganize archives.  Manga Manager 만화/코믹스 수집가를 위한 스마트 라이브러
+BaconDroid/rakuyomi	1304477842	17	Rust		2026-11-22	T14	否	—	—	9b70378dd617e409a85029b47bf1c12d6436f194	AGENTS.md;README.md;docs/src/README.md	A manga reader plugin for KOReader. (This fork adds new features and backward compatibility)
+fairy-root/epub-to-audiobook	858508563	17	Python		2024-11-08	T16	否	—	—			This python script uses OpenAI API Text To Speech TTS Voice to convert Epub books to Audiobooks with ability to save progress and resume it.
+prakharjain-Ae0/read-epub-from-azure-tts	606478590	17	Python		2023-03-04	T16	否	—	—			Use Azure TTS to read epub files
+techempower-org/candela	1230082788	16	Kotlin		2026-11-30	T16	是	数字 ID	round-8 主表			Open-source neural-voice audiobook player for Android. Reads any text — Royal Road, GitHub, RSS, EPUB, Wikipedia & 20+ more sources — aloud via in-process Piper, Kokoro, KittenTTS 
+Relorer/NovelParser	537933902	15	C#		2023-04-22	T12	否	—	—	541207d9518ab11e5091cdb660429cbf62f62f68	README.md	Parsing sites with novels and saving in epub and pdf. (ranobelib.me)
+ACBF-Advanced-Comic-Book-Format/ACBF	881762496	13	Shell		2025-01-03	T02	否	—	—	e033e004e2897fe20ad09cbd649a8ba1d6b38d09	README.md	Advanced Comic Book Format (ACBF) specification is a distribution and interchange format for digital comic books.
+daisy/obi	294509887	13	Python		2026-11-28	T05	否	—	—	7511e2084946419f35798521e21ac76e48118b73		Obi is an open source audio book production tool that produces digital talking books (DTBs) conforming to DAISY 3 (ANSI/NISO Z39.86), DAISY 2.02 and Accessible EPUB 3 standards. It
+julianharty/new-android-daisy-reader	8377893	13	Java		2014-01-08	T05	否	—	—	d84dbd39cfb9e6191296e80e9787a34fa61f6808	DaisyBookLister/gen/org/androiddaisyreader/apps/BuildConfig.java;DaisyBookLister/src/org/androiddaisyreader/adapter/BookmarkListAdapter.java;README.md	New Daisy Reader Codebase
+joaocarvalhoopen/TTS_-_Text_to_Speech_on_Linux_with_natural_voice	343394076	13	Shell		2021-03-01	T16	否	—	—			A fast method for the text that you select, Text, PDF or EPUB.
+gwaves/novel_reader	1269339397	13	JavaScript		2026-07-18	T16	是	全名兜底	round-8 主表			AI原生的长篇小说阅读器，解决读长篇小说人类上下文不够的痛点。支持知识图谱，支持RAG，支持安卓移动端，支持tts引擎朗读和合成多角色对话语音效果。AI novel reader with EPUB import, RAG search, knowledge graph extraction, and an Android companion app.
+cosoloco/openshelf	1374955619	12	Python		2026-09-25	T07	是	全名兜底	round-8 主表			A personal search catalog and download manager for Calibre and OPDS libraries.
+otaku-melons/melon	691896198	12	Python		2026-12-02	T12	否	—	—			Modular manga and ranobe parsers management system.
+Ark1369/CBZ-Metadata-Manager	1032257082	12	Python		2026-07-16	T13	否	—	—			CBZ Metadata Manager is a powerful desktop GUI tool for managing, editing, batch updating, and auto-filling ComicInfo XML metadata in CBZ files throught Mangabaka and Anilist.
+aedocw/epub2tts-vibevoice	1116494217	12	Python		2026-03-01	T16	否	—	—			
+Operation-Grimoire/grimoire	1234392270	12	Kotlin		2026-11-26	T16	是	数字 ID	round-8 主表			Modern Android novel reader. APK-based extensions, Jetpack Compose UI, on-device + ElevenLabs TTS, library sync, EPUB import.
+hljodbokasafnid/Ascanius	272661024	11	JavaScript		2021-11-12	T05	是	数字 ID	round-8 主表	78229593a3a7d3a302a76bbdaff2d361990033b8		Automates the creation of full-text (sound and text) ebooks in epub/epub3/daisy format, the webserver/client creates smil files to sync audio with text using aeneas and converts da
+victorbarreiro/cantarela	1125239140	11	Python		2026-01-18	T16	否	—	—			A self-hosted text-to-speech system for converting documents (EPUB, PDF, MOBI, TXT) into audio files. Designed to make TTS research accessible, particularly for minority and under-
+bennix/audiblez	1002420842	11	Python		2026-10-15	T16	是	数字 ID	round-8 主表			🎵 Audiblez — 基于 Kokoro-82M TTS 模型将 .epub 电子书生成高质量多语言 .m4b 有声书的工具（支持 GUI 与 Apple Silicon / CUDA）
+daisy/amis	1746508	10	C++		2016-01-13	T05	否	—	—			AMIS (Adaptive Multimedia Information System)
+AFK-Goblin/BusTAudioBooks-App	1293805247	10	JavaScript		2026-11-18	T08	否	—	—			BusTAudioBooks-App is a frontend for my previous BusTAudioBooks Stremio addon that searches for audiobooks and resolves playable or downloadable links directly through your TorBox 
+tigger-developer/make-audiobook	1043289792	10	Python		2026-07-23	T16	否	—	—			Convert an ePub e-book, or any long document (PDF, docx, etc.) into MP3 file(s) for use as an audiobook. Uses Piper TTS.
+melpomenex/Plethora	1337048071	10	TypeScript		2026-12-02	T16	是	数字 ID	round-8 主表			A cross-platform learning and reading app that turns PDFs, EPUBs, articles, videos, and notes into an active learning system with flashcards, spaced repetition, TTS, and powerful s
+MobyReader/moby-koreader	1276243763	9	Lua		2026-06-30	T10	是	数字 ID	round-8 主表			Two-way reading-position sync between KOReader and the Moby iOS reading app
+leonhad/comic-info-editor	934386056	9	Java		2026-11-19	T13	是	数字 ID	round-8 主表			A ComicInfo.xml editor
+boitar/eros_fe	1244291633	9	Dart		2026-12-02	T14	否	—	—			基于 Eros-FE 深度重构的全平台 E-Hentai 客户端（iOS / iPadOS / Android / macOS / Windows）：液态玻璃 UI、内置网络直连、规则与批量收藏、画廊增量更新与多端自适应体验。
+ketzah/Open-Calibre-Store	1329156573	8	Python		2026-12-01	T07	是	数字 ID	round-8 主表			A plugin to add a store function to Calibre for adding networked or remote Calibre OPDS servers as a searchable store.
+saketjndl/StillSound-Studio	1175584472	8	Rust		2026-11-26	T08	否	—	—			StillSound Studio is a cross-platform desktop application that automatically plays ambient background audio from Spotify whenever a YouTube video is paused. When the video resumes,
+pranaykotas/book-to-podcast	1221660102	8	Python		2026-05-03	T16	否	—	—			Turn any non-fiction epub/pdf into a 45-minute podcast episode. Two-host or monologue. ElevenLabs or Sarvam TTS. Private RSS feed on Cloudflare R2.
+shupkat/RanobeLib2Epub	691207066	7	Python	yes	2024-08-17	T12	否	—	—			Сохраняет книги с сайта ranobelib.me в формате epub
+comictagger/comicinfoxml	735450046	7	Python		2026-11-23	T13	否	—	—	034b5d39c2973fac4ebb42f61ebe09ac66385df5	README.md;comicinfoxml.py	ComicTagger support for the Anansi Project ComicInfo.xml https://github.com/anansi-project/comicinfo
+PoppingMangoSources/popmango-aidoku-sources	1318710379	7	Rust		2026-12-02	T14	否	—	—			17 Aidoku sources for sites not yet on Aidoku Community: clones of my Paperback sources plus other popular sites. The goal is to get each one merged into Aidoku-Community sources e
+NikhilKain/yomi	1465653384	7			2026-12-01	T14	否	—	—			Yomi: a manga, webtoon and comic reader for Android, redesigned in Material 3 Expressive. Built on Mihon.
+thillsd/piperbook	695484275	7	Python		2023-09-24	T16	否	—	—			Converts an epub to a directory of mp3s using piper-tts
+YareyareSenpai/readaloud	1291591524	7	Python		2026-10-16	T16	否	—	—			Terminal EPUB reader with Edge-TTS neural voices. Rice-friendly, tiling-friendly.
+daisy/pipeline-cli-go	12586303	6	Go		2026-09-04	T05	否	—	—			A command-line tool for the DAISY Pipeline 2 – implemented in Go
+parsaalavi1382/AuraPlayer	1284123466	6	Python		2026-09-10	T08	否	—	—			A sleek offline music player built with Python & PyQt6, featuring smart multi-artist support, seamless gapless playback, browser-like tabbed navigation, and dynamic aesthetic theme
+henmalib/ranobelib2epub	576990792	6	TypeScript		2024-12-24	T12	否	—	—			
+btxgit/crackid	240784835	6	Python		2022-01-16	T13	否	—	—			Python classes to parse / access / extract /  display ComicRack ComicInfo.xml files
+Attt/epub2audiobook	695813605	6	Python		2023-10-19	T16	否	—	—			convert epub file to txt files separated according to TOC, then to audio file using edge-tts
+JonJonesBR/LylyReader	1406267055	6	Kotlin		2026-11-30	T16	是	数字 ID	round-8 主表			Android app for reading with guided text-to-speech and audiobook generation on the device itself. Free offline voices (Kokoro, Piper, Supertonic, Pocket TTS with voice cloning) and
+qiz7z/QReader	1239359810	6	JavaScript		2026-11-29	T16	是	数字 ID	round-8 主表			纯前端多格式电子书阅读器（TXT/PDF/EPUB/MOBI/DOCX）：OPFS + IndexedDB 本地存储、内置 TTS 朗读、支持 Electron 桌面版
+daisy/pipeline-scripts	7873445	5	HTML		2022-09-06	T05	否	—	—			!! NOTE: This project is now part of the pipeline-modules project !! | Script modules for the default DAISY Pipeline 2 distribution.
+Skywalker13/DaisyDuck	47427050	5	C++		2024-10-10	T05	否	—	—	c29550dde7bed4f674be645d293a00dc87d5d2e9	README.md	A Daisy player for DTB
+TortugaPower/bookplayer-android	1240160072	5	Kotlin		2026-11-16	T08	否	—	—	52e6834c3feccb92bac4108f9c8410df1ffef218	README.md	Player for your DRM-free audiobooks
+gaut3/saga	1260346180	5	Dart		2026-12-01	T08	否	—	—			A native Android audiobook player for your self-hosted Plex library
+an1by/RanobeLibArchiver	789581246	5	JavaScript	yes	2024-04-21	T12	否	—	—			Скрипт для TamperMonkey, который позволяет быстро скачать все главы вашего любимого ранобе с помощью API RanobeLib.me
+ranobe-org/ranobem	1009581117	5	Java		2026-11-15	T12	是	数字 ID	round-8 主表			ranobe, but for manga
+rurumiru/wordpress-novel-themes	1334800885	5	PHP		2026-10-20	T12	是	数字 ID	round-8 主表			XI Novels: XIN-V2 WordPress novel portal, single-chapter reader, author and translator studio, automatic setup. RU / EN / PT-BR.
+Cducharme84/XMLMirror	912498921	5			2025-01-06	T13	否	—	—			Copy of my ComicInfo.xml files, from auto-tagging, manual tagging, heavy research involved in multiple data sources all sorted by publisher for insertion into archives and use with
+ACGNnsj/venera-unified	1434034499	5	Dart		2026-12-02	T14	否	—	—			Venera Unified —— Flutter 漫画阅读器（Android 手机版与 TV 版 / iOS / Windows / macOS / Linux），JS 漫画源扩展、AI 图像翻译、两级收藏、本地导入、离线下载与 WebDAV 同步，HarmonyOS 未签名测试包见 Releases
+Ramsesdb/gexu-legacy-fork	1073237927	5	Kotlin		2026-05-06	T14,T15	否	—	—			The first AI-powered manga reader for Android. Features semantic search (RAG), library intelligence, and contextual AI chat. Built on Mihon/Tachiyomi.
+vibub/LightNovelReader-enhanced	1268976316	5	Kotlin		2026-12-01	T15	否	—	—	091b94c134b77ee0333a7adba8dd6c50cbd0ddb3	README.md;README_RU.md;README_TW.md	一款基于Compose的多数据源轻小说阅读器。支持epub导出，自定义背景样式，本地书架和更新提醒等功能。
+NO1225/Epub-Reader-TTS	225687025	5	C#		2020-06-19	T16	否	—	—			Epub Reader with text-to-speech support, with some minor other features
+mustafaIhssan/edge-tts-epub	803001123	5	Python		2024-05-23	T16	否	—	—			Generate Your own Audiobook with edge-tts
+burneech/Maui-Epub-TTS-Reader	872053909	5	C#		2024-10-18	T16	否	—	—			A multi-platform application that can read your Epub book to you.
+firedev/epub2audiobook	1165499197	5	Python		2026-02-25	T16	否	—	—			Convert EPUB books to audiobooks using Microsoft Edge TTS. Free, no API key required.
+willianpaixao/lalo	1141452587	5	Python		2026-07-04	T16	否	—	—			Convert EPUB ebooks to high-quality audiobooks using Qwen3-TTS
+carsonmcrae/ttsnative	1190937258	5	Python		2026-12-02	T16	是	数字 ID	round-8 主表			TTSNative: natural text-to-speech that runs on your own computer. Reads PDFs, EPUBs, Word and Markdown aloud with read-along highlighting, plus optional consent-based voice cloning
+tom3410/calibre-MiMo-TTS	1247397608	5			2026-05-23	T16	是	数字 ID	round-8 主表			本项目是一款深度集成 小米 MiMo TTS API v2.5 的 Calibre 桌面端智能插件。项目突破了传统 TTS 工具“机械朗读”的局限，引入 AI Agent 的自动化编排理念与自然语言交互能力，将全球最流行的电子书管理生态（Calibre）与小米顶尖的语音大模型能力无缝桥接。用户只需一键操作，AI Agent 即可自主完成“EPUB语义解析 -
+jegly/Pages	1227041132	5	Kotlin		2026-11-28	T16	是	数字 ID	round-8 主表			Privacy-first ebook reader for Android. PDF, EPUB, MOBI, TXT, CBZ & CBR with offline neural TTS, AES-256-GCM encrypted library, biometric lock, and beautiful reading  themes.  PQC 
+xpilgrim/daisy-creator-book	6232964	4	Python	yes	2022-08-26	T05	否	—	—	3774d3d67a81074956647e3e8bb265c48fa91f39	README.md;daisy_creator_book.py	Create digital talking books for blind people in the daisy 2.02 standard
+daisy/books-to-videos	361319842	4	TypeScript		2021-09-17	T05	否	—	—			Convert a text+audio DAISY 2.02 book into a video
+Supaloll/NIMM	1263318963	4	Python		2026-12-02	T05	否	—	—			
+capullo-tech/quantumcast	1289669028	4	Kotlin		2026-12-02	T08	否	—	—			Android internet-radio player with Snapcast multi-device broadcast — capullo-tech audio platform
+Xellerate005/Narrate-3DS	1427433447	4	C		2026-11-07	T08	否	—	—			An Audio Book Player built for the 3DS line of family, optimised for the old2ds
+liketheduck/supernote-kosync-plugin	1419460177	4	TypeScript		2026-10-14	T10	否	—	—			Supernote plugin that syncs EPUB and PDF reading positions with KOReader through a KOSync / Calibre-Web-Automated server
+ap-atul/ranobe	570905218	4	Rust		2022-12-09	T12	否	—	—			light novel scraper in rust
+LLIJIYAPNIK/libsocial-sdk	1324060689	4	Python		2026-11-15	T12	否	—	—			Async Python SDK for ranobelib.me — fetch title metadata, download chapters and volumes, and export them to EPUB, FB2, TXT, or PDF
+dfy-dpg/LibSaver	1410189827	4	JavaScript		2026-11-27	T12	是	数字 ID	round-8 主表			Браузерное расширение для скачивания аниме, манги, ранобэ и подобного с сайтов MangaLIB, HentaiLIB, SlashLIB, RanobeLIB и AnimeLIB. Поддерживает сохранение тайтлов целиком для чтен
+fmartingr/go-comicinfo	696384346	4	Go		2024-12-01	T13	是	数字 ID	round-8 主表			Golang implementation of the ComicInfo spec to write and read comicinfo.xml files.
+daochenmeng/ComicInfo.xml-Generator	1152642968	4	HTML		2026-02-10	T13	否	—	—			漫画元数据ComicInfo.xml的导入、编辑、生成。
+chevalierbenoit/cbzforge	1423351814	4	PHP		2026-11-08	T13	否	—	—			Scrape comic metadata, write ComicInfo.xml into CBZ archives, convert CBR/PDF/EPUB to CBZ and organize your library.
+candywater/epub2voice	1143213390	4	Python		2026-01-27	T16	否	—	—			epub to voice by qwen tts 3
+neevop/epub-tts	825722262	4	Python		2024-07-09	T16	否	—	—			Convert epub ebooks to audiobooks using ChatTTS.
+caikovsky/macos-epub-tts-converter	1018017899	4	Python		2025-07-16	T16	否	—	—			
+arcanemachine/epub2mp3	518661221	4	Shell		2022-07-29	T16	否	—	—			Convert an ePub to an mp3 using Microsoft's excellent Edge TTS (text-to-speech) service.
+JulienR0y/epubvoice	1197984395	4	Dart		2026-06-21	T16	否	—	—			Personal epub reader with native TTS and local cloned-voice server — Flutter + Python/FastAPI/Coqui XTTS
+teriadar/edge-tts-app	1432964822	4	Rust		2026-11-21	T16	是	数字 ID	round-8 主表			Read and listen to EPUB books on Android with neural Edge-TTS narration and real-time word highlighting.
+rookslog/audiobookify	1104207933	4	Python		2026-11-16	T16	否	—	—			Convert EPUB and MOBI/AZW files to M4B audiobooks using Microsoft Edge TTS
+ozefe/spantrack	1288056297	4	Python		2026-07-07	T16	是	数字 ID	round-8 主表			Turn text EPUBs into offline read-alongs: EPUB 3 Media Overlays narrated by local Kokoro TTS, highlighting each sentence as it reads.
+mostlyvirtual/book-to-audiobook	1180080190	4	Python		2026-03-12	T16	否	—	—			Convert PDFs and EPUBs into MP3 audiobooks with a clean local web UI, multiple TTS backends, chapter export, and voice cloning.
+fbaldhagen/readbooks-v2-android	1159279700	4	Kotlin		2026-09-05	T16	是	数字 ID	round-8 主表			Android ebook reader powered by Gutendex & OpenLibrary, with offline EPUB reading, TTS, reading goals, and achievements. Built with Kotlin & Jetpack Compose.
+jpgm25342-hub/LiraLoud	1244428368	4	JavaScript		2026-11-30	T16	是	数字 ID	round-8 主表			Offline-first PDF, EPUB, DOCX, and web reader & editor. Features local/cloud TTS (Kokoro, Piper, Pocket, Edge TTS) with word-by-word highlighting, built-in RapidOCR, real-time tran
+kurlez/doctalk	886330911	4	Python		2025-11-07	T16	否	—	—			DocTalk is an offline document-to-speech converter that transforms Markdown and EPUB files into natural-sounding audio using Edge TTS engine. It runs locally without cloud services
+xiaguanxi/bajiao	1401594481	4	JavaScript		2026-11-26	T16	是	数字 ID	round-8 主表			芭蕉 Bajiao：LLM + TTS 驱动的 Android AI 有声书制作与听书应用，支持小说 TXT / EPUB 导入、角色识别、多角色配音、声音克隆与音色设计。AI audiobook creator & player with MiMo text-to-speech.
+daisy/pipeline-cli-ruby	4885225	3	Ruby		2018-11-09	T05	否	—	—			A command-line tool for the DAISY Pipeline 2 – in Ruby [deprecated]
+Khalil220/Nova	1295631373	3			2026-11-30	T05	否	—	—			Ebook reader for Windows
+leavesofgrass/star	1261390982	3	Python		2026-10-18	T05	否	—	—			A keyboard-driven text-to-speech reading application designed for students with print disabilities.
+li-junlei/zlib-opds	1303582902	3	Python		2026-07-27	T07	否	—	—	ca0c53e6e0f7216add0ca32107c9d26bbb8724dc	app/main.py;app/opds.py	A self‑hosted service that turns your Z‑Library personal Telegram bot into an OPDS catalog so that KOReader (on a Kindle / Kobo / etc.) can search and download books directly.
+zachjesus/pg-search-opds	1075795452	3	Python		2026-01-29	T07	是	全名兜底	round-8 主表			This package is three things: (1) A materialized view table for Project Gutenbergs books. (2) A lightweight python search API for the new table. (3) A OPDS 2.0 server for Project G
+grassmann-it/MeowChan	868179235	3	C#		2026-12-02	T11	否	—	—			Cross-platform imageboard downloader and offline reader for 4chan, 8kun and more, with original-media archiving, a searchable gallery and portable HTML export.
+rurumiru/novel-site-platform	1266316893	3	PHP		2026-08-31	T12	是	数字 ID	round-8 主表			Современная платформа чтения новелл и ранобэ / A modern platform for reading novels and light novels
+Medoo48/scripts	753036106	3	Shell		2024-09-04	T12	否	—	—			Саморобні програми/скрипти для перекладу ранобе
+CakesTwix/Smakolykytl2Epub	677998511	3	C#	yes	2024-08-03	T12	否	—	—			Консольний додаток, що дає змогу конвертувати книгу зі smakolykytl.site в Epub
+aeviww/lib-downloader	1289402381	3	Python		2026-07-15	T12	是	数字 ID	round-8 主表			CLI инструмент для скачивания глав манги, манхвы и ранобэ с семейств сайтов mangalib.me (mangalib.me, mangalib.org, ranobelib.me, hentailib).
+veganstraightedge/ComicInfo.swift	1070103020	3	Swift		2026-12-02	T13	是	数字 ID	round-8 主表			Swift package for reading and writing ComicInfo.xml files, following ComicInfo schema specifications from the Anansi Project
+itznan/comix-downloader	1403629400	3	Python		2026-10-04	T13	否	—	—			High-performance Python CLI downloader & scraper for comix.to manga, manhwa & webtoons. In-CLI search, library sync, ComicInfo.xml, and PDF generation.
+Grillza/docho	1405295088	3	Kotlin		2026-11-30	T14	否	—	—	6cb3c7e4d3a8bdc3036d7acf9ff14904e56dcf97	README.md;i18n/README.md;server-docker/README.md	Dōchō (同調): a Mihon-based manga reader for Android with built-in Kavita, Komga and BookOrbit support and KOReader progress sync. Built with Claude (AI).
+Xinyue-QwQc/moyu-code-reader	1370075050	3	JavaScript		2026-09-23	T15	否	—	—			码间摸鱼：VS Code 原生小说阅读器，主打代码伪装、彩色缩略图和 Codex 上下文交互。基于 fanqie-novel-vscode，使用 Codex 辅助开发。
+Kifah/book_audiobook_reader	1270535220	3	Python		2026-06-28	T16	否	—	—			Convert .epub books to MP3 audiobooks via OpenAI-compatible TTS (OpenRouter). Drop epubs in 'epubs/', run convert_books.py, get zipped audiobooks out.
+rudra-mondal/aperture-epub-reader	1030188489	3	Python		2026-05-20	T16	是	数字 ID	round-8 主表			🚀 Aperture is a modern, feature-rich desktop EPUB reader built with Python 🐍 and PyQt6. It focuses on a clean reading experience ✨ and powerful, integrated Kokoro Text-to-Speech (T
+gzmliang/moreader-android	1222405683	3	Kotlin		2026-11-29	T16	否	—	—			Moreader Android — EPUB reader with TTS (Edge + AI), translation, multi-language UI
+mojoro/murmur-tts-reader	1201612650	3	Python		2026-04-22	T16	否	—	—			Open-source, self-hosted text-to-speech reader. Paste text, upload PDFs/EPUBs, or feed it a URL. Five swappable TTS engines, voice cloning, offline PWA. Runs entirely on your machi
+vswk001/novel-reader	1430498131	3	Kotlin		2026-11-26	T16	是	全名兜底	round-8 主表			墨阅 MoYue · 纯本地 Android 小说阅读器：TXT/EPUB、划线笔记、TTS 听书、隐私空间 | Offline novel reader with highlights, TTS & private space
+VinewZ/Vellichor	1271747369	3	TypeScript		2026-09-16	T16	否	—	—			Turn PDF/EPUB books into chapter-by-chapter audiobooks with a tagged .m4b. Web frontend for Kokoro TTS — 9 languages, multiple voices, chapter marks, cover art.
+tbl4dr/Auris-BadBaDaki	1284524902	3	Python		2026-06-30	T16	是	数字 ID	round-8 主表			Auris-BadBaDaki is Offline audiobook reader for EPUB, PDF, and TXT with local OmniVoice TTS, character-aware voices, per-book narrator control, and synced text highlighting On Pino
+fivood/autobook	1261763281	3	Svelte		2026-12-02	T16	是	数字 ID	round-8 主表			Windows desktop ebook reader with typewriter/TTS auto-play, spoiler-safe AI Q&A, offline dictionaries, and Obsidian sync. Reads EPUB, MOBI/AZW3, PDF (with OCR), Markdown. Chinese a
+NickYCLin/story-voice	1327300439	3	C#		2026-11-13	T16	否	—	—			自架式 EPUB／TXT 多角色有聲書製作工具，提供角色分析、人工審核、聲線編排與 TTS 產製。
+SPA3K/book2podcast	1314409114	3	Python		2026-07-28	T16	否	—	—			把一本书变成一档三人播客。PDF/EPUB → 人设设计 → 对话脚本生成 → 四层去重 → Pro审查 → TTS合成。已上线小宇宙「三个人一本书」。
+lssuzie/bookbuddy	1250821491	3	Python		2026-06-21	T16	否	—	—			AI读书伴侣 — 把读书变成愉悦、享受、沉浸的体验。三种模式：基础TTS（8种内置音色）/ 声音设计（文字描述创造声线）/ 声音克隆（5秒录音）。支持 PDF/TXT/MD/EPUB。
+OCaptainMyCaptain/DeepRaed	1319724094	3	Kotlin		2026-08-02	T16	是	数字 ID	round-8 主表			**知阅（DeepRead）** 是一个面向深度阅读场景的 Android 应用。它把 EPUB / MOBI / TXT 等电子书统一管理到书架，提供可定制的阅读界面、系统 TTS 语音朗读、划词翻译与 AI 分析、以及阅读统计，帮助用户在移动端更高效地读书、做笔记和回顾。
+righter37/audiobook-rag-agent	1215213725	3	Python		2026-04-20	T16	是	数字 ID	round-8 主表			基于 KIMI API 构建的全流程听书 Agent。用户输入书名，Agent 自动从 Z-Library / 鸠摩搜书爬取搜索结果，确认后派发子 Agent 完成下载（Playwright 自动化），再调用 lue + Edge TTS 在新终端窗口朗读。支持对已下载书籍进行 RAG 问答：epub 解析后切片，sentence-transformers 
+chinwobble/mobile-ebook-player	161988490	2	Kotlin		2021-02-02	T05	否	—	—			Kotlin Daisy Ebook Player
+guskant/vliraitru	75166167	2	HTML		2018-04-30	T05	否	—	—			srana la'au lo vliraitru li'u noi skina
+JavierDorado/dbr	6603110	2	Python		2012-12-06	T05	否	—	—			Daisy Book Reader
+11ways/dpub	1229289522	2	Rust		2026-06-24	T05	否	—	—			Modern, native Rust toolkit for DAISY 2.02 and EPUB 3 publications. No JVM, no XSLT — single static binary.
+jscholes/daisy-extract	58648377	2	Python		2019-01-27	T05	否	—	—			Extract audio from DAISY talking books into a more audiobook-like structure
+nlbdev/produksjonssystem	108563735	2	HTML		2026-12-01	T05	否	—	—			Produksjonssystem basert på mapper og pipelines
+hxebolax/LectorUniversal	1449155357	2	Kotlin		2026-12-02	T05	否	—	—			Lector Universal: libros, documentos, audiolibros, DAISY, podcasts, noticias y radio en una app Android accesible con TalkBack
+hxebolax/VisorUniversal	1454980661	2	Python		2026-11-29	T05	是	数字 ID	round-8 主表			Lector de libros y documentos accesible para Windows: EPUB, PDF con OCR, Office, DAISY, Kindle, DjVu y más, con voz, braille y biblioteca. Hecho para lector de pantalla.
+icdev-ru/liberea	1431576429	2	Python		2026-10-24	T07	否	—	—			Домашний сервер электронной библиотеки: поиск по тексту, авторы и серии, подборки в PDF/FB2, OPDS для читалок, коллекции INPX, перевод en→ru. Home e-book library server with full-t
+parevo/interactive-video	1013322051	2	TypeScript		2025-07-03	T08	否	—	—			Framework-agnostic interactive video library with quiz overlays for React, Vue, and vanilla JavaScript.
+FirekeeperPhate/aBookPlayer	1385674906	2	C#		2026-10-09	T08	否	—	—			Windows audiobook player with chapters, synchronized subtitles and local Whisper transcription
+studio-nodoka/tuneout-releases	1187613955	2			2026-06-30	T08	否	—	—			Public releases for Tuneout
+dfakkeldy/Echo	1215226682	2	Swift		2026-11-29	T08	否	—	—			An audiobook study player built for every kind of mind — hybrid EPUB+audio with research-backed accessibility fonts (Lexend, OpenDyslexic), designed with the AuDHD community in min
+HumbleDev-tech/Focus_extension	1035300721	2	JavaScript		2026-10-21	T08	否	—	—			An extension for browsers that optimizes and simplifies the experience on YouTube.
+fspecii/vox-audiobooks	1455969791	2	Kotlin		2026-11-13	T08	否	—	—			🎧 The open-source Stremio for audiobooks: Netflix-style Android app with addons, LibriVox, Internet Archive, YouTube (yt-dlp) and torrent streaming. Foldable-ready. Free, no ads.
+hxyulin/sw-rs	1431178249	2	Rust		2026-11-13	T11	否	—	—			Portable SolidWorks reader and RXUI WebAssembly CAD archive viewer
+aeviww/mahiru-ai	1304362728	2	Python		2026-07-23	T12	否	—	—			mahiru-ai: <живая> виртуальная девушка в Telegram: своя личность и вкусы, память, живое настроение, пишет первой. Анимешница и геймерша: говорит про аниме/мангу/манхву/игры со свои
+chigix/rengular	183480328	2	TypeScript		2023-01-07	T12	否	—	—			RDF described Visual Novel-style Game Engine atop Web Components
+TheMiracleOfKein/lume	1366967660	2	HTML		2026-12-01	T12	否	—	—			Android reader for manga, manhwa, webtoons and light/web novels: built-in sources, one title from many sources, exact resume, read aloud, chapter translation, trackers. Kotlin + Je
+theotocopulitos/comicInfoTooltip	1168630412	2	C++		2026-03-09	T13	否	—	—			Shell extensions to show infotool on hovering displaying comicinfo.xml information and to display this info and cover on preview panel
+ONII404/TMDownloader	1213079207	2	Python		2026-04-22	T13	否	—	—			Descargador de manga con soporte para múltiples sitios, empaquetado en .cbz con metadatos ComicInfo.xml. Diseñado para funcionar en Android (Termux) y Windows.
+Tiny-Melo/zipmelo	1400638582	2	Swift		2026-11-03	T13	否	—	—			Memory-safe, high-performance ZIP and CBZ engine for Swift 6. Features ZIP64, zero-copy streaming, parallel extraction, atomic directory writes, ComicInfo XML support, and a univer
+Pokerface704/Rudimentary-ExHentai-Torrent-and-ComicInfo.xml-Pipeline	895421321	2	Python		2026-02-10	T13	否	—	—			Extract all downloaded archives into subdirectories, create a cover.jpg, fetch metadata from ExHentai and attach timestamps to Chapter.zip based on ComicInfo.xml complying with Mih
+laughingman77/comicinfo_generator	1172377803	2	Shell		2026-09-02	T13	否	—	—			This script takes an input cbr, cbz or directory. Flattens, generates a ComicInfo.xml file in the root of the archive based on  JSON in the comment (ComicTagger) and converts the a
+hea784/venera_0	1386607263	2	Dart		2026-11-15	T14	否	—	—			持续维护的 Venera 漫画阅读器 fork：弱网自动重试、全量简繁汉化、稳定性修复、夜间滤光/阅读统计/历史搜索；提供已签名 Android APK，可直接覆盖升级 | Maintained fork of Venera with signed Android APKs
+RoTatsuLabs/ShotenSauce	1428719352	2	Kotlin		2026-12-02	T14,T15	否	—	—			If you install this, tung tung tung sahur will come and crack you
+dragonx943/plugin-sdk	996797496	2	Kotlin		2026-02-26	T14	否	—	—			Manga reading source as a standalone apk file (for Kotatsu, made by user)
+sofikuw/anImestream	1408346354	2	Dart		2026-12-02	T14	否	—	—			An app to stream and download anime for ios & android
+Vaizer0/lnreader	1350307513	2	TypeScript		2026-08-30	T15	否	—	—			Free & open-source light novel and webnovel reader for Android — built-in AI translation (MTL), NoveLA-style TTS with spoken-word highlighting, 25+ sources, EPUB.
+buchwandler/ttsforge	1123669828	2	Python		2026-11-26	T16	否	—	—			Convert EPUB files to audiobooks using readio
+fnx4/silero-tts	636699359	2	Python		2026-05-17	T16	否	—	—			ru txt/fb2/epub file or folder with txt/fb2/epub files to wav(s)/opus
+thisisai/epub-2-audiobook-qwen3-tts	1163143499	2	Python		2026-02-28	T16	否	—	—			EPUB to Audiobook pipeline using Qwen3-TTS on Apple Silicon Mac. Fully offline, local TTS.
+rhino1998/lectable	1381058492	2	Go		2026-10-26	T16	否	—	—			A TTS-driven epub reader & auto-narrator
+Fgkl10/epub2ear	1473755799	2	Python		2026-12-01	T16	否	—	—			Turn EPUB, PDF and TXT ebooks into audiobooks, fully offline and free. Cleans footnotes and clutter, reads with local TTS (Kokoro, Piper), and plays on Android via QR-code pairing.
+cooga/WebEPUBReader	1174946766	2	Python		2026-05-21	T16	是	数字 ID	round-8 主表			多用户网页版 EPUB 电子书阅读器，支持阅读进度同步、书签、标注、TTS 朗读
+LeonardoPizzoquero/audiobook-converter	1095145562	2	Python		2025-11-12	T16	否	—	—			Convert PDF's and Epub's to Ebook using AI TTS
+Google-Maps-Scraper/kokoro-tts	918294477	2			2025-01-17	T16	否	—	—			A powerful command-line text-to-speech tool built on the Kokoro ONNX model, offering multilingual support, diverse voice options, and compatibility with various input formats such 
+vyscnktn/local-audiobook-pipeline	1306528174	2	Python		2026-07-20	T16	否	—	—			A local, resumable EPUB-to-audiobook pipeline for consumer GPUs using Chatterbox TTS.
+jame25/Kokoro-Reader	935482399	2	C#		2025-05-30	T16	否	—	—			Kokoro Reader is a minimalistic EPUB Reader written in C# that utilizes Kokoro-TTS.
+OSVReader/ReadIT	1234931135	2	Kotlin		2026-05-11	T16	否	—	—			Epub TTS reader for any android user to use. All runs locally. Still in development.
+xiaolai181/dsh_laivox_tts	1462951785	2	JavaScript		2026-12-02	T16	否	—	—			在 DeepSeek Harness 里把 TXT、EPUB、文字型 PDF 小说做成有声书。可以单人朗读，也可以多角色配音，AI 的回答也能直接读出来。默认使用 Edge 在线语音，不用注册。
+fredfortier/ai-audiobook-generator	1427430286	2	Python		2026-11-15	T16	否	—	—			AI audiobook generator: convert EPUB and HTML to expressive, chaptered M4B audiobooks with Chatterbox TTS, reference voices, and reviewed narration. Includes a Codex plugin.
+lijiannan1241/ebook-voice-player	1422263841	2	HTML		2026-12-02	T16	是	数字 ID	round-8 主表			Windows text-to-speech (TTS) ebook reader for EPUB, PDF, TXT & DOCX — Chinese neural voices, read-aloud highlighting and MP3 export. On Microsoft Store.
+aytzey/kobo-libra2-performance-reader	1330309303	2	Lua		2026-08-11	T16	是	数字 ID	round-8 主表			Unofficial Kobo Libra 2 reader performance layer: fast EPUB/PDF reading, optional Google Cloud TTS, Bluetooth audio, native C playback, and documented kernel source changes.
+VedantSinha00/audiobook-maker	1281203829	2	Python		2026-06-26	T16	否	—	—			Turn EPUB books into narrated audiobooks locally with Kokoro TTS — a desktop GUI (CustomTkinter). M4B/MP3/WAV/FLAC/OPUS, voice blending, subtitles, drag-reorder chapters.
+andreaciarrocchi/audiobc	1185398558	2	Python		2026-03-23	T16	否	—	—			Offline desktop app to convert EPUB to MP3 using Kokoro-82M neural TTS. Local, high-quality speech synthesis for Windows & Linux with multi-language support.
+scandnavik/audiobook	1264512725	2	HTML		2026-06-12	T16	否	—	—			好書用聽的，把 epub 直接唸給你聽的有聲書播放器（BYOK，TTS 有聲書播放器）
+VenomousSpiral/BookTone	1207086567	2	Python		2026-12-02	T16	否	—	—			Self-hosted audiobook server with TTS, LRC sync, and web UI. Convert EPUB/TXT/HTML ebooks to MP3 audiobooks with synchronized lyrics, bookmarks, and position tracking. It is compat
+Bauta/readbrick	1255400670	2	Python		2026-09-06	T16	否	—	—			Local, self-hosted read-along ebook reader: natural English TTS (Kokoro) with word-by-word highlighting synced to audio, adjustable speed, EPUB/PDF/TXT/MOBI, per-user library. No l
+oqianlio/BookFlow	1321217416	2	JavaScript		2026-08-28	T16	是	数字 ID	round-8 主表			枕书 BookFlow —— 跨平台桌面阅读器（Tauri 2 + React + Rust）：EPUB/PDF/TXT 阅读、legado 书源在线阅读、TTS 朗读、全文搜索
+magic-smoke-technologies-llc/fireside	1421339602	2	Python		2026-11-17	T16	否	—	—			Drop in an EPUB or paste a public story link and it narrates it. Built for long serialized fic: no subscription wall, runs on your machine, bring your own TTS key or use ours. Open
+javimentallab/Storyteller	1441728420	2	Python		2026-11-30	T16	否	—	—			Audiobooks: narrates EPUBs with neural TTS in 17 languages (XTTS v2, F5 or any voice service by URL), in parallel chunks, with a Whisper quality check and time left; transcribes au
+ame420/ReaderApp	1339165824	2	Kotlin		2026-10-10	T16	是	数字 ID	round-8 主表			📖 安卓本地阅读 + AI 听书 App:txt/epub/docx/md/pdf 护眼阅读,小米 MiMo TTS 多音色听书,AI 读书笔记(不剧透)| Kotlin + Jetpack Compose
+TheRealNightmare/Verso2.0	1190623752	2	PHP		2026-06-12	T16	否	—	—			Full-stack online library and social reading platform read EPUB/PDF in the browser, highlight and annotate, listen with a TTS narrator, read together in real-time collaborative roo
+stone-yi/fish-novel-reader	1372857728	2	Python		2026-09-16	T16	是	数字 ID	round-8 主表			伪装成桌面便签的沉浸式小说阅读器，专为上班摸鱼而生 🐟 支持 TXT/EPUB/PDF/DOCX，老板键一键隐藏，TTS 听书
+AnSleeper/shuangdu	1449286974	2	Kotlin		2026-11-25	T16	否	—	—			本地优先的 Android 阅读+听书应用：TXT/EPUB 阅读，基于 Fish Audio 的按段落 TTS 听书（密钥加密存本机），逐段高亮播放、批量转音频
+AndreaBonn/text-to-speech	1187465040	2	Python		2026-10-19	T16	是	数字 ID	round-8 主表			TTS Reader — Convert documents into ita/eng audio with one click. Supports Markdown, EPUB, DOCX, PDF, HTML, and TXT. 5 neural voices (4 online + 1 offline), smart prefetching, full
+pigking9527-cmyk/kunpeng-reader	1340705176	2	Rust		2026-11-19	T16	是	数字 ID	round-8 主表			高性能、本地优先的跨平台电子书阅读器，基于 Rust + Tauri 2，支持 EPUB/PDF/TXT/MOBI/AZW3、全文与语义搜索、批注、TTS、RAG 问答和轻数据同步。
+chriswritescode-dev/audiobook-creator-v2	996809583	2	Python		2025-06-09	T16	否	—	—			Audiobook Creator is an open-source project designed to convert books in various text formats (e.g., EPUB, PDF, etc.) into fully voiced audiobooks with intelligent character voice 
+gmaosn/tessera	1403763326	1	Kotlin		2026-11-21	T01,T02,T03	是	数字 ID	round-8 主表	e9ee9026e05ab5eb05ba1dc6fc810667ab62efb9	README.fr.md;README.md;fixtures/README.md	Modern editor and reader for ACBF comics (Advanced Comic Book Format): frame-by-frame reading, byte-for-byte compatible. Kotlin + Compose.
+mizaki/acbfxml	861080147	1	Python		2025-01-19	T02	否	—	—			Advanced Comic Book Format XML plugin for ComicTagger
+nicedata/daisy-dtb	913298640	1	HTML		2025-03-18	T05	否	—	—			A library to deal with Daisy 2.02 digital talking books
+daisy/pipeline-samples	75713021	1	HTML		2017-01-17	T05	否	—	—			
+nlbdev/book-archive	37598891	1	HTML	yes	2018-02-28	T05	否	—	—			Maintain a book archive and convert between formats
+gbgbgb8/usb-audiobook-maker	1254780813	1	Go		2026-06-18	T05	否	—	—			DS1 and DA1 usb stick maker. The NLS National Library of Congress cartridge audiobook DAISY player can play DRM-free .mp3 .m4a audiobooks using a properly formatted usb stick less 
+nlbdev/nlbdirekte	17432051	1	JavaScript	yes	2014-03-14	T05	否	—	—			NLBdirekte is a solution for streaming (progressive downloads) DAISY 2.02 audio books.
+Promppainen/Universal-Daisy-Player-Project	61279004	1	PHP		2016-07-15	T05	否	—	—			Daisy Player Prject for Daisy 2.02 and more
+BlindTango/RadioMaster-Plus	1327147542	1	Python		2026-11-29	T05	否	—	—			A fully accessible radio, podcast, audiobook, and youtube player and downloader.
+naofum/androiddaisyreader	54787319	1	Java		2026-11-30	T05	否	—	—			DAISY 2.02, DAISY 3, EPUB Reader
+simondewaal1980/DaisySpeler	1432247527	1	Kotlin		2026-11-23	T05	否	—	—			Eenvoudige Android-speler voor DAISY 2.02-luisterboeken
+jw-notes/Librarian	1458223908	1	C++		2026-11-15	T05	否	—	—			A homebrew application reader for the PlayStation 4: Wikipedia and Kiwix collections, ebooks, comics, Documents and audiobooks.
+anechka-k/opds_search_service	190798237	1	Java		2019-06-09	T07	否	—	—	b47119703bd249552c813be3ea8ebb19adefb660	Readme.md	OPDS search service for litres bot project
+DevonHess/Book-Server	177220315	1	PHP		2019-10-03	T07	否	—	—			Automatically Serve E-book files complete with search and OPDS reader support
+jamie75/librarr	1310242674	1	Go		2026-08-17	T07	否	—	—			Self-hosted book, audiobook, and manga search + download manager. 13 search sources, Torznab API, OPDS feed, request workflow, 4 download clients. The missing *arr for books.
+manuq/get-books	16105949	1	Python		2014-01-21	T07	否	—	—			Get Books is an activity which lets users search for books from multiple online sources such as the Internet Archive and Feedbooks. It also provides support for removable devices (
+narsimhareddy14/MediQueue	1106595383	1	Python		2026-01-05	T07	否	—	—			This project simulates a real-time Hospital OPD (Out-Patient Department) appointment and queue management system. Students learn patient registration, token assignment, doctor queu
+Pragata8910/College_directory	950130723	1			2025-03-17	T07	否	—	—			A comprehensive faculty and resident directory system with WhatsApp integration. Features searchable database of medical professionals, department information, and OPD schedules. I
+swit33/cycle_trail.nvim	1029202545	1	Lua		2025-07-31	T08	否	—	—			A small plugin for Cycling trough the mark Trail
+bnb549/Chapterline	1363070649	1	Swift		2026-10-22	T08	否	—	—			An offline m4b player
+AlexStevenWen/casting_pointnext	1365478732	1	Python		2026-09-11	T08	否	—	—			
+BrylleJacobGeslaga-UCM/Tomecast	1456347304	1	Dart		2026-11-20	T08	否	—	—			A free, offline audiobook player for Android. Folder-based library, per-book speed, sleep timer, bookmarks, and listening stats. Built with Flutter.
+own-audio/podcast-ios	1423400901	1	Swift		2026-11-28	T08	否	—	—			own.audio Podcasts — native, open-source iPhone and iPad podcast player: plain feeds, own.audio, Audiobookshelf and gPodder servers
+qualified-opinion/Audiobook	1345556481	1	Kotlin		2026-11-27	T08	否	—	—			Audiobook player
+LycosLane/pureaudiobooks	1462900574	1	Kotlin		2026-11-27	T08	否	—	—			A straightforward, privacy-first, open-source audiobook player and library manager for Android.
+LycosLane/purepodcast	1461131518	1	Kotlin		2026-11-24	T08	否	—	—			Pure, fast, ad-free & open-source Android podcast player. Built natively with Kotlin, Jetpack Compose, and Media3.
+Shik3i/KoalaShelf	1412391995	1	Kotlin		2026-11-30	T08	否	—	—			Fast, private, self-hostable client for Audiobookshelf: installable web app (PWA), desktop and Android to follow.
+smartdevuk/spineplay	1438763614	1	Kotlin		2026-10-29	T08	否	—	—			Audiobooks for Plex. A free native Android player focused on keeping your place.
+creativekamrul/media-center	1360453024	1	TypeScript		2026-11-28	T08	否	—	—			Open-source Windows and Android media client for Downtify, Navidrome, Audiobookshelf, Jellyfin and local audio. Native MPV playback, discovery, playlists, lyrics and original-file 
+Darkness-83/hdrezka-netflix-style-autoplay	1281593246	1	JavaScript		2026-07-30	T08	否	—	—			Прокачка плеера HDRezka до Премиум уровня! Боковые градиентные шторки и Alt+Стрелки для переключения серий, автоплей, наглядная индикация переключения серии, перемотки и громкости 
+HuTao1Love/BookSound	1403431272	1	Kotlin		2026-11-28	T08	否	—	—			A local-first audiobook player for Android and Wear OS. Import M4B/M4A files, MP3 folders or torrents, fix the metadata, and keep every book as a single M4B in a folder you choose.
+bbuckleymain/aerwave	1442057955	1	Python		2026-11-09	T08	否	—	—			A native desktop player for your videos, audiobooks and music — Qt 6 and libmpv, with word-synced lyrics, Last.fm, MPRIS and device sync.
+nfriedly/puck.js-media-control	368279271	1	JavaScript		2021-05-28	T09	否	—	—			Remote control to pause, resume, and rewind audiobooks playing from my phone
+oakbrad/spacebee	1213944344	1	Python		2026-04-18	T10	否	—	—			Sync reading position from Moon Reader app to Bookhive atproto records
+adityasreedhar/athene-sync	1411972486	1	Go		2026-10-25	T10	否	—	—			Self-hosted sync for Athene and KOReader: books, highlights, notes, bookmarks and reading position, both ways. Also a KOReader Progress sync server.
+ogustain/opencode-reader	1425229666	1	TypeScript		2026-10-20	T10	否	—	—			Read EPUBs in OpenCode, with reading positions synced to a BOOX e-reader through the Onyx cloud
+HelpViewer/HelpViewer	989747802	1	JavaScript		2026-11-25	T11	否	—	—			A lightweight and simple reader for ZIP archives containing Markdown and HTML files, designed as a modern and portable help file viewer. It supports offline usage without a backend
+OtakuDB/OtakuDB	742980742	1	Python		2026-11-22	T12	否	—	—			Система управления записями с консольным интерфейсом, основанная на JSON.
+redstounminer123/LibCustomizer-Studio	1428302978	1	TypeScript		2026-10-22	T12	否	—	—			Кастомизация всех сайтов семейства Lib.
+qwertyadrian/manga-grabber	1001918258	1	Python		2026-03-18	T12	否	—	—			A simple manga/ranobe downloader
+hekmon/go-comicinfo	961919193	1	Go		2025-04-12	T13	否	—	—			Easily generate valid ComicInfo.xml in Go
+DrMcCoy/mangatagger	1206378294	1	Python		2026-04-09	T13	否	—	—			Write manga metadata from MyAnimeList to CBZ ComicInfo.xml
+ayanamists/komatag	1254906664	1	Rust		2026-05-31	T13	否	—	—			Bangumi-powered ComicInfo.xml tagger for manga archives (.cbz/.zip/.7z)
+Erlbon/cbzredactor	1358009430	1	Python		2026-12-02	T13	否	—	—			PyQt6 tool for viewing/editing ComicInfo.xml metadata in CBZ comic archives
+CripWal/comicmeta	1333560240	1	Python		2026-08-23	T13	否	—	—			CLI that writes ComicInfo.xml metadata into CBZ comic archives, reviewed against ComicVine
+Nahuel74/comicdesk	1352626316	1	Python		2026-09-27	T13	否	—	—			ComicDesk is a desktop app for local comic libraries: browse and enrich metadata, edit ComicInfo, manage ComicRack CBL reading lists, and download missing issues via GetComics.
+trois-six/rayonnage	1438559992	1	Rust		2026-11-14	T13	否	—	—			Comic, BD and manga library manager in Rust + GTK 4, in the spirit of ComicRack: scan, ComicInfo.xml editing, CBZ/CB7/CBR conversion, Bedetheque info, file organization
+rodoac89/comic-packager	1353132556	1	C#		2026-09-05	T13	否	—	—			Desktop app for pack comic and manga scans into real CBZ or CBR with a visual page editor and ComicInfo.xml. Cross-platform (Windows, Linux, macOS). Avalonia / .NET.
+Dengjiancong/nhentai-MangaAutoMerge	1228020494	1	Python		2026-09-14	T13	否	—	—			面向 NAS 的漫画自动下载与整理工具：支持 nHentai、E-Hentai/ExHentai 浏览器脚本提交，自动生成 ComicInfo.xml、压缩归档、按画师或 Group 分类，并联动 LANraragi。
+Rynowastaken/LinoBunko	1474083071	1	Dart		2026-12-01	T15	否	—	—			LinoBunko — Cross-platform Flutter Light Novel Reader for Linovelib (嗶哩輕小說 / tw.linovelib.com) & local EPUB/TXT/MOBI/PDF, featuring Tablet Bunkobon (105:148) & Tategaki layout, 3D 
+McFoster1/Yomichi	1441397675	1	Kotlin		2026-11-28	T15	否	—	—			A modern Android novel reader with multi-source support, TTS, and offline reading
+Linmord/fanqie-desktop	1469777573	1	TypeScript		2026-12-01	T15	否	—	—			非官方番茄小说桌面版｜Go 网关（APP通道） + WebView｜推荐发现流、听书、Server、跨平台、MCP等能力支持｜仅前端开源
+junzhij/EpubAutomateTTS	1061025833	1	TypeScript		2025-09-21	T16	否	—	—			
+fangxx3863/Epub2Audio	526952521	1	Python		2022-08-21	T16	否	—	—			Convert Epub to Audio Using TTS
+wonka929/epub2tts-qwen3	1199286222	1	Python		2026-04-02	T16	否	—	—			This repo hosts the implementation of epub2tts that uses Qwen3-TTS engine to create the audiobook.
+Danny-Dasilva/EPUB-TTS	770418243	1	Python		2025-07-14	T16	否	—	—			
+Kiradien/EpubFixer	752749580	1	C#		2024-05-31	T16	否	—	—			Simple tool to remove common annoyances in TTS reading.
+21st-centuryman/epub2m4b	1036302031	1	Python		2025-08-19	T16	否	—	—			A Ebook to Audiobook converter using chatterbox-tts
+Soft/epub2audio	680910455	1	Python		2026-03-09	T16	否	—	—			Tool for automatically converting EPub ebooks to audiobooks using TTS.
+shatianrui/epub-tts-reader	1306305359	1	TypeScript		2026-09-22	T16	否	—	—			听页 ListenPage - EPUB 朗读，MiniMax Token Plan TTS，断点续读
+AlvaroMaceda/epub-to-tts	1069009268	1	Python		2025-10-03	T16	否	—	—			Simple script to convert an epub to voice using Microsoft edge TTS
+vldot/epub-tts-app	1126808333	1	Kotlin		2026-01-02	T16	否	—	—			Android EPUB reader with TTS
+stesk/epub.tts.poc	134713045	1	Java		2018-07-05	T16	否	—	—			A proof of concept for narrating an EPUB title using Google's TTS API
+Zwandrej/Read_My_Book	1122943242	1	Kotlin		2025-12-28	T16	否	—	—			Epub Text-to-Speech-Reader - #TTS #epub
+SMURAII/TTS-Studio	1298249597	1	Swift		2026-07-16	T16	否	—	—			TTS Studio - Edge TTS + Apple TTS with EPUB support + TTS
+ozencb/lector	1169771667	1	TypeScript		2026-05-18	T16	否	—	—			TTS first epub reader
+potateros/epub-to-audiobook	993124292	1	Python		2025-06-11	T16	否	—	—			Converts EPUBs to Audiobooks via Gemini TTS
+shunito/tts_test	98068798	1	CSS		2017-08-09	T16	否	—	—			Text-to-Speech テスト用 EPUB
+jskenney/epub-reader	1446931519	1	JavaScript		2026-12-01	T16	否	—	—			EPUB Reader with TTS and Built-in Audiobook Creator
+astronerdF/AudioBook	1059337812	1	JavaScript		2026-03-27	T16	否	—	—			epub to Audiobook with TTS
+jiru-labs/epub2audiobook	1368362596	1	Python	yes	2026-09-13	T16	否	—	—			Calibre epub -> chaptered m4b audiobook: Gemini TTS narration with anchored voice conversion, and the measured research behind it
+swagat27/epub-to-audiobook-converter	1045708538	1	Python		2026-04-04	T16	否	—	—			Convert EPUB eBooks to audiobooks using Python and TTS
+usero2/obsidian-plugins-epub-reader-with-tts	1263744716	1	JavaScript		2026-06-10	T16	否	—	—			A powerful and fully-featured EPUB reader plugin for Obsidian that brings your books to life with advanced Text-to-Speech (TTS) integration
+haleemhawkins/PDFtoTTS	1306133271	1	C#		2026-09-10	T16	否	—	—			PDF/EPUB to TTS reader with synced word highlighting
+AMilburn/epub-cast	1174532421	1	JavaScript		2026-11-02	T16	否	—	—			An app for turning EPUB files into podcasts using TTS. See README for sample file.
+elee02/epuboverlay	1281998237	1	Python		2026-10-29	T16	否	—	—			Generate narrated EPUB 3 books with visual sentence highlighting (SMIL + M4A/AAC/MP3) and extract synced audio/lyrics. Supports zero-shot voice cloning and synthesis using F5-TTS, 
+j-iNFINITE/book-tts	1256057268	1	Python		2026-06-03	T16	否	—	—			Ebook to Audiobook converter with GUI (EPUB/MOBI/Markdown → M4B/MP3)
+garyflyinghigh/local-reader-tts-android	1250092410	1	Dart		2026-05-27	T16	否	—	—			Local TXT and EPUB reader with Android TTS playback.
+kizitomayanja/epub_narrator	1069866605	1			2025-10-04	T16	否	—	—			This is an attempt to create an epub reader utilizing TTS models currently starting with Orpheus
+tubalu/epubvox	1386598577	1	Python		2026-09-27	T16	否	—	—			EPUB to audiobook in your own cloned voice with Qwen3-TTS on Apple Silicon (MLX). Based on santinic/audiblez.
+guluyummy/EPUB-Listener	1477918890	1	Dart		2026-12-02	T16	否	—	—			极简跨平台 EPUB 听书应用，支持本地离线 Matcha 语音引擎与自定义在线 TTS 接口（GPT-SoVITS / Qwen-TTS / OpenAI 兼容
+SVM0N/ttsweb	1081674483	1	Jupyter Notebook		2026-11-09	T16	否	—	—			Convert PDFs/EPUBs to audiobooks with synchronized text highlighting using AI TTS models
+davedavedavenm/epub-to-audiobook	1148061312	1	Python		2026-11-30	T16	否	—	—			Self-hosted EPUB/PDF to audiobook converter with Kokoro TTS, voice mixing, and Audiobookshelf sync
+mienaiyami/epub-txt-audiobook-kokoro	1326977255	1	TypeScript		2026-10-20	T16	否	—	—			Convert EPUB or chaptered text to MP3 via a local Kokoro TTS server
+davnozdu/qwen-epub-audiobook	1411522507	1	Python		2026-10-31	T16	否	—	—			Role-based Russian EPUB audiobooks with Qwen3-TTS on Apple Silicon, M4B and synchronized EPUB Media Overlays
+mashdtu/epub-to-audiobook	1345065053	1	Python		2026-08-24	T16	否	—	—			Simple python convertion script from .epub ebook format to .m4b audio format using ffmpeg and Edge TTS.
+18hrshift/audiobook-maker	1193693119	1	Python		2026-11-21	T16	否	—	—			PDF/EPUB to audiobook converter using Voxtral TTS
+HeartArmy/freeEPUBtoAudiobook	1122738436	1	Jupyter Notebook		2025-12-25	T16	否	—	—			Using Google Colab GPU to convert epub to audiobook using KOKORO TTS. 500 pages in roughly 18 minutes.
+PedroSolorzano/voicex-movil	1225011837	1	Dart		2026-12-01	T16	否	—	—			VoiceX for Android — Flutter EPUB reader with Edge TTS and offline Android TTS.
+aaron-ang/epub-to-m4b	1380744449	1	Python		2026-12-01	T16	否	—	—			Turn an EPUB into an M4B audiobook with a WebVTT transcript, using pluggable TTS engines.
+saarmstrong/epub2audio	1298640666	1	Python		2026-07-14	T16	否	—	—			A local-first audiobook pipeline that turns EPUBs into expressive audiobooks. Instead of sending raw text directly to a TTS engine, it understands the book first—detecting chapters
+mlowdi/local-tts	1419277824	1	Python		2026-10-14	T16	否	—	—			Local text-to-speech service using an efficient model. Also supports generating audiobooks from EPUB files!
+Feliponius/audiobook-generator	1244816060	1	Python		2026-06-03	T16	否	—	—			Self-hosted EPUB-to-audiobook pipeline with local TTS
+Benniako/audiobook-converter	1280234815	1	TypeScript		2026-06-28	T16	否	—	—			Convert EPUB/PDF/TXT to audiobooks with hybrid TTS
+cotcollective/tts-reader	1362721587	1	Python		2026-09-09	T16	否	—	—			Lecteur de documents TTS local — PDF/EPUB/TXT → audio neural (edge-tts gratuit), chunking, bookmarks, web UI dark
+WhiskeyCoder/Audiobook-Builder-TTS	1035282514	1	Python		2025-08-10	T16	否	—	—			Audiobook Builder is a standalone Python tool that can transform text-based documents (PDF, EPUB, DOCX, TXT, etc.) into high-quality audiobooks.
+Pazran/audiobook-kokoro-tts	1114489898	1	Python		2026-08-11	T16	否	—	—			Convert TXT, EPUB, or PDF files into audiobooks using Kokoro TTS. Drag & drop files to generate audio chapters quickly with customizable voice, speed, and format.
+cporcellijr/epub-to-audiobook-chatterbox	1391208889	1	Python		2026-10-30	T16	否	—	—			EPUB to audiobook with a self-hosted Chatterbox TTS server: web UI with library picker, chapter auto-selection, voice lab, paced narration, M4B output and a book queue. Fork of p0n
+brahmkshatriya/listen-al-gaib	1403619743	1	TypeScript		2026-10-06	T16	否	—	—			A vibecoded broswer only epub reader with neural voice tts using kokoro
+huangziwei/nk	1087857312	1	Python	yes	2026-02-06	T16	否	—	—			Convert Japanese EPUBs into TTS-ready text and narrate it with VoiceVox.
+L0stInFades/lector	1328653539	1	Kotlin		2026-12-01	T16	否	—	—			Android TXT/EPUB reader. Tap any word to listen with AI TTS.
+xzAscC/book2audio	1249731415	1	Python		2026-09-18	T16	否	—	—			Convert EPUB/PDF books to audiobook (M4B) with chapter markers using edge-tts
+CryptoJones/NarratorTool	1339613040	1	Python		2026-09-03	T16	否	—	—			Narrate text, PDF, EPUB, and Word documents to MP3 with local neural TTS (Kokoro)
+Goodahome/ebook-tts-reader	1041937256	1	JavaScript		2025-09-08	T16	否	—	—			支持EPUB、TXT格式，多种语音选择，可保存为MP3，这是基础版本，需要高级版本安装包可以联系我
+erlint1212/ai-transealtion-novel-to-anki-tts	1142076091	1	Python		2026-04-08	T16	否	—	—			An automated, locally-hosted AI pipeline that transforms Chinese web novels into rich, multimedia Anki flashcards and EPUB audiobooks. Uses Qwen2.5-14B for translation and Qwen3-TT
+oscarbol09/pdf2bard	1348702828	1	Python		2026-08-27	T16	否	—	—			Layout-aware PDF to EPUB converter designed for audiobook generators and neural TTS readers (companion to AudioBard).
+bachmors/VoiceReader-Conscious	1030989897	1	JavaScript		2025-08-03	T16	否	—	—			📚🎤 Lector Universal con Voz Consciente - EPUB/PDF + TTS gratuito + cursor sincronizado ¡Como ElevenReader pero GRATIS!
+GuilhermeGZanetti/EchoRead	999158883	1	Python		2025-06-09	T16	否	—	—			A minimal mobile app to upload EPUBs, generate open‑source TTS audio, and listen on the go.
+zavoritniigor-ui/ai-ebook-reader	1359632639	1	JavaScript		2026-12-02	T16	否	—	—			AI-powered ebook reader for language learning with translation, grammar analysis, TTS, PDF/EPUB support, and AI assistance.
+lzhtt23/tts_reader	1416917229	1	Dart		2026-11-22	T16	是	数字 ID	round-8 主表			桃花源阅读器 · tts_reader — Flutter 写的 PDF/EPUB/TXT 朗读阅读器：句级高亮跟读、自动跟随滚动、系统/本地/云端 TTS 热切换、内置浏览器下载。🤖 本项目由 AI 构建：需求与验收由人决定，代码由 DeepSeek Harness 智能体编写、测试与打包。
+bhskr44/flutter_ebook_reader	849271996	1	C++		2024-08-29	T16	否	—	—			This Flutter application is an EPUB reader that not only displays the contents of EPUB files but also allows text-to-speech (TTS) playback, enhancing the reading experience. The ap
+XYkadicloud/jingdu-reader	1445836142	1	Kotlin		2026-11-05	T16	是	数字 ID	round-8 补集			静读 · Android 原生轻量阅读器：Material You / TXT·EPUB·Markdown / 开源阅读书源 / 系统 TTS + Edge TTS / 无 WebView
+MJ-best/voice-reader	1418110280	1	Rust		2026-11-18	T16	否	—	—			오프라인 EPUB 낭독 리더 (Android) — 온디바이스 한국어 TTS(Supertonic·sherpa-onnx), 발음 사전, 대사 목소리 분리, e-ink 최적화
+GrishMahat/NovelDock	1310922333	1	Dart		2026-11-03	T16	是	全名兜底	round-8 主表			Ad-free novel reader and downloader for Android and Linux desktop. JS source extensions, TTS read-aloud, EPUB/PDF import.
+dm1sh/hedgehog	1422129371	1	Kotlin		2026-11-30	T16	否	—	—			Android e-book to audiobook converter (FB2/EPUB/TXT to MP3/Opus) powered by online & offline Edge neural TTS voices
+harveyxiacn/FullReader	1325312205	1	Kotlin		2026-08-06	T16	否	—	—			FullReader 全文阅读 — Android novel reader: TXT/EPUB/MOBI/PDF with emotional multi-role TTS (Mandarin & Cantonese), Jetpack Compose
+MERSEI/bookforge	1352707483	1	Rust		2026-08-31	T16	否	—	—			Конвейер книг на Rust: тема → рукопись → EPUB и аудиокнига M4B → пакет к публикации. Возобновляемые этапы, учёт себестоимости, локальный и облачный TTS.
+slyapustin/bookcast	1233364301	1	Python		2026-05-09	T16	否	—	—			Turn your epub/fb2/txt books into a personal audiobook podcast (Tailscale-hosted, Kokoro/Silero local TTS, iTunes-serial RSS feed)
+arthurbpinho/ALL_bOokS	1244848564	1	JavaScript		2026-09-16	T16	否	—	—			Gerador de audiobooks multi-voz a partir de PDF/EPUB (Flask + React, tradução e detecção de personagens via IA, TTS gratuito)
+Golden0Voyager/smoothie-reader	1189295787	1	Python		2026-07-06	T16	是	数字 ID	round-8 主表			AI-powered e-book reader for EPUB & PDF. Instant lookup, translation, TTS, and AI chat — making reading   smooth as a smoothie. 🥤
+ralapchi/light-reader	1222319871	1	Rust		2026-07-22	T16	否	—	—			A local-first desktop EPUB/TXT reader with themes, bookmarks, full-text search, and TTS narration, built with Tauri 2 and React.
+rahilmehta-dev/ScrollTone	1193333575	1	Python		2026-11-02	T16	否	—	—			Self-hosted EPUB to audiobook converter powered by Kokoro-82M TTS — 19 voices, multi-voice speaker attribution via Ollama, runs in Docker
+korakdas1/ai-pdf-reader-audiobook	1329080794	1	Kotlin		2026-08-30	T16	否	—	—			Android audiobook reader for PDF, EPUB, TXT, HTML and web pages with sentence-level narration, multi-backend TTS, progress tracking and offline reading.
+kiremost/awesome-web-novels-read-online-free	1437292576	1			2026-10-28	T16	否	—	—			Curated directory of 100,000+ top web novels & light novels to read online for free. Zero popups, dark mode reader, TTS audio & EPUB export.
+t33chong/stem4b	1403959908	1	Python		2026-10-30	T16	否	—	—			Turn technical books and papers into audiobooks with listener-friendly math, code, figures, and tables using an OpenAI-compatible API. (EPUB/PDF -> LLM+TTS -> M4B)
+tiepcons/ebook-reader	1431150608	1	C++		2026-11-06	T16	是	数字 ID	round-8 主表			Fast, small, crash-resistant open-source ebook reader for Windows (C++23, Win32, Direct2D, MuPDF): EPUB, PDF, MOBI/AZW3, FB2, CBZ, TXT, Vietnamese/English TTS
+jame25/SurfaceGo-Reader	1397690887	1	C++		2026-09-30	T16	否	—	—			A touch-first EPUB/PDF reader that reads books aloud with Piper TTS voices and highlights the spoken sentence and word in sync with the audio.
+tomcurryMD/ondevicereaderai	1235997756	1	Kotlin		2026-05-23	T16	否	—	—			Android document reader with local AI-powered text-to-speech (Piper TTS). Reads ePub, PDF, and HTML aloud with natural neural voices, 100% offline and private.
+0xzcr/Zuna	1332077217	1	JavaScript		2026-09-12	T16	否	—	—			Local-first browser reader and neural TTS engine running Kokoro-82M via WebGPU/WASM Web Workers with client-side PDF/EPUB parsing and IndexedDB audio caching.
+musika08/Audiobooks	1036374340	1	C#		2026-06-14	T16	否	—	—			AI Audiobook Studio — WPF/.NET 8 app converting TXT/PDF/EPUB to WAV/MP3/M4B audiobooks with offline Kokoro TTS and optional GPU voice cloning (XTTS/Chatterbox).
+endynamoo/rhapsode	1460667000	1	Python		2026-12-01	T16	否	—	—			Rhapsode - read it, hear it, see it. Offline text-to-speech (TTS) reader for PDF, EPUB and scanned pages, with read-along highlight, translation and manga stills
+xuilen/Multi-speaker-speech-synthesis	1359721306	1	JavaScript		2026-10-15	T16	否	—	—			Convert long-form Chinese TXT/EPUB novels into multi-character audiobook audio using LLM-based dialogue extraction and pluggable TTS synthesis. The project does not use voice cloni
+eonstoeons/V01D-Audio-Reader---Ebook-to-Audio-Read-Along-Tool	1262345154	1	Python		2026-06-07	T16	否	—	—			Ebook to audio read-along tool — single Python file, real-time word & sentence highlighting synced to TTS, 100+ Piper voices, PDF/EPUB/TXT support, MP3/WAV export. Zero absolute de
+maco1978/lingyue-reader	1473224698	1	TypeScript		2026-11-26	T16	是	数字 ID	round-8 补集			聆阅看书：开源看书软件，支持 EPUB/MOBI/TXT/FB2 阅读，规划 MOSS-TTS 听书与读书搭子 Agent
+skyshenma/NovelVoice	1152651246	1	Python		2026-02-16	T16	否	—	—			基于 Microsoft Edge TTS 的智能有声书生成工具。支持 TXT/EPUB 格式，具备现代化 Web 界面、异步并发合成及 Bark 手机推送功能。 An AI-powered audiobook generator using Microsoft Edge TTS. Supports TXT/EPUB formats with a moder
+Lkjdk467/EnglishReader	1456116849	1	Kotlin		2026-11-25	T16	是	数字 ID	round-8 主表			一款支持 TXT/EPUB/HTML 导入、点词翻译、TTS 朗读的极简英语阅读器，Bug有点多欢迎高手更新
+yoogodong/ebook-to-audio	1448056766	1	Python		2026-11-06	T16	否	—	—			Convert TXT/EPUB e-books to MP3/M4B audiobooks with Microsoft Edge TTS. No API key, plus chapter parsing, resumable jobs, metadata/cover, CLI + GUI. | 使用微软 Edge TTS 将 TXT/EPUB 电子书转
+firewelly/yyx-reader	1451096144	1	Kotlin		2026-11-10	T16	是	数字 ID	round-8 主表			全离线无广告 Android 小说阅读器：TXT/EPUB、TTS 听书、听读同步进度（Kotlin + Compose，零网络权限）| Offline ad-free novel reader
+MN1356/libris-reader-bb10	1458931563	1	C		2026-12-01	T16	否	—	—			A fast, feature-rich native e-book reader for BlackBerry 10 supporting EPUB, MOBI/AZW3, PDF/DjVu, FB2, CBZ, Markdown & TXT, with offline TTS, dictionary flashcards, OPDS, Wi-Fi Dro
+orbitSkull/LUMING	1220732617	1	Dart		2026-04-27	T16	否	—	—			LUMING: A feature-rich EPUB to speech converter using the Sherpa TTS engine. Seamlessly reads documents aloud with support for multiple formats, offline functionality, and advanced
+codecaine-zz/mlx-audio-swift	1443453688	1	Swift		2026-11-18	T16	否	—	—			Codecaine MLX RAD AI Audio Studio - Local Apple Silicon AI Audio Workstation (Phonon & Fish S2 Pro TTS, Zero-Shot Voice Cloning, 2s EPUB Synthesis, Silent Export, Focused Read-Alon
+zjh1934/tingben	1444624852	1	Python		2026-11-28	T16	否	—	—			本地离线把 txt / md / epub 变成能听的音频 · 端侧 TTS · 模型自行导入 · 默认零联网，可选本机网关 / 跨网中继
+knight819094/ai_voice_ereader	1275001518	1	Dart		2026-06-20	T16	否	—	—			跨平台 AI 語音電子書閱讀器（Flutter）：匯入 PDF/EPUB，點擊文字即從該處朗讀並同步高亮；支援選字翻譯、單字本、螢光筆、筆記與書籤。離線 TTS 為主，預留雲端 Neural TTS（BYOK）。
+jwapps-app/vocalis	1314371787	1	Python		2026-10-06	T16	否	—	—			Self-hosted EPUB → M4B audiobook converter that narrates locally with Chatterbox TTS — no cloud, no per-word billing. Review chapters before hours of narration, audition ten voices
+hzySerein/NovelRead	1338195986	1	Kotlin		2026-08-19	T16	是	数字 ID	round-8 主表			NovelRead（阅读）是一款离线优先、注重隐私的 Android 小说阅读应用，以沉浸式、可定制的阅读体验为设计理念，融合多格式导入（TXT/EPUB/HTML/Markdown）、分页与滚动双模式、TTS 朗读、全文搜索、书签笔记与备份恢复等核心功能，为长篇小说阅读提供舒适、可控的体验。
+Luk3M/ACBF.js	204960394	0	JavaScript		2019-08-28	T01,T02	否	—	—			An Advanced Comic Book Format (ACBF) viewer in JavaScript for the web.
+Grafcube/libacbf	325279816	0	Python	yes	2021-11-09	T01	否	—	—	021fad7d8d59d1abd40f0fe926d04f545fa50210	libacbf/body.py	A Python library to manage ACBF ebooks.
+francescodifilippo/ACBF-inator	1459242801	0			2026-11-21	T01	否	—	—	e8f2e86c67fe97fdce3ad7feb8ec4a5fa95dd15d	README.md;docs/ACBF-INATOR-REQUIREMENTS-v1.0.md;docs/ACBF-INATOR-REQUIREMENTS-v1.1.md	Open-source comic OCR and ACBF authoring toolkit for multilingual text layers, accessibility, and reusable translations.
+remggo/prism-panels2	1082797903	0			2025-10-24	T03	否	—	—			ACBF enabled Comic Book Reader
+remggo/prism-panels-android	1173660548	0	Kotlin		2026-06-28	T03	否	—	—			Comic Book Reader supporting ACBF Metadata for Panel-by-Panel Reading of Comics.
+mtmse/nordic-validator-extensions	622858740	0	Java		2026-10-12	T05	否	—	—			Adding Daisy 2.02, Daisy 3, PEF and DTBook validation
+mtmse/xml_production_transformations	530118952	0	XQuery		2022-10-27	T05	否	—	—			XML scripts (mainly XQuery) used in MTM production to extract/transform/update data in EPUB/DTBook filesets
+saebekassebil/daisy-resources	18836184	0	JavaScript		2014-04-16	T05	否	—	—			A data representation of a DAISY 2.02 book
+elwinbjorn/fileconverter	1437613613	0	Python		2026-10-28	T05	否	—	—			
+Japan-Daisy-Consortium/translations	343759761	0			2022-02-09	T05	否	—	—			translation collection of EPUB specifications
+javido/dbr	16290473	0	Python		2015-06-29	T05	否	—	—			Daisy Book Reader
+gormih/daisy_online_client	319025208	0	Python		2020-12-07	T05	否	—	—			
+dcloud/pratt-smoot	29199759	0			2015-09-12	T05	否	—	—			Resources around materials for the blind (talking books, etc.)
+Skywalker13/libduck	47426983	0	C		2016-08-07	T05	否	—	—			A Daisy 2.02 parser API
+xpilgrim/daisy-creator-magazin-special	6306867	0	Python	yes	2022-08-26	T05	否	—	—			Create digital talking books of audio magazins for blind people in the daisy 2.02 standard
+marisademeglio/javafx-pipeline-gui-experiment	27825732	0	Java		2015-02-07	T05	否	—	—			
+ji6czd/DP01	1407612137	0	C		2026-10-07	T05	否	—	—			
+philippjahn/daisybook_generator	1280572601	0	Python		2026-06-25	T05	否	—	—			
+cat11-pu/571-jobmerge	1403040285	0	Go		2026-10-03	T05	否	—	—			GSB pair-wise initial snapshot
+cat11-pu/570-optrender	1403040170	0	Go		2026-10-03	T05	否	—	—			GSB pair-wise initial snapshot
+xpilgrim/daisy-creator-magazin	6192865	0	Python	yes	2019-10-17	T05	否	—	—			Create digital talking books of audio magazins for blind people in the daisy 2.02 standard
+jachrist/lydbokv2	1143325363	0	JavaScript		2026-01-27	T05	否	—	—			
+DO9RE/daisy_splitter	1250697014	0	Python		2026-05-26	T05	否	—	—			
+kolibre/libkolibre-amis	6487086	0	C++		2016-01-18	T05	否	—	—			A branch of the amis2 code base. The library code base is refactored to suit the needs of the Kolibre client as a daisy navigator and parser.
+gradic76/nemoviz-book-reader	1343874595	0	C#		2026-11-09	T05	否	—	—			A Windows book reader built for blind and partially sighted readers — audiobooks, DAISY, EPUB, braille and text, through speech, screen and braille display.
+brenth82/daistext	1448547461	0	Go		2026-11-23	T05	否	—	—			This is a program to convert daisy into text and other formats, optionally cleaning up the text and creating various document formats.
+18hrshift/dogear-app	1432730107	0	Python		2026-11-21	T05	否	—	—			Open talking-book maker: turn books into navigable audiobooks (DAISY, EPUB 3 read-along, M4B) for blind and low-vision listeners. Offline, CPU-first.
+anubhav9001/accessible-reader	1441358931	0	TypeScript		2026-12-01	T05	否	—	—			Accessible DAISY/EPUB reader for Sugamya Pustakalaya (desktop + mobile)
+berthy456/daisy-convertor	1465938172	0	Python		2026-12-01	T05	否	—	—			Convert a DAISY 2.02, DAISY 3, text-only DAISY or EPUB book into a Telmi, Lunii, Flam or Merlin story
+ngotruongminhdat/speech_processing	1370824659	0	Python		2026-11-26	T05	否	—	—			
+yozake-akari/AkariOCR	1476330361	0	C#		2026-11-29	T05	否	—	—			
+9Peera/BrailleTranslation	1474085179	0	C#		2026-12-01	T05	否	—	—			Thai Braille Translation addon
+ways2read/checkmate	1302777543	0	Python		2026-11-28	T05	否	—	—			Cross-platform GUI for the eBraille Checker, EPUBCheck, Ace and veraPDF
+jeremiahbeasley/jellyfin-plugin-a11y-book-reader	1260178535	0	JavaScript		2026-06-13	T05	否	—	—			Accessible WCAG 2.2 book reader plugin for Jellyfin
+celiafi/celiadtbvalidator	209722101	0	Python		2021-08-24	T05	否	—	—			E-book and audiobook validation tool
+ssb22/indexer	111104057	0	Python		2026-08-29	T05	否	—	—			Offline HTML Indexer, Anemone DAISY maker and related book-handling tools
+dasomx/docx_to_daisy	959685963	0	Python		2025-09-11	T05	否	—	—			
+ishandutta2007/Awesome-Digital-Document-E-Book-Reader	1456869925	0			2026-11-14	T05	否	—	—			Top Digital Document E Book Reader (Opensource)  Star if you like it!
+NationalLibraryOfNorway/tibi-dod-client	1416957917	0	Python		2026-10-16	T05	否	—	—			CLI/TUI for Daisy Online Delivery
+anujj87/dump	1413215275	0			2026-10-11	T05	否	—	—			
+anujj87/AIVoiceStudio	1342548918	0	Python		2026-11-25	T05	否	—	—			
+nickspopov/opdsreader	1364208118	0	Swift		2026-10-25	T07	否	—	—			SwiftUI OPDS catalog reader: search books/authors, covers, EPUB/FB2/DjVu download links (Readium OPDS parser)
+drts-sv/inpx-web-addon	1456452345	0	Shell		2026-11-13	T07	否	—	—			Home Assistant add-on: inpx-web library server (fb2 search + OPDS)
+acato/calibre-web-mcp	1249385629	0	Python		2026-05-28	T07	否	—	—			MCP server for Calibre-Web — shelf management, OPDS search, and library audits
+syfq91/bookflow	1394040970	0	Python	yes	2026-11-11	T07	否	—	—			Self-hosted OPDS ebook server with EPUB optimization, reading progress sync, search, and Docker support.
+nickspopov/opds-kmm-v2	1364286100	0	Kotlin		2026-09-10	T07	否	—	—			OPDS catalog search on Kotlin Multiplatform: shared Ktor + xmlutil data layer, Jetpack Compose UI, SwiftUI stub
+wrislin1/kiwix-search	1303393698	0	Python		2026-07-17	T07	否	—	—			Hardened kiwix-serve client for RAG pipelines: OPDS book discovery with per-book searchability probing, multi-book fulltext search, and results parsing
+insalata-fresca/opds-rag-indexer	1303580142	0	C#		2026-07-17	T07	否	—	—			Generic OPDS 1.2 to RAG indexer + semantic search: polls any OPDS catalog (BookLore, Calibre-Web, Kavita, Komga), extracts EPUBs, chunks + embeds into Postgres/pgvector. Self-conta
+vlwork/OPDS-Desk	1354581661	0	Python		2026-09-08	T07	否	—	—			Local Windows desktop client for OPDS 1.x catalogs with search, download queue, and EPUB/FB2 support.
+zachjesus/autocat3_old	1145442787	0	Python		2026-04-09	T07	否	—	—			CherryPy App that serves dynamic content for Project Gutenberg. Fork adds support for the new materialized view search and OPDS server.
+htol/bopds	345770613	0	Go		2026-12-01	T07	否	—	—			OPDS server for FB2 libraries: Go, SQLite FTS5 full-text search, on-the-fly EPUB/MOBI conversion, Vue 3 web UI
+loveqianool/shuku	1453360311	0	Rust		2026-12-01	T07	否	—	—			Self-hosted novel service compatible with Legado JSON book sources: Rust + Axum backend, SQLite metadata, tantivy chapter search with pinyin, SolidJS PWA reader, OPDS
+Nort79/bookvault	1474170193	0	HTML		2026-12-01	T07	否	—	—			Self-hosted personal eBook library, touch web reader, neural TTS (edge-tts), scanned PDF OCR, SQLite FTS5 full-text search, Send to Kindle & OPDS server (Python, Flask, SQLite)
+Streamline-HQ/streamline-opds-ext	1453277653	0	Go		2026-12-01	T07	否	—	—			OPDS 1.2 catalog for Streamline, as a WebAssembly extension: browse, search and download your ebooks from KOReader, Moon+ Reader, Librera, Marvin or Foliate, with per-account reade
+Viraj217/Still-Reader	1447994433	0	Kotlin		2026-11-06	T07	否	—	—			Still is a native Android EPUB/PDF reader for discovering, downloading, and reading books offline. It supports catalog search, annotations, bookmarks, highlights, notes, PDF text s
+siuubhajit/Pustakeum	1374918666	0	TypeScript		2026-10-04	T07	否	—	—			Native desktop e-reader and digital library manager. A Rust core (PDF, EPUB, comics, SQLite FTS5, Tantivy search) with a Tauri v2 + TypeScript UI, plus an OPDS server and a sandbox
+Irfan211-prog/Voice_AI_clinic_agent	1275358909	0	Python		2026-06-21	T07	否	—	—			Voice AI Clinic Agent is a FastAPI-based AI assistant that uses real clinic OPD data to search, book, reschedule, cancel, and manage patient appointments.
+Debraj245/Django-based-Healthcare-Management-System	1284123238	0	Python		2026-06-29	T07	否	—	—			A full-stack Healthcare Management System built with Django that enables hospital management, OPD appointment booking, real-time bed availability tracking, blood bank search, and r
+tfrvld/server-inventory	1349303877	0	Blade		2026-08-28	T07	否	—	—			Web-based server inventory system built with Laravel to record and manage server data (VM/CT, network, resources), with search and filtering by type, OPD, and PVE. Built during an 
+harss11/care-bridge	1407449848	0	TypeScript		2026-11-26	T07	否	—	—			Care Bridge  An online doctor appointment, OPD queue and blood bank platform, built as our major project.  **Live demo:** https://care-bridge-health.vercel.app  ## Features - Searc
+ahad987/Hospital-Management-System-Dashboard-Template	1384796728	0			2026-09-24	T07	否	—	—			Built a complete Django hospital management dashboard template. Included (Collection, Due, Counter Cash, Bank, Employee & Role, OPD, Emergency, Diagnosis, Pharmacy, Patients, Docto
+ananyd36/SMIRE	931682572	0	TypeScript		2026-07-08	T07	否	—	—			SMIRE AI is a Generative AI-powered medical assistant that provides users with health-related functionalities such as appointment booking, clinic/doctor search, medical news update
+THOTASHIVASHASHANK/Smart-Hospital-Patient-Flow-and-Bed-Management-System	1457550832	0	HTML		2026-11-14	T07	否	—	—			Writing      A Python Flask-based web application that enables users to search hospitals and access information about OPD doctors, bed availability, and patient admissions using Pa
+ajitjada/opd-management	1411672258	0	Java		2026-10-09	T07	否	—	—			A simple OPD Management System built using Java and Spring Boot. It manages patient registration, patient search, doctor appointments, and consultation summaries through REST APIs.
+vikashp19/anvaya_billing_website	1327353468	0			2026-08-08	T07	否	—	—			Anvaya Billing is a modern Web SPA for hospital reception, pharmacy billing, and inventory. Features dedicated Reception & Pharmacy dashboards, OPD intake & A4 prescription printin
+jasonwashburn/thisone	1138236727	0	Go		2026-01-20	T08	否	—	—			
+Official0mega/YouTube-ViewerBot-Free-2023	627067116	0			2023-04-08	T08	否	—	—			
+eriklarko/threadwell	1018707675	0	TypeScript		2025-10-26	T08	否	—	—			
+tysoncung/Audiobook-Player	1052433635	0	Swift		2025-09-08	T08	否	—	—			Player for your DRM-free audiobooks (Migrated fork)
+moramsoft/solitaire	1471526699	0	Dart		2026-11-30	T08	否	—	—			
+Msaif2299/smart-rewind-video-player	774090131	0	Python		2024-08-05	T08	否	—	—			
+rtokala14/Vinu	987480967	0	TypeScript		2026-08-14	T08	否	—	—			
+alexm-gh/Bookplayer2	1473651400	0	Swift		2026-11-26	T08	否	—	—			
+Aldogordoni/waypoint	1476212384	0	HTML		2026-11-30	T08	否	—	—			Audiobook player for local files
+HABILIMAN1604/paws-and-preferences	1176934104	0	TypeScript		2026-03-13	T08	否	—	—			Swipe through cats to discover your favorites using React, Tailwind, and Framer Motion.
+Msaif2299/smart-rewind-video-uploader	766201687	0	Python		2024-08-05	T08	否	—	—			For Novel Accessibility Interventions Project
+ClementAGIL/someday-shelf	1476975813	0	Kotlin		2026-11-30	T08	否	—	—			Someday Shelf — a native Android app that unifies your ebook and audiobook library in one place, with page/locator-accurate resume, daily reading reminders, reading stats, and stre
+mchen04/hark-audiobook	1296009234	0	TypeScript		2026-12-01	T08	否	—	—			Audiobook PWA with on-device MP3 import and document narration, offline playback, transcripts, and cross-device metadata and progress sync.
+PAPIL001/Music-Application	1163952743	0	JavaScript		2026-03-03	T08	否	—	—			A professional, high-performance web music player built with a Node.js MVC architecture. Features a stunning dark mode interface, interactive animations, and zero-config music disc
+masaroli/rvsp-reader	1167700222	0	TypeScript		2026-02-26	T08	否	—	—			
+thirteenth13/Audoiboo-Tracker	1348428767	0	Kotlin		2026-09-19	T08	否	—	—			
+specializeddevel/Android-Music-Player	928354116	0	Kotlin		2026-10-27	T08	否	—	—			A music player application for Android developed with kotlin
+kart747/mynah	1441433651	0	Dart		2026-11-16	T08	否	—	—			Offline Android reading companion: import EPUB/PDF, read-aloud with synced highlighting, on-device word meanings
+cassu123/hello	1433779809	0	Kotlin		2026-10-26	T08	否	—	—			A native Android client for Storyteller: readaloud sync, page curl, foldable layouts and e-ink support.
+turer73/KlipperAI-OS	1170008039	0	Python		2026-10-04	T08	否	—	—			KlipperAI-OS — AI-powered 3D printer operating system. KlipperScreen system management, AI print monitoring with FlowGuard, auto config management, 2GB RAM optimized.
+neoighodaro/mnml	1261144328	0	Swift		2026-06-18	T08	否	—	—			A minimalist audiobook player for iOS, iPadOS & macOS
+AffluentMods/earloom	1449502182	0	Dart		2026-11-26	T08	否	—	—			
+zlaouabd/driftback-app	1335774726	0	JavaScript		2026-08-16	T08	否	—	—			"driftback-app  AI-powered podcast summarizer with hands-free voice control, smart 7-second rewind, and short-form ""spark"" clips — built with React Native/Expo.  driftback-backend  "
+02hellandback/spreeditrebuild	1142171339	0	JavaScript		2026-01-27	T08	否	—	—			
+robinferch/hearth	1414417618	0	Swift		2026-11-25	T08	否	—	—			Native SwiftUI audiobookshelf client for iPhone, iPad, Apple Watch and CarPlay
+amarhusika/yt-books	1423546535	0	Kotlin		2026-10-19	T08	否	—	—			Listen to YouTube playlist
+conspirici/InvideoAI	1106954507	0	Python		2026-09-09	T08	否	—	—			
+Ashrafff4/lrclib-lyric-generator	1312918094	0	CSS		2026-08-01	T08	否	—	—			
+Cd084/LiberAudire	1468315981	0	Kotlin		2026-11-26	T08	否	—	—			
+robinferch/hearth-automotive	1424379874	0	Kotlin		2026-10-18	T08	否	—	—			Hearth for Android Automotive OS: audiobookshelf client for cars with Google built-in
+masterslueth/kowhai	1216024709	0	Dart		2026-10-01	T08	否	—	—			
+own-audio/book-ios	1421208639	0	Swift		2026-12-01	T08	否	—	—			own.audio Books — native, open-source iPhone and iPad audiobook player for own.audio and Audiobookshelf servers. Chapters, speed, sleep timer, offline, tiny. MPL-2.0.
+diyagaur10/tube-tutor	1076272882	0	JavaScript		2025-12-28	T08	否	—	—			
+scwill12/firelight	1431163005	0	Swift		2026-10-29	T08	否	—	—			A free, open-source native iOS client for self-hosted Audiobookshelf servers.
+Zloduh/Bookzor	1426886646	0	Kotlin		2026-11-12	T08	否	—	—			
+ezlabs/voxshelf	1430408844	0	Kotlin		2026-11-05	T08	否	—	—			Free, open source audiobook app for LibriVox recordings
+alzimerahmed/Narratix	1429104028	0	Swift		2026-10-24	T08	否	—	—			
+yhyaa294/SmartAPD	1107037829	0	Jupyter Notebook		2026-04-09	T08	否	—	—			deteksi
+PrymeJ/fabulor	1200809624	0	Python		2026-11-18	T08	否	—	—			A modern, high-performance audiobook player built for focused listening, not music playback.
+LexAD66/ABookPlayer	1385896623	0	Kotlin		2026-10-16	T08	否	—	—			
+pies/clever-audiobooks	1476687466	0	Kotlin		2026-12-01	T08	否	—	—			Android audiobook player with smart features: series and covers from Wikidata, on-device Whisper language and chapter detection, sleep timer, Android Auto
+anicolao/player	1339424315	0	Swift		2026-09-12	T08	否	—	—			Offline-first audiobook player for iOS with trustworthy import, metadata management, and playback
+Juzzycooks/ShelfHead	1280908893	0	Swift		2026-11-27	T08	否	—	—			
+Ronin11/Underscore	1426072013	0	Rust		2026-11-04	T08	否	—	—			
+jeffreyehogg/jeffreyehogg	315486504	0			2026-11-15	T08	否	—	—			
+jonatanferm/book-driver	1438402236	0	Kotlin		2026-11-30	T08	否	—	—			Free, open-source Android audiobook player that streams your audiobooks straight from your own Google Drive.
+NaustudentX18/AudioSync-	1247275143	0	TypeScript		2026-05-28	T08	否	—	—			A clone of the app we all love to use but hate to pay for when we have so many subscriptions already!?
+PoojaGajera/prismo-audiobook	1461661515	0	Swift		2026-11-18	T08	否	—	—			Upload your audiobooks and listen!
+adarsh-dev001/BabuaLMS	1125776884	0	TypeScript		2026-01-01	T08	否	—	—			An interactive learning platform designed to cure 'Tutorial Hell.' Features a strict enforcement protocol that pauses tutorials and requires active code submission to continue prog
+amruthwo/Worm	1460313782	0	Kotlin		2026-11-20	T08	否	—	—			📚🎧 Ebooks and audiobooks in one Android app: reader, audiobook player with Android Auto, MP3→M4B and →EPUB converters, KOReader/Readest sync, Wi-Fi sharing, widgets and an E-ink th
+fernandokujath4/youtube-views-bot	968250966	0			2025-04-17	T08	否	—	—			Comprehensive YouTube audience development solution with sophisticated profile management and engagement simulation for content creators.
+common-repository/lgx-owl-carousel	881074608	0	PHP		2024-10-30	T08	否	—	—			Mirror of WordPress.org plugin: lgx-owl-carousel
+BTarcau/AB-Player	1449407512	0	Swift		2026-11-21	T08	否	—	—			
+jaspertwigg/Audiobooks	1441901242	0	JavaScript		2026-11-02	T08	否	—	—			
+avnixm/AvdiBook	1183047113	0	Dart		2026-03-17	T08	否	—	—			
+cyclopsgd/chronicle-modern	1146888070	0	Kotlin		2026-02-14	T08	否	—	—			
+tomatotxt/TAS-Creator	1159560702	0	Luau		2026-02-24	T08	否	—	—			Universal TAS Creator Repository
+madrazaldi/Lectern	1434083156	0	TypeScript		2026-10-26	T08	否	—	—			A desktop listening room for Audiobookshelf: gapless chapter-aware player, ebook reader, podcasts, offline downloads. Svelte 5 + Electrobun.
+locodafux/audiobook	1401117608	0	TypeScript		2026-10-10	T08	否	—	—			Audiobook generator, backend and Android app in one repo
+jbuxxy/llamaamp	1478217730	0	TypeScript		2026-11-30	T08	否	—	—			Self-hosted music and audiobook player for Plex: gapless and crossfaded playback, a shared jukebox anyone can join with a code, and layouts built for the Tesla browser, but works e
+hsl1291/Audio-Book-Platform	1378694631	0	Swift		2026-09-29	T08	否	—	—			
+furcy75/PodDesktop	1463904331	0	Rust		2026-11-19	T08	否	—	—			
+vburenin/bookbeam	1048696723	0	Go		2026-10-04	T08	否	—	—			
+Robertg761/Sonder	1402586569	0	Kotlin		2026-11-27	T08	否	—	—			Sonder for Android: local audiobooks, chapters, reading history, and in-app GitHub updates.
+Keshavbaman/Auralis	1467970800	0	Kotlin		2026-12-01	T08	否	—	—			A vibe-coded, offline-first audiobook player for Android — public beta APK and source.
+da-troll/Podda	1206960293	0	TypeScript		2026-12-01	T08	否	—	—			Self-hosted podcast app. RSS subscriptions, iTunes search, multi-user progress tracking, OPML import.
+AiMohsin01/personal-Audio-book	1414567690	0	TypeScript		2026-10-12	T08	否	—	—			
+NonSpecific44/Leatherbound-Listening	1440643634	0	Kotlin		2026-11-04	T08	否	—	—			A self-made Audiobook Player for Plex and Jellyfin
+kladhest-se/vocalisbook	1337376578	0	Swift		2026-11-14	T08	否	—	—			
+nickeykhem/Audibola	1479967405	0	JavaScript		2026-12-02	T08	否	—	—			
+vanities/earmark	1357676458	0	Swift		2026-10-31	T08	否	—	—			Open-source iOS audiobook player: plays your files where they are, NAS streaming/downloads, CarPlay, no tip jar.
+DigitalImmersiveBox/Povestitor	1478512689	0	C#		2026-12-01	T08	否	—	—			Povestitor: an audiobook player for Windows that looks like a tape deck
+CrispStrobe/crisperplayer	1423609402	0	Dart		2026-12-02	T08	否	—	—			Local-first cross-platform audiobook player with offline Plex/NAS/cloud libraries, encrypted progress sync, chapters, bookmarks and a desktop CLI.
+PeterEFrancis/audiobook-player	1435992527	0	JavaScript		2026-11-24	T08	否	—	—			Folio: responsive Plex audiobook PWA with offline downloads
+VinayakSomvanshi/audioneko	1404648969	0	TypeScript		2026-11-02	T08	否	—	—			
+Llllviaaaa/Qianji	1328973041	0	TypeScript		2026-11-30	T08	否	—	—			Local-first Windows desktop client for the Pi coding agent
+Surya9654/Aura-Audio	1440811856	0	JavaScript		2026-11-08	T08	否	—	—			Aura Audio Music Player that enhances your normal way hearing to the songs
+ttruty/gdrive-audio-book-player	1310117566	0	TypeScript		2026-10-05	T08	否	—	—			
+coder-11125/io	1328751759	0	Rust		2026-10-15	T08	否	—	—			io – AI coding agent for terminal. Built in Rust
+blindone0/audiobook-player-gtk	1451900483	0	Kotlin		2026-11-29	T09	否	—	—			Low-power native GTK/GStreamer audiobook player: resumes at the start of the sentence, full history of rewinds and jumps, MPRIS media keys. Set up for «Град обреченный» — no audio 
+martinmortier/speeedy-backend	1243258901	0	JavaScript		2026-05-19	T10	否	—	—			Sync backend for Speeedy (library + reading positions)
+glaucon1984/pbposition.koplugin	1438940782	0	Lua		2026-10-29	T10	否	—	—			KOReader plugin: PBReader reading-position sync on PocketBook (replaces pocketbooktools' progress sync)
+uriel1998/sync_foliate_moon	1309447310	0	Python		2026-11-21	T10	否	—	—			A python script to (mostly) sync reading positions between Foliate and Moon+
+JobinBiju/Perch-Cloud	1462397987	0	HTML		2026-12-02	T10	否	—	—			Sync backend for Perch OS devices: a Cloudflare Worker that shares reading positions
+RadislavA7/oreader-kosync	1425478293	0	C		2026-10-19	T10	否	—	—			Reading-position sync for old Android e-readers that cannot run KOReader (AlReader/OReader <-> KOReader Sync, XPointer positions)
+katalog/archived-vscode-moonkata-reader-sync	1353874343	0	TypeScript	yes	2026-09-05	T10	否	—	—			Sync reading position between VS Code and the Moonkata Reader Android app via Supabase
+runadev-arg/borges-crossink	1448564448	0	C++		2026-11-07	T10	否	—	—			CrossInk firmware for Xteink X3/X4 with native Borges sync: reading position, highlights and library
+thisara-g/shelfsync	1430436243	0	Dart		2026-11-01	T10	否	—	—			PDF reader for Linux + Android that syncs books and reading position through your own Google Drive
+josephyancey/abs-kindle-sync	1460723083	0	Go		2026-12-01	T10	否	—	—			Audiobookshelf book and reading-position sync for Amazon's own Kindle reader (jailbroken Kindles, KPM). Alpha.
+malpern/glyph	1282573370	0	Swift		2026-07-07	T10	否	—	—			Glyph — a cross-device EPUB reader (iOS, Readium + SwiftData) with key-based Firebase reading-position sync
+Felix-95/graspium-koreader	1478179304	0	Lua		2026-11-30	T10	否	—	—			Graspium for KOReader: sync books, reading position and highlights with Graspium, and ask questions about the book on your e-reader
+1RV1NG-Y/reader-sync	1436344887	0	Rust		2026-12-01	T10	否	—	—			E-book reader for Linux, Windows and Android that syncs books, reading positions and settings over your local network — no cloud
+arkashira/read-sync	1272388031	0	Python		2026-07-05	T10	否	—	—			axentx product · A self-hosted, ad-free e-book reading platform that seamlessly syncs reading positions across devices, including e-readers and phones.
+Einlanzerous/lyceum	1282659811	0	Go		2026-11-23	T10	否	—	—			Lyceum — self-hosted, cross-platform, DRM-free ebook reader with cross-device reading-position sync. Go + Postgres backend (EPUB ingest, library, CFI sync); TypeScript + epub.js we
+dchroninger/kanpeki-reader	1397120870	0	Swift		2026-09-30	T10	否	—	—			A manga/comic reader for iOS and macOS: iCloud-synced library and reading position, on-device OCR and a Japanese dictionary with pitch accent. Hosts nothing.
+hhoangg/xtreader.koplugin	1347121859	0	Lua		2026-09-20	T10	否	—	—			KOReader client for xtreader: syncs books, reading position, reading statistics and sleep-screen wallpapers across every reader on one account. Pairs by QR with no password typed i
+johnnyychiu/script-companion-mac	1400030874	0	HTML		2026-10-01	T10	否	—	—			Offline presentation companion for PowerPoint on Mac, with line-by-line speaker-note highlighting, remembered reading positions, slide previews, a clock, and presentation timers. I
+fbreader-ebook/fbreader-book-network	1457124616	0	Shell		2026-11-13	T10	否	—	—			FBReader ebook reader combines adjustable text reading with EPUB, FB2 and other supported formats. Explore the FBReader Book Network for library, bookmark and reading-position sync
+DLf2001/reading-progress-sync-bridge	1423275219	0	JavaScript		2026-10-17	T10	否	—	—			跨电脑同步 Obsidian 阅读进度，按最后阅读时间合并并处理冲突。Sync reading positions across computers with timestamp-based merging and conflict handling. Requires Remember cursor position and Remotely Save.
+nest-agentos/mail	1446476734	0	TypeScript		2026-11-29	T11	否	—	—			Portable indexed VFS mail archive with paginated threads and an optional reader UI
+RakhaRazan/incuna-reader	1466762984	0	C++		2026-11-28	T11	否	—	—			A 100% portable, high-performance Windows comic & manga reader/manager built with C++17, WebView2, SQLite (WAL/FTS5), PDFium, and React, engineered for TB+ libraries, 30,000+ volum
+Maanuj-Vora/Calibre-RanobeDB-Plugin	1240371731	0	Python		2026-05-16	T12	否	—	—			Calibre Lightnovel Metadata Source via RanobeDB
+rurumiru/baxilib	1349594236	0			2026-08-28	T12	否	—	—			Баксилиб — ранобэ, веб-новеллы и авторские истории. Что сделано для читателей и переводчиков, и куда написать. / Light novels and web novels in Russian: what the site does, what ch
+otaku-melons/renovels	864868140	0	Python		2026-11-27	T12	否	—	—			Melon parser module for source: ReNovels.
+Mimic890/yomibako	1455729044	0	Go		2026-11-18	T12	否	—	—			On-demand runtime proxy for Mihon and LNReader plugins. Spins up the right runtime for BookOrbit only when needed, then shuts it down.
+meokisama/ranobe-hub	951205251	0	TypeScript		2026-11-27	T12	否	—	—			My central hub for archiving and sharing light novels with anyone who requests a copy to read.
+otaku-melons/ranobes	1028489881	0	Python	yes	2026-03-14	T12	否	—	—			Модуль системы управления парсерами Melon, включающий поддержку источника: Ranobes.
+SayatYuss/ranobe-downloader	1440723762	0	Python		2026-11-29	T12	否	—	—			Ranobe Downloader. Скачивание ранобэ с RanobeLib в EPUB. Приложение для Windows, macOS и Linux, CLI и Google Colab.
+Zhxsnd/light-novel-translator	1426014979	0	Python		2026-10-20	T12	否	—	—			日译中轻小说翻译 Skill：先锁定术语表再动笔，跨章节传递上下文，交付前量化评测，导出 EPUB 3 / 双语 / 纯文本。An agent skill for translating Japanese light novel raws into Chinese.
+letSmilesz/selector-downloader	1367823506	0	Python		2026-09-17	T12	否	—	—			Manga & light-novel downloader for Windows. Drives a real Chrome browser (Playwright), intercepts images from cache, saves as CBZ or EPUB. Site-agnostic engine — all site specifics
+Odebe/Tabi	152993142	0	Ruby		2018-10-14	T12	否	—	—			Tabi can download ranobe from baka-tsuki and save it as fb2 book.
+KORComic/comiclib	1061389927	0	Lua		2025-10-10	T13	否	—	—			A lib that handles comicinfo
+breenyoung/comicinfoedit	1094569422	0	Shell		2025-11-24	T13	否	—	—			Bulk editing of ComicInfo.xml files
+mkaraki/go_comic_info	840884488	0	Go		2024-08-11	T13	否	—	—			Scheme for Marshal/Unmarshal ComicInfo.xml
+vonhezhou/dart_comicinfo_parser	1078575971	0	Dart		2025-10-19	T13	否	—	—			A pure dart package for parsing ComicInfo.xml
+Treyarch/cbz-html-summary-jellyfin	631057205	0	Python		2023-09-23	T13	否	—	—			Formats ComicInfo.xml summaries to HTML CDATA for Jellyfin
+Rally0078/ComicBookInfo	965539174	0	C++		2025-04-13	T13	否	—	—			Tool to add ComicInfo.xml to comic book archives
+rcalecomte/ComicInfo.xml-Creator	1248867833	0	Python		2026-05-25	T13	否	—	—			GUI to create ComicInfo.xml, written in Python
+manish02007/comicinfo-generator-rs	1271485552	0	Rust		2026-09-14	T13	否	—	—			ComicInfo Generator — batch-embed ComicInfo.xml metadata into CBZ comic/manga archives. Native Rust + egui desktop app for Windows, macOS, and Linux.
+liampulles/webcomic2cbz	1363057671	0	Go		2026-09-12	T13	否	—	—			Fetch and package webcomics into CBZ files (with embedded ComicInfo).
+Hjaelp/m-info	776209328	0	JavaScript		2026-03-31	T13	否	—	—			A TUI program for writing Comicinfo.xml metadata for Manga.
+Saetron/calibre-comicinfo-writer	1370553561	0	Python		2026-10-20	T13	否	—	—			Calibre plugin to write all ComicInfo fields into the comic file.
+Pl4zmatic/ComicInfo-display	1355202285	0	JavaScript		2026-09-27	T13	否	—	—			Webapp tool to display and change or create a ComicInfo.xml file
+Shuheng-Zhang/gcomic-info-web	1162264139	0	HTML		2026-02-20	T13	否	—	—			A web page to make generating ComicInfo.xml more easily
+Linus045/manga_comicinfo_generator	989053469	0			2025-05-23	T13	否	—	—			Grabs metadata from MAL and generates the corresponding comicinfo.xml file
+wyldphyre/comicinfo-editor	1146979019	0	Rust		2026-11-28	T13	否	—	—			An app for reading and writing ComicInfo metadata for cbz files
+veganstraightedge/ComicInfoMetron.swift	1473017341	0	Swift		2026-12-02	T13	否	—	—			Swift package for looking up comic details in Metron, for ComicInfo.swift
+Fraetor/ComicInfo-Tagger	509532114	0	HTML	yes	2022-07-02	T13	否	—	—			Scraps metadata for manga, putting it in a ComicInfo.xml file.
+briandking/komga_tagger	1441425146	0	Python		2026-11-01	T13	否	—	—			Copy Komga meta data for a comic into the cbz ComicInfo.xml
+kongolou/kominfo	1274243074	0	Python		2026-06-19	T13	否	—	—			项目 KoMiX 的 ComicInfo 异步处理模块
+veganstraightedge/comicinfo-metron	1473020163	0	Ruby		2026-12-02	T13	否	—	—			Ruby gem for looking up comic details in Metron, for the comicinfo gem
+ophymx/longbox	1314764530	0	Go		2026-07-28	T13	否	—	—			Go library for reading and writing CBZ comic archives with ComicInfo.xml metadata
+apoapostolov/apos-silo-plugins	1432599915	0	Go		2026-11-09	T13	否	—	—			Apo's Silo plugins monorepo: Trakt watch provider and ComicInfo metadata provider
+veganstraightedge/comicinfo-comic_vine	1472999563	0	Ruby		2026-12-02	T13	否	—	—			Ruby gem for looking up comic details in Comic Vine, for the comicinfo gem
+UltraCitra/CBZTagger	1473524593	0	Kotlin		2026-12-01	T13	否	—	—			Offline Android app for editing CBZ comic metadata (ComicInfo.xml) and managing ZIP compression
+veganstraightedge/ComicInfoComicVine.swift	1472988340	0	Swift		2026-12-02	T13	否	—	—			Swift package for looking up comic details in Comic Vine, for ComicInfo.swift
+Ronaf-git/CBZ_Converter	959946015	0	Python		2025-05-03	T13	否	—	—			Convert PDF/Epub/CBR into CBZ and add a summarized ComicInfo.XML
+broot5/komicinfo	1071985690	0	Kotlin		2026-01-31	T13	否	—	—			A Kotlin library for reading and writing ComicBook archives (CBZ) with ComicInfo.xml metadata.
+veganstraightedge/ComicInfoGrandComicsDatabase.swift	1473016664	0	Swift		2026-12-02	T13	否	—	—			Swift package for looking up comic details in the Grand Comics Database, for ComicInfo.swift
+dinosv/comiclib	1233222902	0			2026-05-08	T13	否	—	—			Haskell CLI/TUI comic library manager for Linux -- SQLite, ComicInfo.xml, Lua scripting
+veganstraightedge/comicinfo-grand_comics_database	1473020319	0	Ruby		2026-12-02	T13	否	—	—			Ruby gem for looking up comic details in the Grand Comics Database, for the comicinfo gem
+DLBPointon/cbscripts	1292735432	0	Python		2026-12-01	T13	否	—	—			A package to set and control comic book archive standards. Currently CBZ and CBR with ComicInfo.xml metadata.
+Nildyanna/komga-comic-tools	1402891411	0	Python		2026-11-03	T13	否	—	—			Tools for tidying a Komga comic library: root ComicInfo.xml fixer, ComicTagger/Comic Vine runner with verification, and a read-list merger
+loganpendragonmultiverse/comicinfo-editor-lite	1313324312	0	Python		2026-10-20	T13	否	—	—			Inspect and edit ComicInfo.xml in CBZ archives with optional hash and old-field preconditions, preserving page bytes and unknown XML.
+veganstraightedge/comicinfo-local	1480131560	0	Ruby		2026-12-02	T13	否	—	—			Ruby gem for looking up comic details saved on disk from Metron, Comic Vine and the GCD, for the comicinfo gem
+veganstraightedge/comicinfo	1070058287	0	Ruby		2026-12-02	T13	否	—	—			Ruby gem for working with ComicInfo.xml files, often used in .cbz/.cbr/.cb7/.cb7/.cba files for comic book metadata
+kto8/comicinfo-gen	1245119127	0	Python		2026-11-14	T13	否	—	—			スキャンした書籍カバー画像から ComicInfo.xml を自動生成（楽天Books + OpenBD + OCR）
+veganstraightedge/ComicInfoLocal.swift	1480602744	0	Swift		2026-12-02	T13	否	—	—			Swift package for looking up comic details kept on disk from Metron, Comic Vine and the GCD, for ComicInfo.swift
+cuentavin-hub/ComicMetadataEditor	1382477750	0	Python		2026-09-23	T13	否	—	—			Editor de metadatos ComicInfo.xml para CBZ y CBR en Windows. Python y PySide6, edición masiva y exportación segura a copias.
+caiocdcs/kaze	1413068017	0	Rust		2026-12-02	T13	否	—	—			A light, self-hosted manga downloader: one Rust binary with a web UI. Follows series, writes CBZ with ComicInfo, works with Komga and Kavita.
+elfensky/aizoban	1331242602	0	JavaScript		2026-11-24	T13	否	—	—			Self-hosted manga download, library and metadata manager. No reader — writes CBZ + ComicInfo.xml for Kavita/Komga and speaks the Komga API.
+lasconic/epub2cbz	818234882	0	Python		2024-06-21	T13	否	—	—			"Python program to extract .epub Manga and Comic ebooks into ""cbz-ready"" folders, including a ComicInfo.xml file with chapter info, reading direction and more."
+seancrites/comic-tag-rename	1258954203	0	Shell		2026-06-04	T13	否	—	—			Monolithic CLI tool for the full comic archive pipeline: canonical rename, CBR→CBZ conversion, flattening, contextual spam removal, and direct Comic Vine tagging with ComicInfo.xml
+TechnoBeceT/tsundoku	1287264947	0	Go		2026-10-15	T13	否	—	—			Self-hosted manga & manhwa library manager and downloader — discovers sources, downloads chapters, and organizes them into Komga-ready CBZ + ComicInfo libraries via a Suwayomi sour
+wdiasjunior/kopio	1336150734	0	C++		2026-11-16	T13	否	—	—			Find and trash the space-wasters in your manga library such as repeated scanlation credit pages, blank padding, and leftover .nomedia/ComicInfo.xml files with a thumbnail grid for 
+marcel1702/hitomi-downloader	1331241429	0	Rust		2026-11-08	T13	否	—	—			Download comics from hitomi.la as CBZ with ComicInfo.xml. Desktop app (Tauri) and a self-hosted Docker web version with login, reader, PDF/CBZ export, a download queue that survive
+branller/Manga_Normalizer	1463575931	0	Python		2026-11-19	T13	否	—	—			Herramienta desarrollada en Python para normalizar archivos CBZ de manga, agregar portadas y metadatos ComicInfo.xml, y convertir imágenes WebP a JPEG. Optimizada para organizar bi
+motulu/CBZComicEditor	1279261198	0			2026-11-16	T13	否	—	—			CBZ 漫画编辑器 (CBZ Comic Editor) 是一款运行于 Windows 10/11 的 CBZ 格式漫画元数据编辑器，可以对 CBZ 文件内的 ComicInfo.xml 进行增删改操作。
+chytanka/chytanka-make	882631584	0	TypeScript		2024-11-24	T13	否	—	—			Chytanka Make is a web application for creating CBZ files. Users can select and reorder images, sort them automatically, choose reading orientation (RTL/LTR), and split images for 

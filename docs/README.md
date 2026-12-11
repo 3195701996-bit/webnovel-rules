@@ -16,9 +16,11 @@
 
 ## 版本与维护
 
+- **当前执行入口：** [4.0.0 发布验收矩阵](4.0.0-acceptance-matrix.md)记录有效 154 项、阶段证据、补验及发布门；[开发状态](4.0.0-development.md#当前执行状态2026-12-11)说明现行范围。12 月 2 日的工作区和开发队列保留为历史快照，不再作为待办现状。
 - [跨端界面定稿与可点击原型](design/reader-ui/README.md)覆盖 Android、桌面及触屏 Web 的页面、按键、返回行为和功能入口。
 - [下一阶段功能盘点与迭代清单](iteration-backlog.md)记录 iQOO 真机走查、候选版功能、性能对比及下一阶段的验收清单。
-- [同类阅读产品功能差距与迭代机会](competitor-feature-gaps.md)收录原 139 项验收清单和新增研究候选 140–153。[第七轮研究](research/reader-workflows-round-7.md)给出优先顺序、代码依据和双端验收情境。
+- [同类阅读产品功能差距与迭代机会](competitor-feature-gaps.md)保留原 139 项及[第七轮 140–153](research/reader-workflows-round-7.md)。[第八轮新增目标 154–166](research/reader-workflows-round-8.md)区分缺少的操作、较弱的已有功能、可深化的局部优势，并逐项说明验收。[GitHub 检索与逐仓证据](research/github-reader-round-8.md)另记样本与未覆盖范围。
+- [第九轮新增目标 167–171](research/reader-workflows-round-9.md)覆盖出版者分镜、订阅音频、DAISY 分级听书、停顿回听与可交换的分镜校订；[增量检索与边界](research/github-reader-round-9.md)和[逐仓名录](research/github-reader-round-9.tsv)保留可复查的来源。
 - [书源和同类项目扩展调查](source-and-project-audit.md)汇总逐源实测、GitHub 项目索引和新增验收场景。
 - [4.0.0 更新计划与开发验收](4.0.0-development.md)列出本版的开发顺序、双端入口和回归场景。
 - [版本索引](releases/README.md)：稳定版与历史候选说明。
