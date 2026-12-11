@@ -123,6 +123,12 @@ def screenshot(window, path):
 def stable_body(window, expected=None):
     """Get an independently rendered page region, excluding changing reader chrome."""
     from PIL import ImageChops, ImageStat
+    # Page navigation focuses its heading, whereas cold resume does not. Put
+    # keyboard focus on the same toolbar control before both captures so a
+    # dotted focus outline is not mistaken for changed publication content.
+    focus = native_control(window, "Information", "Button")
+    focus.set_focus()
+    await_result(focus.has_keyboard_focus, 5)
     previous = None
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -283,8 +289,8 @@ def run(out):
             invoke(native_control(reader, "Go forward", "Button"))
             second = await_result(lambda: (p if (p := location(profile))
                                           and p["locations"]["progression"] > first["locations"]["progression"] else None))
-            screenshot(reader, out / "reader-second.png")
             second_pixels = stable_body(reader)
+            screenshot(reader, out / "reader-second.png")
             record("production license unlocked; actual page displayed and advanced")
             stop_reader(process)
             process = subprocess.Popen([str(exe)], stdout=log, stderr=log)
