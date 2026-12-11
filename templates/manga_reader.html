@@ -278,6 +278,27 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
     <button class="nav-btn" id="settings-btn" aria-controls="settings-panel" aria-expanded="false" onclick="toggleSettings()" title="阅读设置" aria-label="阅读设置">⚙</button>
     <div class="settings-panel" id="settings-panel" role="region" aria-label="漫画阅读设置">
       <div id="reader-full-title"></div>
+      <h3>阅读方式</h3>
+      <div class="st-row"><span class="st-label">阅读模式</span>
+        <div class="st-opt" id="guided-mode-options">
+          <button class="st-btn" data-mode="scroll" onclick="setMode('scroll')">滚动</button>
+          <button class="st-btn" data-mode="paged" onclick="setMode('paged')">单页</button>
+          <button class="st-btn" data-mode="double" onclick="setMode('double')">双页</button>
+          <button type="button" class="st-btn" data-mode="guided" onclick="setMode('guided')">逐格导读</button>
+        </div>
+      </div>
+      <div class="st-row"><label class="st-label" for="auto-scroll-speed">自动滚动速度</label>
+        <select id="auto-scroll-speed">
+          <option value="30">慢速</option><option value="60" selected>标准</option>
+          <option value="120">快速</option><option value="240">特快</option>
+        </select>
+      </div>
+      <div class="st-row"><label class="st-label" for="auto-page-interval">自动翻页间隔</label>
+        <select id="auto-page-interval">
+          <option value="2">2 秒</option><option value="5" selected>5 秒</option>
+          <option value="10">10 秒</option><option value="20">20 秒</option>
+        </select>
+      </div>
       <h3>操作与布局</h3>
       <div class="st-row"><label for="toolbar-hand">操作栏位置</label>
         <select id="toolbar-hand" aria-describedby="toolbar-scope">
@@ -303,14 +324,6 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
       <button id="half-open" class="st-btn" type="button" hidden>拼接相邻半页</button>
       <button id="dialogue-open" class="st-btn" type="button" aria-haspopup="dialog">对白气泡</button>
       <p id="magnifier-help">长按图片后拖动，松手收起。鼠标也可直接按住拖动。</p>
-      <div class="st-row"><span class="st-label">阅读模式</span>
-        <div class="st-opt" id="guided-mode-options">
-          <button class="st-btn" data-mode="scroll" onclick="setMode('scroll')">滚动</button>
-          <button class="st-btn" data-mode="paged" onclick="setMode('paged')">单页</button>
-          <button class="st-btn" data-mode="double" onclick="setMode('double')">双页</button>
-          <button type="button" class="st-btn" data-mode="guided" onclick="setMode('guided')">逐格导读</button>
-        </div>
-      </div>
       <div class="st-row"><label for="strip-auto" class="st-label">识别条漫后自动连续阅读</label>
         <input type="checkbox" id="strip-auto" onchange="mangaStripHint.setAuto(this.checked)">
       </div>
@@ -324,7 +337,7 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
           <button class="st-btn" data-direction="ltr" onclick="setBookDirection('ltr')">左开</button>
         </div>
       </div>
-      <h3>加载与自动阅读</h3>
+      <h3>加载与画面</h3>
       <div class="st-row"><label class="st-label" for="prefetch-pages">本章预读</label>
         <select id="prefetch-pages" onchange="setPrefetchPages(this.value)">
           <option value="0">0 页（仅可见页）</option><option value="2" selected>2 页</option>
@@ -335,18 +348,6 @@ body[data-image-adjusted] #reader-lens canvas { background-color:transparent; }
         <select id="page-background" onchange="setPageBackground(this.value)">
           <option value="default">默认</option><option value="black">黑色</option>
           <option value="gray">灰色</option><option value="adaptive">按页自适应</option>
-        </select>
-      </div>
-      <div class="st-row"><label class="st-label" for="auto-scroll-speed">自动滚动速度</label>
-        <select id="auto-scroll-speed">
-          <option value="30">慢速</option><option value="60" selected>标准</option>
-          <option value="120">快速</option><option value="240">特快</option>
-        </select>
-      </div>
-      <div class="st-row"><label class="st-label" for="auto-page-interval">自动翻页间隔</label>
-        <select id="auto-page-interval">
-          <option value="2">2 秒</option><option value="5" selected>5 秒</option>
-          <option value="10">10 秒</option><option value="20">20 秒</option>
         </select>
       </div>
       <div class="st-row"><span class="st-label">亮度</span>

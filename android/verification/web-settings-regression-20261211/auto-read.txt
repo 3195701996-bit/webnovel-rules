@@ -1,0 +1,5 @@
+....[req] 8e93be7c31d9 POST /api/manga/history 200 1ms
+.[req] 0c268d5633ec POST /api/manga/history 200 1ms
+.[req] 355b2957952b POST /api/manga/history 200 0ms
+...                                                                [100%]
+9 passed in 17.70s

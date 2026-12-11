@@ -1,0 +1,26 @@
+{
+  "baseline": "a806da4fa25ee435d60f5e7c792de525cc367f7b",
+  "patch_sha256": "69dc8ec466e126c9415ec77b645249530178cb5e4a441cf0bf2ebfe460031bb0",
+  "production_source_sha256": {
+    "templates/manga_reader.html": "cd1b1463aee48698195fa8e9e0c4bec2a47dee873cedadaf9fdbfb4d74226afd",
+    "static/css/manga_auto_read.css": "6e30526cb8ef69b6d95d553a262ec524508583edc941e09130e411cac78d1523",
+    "tools/check_request_contract.py": "2835e02a4c8a66d47f8468e7875c0349b036020ff5830a55348f9c8045c8eed1",
+    "tests/test_manga_auto_read.py": "894153abf67b1b8cf1f5f19eb53b0f2e344633fb0e873873f2a1af294e5a17ef",
+    "tests/test_request_contract.py": "d927b4ba32c13594238b4d685361f019b06ccecb8e075b9f83820332f0464a4b",
+    "android/app/src/main/java/com/webnovel/mobile/PrivateOpdsEditor.kt": "7aae58e5faff2e61d860b2945de0f63a2e484e60e5c103c805b9fc7fb60f746e"
+  },
+  "baseline_full_run": {
+    "status": "interrupted after independently reproduced layout failure, not a full pass",
+    "passed": 2241,
+    "failed": 1,
+    "skipped": 18
+  },
+  "targeted": {
+    "auto_read": 9,
+    "settings_layout_and_image": 11,
+    "request_contract_and_private_OPDS": 69,
+    "JS_files_before_fix": 56
+  },
+  "visual_driver": "Chrome via existing pytest Playwright fixture; Browser plugin not available",
+  "final_frozen_release_verified": false
+}

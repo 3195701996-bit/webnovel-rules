@@ -67,7 +67,9 @@ internal fun PrivateOpdsEditor(gateway: EngineGateway, ep: EngineEndpoint, previ
                 busy = true; busyChanged(true); error = ""
                 val payload = JSONObject().put("name", name.trim()).put("url", url.trim()).put("auth", auth)
                     .put("username", username).put("secret", secret)
-                previous?.let { payload.put("id", it.getString("id")).put("revision", it.getInt("revision")) }
+                previous?.let {
+                    payload.put("id", it.getString("id")).put("revision", it.getInt("revision"))
+                }
                 scope.launch {
                     try {
                         val item = gateway.httpPost(ep.port, "/api/opds/connections", payload.toString()).catalogData().getJSONObject("item")

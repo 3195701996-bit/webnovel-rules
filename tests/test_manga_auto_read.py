@@ -139,6 +139,7 @@ def test_scroll_rate_resume_anchor_keyboard_and_wheel(atlas, tmp_path):
     expect(page.get_by_label("自动滚动速度")).to_have_value("240")
     expect(page.get_by_label("自动翻页间隔")).to_have_value("2")
     expect(page.get_by_label("自动滚动速度")).to_be_in_viewport(ratio=1)
+    expect(page.get_by_label("自动翻页间隔")).to_be_in_viewport(ratio=1)
     page.screenshot(path=tmp_path / "mobile-auto-read-settings.png")
 
 

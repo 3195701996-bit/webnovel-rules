@@ -1,5 +1,5 @@
 #auto-scroll-speed, #auto-page-interval {
-  flex:1; min-height:32px; border:1px solid var(--border); border-radius:8px;
+  flex:1; min-height:44px; border:1px solid var(--border); border-radius:8px;
   padding:3px 8px; background:var(--bg-elevated); color:var(--text);
 }
 #settings-panel { max-height:calc(100dvh - var(--reader-toolbar-space, 96px) - env(safe-area-inset-bottom)); overflow-y:auto; }

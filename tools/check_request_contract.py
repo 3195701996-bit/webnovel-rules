@@ -40,6 +40,8 @@ SERVER_DIR = os.path.join(ROOT, "server")
 # ── 服务端"读了但客户端按设计不发"的键：每条必须写明**为什么**────────────────
 # 键格式： "<规范化路径> <键>"；"*" 表示该段是变量
 REQUEST_OPTIONAL = {
+    "/api/opds/stream connection": "私人 OPDS 不支持远端逐页；服务端读取此键只为拒绝该请求，客户端仅取回完整文件",
+    "/api/opds/stream revision": "与 connection 一起校验后拒绝私人逐页请求；客户端不向此接口发送私人连接",
     "/api/audiobooks/*/progress writer": "Web 播放器可标识离页并发保存会话，Android 仅使用 revision",
     "/api/audiobooks/*/progress sequence": "Web 与 writer 成对使用以核对同会话写入顺序",
     "/api/manga/*/*/chapters/delete identity_mode": "可选删除身份模式：旧目录入口省略以保留名称兼容映射；"
@@ -210,8 +212,6 @@ def _keys_in_text(text, param=None):
 def _imported_engine_keys(tree, body_vars, module_imports=()):
     """Follow a positional body argument into a directly imported engine function."""
     keys = set()
-    if not body_vars:
-        return keys
     bindings = [*module_imports, *ast.walk(tree)]
     imports = {name.asname or name.name: (node.module, name.name)
                for node in bindings if isinstance(node, ast.ImportFrom)
@@ -231,7 +231,7 @@ def _imported_engine_keys(tree, body_vars, module_imports=()):
         else:
             continue
         for index, arg in enumerate(call.args):
-            if not isinstance(arg, ast.Name) or arg.id not in body_vars:
+            if not ((isinstance(arg, ast.Name) and arg.id in body_vars) or _json_request(arg)):
                 continue
             with open(os.path.join(ROOT, *module.split(".")) + ".py", encoding="utf-8") as f:
                 functions = ast.parse(f.read()).body
@@ -510,7 +510,28 @@ def _returns_request_object(fn):
     return len(returns) == 1 and isinstance(returns[0], ast.Name) and returns[0].id in inputs
 
 
-def _handler_keys(handler, flags, method, factories=(), module_imports=(), scope=None):
+def _scoped_delegate_keys(tree, body_vars, scope, scopes, depth=2):
+    """Read delegated keys in the callee's own module, not a same-named sibling."""
+    keys = set()
+    if depth <= 0:
+        return keys
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call):
+            continue
+        fn = scope.get(ast.unparse(call.func))
+        if fn is None:
+            continue
+        for arg, param in zip(call.args, fn.args.args):
+            if not isinstance(arg, ast.Name) or arg.id not in body_vars:
+                continue
+            child = deepcopy(fn)
+            _version_reassigned_inputs(child, (param.arg,))
+            keys.update(_parameter_keys(child, param.arg))
+            keys.update(_scoped_delegate_keys(child, {param.arg}, scopes.get(fn, scope), scopes, depth - 1))
+    return keys
+
+
+def _handler_keys(handler, flags, method, factories=(), module_imports=(), scope=None, scopes=None):
     tree = _WriteBranch(flags, method).visit(deepcopy(handler))
     _version_reassigned_inputs(tree)
     assignments = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
@@ -537,7 +558,8 @@ def _handler_keys(handler, flags, method, factories=(), module_imports=(), scope
                             _version_reassigned_inputs(target, (param.arg,))
                             keys.update(_parameter_keys(target, param.arg))
     keys |= _imported_engine_keys(tree, body_vars, module_imports)
-    keys |= _delegated_keys(ast.unparse(tree), body_vars)
+    keys |= (_scoped_delegate_keys(tree, body_vars, scope, scopes or {}) if scope is not None
+             else _delegated_keys(ast.unparse(tree), body_vars))
     return keys
 
 
@@ -656,7 +678,7 @@ def server_routes():
                              and not re.search(r"<(?:[^>]*:)?" + arg.arg + ">", path)}
                     if "defaults" in options:
                         flags.update(ast.literal_eval(options["defaults"]))
-                    keys = _handler_keys(handler, flags, method, factories, imports, scopes[handler])
+                    keys = _handler_keys(handler, flags, method, factories, imports, scopes[handler], scopes)
                     keys.update(bounded_routes.get(handler.name, ()))
                     keys.update(_dispatch_keys(handler, method))
                     keys.update(_tuple_request_keys(handler, scopes[handler], scopes))
@@ -830,6 +852,32 @@ def _keys_from_expr(expr, files, seen=None, same_file=None, before=None, depth=0
     if m and "\\\"" in e:
         inner = m.group(1).replace('\\"', '"')
         return set(re.findall(r'"([^"]+)"\s*:', inner)), True
+    transform = re.match(r'(\w+)\s*\(', e)
+    if transform and same_file and before is not None:
+        # A local helper may attach a connection/revision to the very same JSON
+        # object. Trace both its input and its literal puts, never merely accept
+        # the helper name or ignore unrecognized mutations/escaping aliases.
+        name = transform[1]
+        call = _call_parts(e, transform.end() - 1)
+        declarations = list(re.finditer(r'\bfun\s+' + re.escape(name) + r'\s*\(', same_file))
+        if (call and call[1] == len(e) and len(call[0]) == 1 and len(declarations) == 1
+                and declarations[0].start() < before
+                and not _local_binding(same_file, name, before)
+                and not _enclosing_param(same_file, name, before)):
+            signature = re.match(r'fun\s+' + re.escape(name)
+                                 + r'\s*\(\s*(\w+)\s*:\s*JSONObject\s*\)\s*:\s*JSONObject\s*\{',
+                                 same_file[declarations[0].start():])
+            if signature:
+                start = declarations[0].start() + signature.end() - 1
+                extent = _call_parts(same_file, start)
+                if extent:
+                    body = same_file[start + 1:extent[1] - 1]
+                    returned = re.search(r'\breturn\s+' + re.escape(signature[1]) + r'\s*$', body)
+                    if returned and not re.search(r'\breturn\b', body[:returned.start()]):
+                        added, ok = _mutations(body[:returned.start()], signature[1])
+                        if ok:
+                            keys, ok = _keys_from_expr(call[0][0], files, seen, same_file, before, depth + 1)
+                            return (keys | added, True) if ok else (set(), False)
     m = re.fullmatch(r'([A-Za-z_][A-Za-z0-9_]*)', e)
     if m:                                        # 局部变量 / 函数形参 / 解构形参
         var = m.group(1)

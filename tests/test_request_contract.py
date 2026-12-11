@@ -72,6 +72,80 @@ def test_inline_chain_multiline():
                '    .put("b", 2).toString())') == ({"a", "b"}, True)
 
 
+def test_same_object_helper_includes_input_and_conditional_connection_keys():
+    code = '''fun ui() {
+        fun scoped(body: JSONObject): JSONObject {
+            connection?.let {
+                body.put("connection", it).put("revision", revision)
+            }
+            return body
+        }
+        val args = JSONObject().put("url", url).put("query", query)
+        x.httpPost(p, "/api/x", scoped(args).toString())
+    }'''
+    assert _kt(code) == ({"url", "query", "connection", "revision"}, True)
+    # A misspelled helper key must remain visible to the contract comparison.
+    keys, ok = _kt(code.replace('"revision"', '"revison"'))
+    assert ok and 'revison' in keys and 'revision' not in keys
+
+
+@pytest.mark.parametrize('body', [
+    'return JSONObject().put("other", 1)',
+    'body.remove("url"); return body',
+    'val alias = body; alias.put("hidden", 1); return body',
+    'mutate(body); return body',
+    'if (condition) return body; return body',
+])
+def test_unknown_object_helper_mutations_or_returns_remain_unresolved(body):
+    code = ('fun scoped(body: JSONObject): JSONObject {\n' + body + '\n}\n'
+            'x.httpPost(p, "/api/x", scoped(JSONObject().put("url", url)).toString())')
+    assert not _kt(code)[1]
+
+
+def test_shadowed_object_helper_is_not_resolved_as_an_unrelated_function():
+    code = '''fun scoped(body: JSONObject): JSONObject { return body }
+    fun submit(scoped: (JSONObject) -> JSONObject) {
+        x.httpPost(p, "/api/x", scoped(JSONObject().put("url", url)).toString())
+    }'''
+    assert not _kt(code)[1]
+
+
+def test_nullable_block_put_is_traced_before_serializing_the_same_object():
+    code = '''fun submit() {
+    val payload = JSONObject().put("name", name).put("auth", auth)
+    previous?.let {
+        payload.put("id", it.id).put("revision", it.revision)
+    }
+    x.httpPost(p, "/api/x", payload.toString())
+    }'''
+    assert _kt(code) == ({"name", "auth", "id", "revision"}, True)
+
+
+def test_delegated_request_keys_use_the_selected_module_scope():
+    functions = ast.parse('''
+def handler():
+    raw = request.get_json(silent=True)
+    return _client(raw)
+def _client(raw):
+    return raw.get("connection"), raw.get("revision")
+def unrelated(raw):
+    return raw.get("secret_from_another_module")
+''').body
+    handler, own, unrelated = functions
+    assert T._handler_keys(handler, {}, "POST", scope={"_client": own}) == {"connection", "revision"}
+    assert T._handler_keys(handler, {}, "POST", scope={"unrelated": unrelated}) == set()
+
+
+def test_engine_delegate_reads_inline_request_json_in_its_real_argument_slot():
+    tree = ast.parse('''
+from engine import opds_connections
+def handler():
+    return opds_connections.save(data_dir, request.get_json(silent=True))
+''')
+    assert T._handler_keys(tree.body[1], {}, "POST", module_imports=[tree.body[0]]) == {
+        "id", "revision", "name", "url", "auth", "username", "secret"}
+
+
 def test_escaped_json_literal():
     assert _kt('x.httpPost(p, "/api/x", "{\\"dry_run\\":false}")') == ({"dry_run"}, True)
 
