@@ -36,6 +36,8 @@ def await_result(check, seconds=30):
             result = check()
             if result:
                 return result
+        except ChildProcessError:
+            raise
         except Exception as error:
             last = error
         time.sleep(.15)
@@ -168,6 +170,8 @@ def choose_native(path=None):
 def reader_window(process, title=None):
     import psutil
     from pywinauto import Desktop
+    if process.poll() is not None:
+        raise ChildProcessError(f"Official Thorium exited before a window appeared: {process.returncode}")
     pids = {process.pid} | {p.pid for p in psutil.Process(process.pid).children(recursive=True)}
     found = [w for w in Desktop(backend="uia").windows()
              if w.element_info.process_id in pids and w.window_text().startswith("Thorium")
@@ -210,7 +214,11 @@ def location(profile):
 def run(out):
     from playwright.sync_api import sync_playwright, expect
     exe, missing, valid = prepare(out)
-    for name in ("data", "sources", "profile"):
+    # The entire hosted Windows VM is disposable. Use the reader's normal empty
+    # profile so the product's unmodified file launch reaches that same instance.
+    profile = Path(os.environ["APPDATA"]) / "EDRLab.ThoriumReader"
+    assert not profile.exists(), "Refusing to use a preexisting Thorium library"
+    for name in ("data", "sources"):
         (out / name).mkdir()
     os.environ.update(WR_DATA_DIR=str(out / "data"), WR_SOURCES_DIR=str(out / "sources"),
                       WR_AUTH_PASSWORD="", WR_DISABLE_BACKGROUND="1", WR_TEST="1")
@@ -220,7 +228,6 @@ def run(out):
     server = make_server("127.0.0.1", 0, app.app, threaded=True)
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
-    profile = out / "profile"
     process = None
     log = (out / "reader.log").open("w", encoding="utf-8")
     results = {"platform": sys.platform, "reader_version": "3.5.1", "release_sha256": RELEASE_SHA,
@@ -248,8 +255,7 @@ def run(out):
                 choose_native(book)
                 expect(panel.get_by_role("status")).to_contain_text(expected, timeout=20000)
                 record(expected)
-            process = subprocess.Popen([str(exe), "--user-data-dir=" + str(profile),
-                                        "--force-renderer-accessibility"], stdout=log, stderr=log)
+            process = subprocess.Popen([str(exe)], stdout=log, stderr=log)
             await_result(lambda: reader_window(process))
             button.click()
             choose_native(valid)
@@ -274,8 +280,7 @@ def run(out):
             second_pixels = stable_body(reader)
             record("production license unlocked; actual page displayed and advanced")
             stop_reader(process)
-            process = subprocess.Popen([str(exe), "--user-data-dir=" + str(profile),
-                                        "--force-renderer-accessibility"], stdout=log, stderr=log)
+            process = subprocess.Popen([str(exe)], stdout=log, stderr=log)
             library = await_result(lambda: reader_window(process))
             invoke(await_result(lambda: native_control(library, "The Waste Land - T.S. Eliot")))
             reader = await_result(lambda: reader_window(process, "Thorium - The Waste Land"), 60)
@@ -291,7 +296,32 @@ def run(out):
             results.update(success=True, first_locator=first, resumed_locator=second)
             (out / "result.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     finally:
+        if not (out / "result.json").exists():
+            # Retain only this disposable fixture's reader windows, never other
+            # desktop applications. Do not dump Edit values or process environments.
+            import psutil
+            from pywinauto import Desktop
+            owned = set()
+            for candidate in psutil.process_iter(["pid", "exe"]):
+                if candidate.info["exe"] and Path(candidate.info["exe"]) == exe:
+                    owned.add(candidate.pid)
+            observed = []
+            for index, window in enumerate(Desktop(backend="uia").windows()):
+                if window.element_info.process_id not in owned:
+                    continue
+                try:
+                    screenshot(window, out / f"failure-window-{index}.png")
+                    observed.append({"title": window.window_text(), "controls": [
+                        {"role": c.element_info.control_type,
+                         "name": "[edit omitted]" if c.element_info.control_type == "Edit" else c.window_text(),
+                         "id": c.element_info.automation_id, "visible": c.is_visible()}
+                        for c in window.descendants()][:2000]})
+                except Exception as error:
+                    observed.append({"capture_error": type(error).__name__})
+            (out / "native-failure.json").write_text(json.dumps(observed, ensure_ascii=False, indent=2), encoding="utf-8")
         stop_reader(process)
+        for source in profile.glob("app-logs/*.txt"):
+            shutil.copyfile(source, out / ("thorium-" + source.name))
         log.close()
         server.shutdown()
         worker.join(timeout=10)
