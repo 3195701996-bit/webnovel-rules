@@ -172,5 +172,38 @@
       "seconds": 24.75
     },
     "remote_python_3_11": "pending final source CI"
+  },
+  "native_03a61b2b": {
+    "revision": "03a61b2b6385032efe030dff28dc2a363fdcc7a5",
+    "apk_sha256": "393a2368bf7047bed14a4edca708f507682141b300512dd9f2378960309b5886",
+    "tests": 64,
+    "passed": 63,
+    "failed": 1,
+    "skipped": 0,
+    "seconds": 192.708,
+    "failure": "rotation test waited for old controller convenience A to reveal controls; page and direction assertions not reached",
+    "after_same_target_with_touch_test": {
+      "tests": 1,
+      "passed": 1,
+      "seconds": 2.657
+    },
+    "change": "actual center/edge touch; await foreground focus and rotated rendered bounds; retained physical page and RTL assertions"
+  },
+  "browse_priority": {
+    "old_real_shell_regression": {
+      "tests": 1,
+      "failed": 1,
+      "seconds": 1.063
+    },
+    "standalone_default_theme_probe": "passed; did not represent production shell viewport; stronger actual-shell regression used",
+    "new_layout": "search manga, sources, explore and novel search before subscriptions and personal connections; all destinations retained",
+    "after": {
+      "tests": 13,
+      "passed": 13,
+      "failed": 0,
+      "seconds": 35.797,
+      "target": "signed uncommitted Browse layout candidate; emulator only"
+    },
+    "production_source_sha256": "6cd70471115a57d73347aa8c54e051d1ffa1cb34433f463fd03239044233764c"
   }
 }

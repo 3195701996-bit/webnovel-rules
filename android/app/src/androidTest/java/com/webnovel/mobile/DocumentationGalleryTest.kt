@@ -3,6 +3,7 @@ package com.webnovel.mobile
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
@@ -86,6 +87,10 @@ class DocumentationGalleryTest {
         waitText("浏览")
         rule.onAllNodesWithText("浏览")[0].performClick()
         waitText("发现漫画")
+        // Exercise the real app shell and theme: the first screen prioritizes finding books.
+        for (label in listOf("搜漫画", "内置漫画源", "探索（漫画分类 / 小说榜单）", "搜小说")) {
+            rule.onAllNodesWithText(label)[0].assertIsDisplayed()
+        }
         capture("v3-android-browse.png")
         rule.openCachedNovel("星海航行手记")
         waitText("本地目录 · 80 章")

@@ -302,9 +302,11 @@ class MangaReaderControlsAutoHideTest {
             rule.onNodeWithText("开始阅读").performClick()
             waitFor { nodes("manga_pager") > 0 }
             rotateTo(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
-            waitFor { nodes("manga_pager") > 0 }
-            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
-            waitFor { nodes("reader_progress_label") > 0 }
+            waitFor {
+                rule.activity.hasWindowFocus() && nodes("manga_pager") > 0 &&
+                    rule.onNodeWithTag("manga_pager").fetchSemanticsNode().boundsInRoot.let { it.width > it.height }
+            }
+            rule.tapReaderCenterAndShowControls()
             rule.openMangaReaderTools()
             rule.onNodeWithText("本书页序 · 左开").performScrollTo().performClick()
             rule.onNodeWithText("从右向左").performClick()
@@ -317,20 +319,24 @@ class MangaReaderControlsAutoHideTest {
             }
             waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
             rotateTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
-            waitFor { nodes("manga_pager") > 0 }
-            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
-            waitFor { nodes("reader_progress_label") > 0 }
+            waitFor {
+                rule.activity.hasWindowFocus() && nodes("manga_pager") > 0 &&
+                    rule.onNodeWithTag("manga_pager").fetchSemanticsNode().boundsInRoot.let { it.height > it.width }
+            }
+            rule.tapReaderCenterAndShowControls()
             waitFor { rule.onAllNodesWithText("2/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
             rule.openMangaReaderTools()
             assertTrue(rule.onAllNodesWithText("本书页序 · 右开").fetchSemanticsNodes().isNotEmpty())
             rule.onNodeWithText("完成").performClick()
             rule.waitUntil(5000) { rule.activity.hasWindowFocus() }
             rule.mainClock.advanceTimeBy(250)
-            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_B)
+            rule.onNodeWithTag("manga_pager").performTouchInput { click() }
             waitFor { nodes("reader_progress_label") == 0 }
-            ControllerInput.move(x = 0.85f)
-            ControllerInput.move()
-            ControllerInput.press(android.view.KeyEvent.KEYCODE_BUTTON_A)
+            // In right-to-left reading, the right edge returns to the preceding physical page.
+            rule.onNodeWithTag("manga_pager").performTouchInput {
+                click(androidx.compose.ui.geometry.Offset(width * 0.92f, height / 2f))
+            }
+            rule.tapReaderCenterAndShowControls()
             waitFor { rule.onAllNodesWithText("1/2页", substring = true).fetchSemanticsNodes().isNotEmpty() }
         } finally {
             ReaderPrefs.setBookDirection(rule.activity, comic.sourceKey, comic.comicIdValue, "auto")

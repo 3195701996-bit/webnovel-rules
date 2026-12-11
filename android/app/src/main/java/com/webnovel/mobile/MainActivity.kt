@@ -1888,23 +1888,7 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
     LazyColumn(Modifier.fillMaxSize().testTag("browse_list"), contentPadding = PaddingValues(12.dp),
                verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!diagnosticsOnly) {
-        item { ListRow("来源分组", "在常用来源中搜索") { onOpen(Dest.SourceGroups) } }
-        item { ListRow("发现订阅", "查看已订阅的搜索与分类") { onOpen(Dest.DiscoveryFeed) } }
-        item { ListRow("RSS 订阅", "阅读自己添加的 RSS 或 Atom 信息源", Modifier.testTag("rss_open")) { onOpen(Dest.Rss) } }
-        item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
-        item { ListRow("个人 S3 书库", "浏览指定桶和前缀，取回所选作品", Modifier.testTag("private_s3")) {
-            onOpen(Dest.Web("/private-files?kind=s3", "个人 S3 书库"))
-        } }
-        item { ListRow("局域网书库 · SMB", "浏览本人 SMB 3 共享，取回所选作品", Modifier.testTag("private_smb")) {
-            onOpen(Dest.Web("/private-files?kind=smb", "局域网书库 · SMB"))
-        } }
-        item { ListRow("私有文件 · WebDAV", "浏览授权目录，取回所选作品", Modifier.testTag("private_dav")) {
-            onOpen(Dest.Web("/private-files", "私有文件"))
-        } }
         item { SectionTitle("发现漫画") }
-        item { ListRow("家庭书库", "连接 Komga，浏览账号可访问的书库", Modifier.testTag("home_library_open")) {
-            onOpen(Dest.HomeLibraries())
-        } }
         item {
             ListRow("搜漫画", "按作品名或作者查找，选择喜欢的来源") {
                 onOpen(Dest.MangaSearch())
@@ -1926,6 +1910,24 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
                 onOpen(Dest.NovelSearch)
             }
         }
+        item { SectionTitle("常用与订阅") }
+        item { ListRow("来源分组", "在常用来源中搜索") { onOpen(Dest.SourceGroups) } }
+        item { ListRow("已保存的搜索", "重新打开搜索或分类") { onOpen(Dest.SavedSearches) } }
+        item { ListRow("发现订阅", "查看已订阅的搜索与分类") { onOpen(Dest.DiscoveryFeed) } }
+        item { ListRow("RSS 订阅", "阅读自己添加的 RSS 或 Atom 信息源", Modifier.testTag("rss_open")) { onOpen(Dest.Rss) } }
+        item { SectionTitle("本人文件与书库") }
+        item { ListRow("家庭书库", "连接 Komga，浏览账号可访问的书库", Modifier.testTag("home_library_open")) {
+            onOpen(Dest.HomeLibraries())
+        } }
+        item { ListRow("个人 S3 书库", "浏览指定桶和前缀，取回所选作品", Modifier.testTag("private_s3")) {
+            onOpen(Dest.Web("/private-files?kind=s3", "个人 S3 书库"))
+        } }
+        item { ListRow("局域网书库 · SMB", "浏览本人 SMB 3 共享，取回所选作品", Modifier.testTag("private_smb")) {
+            onOpen(Dest.Web("/private-files?kind=smb", "局域网书库 · SMB"))
+        } }
+        item { ListRow("私有文件 · WebDAV", "浏览授权目录，取回所选作品", Modifier.testTag("private_dav")) {
+            onOpen(Dest.Web("/private-files", "私有文件"))
+        } }
         }
         if (diagnosticsOnly) {
         item {

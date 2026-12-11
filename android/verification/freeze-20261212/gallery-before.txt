@@ -1,0 +1,38 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.DocumentationGalleryTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.DocumentationGalleryTest:
+INSTRUMENTATION_STATUS: test=captureProductionBrowseAndNovelDetails
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.DocumentationGalleryTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.webnovel.mobile.DocumentationGalleryTest.captureProductionBrowseAndNovelDetails(DocumentationGalleryTest.kt:92)
+
+INSTRUMENTATION_STATUS: stream=
+Error in captureProductionBrowseAndNovelDetails(com.webnovel.mobile.DocumentationGalleryTest):
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.webnovel.mobile.DocumentationGalleryTest.captureProductionBrowseAndNovelDetails(DocumentationGalleryTest.kt:92)
+
+INSTRUMENTATION_STATUS: test=captureProductionBrowseAndNovelDetails
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 1.063
+There was 1 failure:
+1) captureProductionBrowseAndNovelDetails(com.webnovel.mobile.DocumentationGalleryTest)
+java.lang.AssertionError: Assert failed: The component is not displayed!
+	at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:34)
+	at com.webnovel.mobile.DocumentationGalleryTest.captureProductionBrowseAndNovelDetails(DocumentationGalleryTest.kt:92)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
