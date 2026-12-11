@@ -123,13 +123,9 @@ def screenshot(window, path):
 def stable_body(window, expected=None):
     """Get an independently rendered page region, excluding changing reader chrome."""
     from PIL import ImageChops, ImageStat
-    # Page navigation focuses its heading, whereas cold resume does not. Put
-    # keyboard focus on the same toolbar control before both captures so a
-    # dotted focus outline is not mistaken for changed publication content.
-    focus = native_control(window, "Information", "Button")
-    focus.set_focus()
-    await_result(focus.has_keyboard_focus, 5)
-    previous = None
+    # Thorium briefly outlines navigation targets for up to two seconds.
+    # Require sustained visual quiescence rather than two adjacent early frames.
+    previous, unchanged_since = None, None
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         image = window.capture_as_image().convert("RGB")
@@ -140,8 +136,12 @@ def stable_body(window, expected=None):
             ready = body.size == expected.size and max(ImageStat.Stat(
                 ImageChops.difference(body, expected)).rms) < 1.5
         pixels = body.tobytes() if ready else None
+        now = time.monotonic()
         if pixels is not None and previous == pixels:
-            return body
+            if unchanged_since is not None and now - unchanged_since >= 2.5:
+                return body
+        else:
+            unchanged_since = now if pixels is not None else None
         previous = pixels
         time.sleep(.2)
     raise TimeoutError("Reader body stayed blank, unstable, or different from the saved page")
