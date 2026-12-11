@@ -153,6 +153,40 @@ jobs:
           python tools/check_ci_test_inventory.py "$RUNNER_TEMP/pytest-inventories"
           --versions 3.11 3.12 --count 2 --revision "$GITHUB_SHA"
 
+  windows-cli:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      WR_TEST: "1"
+      WR_DISABLE_BACKGROUND: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install desktop runtime and test dependencies
+        run: python -m pip install -r requirements.txt -r requirements-manga.txt -r requirements-dev.txt
+      - name: Check actual Windows CLI, streaming uploads and console shutdown
+        run: >-
+          python -m pytest tests/test_cli_http_startup.py tests/test_r35_hardening.py
+          -o addopts='' -q -p no:cacheprovider --timeout=120 --tb=short
+          --basetemp="${{ runner.temp }}/cli-cases"
+          --junitxml="${{ runner.temp }}/cli-results.xml"
+      - name: Preserve Windows CLI evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-cli-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cli-results.xml
+            ${{ runner.temp }}/cli-cases/**/server.log
+          retention-days: 7
+          if-no-files-found: warn
+
   android-compile:
     runs-on: ubuntu-latest
     timeout-minutes: 30
