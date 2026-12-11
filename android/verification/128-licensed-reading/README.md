@@ -28,7 +28,7 @@ Readium Kotlin 的生产 LCP 需要向 EDRLab 取得私有 `liblcp`，集成自�
 
 macOS 使用官方 Thorium 3.5.1 arm64，DMG 摘要与 GitHub Release 对上，代码签名、公证检查通过。在独立空书库中，真实原生选书框导入同一生产配置样书，发行方公开口令解锁后显示正文，点击下一页后退出。重新启动进程，从 Thorium 的“Resume reading”打开后，实际显示相同正文页；两次持久化 locator 的 CFI、CSS 位置和 progression 均相同。[回执与摘要](macos-20261211/receipt.json) · [原位置](macos-20261211/online-location.json) · [重开位置](macos-20261211/cold-location.json) · [实际续读画面](macos-20261211/mac-resumed.png)。
 
-这次仍未完成 macOS 的整个书架交接：从开发工具启动的 Web 服务所弹出的 osascript 选书框继承了受保护的宿主身份，电脑控制插件不能操作该窗口，请求超时。阅读器自身导入成功不能替代这一项。尝试只为阅读器进程阻断外部网络时，macOS 外层 sandbox 与 Chromium 子进程沙箱初始化冲突，进程退出 133；[失败日志](macos-20261211/thorium-offline.log)保留，不关闭 Chromium 沙箱、不修改系统网络、VPN 或时钟，也不计为离线通过。失败后工具自动打开的默认空书库已在核对无出版物后移至隔离目录；原测试书库及用户文件保留。
+这次仍未完成 macOS 的整个书架交接：从开发工具启动的 Web 服务所弹出的 osascript 选书框继承了受保护的宿主身份，电脑控制插件不能操作该窗口，请求超时。阅读器自身导入成功不能替代这一项。尝试只为阅读器进程阻断外部网络时，macOS 外层 sandbox 与 Chromium 子进程沙箱初始化冲突，进程退出 133；[失败日志](macos-20261211/thorium-offline.txt)保留，不关闭 Chromium 沙箱、不修改系统网络、VPN 或时钟，也不计为离线通过。失败后工具自动打开的默认空书库已在核对无出版物后移至隔离目录；原测试书库及用户文件保留。
 
 Windows 路径的取消、中文文件名、指定阅读器、组件缺失和启动失败已加入契约测试。与原 EPUB 导入回归合计 [35 项通过、0 跳过](macos-20261211/windows-contract.txt)。它验证 Python 分支及命令边界，未使用 Windows 的真实 PowerShell 和选书框，不计为 Windows 端到端通过。安装目录依据 [Thorium 3.5.1 配置](https://github.com/edrlab/thorium-reader/blob/v3.5.1/package.json)，选书使用 [Windows OpenFileDialog](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.openfiledialog)。
 
