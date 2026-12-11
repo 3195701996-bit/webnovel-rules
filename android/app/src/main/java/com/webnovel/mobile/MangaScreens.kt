@@ -2304,7 +2304,7 @@ fun MangaReaderScreen(
                 }
             }
         },
-    ) { _ ->
+    ) { readerInsets ->
         // Reader chrome overlays the canvas: showing it must not resize a
         // short final page, change the visible slot, or overwrite progress.
         Box(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
@@ -2677,7 +2677,9 @@ fun MangaReaderScreen(
                                         panOffset = Offset.Zero
                                     } else zoom = 2f
                                 }),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        // Keep the image canvas stable, while allowing the tail
+                        // actions to scroll clear of the overlaid reading bar.
+                        contentPadding = PaddingValues(bottom = 12.dp + readerInsets.calculateBottomPadding()),
                     ) {
                         items(p.count) { i ->
                             val knownRatio = pageRatios[i]

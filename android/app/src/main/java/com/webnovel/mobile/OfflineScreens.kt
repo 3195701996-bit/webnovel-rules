@@ -23,6 +23,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -1060,6 +1065,7 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             }, finished = { progressDragging = false })
         }
         Scaffold(modifier = Modifier.interruptMangaHandsFree(handsFree), topBar = {
+            Column {
             if (controlsVisible) {
             TopAppBar(
                 title = {
@@ -1080,6 +1086,28 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
                     }
                 },
             )
+            }
+            if (saveFailed || history?.isFailure == true) {
+                // The retry action must stay below the toolbar, even while the
+                // image canvas remains unchanged underneath the reader chrome.
+                val inset = if (controlsVisible) Modifier else Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                Surface(modifier = inset.fillMaxWidth(), color = WnColors.surface) {
+                    Column {
+                        if (saveFailed) {
+                            TextButton(onClick = { saveAttempt++ }) { Text("本地阅读进度保存失败 · 重试") }
+                        }
+                        if (history?.isFailure == true) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f).padding(start = WnSpace.md))
+                                TextButton(onClick = { handsFree.stop(); onRetryHistory() }) { Text("重试读取历史") }
+                            }
+                        }
+                    }
+                }
+            }
             }
         }, bottomBar = {
             if (controlsVisible && handPrefs.hand != MangaToolbarHand.Default) {
@@ -1106,20 +1134,6 @@ private fun OfflineMangaContent(source: String, comicId: String, catalog: Offlin
             // Match the normal reader: controls overlay a stable image viewport.
             Box(Modifier.safeDrawingPadding().fillMaxSize().testTag("offline_manga_chapter:${current?.id}")) {
                 Column(Modifier.fillMaxSize()) {
-                    if (saveFailed) {
-                        TextButton(onClick = { saveAttempt++ }) { Text("本地阅读进度保存失败 · 重试") }
-                    }
-                    if (history?.isFailure == true) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("本地阅读历史无法读取，仍可逐话阅读。", color = WnColors.danger,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f).padding(start = WnSpace.md))
-                            TextButton(onClick = {
-                                handsFree.stop()
-                                onRetryHistory()
-                            }) { Text("重试读取历史") }
-                        }
-                    }
                     MangaMagnifierViewport(magnifierEnabled, loader, Modifier.weight(1f),
                         imageFilter = imageControls.filter, pigment = imageControls.pigment,
                         contentModifier = Modifier.fillMaxSize()
