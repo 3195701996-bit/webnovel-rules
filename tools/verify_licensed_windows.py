@@ -292,6 +292,11 @@ def run(out):
 
 
 def main():
+    # Windows hosted runners can inherit a cp1252 console. Native controls and
+    # application JSON remain Unicode; the test's own progress output must too.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
