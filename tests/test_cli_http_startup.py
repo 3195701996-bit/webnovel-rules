@@ -1,6 +1,8 @@
 """Real desktop CLI startup, access checks, streaming uploads and shutdown."""
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import closing, contextmanager
 from http.client import HTTPConnection
+from io import BufferedReader
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+from threading import Event
 import time
 
 import pytest
@@ -30,6 +33,8 @@ sys.addaudithook(audit)
 import app
 assert Path(app.__file__).resolve().parent == Path.cwd()
 app.main()
+# Check before Python's TemporaryDirectory exit finalizers can hide a leak on POSIX.
+assert not list((Path(os.environ['WR_DATA_DIR']) / 'books').glob('.import-*'))
 status = app.runtime_status()
 print('CLI_STOP ' + json.dumps(dict(
     state=status['state'], reason=status['stop_reason'], port=status['port'],
@@ -107,6 +112,7 @@ def shelf(tmp_path, *, host=None, requested_port=0, debug=False):
                     process.wait(timeout=5)
         output = log_path.read_text(encoding="utf-8")
         assert process.returncode == 0, output
+        assert 'HTTP request(s) still exiting' not in output, output
         assert not (source / "reverse-dns-attempt").exists()
         match = re.search(r"^CLI_STOP (.+)$", output, re.MULTILINE)
         assert match, output
@@ -209,3 +215,48 @@ def test_cli_accepts_large_declared_upload_and_cleans_up_stalled_client(tmp_path
             process.wait(timeout=15)
         assert not list((data / "books").glob(".import-*"))
         assert not list((data / "books").glob("local_*"))
+
+
+def test_cli_input_keeps_partial_reads_and_cancels_without_socket_shutdown():
+    from server.cli_http import _RequestInput
+
+    cancelled = Event()
+    client, server = socket.socketpair()
+    with client, server, ThreadPoolExecutor(max_workers=1) as worker:
+        server.settimeout(3)
+        with BufferedReader(_RequestInput(server, cancelled)) as stream:
+            client.sendall(b"partial")
+            line = worker.submit(stream.readline)
+            # Leave a partial line in the buffer across two receive polls.
+            assert not wait([line], timeout=0.5).done
+            client.sendall(b" line\n")
+            assert line.result(timeout=1) == b"partial line\n"
+            assert server.gettimeout() == 3
+
+            client.sendall(b"x")
+            body = worker.submit(stream.read, 2)
+            # The reader is waiting for another byte. Keep the peer connected.
+            assert not wait([body], timeout=0.25).done
+            cancelled.set()
+            with pytest.raises(ConnectionAbortedError):
+                body.result(timeout=1)
+            assert server.gettimeout() == 3
+
+
+def test_cli_input_expires_when_peer_remains_idle():
+    from server.cli_http import _RequestInput
+
+    cancelled = Event()
+    client, server = socket.socketpair()
+    with client, server, ThreadPoolExecutor(max_workers=1) as worker:
+        server.settimeout(0.5)
+        with BufferedReader(_RequestInput(server, cancelled)) as stream:
+            started = time.monotonic()
+            read = worker.submit(stream.read, 1)
+            try:
+                assert wait([read], timeout=2).done
+                with pytest.raises(TimeoutError):
+                    read.result()
+                assert time.monotonic() - started >= 0.5
+            finally:
+                cancelled.set()

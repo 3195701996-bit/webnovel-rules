@@ -1,11 +1,13 @@
 """Desktop CLI listener using Werkzeug's streaming WSGI request handler."""
 from contextlib import ExitStack, contextmanager, suppress
+from io import BufferedReader, RawIOBase
 import signal
 import socket
 from socketserver import TCPServer
-from threading import Condition
+from threading import Condition, Event
+from time import monotonic
 
-from werkzeug.serving import ThreadedWSGIServer
+from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
 
 
 @contextmanager
@@ -27,13 +29,57 @@ def shutdown_signals():
         yield lambda: stopping
 
 
+class _RequestInput(RawIOBase):
+    """Poll for cancellation below the buffer used for headers and body data."""
+
+    def __init__(self, connection, cancelled):
+        super().__init__()
+        self.connection = connection
+        self.cancelled = cancelled
+
+    def readable(self):
+        return True
+
+    def fileno(self):
+        return self.connection.fileno()
+
+    def readinto(self, buffer):
+        idle = self.connection.gettimeout()
+        deadline = monotonic() + idle
+        try:
+            while not self.cancelled.is_set():
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("timed out")
+                self.connection.settimeout(min(0.2, remaining))
+                try:
+                    return self.connection.recv_into(buffer)
+                except TimeoutError:
+                    # Retry the raw receive. No timeout reaches BufferedReader
+                    # while it is assembling a partial line or body block.
+                    continue
+            raise ConnectionAbortedError("CLI listener stopped")
+        finally:
+            # Werkzeug writes responses through the same socket.
+            self.connection.settimeout(idle)
+
+
+class _DesktopRequestHandler(WSGIRequestHandler):
+    def setup(self):
+        super().setup()
+        # No HTTP bytes have been read yet. Retain Werkzeug's response writer.
+        self.rfile.close()
+        self.rfile = BufferedReader(_RequestInput(self.connection, self.server.cancel_reads))
+
+
 class DesktopHTTPServer(ThreadedWSGIServer):
     timeout = 0.25  # Check for shutdown even when no clients are connecting.
 
     def __init__(self, host, port, app):
         self._requests = set()
         self._changed = Condition()
-        super().__init__(host, port, app)
+        self.cancel_reads = Event()
+        super().__init__(host, port, app, handler=_DesktopRequestHandler)
 
     def server_bind(self):
         # HTTPServer.server_bind also calls getfqdn(), which can stall startup.
@@ -74,8 +120,9 @@ class DesktopHTTPServer(ThreadedWSGIServer):
         with self._changed:
             if self._changed.wait_for(lambda: not self._requests, timeout=5):
                 return
-            # Wake stalled socket reads/writes so upload handlers can release
-            # their staging files before the CLI invokes the runtime stop hooks.
+            # A pending receive may outlive cross-thread shutdown on Windows.
+            # Readers check this flag even if the socket never becomes ready.
+            self.cancel_reads.set()
             for request in self._requests:
                 with suppress(OSError):
                     request.shutdown(socket.SHUT_RDWR)
