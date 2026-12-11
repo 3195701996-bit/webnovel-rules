@@ -1183,41 +1183,44 @@ def main():
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args()
 
-    host_explicit = args.host is not None
-    if not host_explicit:
-        args.host = "127.0.0.1"
+    from server.cli_http import DesktopHTTPServer, shutdown_signals
 
-    # 预热线程按实际端口自调 API（原硬编码 8766，换端口后预热静默失效）
-    os.environ['PORT'] = str(args.port)
-    # 显式生命周期：initialize（事务/任务恢复）→ 受管工作线程 → 状态置 READY。
-    # HTTP 由 CLI 的 WSGI 宿主托管（http_mode=external）。
-    _st = _RUNTIME.start(wsgi_app=None, host=args.host, port=args.port,
-                         start_workers=True)
-    if _st.get("state") == _runtime_mod.STATE_FAILED:
-        print(f"⚠️  初始化失败（服务仍会启动，后台能力可能受限）: {_st.get('error')}",
-              flush=True)
-    print(f"后台工作线程: {_RUNTIME.status()['workers']}", flush=True)
+    host = args.host or "127.0.0.1"
+    unix_socket = host.startswith("unix://")
+    if unix_socket and not args.debug:
+        # Werkzeug may unlink a Unix socket path. Only the old debug host
+        # supported this mode; the default desktop listener is TCP-only.
+        parser.error("--host 需要 TCP 主机名或 IP 地址")
+    if host.startswith("[") and host.endswith("]") and ":" in host:
+        host = host[1:-1]
+    app.debug = args.debug
+    application = app
     if args.debug:
+        from werkzeug.debug import DebuggedApplication
         print("⚠️  --debug 已开启：Flask 调试模式会暴露 Werkzeug 调试器，"
               "仅限本地开发，禁止在局域网/公网使用", flush=True)
-    if args.host in ("0.0.0.0", "::") and not _auth_enabled:
+        application = DebuggedApplication(app, evalex=True)
+        application.trusted_hosts.append(host)
+    if host in ("0.0.0.0", "::") and not _auth_enabled:
         print("未启用访问鉴权，当前仅允许本机访问书库。远程访问请配置 WR_AUTH_PASSWORD。", flush=True)
 
-    print(f"📚 webnovel_rules 启动: http://{args.host}:{args.port}")
-    try:
-        if args.debug:
-            app.run(host=args.host, port=args.port, debug=True,
-                    threaded=True, use_reloader=False)
-        else:
-            # Werkzeug's development server performs getfqdn during bind. A
-            # stalled reverse resolver must not prevent a local library starting.
-            from waitress import serve
-            serve(app, host=args.host, port=args.port, threads=16,
-                  trusted_proxy=None, clear_untrusted_proxy_headers=False)
-            # Preserve raw forwarded headers: the application rejects them for
-            # unauthenticated access rather than trusting a proxy by accident.
-    finally:
-        _RUNTIME.stop('cli_exit')
+    with shutdown_signals() as stopping:
+        try:
+            with DesktopHTTPServer(host, args.port, application) as http:
+                # Bind first so runtime status and prewarm use the OS-selected port.
+                os.environ["PORT"] = str(http.server_port)
+                status = _RUNTIME.start(wsgi_app=None, host=host, port=http.server_port,
+                                        start_workers=True)
+                if status["state"] == _runtime_mod.STATE_FAILED:
+                    print(f"⚠️  初始化失败（服务仍会启动，后台能力可能受限）: {status.get('error')}",
+                          flush=True)
+                print(f"后台工作线程: {status['workers']}", flush=True)
+                url_host = f"[{host}]" if ":" in host else host
+                address = host if unix_socket else f"http://{url_host}:{http.server_port}"
+                print(f"📚 webnovel_rules 启动: {address}", flush=True)
+                http.serve_until(stopping)
+        finally:
+            _RUNTIME.stop("cli_exit")
 
 
 if __name__ == "__main__":

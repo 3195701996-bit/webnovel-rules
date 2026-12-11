@@ -2,3 +2,4 @@
 -r requirements-core.txt
 pytest>=8.0
 pytest-timeout>=2.3
+waitress==3.0.2        # Exercise the Android HTTP host in desktop tests.
