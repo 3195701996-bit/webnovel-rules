@@ -13,8 +13,6 @@ from engine.licensed_epub import preflight
 bp = Blueprint('licensed_reading', __name__)
 _picker_lock = Lock()
 _THORIUM = Path('/Applications/Thorium.app')
-_LINUX_THORIUM = Path('/opt/Thorium/thorium')
-_ZENITY = Path('/usr/bin/zenity')
 _MANUAL = '请在这台设备的授权阅读器中选择“导入出版物”，打开含本人许可的本地 EPUB。'
 _PICK = '''try
     set selectedBook to choose file with prompt "选择交给 Thorium 的本人授权 EPUB" of type {"epub", "lcpl"}
@@ -80,8 +78,7 @@ def _installed():
         return (_THORIUM / 'Contents/MacOS/Thorium').is_file()
     if sys.platform == 'win32':
         return _windows_thorium() is not None and _windows_powershell() is not None
-    return (sys.platform.startswith('linux') and bool(os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
-            and _LINUX_THORIUM.is_file() and _ZENITY.is_file())
+    return False
 
 
 def _choose():
@@ -98,28 +95,20 @@ def _choose():
             creationflags=0x08000000,  # CREATE_NO_WINDOW: only the native picker is shown.
         )
         return result.stdout
-    if sys.platform.startswith('linux'):
-        result = subprocess.run([str(_ZENITY), '--file-selection', '--title=选择交给 Thorium 的本人授权 EPUB',
-                                 '--file-filter=EPUB / LCPL | *.epub *.EPUB *.lcpl *.LCPL'],
-                                capture_output=True, text=True, timeout=120)
-        if result.returncode == 1:
-            return ''
-        result.check_returncode()
-        return result.stdout.removesuffix('\n')
+    if sys.platform != 'darwin':
+        raise OSError('This desktop platform is not supported')
     result = subprocess.run(['/usr/bin/osascript', '-e', _PICK], check=True,
                             capture_output=True, text=True, timeout=120)
     return result.stdout.removesuffix('\n')
 
 
 def _open(path):
-    if sys.platform.startswith('linux') or sys.platform == 'win32':
-        windows = sys.platform == 'win32'
-        reader = _windows_thorium() if windows else _LINUX_THORIUM
+    if sys.platform == 'win32':
+        reader = _windows_thorium()
         if reader is None:
             raise FileNotFoundError('Thorium is unavailable')
-        options = {'creationflags': 0x08000000} if windows else {'start_new_session': True}
         process = subprocess.Popen([str(reader), path], stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
         try:
             code = process.wait(timeout=0.5)
         except subprocess.TimeoutExpired:
@@ -127,6 +116,8 @@ def _open(path):
         if code:
             raise subprocess.CalledProcessError(code, process.args)
         return
+    if sys.platform != 'darwin':
+        raise OSError('This desktop platform is not supported')
     subprocess.run(['/usr/bin/open', '-a', str(_THORIUM), path], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
 

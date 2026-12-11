@@ -130,18 +130,18 @@ def test_ambiguous_or_oversized_metadata_stops_before_launch(tmp_path):
     assert lcp.preflight(path) == lcp.INVALID
 
 
-def test_linux_reader_startup_error_is_reported(monkeypatch, tmp_path):
-    from subprocess import CalledProcessError
-    import sys
-    # Use an installed executable so OS assessment of a freshly created binary
-    # cannot consume the entire startup observation window on a macOS host.
-    failure = tmp_path / 'reader_startup.py'
-    failure.write_text('raise SystemExit(127)')
-    monkeypatch.setattr(desktop.sys, 'platform', 'linux')
-    monkeypatch.setattr(desktop, '_LINUX_THORIUM', sys.executable)
-    with pytest.raises(CalledProcessError) as exc:
-        desktop._open(str(failure))
-    assert exc.value.returncode == 127
+@pytest.mark.parametrize('platform', ['linux', 'freebsd'])
+def test_unsupported_desktop_platform_never_prompts_or_launches(monkeypatch, platform):
+    monkeypatch.setattr(desktop.sys, 'platform', platform)
+    def unexpected(*args, **kwargs):
+        pytest.fail('Unsupported desktop must not invoke a system program')
+    monkeypatch.setattr(desktop.subprocess, 'run', unexpected)
+    monkeypatch.setattr(desktop.subprocess, 'Popen', unexpected)
+    assert not desktop._installed()
+    with pytest.raises(OSError, match='not supported'):
+        desktop._choose()
+    with pytest.raises(OSError, match='not supported'):
+        desktop._open('/tmp/unsupported.epub')
 
 
 def test_windows_availability_requires_reader_and_system_picker(monkeypatch, tmp_path):

@@ -204,6 +204,8 @@ def test_native_long_press_at_320_and_choose_dictionary(reader):
         paragraph.scroll_into_view_if_needed()
         point = paragraph.evaluate("""p=>{const r=document.createRange();r.selectNodeContents(p);
             const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};}""")
+        page.bring_to_front()
+        page.wait_for_function("document.hasFocus()")
         ctx.new_cdp_session(page).send(
             "Input.synthesizeTapGesture", {**point, "gestureSourceType": "touch", "duration": 1000}
         )

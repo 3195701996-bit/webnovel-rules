@@ -104,3 +104,15 @@ def test_collection_only_is_not_a_completed_test_run(tmp_path):
     assert result.returncode == 0
     with pytest.raises((AssertionError, FileNotFoundError)):
         verify(tmp_path / "results", [VERSION], 1, "fixture-revision")
+
+
+def test_fault_injection_cannot_replace_reporter_file_handles(tmp_path):
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    (suite / "test_patch.py").write_text(
+        "from pathlib import Path\n"
+        "def test_replaced_open(monkeypatch):\n"
+        " monkeypatch.setattr(Path, 'open', lambda *a, **k: object())\n")
+    result = invoke(suite, tmp_path / "results", "1/1")
+    assert result.returncode == 0, result.stdout
+    assert verify(tmp_path / "results", [VERSION], 1, "fixture-revision") == {VERSION: 1}

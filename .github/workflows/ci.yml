@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     # Preserve file fixtures/order; test-completeness checks the full partition union.
     timeout-minutes: 45
     strategy:
@@ -38,6 +38,13 @@ jobs:
           python -m pip install --upgrade pip
           # 核心运行时 + 漫画特性（Pillow/cryptography，测试会 import）+ 开发工具
           pip install -r requirements.txt -r requirements-manga.txt -r requirements-dev.txt
+
+      - name: Install supported macOS OCR prerequisite
+        run: |
+          if ! command -v tesseract >/dev/null; then
+            brew install tesseract
+          fi
+          tesseract --list-langs
 
       - name: Build solid RAR4 reader for personal CBR imports
         run: |
@@ -82,13 +89,14 @@ jobs:
 
       - name: Verify Chrome can run the browser regressions
         run: |
-          if ! command -v google-chrome >/dev/null; then
-            python -m playwright install --with-deps chrome
+          if ! command -v google-chrome >/dev/null && [ ! -d "/Applications/Google Chrome.app" ]; then
+            python -m playwright install chrome
           fi
           python - <<'PY'
           from playwright.sync_api import sync_playwright
           with sync_playwright() as driver:
               with driver.chromium.launch(channel="chrome") as browser:
+                  print("Verified Chrome", browser.version)
                   page = browser.new_page()
                   page.set_content("<title>reader-ci</title>")
                   assert page.title() == "reader-ci"
@@ -129,7 +137,7 @@ jobs:
   test-completeness:
     if: always()
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

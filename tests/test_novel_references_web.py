@@ -215,12 +215,16 @@ def original_reference(book):
 
 def log_position(book, index):
     book.enter(index)
-    scroll_and_save(book, book.page.locator("#paper .body > p").nth(18),
+    paragraph = book.page.locator("#paper .body > p").nth(18)
+    scroll_and_save(book, paragraph,
                     "p => p.scrollIntoView({block:'center', behavior:'instant'})")
 
 
 def assert_resume_after_leaving(book):
     before = book.progress()
+    paragraph = book.page.locator("#paper .body > p").nth(18)
+    position = paragraph.evaluate("""p => ({
+        top:p.getBoundingClientRect().top, lineHeight:parseFloat(getComputedStyle(p).lineHeight)})""")
     # A real navigation fires visibilitychange/pagehide, including the reader's beacon.
     book.page.goto(book.base + "/library")
     keys = ("chapter_url", "name", "idx", "pct")
@@ -229,8 +233,13 @@ def assert_resume_after_leaving(book):
     assert {k: book.progress()[k] for k in keys} == saved
     book.enter()
     expect(book.page.locator("#paper h1")).to_have_text(before["name"])
-    actual = book.page.locator("#paper").evaluate("p => scrollY * 100 / (p.scrollHeight - innerHeight)")
-    assert abs(actual - before["pct"]) <= 1
+    # The reader includes the bottom dock clearance in its percentage range.
+    # Verify the actual saved text remains within a rendered line as well as
+    # checking the displayed progress; a paper-height ratio is a different metric.
+    actual = book.page.locator("#paper .body > p").nth(18).bounding_box()["y"]
+    assert abs(actual - position["top"]) <= position["lineHeight"]
+    reveal_reader_tools(book.page)
+    expect(book.page.get_by_role("slider", name="章内进度")).to_have_value(str(before["pct"]))
 
 
 def test_real_clipboard_reflow_and_reordered_exact_jump(shelf, tmp_path):

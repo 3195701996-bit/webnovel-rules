@@ -188,6 +188,8 @@ def test_touch_native_selection_at_320(shelf):
             window.nativeMenuAllowed = !e.defaultPrevented;
         }, {once:true})""")
         session = context.new_cdp_session(page)
+        page.bring_to_front()
+        page.wait_for_function("document.hasFocus()")
         session.send("Input.synthesizeTapGesture", {"x": x, "y": y, "gestureSourceType": "touch", "duration": 1000})
         page.wait_for_function("!getSelection().isCollapsed")
         assert page.evaluate("getSelection().toString()") == "moonlight"

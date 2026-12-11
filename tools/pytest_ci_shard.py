@@ -34,6 +34,10 @@ def pytest_configure(config):
 class Results:
     def __init__(self, config, index, count, directory):
         self.config, self.directory = config, directory
+        # Fault-injection tests replace Path.open/builtins.open globally. Open
+        # our owned evidence streams before any test can patch those functions.
+        self.inventory_stream = (directory / "inventory.json").open("w", encoding="utf-8")
+        self.report_stream = (directory / "reports.jsonl").open("w", encoding="utf-8")
         self.inventory = dict(index=index, count=count, python=".".join(map(str, sys.version_info[:2])),
                               revision=os.environ.get("GITHUB_SHA", "local"))
 
@@ -53,21 +57,28 @@ class Results:
         items[:] = selected
 
     def write_inventory(self):
-        (self.directory / "inventory.json").write_text(
-            json.dumps(self.inventory, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self.inventory_stream.seek(0)
+        self.inventory_stream.truncate()
+        self.inventory_stream.write(json.dumps(self.inventory, ensure_ascii=False, indent=2) + "\n")
+        self.inventory_stream.flush()
 
     def pytest_runtest_logreport(self, report):
         row = dict(nodeid=report.nodeid, phase=report.when, outcome=report.outcome,
                    duration=report.duration)
         if report.failed:
             row["traceback"] = report.longreprtext
+        self.report_stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+        self.report_stream.flush()
+        if report.failed:
             terminal = self.config.pluginmanager.get_plugin("terminalreporter")
             if terminal is not None:
                 terminal.write_sep("!", f"Failure now: {report.nodeid} ({report.when})")
                 terminal.write_line(report.longreprtext)
-        with (self.directory / "reports.jsonl").open("a", encoding="utf-8") as output:
-            output.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     def pytest_sessionfinish(self, session, exitstatus):
         self.inventory["exitstatus"] = int(exitstatus)
         self.write_inventory()
+
+    def pytest_unconfigure(self):
+        self.inventory_stream.close()
+        self.report_stream.close()

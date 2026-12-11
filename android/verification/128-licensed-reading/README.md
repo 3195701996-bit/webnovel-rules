@@ -3,7 +3,7 @@
 书架的“打开本地授权书”接受 Readium LCP EPUB。应用只读文件类型、加密清单、内嵌许可及日期。发行方阅读器负责验证签名、口令和实际阅读权利，并保存进度。首开是否需要联网、有效期内能否继续离线读，取决于发行方许可及阅读器。单独选择 LCPL 可以查看到期提示；有许可尚缺书包时，界面提示向提供方取得完整 EPUB。
 
 - Android 的普通书架和离线书架都支持系统选书。界面列出已安装且能处理本地 EPUB 的 FBReader 或 Cantook。确认后，指定阅读器只收到所选文档的临时读权限。
-- 本机 Web 服务在 macOS 支持安装于 `/Applications/Thorium.app` 的阅读器；Linux 图形桌面支持官方 DEB 安装位置 `/opt/Thorium/thorium` 和系统 Zenity。系统选书框中的文件路径留在本机，无需上传。本机服务只接受回环、同源书架发起的选书操作。
+- 本机 Web 服务在 macOS 支持安装于 `/Applications/Thorium.app` 的阅读器。系统选书框中的文件路径留在本机，无需上传。本机服务只接受回环、同源书架发起的选书操作。
 - Windows 增加官方 NSIS 安装版的自动交接路径：定位当前用户或 Program Files 中的 Thorium，调用系统 Windows PowerShell 的原生选书框，再把完整文件名作为独立参数交给该阅读器。取消不启动阅读器，中文、空格与命令字符不作为脚本执行。Windows 实际操作尚待补验；仅安装 Microsoft Store 版、远程访问、无图形桌面或缺少组件时，Web 仍说明如何在本机授权阅读器中直接导入。本次覆盖 LCP EPUB；Adobe ACSM/ADEPT、Kindle、LCP PDF 和有声书均在范围外。
 
 ## 正式组件和分发
@@ -19,7 +19,7 @@ Readium Kotlin 的生产 LCP 需要向 EDRLab 取得私有 `liblcp`，集成自�
 | Readium Go Toolkit 公开的旧 LCPL 原件，截止 2023-01-20 00:08:15 UTC | Android 选取该原件后提示到期。应用未访问其出版物链接。 |
 | EDRLab 生产配置 `profile-2.1`，无截止日 | 依据 LCP EPUB 规范把发行方原始 LCPL 放入其对应原包的 `META-INF/license.lcpl`。先按许可中的 SHA-256 核对原包，加密正文和签名保持原样。两端通过发行方公布的测试口令实际显示第一节正文。 |
 | Android 15，FBReader Free 3.8.32 | 专用 AVD 从选书前就启用飞行模式并关闭 Wi-Fi 和移动数据。实际从书架选书、确认 FBReader、在该阅读器输入口令、翻页、退出、强制停止并冷启动。复读时可访问性界面返回的整页文字与退出前相同。 |
-| 桌面 Chrome，Ubuntu 24.04 ARM64，Thorium 3.5.1 | 专用虚拟机使用空书库和无宿主目录挂载的桌面，会话进程的非回环 IPv4/IPv6 出站连接均被阻止。实际从书架进入系统选书框，依次取消、选择到期书、缺许可书、有效书。Thorium 在自己的窗口提示口令，显示正文。翻页后关闭阅读窗口和书库，冷启动打开其收藏的同一本书，回到相同正文页。 |
+| 历史记录：Ubuntu 24.04 ARM64，Thorium 3.5.1（Linux 支持已取消） | 专用虚拟机使用空书库和无宿主目录挂载的桌面，会话进程的非回环 IPv4/IPv6 出站连接均被阻止。实际从书架进入系统选书框，依次取消、选择到期书、缺许可书、有效书。Thorium 在自己的窗口提示口令，显示正文。翻页后关闭阅读窗口和书库，冷启动打开其收藏的同一本书，回到相同正文页。 |
 | Readium 示例 APK 3.4.0 | 能导入书名，但打开该生产样书时报不支持其许可配置。产品入口选择正式阅读器。 |
 
 有效样本来自发行方公开的互操作测试集。本次没有带正式生产签名的已到期完整书，也没有覆盖发行方联网撤销、续期、Cantook 实读或实体手机。上表到期书用于验证拒绝路径，生产样本用于验证实际授权阅读。[发行方样书及口令](https://www.edrlab.org/readium-lcp/testing-readium-lcp-compliant-devices/) · [封装规范](https://readium.org/lcp-specs/releases/lcp/latest) · [测试签发工具](https://github.com/readium/readium-lcp-server/tree/v1.14.0) · [旧许可原件](https://github.com/readium/go-toolkit/blob/6ee36623891670b0107672f71c4af495e9c33dc0/pkg/protection/lcp/testdata/edrlab-license.lcpl)
@@ -50,3 +50,7 @@ Windows 增加[独立原生验收脚本](../../../tools/verify_licensed_windows.
 真实 Windows 系统选书框与官方 Thorium 3.5.1 已完整通过取消、过期拒绝、缺许可、中文文件名交接、生产配置样书解锁翻页及新进程原位恢复。回下载后独立核对完整正文区域，像素差为 0，locator 与恢复前相同。[步骤、截图与回下载回执](windows-20261211/README.md)。本轮未阻断 Windows 网络，不能当作 Windows 离线验收。
 
 上文“Windows 实际交接待补”及“三组未决”保留历史过程，当前未决为两组：macOS 从书架交接及离线复读、生产签名的过期整书。有效 154 项、153 项已有阶段操作结果的功能计数不变，128 尚未整项完成。
+
+## 平台范围调整
+
+2026-12-11 用户取消 Linux 用户端适配与验收。已移除 Linux 的 Zenity 选书和 Thorium 自动交接入口，不再要求为 Linux 修复浏览器、OCR、原生控件或布局兼容。Android 本身需要的共享引擎和构建基础设施保留。历史 Ubuntu 操作结果保留为历史记录，不是当前支持承诺。macOS、Windows 和 Android 的本人授权书入口继续按各自记录验证。

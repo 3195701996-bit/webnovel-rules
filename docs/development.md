@@ -4,7 +4,7 @@
 
 ## Web 环境
 
-CI 验证 Python 3.11 / 3.12。以下从仓库根目录执行：
+4.0.0 保留 Android、macOS、Windows 和 Web，按用户要求取消 Linux 用户端适配与验收。CI 的 Web/Python 回归改在 macOS 验证 Python 3.11 / 3.12，并核对所有分批的完整并集。Android 构建机仍使用既有 Linux 工具链，这是 APK 构建基础设施，不代表提供 Linux 用户端。以下从仓库根目录执行：
 
 ```bash
 python3.12 -m venv venv
