@@ -202,7 +202,11 @@ def test_pending_page_conflict_empty_and_direction_change(open_comic):
     page.route("**/api/manga/panels?*", lambda r: r.fulfill(status=503, body="unavailable"))
     controls(page)
     page.locator("#reader-progress").focus()
-    page.keyboard.press("End")
+    # Thumbnail encoding precedes the request. Assert the error state after the
+    # actual 503, rather than spending the status assertion's budget on encoding.
+    with page.expect_response(lambda r: "/api/manga/panels?" in r.url and r.status == 503) as unavailable:
+        page.keyboard.press("End")
+    assert unavailable.value.status == 503
     expect(page.locator(".page-ind")).to_have_text("原第 3 页 · 分镜暂不可用，显示整页")
     expect(page.locator("#manga-page-2")).to_be_in_viewport()
     controls(page)

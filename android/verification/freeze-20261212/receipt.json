@@ -92,5 +92,67 @@
     "seconds": 22.12,
     "node_sdk_enabled": true,
     "android_engine_pending": true
+  },
+  "signed_92617a7d": {
+    "revision": "92617a7dacf1516436ff571b87f9a6c2eb9d31b8",
+    "apk_sha256": "5e680cff68c89dca6afade9664d01fe66f7a74f4bf71231030072d1a88a70b1c",
+    "code": 181,
+    "jvm": {
+      "tests": 330,
+      "failed": 0,
+      "skipped": 0
+    },
+    "native_reader": {
+      "tests": 64,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 165.89
+    },
+    "native_mcp": {
+      "tests": 1,
+      "failed": 0,
+      "skipped": 0,
+      "driver_initial_failure": "host exec-out probe treated missing marker stdout as config; fixed host file existence probe, no product permission change"
+    },
+    "installed_on_daily_phone": false
+  },
+  "ci_38edaa04": {
+    "run": 48878342877,
+    "revision": "38edaa04e893f124a25baa8e8f9645773eb5c5e1",
+    "terminal": true,
+    "python_3_12": {
+      "passed": 4746,
+      "skipped": 80,
+      "failed": 0,
+      "inventory": 4826,
+      "api_smoke_each_shard": "21/21"
+    },
+    "python_3_11": {
+      "passed": 4744,
+      "skipped": 80,
+      "failed": 2,
+      "inventory": 4826,
+      "failures": [
+        "detail accent at 360px: opaque background assertion",
+        "guided unavailable state: asserted before real 503 response"
+      ]
+    },
+    "windows_cli": {
+      "passed": 91,
+      "seconds": 23.17
+    },
+    "android_build": "success",
+    "completeness": "failure; failed partition correctly rejected"
+  },
+  "guided_failure_followup": {
+    "old_test_with_6500ms_thumbnail_delay": "failed in 7.54s; still recognizing, actual error response not yet available",
+    "fixed_test_with_same_delay": "passed in 9.33s; real 503 observed then unchanged 5-second status assertion",
+    "cpu_throttle_16x": "passed in 9.86s",
+    "combined_guided_licensed_epub": {
+      "passed": 41,
+      "failed": 0,
+      "seconds": 17.57
+    },
+    "product_behavior_changed": false
   }
 }

@@ -1,0 +1,7 @@
+APK release 验收通过
+应用: com.webnovel.mobile
+上一版: 3.0.0 / code 179
+候选版: 4.0.0 / code 181
+源码 revision: 92617a7dacf1516436ff571b87f9a6c2eb9d31b8 (clean)
+证书 SHA-256: 141ec0bef7e49d1b9b31aae3af65da2be2d124eb98641d096d53ecc86a4a93b4
+APK SHA-256: 5e680cff68c89dca6afade9664d01fe66f7a74f4bf71231030072d1a88a70b1c
