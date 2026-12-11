@@ -1,0 +1,12 @@
+{
+  "phase": "expired-foreground",
+  "code": 422,
+  "body": {
+    "message": "文件中注明的许可已经到期。请向提供方取得更新后的授权书。"
+  },
+  "page_errors": [],
+  "browser": "158.0.8127.108",
+  "native_path_selected": "Expired - technical sample.epub",
+  "sha256_before": "58915cbcaa46b411e1fbb3d81c38159d8288ddc75475b7f218ec38c3696bdd26",
+  "sha256_after": "58915cbcaa46b411e1fbb3d81c38159d8288ddc75475b7f218ec38c3696bdd26"
+}

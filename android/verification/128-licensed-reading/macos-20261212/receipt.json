@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-12",
+  "source_base": "e415d26c426410b28fad9fa1a28ac689a833598a",
+  "licensed_reading_sha256": "f3417c5029c87a7cb46b421c2eef37f9cd4e65ec506a25500672a28e7a65fc1d",
+  "reader": "Official Thorium 3.5.1 arm64",
+  "browser": "Chrome 158.0.8127.108",
+  "picker": "Real osascript native chooser from isolated AppKit-launched production Web server",
+  "foreground_regression": "Product activate foregrounded picker; driver required foreground and did not activate it",
+  "phases": [
+    "native cancel",
+    "native expired Basic fixture rejected",
+    "native missing-license public original rejected",
+    "native valid production-profile sample handed off",
+    "public publisher passphrase unlocked in Thorium",
+    "one actual next page",
+    "reader exited; new process resumed from library"
+  ],
+  "original_files_unchanged": true,
+  "cold_body_pixel_difference": 0,
+  "network_blocked": false,
+  "pending": [
+    "macOS strict offline re-read",
+    "production-signed expired complete publication"
+  ],
+  "cleanup": "Owned Thorium and AppKit QA launcher quit; user Chrome, network, VPN, security settings untouched"
+}

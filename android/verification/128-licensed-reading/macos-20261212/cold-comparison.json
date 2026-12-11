@@ -1,0 +1,13 @@
+{
+  "locator_equal": true,
+  "pagination_equal": true,
+  "body_crop_box": [
+    112,
+    280,
+    2160,
+    1554
+  ],
+  "body_pixel_diff_bbox": null,
+  "first_pid": 62850,
+  "cold_pid": 64643
+}

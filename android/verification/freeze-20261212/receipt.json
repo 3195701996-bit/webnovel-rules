@@ -67,9 +67,30 @@
     "pending": [
       "exact frozen CI",
       "final candidate and physical retained-data upgrade",
-      "macOS shelf handoff and offline reading",
+      "macOS strict offline re-reading",
       "production-signed expired complete EPUB",
       "remaining formal publication gates"
     ]
+  },
+  "native_clean_38edaa04": {
+    "revision": "38edaa04e893f124a25baa8e8f9645773eb5c5e1",
+    "apk_sha256": "8252d7084d9c8d0322a66dc18dc1d1a65c359d77a15d265e0a44cafb8209423d",
+    "tests": 64,
+    "passed": 64,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 168.945,
+    "excluded": "withdrawn controller-only jump case",
+    "physical_phone": false
+  },
+  "shared_numeric_http_binding": {
+    "revision": "e415d26c426410b28fad9fa1a28ac689a833598a",
+    "tests": 46,
+    "passed": 46,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 22.12,
+    "node_sdk_enabled": true,
+    "android_engine_pending": true
   }
 }

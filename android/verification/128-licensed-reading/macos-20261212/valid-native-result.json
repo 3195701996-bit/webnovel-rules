@@ -1,0 +1,12 @@
+{
+  "phase": "valid-native",
+  "code": 200,
+  "body": {
+    "message": "已请求 Thorium 打开并核验许可。下次可在 Thorium 书库中继续阅读。"
+  },
+  "page_errors": [],
+  "browser": "158.0.8127.108",
+  "native_path_selected": "The Waste Land - licensed.epub",
+  "sha256_before": "6074dd74ae061cac1b0136a1403931782c64b224c3e46466e68982d4751eef41",
+  "sha256_after": "6074dd74ae061cac1b0136a1403931782c64b224c3e46466e68982d4751eef41"
+}

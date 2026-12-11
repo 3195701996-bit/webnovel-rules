@@ -15,6 +15,7 @@ _picker_lock = Lock()
 _THORIUM = Path('/Applications/Thorium.app')
 _MANUAL = '请在这台设备的授权阅读器中选择“导入出版物”，打开含本人许可的本地 EPUB。'
 _PICK = '''try
+    activate
     set selectedBook to choose file with prompt "选择交给 Thorium 的本人授权 EPUB" of type {"epub", "lcpl"}
     return POSIX path of selectedBook
 on error number -128

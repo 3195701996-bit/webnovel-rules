@@ -54,3 +54,9 @@ Windows 增加[独立原生验收脚本](../../../tools/verify_licensed_windows.
 ## 平台范围调整
 
 2026-12-11 用户取消 Linux 用户端适配与验收。已移除 Linux 的 Zenity 选书和 Thorium 自动交接入口，不再要求为 Linux 修复浏览器、OCR、原生控件或布局兼容。Android 本身需要的共享引擎和构建基础设施保留。历史 Ubuntu 操作结果保留为历史记录，不是当前支持承诺。macOS、Windows 和 Android 的本人授权书入口继续按各自记录验证。
+
+## macOS 书架原生交接补验（2026-12-12）
+
+真实窗口检查发现系统选择器未主动置前。现在选书脚本先 `activate`，控制器仅核对它确已在前台，不代替产品激活。隔离 AppKit 启动真实 Web 服务，Chrome 书架依次完成取消、过期受限样本拒绝、缺许可拒绝、有效生产配置样书交接；三个原件摘要均未变化。Thorium 自己提示口令，输入发行方公开测试口令后显示正文，实际翻到下一页。退出整个阅读器，再由新进程从书库封面重开，locator、分页位置和完整正文区域像素一致。该次 LaunchServices 交接新建的默认书库只有公开样书；未使用用户私人书库。
+
+[回执与源码摘要](macos-20261212/receipt.json) · [退出前位置](macos-20261212/handoff-online-location.json) · [新进程位置](macos-20261212/handoff-cold-location.json) · [正文像素比较](macos-20261212/cold-comparison.json) · [复读画面](macos-20261212/mac-handoff-resumed.png)。旧版电脑控制接口失败保留为历史记录，当前原生交接已通过。macOS 严格断网复读和正式生产签名过期整书仍待补，128 不因此记为整项完成。测试后关闭本次 Thorium、选书进程及 AppKit 服务，未更改系统网络、VPN、时钟或安全设置。

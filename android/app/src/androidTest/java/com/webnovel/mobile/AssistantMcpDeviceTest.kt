@@ -20,8 +20,13 @@ import org.junit.Test
 class AssistantMcpDeviceTest {
     companion object {
         @BeforeClass @JvmStatic fun isolatedOnly() {
-            assumeTrue(InstrumentationRegistry.getInstrumentation().targetContext.packageName.endsWith(".mcpqa") &&
-                Shell.run("getprop ro.boot.qemu.avd_name").trim() == "ReaderMcp096")
+            val expectedAvd = InstrumentationRegistry.getArguments().getString("qaAvdName")
+            val actualAvd = Shell.run("getprop ro.boot.qemu.avd_name").trim()
+            val explicitEmulator = !expectedAvd.isNullOrBlank() && expectedAvd == actualAvd &&
+                Shell.run("getprop ro.kernel.qemu").trim() == "1"
+            assumeTrue(explicitEmulator ||
+                InstrumentationRegistry.getInstrumentation().targetContext.packageName.endsWith(".mcpqa") &&
+                actualAvd == "ReaderMcp096")
         }
     }
 

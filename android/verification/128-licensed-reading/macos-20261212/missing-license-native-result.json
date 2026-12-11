@@ -1,0 +1,12 @@
+{
+  "phase": "missing-license-native",
+  "code": 422,
+  "body": {
+    "message": "这本加密 EPUB 缺少内嵌许可。请向提供方取得含本人许可的完整 EPUB。"
+  },
+  "page_errors": [],
+  "browser": "158.0.8127.108",
+  "native_path_selected": "the-waste-land-original.epub",
+  "sha256_before": "b5183da1095e48c6dd9865b6ce022a3a0345b9c0a6200e6404fc166ddd1d908a",
+  "sha256_after": "b5183da1095e48c6dd9865b6ce022a3a0345b9c0a6200e6404fc166ddd1d908a"
+}

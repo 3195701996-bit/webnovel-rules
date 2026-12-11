@@ -1,0 +1,9 @@
+{
+  "phase": "cancel-final",
+  "code": 200,
+  "body": {
+    "message": "已取消选书。"
+  },
+  "page_errors": [],
+  "browser": "158.0.8127.108"
+}
