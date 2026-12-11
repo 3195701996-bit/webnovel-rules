@@ -1,0 +1,75 @@
+{
+  "stage": "follow-up evidence; final frozen CI and retained-data physical upgrade still pending",
+  "local_full": {
+    "revision": "dd682c82e22531f967c7e3615e889c611f8474bd",
+    "collected": 4823,
+    "passed": 4759,
+    "skipped": 64,
+    "failed": 0,
+    "seconds": 2319.72,
+    "path": "/private/tmp/wn4-full-dd682c82-dec12"
+  },
+  "focused_after_recap_and_cancel_read_fixes": {
+    "passed": 98,
+    "failed": 0,
+    "seconds": 48.69
+  },
+  "windows_cli": {
+    "revision": "074c07277ee8f6300c8854d1f565ce8294ad1e93",
+    "run": 48875282748,
+    "job": 150305746151,
+    "passed": 91,
+    "failed": 0,
+    "seconds": 26.14
+  },
+  "native_combination_before_novel_recovery_fix": {
+    "platform": "dedicated empty Android 16 emulator",
+    "revision": "074c07277ee8f6300c8854d1f565ce8294ad1e93",
+    "apk_sha256": "24862a2d51a3a36d32a5080d7aa6419fd1a1b28a28f549c5fe970d2db327eb1e",
+    "tests": 63,
+    "failures": 3,
+    "excluded": [
+      "NovelJumpHistoryUiTest#controllerPagesChaptersAndJumpBackUseDistinctActions: controller adaptation withdrawn by user"
+    ]
+  },
+  "novel_recovery_regression": {
+    "before": {
+      "tests": 1,
+      "failures": 1,
+      "canvas_shift_dp": 48
+    },
+    "after": {
+      "tests": 8,
+      "failures": 0,
+      "seconds": 16.455,
+      "target": "signed development APK with uncommitted UI fix; emulator only"
+    }
+  },
+  "source_sha256": {
+    "server/cli_http.py": "338650e27db5496a9256d6c3c2c6d6ce572f6667aefc1a4a8705f01eedf774c5",
+    "tests/test_cli_http_startup.py": "a51efba911290def8acd508919ba6e509c987986e98e0adf358c05072b1e002a",
+    "static/js/novel_recap_reader.js": "2604d01f0726fa95340da737e034a5767a72190e0d139f48f0366c63a3980214",
+    "tests/test_novel_recap_web.py": "4f8e7ed98ab18a8468d5e862a19578adadd1db80e3e37f498d4d4ec2f310a7df",
+    "android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt": "0bcd2f5a81e277bf61bc188c80098c58c0f0a85921243c1dbe96158cbd3de762",
+    "android/app/src/main/java/com/webnovel/mobile/OfflineScreens.kt": "2a20ca3b69d9d55ee019972967cfd0858a957b1b7ea26a4d8de152c0227d64e7",
+    "android/app/src/main/java/com/webnovel/mobile/NovelReadingTimeUi.kt": "0abcf2b6e10b5bd7840de339fe7a88272c5cc05ee52836f22f4c1de0374cbf6d",
+    "android/app/src/main/java/com/webnovel/mobile/NovelRecapUi.kt": "83c0bf2537b727c98965b090d6af7e0f746d734d5a1d48ed5fffc93850ff83f5",
+    "android/app/src/androidTest/java/com/webnovel/mobile/NovelJumpHistoryUiTest.kt": "bf92ac75b88fc1858feee30e2b82e3b91c217bf5b5ab9137a8966ed7e49ccbff"
+  },
+  "phone": {
+    "daily_application_upgraded": false,
+    "uninstalled": false,
+    "data_cleared": false,
+    "interaction": "paused pending coordination"
+  },
+  "release": {
+    "published": false,
+    "pending": [
+      "exact frozen CI",
+      "final candidate and physical retained-data upgrade",
+      "macOS shelf handoff and offline reading",
+      "production-signed expired complete EPUB",
+      "remaining formal publication gates"
+    ]
+  }
+}

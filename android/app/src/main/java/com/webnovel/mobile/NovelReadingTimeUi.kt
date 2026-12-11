@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -143,7 +145,6 @@ internal fun NovelTimedGuidedViewport(
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (recap != null) RecordRecapViewport(recap, state, layouts, display, firstParagraphItem, countMarkers, visible && !dialog)
         Box(Modifier.weight(1f)) {
             NovelGuidedViewport(guide, state, layouts, paragraphs, images, firstParagraphItem, ink, content)
         }
@@ -153,19 +154,25 @@ internal fun NovelTimedGuidedViewport(
             0L -> "本章剩余 0 分钟"
             else -> "本章约剩 ${minutes} 分钟"
         }
+        // Recovery shares the existing time-control row. Its focus-dependent
+        // visibility must not insert another row above the reading viewport.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = {
             dialog = true
             session?.pause(nowMs(), remaining)
             timing = false
-        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("novel_reading_time").semantics {
+        }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("novel_reading_time").semantics {
             if (session != null) stateDescription = if (timing) "实测计时中" else "实测已暂停"
         },
             colors = ButtonDefaults.textButtonColors(contentColor = ink)) {
             Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(label)
+            Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
-            Text(if (sample == null) "阅读速度" else "查看实测", style = MaterialTheme.typography.labelMedium)
+            Text(if (sample == null) "阅读速度" else "查看实测", style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (recap != null) RecordRecapViewport(recap, state, layouts, display, firstParagraphItem, countMarkers, visible && !dialog)
         }
     }
 

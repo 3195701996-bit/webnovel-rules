@@ -1,0 +1,2 @@
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: 回顾提示隐去后正文画布不应变高 expected:<DpRect(left=0.0.dp, top=164.95238.dp, right=411.42856.dp, bottom=760.7619.dp)> but was:<DpRect(left=0.0.dp, top=116.95238.dp, right=411.42856.dp, bottom=760.7619.dp)>
+Tests run: 1,  Failures: 1

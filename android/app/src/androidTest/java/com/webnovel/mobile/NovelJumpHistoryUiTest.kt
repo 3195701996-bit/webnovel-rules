@@ -225,6 +225,23 @@ class NovelJumpHistoryUiTest {
     }
     private fun expectParagraph(id: Int, p: Int) = waitFor(bodyMatcher and hasText(line(id, p)))
 
+    @Test fun recapRecoveryDoesNotResizeTheCanvasWhenDirectoryCoversReading() {
+        open()
+        // This HTTP fixture has no matching on-disk edition: wait for the
+        // genuine recap recovery action rather than replacing the recorder.
+        waitFor(hasTestTag("recap_record_retry"))
+        val departure = insideLongParagraph(0, 7)
+        val viewport = body.getUnclippedBoundsInRoot()
+        click("目录")
+        waitFor(hasTestTag("toc_list"))
+        assertEquals("回顾提示隐去后正文画布不应变高", viewport, body.getUnclippedBoundsInRoot())
+        assertEquals(departure, top(line(0, 9)), 2f)
+        click("关闭")
+        waitFor(hasTestTag("recap_record_retry"))
+        assertEquals("回顾提示恢复后正文画布不应缩小", viewport, body.getUnclippedBoundsInRoot())
+        assertEquals(departure, top(line(0, 9)), 2f)
+    }
+
     @Test fun controllerPagesChaptersAndJumpBackUseDistinctActions() {
         open()
         fun scroll(): Float {

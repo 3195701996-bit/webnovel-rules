@@ -11,7 +11,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -87,7 +90,11 @@ internal fun RecordRecapViewport(page: RecapPage, state: LazyListState, layouts:
         catch (e: Exception) { problem = e.message ?: "无法保存回顾记录" }
     }
     if (active && problem.isNotEmpty()) TextButton(onClick = { attempt++ },
-        modifier = Modifier.fillMaxWidth().testTag("recap_record_retry")) { Text("回顾记录：$problem · 重试") }
+        modifier = Modifier.testTag("recap_record_retry").semantics {
+            contentDescription = "回顾记录暂未保存：$problem。点按重试。"
+        }, colors = ButtonDefaults.textButtonColors(contentColor = WnColors.danger)) {
+        Text("重试回顾", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 private data class RecapEntry(val index: Int, val title: String, val quote: String)
