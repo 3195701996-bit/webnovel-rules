@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
-from test_private_opds import private_catalog
-from test_private_opds_services import real_private_opds
+from test_private_opds import private_catalog as private_catalog
+from test_private_opds_services import real_private_opds as real_private_opds
 
 
 def editor(page, fixture, mode="basic", secret="synthetic-one"):

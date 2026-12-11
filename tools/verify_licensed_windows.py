@@ -155,7 +155,14 @@ def choose_native(path=None):
         fields = combo.descendants(control_type="Edit")
     assert len(fields) == 1, "Could not identify the native filename edit field"
     fields[0].set_edit_text(str(path))
-    invoke(native_control(dialog, "Open", "Button"))
+    # Explorer exposes other Open buttons (navigation/split-button children).
+    # Select the dialog's IDOK button, never an arbitrary same-named control.
+    buttons = [w for w in dialog.descendants(control_type="Button")
+               if w.is_visible() and w.is_enabled() and w.window_text() == "Open"
+               and w.element_info.automation_id == "1"]
+    assert len(buttons) == 1, [(w.window_text(), w.element_info.automation_id)
+                               for w in dialog.descendants(control_type="Button") if w.is_visible()]
+    invoke(buttons[0])
 
 
 def reader_window(process, title=None):

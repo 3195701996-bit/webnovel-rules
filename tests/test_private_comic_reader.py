@@ -5,8 +5,8 @@ from PIL import Image
 import pytest
 
 from engine.manga.manager import get_adapter, list_adapters
-from test_book_transfer import libraries
-from test_private_smb import server
+from test_book_transfer import libraries as libraries
+from test_private_smb import server as server
 from test_private_smb_integration import connect
 from test_private_comic import sample
 

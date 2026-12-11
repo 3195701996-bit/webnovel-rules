@@ -9,7 +9,7 @@ import pytest
 
 from engine import private_comic as comic, private_dav as dav
 from engine.remote_file import MAX_INDEX, RemoteFile
-from test_private_smb import server, directory
+from test_private_smb import server as server, directory
 
 
 def row(server, name):

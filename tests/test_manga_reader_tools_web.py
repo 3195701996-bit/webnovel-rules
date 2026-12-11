@@ -1,7 +1,7 @@
 """Browser plugin not available: real Chrome, normal reader -> settings -> return."""
 import pytest
 from playwright.sync_api import expect
-from test_manga_reader_hand_layout_web import reader, import_and_read, open_settings
+from test_manga_reader_hand_layout_web import reader as reader, import_and_read, open_settings
 
 
 @pytest.mark.parametrize("width,height", [(320,740), (1180,820), (740,360)])

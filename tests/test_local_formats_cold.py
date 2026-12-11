@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from PIL import Image
 
-from test_book_transfer import libraries
+from test_book_transfer import libraries as libraries
 from test_pdf_columns import show_tools
 
 expect = pytest.importorskip("playwright.sync_api").expect
