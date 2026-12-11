@@ -68,7 +68,7 @@ class Directory:
         self.bucket, self.region = bucket, region
         self.access, self.secret, self.session = access, secret, session
 
-    def _get(self, uri, query="", etag="", monitor=None):
+    def _get(self, uri, query="", etag="", monitor=None, *, byte_range=None):
         scheme, host, port = self.origin
         host = "[" + host + "]" if ":" in host else host
         if port != (443 if scheme == "https" else 80):
@@ -79,6 +79,9 @@ class Directory:
             headers["x-amz-security-token"] = self.session
         if etag:
             headers["if-match"] = etag
+        if byte_range is not None:
+            from .remote_file import range_header
+            headers["range"] = range_header(byte_range)
         fields = sorted(headers)
         signed = ";".join(fields)
         canonical = "\n".join(
@@ -97,7 +100,8 @@ class Directory:
             f"SignedHeaders={signed}, Signature={signature}"
         )
         return dav.exchange(
-            self.origin, "GET", uri + ("?" + query if query else ""), headers, monitor=monitor, service="S3"
+            self.origin, "GET", uri + ("?" + query if query else ""), headers, monitor=monitor, service="S3",
+            expected=(200, 206, 416) if byte_range is not None else (200,)
         )
 
     def path_parts(self, path):
@@ -106,11 +110,18 @@ class Directory:
             raise dav.DavError("对象超出所选前缀")
         return path
 
-    def request(self, method, path, etag="", monitor=None):
+    def request(self, method, path, etag="", monitor=None, *, byte_range=None):
         if method != "GET" or not path:
             raise dav.DavError("请选择一个对象")
         key = self.parent + self.path_parts(path)
-        return self._get("/" + "/".join(encoded(p) for p in [self.bucket, *key]), etag=etag, monitor=monitor)
+        if byte_range is not None and not dav.strong_tag(etag):
+            raise dav.DavError("按范围读取需要文件版本")
+        return self._get("/" + "/".join(encoded(p) for p in [self.bucket, *key]), etag=etag, monitor=monitor,
+                         byte_range=byte_range)
+
+    def open_random(self, path, etag, size, monitor=None):
+        from .remote_file import http_random
+        return http_random(self, self.path_parts(path), etag, size, monitor)
 
     def page(self, path, cursor):
         directory = self.parent + self.path_parts(path)

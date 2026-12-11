@@ -1,0 +1,192 @@
+[
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245643-2245664",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 2245643-2245664/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245623-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 2245623-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245395-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 248,
+    "content_range": "bytes 2245395-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books?delimiter=%2F&list-type=2&max-keys=100&prefix=%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93%2F",
+    "range": null,
+    "etag": null,
+    "status": 200,
+    "bytes": 872,
+    "content_range": null,
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245643-2245664",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 2245643-2245664/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245623-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 2245623-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245395-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 248,
+    "content_range": "bytes 2245395-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245643-2245664",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 2245643-2245664/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245623-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 2245623-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245395-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 248,
+    "content_range": "bytes 2245395-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2146599-2146628",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 2146599-2146628/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2146629-2146643",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 15,
+    "content_range": "bytes 2146629-2146643/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2146644-2195996",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 49353,
+    "content_range": "bytes 2146644-2195996/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245643-2245664",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 2245643-2245664/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245623-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 2245623-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245395-2245642",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 248,
+    "content_range": "bytes 2245395-2245642/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2195997-2196026",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 2195997-2196026/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2196027-2196041",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 15,
+    "content_range": "bytes 2196027-2196041/2245665",
+    "signed_range": true
+  },
+  {
+    "method": "GET",
+    "path": "/reader-books/%E6%9C%AC%E4%BA%BA%E4%B9%A6%E5%BA%93/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2196042-2245394",
+    "etag": "\"c97b4531d968572c35c6020b38d1b277\"",
+    "status": 206,
+    "bytes": 49353,
+    "content_range": "bytes 2196042-2245394/2245665",
+    "signed_range": true
+  }
+]

@@ -17,11 +17,12 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Real SMB CBZ -> existing native reader -> independent cold process, origin off. */
+/** Actual private-storage CBZ -> native reader -> new process, origin off. */
 class PrivateSmbStreamDeviceTest : PrivateFilesDeviceUi() {
     private val inst get() = InstrumentationRegistry.getInstrumentation()
     private val ctx get() = inst.targetContext
-    private val marker get() = File(ctx.filesDir, "smb-stream-marker.json")
+    private val provider get() = InstrumentationRegistry.getArguments().getString("privateComicProvider") ?: "smb"
+    private val marker get() = File(ctx.filesDir, "private-comic-$provider.json")
     private val phase get() = InstrumentationRegistry.getArguments().getString("privateComic")
 
     private fun root() {
@@ -70,13 +71,14 @@ class PrivateSmbStreamDeviceTest : PrivateFilesDeviceUi() {
     private fun screenshot(label: String) {
         inst.uiAutomation.waitForIdle(250, 5000)
         val shot = inst.uiAutomation.takeScreenshot()
-        try { File(ctx.getExternalFilesDir(null), "smb-stream-$label.png").outputStream().use {
+        try { File(ctx.getExternalFilesDir(null), "$provider-stream-$label.png").outputStream().use {
             assertTrue(shot.compress(Bitmap.CompressFormat.PNG, 100, it))
         } } finally { shot.recycle() }
     }
 
     @Test fun personalArchiveReadsChosenPagesAndResumesWithoutOrigin() {
         assumeTrue(phase in setOf("seed", "cold"))
+        check(provider in setOf("smb", "webdav", "s3"))
         check(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.boot.qemu.avd_name").trim() == "ReaderPdf151")
         ctx.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).edit()
             .putInt("manga_prefetch_pages", 0).putBoolean("manga_paged", true)
@@ -87,10 +89,10 @@ class PrivateSmbStreamDeviceTest : PrivateFilesDeviceUi() {
             root()
             if (phase == "seed") {
                 val settings = JSONObject(File(ctx.filesDir, "smb065-fixture.json").readText())
-                openLocation("private_smb")
+                openLocation("private_" + if (provider == "webdav") "dav" else provider)
                 val fields = JSONObject.quote(settings.getJSONObject("connection").toString())
                 js("""(() => { const f=document.querySelector('#connect'), values=JSON.parse($fields);
-                    for (const k of ['name','url','username','password']) f.elements[k].value=values[k];
+                    for (const [k,v] of Object.entries(values)) if(f.elements.namedItem(k)) f.elements[k].value=v;
                     f.requestSubmit(); })()""")
                 until("document.querySelector('#files').textContent.includes('海岸画册.cbz')")
                 js("Array.from(document.querySelectorAll('#files button')).find(b=>b.getAttribute('aria-label')==='逐页阅读 · 海岸画册.cbz').click()")
@@ -121,7 +123,8 @@ class PrivateSmbStreamDeviceTest : PrivateFilesDeviceUi() {
                 assertEquals("stopped", request(settings.getString("stop")).toString(Charsets.UTF_8))
                 assertArrayEquals(bytes, request(ep.imageOrigin + path, ep.token))
                 marker.writeText(JSONObject().put("image", path).put("sha256", hash(bytes))
-                    .put("comic_id", history.getString("comic_id")).put("pid", android.os.Process.myPid()).toString())
+                    .put("comic_id", history.getString("comic_id")).put("title", history.getString("title"))
+                    .put("pid", android.os.Process.myPid()).toString())
                 screenshot("seed-blue")
                 File(ctx.filesDir, "smb065-fixture.json").delete()
                 if (ui.onAllNodesWithTag("reader_progress_slider").fetchSemanticsNodes().isNotEmpty()) {
@@ -138,7 +141,7 @@ class PrivateSmbStreamDeviceTest : PrivateFilesDeviceUi() {
                 assertEquals(saved.getString("sha256"), hash(request(ep.imageOrigin + saved.getString("image"), ep.token)))
                 node(hasTestTag("nav_shelf")).performClick()
                 node(hasText("最近阅读") and hasClickAction()).performClick()
-                node(hasText("海岸画册", substring = true) and hasClickAction()).performClick()
+                node(hasText(saved.getString("title"), substring = true) and hasClickAction()).performClick()
                 node(hasTestTag("manga_read_primary")).performClick()
                 pixel(2, true)
                 ui.waitUntil("同一画册从最近阅读续读", 8000) {

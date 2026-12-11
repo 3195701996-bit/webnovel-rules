@@ -2,13 +2,13 @@
 
 Web 与 Android 均从「浏览 → 私有文件 · WebDAV」进入。添加位置时填写名称、最终目录地址、账号和密码或应用专用密码。验证成功后打开一层目录，点击「取回」只下载所选文件，核对后点「加入书架」。TXT、EPUB 使用现有本地小说导入器，CBZ 使用本地漫画导入器。再次导入相同内容沿用原有书目和阅读进度，移除网络位置后仍能打开已入架的作品。
 
-离线续读所需的文件保存在运行引擎的一端。Android 在手机本地打开原生作品详情和阅读器，Web 浏览器通过原来的书库服务打开本地副本。阅读进度保存在该书库。当前 WebDAV、个人 S3 和 [SMB](private-smb.md) 均支持整本取回；逐页取流与回写远端阅读进度尚待实现。
+离线续读所需的文件保存在运行引擎的一端。Android 在手机本地打开原生作品详情和阅读器，Web 浏览器通过原来的书库服务打开本地副本。阅读进度保存在该书库。当前 WebDAV、个人 S3 和 [SMB](private-smb.md) 均支持整本取回。CBZ 可选择逐页阅读，先读索引、再取所选页面；[读取条件和缓存范围](private-comic-stream.md)。不回写远端阅读进度。
 
 ## 个人 S3 位置
 
-两端「个人 S3 书库」入口已进入开发分支。填写服务端点、桶名称、对象键前缀、签名区域和本人访问密钥，可选填临时会话令牌。验证后只列出指定前缀下的一层目录，对分页结果继续浏览。选择单份 TXT、EPUB 或 CBZ 后整本取回，再确认加入本地书架；不是在阅读中逐页读取远端对象。请求使用 SigV4，有强 ETag 时带版本条件。密钥和令牌沿用私有连接目录保护，不进入常规配置备份。单书转移包的远端写出仍只支持 WebDAV。
+两端「个人 S3 书库」入口已进入开发分支。填写服务端点、桶名称、对象键前缀、签名区域和本人访问密钥，可选填临时会话令牌。验证后只列出指定前缀下的一层目录，对分页结果继续浏览。TXT、EPUB 可整本取回后确认加入本地书架。CBZ 可选「逐页阅读」直接进入漫画阅读器，或取回整本作为本地原件。请求使用 SigV4，有强 ETag 时带版本条件。密钥和令牌沿用私有连接目录保护，不进入常规配置备份。单书转移包的远端写出仍只支持 WebDAV。
 
-[S3 的分页、前缀、版本变化和断网读回回归](../../tests/test_private_s3.py)与本文件的 WebDAV 用例分开记录。S3 已集成不能替代 SMB 协议或逐页取流的验收。
+[S3 的分页、前缀、版本变化和断网读回回归](../../tests/test_private_s3.py)与本文件的 WebDAV 用例分开记录。S3 整本取回与逐页读取分开验收，后者见[实际服务和双端操作](../../android/verification/065-private-range/README.md)。
 
 ## 从另一台设备取回自己的单书包
 
@@ -30,6 +30,7 @@ Web 与 Android 均从「浏览 → 私有文件 · WebDAV」进入。添加位�
 | 管理保存位置 | `GET/POST /api/private-files`，`DELETE /api/private-files/<id>` | 添加前验证根目录，返回第一层项目 |
 | 写出预览版本 | `POST /api/private-files/<id>/save-book` | 查询参数复用单书导出的 kind、key、source、originals 和 revision，返回实际包名与字节数 |
 | 浏览目录 | `POST /api/private-files/<id>/browse` | 传入相对根目录的路径段数组，返回名称、类型、可用的长度和强 ETag |
+| 打开逐页画册 | `POST /api/private-files/<id>/read` | CBZ 路径、长度与强 ETag；返回私有漫画标识和章节目录，不暂存整本 |
 | 选择单个文件 | `POST /api/private-files/<id>/select` | 根据路径、长度和强 ETag 建立一次性取回记录 |
 | 取回、取消、入架 | `POST /api/private-files/transfers/<token>/fetch`、`/cancel`、`/import` | 完整取回后才可导入。单书包的 fetch 返回 review，import 须携带其 revision。重复确认返回同一入架结果 |
 

@@ -1,0 +1,25 @@
+........................................................................ [ 68%]
+............F....................                                        [100%]
+=================================== FAILURES ===================================
+__________ test_object_service_checks_signature_and_bucket_permission __________
+
+service = <s3_books_fixture.Recorder object at 0x10be0b590>
+libraries = (<FlaskClient <Flask 'app'>>, <function libraries.<locals>.use at 0x10a149080>)
+
+    def test_object_service_checks_signature_and_bucket_permission(service, libraries):
+        client, use = libraries
+        use("s3")
+        fields = settings(service)
+        for change in (dict(password="invalid-signature"), dict(bucket="other-library")):
+            result = client.post("/api/private-files", json={**fields, **change})
+>           assert result.status_code == 403 and SECRET not in result.get_data(as_text=True)
+E           assert (502 == 403)
+E            +  where 502 = <WrapperTestResponse streamed [502 BAD GATEWAY]>.status_code
+
+tests/test_private_s3.py:133: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[req] 30988712ac6f POST /api/private-files 403 2ms
+[req] 3c699e890089 POST /api/private-files 502 2ms
+=========================== short test summary info ============================
+FAILED tests/test_private_s3.py::test_object_service_checks_signature_and_bucket_permission
+1 failed, 104 passed in 63.60s (0:01:03)

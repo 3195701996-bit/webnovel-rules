@@ -122,7 +122,7 @@
     id('browser').hidden = false; id('path').textContent = [root.name,...path].join(' / ');
     id('up').disabled = !path.length; id('files').replaceChildren();
     for (const item of items) {
-      if (!item.folder && item.name.toLowerCase().endsWith('.cbz') && kind === 'smb') {
+      if (!item.folder && item.name.toLowerCase().endsWith('.cbz')) {
         const title = document.createElement('strong'); title.textContent = item.name;
         title.className = 'file-name';
         const read = button('逐页阅读', () => readComic(item));

@@ -1,0 +1,18 @@
+{
+  "base": "a4c227dbe78d8644576c2b52f3f976737f80cce9",
+  "scope": "base plus HTTP range and provider QA changes",
+  "package": "com.webnovel.mobile.inboxqa",
+  "versionCode": 180,
+  "device": "ReaderPdf151 API 35 emulator-5554",
+  "apk_sha256": "b765b545c4f0c61e18329671bab7f622562f39c26cf5c7d52bec0f2d05c62762",
+  "providers": [
+    "WsgiDAV 4.3.3 / cheroot 11.1.2",
+    "SeaweedFS 4.57"
+  ],
+  "tools": "Test-only external Python venv; no runtime dependency added",
+  "native": [
+    "webdav seed/cold",
+    "s3 seed/cold"
+  ],
+  "post_build_copy_change": "S3 connection explanatory paragraph updated after native checks; release candidate must rebuild"
+}

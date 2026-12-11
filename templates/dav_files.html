@@ -10,7 +10,7 @@
 <main class="dav" id="shell-main" data-kind="{{ kind }}">{% if not request.args.get('mobile') %}<h1>{{ '个人 S3 书库' if s3 else '局域网书库 · SMB' if smb else '私有文件' }}</h1>{% endif %}
 <details id="add"><summary>{{ '添加 S3 位置' if s3 else '添加 SMB 位置' if smb else '添加 WebDAV 位置' }}</summary><form id="connect" autocomplete="off">
 <label>位置名称<input name="name" required maxlength="100"></label>{% if s3 %}
-<p>凭据保存在运行书库的设备上。浏览目录后，只有点「取回」的作品会下载。</p>
+<p>凭据保存在运行书库的设备上。画册可逐页阅读，也可选择取回整本。</p>
 <label>对象服务端点<input type="url" name="url" required placeholder="https://s3.us-east-1.amazonaws.com"></label>
 <label>桶名称<input name="bucket" required></label><label>对象键前缀<input name="prefix" placeholder="目录以 / 结尾，留空表示桶根目录"></label>
 <label>签名区域<input name="region" required value="us-east-1"></label>

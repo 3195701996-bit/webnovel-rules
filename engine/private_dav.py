@@ -132,7 +132,7 @@ class Directory:
             raise DavError("WebDAV 目录没有后续分页")
         return {"items": self.browse(path)}
 
-    def request(self, method, path, etag="", monitor=None, *, payload=None, extra_headers=None):
+    def request(self, method, path, etag="", monitor=None, *, payload=None, extra_headers=None, byte_range=None):
         listing = method == "PROPFIND"
         target = self.target(path)
         if listing and not target.endswith("/"):
@@ -144,8 +144,18 @@ class Directory:
             headers["If-Match"] = strong_tag(etag)
         headers.update(extra_headers or {})
         accepted = {"PROPFIND": (207,), "GET": (200,), "PUT": (201,), "MOVE": (201,), "DELETE": (200, 204, 404)}
+        if byte_range is not None:
+            from .remote_file import range_header
+            if method != "GET" or not strong_tag(etag):
+                raise DavError("按范围读取需要文件版本与 GET 请求")
+            headers["Range"] = range_header(byte_range)
+            accepted["GET"] = (200, 206, 416)
         return exchange(self.origin, method, target, headers, payload=PROPERTIES if listing else payload,
                         expected=accepted[method], monitor=monitor)
+
+    def open_random(self, path, etag, size, monitor=None):
+        from .remote_file import http_random
+        return http_random(self, self.path_parts(path), etag, size, monitor)
 
     def save_package(self, name, stream, length):
         # The book becomes visible only after its complete upload, by a DAV MOVE.
@@ -223,7 +233,7 @@ class Directory:
                 tag = props.get(N + "getetag")
                 size = props.get(N + "getcontentlength")
                 size = size.text if size is not None else ""
-                rows[name] = dict(name=name, folder=folder, etag=strong_tag(tag.text if tag is not None else ""),
+                rows[name] = dict(name=name, folder=folder, etag=property_tag(tag.text if tag is not None else ""),
                                   size=int(size) if re.fullmatch(r"[0-9]{1,16}", size or "") else None)
         if not collection:
             raise DavError("所选位置没有可验证的 DAV 目录", 502)
@@ -232,6 +242,17 @@ class Directory:
 
 def strong_tag(tag):
     return tag if isinstance(tag, str) and re.fullmatch(r'"[!#-~]{0,200}"', tag) else ""
+
+
+def property_tag(value):
+    # WsgiDAV supplies the opaque value without HTTP quotes in DAV:getetag.
+    # Normalize only this XML property. GET still uses quoted If-Match and its
+    # response must carry that exact strong ETag; never promote a weak tag.
+    if strong_tag(value):
+        return value
+    if isinstance(value, str) and not value.startswith("W/") and re.fullmatch(r'[!#-~]{1,200}', value):
+        return '"' + value + '"'
+    return ""
 
 
 def extension(name):

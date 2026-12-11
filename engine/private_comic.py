@@ -1,7 +1,7 @@
 """Read a CBZ index and one chosen page without staging the entire archive.
 
-This engine contract is not yet a browse-page or reader entry. Providers supply
-one version-bound random-access context; callers must retain that revision.
+Providers supply a version-bound random-access context; saved private books
+retain that revision while reusing the existing reader and its page cache.
 """
 from contextlib import contextmanager
 from pathlib import PurePosixPath

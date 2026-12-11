@@ -1,0 +1,72 @@
+[
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245643-2245664",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 2245643-2245664/2245665",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245623-2245642",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 2245623-2245642/2245665",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245395-2245642",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 206,
+    "bytes": 248,
+    "content_range": "bytes 2245395-2245642/2245665",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2195997-2196026",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 2195997-2196026/2245665",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2196027-2196041",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 206,
+    "bytes": 15,
+    "content_range": "bytes 2196027-2196041/2245665",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2196042-2245394",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 206,
+    "bytes": 49353,
+    "content_range": "bytes 2196042-2245394/2245665",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=2245643-2245664",
+    "etag": "\"247102813-1796947548-2245665\"",
+    "status": 412,
+    "bytes": 442,
+    "content_range": null,
+    "signed_range": false
+  }
+]

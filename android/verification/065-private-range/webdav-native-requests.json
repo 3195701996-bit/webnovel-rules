@@ -1,0 +1,342 @@
+[
+  {
+    "method": "PROPFIND",
+    "path": "/",
+    "range": null,
+    "etag": null,
+    "status": 207,
+    "bytes": 728,
+    "content_range": null,
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28360-28381",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 28360-28381/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28340-28359",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 28340-28359/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28120-28359",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 240,
+    "content_range": "bytes 28120-28359/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=0-29",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 0-29/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=30-42",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 13,
+    "content_range": "bytes 30-42/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=43-102",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 60,
+    "content_range": "bytes 43-102/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=0-29",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 0-29/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=30-42",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 13,
+    "content_range": "bytes 30-42/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=43-102",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 60,
+    "content_range": "bytes 43-102/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28360-28381",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 28360-28381/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28340-28359",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 28340-28359/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28120-28359",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 240,
+    "content_range": "bytes 28120-28359/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=0-29",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 0-29/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=30-42",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 13,
+    "content_range": "bytes 30-42/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=43-102",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 60,
+    "content_range": "bytes 43-102/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=0-29",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 0-29/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=30-42",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 13,
+    "content_range": "bytes 30-42/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=43-102",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 60,
+    "content_range": "bytes 43-102/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=103-132",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 103-132/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=133-146",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 14,
+    "content_range": "bytes 133-146/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=147-9441",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 9295,
+    "content_range": "bytes 147-9441/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28360-28381",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 22,
+    "content_range": "bytes 28360-28381/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28340-28359",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 20,
+    "content_range": "bytes 28340-28359/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=28120-28359",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 240,
+    "content_range": "bytes 28120-28359/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=0-29",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 0-29/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=30-42",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 13,
+    "content_range": "bytes 30-42/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=43-102",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 60,
+    "content_range": "bytes 43-102/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=0-29",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 0-29/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=30-42",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 13,
+    "content_range": "bytes 30-42/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=43-102",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 60,
+    "content_range": "bytes 43-102/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=9442-9471",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 30,
+    "content_range": "bytes 9442-9471/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=9472-9485",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 14,
+    "content_range": "bytes 9472-9485/28382",
+    "signed_range": false
+  },
+  {
+    "method": "GET",
+    "path": "/%E6%B5%B7%E5%B2%B8%E7%94%BB%E5%86%8C.cbz",
+    "range": "bytes=9486-18780",
+    "etag": "\"247061755-1796947166-28382\"",
+    "status": 206,
+    "bytes": 9295,
+    "content_range": "bytes 9486-18780/28382",
+    "signed_range": false
+  }
+]
