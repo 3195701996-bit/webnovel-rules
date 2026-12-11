@@ -1,0 +1,22 @@
+{
+  "reviewed_revision": "9113acbd4608d5109dba95cacc2c1160ff0e84c0",
+  "mode": "independent read-only audit; no test execution or code change",
+  "feature_128": "implemented within declared handoff scope; two external combinations untested, not counted passed",
+  "original_requirement": [
+    "valid, expired and missing licenses",
+    "authorized local file",
+    "offline readback and expiry message"
+  ],
+  "observed": [
+    "Android official FBReader actual airplane-mode import, unlock, page turn and process cold resume",
+    "Windows official Thorium actual Web/native selection, unlock, turn and online cold resume",
+    "macOS official Thorium actual Web/native selection, unlock, turn and online cold resume; same locator and full visible body pixels"
+  ],
+  "uncovered": [
+    "macOS strict external-network-blocked reread",
+    "production-signed expired complete EPUB"
+  ],
+  "product_fault_in_uncovered_cases": "none reproduced; macOS sandbox conflict prevented the added isolation harness before reading; required expired production fixture unavailable",
+  "boundary": "local Readium LCP EPUB; our shelf selects, preflights metadata and hands off; installed authorized reader validates signatures/passphrases/rights and owns content/progress; offline capability depends on issuer and reader",
+  "publication_rule": "never advertise uncovered combinations as verified; retain historical M0 row and open coverage notes; does not itself satisfy final release gates"
+}

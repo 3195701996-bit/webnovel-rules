@@ -205,5 +205,53 @@
       "target": "signed uncommitted Browse layout candidate; emulator only"
     },
     "production_source_sha256": "6cd70471115a57d73347aa8c54e051d1ffa1cb34433f463fd03239044233764c"
+  },
+  "signed_9113acbd": {
+    "revision": "9113acbd4608d5109dba95cacc2c1160ff0e84c0",
+    "apk_sha256": "0162814244977f07a02028c41a3c211a82fcb50f32ab0fb3f0bdfe335f376194",
+    "native": {
+      "tests": 71,
+      "passed": 71,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 174.354
+    },
+    "jvm": {
+      "tests": 330,
+      "failed": 0,
+      "skipped": 0
+    },
+    "mcp": {
+      "tests": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "draft_roundtrip": "APK identity/signature, all checksums and ZIP integrity passed; draft remained unpublished",
+    "daily_phone_overlay": false
+  },
+  "ci_9113_dialogue": {
+    "run": 48891921706,
+    "job": 150360796192,
+    "version": "3.11",
+    "shard": 2,
+    "passed": 2192,
+    "skipped": 47,
+    "failed": 1,
+    "seconds": 1295.03,
+    "failure": "real OCR retry text asserted with default five seconds; initial real OCR already passed",
+    "remaining_partitions": "running at this entry; preserve completion rather than cancel",
+    "old_with_6500ms_retry_delay": "failed in 6.96s with same recognizing status",
+    "fixed_with_same_delay": "passed in 8.90s; original initial 20s operation budget and five-second render assertion retained",
+    "related_file_and_engine": {
+      "passed": 5,
+      "skipped": 2,
+      "seconds": 4.04,
+      "skips": "opt-in published audible page and CJK font/language fixture"
+    },
+    "final_response_sync_with_same_delay": {
+      "passed": 1,
+      "failed": 0,
+      "seconds": 8.72
+    }
   }
 }

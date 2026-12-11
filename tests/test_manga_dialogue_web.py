@@ -45,10 +45,19 @@ def test_real_ocr_navigate_close_and_retry(open_comic):
             status=503, json=dict(ok=False, error="识别器暂时不可用")
         ),
     )
-    dlg = open_dialog(page)
+    with page.expect_response(lambda r: "/api/manga/dialogue?" in r.url and r.status == 503,
+                              timeout=20000) as unavailable:
+        dlg = open_dialog(page)
+    assert unavailable.value.status == 503
     expect(dlg.get_by_role("status")).to_contain_text("暂时不可用")
     page.unroute("**/api/manga/dialogue?*")
-    dlg.get_by_role("button", name="重新识别").click()
+    # A retry performs the same real encoding and OCR as the initial request.
+    # Observe that response before checking rendering; retain the initial OCR
+    # budget and the unchanged five-second assertion for the rendered text.
+    with page.expect_response(lambda r: "/api/manga/dialogue?" in r.url and r.status == 200,
+                              timeout=20000) as recognized:
+        dlg.get_by_role("button", name="重新识别").click()
+    assert recognized.value.json()["items"][0]["text"] == "Harbor lights"
     expect(dlg.locator("[data-text]")).to_have_text("Harbor lights")
 
 

@@ -16,7 +16,7 @@
 
 ## 版本与维护
 
-- **当前执行入口：** [4.0.0 发布验收矩阵](4.0.0-acceptance-matrix.md)记录有效 154 项、阶段证据、补验及发布门；[开发状态](4.0.0-development.md#当前执行状态2026-12-11)说明现行范围。12 月 2 日的工作区和开发队列保留为历史快照，不再作为待办现状。
+- **当前执行入口：** [4.0.0 发布验收矩阵](4.0.0-acceptance-matrix.md)记录有效 154 项、阶段证据、补验及发布门；[开发状态](4.0.0-development.md#当前执行状态2026-12-12)说明现行范围。12 月 2 日的工作区和开发队列保留为历史快照，不再作为待办现状。
 - [跨端界面定稿与可点击原型](design/reader-ui/README.md)覆盖 Android、桌面及触屏 Web 的页面、按键、返回行为和功能入口。
 - [下一阶段功能盘点与迭代清单](iteration-backlog.md)记录 iQOO 真机走查、候选版功能、性能对比及下一阶段的验收清单。
 - [同类阅读产品功能差距与迭代机会](competitor-feature-gaps.md)保留原 139 项及[第七轮 140–153](research/reader-workflows-round-7.md)。[第八轮新增目标 154–166](research/reader-workflows-round-8.md)区分缺少的操作、较弱的已有功能、可深化的局部优势，并逐项说明验收。[GitHub 检索与逐仓证据](research/github-reader-round-8.md)另记样本与未覆盖范围。
