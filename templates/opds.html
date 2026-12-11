@@ -13,14 +13,33 @@ main.catalog {max-width:52rem;margin:auto;padding:1.25rem clamp(1rem,4vw,2rem);o
 .catalog article p {margin:.25rem 0}.catalog a.btn,.catalog button {min-height:44px}
 .catalog .synopsis {white-space:pre-line;line-height:1.65}.catalog article summary {cursor:pointer;padding:.4rem 0}
 .catalog [hidden] {display:none!important}
+.catalog .private-field {display:grid;gap:.35rem;flex:1 1 16rem;min-width:0}
+.catalog .private-field input,.catalog .private-field select {width:100%;min-width:0;box-sizing:border-box;padding:.6rem;font:inherit;min-height:44px}
+.catalog .private-field small {color:var(--muted)}
+.catalog #private-status {white-space:pre-line}
+.catalog #private-editor > h3,.catalog #private-editor > p,.catalog #private-editor > .actions {flex-basis:100%}
 </style></head>
 <body><main class="catalog">
 <a class="btn" id="back" href="/library">← 书架</a>
 <h1 id="title">在线书目</h1>
-<div id="home" hidden><a class="btn" href="/iiif">数字图书馆扫描册</a><div class="actions" id="presets"></div>
-<form id="address"><input name="url" type="url" aria-label="OPDS 书目地址" placeholder="https://…" required><button class="btn">打开书目</button></form></div>
+<div id="home" hidden>
+<section aria-label="私人书目">
+<h2>私人书目</h2><div id="private-list"></div>
+<div class="actions"><button class="btn" id="private-add">添加私人书目</button><button class="btn" id="private-refresh">刷新列表</button></div>
+<form id="private-editor" hidden autocomplete="off">
+<h3 id="private-editor-title">添加私人书目</h3>
+<label class="private-field">连接名称<input name="name" maxlength="100" required></label>
+<label class="private-field">私人 OPDS 地址<input name="url" type="url" maxlength="4096" placeholder="https://…/opds" required></label>
+<label class="private-field"><span id="private-auth-label">服务器认证</span><select name="auth" aria-labelledby="private-auth-label"><option value="basic">账号密码（Basic）</option><option value="bearer">访问令牌（Bearer）</option><option value="api_key">API 密钥（X-API-Key）</option><option value="none">不需要认证</option></select></label>
+<label class="private-field" id="private-username">服务器用户名<input name="username" maxlength="1024" autocomplete="off"></label>
+<label class="private-field" id="private-secret"><span id="private-secret-label">服务器密码</span><input name="secret" type="password" maxlength="4096" autocomplete="new-password" aria-labelledby="private-secret-label" aria-describedby="private-secret-help"><small id="private-secret-help">修改连接时留空沿用原凭据；更换服务器或用户名时需重新填写。</small></label>
+<p>仅连接你有权访问的书目。推荐 HTTPS；局域网也可填写 HTTP 加内网 IP。</p>
+<div class="actions"><button class="btn" type="submit">保存并打开</button><button class="btn" id="private-cancel" type="button">取消</button></div>
+</form><p id="private-status" role="status"></p></section>
+<div id="public-catalogs"><h2>公共书目</h2><a class="btn" href="/iiif">数字图书馆扫描册</a><div class="actions" id="presets"></div>
+<form id="address"><input name="url" type="url" aria-label="OPDS 书目地址" placeholder="https://…" required><button class="btn">打开书目</button></form></div></div>
 <form id="search" hidden><input name="query" aria-label="检索此书目" required><button class="btn">搜索书目</button></form>
 <details id="facets" hidden><summary>筛选与排序</summary><div></div></details>
 <p id="status" role="status"></p><button id="retry" class="btn" hidden>重试</button>
 <div id="results"></div><nav class="actions" id="pages" aria-label="书目翻页"></nav>
-</main><script src="/static/js/opds.js"></script></body></html>
+</main><script src="/static/js/opds_connections.js"></script><script src="/static/js/opds.js"></script></body></html>

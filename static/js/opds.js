@@ -3,6 +3,8 @@
   const params = new URLSearchParams(location.search);
   const address = params.get('url');
   const term = params.get('query') || '';
+  const connection = params.get('connection');
+  const revision = Number(params.get('revision'));
   const languageNames = typeof Intl.DisplayNames === 'function'
     ? new Intl.DisplayNames(['zh-CN'], {type:'language'}) : null;
   function languageName(tag) {
@@ -11,6 +13,7 @@
   }
   function target(url, query) {
     const q = new URLSearchParams({url});
+    if (connection) { q.set('connection', connection); q.set('revision', revision); }
     if (query) q.set('query', query);
     return '/opds?' + q;
   }
@@ -20,6 +23,7 @@
     return a;
   }
   async function api(path, values) {
+    if (values && connection) values = {...values, connection, revision};
     const options = values ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(values)} : {};
     const response = await fetch('/api/opds/' + path, options);
     const data = await response.json();
@@ -78,7 +82,7 @@
   async function load() {
     byId('retry').hidden = true;
     try {
-      if (!address) {
+      if (!address && !connection) {
         byId('home').hidden = false;
         const input = byId('address').elements.url;
         try { input.value = localStorage.getItem('opds.custom') || ''; } catch (_) {}
@@ -90,6 +94,7 @@
         const data = await api('catalogs');
         byId('presets').replaceChildren(...data.catalogs.map(c => link(c.title,target(c.url))));
         byId('status').textContent = '';
+        await window.PrivateOpdsConnections.load();
         return;
       }
       byId('back').textContent = '← 返回书目'; byId('back').href = '/opds';
@@ -99,7 +104,7 @@
       byId('status').textContent = '正在读取书目…';
       const feed = await api('browse', {url:address, query:term});
       try {
-        if (sessionStorage.getItem('opds.pending') === address && !term) {
+        if (!connection && sessionStorage.getItem('opds.pending') === address && !term) {
           localStorage.setItem('opds.custom', address); sessionStorage.removeItem('opds.pending');
         }
       } catch (_) {}

@@ -74,7 +74,8 @@ def origin(url):
 
 
 @contextmanager
-def exchange(remote_origin, method, target, headers, *, payload=None, expected=(200,), monitor=None, service="DAV"):
+def exchange(remote_origin, method, target, headers, *, payload=None, expected=(200,), monitor=None, service="DAV",
+             allow_redirect=False):
     scheme, host, port = remote_origin
     if scheme == "https":
         context = ssl.create_default_context()
@@ -89,7 +90,7 @@ def exchange(remote_origin, method, target, headers, *, payload=None, expected=(
         with monitor(conn.sock) if monitor else nullcontext():
             conn.request(method, target, payload, headers)
             res = conn.getresponse()
-            if 300 <= res.status < 400:
+            if 300 <= res.status < 400 and not allow_redirect:
                 raise DavError(f"{service} 返回重定向，请直接配置最终目录地址", 409)
             if res.status in (401, 403):
                 raise DavError(f"{service} 拒绝访问，请检查凭据和读取权限", 403)

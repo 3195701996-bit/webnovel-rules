@@ -1,0 +1,73 @@
+{
+  "base_commit": "6ef3394c4f29311ce830f682b7ca77fd58bd843b",
+  "application_id": "com.webnovel.mobile.inboxqa",
+  "version_code": 18011,
+  "version_name": "4.0.0-opds.11",
+  "device": "iQOO V2304A Android 16",
+  "sdk": 36,
+  "browser_route": "Browser plugin not available; repository Playwright real Chrome fixture",
+  "files": {
+    "android/app/src/androidTest/java/com/webnovel/mobile/LocalCbzInferredSpreadUiTest.kt": "4ddb0868eb2d451b2e740a9ba81bb32a0c0b1650f69c6c6d53fff2b3a3fa8a13",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaDialogueDeviceTest.kt": "51d7e287f16a8a88826b6768f42c06a693081204c3db9618549c3f8d36cbd5a7",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaHandToolbarTest.kt": "31052069e55b890ed7e4a8d730d29d8f1fe6b5ec0c3a3c2db9bbf9a330248ce2",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaHandsFreeUiTest.kt": "baf45372cae2a1c9481663e91c1206e13a8f69d2e16303f0216e05d899fd9dea",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaImageSettingsUiTest.kt": "7b84480ce30ba3c07582a2c813623c1c65fc08d14655d9deef8624c877f50d96",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaMagnifierUiTest.kt": "7e92af2ac60f9d5f8f8d4ca0a9d81b25fc800c646ae18acf9eb0cc08346e66f3",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaNextUnreadUiTest.kt": "94c72efcd30e14ae0fbf5415e87c9f9c6b7fb0c5051e4be817b2ef39f8bf76ce",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaPageBackgroundUiTest.kt": "b78e15335aadf89b972998f0847176460cd6e5a97e28dc8140d5ce8cc6521750",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaPanelGuideDeviceTest.kt": "f97073e5e27024317fec6be315fb771c41de723d7632490ea99480415c0ac0e4",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaPrefetchUiTest.kt": "6248c20426baf3ea60935d05c7b7ece2545374ee00460e91ff659f4a5182c828",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaReaderControlsAutoHideTest.kt": "40a23bb40eb655efb4148f82c90f032fd2b6bf8d032841905d6d1ef94e11b3f5",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaReaderToolsUiTest.kt": "aeb016e68a3d50206715c681902ceca136627849e73b1bccdb69d23c5c793f3f",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaReleasePreferenceDeviceTest.kt": "6673d5dff7ef9aaa1b84ce7e70371999eeebfd6af17962e6cc12fc26855ca184",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaTranslationDeviceTest.kt": "925c30edeb452a40f7ba5fc33ec580868e2ebd48787e97030a40e975e4a19dd6",
+    "android/app/src/androidTest/java/com/webnovel/mobile/MangaTurnControlsUiTest.kt": "218a63075797a54f07aae7fbefa8b5bed51d72c6d53d14d77710d7e5937f8e88",
+    "android/app/src/androidTest/java/com/webnovel/mobile/OfflineMangaHandsFreeUiTest.kt": "0005e49fd860818dbdad44c0848cd3c70ba34ce0a798bbd81c105bad0869d276",
+    "android/app/src/androidTest/java/com/webnovel/mobile/OfflineMangaNextUnreadUiTest.kt": "1fad9876690b299253d49b48a2bed293a55ce6cb7dc92abb69fc3288a6108fad",
+    "android/app/src/androidTest/java/com/webnovel/mobile/PanelExchangeDeviceTest.kt": "ac95b2517082f93ef6c1b988ce37c6cd1315e826f83150f1bd8082515050b0bb",
+    "android/app/src/androidTest/java/com/webnovel/mobile/PrivateOpdsDeviceTest.kt": "4094ad98c629da51131c5049f0d2d6087233032c5198121e30de2b17232c07b8",
+    "android/app/src/androidTest/java/com/webnovel/mobile/PublisherDialogueDeviceTest.kt": "f61e76c027cec58a857f163d11fc266e505030e4782648c7ff5f621c10d0cb32",
+    "android/app/src/androidTest/java/com/webnovel/mobile/ReadingPagesDeviceTest.kt": "010859eae9e4dbf2c3551f7eb744dbb6db3b809d06f364e41a14b0e74ad7e92e",
+    "android/app/src/androidTest/java/com/webnovel/mobile/TestShelfNavigation.kt": "07a3e8a3ce548102b15422a4d10064054c0aeed5618380f251099f4a32f0d599",
+    "android/app/src/main/java/com/webnovel/mobile/MangaHandToolbar.kt": "dae8a11e02c5d1416a00cf999f18c66bd49ed6acb0fac79656aa285f949eac03",
+    "android/app/src/main/java/com/webnovel/mobile/MangaHandsFree.kt": "693d7cfeaaa23b9518dad0796fa66fba3d526845a5788abfd79c9d6d16e5c726",
+    "android/app/src/main/java/com/webnovel/mobile/MangaImageControls.kt": "41b1672364b753dc84869b76ae290f9a99c7bba82c3188d6d3c986f99c938126",
+    "android/app/src/main/java/com/webnovel/mobile/MangaScreens.kt": "a352e5287fb3a8b1e54ff2f1ecae9990f9bff8748f15805ce3f968ab9622a03b",
+    "android/app/src/main/java/com/webnovel/mobile/OfflineScreens.kt": "197b7dd51b1a475f1aa23e0ea8e93d5afd5988da5aef43710012ce8ec4560632",
+    "android/app/src/main/java/com/webnovel/mobile/OpdsCatalog.kt": "7682d685ffbb3c23ead149a30d2aaad9e18aedf97583d164dded20eace5f5752",
+    "android/app/src/main/java/com/webnovel/mobile/PrivateOpdsEditor.kt": "670e7dd647072c320cf396bea39d51d11f73a3684770c7b71f16928f6696542f",
+    "android/app/src/main/java/com/webnovel/mobile/ReaderController.kt": "78d1b87cdd8dc83209deffe2bc620e116937363f761180f2a939d93ff2b8afd8",
+    "android/app/src/main/java/com/webnovel/mobile/ReaderTapGestures.kt": "149813914cb55dc4c6dc8076eebbd6df7054d32c6b4f4c3e094c0e3b092b82be",
+    "engine/opds.py": "f0fb2fd58fbed3317e711f1ca8a25b57be4d3e9c67a44c33b7240d59481b6381",
+    "engine/opds_connections.py": "63e04831a6983030d3b4b6febf2d68a3dfdafedf65ab4e83c96e124dccbf0a91",
+    "engine/private_dav.py": "ccfae0062dadbe5ae2a5dfa9f8245caa23b810638e7810af0f1b7d027dec224e",
+    "server/opds_api.py": "1a2efb0f5811f1d55d82e9e032caeabb18342726474c453596e142886571a004",
+    "static/css/manga_auto_read.css": "3a6dcb6c348dfebae2976fc2f423387af878e63d9567d4c613e3e479b9bef40f",
+    "static/js/manga_reader_hand_layout.js": "fda5897eb65cb0c50d47d49b2cbd4b5912b247f9f517de2ee51cacdfada500c4",
+    "static/js/opds.js": "e7df5fc3f8ba6090881aa80a9171be4a3fb06efcad6678c2fc4f3c57ce1a3696",
+    "static/js/opds_connections.js": "ecedeb57220405bd0440f70e0913220ce7e1ca549a65d2734270da3a26db87bd",
+    "templates/manga_reader.html": "ab4a5ab0c7e5d4d2afb71d95cd21b90813efaa4603148b7a09b3a44a7d683ab4",
+    "templates/opds.html": "b519f6aa9a1cf5de918a70a8f47ac076458a7f4dbabaf4c7e3c50ae03ca1351f",
+    "tests/private_opds_service.py": "7c47c81d6c2b0dfa4db11446ae6c38edf5d5e847d4fe53adbf08e3992a731a1d",
+    "tests/test_manga_reader_tools_web.py": "a0b018a6fe585543b6ccdf2bff3f9f871fb70d32a0aaaa47e4174dd87151c8a8",
+    "tests/test_private_opds.py": "bd514a43e7f3d50eab7f33b0d1dba891497b12cdeb739f1d39087b37e4ca83e0",
+    "tests/test_private_opds_services.py": "2df685135057cd5aa788efe173e6989e253b5e86678ea55c8d68110b71d8505d",
+    "tests/test_private_opds_web.py": "5f80de17dc6ec582a2ad600844f6f41a7a3f90b806fc84b408888f9edfda5987"
+  },
+  "apks": {
+    "android/app/build/outputs/apk/debug/app-debug.apk": {
+      "package": "com.webnovel.mobile.inboxqa",
+      "sha256": "32e03305dc94cf0475a21d9b65ba3f44df7cab73166464367a2fed03b2aacaa8"
+    },
+    "android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk": {
+      "package": "com.webnovel.mobile.inboxqa.test",
+      "sha256": "bc98b3959aa5e2f613ec18809152b1c8fd258551004b2d1bfdb00eb149425aee"
+    }
+  },
+  "qa_init_script": "allprojects {\n    plugins.withId('com.android.application') {\n        androidComponents.finalizeDsl { dsl ->\n            dsl.buildTypes.debug.applicationIdSuffix = '.inboxqa'\n            dsl.defaultConfig.versionCode = 18011\n            dsl.defaultConfig.versionName = '4.0.0-opds.11'\n        }\n    }\n}\n",
+  "producer": {
+    "name": "Komga",
+    "version": "1.30.2",
+    "jar_sha256": "a5736468b0847eb319bf8628760f7853cecb8e52dd23e23855fabebf3e04a43b"
+  }
+}

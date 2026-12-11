@@ -326,7 +326,8 @@ def _is_full_acquisition(link):
     return any(rel in (ACQUIRE, ACQUIRE + "/open-access") for rel in _relations(link))
 
 
-def _json_children(meta, preset, links, base, dedicated):
+def _json_children(meta, preset, links, base, dedicated, resolve=None):
+    resolve = resolve or address
     audience = []
     for key in _AUDIENCE_FIELDS:
         group = meta.get(key, [])
@@ -339,7 +340,7 @@ def _json_children(meta, preset, links, base, dedicated):
     subjects = meta.get("subject")
     headings = [(item.get("scheme"), _text(item.get("code")), _text(item.get("name")))
                 for item in _items(subjects if isinstance(subjects, list) else [subjects])]
-    files = (address(base, link.get("href")) for link in links if _is_full_acquisition(link))
+    files = (resolve(base, link.get("href")) for link in links if _is_full_acquisition(link))
     return _publication_children(preset, _text(meta.get("identifier")), headings, files, dedicated,
                                  _json_audience_labels(audience), age_bands)
 
@@ -532,14 +533,17 @@ def page_stream(url, mime, count, last_read=None):
     return result
 
 
-def _book(title, authors, links, base, languages=None, description=""):
+def _book(title, authors, links, base, languages=None, description="", *, resolve=None, streams=True):
+    resolve = resolve or address
     choices = []
     for link in links:
         rel = _relations(link)
         mime = str(link.get("type", "")).split(";")[0].strip().lower()
         fmt = FORMATS.get(mime)
-        url = address(base, link.get("href"))
+        url = resolve(base, link.get("href"))
         if PSE_REL in rel:
+            if not streams:
+                continue
             stream = page_stream(url, mime, link.get(PSE + "count"), link.get(PSE + "lastRead"))
             if stream:
                 choices.append(stream)
@@ -547,7 +551,7 @@ def _book(title, authors, links, base, languages=None, description=""):
         if mime == "application/zip" and urlsplit(url).path.lower().endswith(".cbz"):
             fmt = "cbz"
         media_type = str(link.get("type", "")).lower()
-        if url and mime == "application/ld+json" and (
+        if streams and url and mime == "application/ld+json" and (
             "iiif.io/api/presentation/" in media_type or "manifest" in rel
         ) and (not rel or any(r in (ACQUIRE, ACQUIRE + "/open-access", "manifest", "alternate") for r in rel)):
             choices.append(dict(title=_text(link.get("title")) or "IIIF 扫描册", url=url, format="iiif", sample=False))
@@ -579,30 +583,31 @@ def _book(title, authors, links, base, languages=None, description=""):
     return book
 
 
-def _nav(base, link, default="", *, preset=""):
-    url = address(base, link.get("href"))
+def _nav(base, link, default="", *, preset="", resolve=None):
+    url = (resolve or address)(base, link.get("href"))
     if url and not link.get("templated") and "{" not in url and not _children_category(url, preset):
         return dict(title=_text(link.get("title")) or default or url, url=url)
 
 
-def _json_section(group, base, title, preset, dedicated):
+def _json_section(group, base, title, preset, dedicated, resolve=None, streams=True):
     nav = []
     for link in _items(group.get("navigation")):
-        entry = _nav(base, link, preset=preset)
+        entry = _nav(base, link, preset=preset, resolve=resolve)
         if entry:
             nav.append(entry)
     books = []
     for pub in _items(group.get("publications")):
         meta = pub.get("metadata")
         links = _items(pub.get("links"))
-        if isinstance(meta, dict) and not (preset and _json_children(meta, preset, links, base, dedicated)):
+        if isinstance(meta, dict) and not (preset and _json_children(meta, preset, links, base, dedicated, resolve)):
             books.append(_book(_text(meta.get("title")) or "无题", _text(meta.get("author")),
                                links, base, meta.get("language"),
-                               _description(_text(meta.get("description")))))
+                               _description(_text(meta.get("description"))), resolve=resolve, streams=streams))
     return dict(title=title, navigation=nav, books=books)
 
 
-def _json_feed(root, url):
+def _json_feed(root, url, resolve=None, streams=True):
+    resolve = resolve or address
     preset = _preset(url)
     if (preset == "opds-test.pglaf.org" and urlsplit(url).path == "/opds/publications"
             and isinstance(root, dict) and isinstance(root.get("metadata"), dict) and "links" in root
@@ -612,31 +617,31 @@ def _json_feed(root, url):
             key in root for key in ("navigation", "groups", "publications", "catalogs")):
         raise ValueError("地址未返回 OPDS 书目")
     dedicated = _children_category(url, preset)
-    sections = [_json_section(root, url, "", preset, dedicated)]
+    sections = [_json_section(root, url, "", preset, dedicated, resolve, streams)]
     for group in _items(root.get("groups")):
         title = _text((group.get("metadata") or {}).get("title"))
-        child_group = any("self" in _relations(link) and _children_category(address(url, link.get("href")), preset)
+        child_group = any("self" in _relations(link) and _children_category(resolve(url, link.get("href")), preset)
                           for link in _items(group.get("links")))
-        section = _json_section(group, url, title, preset, dedicated or child_group)
+        section = _json_section(group, url, title, preset, dedicated or child_group, resolve, streams)
         if child_group and not section["books"]:
             continue
         for link in _items(group.get("links")):
             if "self" in _relations(link):
-                item = _nav(url, link, "查看全部", preset=preset)
+                item = _nav(url, link, "查看全部", preset=preset, resolve=resolve)
                 if item:
                     section["navigation"].append(item)
         sections.append(section)
     for catalog in _items(root.get("catalogs")):
         for link in _items(catalog.get("links")):
             if "catalog" in _relations(link) and "opds" in str(link.get("type", "")):
-                item = _nav(url, link, _text((catalog.get("metadata") or {}).get("title")), preset=preset)
+                item = _nav(url, link, _text((catalog.get("metadata") or {}).get("title")), preset=preset, resolve=resolve)
                 if item:
                     sections[0]["navigation"].append(item)
     facets = []
     for group in _items(root.get("facets")):
         choices = []
         for link in _items(group.get("links")):
-            nav = _nav(url, link, preset=preset)
+            nav = _nav(url, link, preset=preset, resolve=resolve)
             if nav:
                 choices.append(dict(**nav, active="self" in _relations(link)))
         if choices:
@@ -644,16 +649,16 @@ def _json_feed(root, url):
     return _text(root["metadata"].get("title")), sections, _items(root.get("links")), facets
 
 
-def _atom_links(node, base):
+def _atom_links(node, base, resolve=None):
     links = []
     for link in node.findall(ATOM + "link"):
         attrib = dict(link.attrib)
-        attrib["href"] = address(urljoin(base, attrib.get(XML_BASE, "")), attrib.get("href"))
+        attrib["href"] = (resolve or address)(urljoin(base, attrib.get(XML_BASE, "")), attrib.get("href"))
         links.append(attrib)
     return links
 
 
-def _atom_feed(data, url):
+def _atom_feed(data, url, resolve=None, streams=True):
     parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True)
     root = etree.fromstring(data, parser)
     if root.tag not in (ATOM + "feed", ATOM + "entry") or root.getroottree().docinfo.doctype:
@@ -665,7 +670,7 @@ def _atom_feed(data, url):
     for entry in root.findall(ATOM + "entry") if root.tag == ATOM + "feed" else [root]:
         title = _text(entry.findtext(ATOM + "title")) or "无题"
         entry_base = base if entry is root else urljoin(base, entry.get(XML_BASE, ""))
-        links = _atom_links(entry, entry_base)
+        links = _atom_links(entry, entry_base, resolve)
         if preset and _atom_children(entry, preset, links, dedicated):
             continue
         authors = "、".join(filter(None, (_text(node.text) for node in entry.findall(ATOM + "author/" + ATOM + "name"))))
@@ -687,22 +692,22 @@ def _atom_feed(data, url):
                 description = summary.text or ""
         languages = [node.text for ns in ("http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/")
                      for node in entry.findall(f"{{{ns}}}language")]
-        book = _book(title, authors, links, entry_base, languages, description)
+        book = _book(title, authors, links, entry_base, languages, description, resolve=resolve, streams=streams)
         routes = [link for link in links if "atom+xml" in link.get("type", "")
                   and not any(rel in ("self", "related") or rel.startswith(ACQUIRE)
                               for rel in _relations(link))]
         if book["files"] or not routes:
             section["books"].append(book)
         for link in ([] if book["files"] else routes):
-            item = _nav(entry_base, link, title, preset=preset)
+            item = _nav(entry_base, link, title, preset=preset, resolve=resolve)
             if item:
                 section["navigation"].append(item)
-    links = _atom_links(root, base)
+    links = _atom_links(root, base, resolve)
     groups = {}
     ns = "{http://opds-spec.org/2010/catalog}"
     for link in links:
         if "http://opds-spec.org/facet" in _relations(link):
-            item = _nav(base, link, preset=preset)
+            item = _nav(base, link, preset=preset, resolve=resolve)
             if item:
                 name = link.get(ns + "facetGroup") or "筛选"
                 groups.setdefault(name, []).append(dict(**item, active=link.get(ns + "activeFacet") == "true"))
@@ -712,12 +717,13 @@ def _atom_feed(data, url):
     return title, [section], links, [dict(title=k, choices=v) for k, v in groups.items()]
 
 
-def read_feed(data, url):
+def read_feed(data, url, *, resolve=None, streams=True):
+    resolve = resolve or address
     try:
         if data.lstrip().startswith(b"{"):
-            title, sections, links, facets = _json_feed(json.loads(data), url)
+            title, sections, links, facets = _json_feed(json.loads(data), url, resolve, streams)
         else:
-            title, sections, links, facets = _atom_feed(data, url)
+            title, sections, links, facets = _atom_feed(data, url, resolve, streams)
     except (etree.XMLSyntaxError, json.JSONDecodeError, UnicodeError, AttributeError, RecursionError) as exc:
         raise ValueError("书目文件格式有误") from exc
     pages = []
@@ -726,10 +732,10 @@ def read_feed(data, url):
         rel = _relations(link)
         for relation, label in (("next", "下一页"), ("previous", "上一页"), ("prev", "上一页")):
             if relation in rel:
-                item = _nav(url, link, label)
+                item = _nav(url, link, label, resolve=resolve)
                 if item:
                     pages.append(item)
-        href = address(url, link.get("href"))
+        href = resolve(url, link.get("href"))
         if "search" in rel and (search_url(href, "test") or link.get("type") == "application/opensearchdescription+xml"):
             search = href
     return dict(title=title or "在线书目", url=url, sections=sections, pages=pages, search=search, facets=facets)
@@ -756,13 +762,13 @@ def search_url(template, term):
     return result if "{" not in result and "}" not in result else ""
 
 
-def search_catalog(template, term):
+def search_catalog(template, term, *, fetch=None, resolve=None):
     direct = search_url(template, term)
     if direct:
         return direct
     if not template or "{" in template:
         raise ValueError("此书目没有可用的搜索入口")
-    with resource(template, 128 << 10, 12) as (final, _, stream):
+    with (fetch or resource)(template, 128 << 10, 12) as (final, _, stream):
         try:
             root = etree.fromstring(stream.read(), etree.XMLParser(
                 resolve_entities=False, load_dtd=False, no_network=True))
@@ -773,7 +779,7 @@ def search_catalog(template, term):
         for item in root.findall(ns + "Url"):
             media = item.get("type", "").split(";")[0].strip()
             if media in ("application/atom+xml", "application/opds+json"):
-                target = search_url(address(final, item.get("template")), term)
+                target = search_url((resolve or address)(final, item.get("template")), term)
                 if target:
                     return target
     raise ValueError("此书目缺少可读取的搜索结果格式")

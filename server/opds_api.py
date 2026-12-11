@@ -1,17 +1,74 @@
 """Browse public OPDS catalogs and import a single selected publication."""
 import re
+import sqlite3
 from urllib.parse import urlsplit
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, g, jsonify, render_template, request
 import requests
 
-from engine import opds
+from engine import opds, opds_connections
 from engine.local_books import import_local_novel
 from engine.opds_epub_audience import require_available_epub
 from engine.urlsec import DNSResolveUnavailable, PinUnavailable
-from server import manga_api, novel_api
+from server import manga_api, novel_api, state
+from server.net_api import _is_loopback
 
 bp = Blueprint("opds", __name__)
+
+
+def _owner():
+    if not (_is_loopback() or g.get("authenticated_owner")):
+        raise opds_connections.ConnectionError("请从本机或登录后的站点管理私人书目", 403)
+
+
+@bp.after_request
+def private_response(response):
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.errorhandler(opds_connections.ConnectionError)
+def private_error(error):
+    return jsonify(error=str(error)), error.status
+
+
+@bp.errorhandler(sqlite3.Error)
+@bp.errorhandler(OSError)
+def storage_error(_error):
+    return jsonify(error="无法读写书目连接或本地书库，请检查应用存储"), 503
+
+
+@bp.get("/api/opds/connections")
+def private_connections():
+    _owner()
+    return jsonify(items=opds_connections.connections(state.DATA_DIR))
+
+
+@bp.post("/api/opds/connections")
+def save_private_connection():
+    _owner()
+    return jsonify(item=opds_connections.save(state.DATA_DIR, request.get_json(silent=True)))
+
+
+@bp.delete("/api/opds/connections/<connection>")
+def remove_private_connection(connection):
+    _owner()
+    raw = request.get_json(silent=True)
+    if raw is None:
+        value = request.args.get("revision", "")
+        revision = int(value) if value.isascii() and value.isdecimal() and len(value) < 12 else None
+    else:
+        _require_object(raw)
+        revision = raw.get("revision")
+    opds_connections.forget(state.DATA_DIR, connection, revision)
+    return jsonify(ok=True)
+
+
+def _client(raw):
+    if "connection" not in raw:
+        return None
+    _owner()
+    return opds_connections.get(state.DATA_DIR, raw.get("connection"), raw.get("revision"))
 
 
 @bp.get("/opds")
@@ -50,6 +107,11 @@ def _require_object(raw):
 def browse():
     raw = request.get_json(silent=True)
     _require_object(raw)
+    client = _client(raw)
+    if raw.get("query") and (not isinstance(raw["query"], str) or len(raw["query"]) > 500):
+        raise ValueError("搜索词过长或无效")
+    if client:
+        return jsonify(client.browse(raw.get("url"), raw.get("query", "")))
     url = opds.address("", raw.get("url"))
     if raw.get("query"):
         term = raw["query"]
@@ -65,6 +127,8 @@ def open_stream():
     from server.iiif_api import library
     body = request.get_json(silent=True)
     _require_object(body)
+    if _client(body):
+        raise ValueError("私人书目请先取回 EPUB、TXT 或 CBZ 文件，再从书架离线阅读")
     key = library().open_stream(url=body.get("url"), mime=body.get("mime"), count=body.get("count"),
                                 title=body.get("title"), last_read=body.get("last_read"))
     return jsonify(key=key)
@@ -80,12 +144,13 @@ def acquire():
     title = raw.get("title")
     title = re.sub(r'[/\\\x00-\x1f]', "_", title)[:120] if isinstance(title, str) else ""
     name = (title.strip() or "书目作品") + "." + fmt
-    url = opds.address("", raw.get("url"))
+    client = _client(raw)
+    url = client.require(raw.get("url")) if client else opds.address("", raw.get("url"))
     if not url:
         raise ValueError("书目和文件需要有效的公网 HTTP 或 HTTPS 地址")
     tag_source = "opds:" + urlsplit(url).hostname
     opds.require_available_acquisition(url)
-    with opds.resource(url, 256 << 20, 120) as (_, media, body):
+    with (client.resource if client else opds.resource)(url, 256 << 20, 120) as (_, media, body):
         prefix = body.read(512).lstrip().lower()
         body.seek(0)
         if media in ("text/html", "application/xhtml+xml") or prefix.startswith((b"<!doctype html", b"<html")):

@@ -1,0 +1,11 @@
+2026-12-11
+QA app and test packages removed: confirmed
+Owned reverse tcp:48684 removed: confirmed
+Owned Komga TLS port refuses connections: confirmed
+Daily application: com.webnovel.mobile, versionName=3.0.0, versionCode=179
+Remaining package list:
+package:com.webnovel.mobile
+Remaining reverse mappings:
+
+Remaining forward mappings:
+

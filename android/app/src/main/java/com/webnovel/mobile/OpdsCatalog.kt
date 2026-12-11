@@ -8,8 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -33,8 +35,10 @@ internal fun OpdsCatalogButton(gateway: EngineGateway, endpoint: EngineEndpoint,
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }) { Text("在线书目") }
     if (open) OpdsBrowser(gateway, endpoint, { open = false }) { dest ->
-        open = false
-        onOpen(dest)
+        Snapshot.withMutableSnapshot {
+            onOpen(dest)
+            open = false
+        }
     }
 }
 
@@ -54,12 +58,26 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
     val holder = rememberSaveableStateHolder()
     var scan by rememberSaveable { mutableStateOf<String?>(null) }
     var streamKey by rememberSaveable { mutableStateOf("") }
+    var privateEditing by rememberSaveable { mutableStateOf(false) }
+    var privateEditJson by rememberSaveable { mutableStateOf("") }
+    val privateEdit = remember(privateEditJson) { privateEditJson.takeIf(String::isNotEmpty)?.let(::JSONObject) }
+    var privateRemoving by remember { mutableStateOf("") }
     scan?.let { initial ->
         IiifCatalog(gateway, ep, initial, streamKey) { scan = null; streamKey = "" }
         return
     }
-    fun visit(url: String, query: String = "") {
-        val request = Uri.Builder().appendQueryParameter("url", url.trim()).appendQueryParameter("query", query).build().toString()
+    fun scoped(body: JSONObject): JSONObject {
+        location.getQueryParameter("connection")?.let {
+            body.put("connection", it).put("revision", location.getQueryParameter("revision")?.toIntOrNull() ?: 0)
+        }
+        return body
+    }
+    fun visit(url: String, query: String = "", connection: JSONObject? = null) {
+        val builder = Uri.Builder().appendQueryParameter("url", url.trim()).appendQueryParameter("query", query)
+        val id = connection?.getString("id") ?: location.getQueryParameter("connection")
+        if (id != null) builder.appendQueryParameter("connection", id).appendQueryParameter("revision",
+            connection?.getInt("revision")?.toString() ?: location.getQueryParameter("revision"))
+        val request = builder.build().toString()
         if (request != current) history = ArrayList(history + request)
     }
     fun back() {
@@ -68,17 +86,34 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
     }
     LaunchedEffect(current, retry) {
         try {
-            result = if (current.isEmpty()) gateway.httpText(ep.port, "/api/opds/catalogs").catalogData()
-                else gateway.httpPost(ep.port, "/api/opds/browse", JSONObject().put("url", location.getQueryParameter("url"))
-                    .put("query", location.getQueryParameter("query")).toString()).catalogData()
-            if (current.isNotEmpty() && location.getQueryParameter("url") == address.trim()) {
+            result = if (current.isEmpty()) gateway.httpText(ep.port, "/api/opds/catalogs").catalogData().also { data ->
+                try { data.put("connections", gateway.httpText(ep.port, "/api/opds/connections").catalogData().getJSONArray("items")) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { data.put("private_error", error.message ?: "无法读取私人连接") }
+            } else gateway.httpPost(ep.port, "/api/opds/browse", scoped(JSONObject().put("url", location.getQueryParameter("url"))
+                    .put("query", location.getQueryParameter("query"))).toString()).catalogData()
+            if (current.isNotEmpty() && location.getQueryParameter("connection") == null && location.getQueryParameter("url") == address.trim()) {
                 preferences.edit().putString("address", address.trim()).apply()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { message = error.message ?: "读取书目失败" }
     }
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = {
+        if (!acquiring) {
+            if (privateEditing) { privateEditing = false; retry++ } else back()
+        }
+    }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize()) {
+            if (privateEditing) {
+                PrivateOpdsEditor(gateway, ep, privateEdit, close = { privateEditing = false; retry++ }, busyChanged = { acquiring = it }) { item ->
+                    // Publish the target and close the editor in one snapshot: disposing the
+                    // editor's coroutine must not leave a saved connection on the old screen.
+                    Snapshot.withMutableSnapshot {
+                        visit(item.getString("url"), connection = item)
+                        privateEditing = false
+                    }
+                }
+            } else {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
                 Row {
                     TextButton(enabled = !acquiring, onClick = ::back) { Text("← 返回") }
@@ -91,8 +126,42 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                     if (result == null) TextButton(onClick = { retry++ }) { Text("重试") }
                 }
                 holder.SaveableStateProvider(current) {
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("opds_catalog_list"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (current.isEmpty()) {
+                            item { Text("私人书目", style = MaterialTheme.typography.titleMedium) }
+                            result?.optString("private_error")?.takeIf(String::isNotBlank)?.let { error -> item { Text(error) } }
+                            items(result?.optJSONArray("connections").objects()) { item ->
+                                Column {
+                                    OutlinedButton(onClick = { visit(item.getString("url"), connection = item) }) { Text(item.getString("name")) }
+                                    Text(item.getString("url"), style = MaterialTheme.typography.bodySmall)
+                                    Row {
+                                        TextButton(onClick = { privateEditJson = item.toString(); privateEditing = true }) { Text("修改连接") }
+                                        TextButton(onClick = { privateRemoving = item.getString("id") }) { Text("移除连接") }
+                                    }
+                                    if (privateRemoving == item.getString("id")) {
+                                        Text("仅移除连接，已取回的书和阅读记录继续保留。")
+                                        Row {
+                                            TextButton(enabled = !acquiring, onClick = {
+                                                acquiring = true; message = ""
+                                                scope.launch {
+                                                    try {
+                                                        gateway.httpDelete(ep.port, "/api/opds/connections/${Uri.encode(privateRemoving)}?revision=${item.getInt("revision")}").catalogData()
+                                                        privateRemoving = ""; retry++
+                                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                                    catch (error: Exception) { message = error.message ?: "移除失败" }
+                                                    finally { acquiring = false }
+                                                }
+                                            }) { Text("确认移除") }
+                                            TextButton(enabled = !acquiring, onClick = { privateRemoving = "" }) { Text("取消") }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                TextButton(onClick = { privateEditJson = ""; privateEditing = true }) { Text("添加私人书目") }
+                                HorizontalDivider()
+                                Text("公共书目", style = MaterialTheme.typography.titleMedium)
+                            }
                             item { OutlinedButton(onClick = { scan = "" }) { Text("数字图书馆扫描册") } }
                             items(result?.optJSONArray("catalogs").objects()) { item ->
                                 OutlinedButton(onClick = { visit(item.getString("url")) }) { Text(item.getString("title")) }
@@ -135,7 +204,7 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                 TextButton(enabled = !acquiring, onClick = { visit(nav.getString("url")) }) { Text(nav.getString("title")) }
                             }
                             items(section.optJSONArray("books").objects()) { book ->
-                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("opds_book:${book.getString("title")}")) {
                                     Text(book.getString("title"), style = MaterialTheme.typography.titleMedium)
                                     if (book.optString("author").isNotEmpty()) Text(book.getString("author"))
                                     val languages = book.optJSONArray("languages")
@@ -175,7 +244,7 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                                                     }
                                                     val args = JSONObject().put("url", file.getString("url")).put("format", file.getString("format"))
                                                         .put("title", book.getString("title"))
-                                                    val data = gateway.httpPost(ep.port, "/api/opds/import", args.toString()).catalogData()
+                                                    val data = gateway.httpPost(ep.port, "/api/opds/import", scoped(args).toString()).catalogData()
                                                     val source = data.optString("source")
                                                     val key = data.getString("key")
                                                     onOpen(if (source.isEmpty()) Dest.Detail(key) else Dest.MangaDetail(source, key, localCatalog = true))
@@ -199,6 +268,7 @@ private fun OpdsBrowser(gateway: EngineGateway, ep: EngineEndpoint, close: () ->
                         }
                     }
                 }
+            }
             }
         }
     }

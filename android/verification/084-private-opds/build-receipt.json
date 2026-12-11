@@ -1,0 +1,48 @@
+{
+  "base_commit": "6ef3394c4f29311ce830f682b7ca77fd58bd843b",
+  "application_id": "com.webnovel.mobile.inboxqa",
+  "version_code": 18013,
+  "version_name": "4.0.0-opds.13",
+  "device": "iQOO V2304A Android 16",
+  "sdk": 36,
+  "browser_route": "Browser plugin not available; repository Playwright real Chrome fixture",
+  "files": {
+    "engine/opds.py": "f0fb2fd58fbed3317e711f1ca8a25b57be4d3e9c67a44c33b7240d59481b6381",
+    "engine/private_dav.py": "ccfae0062dadbe5ae2a5dfa9f8245caa23b810638e7810af0f1b7d027dec224e",
+    "engine/opds_connections.py": "63e04831a6983030d3b4b6febf2d68a3dfdafedf65ab4e83c96e124dccbf0a91",
+    "server/opds_api.py": "1a2efb0f5811f1d55d82e9e032caeabb18342726474c453596e142886571a004",
+    "static/js/opds.js": "e7df5fc3f8ba6090881aa80a9171be4a3fb06efcad6678c2fc4f3c57ce1a3696",
+    "static/js/opds_connections.js": "ecedeb57220405bd0440f70e0913220ce7e1ca549a65d2734270da3a26db87bd",
+    "templates/opds.html": "b519f6aa9a1cf5de918a70a8f47ac076458a7f4dbabaf4c7e3c50ae03ca1351f",
+    "android/app/src/main/java/com/webnovel/mobile/OpdsCatalog.kt": "494bcbc5e2d00c7fdd62ebdb293ce244022cfeb0445b71fe21d6031202b3f17e",
+    "android/app/src/main/java/com/webnovel/mobile/PrivateOpdsEditor.kt": "670e7dd647072c320cf396bea39d51d11f73a3684770c7b71f16928f6696542f",
+    "android/app/src/androidTest/java/com/webnovel/mobile/PrivateOpdsDeviceTest.kt": "e73e093d208acedfc03acfbc1d093f90a2a7215be7d2907092bc82207b0d3f3c",
+    "tests/private_opds_service.py": "7c47c81d6c2b0dfa4db11446ae6c38edf5d5e847d4fe53adbf08e3992a731a1d",
+    "tests/test_private_opds.py": "bd514a43e7f3d50eab7f33b0d1dba891497b12cdeb739f1d39087b37e4ca83e0",
+    "tests/test_private_opds_services.py": "2df685135057cd5aa788efe173e6989e253b5e86678ea55c8d68110b71d8505d",
+    "tests/test_private_opds_web.py": "5f80de17dc6ec582a2ad600844f6f41a7a3f90b806fc84b408888f9edfda5987"
+  },
+  "apks": {
+    "debug/app-debug.apk": {
+      "package": "com.webnovel.mobile.inboxqa",
+      "sha256": "3d03368b7607d803905952d9af045813042050693ed538490e71535d6f2d10e1"
+    },
+    "androidTest/debug/app-debug-androidTest.apk": {
+      "package": "com.webnovel.mobile.inboxqa.test",
+      "sha256": "92fadcc070ab611992560683c2892da206b591a8e740bb3a934818d85e454b5c"
+    }
+  },
+  "qa_init_script": "allprojects {\n    plugins.withId('com.android.application') {\n        androidComponents.finalizeDsl { dsl ->\n            dsl.buildTypes.debug.applicationIdSuffix = '.inboxqa'\n            dsl.defaultConfig.versionCode = 18013\n            dsl.defaultConfig.versionName = '4.0.0-opds.13'\n        }\n    }\n}\n",
+  "producer": {
+    "name": "Komga",
+    "version": "1.30.2",
+    "jar_sha256": "a5736468b0847eb319bf8628760f7853cecb8e52dd23e23855fabebf3e04a43b"
+  },
+  "native_phases": [
+    "seed",
+    "cold",
+    "reconnect"
+  ],
+  "producer_stopped_for_cold": true,
+  "pixel_check": "center third at least 90 percent target; original-page label 2/3; original bytes SHA256 unchanged"
+}

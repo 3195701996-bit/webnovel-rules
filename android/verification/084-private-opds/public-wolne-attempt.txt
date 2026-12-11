@@ -1,0 +1,77 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PublicCatalogTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.PublicCatalogTest:
+INSTRUMENTATION_STATUS: test=wolneLekturySearchOpensPolishText
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PublicCatalogTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: browse HTTP -1: {"ok":false,"error":"请求超时（引擎 45 秒内未返回）：目标源站可能不可达或响应过慢"}
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.invokeSuspend$post(PublicCatalogTest.kt:288)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.access$invokeSuspend$post(Unknown Source:0)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1$post$1.invokeSuspend(Unknown Source:14)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.webnovel.mobile.PublicCatalogTest.verifyCatalogEpub(PublicCatalogTest.kt:280)
+	at com.webnovel.mobile.PublicCatalogTest.wolneLekturySearchOpensPolishText(PublicCatalogTest.kt:277)
+
+INSTRUMENTATION_STATUS: stream=
+Error in wolneLekturySearchOpensPolishText(com.webnovel.mobile.PublicCatalogTest):
+java.lang.AssertionError: browse HTTP -1: {"ok":false,"error":"请求超时（引擎 45 秒内未返回）：目标源站可能不可达或响应过慢"}
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.invokeSuspend$post(PublicCatalogTest.kt:288)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.access$invokeSuspend$post(Unknown Source:0)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1$post$1.invokeSuspend(Unknown Source:14)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.webnovel.mobile.PublicCatalogTest.verifyCatalogEpub(PublicCatalogTest.kt:280)
+	at com.webnovel.mobile.PublicCatalogTest.wolneLekturySearchOpensPolishText(PublicCatalogTest.kt:277)
+
+INSTRUMENTATION_STATUS: test=wolneLekturySearchOpensPolishText
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 209.134
+There was 1 failure:
+1) wolneLekturySearchOpensPolishText(com.webnovel.mobile.PublicCatalogTest)
+java.lang.AssertionError: browse HTTP -1: {"ok":false,"error":"请求超时（引擎 45 秒内未返回）：目标源站可能不可达或响应过慢"}
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.invokeSuspend$post(PublicCatalogTest.kt:288)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.access$invokeSuspend$post(Unknown Source:0)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1$post$1.invokeSuspend(Unknown Source:14)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.webnovel.mobile.PublicCatalogTest.verifyCatalogEpub(PublicCatalogTest.kt:280)
+	at com.webnovel.mobile.PublicCatalogTest.wolneLekturySearchOpensPolishText(PublicCatalogTest.kt:277)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
