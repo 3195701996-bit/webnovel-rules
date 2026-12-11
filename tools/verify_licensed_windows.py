@@ -203,10 +203,14 @@ def stop_reader(process):
 
 def location(profile):
     try:
-        state = json.loads((profile / "config-data-json/state.json").read_text(encoding="utf-8"))
-        readers = state["win"]["registry"]["reader"]
-        row, = readers.values()
-        return row["reduxState"]["locator"]["locator"]
+        # Thorium 3.5 writes live positions per publication. The global state
+        # deliberately omits win.registry.reader until a later shutdown snapshot.
+        files = list(profile.glob("config-data-json/publication/*/locator.json"))
+        if not files:
+            return None
+        path, = files
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return saved["locator"]
     except (OSError, KeyError, ValueError):
         return None
 

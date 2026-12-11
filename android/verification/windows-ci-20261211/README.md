@@ -7,3 +7,5 @@
 本地使用与远端相同的 Ruff 0.17.7，按 CI 的完整选项检查全仓库，结果 0 错误。五个涉及夹具导入的测试文件复验为 19 通过、15 跳过；跳过需要独立 Samba 或 TLS Komga，不计为通过。授权阅读契约单独复验 18 通过、0 跳过。Windows 原生成功交接、实际解锁及冷启动续读仍需下一次真实 Windows 运行，不能由本地检查替代。
 
 第三轮真实 Windows 运行验证了取消、到期拒绝和缺许可三个界面结果，随后阅读器进程退出。核对 Thorium 3.5.1 的[官方启动入口](https://github.com/edrlab/thorium-reader/blob/v3.5.1/src/main/cli/index.ts)，发现它明确拒绝 `--force` 类参数；测试驱动先前添加的 Chromium 辅助功能参数触发了这条保护。驱动移除该参数，使用原生 UIA 客户端读取界面；不修改正式阅读器或绕过其启动保护。临时 Windows VM 改用事先断言不存在的默认书库，避免独立 profile 与产品正常文件交接落到不同实例。失败时只记录该 VM 中本测试安装的 Thorium 窗口和本地日志，以便继续依据实际结果定位。
+
+第四轮真实 Windows 运行已完成书架交接、公开口令解锁和实际书页截图，停在测试读取进度记录。依据[官方进度持久化实现](https://github.com/edrlab/thorium-reader/blob/v3.5.1/src/main/redux/sagas/persist.ts)，新版在每本书的 `config-data-json/publication/<id>/locator.json` 写入实时进度，主状态文件主动省略实时阅读器注册表。驱动改读唯一样书的真实进度文件；保留翻页 progression 必须增长、冷启动 locator 相同及实际书页像素比对的断言。常规 CI 继续使用 `1fe4d3f4` 的完整测试运行；随后仅 Windows 驱动与说明变化触发的冗余 CI 已明确取消，不计为通过，最终冻结 CI 仍须完整重跑。
