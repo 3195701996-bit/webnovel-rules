@@ -3,11 +3,11 @@ from contextlib import ExitStack, contextmanager, suppress
 from io import BufferedReader, RawIOBase
 import signal
 import socket
-from socketserver import TCPServer
 from threading import Condition, Event
 from time import monotonic
 
 from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler
+from server.http_binding import bind_without_reverse_dns
 
 
 @contextmanager
@@ -83,11 +83,7 @@ class DesktopHTTPServer(ThreadedWSGIServer):
 
     def server_bind(self):
         # HTTPServer.server_bind also calls getfqdn(), which can stall startup.
-        TCPServer.server_bind(self)
-        if isinstance(self.server_address, tuple):
-            self.server_name, self.server_port = self.server_address[:2]
-        else:  # Existing --debug Unix socket mode has no TCP address.
-            self.server_name, self.server_port = self.host, self.port
+        bind_without_reverse_dns(self)
 
     def serve_until(self, stopping):
         while not stopping():

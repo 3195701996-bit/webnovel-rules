@@ -248,8 +248,8 @@ class MobileRuntime:
             print("[mobile] 图片通道独立: 127.0.0.1:%d（API: %d）"
                   % (self.image_port, port), flush=True)
         except ImportError:
-            from werkzeug.serving import make_server
-            srv = make_server(self.host, port, wsgi_app, threaded=True)
+            from server.http_binding import make_threaded_server
+            srv = make_threaded_server(self.host, port, wsgi_app)
             self.wsgi = "werkzeug"
             print("[mobile] 未安装 waitress，回落到 werkzeug 开发服务器"
                   "（发行版必须用 waitress）", flush=True)

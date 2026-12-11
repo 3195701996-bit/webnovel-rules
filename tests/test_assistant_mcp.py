@@ -111,7 +111,12 @@ def test_browser_owner_and_standard_client_isolate_versions_and_note_revisions(o
         assert cmd("call", name="search_library")["failed"]
 
 
-def test_metadata_only_expiry_host_origin_and_shutdown(owner):
+@pytest.mark.parametrize("reverse_dns_available", [True, False])
+def test_metadata_only_expiry_host_origin_and_shutdown(owner, monkeypatch, reverse_dns_available):
+    if not reverse_dns_available:
+        def no_reverse_lookup(*args, **kwargs):
+            raise AssertionError("Local assistant must not need reverse DNS")
+        monkeypatch.setattr("socket.getfqdn", no_reverse_lookup)
     key = add(owner, "潮汐", "局部采样。")
     mark(owner, key, "局部", "只给自己")
     row, = assistant_scope.library().values()

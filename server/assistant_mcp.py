@@ -12,6 +12,7 @@ from wsgiref.simple_server import make_server, WSGIRequestHandler, WSGIServer
 from werkzeug.wrappers import Request, Response
 
 from server import assistant_scope
+from server.http_binding import bind_without_reverse_dns
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 QUERY = {"type": "string", "maxLength": 200}
@@ -30,6 +31,10 @@ _active = None
 
 class LocalServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
+
+    def server_bind(self):
+        bind_without_reverse_dns(self)
+        self.setup_environ()
 
 
 class QuietHandler(WSGIRequestHandler):

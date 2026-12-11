@@ -212,7 +212,7 @@ class RuntimeController:
         """创建唯一的 HTTP 服务（可选）与受管工作线程。
 
         server: auto | waitress | werkzeug  —— auto 时 mobile 用 waitress、桌面用 werkzeug
-        wsgi_app 为 None 时只启动工作线程（桌面由 app.run 自己托管 HTTP）。
+        wsgi_app 为 None 时只启动工作线程（桌面由 CLI 宿主托管 HTTP）。
         """
         with self._lock:
             if self._state in (STATE_READY, STATE_STARTING):
@@ -232,7 +232,7 @@ class RuntimeController:
                 self._serve(wsgi_app, host, port, kind, blocking)
                 self._http_mode = "runtime"
             else:
-                # 宿主自己托管 HTTP（桌面 main() 用 app.run）：状态机仍要如实置 READY，
+                # 宿主自己托管 HTTP：状态机仍要如实置 READY，
                 # 否则 /api/health 会一直显示 starting（实测发现的假状态）
                 self._http_mode = "external"
                 self._host, self._port = host, port
@@ -304,8 +304,8 @@ class RuntimeController:
                 self._host = host
                 self._port = getattr(srv, "effective_port", None) or port
             else:
-                from werkzeug.serving import make_server as _make
-                srv = _make(host, port or 0, wsgi_app, threaded=True)
+                from server.http_binding import make_threaded_server
+                srv = make_threaded_server(host, port or 0, wsgi_app)
                 self._host, self._port = host, srv.server_port
         except BaseException as e:
             raise RuntimeError(

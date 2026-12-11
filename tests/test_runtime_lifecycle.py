@@ -175,7 +175,12 @@ def _mk_app():
     return a
 
 
-def test_serve_and_stop_closes_port():
+@pytest.mark.parametrize("reverse_dns_available", [True, False])
+def test_serve_and_stop_closes_port(monkeypatch, reverse_dns_available):
+    if not reverse_dns_available:
+        def no_reverse_lookup(*args, **kwargs):
+            raise AssertionError("Runtime listener must not need reverse DNS")
+        monkeypatch.setattr(socket, "getfqdn", no_reverse_lookup)
     c = RuntimeController(name="t", logger=lambda *a: None)
     c.register_worker("task-watchdog", _dummy_worker)
     c.start(wsgi_app=_mk_app(), host="127.0.0.1", port=0, server="werkzeug",
