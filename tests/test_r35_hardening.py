@@ -7,8 +7,11 @@
   3. app._host_allowed / _same_origin_ok       CSRF + DNS rebinding
   4. main() 条件默认 host
 """
+from contextlib import contextmanager
 import os
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -344,16 +347,22 @@ def test_login_page_reachable_when_auth_on(client, auth_on):
 # ══════════════════════════════════════════════
 
 def _run_main_capture_host(app_mod, monkeypatch, argv, auth_enabled):
-    """执行 main() 但拦截 app.run，返回实际绑定的 host"""
+    """记录 main() 传给桌面 HTTP 宿主的地址和端口。"""
+    from server import cli_http
+
     captured = {}
 
-    def _fake_run(host=None, port=None, **kw):
-        captured["host"] = host
-        captured["port"] = port
+    @contextmanager
+    def fake_server(host, port, application):
+        captured.update(host=host, port=port)
+        yield SimpleNamespace(server_port=port, serve_until=lambda stopping: None)
 
+    runtime = Mock(spec_set=["start", "stop"])
+    runtime.start.return_value = {"state": app_mod._runtime_mod.STATE_READY, "workers": []}
+    monkeypatch.setattr(app_mod, "_RUNTIME", runtime)
+    monkeypatch.setattr(cli_http, "DesktopHTTPServer", fake_server)
     monkeypatch.setattr(app_mod, "_auth_enabled", auth_enabled)
-    monkeypatch.setattr(app_mod.app, "run", _fake_run)
-    monkeypatch.setattr(app_mod._manga_dl, "load", lambda: None)
+    monkeypatch.setenv("PORT", "0")  # main() 写入的预热端口随用例恢复。
     monkeypatch.setattr(sys, "argv", ["app.py"] + argv)
     app_mod.main()
     return captured
