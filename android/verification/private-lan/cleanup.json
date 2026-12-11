@@ -1,0 +1,14 @@
+{
+  "private_lan_java_stopped": true,
+  "provider_TCP_refused": true,
+  "qa_and_test_removed_from_phone_user0": true,
+  "owned_emulator_stopped": true,
+  "daily_package": "com.webnovel.mobile",
+  "daily_version": "3.0.0",
+  "daily_version_code": 179,
+  "daily_uninstalled_or_cleared": false,
+  "system_CA_installed": false,
+  "VPN_changed": false,
+  "created_USB_reverse": false,
+  "owned_debug_forwards_absent": true
+}

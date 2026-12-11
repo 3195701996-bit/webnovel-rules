@@ -2,9 +2,10 @@ package com.webnovel.mobile
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 
 /** On a tablet the information is in a separate scrolling pane from the chapter list. */
-internal fun ComposeContentTestRule.novelInfoNode(target: SemanticsMatcher): SemanticsNodeInteraction {
+internal fun ComposeTestRule.novelInfoNode(target: SemanticsMatcher): SemanticsNodeInteraction {
     val catalog = hasTestTag("book_detail_list")
     waitUntil(30_000) { onAllNodes(catalog).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
     val info = hasTestTag("novel_detail_info")

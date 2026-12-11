@@ -6,8 +6,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.chaquo.python.Python
 import com.chaquo.python.PyObject
 import java.io.File
@@ -24,7 +26,7 @@ import org.junit.Test
 /** Actual independent HTTPS OPDS producer, then a new process with that producer stopped.
  * Only disposable QA-package files are used; no trust roots or daily reader data are changed. */
 class PrivateOpdsDeviceTest {
-    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule val ui = createEmptyComposeRule()
     private val inst get() = InstrumentationRegistry.getInstrumentation()
     private val ctx get() = inst.targetContext
     private val phase get() = InstrumentationRegistry.getArguments().getString("privateOpds")
@@ -32,6 +34,7 @@ class PrivateOpdsDeviceTest {
     private lateinit var ep: EngineEndpoint
     private lateinit var fixture: JSONObject
     private var tlsScope: PyObject? = null
+    private lateinit var host: MainActivity
     private val marker get() = File(ctx.filesDir, "private-opds-proof.json")
 
     @Before fun dedicated() {
@@ -40,6 +43,10 @@ class PrivateOpdsDeviceTest {
         val file = File(ctx.cacheDir, "private-opds-fixture.json")
         check(file.isFile) { "Provision the isolated producer fixture first" }
         fixture = JSONObject(file.readText())
+        val launch=inst.uiAutomation.executeShellCommand("am start -W -n ${ctx.packageName}/com.webnovel.mobile.MainActivity")
+        val output=android.os.ParcelFileDescriptor.AutoCloseInputStream(launch).bufferedReader().use { it.readText() }
+        check(!output.contains("Error:")) { output }
+        resumedHost()
         ep = runBlocking { (gateway.connect() as EngineState.Ready).endpoint }
         if (phase != "cold") {
             val ca = File(ctx.cacheDir, "private-opds-authority.pem")
@@ -61,18 +68,35 @@ class PrivateOpdsDeviceTest {
                 ssl.create_default_context = fixture_context
                 endpoint = urlsplit(url)
                 with socket.create_connection((endpoint.hostname, endpoint.port), timeout=5) as raw:
+                    if endpoint.hostname.replace('.', '').isdigit():
+                        assert raw.getpeername()[0] == endpoint.hostname
                     with fixture_context().wrap_socket(raw, server_hostname=endpoint.hostname) as tls:
                         assert tls.getpeercert()
             """.trimIndent(),scope["__dict__"])
         }
-        wait(hasTestTag("nav_shelf"))
+        wait(hasTestTag("nav_shelf") or hasTestTag("manga_pages") or hasTestTag("manga_pager"))
+        if(ui.onAllNodesWithTag("nav_shelf").fetchSemanticsNodes().isEmpty()) {
+            ui.tapReaderCenterAndShowControls()
+            wait(hasContentDescription("返回") and hasClickAction()).performClick()
+            wait(hasTestTag("nav_shelf") or hasTestTag("manga_detail_list"))
+        }
+        root()
         println("OPDS084 ready phase=$phase")
     }
 
     @After fun close() {
         tlsScope?.let { Python.getInstance().getModule("ssl").put("create_default_context",it["original_factory"]) }
-        ui.activityRule.scenario.close()
+        if(::host.isInitialized) ui.runOnUiThread { host.finishAndRemoveTask() }
         gateway.close()
+    }
+
+    private fun resumedHost(previous: MainActivity? = null) {
+        ui.waitUntil("Owned OPDS activity resumed",30_000) {
+            ui.runOnUiThread {
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<MainActivity>().firstOrNull { it !== previous }?.also { host=it } != null
+            }
+        }
     }
 
     private fun wait(matcher: SemanticsMatcher): SemanticsNodeInteraction {
@@ -111,7 +135,10 @@ class PrivateOpdsDeviceTest {
             ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() ||
                 ui.onAllNodesWithText("书架还是空的").fetchSemanticsNodes().isNotEmpty()
         }
-        if (ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()) click("已缓存")
+        if (ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()) {
+            click("已缓存")
+            wait(hasTestTag("shelf_cached_list")).performScrollToNode(hasText("在线书目"))
+        }
         click("在线书目")
         // Returning to the shelf may restore the previous catalog location.
         // Navigate its visible back stack instead of clicking a background shelf action.
@@ -171,7 +198,9 @@ class PrivateOpdsDeviceTest {
         if(second) page(Triple(1f,.647f,0f))
         ui.tapReaderCenterAndShowControls()
         if(!second) {
-            wait(hasTestTag("reader_progress_slider")).performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+            // Material returns false for an already-selected value. Actual
+            // first-page pixels below prove the position in either case.
+            wait(hasTestTag("reader_progress_slider")).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
             page(Triple(0f,.502f,.502f))
             wait(hasTestTag("reader_progress_slider")).performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
             page(Triple(1f,.647f,0f))
@@ -244,7 +273,9 @@ class PrivateOpdsDeviceTest {
             } else {
                 catalog(); click("修改连接"); click("API 密钥")
                 ui.onNodeWithTag("opds_private_secret").performTextReplacement("not-saved-across-rotation")
-                ui.activityRule.scenario.recreate()
+                val previous=host
+                ui.runOnUiThread { previous.recreate() }
+                resumedHost(previous)
                 wait(hasTestTag("opds_private_secret")).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
                 ui.onNodeWithTag("opds_private_secret").performScrollTo().performTextReplacement(fixture.getString("first"))
                 ui.onNodeWithTag("opds_private_secret").performImeAction()

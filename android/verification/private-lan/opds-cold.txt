@@ -1,0 +1,23 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PrivateOpdsDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.PrivateOpdsDeviceTest:
+INSTRUMENTATION_STATUS: test=realProviderImportRotationAndOfflineProcessRestart
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PrivateOpdsDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=realProviderImportRotationAndOfflineProcessRestart
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 5.683
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

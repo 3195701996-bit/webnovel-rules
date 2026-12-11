@@ -1,0 +1,12 @@
+{
+  "cbz": {
+    "actual_sha256": "1f0b1fc206142d5585890525142b45533179282eea0cfe3afbaeebe003294da5",
+    "producer_sha256": "1f0b1fc206142d5585890525142b45533179282eea0cfe3afbaeebe003294da5",
+    "matches": true
+  },
+  "epub": {
+    "actual_sha256": "ab90802788cc3d90cd44f1fc8652d7f71b54714824062929c79c127fa2da001a",
+    "producer_sha256": "ab90802788cc3d90cd44f1fc8652d7f71b54714824062929c79c127fa2da001a",
+    "matches": true
+  }
+}

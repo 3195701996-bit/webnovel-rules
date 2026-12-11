@@ -40,4 +40,6 @@ Web 和 Android 从「书架 → 在线书目 → 添加私人书目」连接自
 
 测试服务使用独立生成的测试 CA，仅测试进程信任；不安装系统根证书、不关闭 TLS 验证。QA 认证材料只存在临时服务与独立测试包缓存，不写入仓库。服务启动工具为 `tests/private_opds_service.py`，服务集成测试需要显式设置 `WR_PRIVATE_OPDS_FIXTURE_JSON`，没有真实生产者时会跳过，不计为通过。
 
-Android iQOO 已完成同一 QA 包的三个独立阶段：实际 HTTPS 取回 CBZ/EPUB；关闭服务并强停后，在新进程核对原页 `2/3`、画面中心橙色和小说第二章；恢复服务后旋转编辑、改用实际 API 密钥、确认连接修订及移除后本地回读。两份原件摘要一致。实际地址为 USB reverse 到手机回环地址，实体 Wi-Fi 局域网及公网书库组合另验。完整命令、源码与已安装 APK 摘要、失败记录和截图见[真机验证](../../android/verification/084-private-opds/README.md)。专项结果不替代 4.0.0 最终冻结验收。
+Android iQOO 第一轮完成三个独立阶段：实际 HTTPS 取回 CBZ/EPUB；关闭服务并强停后，在新进程核对原页 `2/3`、画面中心橙色和小说第二章；恢复服务后重建编辑页面、改用实际 API 密钥、确认连接修订及移除后本地回读。两份原件摘要一致。第一轮地址为 USB reverse 到手机回环地址，完整记录见[早期真机验证](../../android/verification/084-private-opds/README.md)。
+
+随后已在实际 WLAN 上以独立 HTTPS Komga 重新完成三阶段，各 1 项通过、无跳过，没有 USB reverse。连接移除后另用 ADB 读取两份原件，与提供器 SHA-256 逐一匹配。同一主 APK 也完成公网 Wolne Lektury 的检索、完整 EPUB 导入与本地正文核对。最终构建、失败记录、页面重建和截图见[实体局域网与公网验证](../../android/verification/private-lan/README.md)。专项结果不替代 4.0.0 最终冻结验收。

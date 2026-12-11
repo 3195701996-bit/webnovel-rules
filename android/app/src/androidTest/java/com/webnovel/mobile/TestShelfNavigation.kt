@@ -96,7 +96,7 @@ internal fun ComposeTestRule.focusMangaReaderCanvas(pageTag: String) {
     waitUntil(5000) { onAllNodes(canvas and isFocused()).fetchSemanticsNodes().isNotEmpty() }
 }
 
-internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openCachedNovel(title: String) {
+internal fun ComposeTestRule.openCachedNovel(title: String) {
     openCachedShelf()
     val shelf = hasTestTag("shelf_cached_list")
     val book = hasText(title)

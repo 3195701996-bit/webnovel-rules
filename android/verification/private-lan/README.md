@@ -17,7 +17,8 @@
 | [最终重连](native-reconnect.txt) / [服务器独立回查](server-accepted.json) | 新进程恢复第 3 页与 `3/3`，实际服务器确认第 3 页已读完，第二卷仍无已读记录。更新为另一把实际 API 密钥；取消移除后连接保留，确认移除后消失；本地仍显示第 3 页，六份文件摘要不变。 |
 | [Android 单元测试](unit.json) | 330 通过、0 失败、0 跳过，含完整／部分末图、空占位及章尾边界。 |
 | [API 36 阅读与预读回归](native-regression.txt) | 同一最终主 APK 上 18 项通过、无跳过，覆盖阅读页切换／重建、离线阅读、连续与翻页、窗口内预读和取消。需分阶段执行的偏好冷启动用例不混在本次选择中。 |
-| [私人 OPDS 原件](opds-original-proof.json) | 手机此前获取的原始 CBZ 与本次 LAN 提供器文件 SHA-256 相同。完整 OPDS 公网取书仍单列验收。 |
+| [私人 OPDS 三阶段](opds-seed.txt) / [断源](opds-cold.txt) / [重连](opds-reconnect.txt) | 各 1 项通过，无跳过。Basic 错误凭据拒绝后从实际 LAN 导入 CBZ、EPUB；停服务并强停后新进程续读漫画第 2 页和小说第二章；改用实际 API 密钥并重建编辑页面，未提交凭据清空、修订号正确，移除后本地读回。 |
+| [私人 OPDS 最终原件](opds-accepted-originals.json) | 在连接已移除后，另用 ADB 直接读取手机两份原件，SHA-256 与实际提供器逐一匹配。[此前旁证](opds-original-proof.json)保留。 |
 | [当前公网实取](public-device.txt) | 同一 iQOO 候选包在前台搜索 Wolne Lektury 的《Latarnik》，导入完整 EPUB 并从本地章节核对波兰语正文，1 项通过、无跳过。[电脑当次请求](public-host-current.json)另有三个目录解析成功，Unglue.it 在 8 秒预算内超时。此前 502 不能继续当作当前结论，也不将目录解析单独算作取书通过。 |
 
 ## 无效诊断与脚本修正
@@ -38,7 +39,11 @@
 
 另查 Web 的 `templates/manga_reader.html::currentPage`：它使用显式选页定位、35% 视口锚点及文档末尾判定。本次生产修改限定 Android，正式冻结仍须复验双端。
 
-最终三个阶段各 1 项通过，无跳过；全程使用同一最终主 APK 与测试 APK。以上是专项验收，不代替正式包全量回归和用户书库升级。工具清理回执在清理后补记。
+家庭书库三个阶段与公网使用 [build-receipt.json](build-receipt.json)，私人 OPDS 三阶段使用 [opds-build-receipt.json](opds-build-receipt.json)；两组主 APK 相同，测试 APK 分别核对。私人 OPDS 同样改用手动生命周期启动，页面重建仍由实际 `Activity.recreate()` 完成，未用假密码字段替代。测试导航辅助方法只放宽到它实际使用的 `ComposeTestRule` 接口，操作和定位断言保留。
+
+[早期私人 OPDS 脚本](opds-before-noop-fix.txt)把滑杆保持原值返回 false 当作失败，现保持实际原图断言，不把无变化认作错误。[带残留阅读页的启动](opds-before-fresh-seed.txt)在页面尚未就绪时点中央，本次最终三阶段从单独的 QA 初始状态依次执行，不借用该失败作通过证据。以上是专项验收，不代替正式包全量回归和用户书库升级。
+
+[清理回执](cleanup.json)：独立 Java 服务及本次模拟器已关闭，手机 owner 0 的 QA 与测试包已卸载，所建调试转发不再存在。日常应用仍为 3.0.0 / code 179，没有卸载或清除其数据。
 
 ![重连后的实际服务器进度](home-server-progress.png)
 ![移除连接后本地第 3 页](home-removed-local-page3.png)

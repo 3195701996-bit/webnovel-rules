@@ -1,0 +1,13 @@
+{
+  "base": "3b195b228c52ee52b3ab5d17673f34d6207e40b3",
+  "installed_sha256": {
+    "com.webnovel.mobile.inboxqa": "07e993f456d27da3569cb61a570159a7b4be71de44fd6a07b7097a307ce15267",
+    "com.webnovel.mobile.inboxqa.test": "fa039bbb0c570e2b4163274e8287d77c81dc99de04ca6b93fc1e5b1e8d906e3a"
+  },
+  "source_sha256": {
+    "android/app/src/androidTest/java/com/webnovel/mobile/PrivateOpdsDeviceTest.kt": "9bd52f1996919ea2550b8e9737d04c2644689003020711a8a9a560f891207cce",
+    "android/app/src/androidTest/java/com/webnovel/mobile/NovelDetailNavigation.kt": "5d6b0986c143e8ea698eacacc2390165f1bc5694841fd433f7c5b76eb799ac83",
+    "android/app/src/androidTest/java/com/webnovel/mobile/TestShelfNavigation.kt": "604b25cc8839c2cfd0889fccaeb5aabcf8ddf593787f89aa3366c8fe93030165"
+  },
+  "transport": "actual phone WLAN, no reverse"
+}
