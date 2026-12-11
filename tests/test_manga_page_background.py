@@ -147,7 +147,8 @@ def test_anchor_and_unreadable_edges(reader, mode, width):
     body = page.locator("body")
     expect(body).to_have_css("background-color", RED)
     if mode == "scroll":
-        page.locator('.img-wrap[data-idx="1"]').scroll_into_view_if_needed()
+        page.mouse.move(width / 2, 300)
+        page.mouse.wheel(0, 900)
     elif mode == "paged":
         page.locator(".page-view").get_by_role("button", name="下一页", exact=True).click()
     else:

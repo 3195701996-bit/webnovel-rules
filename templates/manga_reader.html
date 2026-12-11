@@ -996,6 +996,17 @@ window.addEventListener('scroll', () => {
 window.addEventListener('wheel', () => { if (_locateY >= 0) _userMoved = true; }, {passive:true});
 window.addEventListener('touchmove', () => { if (_locateY >= 0) _userMoved = true; }, {passive:true});
 let _readerResizeTimer = null;
+function cancelReaderResizeCorrection() {
+  if (_readerResizeTimer !== null) clearTimeout(_readerResizeTimer);
+  _readerResizeTimer = null;
+}
+window.addEventListener('wheel', cancelReaderResizeCorrection, {passive:true});
+window.addEventListener('touchmove', cancelReaderResizeCorrection, {passive:true});
+window.addEventListener('keydown', event => {
+  if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key) &&
+      !readerNavigationCovered() && !event.target?.closest?.('input,textarea,select,[contenteditable=true]'))
+    cancelReaderResizeCorrection();
+});
 window.addEventListener('resize', () => {
   // 滚动阅读的图像宽高会随旋转/窗口尺寸变化而重新排版；保留 resize 前
   // 进度条所代表的页码，避免 scrollY 不变却漂到另一页，并把漂移误存为进度。

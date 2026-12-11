@@ -33,9 +33,20 @@ def select_word(page, text, shortcut=False):
     # Find the actual glyph, not the middle of the full-width paragraph box.
     p = page.locator("#paper .body p").filter(has_text=text).first
     p.scroll_into_view_if_needed()
+    page.evaluate('document.fonts.ready')
     xy = p.evaluate("""p => { const r=document.createRange(); r.selectNodeContents(p);
          const b=r.getBoundingClientRect(); return [b.left+b.width/2,b.top+b.height/2]; }""")
-    page.mouse.dblclick(*xy)
+    if len(text) == 1:
+        # Word segmentation for a lone Han character varies across host OSes.
+        # Select that actual glyph with a native drag, without assigning a Range.
+        box = p.evaluate("""p => { const r=new Range(); r.selectNodeContents(p);
+            const b=r.getBoundingClientRect(); return {left:b.left,right:b.right,y:b.top+b.height/2}; }""")
+        page.mouse.move(box['left'] + 1, box['y'])
+        page.mouse.down()
+        page.mouse.move(box['right'] - 1, box['y'], steps=5)
+        page.mouse.up()
+    else:
+        page.mouse.dblclick(*xy)
     expect(page.locator("#dictionary-selection")).to_be_visible()
     assert page.evaluate("getSelection().toString().trim()") == text
     if shortcut:

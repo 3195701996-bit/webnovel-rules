@@ -1190,7 +1190,7 @@ def main():
     # 预热线程按实际端口自调 API（原硬编码 8766，换端口后预热静默失效）
     os.environ['PORT'] = str(args.port)
     # 显式生命周期：initialize（事务/任务恢复）→ 受管工作线程 → 状态置 READY。
-    # HTTP 由 Flask 的 app.run 托管（http_mode=external），控制器如实记录该事实。
+    # HTTP 由 CLI 的 WSGI 宿主托管（http_mode=external）。
     _st = _RUNTIME.start(wsgi_app=None, host=args.host, port=args.port,
                          start_workers=True)
     if _st.get("state") == _runtime_mod.STATE_FAILED:
@@ -1204,8 +1204,20 @@ def main():
         print("未启用访问鉴权，当前仅允许本机访问书库。远程访问请配置 WR_AUTH_PASSWORD。", flush=True)
 
     print(f"📚 webnovel_rules 启动: http://{args.host}:{args.port}")
-    app.run(host=args.host, port=args.port, debug=args.debug,
-            threaded=True, use_reloader=False)
+    try:
+        if args.debug:
+            app.run(host=args.host, port=args.port, debug=True,
+                    threaded=True, use_reloader=False)
+        else:
+            # Werkzeug's development server performs getfqdn during bind. A
+            # stalled reverse resolver must not prevent a local library starting.
+            from waitress import serve
+            serve(app, host=args.host, port=args.port, threads=16,
+                  trusted_proxy=None, clear_untrusted_proxy_headers=False)
+            # Preserve raw forwarded headers: the application rejects them for
+            # unauthenticated access rather than trusting a proxy by accident.
+    finally:
+        _RUNTIME.stop('cli_exit')
 
 
 if __name__ == "__main__":

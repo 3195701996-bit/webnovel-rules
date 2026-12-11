@@ -45,7 +45,7 @@ def test_settings_focus_scroll_does_not_replace_reading_position(novel, width, t
     expect(page.locator('#m-sheet')).to_be_visible()
     writes = []
     page.on('request', lambda r: writes.append(r.post_data_json)
-            if r.url.endswith('/progress') and r.request.method == 'POST' else None)
+            if r.url.endswith('/progress') and r.method == 'POST' else None)
     # Some native focus/scroll combinations move the background document while
     # this fixed panel is open. Reproduce that movement independently of fonts.
     page.evaluate('window.scrollBy({top:innerHeight,behavior:"instant"})')

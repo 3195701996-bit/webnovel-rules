@@ -1,6 +1,7 @@
 # ── 核心运行时（Web 服务 + 规则引擎）──
 # 版本同时给出下限与上限：无 lockfile 时防止主版本跳跃引入破坏性变更
 flask>=3.0,<4
+waitress==3.0.2        # Desktop CLI and Android use the same bounded WSGI server.
 cloudscraper>=1.2.71,<2
 requests>=2.31,<3
 lxml>=5.0,<7           # 同时提供 lxml.cssselect（规则引擎 CSS 选择器）

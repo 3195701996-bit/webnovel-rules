@@ -1438,7 +1438,8 @@ let translationOrigin, settingsOrigin;
 document.getElementById('translation-open').onclick = () => {
   const ch = displayedChapter;
   if (!ch?.downloaded || !ch.url || !ch.revision) { toast('请先打开可定位的本地章节'); return; }
-  const anchor = settingsOrigin?.ch === ch ? settingsOrigin.anchor : readerLayout.capture();
+  const anchor = settingsOrigin?.ch === ch && settingsOrigin.intent === jumpIntent
+    ? settingsOrigin.anchor : readerLayout.capture();
   translationOrigin = {ch, anchor};
   savePos();
   document.getElementById('m-mask').click();
@@ -1637,7 +1638,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   mode.value = settings.mode === 'paged' ? 'paged' : 'scroll';
   mode.onchange = () => { settings.mode = mode.value; applySettings(true); };
   function applySettings(keepPosition = false) {
-    const anchor = keepPosition ? (settingsOrigin?.ch === displayedChapter
+    const anchor = keepPosition ? (settingsOrigin?.ch === displayedChapter && settingsOrigin.intent === jumpIntent
       ? settingsOrigin.anchor : readerLayout.reflowPosition()) : null;
     readerLayout.setMode(mode.value);
     for (const select of typeSettings) {
@@ -1682,7 +1683,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   function toggleSheet(open, trigger) {
     if (open) {
       ++jumpIntent;
-      settingsOrigin = {ch:displayedChapter, anchor:readerLayout.capture()};
+      settingsOrigin = {ch:displayedChapter, intent:jumpIntent, anchor:readerLayout.reflowPosition()};
     }
     const s = $m('#m-sheet'), mask = $m('#m-mask');
     if (s) s.classList.toggle('open', open);
@@ -1690,7 +1691,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     if (s) s.setAttribute('aria-hidden', String(!open));
     if (mask) mask.setAttribute('aria-hidden', String(!open));
     if (!open) {
-      if (settingsOrigin?.ch === displayedChapter && settingsOrigin.anchor)
+      if (settingsOrigin?.ch === displayedChapter && settingsOrigin.intent === jumpIntent && settingsOrigin.anchor)
         readerLayout.place(settingsOrigin.anchor);
       settingsOrigin = null;
     }

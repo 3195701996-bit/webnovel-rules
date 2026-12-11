@@ -217,6 +217,10 @@ function bindNovelReadingGuide(layout, onNavigate) {
     paint();
   }
   window.addEventListener('resize', reflow);
+  // Revealing sticky controls changes the usable reading edge. Keep the
+  // chosen line instead of letting the resulting scroll select its successor.
+  new MutationObserver(reflow).observe(document.body,
+    {attributes:true, attributeFilter:['data-novel-tools-hidden']});
   paper.addEventListener('load', syncScroll, true);
   new MutationObserver(() => {
     if (body && !body.isConnected) prepare(); // A retry or missing chapter replaced the text.
