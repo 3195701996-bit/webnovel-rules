@@ -46,29 +46,47 @@ def snapshot(page, name):
         page.screenshot(path=str(Path(directory) / (name + ".png")))
 
 
-def contrast(page, foreground, background):
-    # Measure the colors painted by the cascade, including CSS color-mix().
-    colors = page.evaluate("""async ([fg,bg]) => {
-      // Sample a rendered frame after a scheme switch or detail navigation.
-      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+def rgba_pairs(page, css_pairs):
+    # Convert the captured CSS strings, including color-mix() and interpolation in Oklab.
+    return page.evaluate("""pairs => {
       const ctx = document.createElement('canvas').getContext('2d');
-      return [getComputedStyle(document.querySelector(fg)).color,
-              getComputedStyle(document.querySelector(bg)).backgroundColor].map(color => {
+      return pairs.map(pair => pair.map(color => {
         ctx.clearRect(0, 0, 1, 1);
         ctx.fillStyle = color;
         ctx.fillRect(0, 0, 1, 1);
         return [...ctx.getImageData(0, 0, 1, 1).data];
-      });
-    }""", [foreground, background])
+      }));
+    }""", css_pairs)
+
+
+def scheme_colors(page, pairs, theme, sample):
+    # Capture the cascade in the same renderer task that observes the edition and scheme.
+    styles = page.wait_for_function("""({pairs, theme, sample}) => {
+      const panel = document.querySelector('#shell-main[data-cover-accent] .manga-head');
+      if (!panel) return false;
+      const style = getComputedStyle(panel);
+      const dark = theme === 'dark';
+      const tone = style.getPropertyValue(dark ? '--cover-light' : '--cover-ink').trim();
+      if (matchMedia('(prefers-color-scheme: dark)').matches !== dark ||
+          style.getPropertyValue('--cover-sample').trim() !== sample ||
+          !tone || style.getPropertyValue('--accent').trim() !== tone) return false;
+      return pairs.map(([fg, bg]) => [
+        getComputedStyle(document.querySelector(fg)).color,
+        getComputedStyle(document.querySelector(bg)).backgroundColor,
+      ]);
+    }""", arg={"pairs": pairs, "theme": theme, "sample": sample}).json_value()
+    return rgba_pairs(page, styles)
+
+
+def assert_contrast(pair, colors):
     lumas = []
     for r, g, b, alpha in colors:
-        assert alpha == 255, colors
+        assert alpha == 255, (pair, colors)
         linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
                   for v in (r / 255, g / 255, b / 255)]
         lumas.append(sum(x * w for x, w in zip(linear, (0.2126, 0.7152, 0.0722))))
     ratio = (max(lumas) + 0.05) / (min(lumas) + 0.05)
-    assert ratio >= 4.5, (foreground, colors, ratio)
-    return ratio
+    assert ratio >= 4.5, (pair, colors, ratio)
 
 
 @pytest.mark.parametrize("width", [1180, 360])
@@ -124,24 +142,18 @@ def test_editions_keyboard_contrast_and_reader_independence(libraries, reader_br
         button = "#continue-btn" if index == 2 else "#read-btn"
         expect(page.locator(button)).to_be_enabled()
         expect(page.locator(button)).not_to_have_css("background-color", fixed)
+        pairs = [("#title", ".manga-head"), (button, button)]
+        if index < 2:
+            pairs.append(("#sub", ".manga-head"))
+        else:
+            pairs.append((".op-fav", ".op-fav"))
         surfaces = []
         for theme in ("light", "dark"):
             page.emulate_media(color_scheme=theme)
-            # CDP acknowledges the emulation before the renderer switches media rules.
-            page.wait_for_function("""dark => {
-              const panel = document.querySelector('.manga-head');
-              const style = getComputedStyle(panel);
-              return matchMedia('(prefers-color-scheme: dark)').matches === dark &&
-                style.getPropertyValue('--accent').trim() === style.getPropertyValue(
-                  dark ? '--cover-light' : '--cover-ink').trim();
-            }""", arg=theme == "dark")
-            surfaces.append(page.locator(".manga-head").evaluate("e => getComputedStyle(e).backgroundColor"))
-            contrast(page, "#title", ".manga-head")
-            if index < 2:
-                contrast(page, "#sub", ".manga-head")
-            contrast(page, button, button)
-            if index == 2:
-                contrast(page, ".op-fav", ".op-fav")
+            colors = scheme_colors(page, pairs, theme, sample)
+            surfaces.append(tuple(colors[0][1]))
+            for pair, pixels in zip(pairs, colors, strict=True):
+                assert_contrast(pair, pixels)
             assert mode.locator("..").bounding_box()["height"] >= 44
             assert mode.evaluate("e => e.getBoundingClientRect().right <= innerWidth")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -168,6 +180,32 @@ def test_editions_keyboard_contrast_and_reader_independence(libraries, reader_br
     expect(mode).not_to_be_checked()
     expect(primary).to_have_css("background-color", fixed)
     assert not errors
+
+
+@pytest.mark.parametrize("comic", ["local"], indirect=True)
+def test_reduced_motion_applies_cover_without_a_transparent_frame(reader_browser, comic):
+    _, _, detail = comic
+    base, page = reader_browser
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.emulate_media(color_scheme="light", reduced_motion="reduce")
+    page.goto(base + detail)
+    expect(page.locator("#continue-btn")).to_be_enabled()
+    panel = page.locator(".manga-head")
+    expect(panel).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    # Capture the first computed style after the real cover decode publishes the palette.
+    page.evaluate("""() => {
+      const root = document.querySelector('#shell-main');
+      const panel = root.querySelector('.manga-head');
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        window.firstCoverColors = [getComputedStyle(panel.querySelector('.title')).color,
+                                   getComputedStyle(panel).backgroundColor];
+      });
+      observer.observe(root, {attributes:true, attributeFilter:['data-cover-accent']});
+    }""")
+    page.get_by_role("radio", name="跟随封面").check()
+    first = page.wait_for_function("window.firstCoverColors").json_value()
+    assert_contrast(("#title", ".manga-head"), rgba_pairs(page, [first])[0])
 
 
 def test_retry_only_reads_saved_novel_cover(libraries, reader_browser, monkeypatch):

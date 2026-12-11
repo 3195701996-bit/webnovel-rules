@@ -39,3 +39,9 @@
     color:var(--text-primary); background:color-mix(in srgb,var(--cover-sample) 12%,#192128);
   }
 }
+@media (prefers-reduced-motion:reduce) {
+  /* The shared reduced-motion duration still interpolates colors for one frame. */
+  #shell-main[data-cover-accent] :is(.manga-head, .manga-head *, .fn-continue, .op-fav) {
+    transition-property:none;
+  }
+}
