@@ -45,6 +45,7 @@ class PublicCatalogTest {
     @Test fun publicOpdsDownloadsAndReopens(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
         val title = "Rinconete y Cortadillo"
         val author = "Miguel de Cervantes Saavedra"
         val epubUrl = "https://www.textos.info/miguel-de-cervantes-saavedra/rinconete-y-cortadillo/epub"
@@ -103,6 +104,7 @@ class PublicCatalogTest {
                 waitForText("Textos más populares / página 2")
                 runOnIdle { assertTrue("翻页不应打开或导入任何作品", opened.isEmpty()) }
             }
+            foregroundLiveCandidate()
             assertEquals("浏览热门榜和翻页不能改变本地书库", before, localKeys())
 
             val root = post("browse", JSONObject().put("url", "https://www.textos.info/catalogo.atom"))
@@ -280,6 +282,7 @@ class PublicCatalogTest {
     private fun verifyCatalogEpub(host: String, title: String, search: Boolean): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
         val gateway = EngineGateway(ctx)
         check(gateway.connect() is EngineState.Ready)
         val port = gateway.currentEndpoint()!!.port
@@ -325,6 +328,7 @@ class PublicCatalogTest {
     @Test fun publicOpdsComicHasLocalPages(): Unit = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
+        foregroundLiveCandidate()
         val gateway = EngineGateway(ctx)
         check(gateway.connect() is EngineState.Ready)
         val ep = gateway.currentEndpoint()!!

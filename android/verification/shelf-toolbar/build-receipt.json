@@ -1,0 +1,19 @@
+{
+  "base": "55c2b16934461f0f6191f7a2705d9d79aa0aa82c",
+  "date": "2026-12-11",
+  "package": "com.webnovel.mobile.inboxqa",
+  "device": "ReaderAudit_API36 / emulator-5554",
+  "sha256": {
+    "engine/opds.py": "e6f6c6fb03518bb60d56e1b309ca9e77ae3ec99bc99997e66926f4fdef4e25d4",
+    "engine/manga/private_archive.py": "b98466f5bde958d2128d0537d89ab597f5e5a40a00249f68e9eeae0015f4e1ae",
+    "android/app/src/main/java/com/webnovel/mobile/MainActivity.kt": "454c66fb5b1f59919c19a715aa4840f34b65b1d3009d75571df908dc5b87b930",
+    "android/app/src/main/java/com/webnovel/mobile/ReaderRootScaffold.kt": "7e8df08f6396c9b6a49f241b10c0f5fc7b2d989c3a2d1c6f7bd1c61110861d4d",
+    "android/app/src/main/java/com/webnovel/mobile/ShelfToolbarActions.kt": "b2b21136a6d7bb5c5a6d7778009203c3a678fe6690e7d9015ded59198b6b9a5b",
+    "android/app/build/outputs/apk/debug/app-debug.apk": "aa5863d29b62fd9d13e3ffd44ef6df878e198618a80d94acd20b954ab83a3a7e",
+    "android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk": "54d8b17e081ad89f28fd86a82bd73d2eccddef92a59f2b23da53314ef01324ab"
+  },
+  "installed_sha256": {
+    "com.webnovel.mobile.inboxqa": "aa5863d29b62fd9d13e3ffd44ef6df878e198618a80d94acd20b954ab83a3a7e",
+    "com.webnovel.mobile.inboxqa.test": "54d8b17e081ad89f28fd86a82bd73d2eccddef92a59f2b23da53314ef01324ab"
+  }
+}

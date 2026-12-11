@@ -107,6 +107,8 @@ class ReaderRootScaffoldTest {
         ui.onNodeWithTag("nav_download").performClick()
         ui.onNodeWithTag("download_task_query").performTextInput("外壳回归")
         ui.onNodeWithTag("nav_browse").performClick()
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("browse_list").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("browse_list").performScrollToNode(hasText("搜小说"))
         ui.onNodeWithText("搜小说").performClick()
         ui.onNodeWithTag("novel_search_field").assertExists()
         for (tag in placements) ui.onNodeWithTag(tag).assertDoesNotExist()

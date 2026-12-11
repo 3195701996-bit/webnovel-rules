@@ -1,0 +1,146 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ShelfToolbarUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.ShelfToolbarUiTest:
+INSTRUMENTATION_STATUS: test=offlineShelfOffersLocalToolsWithoutOnlineSearch
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ShelfToolbarUiTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Title was squeezed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at com.webnovel.mobile.ShelfToolbarUiTest.titleAndTargets(ShelfToolbarUiTest.kt:53)
+	at com.webnovel.mobile.ShelfToolbarUiTest.offlineShelfOffersLocalToolsWithoutOnlineSearch(ShelfToolbarUiTest.kt:89)
+
+INSTRUMENTATION_STATUS: stream=
+Error in offlineShelfOffersLocalToolsWithoutOnlineSearch(com.webnovel.mobile.ShelfToolbarUiTest):
+java.lang.AssertionError: Title was squeezed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at com.webnovel.mobile.ShelfToolbarUiTest.titleAndTargets(ShelfToolbarUiTest.kt:53)
+	at com.webnovel.mobile.ShelfToolbarUiTest.offlineShelfOffersLocalToolsWithoutOnlineSearch(ShelfToolbarUiTest.kt:89)
+
+INSTRUMENTATION_STATUS: test=offlineShelfOffersLocalToolsWithoutOnlineSearch
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ShelfToolbarUiTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ShelfToolbarUiTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Title was squeezed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at com.webnovel.mobile.ShelfToolbarUiTest.titleAndTargets(ShelfToolbarUiTest.kt:53)
+	at com.webnovel.mobile.ShelfToolbarUiTest.narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions(ShelfToolbarUiTest.kt:72)
+
+INSTRUMENTATION_STATUS: stream=
+Error in narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions(com.webnovel.mobile.ShelfToolbarUiTest):
+java.lang.AssertionError: Title was squeezed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at com.webnovel.mobile.ShelfToolbarUiTest.titleAndTargets(ShelfToolbarUiTest.kt:53)
+	at com.webnovel.mobile.ShelfToolbarUiTest.narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions(ShelfToolbarUiTest.kt:72)
+
+INSTRUMENTATION_STATUS: test=narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ReaderRootScaffoldTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.ReaderRootScaffoldTest:
+INSTRUMENTATION_STATUS: test=resizingKeepsTheActiveRootAndChildBackStack
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ReaderRootScaffoldTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=resizingKeepsTheActiveRootAndChildBackStack
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ReaderRootScaffoldTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=readyDownloadQuerySurvivesSwitchingRootTabs
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.ReaderRootScaffoldTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=4
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains '搜小说' (ignoreCase: false))
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.ReaderRootScaffoldTest.readyDownloadQuerySurvivesSwitchingRootTabs(ReaderRootScaffoldTest.kt:110)
+
+INSTRUMENTATION_STATUS: stream=
+Error in readyDownloadQuerySurvivesSwitchingRootTabs(com.webnovel.mobile.ReaderRootScaffoldTest):
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains '搜小说' (ignoreCase: false))
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.ReaderRootScaffoldTest.readyDownloadQuerySurvivesSwitchingRootTabs(ReaderRootScaffoldTest.kt:110)
+
+INSTRUMENTATION_STATUS: test=readyDownloadQuerySurvivesSwitchingRootTabs
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 6.401
+There were 3 failures:
+1) offlineShelfOffersLocalToolsWithoutOnlineSearch(com.webnovel.mobile.ShelfToolbarUiTest)
+java.lang.AssertionError: Title was squeezed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at com.webnovel.mobile.ShelfToolbarUiTest.titleAndTargets(ShelfToolbarUiTest.kt:53)
+	at com.webnovel.mobile.ShelfToolbarUiTest.offlineShelfOffersLocalToolsWithoutOnlineSearch(ShelfToolbarUiTest.kt:89)
+2) narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions(com.webnovel.mobile.ShelfToolbarUiTest)
+java.lang.AssertionError: Title was squeezed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertFalse(Assert.java:65)
+	at com.webnovel.mobile.ShelfToolbarUiTest.titleAndTargets(ShelfToolbarUiTest.kt:53)
+	at com.webnovel.mobile.ShelfToolbarUiTest.narrowLargeTypeAndLandscapeKeepTitleAndAllOnlineActions(ShelfToolbarUiTest.kt:72)
+3) readyDownloadQuerySurvivesSwitchingRootTabs(com.webnovel.mobile.ReaderRootScaffoldTest)
+java.lang.AssertionError: Failed to inject touch input.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains '搜小说' (ignoreCase: false))
+
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow(SemanticsNodeInteraction.kt:178)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchOneOrThrow$default(SemanticsNodeInteraction.kt:150)
+	at androidx.compose.ui.test.SemanticsNodeInteraction.fetchSemanticsNode(SemanticsNodeInteraction.kt:84)
+	at androidx.compose.ui.test.ActionsKt.performTouchInput(Actions.kt:394)
+	at androidx.compose.ui.test.Actions_androidKt.performClickImpl(Actions.android.kt:20)
+	at androidx.compose.ui.test.ActionsKt.performClick(Actions.kt:54)
+	at com.webnovel.mobile.ReaderRootScaffoldTest.readyDownloadQuerySurvivesSwitchingRootTabs(ReaderRootScaffoldTest.kt:110)
+
+FAILURES!!!
+Tests run: 4,  Failures: 3
+
+
+INSTRUMENTATION_CODE: -1

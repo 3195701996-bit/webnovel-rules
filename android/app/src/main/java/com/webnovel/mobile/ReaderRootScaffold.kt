@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private enum class RootTab(val label: String, val icon: ImageVector, val tag: String) {
@@ -63,7 +64,8 @@ internal fun ReaderRootScaffold(
                 modifier = Modifier.weight(1f),
                 topBar = {
                     TopAppBar(
-                        title = { Text(RootTab.entries[selectedTab].label) },
+                        title = { Text(RootTab.entries[selectedTab].label, Modifier.testTag("root_title"),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         actions = actions,
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = WnColors.bg,

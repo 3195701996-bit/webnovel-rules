@@ -36,8 +36,8 @@ class SavedSearchUiTest {
                 JSONObject().put("name","译本 353").put("query",comic).toString()) }.body).getJSONObject("item").getString("id")
             check(runBlocking { gateway.httpPost(port,"/api/discovery-feed/$other/subscription",
                 JSONObject().put("follow",true).toString()) }.ok)
-            rule.waitUntil(60_000) { rule.onAllNodesWithTag("open_personal_shelves").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithTag("open_personal_shelves").performClick()
+            rule.waitUntil(60_000) { rule.onAllNodesWithTag("shelf_tools").fetchSemanticsNodes().isNotEmpty() }
+            rule.rootShelfAction("open_personal_shelves").performClick()
             find("已保存的搜索").performClick()
             find("订阅").performClick()
             find("发现订阅").performClick()
@@ -77,8 +77,8 @@ class SavedSearchUiTest {
                 .put("type","name").put("sort","word")
             val response = runBlocking { gateway.httpPost(port, "/api/saved-searches", JSONObject().put("query", query).put("name", "古典长篇").toString()) }
             assertTrue(response.body, response.ok)
-            rule.waitUntil(60_000) { rule.onAllNodesWithTag("open_personal_shelves").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithTag("open_personal_shelves").performClick()
+            rule.waitUntil(60_000) { rule.onAllNodesWithTag("shelf_tools").fetchSemanticsNodes().isNotEmpty() }
+            rule.rootShelfAction("open_personal_shelves").performClick()
             find("已保存的搜索").performClick()
             find("古典长篇").performClick()
             find("水滸傳 (120回本)").assertExists()

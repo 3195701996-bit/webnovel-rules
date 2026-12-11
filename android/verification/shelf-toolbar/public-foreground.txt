@@ -1,0 +1,84 @@
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PublicCatalogTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.webnovel.mobile.PublicCatalogTest:
+INSTRUMENTATION_STATUS: test=wolneLekturySearchOpensPolishText
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: stream=
+PUBLIC_CATALOG 候选应用已在前台
+
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=com.webnovel.mobile.PublicCatalogTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: browse HTTP 502: {"error":"\u8fde\u63a5\u4e66\u76ee\u670d\u52a1\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5"}
+
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.invokeSuspend$post(PublicCatalogTest.kt:291)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.access$invokeSuspend$post(Unknown Source:0)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1$post$1.invokeSuspend(Unknown Source:14)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.webnovel.mobile.PublicCatalogTest.verifyCatalogEpub(PublicCatalogTest.kt:282)
+	at com.webnovel.mobile.PublicCatalogTest.wolneLekturySearchOpensPolishText(PublicCatalogTest.kt:279)
+
+INSTRUMENTATION_STATUS: stream=
+Error in wolneLekturySearchOpensPolishText(com.webnovel.mobile.PublicCatalogTest):
+java.lang.AssertionError: browse HTTP 502: {"error":"\u8fde\u63a5\u4e66\u76ee\u670d\u52a1\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5"}
+
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.invokeSuspend$post(PublicCatalogTest.kt:291)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.access$invokeSuspend$post(Unknown Source:0)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1$post$1.invokeSuspend(Unknown Source:14)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.webnovel.mobile.PublicCatalogTest.verifyCatalogEpub(PublicCatalogTest.kt:282)
+	at com.webnovel.mobile.PublicCatalogTest.wolneLekturySearchOpensPolishText(PublicCatalogTest.kt:279)
+
+INSTRUMENTATION_STATUS: test=wolneLekturySearchOpensPolishText
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 5.412
+There was 1 failure:
+1) wolneLekturySearchOpensPolishText(com.webnovel.mobile.PublicCatalogTest)
+java.lang.AssertionError: browse HTTP 502: {"error":"\u8fde\u63a5\u4e66\u76ee\u670d\u52a1\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u7f51\u7edc\u540e\u91cd\u8bd5"}
+
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.invokeSuspend$post(PublicCatalogTest.kt:291)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1.access$invokeSuspend$post(Unknown Source:0)
+	at com.webnovel.mobile.PublicCatalogTest$verifyCatalogEpub$1$post$1.invokeSuspend(Unknown Source:14)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:104)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:277)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at com.webnovel.mobile.PublicCatalogTest.verifyCatalogEpub(PublicCatalogTest.kt:282)
+	at com.webnovel.mobile.PublicCatalogTest.wolneLekturySearchOpensPolishText(PublicCatalogTest.kt:279)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

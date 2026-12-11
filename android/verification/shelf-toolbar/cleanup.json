@@ -1,0 +1,9 @@
+{
+  "isolated_komga_stopped": true,
+  "komga_tcp_refuses": true,
+  "iqoo_daily_unchanged": true,
+  "emulator_qa_packages_removed": true,
+  "phone_install_or_data_clear": false,
+  "new_usb_reverse_or_forward": false,
+  "owned_emulator_stopped": true
+}

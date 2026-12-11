@@ -5,7 +5,6 @@ import socket
 from threading import Event, Thread
 
 from .base import Chapter, ComicDetails, MangaAdapter
-from .. import private_file_store as store, private_comic
 from ..private_dav import DavError
 
 
@@ -21,6 +20,7 @@ class PrivateArchive(MangaAdapter):
         return Path(self.state_dir or MANGA_STATE_DIR).parent.parent
 
     def _book(self, comic_id):
+        from .. import private_file_store as store
         return store.comic(self.data_dir, comic_id)
 
     def comic_info(self, comic_id):
@@ -61,6 +61,7 @@ class PrivateArchive(MangaAdapter):
 
     def fetch_page_cancellable(self, comic_id, chapter_id, index, *, cancel_check=None):
         from .downloader import _check_image_cancelled
+        from .. import private_file_store as store, private_comic
         _check_image_cancelled(cancel_check)
         book = self._book(comic_id)
         with store.database(self.data_dir) as conn:

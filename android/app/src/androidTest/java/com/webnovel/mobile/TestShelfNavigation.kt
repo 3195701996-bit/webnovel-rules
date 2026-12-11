@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -37,6 +38,17 @@ internal fun ComposeTestRule.openCachedShelf() {
     onAllNodesWithText("书架")[shelfLabels.lastIndex].performClick()
     waitUntil(30_000) { onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithText("已缓存").performClick()
+}
+
+/** Shelf tools are behind the app bar menu on compact native layouts. */
+internal fun ComposeTestRule.rootShelfAction(tag: String): SemanticsNodeInteraction {
+    waitUntil(30_000) {
+        onAllNodesWithTag(tag).fetchSemanticsNodes(atLeastOneRootRequired=false).isNotEmpty() ||
+            onAllNodesWithTag("shelf_tools").fetchSemanticsNodes(atLeastOneRootRequired=false).isNotEmpty()
+    }
+    if(onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) onNodeWithTag("shelf_tools").performClick()
+    waitUntil(5000) { onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    return onNodeWithTag(tag)
 }
 
 /** 阅读会话初始为沉浸态；测试顶部章名/进度/返回前，按真实交互点中心唤出控件。 */

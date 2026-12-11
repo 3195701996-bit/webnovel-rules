@@ -905,15 +905,12 @@ private fun HomeScaffold(
     }
 
     ReaderRootScaffold(tab, onSelectTab = { tab = it }, actions = {
-        if (tab == 0) TextButton(onClick = { pageListOpen = true }, modifier = Modifier.testTag("shelf_pages")) { Text("阅读页") }
-        if (tab == 0 && ep == null) TextButton(onClick = { push(Dest.ExcerptTopics) }) { Text("摘录主题") }
-        if (tab == 0 && ep == null) ShortChapterEntry { push(Dest.ShortChapters) }
-        if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ShelfSearch()) },
-            modifier = Modifier.testTag("open_shelf_search")) { Text("跨书目搜索") }
-        if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.ReadingStatus()) },
-            modifier = Modifier.testTag("open_reading_status")) { Text("阅读状态") }
-        if (tab == 0 && ep != null) TextButton(onClick = { push(Dest.Shelves()) },
-            modifier = Modifier.testTag("open_personal_shelves")) { Text("书架分组") }
+        if (tab == 0) ShelfToolbarActions(
+            online = ep != null, pages = { pageListOpen = true },
+            search = { push(Dest.ShelfSearch()) }, status = { push(Dest.ReadingStatus()) },
+            shelves = { push(Dest.Shelves()) }, topics = { push(Dest.ExcerptTopics) },
+            shortChapters = { push(Dest.ShortChapters) },
+        )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (ep == null) EngineBanner(engineStage, engineDetail, onRetry, onDiag)
@@ -1888,7 +1885,7 @@ internal fun BrowseScreen(gateway: EngineGateway, ep: EngineEndpoint,
         sources = EngineData.sources(r.body)
     }
     LaunchedEffect(ep, diagnosticsOnly) { if (diagnosticsOnly) reload() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
+    LazyColumn(Modifier.fillMaxSize().testTag("browse_list"), contentPadding = PaddingValues(12.dp),
                verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!diagnosticsOnly) {
         item { ListRow("来源分组", "在常用来源中搜索") { onOpen(Dest.SourceGroups) } }

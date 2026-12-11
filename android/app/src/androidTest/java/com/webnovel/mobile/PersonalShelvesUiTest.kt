@@ -53,7 +53,7 @@ class PersonalShelvesUiTest {
             }
             rule.activityRule.scenario.recreate()
             rule.openCachedShelf()
-            rule.onNodeWithTag("open_personal_shelves").performClick()
+            rule.rootShelfAction("open_personal_shelves").performClick()
             click("周末")
             click("排列作品")
             val first = rule.onNodeWithTag("shelf_move_handle_1")
@@ -123,7 +123,7 @@ class PersonalShelvesUiTest {
             click("← 返回")
             rule.closeNovelTools()
             click("← 返回")
-            rule.onNodeWithTag("open_personal_shelves").performClick()
+            rule.rootShelfAction("open_personal_shelves").performClick()
             click("通勤")
             click(book.title)
             visible("开始阅读")

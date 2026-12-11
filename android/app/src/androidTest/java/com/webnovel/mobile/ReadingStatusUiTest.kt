@@ -46,8 +46,8 @@ class ReadingStatusUiTest {
             click("← 返回")
             rule.onNodeWithTag("detail_pane_title").assertTextContains("更多操作")
             pressDetailBack()
-            rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasText(SelfTestComic.CH1_NAME))
-            click(SelfTestComic.CH1_NAME)
+            rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasTestTag("detail_chapter:${SelfTestComic.CH1_ID}"))
+            rule.onNodeWithTag("detail_chapter:${SelfTestComic.CH1_ID}").assertTextContains(SelfTestComic.CH1_NAME, substring = true).performClick()
             rule.waitUntil(30_000) {
                 (rule.onAllNodesWithTag("manga_pages").fetchSemanticsNodes().isNotEmpty() ||
                     rule.onAllNodesWithTag("manga_pager").fetchSemanticsNodes().isNotEmpty())
@@ -90,7 +90,7 @@ class ReadingStatusUiTest {
             val original = runBlocking { gateway.httpText(port, position).body }
             rule.activityRule.scenario.recreate()
             rule.openCachedShelf()
-            rule.onNodeWithTag("open_reading_status").performClick()
+            rule.rootShelfAction("open_reading_status").performClick()
             rule.onNode(hasSetTextAction()).performTextReplacement(book.title)
             click(book.title)
             rule.novelTool(hasText("阅读状态")).performClick()

@@ -345,7 +345,7 @@ class DiscoveryQuickActionsUiTest {
         assertEquals(novelAuthor, work.getString("author"))
         back()
         click("书架")
-        find(hasTestTag("open_personal_shelves")).performClick()
+        ui.rootShelfAction("open_personal_shelves").performClick()
         card("personal_shelves", hasText("稍后读") and hasClickAction()).performClick()
         card("personal_shelves", hasText(title) and hasText(novelSource, substring = true)).performClick()
         find(hasText("书源：$novelSource")).assertIsDisplayed()

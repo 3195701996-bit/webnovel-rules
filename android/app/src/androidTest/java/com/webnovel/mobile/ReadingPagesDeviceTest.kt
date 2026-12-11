@@ -96,8 +96,8 @@ class ReadingPagesDeviceTest {
         val shelfTag = "manga_cached:${comic.sourceKey}:${comic.comicIdValue}"
         tag("shelf_cached_list").performScrollToNode(hasTestTag(shelfTag))
         tag(shelfTag).performClick()
-        tag("manga_detail_list").performScrollToNode(hasText(SelfTestComic.CH1_NAME, substring = true))
-        tap(SelfTestComic.CH1_NAME)
+        tag("manga_detail_list").performScrollToNode(hasTestTag("detail_chapter:${SelfTestComic.CH1_ID}"))
+        tag("detail_chapter:${SelfTestComic.CH1_ID}").assertTextContains(SelfTestComic.CH1_NAME, substring = true).performClick()
         val images = node(hasTestTag("manga_pages") or hasTestTag("manga_pager"))
         images.performScrollToIndex(1)
         ui.waitUntil(12000) { (persisted().active?.dest as? Dest.Manga)?.page == 2 }
@@ -123,10 +123,10 @@ class ReadingPagesDeviceTest {
         node(hasContentDescription("关闭阅读页 " + SelfTestComic.TITLE, substring = true)).performClick()
         assertEquals(listOf(novel.bookKey), persisted().pages.map { it.book.key })
         node(hasContentDescription("关闭阅读页 " + novel.title, substring = true)).performClick()
-        tag("shelf_pages").performClick()
+        ui.rootShelfAction("shelf_pages").performClick()
         node(hasText("从书架打开小说或漫画后，可在这里切换阅读页。")).assertIsDisplayed()
         tap("返回")
-        tag("shelf_pages").assertIsDisplayed()
+        tag("shelf_tools").assertIsDisplayed()
     }
 
     @Test fun equalTitlesPrivateEntryBackAndLockedSwitcher() {
@@ -136,7 +136,7 @@ class ReadingPagesDeviceTest {
         ui.waitUntil(10000) { persisted().active?.scroll?.paragraph == 44 }
         pagesFromNovel()
         tap("去书架选书")
-        tag("shelf_pages").assertIsDisplayed()
+        tag("shelf_tools").assertIsDisplayed()
         assertNull(persisted().active)
         twin.create()
         val manifest = File(ctx.filesDir, "runtime/books/${twin.bookKey}/_state.json")

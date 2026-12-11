@@ -1,16 +1,19 @@
 """Read public Atom/JSON publication catalogs and their direct acquisitions."""
 
 import json
+import math
+import threading
 import re
 import time
 import unicodedata
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from copy import deepcopy
 from tempfile import SpooledTemporaryFile
 from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 
 from lxml import etree, html
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 from . import opds_audience_data as catalog_data
 from .netproxy import proxy_dict
@@ -429,53 +432,143 @@ def address(base, href):
         return ""
 
 
-@contextmanager
-def resource(url, limit, seconds, *, include_charset=False, validate_url=None, output_file=None):
-    deadline = time.monotonic() + seconds
-    with (requests.Session() as session,
-          (nullcontext(output_file) if output_file is not None else SpooledTemporaryFile(max_size=2 << 20)) as output):
-        session.trust_env = False
-        session.proxies.update(proxy_dict() or {})
-        for _ in range(6):
-            if validate_url is not None:
-                validate_url(url)
-            if not address("", url):
-                raise ValueError("书目和文件需要有效的公网 HTTP 或 HTTPS 地址")
-            allowed, reason = url_is_public_resolved(url)
-            if not allowed:
-                raise CatalogUnavailable("无法连接书目地址，" + reason)
-            pin_curl_session(session, url)
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            with session.get(url, stream=True, allow_redirects=False,
-                             timeout=(min(8, remaining), min(15, remaining))) as response:
-                if response.is_redirect:
-                    url = address(url, response.headers.get("Location"))
-                    require_available_acquisition(url)
-                    continue
-                if response.status_code != 200:
-                    raise ResourceHTTPError(url, response.status_code, response.headers.get("Retry-After"))
-                if output_file is not None:
+# DNS and a peer trickling headers/body can outlive requests' per-recv timeout.
+# Bound the caller's entire acquisition and cap abandoned native I/O workers.
+_PUBLIC_TRANSFER_SLOTS = threading.BoundedSemaphore(4)
+
+
+def _read_public_resource(url, limit, deadline, include_charset, validate_url, output_file, transfer):
+    cancelled = transfer.cancelled
+    def check_budget():
+        if cancelled.is_set() or time.monotonic() >= deadline:
+            raise CatalogUnavailable("书目服务读取超时，请检查网络后重试")
+
+    output = output_file if output_file is not None else SpooledTemporaryFile(max_size=2 << 20)
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            session.proxies.update(proxy_dict() or {})
+            for _ in range(6):
+                check_budget()
+                if validate_url is not None:
+                    validate_url(url)
+                if not address("", url):
+                    raise ValueError("书目和文件需要有效的公网 HTTP 或 HTTPS 地址")
+                allowed, reason = url_is_public_resolved(url)
+                check_budget()  # A late DNS answer cannot initiate another connection.
+                if not allowed:
+                    raise CatalogUnavailable("无法连接书目地址，" + reason)
+                pin_curl_session(session, url)
+                check_budget()
+                remaining = deadline - time.monotonic()
+                with session.get(url, stream=True, allow_redirects=False,
+                                 timeout=(min(8, remaining), min(15, remaining))) as response:
+                    check_budget()
+                    if response.is_redirect:
+                        url = address(url, response.headers.get("Location"))
+                        require_available_acquisition(url)
+                        continue
+                    if response.status_code != 200:
+                        raise ResourceHTTPError(url, response.status_code, response.headers.get("Retry-After"))
                     advertised = response.headers.get("Content-Length", "")
                     if advertised.isascii() and advertised.isdigit() and int(advertised) > limit:
                         raise ResourceTooLarge("书目或文件超出单次读取上限")
-                    # Read at most one extra decoded byte to distinguish an exact fit from overflow.
-                    blocks = iter(lambda: response.raw.read(min(64 << 10, limit - output.tell() + 1),
-                                                            decode_content=True), b"")
-                else:
-                    blocks = response.iter_content(64 << 10)
-                for block in blocks:
-                    if time.monotonic() >= deadline:
-                        raise CatalogUnavailable("书目服务读取超时")
-                    if output.tell() + len(block) > limit:
-                        raise ResourceTooLarge("书目或文件超出单次读取上限")
-                    output.write(block)
-                output.seek(0)
-                content_type = response.headers.get("Content-Type", "")
-                yield url, content_type if include_charset else content_type.split(";")[0].strip().lower(), output
-                return
-        raise CatalogUnavailable("书目服务响应超时或跳转过多")
+                    for block in response.iter_content(min(64 << 10, limit + 1)):
+                        # Serialize borrowed-file writes against caller abandonment. A timeout
+                        # may leave an unpublished partial temp file, never a late write.
+                        with transfer.lock:
+                            check_budget()
+                            if output.tell() + len(block) > limit:
+                                raise ResourceTooLarge("书目或文件超出单次读取上限")
+                            output.write(block)
+                    with transfer.lock:
+                        check_budget()
+                        output.seek(0)
+                    content_type = response.headers.get("Content-Type", "")
+                    return url, content_type if include_charset else content_type.split(";")[0].strip().lower(), output
+            raise CatalogUnavailable("书目服务跳转过多")
+    except BaseException as exc:
+        if output_file is None:
+            output.close()
+        if isinstance(exc, requests.Timeout) or (
+                isinstance(exc, requests.ConnectionError) and exc.args
+                and isinstance(exc.args[0], ReadTimeoutError)):
+            raise CatalogUnavailable("书目服务读取超时，请检查网络后重试") from exc
+        raise
+
+
+class _PublicTransfer:
+    """Only a complete file can cross from the bounded I/O worker to its caller."""
+    def __init__(self, owns_stream):
+        self.owns_stream = owns_stream
+        self.done = threading.Event()
+        self.cancelled = threading.Event()
+        self.lock = threading.Lock()
+        self.result = None
+        self.error = None
+
+    def run(self, slots, *args):
+        result = None
+        error = None
+        try:
+            result = _read_public_resource(*args, self)
+        except BaseException as exc:
+            error = exc
+        finally:
+            try:
+                with self.lock:
+                    if self.cancelled.is_set():
+                        if result is not None and self.owns_stream:
+                            result[2].close()
+                    else:
+                        self.result, self.error = result, error
+            finally:
+                slots.release()
+                self.done.set()
+
+    def abandon(self):
+        with self.lock:
+            self.cancelled.set()
+            if self.result is not None and self.owns_stream:
+                self.result[2].close()
+            self.result = None
+
+
+@contextmanager
+def resource(url, limit, seconds, *, include_charset=False, validate_url=None, output_file=None):
+    if not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("读取时限需要是正数")
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("读取上限需要是正整数")
+    deadline = time.monotonic() + seconds
+    slots = _PUBLIC_TRANSFER_SLOTS
+    if not slots.acquire(timeout=seconds):
+        raise CatalogUnavailable("书目服务读取超时：其他读取尚未结束，请稍后重试")
+    transfer = _PublicTransfer(owns_stream=output_file is None)
+    # Borrowed destinations are temporary staging files; abandonment excludes all later writes.
+    worker = threading.Thread(target=transfer.run,
+        args=(slots, url, limit, deadline, include_charset, validate_url, output_file),
+        name="public-catalog-transfer", daemon=True)
+    try:
+        worker.start()
+    except BaseException:
+        slots.release()
+        raise
+    try:
+        if not transfer.done.wait(max(0, deadline - time.monotonic())):
+            raise CatalogUnavailable("书目服务读取超时，请检查网络后重试")
+        if transfer.error is not None:
+            raise transfer.error
+        with transfer.lock:
+            final, mime, stream = transfer.result
+            transfer.result = None
+        try:
+            yield final, mime, stream
+        finally:
+            if output_file is None:
+                stream.close()
+    finally:
+        transfer.abandon()
 
 
 def _items(value):

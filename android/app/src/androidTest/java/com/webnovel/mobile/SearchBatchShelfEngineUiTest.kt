@@ -283,7 +283,7 @@ class SearchBatchShelfEngineUiTest {
         File(dir, SelfTestBook.cacheKeyOf(chapterUrl) + ".cache").writeText("$chapter\n潮位与航深测量记录。")
 
         find(hasTestTag("novel_search_back")).performClick()
-        find(hasTestTag("open_personal_shelves")).performClick()
+        ui.rootShelfAction("open_personal_shelves").performClick()
         val list = hasTestTag("personal_shelves")
         find(hasText("新建分组") and isEnabled())
         scrollTo(list, hasText(groupName) and hasClickAction()).performClick()
@@ -343,6 +343,6 @@ class SearchBatchShelfEngineUiTest {
         ui.openMangaDetailTools()
         find(detail and hasText(author)).assertIsDisplayed()
         pressDetailBack()
-        scrollTo(list, hasText(chapter)).assertIsDisplayed()
+        scrollTo(list, hasTestTag("detail_chapter:survey")).assertTextContains(chapter, substring = true).assertIsDisplayed()
     }
 }
