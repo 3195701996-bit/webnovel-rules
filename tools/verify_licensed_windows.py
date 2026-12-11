@@ -120,22 +120,25 @@ def screenshot(window, path):
     picture.save(path)
 
 
-def stable_body(window):
+def stable_body(window, expected=None):
     """Get an independently rendered page region, excluding changing reader chrome."""
-    from PIL import ImageStat
+    from PIL import ImageChops, ImageStat
     previous = None
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         image = window.capture_as_image().convert("RGB")
         w, h = image.size
         body = image.crop((int(w * .12), int(h * .22), int(w * .88), int(h * .82)))
-        assert max(ImageStat.Stat(body).stddev) > 3, "Reader body is blank"
-        pixels = body.tobytes()
-        if previous == pixels:
+        ready = max(ImageStat.Stat(body).stddev) > 3
+        if ready and expected is not None:
+            ready = body.size == expected.size and max(ImageStat.Stat(
+                ImageChops.difference(body, expected)).rms) < 1.5
+        pixels = body.tobytes() if ready else None
+        if pixels is not None and previous == pixels:
             return body
         previous = pixels
         time.sleep(.2)
-    raise TimeoutError("Rendered reader body did not settle")
+    raise TimeoutError("Reader body stayed blank, unstable, or different from the saved page")
 
 
 def choose_native(path=None):
@@ -289,7 +292,7 @@ def run(out):
             invoke(await_result(lambda: native_control(library, "The Waste Land - T.S. Eliot")))
             reader = await_result(lambda: reader_window(process, "Thorium - The Waste Land"), 60)
             await_result(lambda: location(profile) == second)
-            resumed_pixels = stable_body(reader)
+            resumed_pixels = stable_body(reader, second_pixels)
             assert second_pixels.size == resumed_pixels.size
             from PIL import ImageChops, ImageStat
             difference = ImageChops.difference(second_pixels, resumed_pixels)
