@@ -86,9 +86,11 @@ def test_novel_search_editions_detail_notes_and_saved_copy(library, tmp_path):
     groups = [dict(name=TITLE, author="航测工程组", tags=[TOPIC], sources=[west, east]),
               dict(name="基准面复核手册", sources=[dict(source_uid=SOURCE, book_url=URL+"/base", tags=[TOPIC])]),
               dict(name=TOPIC+"现场日志", intro=TOPIC, sources=[dict(source_uid=SOURCE, book_url=URL+"/log")])]
-    cards = search(base, page, "novel", groups)
+    # Advisory rows start hidden and the evaluator sends its batch on a later timer.
+    with page.expect_response(base + API + "evaluate") as initial:
+        cards = search(base, page, "novel", groups)
     expect(cards).to_have_count(3)
-    page.wait_for_load_state("networkidle")
+    assert [result["status"] for result in initial.value.json()["results"]] == ["off"] * 3
     assert [len(batch) for batch in evaluated(traffic)] == [3]
     expect(cards.locator(".topic-advisory:visible")).to_have_count(0)
     cutoff = len(traffic)
