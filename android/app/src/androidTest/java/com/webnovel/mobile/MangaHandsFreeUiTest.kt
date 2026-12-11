@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,7 +39,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
 class MangaHandsFreeUiTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val id = "survey-${UUID.randomUUID()}"
     private val source = "mangadex"
     private lateinit var ctx: Context
@@ -55,6 +54,7 @@ class MangaHandsFreeUiTest {
 
     @Before fun setup() {
         check(Shell.run("getprop ro.kernel.qemu").trim() == "1") { "仅用于隔离 AVD" }
+        ui.prepareEmptyReleaseHost()
         ctx = ui.activity.applicationContext
         original = ReaderPrefs.load(ctx)
         rates = ctx.getSharedPreferences("manga_hands_free", Context.MODE_PRIVATE).all

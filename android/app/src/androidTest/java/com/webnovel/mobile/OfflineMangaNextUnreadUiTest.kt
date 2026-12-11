@@ -135,7 +135,13 @@ class OfflineMangaNextUnreadUiTest {
     private fun nextUnread() {
         rule.openMangaReaderTools()
         val enabled = hasTestTag("offline_manga_next_unread") and isEnabled()
-        rule.waitUntil(10_000) { rule.onAllNodes(enabled).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            rule.waitUntil(10_000) { rule.onAllNodes(enabled).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            val roots = rule.onAllNodes(isRoot())
+            val tree = roots.fetchSemanticsNodes().indices.joinToString("\n") { roots[it].printToString() }
+            throw AssertionError("未读导航未就绪\n$tree", timeout)
+        }
         rule.onNode(enabled).performScrollTo().tap()
     }
 

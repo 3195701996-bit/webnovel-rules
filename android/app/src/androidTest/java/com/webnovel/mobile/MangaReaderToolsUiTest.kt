@@ -28,7 +28,9 @@ class MangaReaderToolsUiTest {
     private var loader: ImageLoader? = null
 
     @Before fun setup() {
-        check(Shell.run("getprop ro.boot.qemu.avd_name").trim() == "ReaderPdf151")
+        val approvedAvd = InstrumentationRegistry.getArguments().getString("qaAvdName") ?: "ReaderPdf151"
+        check(approvedAvd.isNotBlank() && Shell.run("getprop ro.kernel.qemu").trim() == "1" &&
+            Shell.run("getprop ro.boot.qemu.avd_name").trim() == approvedAvd)
         previous = ReaderPrefs.load(ui.activity)
         previousHand = MangaHandPreferences(ui.activity).hand
         previousCompact = MangaHandPreferences(ui.activity).compact

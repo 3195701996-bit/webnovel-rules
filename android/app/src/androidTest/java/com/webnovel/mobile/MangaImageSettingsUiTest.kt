@@ -5,7 +5,6 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +40,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
 class MangaImageSettingsUiTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val id = "image-calibration-${UUID.randomUUID()}"
     private val original = Color.rgb(68, 104, 168)
     private lateinit var files: File
@@ -67,6 +66,7 @@ class MangaImageSettingsUiTest {
 
     @Before fun prepareChart() {
         assertEquals("仅用于专用模拟器", "1", Shell.run("getprop ro.kernel.qemu").trim())
+        ui.prepareEmptyReleaseHost()
         app = ui.activity.applicationContext
         files = File(app.cacheDir, id).apply { check(mkdir()) }
         chart = swatch(original)

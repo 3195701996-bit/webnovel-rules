@@ -64,10 +64,14 @@ class MangaNextUnreadUiTest {
         fun record() = JSONObject(historyFile.readText()).getJSONObject(key)
         fun hasTag(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         fun atChapter(number: Int) {
-            rule.waitUntil(30_000) {
-                hasTag("manga_pages") && runCatching {
-                    record().getString("chapter_id") == "ch-$number"
-                }.getOrDefault(false)
+            try {
+                rule.waitUntil(30_000) {
+                    hasTag("manga_pages") && runCatching {
+                        record().getString("chapter_id") == "ch-$number"
+                    }.getOrDefault(false)
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                throw AssertionError("未到达第 $number 话\n${rule.onRoot().printToString()}", timeout)
             }
             if (!hasTag("reader_progress_label")) rule.tapReaderCenterAndShowControls()
             rule.onNodeWithTag("reader_progress_label").assertTextContains("$number / 31", substring = true)

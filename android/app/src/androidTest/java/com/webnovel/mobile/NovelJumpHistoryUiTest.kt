@@ -206,6 +206,12 @@ class NovelJumpHistoryUiTest {
         rule.onNode(bodyMatcher and hasText(text)).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(found) }
         return found.single()
     }
+    private val originGeometry = mutableMapOf<Int, String>()
+    private fun geometry(text: String): String {
+        val measured = layout(text)
+        return "viewport=${body.getUnclippedBoundsInRoot()}, paragraph=${top(text)}, " +
+            "textSize=${measured.size}, firstLine=${measured.getLineTop(0)}..${measured.getLineBottom(0)}"
+    }
     private fun insideLongParagraph(id: Int, lineNumber: Int): Float {
         val text = line(id, 9)
         body.performScrollToIndex(10)
@@ -214,6 +220,7 @@ class NovelJumpHistoryUiTest {
         body.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, amount) }
         val actual = top(text)
         assertEquals("从段内一行的中间离开", edge - amount, actual, 2f)
+        originGeometry[id] = geometry(text)
         return actual
     }
     private fun expectParagraph(id: Int, p: Int) = waitFor(bodyMatcher and hasText(line(id, p)))
@@ -290,7 +297,7 @@ class NovelJumpHistoryUiTest {
 
         historyAction("back")
         expectParagraph(1, 9)
-        assertEquals(b, top(line(1, 9)), 2f)
+        assertEquals("原位置 ${originGeometry[1]}；恢复 ${geometry(line(1, 9))}", b, top(line(1, 9)), 2f)
         historyAction("back")
         expectParagraph(0, 9)
         assertEquals(a, top(line(0, 9)), 2f)

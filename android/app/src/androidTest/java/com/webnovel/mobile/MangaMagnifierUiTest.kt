@@ -11,7 +11,6 @@ import android.graphics.Paint
 import android.net.ConnectivityManager
 import android.os.Bundle
 import android.graphics.drawable.BitmapDrawable
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,7 +54,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalTestApi::class)
 class MangaMagnifierUiTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val id = "lens-survey-${UUID.randomUUID()}"
     private val water = Color.rgb(24, 108, 172)
     private val land = Color.rgb(205, 143, 47)
@@ -97,6 +96,7 @@ class MangaMagnifierUiTest {
     @Before fun setUp() {
         assertEquals("专用模拟器", "1", ProcessBuilder("getprop", "ro.kernel.qemu").start()
             .inputStream.bufferedReader().use { it.readText().trim() })
+        ui.prepareEmptyReleaseHost()
         val app = ui.activity
         folder = File(app.cacheDir, id)
         ctx = object : ContextWrapper(app) {
