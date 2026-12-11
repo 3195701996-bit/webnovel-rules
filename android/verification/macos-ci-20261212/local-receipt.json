@@ -1,0 +1,61 @@
+{
+  "scope": "Targeted regression only; full supported-platform CI remains required",
+  "prior_ci": {
+    "run": 48806607891,
+    "source": "2c00586c578a78315bea3dd2db405022abfbc78b",
+    "android": "success",
+    "python_shard_2": "both failed: 7 failures each",
+    "python_shard_1": "both cancelled by 45 minute timeout; earlier failures retained"
+  },
+  "checks": {
+    "reader_positions_and_image_flights": {
+      "tests": "34",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "53.881"
+    },
+    "audio_and_mail": {
+      "tests": "16",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "37.894"
+    },
+    "guided_calendar_recap": {
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "7.365"
+    },
+    "all_reading_controls_and_diagnostics": {
+      "tests": "19",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "89.085"
+    }
+  },
+  "javascript_test_files_passed": 56,
+  "python_311_extensible_pcm": "Exact sample bytes verified with the installed Python 3.11 interpreter",
+  "stage_apk": {
+    "revision": "2b7761d2a957a1c26faee65651fbe6e7ed5ac863",
+    "version": "4.0.0",
+    "code": 181,
+    "sha256": "b46017d5d0b3bea1639bbbb1dcba681f316af8327b8a12b8684cd321639d2184",
+    "signer": "141ec0bef7e49d1b9b31aae3af65da2be2d124eb98641d096d53ecc86a4a93b4",
+    "installed": false,
+    "current": false,
+    "reason": "Subsequent reader fixes require a rebuilt candidate"
+  },
+  "device_upgrade": "Not executed. Production remains 3.0.0 / 179. Private configuration backup verified outside repository.",
+  "source_sha256": {
+    "static/js/novel_chapter_seek.js": "3821476e60d6bd4526d18a9254e577660c52602124a4ec26f528543c2fbe46d4",
+    "static/js/novel_reading_guide.js": "a354611e9b8c5146ede0eec49f4502d2a6fd76b0c2d1b3db0120a05861226595",
+    "templates/reader.html": "7e753e52051e53a1643eb0ef65c9950afca857e287df75b98ae463b9e42bf73a",
+    "tests/pcm_wave.py": "f21835a81a07c406cd2add9d8c9a6f258868d54f10fb64be3ce5024b26fd4903",
+    "tests/test_pcm_wave.py": "62d2e4dc0348761a96b09e57858ea069b46538ed89293624e0a5c63fb2a2bb21",
+    "tests/test_manga_img_flight.py": "86ceb9ec23490a11202a28539dcf1ff186e11ee16136536b841dad8c89505a91"
+  }
+}

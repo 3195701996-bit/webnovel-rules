@@ -1068,7 +1068,7 @@ function _postProgress(pos, retried) {
   _posWrites = _posWrites.then(send, send);
 }
 function _currentPos() {
-  if (document.querySelector('#paragraph-translation[open], #reading-timeline[open], #novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open], #publisher-layout[open]')) return null;
+  if (document.querySelector('#m-sheet.open, #paragraph-translation[open], #reading-timeline[open], #novel-references[open], #novel-daily-plan[open], #novel-daily-schedule[open], #publisher-layout[open]')) return null;
   const paper = $('#paper');
   if (!paper) return null;
   const pct = readerLayout.progress();
@@ -1637,7 +1637,8 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
   mode.value = settings.mode === 'paged' ? 'paged' : 'scroll';
   mode.onchange = () => { settings.mode = mode.value; applySettings(true); };
   function applySettings(keepPosition = false) {
-    const anchor = keepPosition ? readerLayout.reflowPosition() : null;
+    const anchor = keepPosition ? (settingsOrigin?.ch === displayedChapter
+      ? settingsOrigin.anchor : readerLayout.reflowPosition()) : null;
     readerLayout.setMode(mode.value);
     for (const select of typeSettings) {
       const key = select.dataset.typeSetting;
@@ -1665,6 +1666,7 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
       readingGuide.reflow();
     }
     readingTime.schedule();
+    chapterSeek.refresh();
     try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {}
   }
   const fsDec = $m('#m-fs-dec'), fsInc = $m('#m-fs-inc');
@@ -1687,6 +1689,11 @@ matchMedia('(min-width:769px)').addEventListener('change', event => {
     if (mask) mask.classList.toggle('open', open);
     if (s) s.setAttribute('aria-hidden', String(!open));
     if (mask) mask.setAttribute('aria-hidden', String(!open));
+    if (!open) {
+      if (settingsOrigin?.ch === displayedChapter && settingsOrigin.anchor)
+        readerLayout.place(settingsOrigin.anchor);
+      settingsOrigin = null;
+    }
     [$m('#m-settings'), $m('#desktop-settings')].filter(Boolean).forEach(button =>
       button.setAttribute('aria-expanded', String(open)));
     if (open) {

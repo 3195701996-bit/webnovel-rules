@@ -17,7 +17,7 @@ jobs:
   test:
     runs-on: macos-latest
     # Preserve file fixtures/order; test-completeness checks the full partition union.
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -112,6 +112,7 @@ jobs:
           -p tools.pytest_ci_shard --ci-shard ${{ matrix.shard }}/2
           --ci-results "$RUNNER_TEMP/pytest-results"
           --junitxml="$RUNNER_TEMP/pytest-results/results.xml"
+          --basetemp="$RUNNER_TEMP/pytest-cases"
           --timeout=120 --tb=short --durations=25 -ra
 
       - name: API smoke checklist (real server, key endpoints)

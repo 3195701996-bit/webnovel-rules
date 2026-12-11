@@ -70,7 +70,7 @@ def dl(tmp_path, monkeypatch):
     return {"dl": d, "calls": calls, "mod": dl_mod, "tmp": tmp_path}
 
 
-def _run_pair(fn):
+def _run_pair(fn, first_started=None):
     out = {}
 
     def _w(tag):
@@ -82,11 +82,24 @@ def _run_pair(fn):
     t1 = threading.Thread(target=_w, args=("a",))
     t2 = threading.Thread(target=_w, args=("b",))
     t1.start()
-    time.sleep(0.05)                                # 让 a 先成为 leader
+    if first_started is not None:
+        assert first_started.wait(5), 'leader did not enter the controlled transfer'
+    else:
+        time.sleep(0.05)
     t2.start()
     t1.join(30)
     t2.join(30)
     return out
+
+
+def _waiter_entered(dl, monkeypatch):
+    joined = threading.Event()
+    original = dl['mod']._ImageFlight.wait
+    def wait(flight, timeout=None):
+        joined.set()
+        return original(flight, timeout)
+    monkeypatch.setattr(dl['mod']._ImageFlight, 'wait', wait)
+    return joined
 
 
 def test_same_image_fetched_once(dl):
@@ -113,14 +126,17 @@ def test_follower_does_not_refetch_after_leader_failure(dl, monkeypatch):
     """leader 失败 → 跟随者明确失败，绝不自行回源（不做第二个生产者）"""
     d = dl["dl"]
     n = {"dl": 0}
+    started = threading.Event()
+    joined = _waiter_entered(dl, monkeypatch)
 
     def _boom(*a, **k):
         n["dl"] += 1
-        time.sleep(0.1)
+        started.set()
+        assert joined.wait(5), 'No overlapping follower was exercised'
         raise dl["mod"].MangaError("模拟回源失败")
 
     monkeypatch.setattr(d, "_download", _boom)
-    out = _run_pair(lambda: d.get("https://cdn.example/a.jpg", "c1", "ch1", 0))
+    out = _run_pair(lambda: d.get("https://cdn.example/a.jpg", "c1", "ch1", 0), started)
     assert isinstance(out["a"], Exception)
     assert isinstance(out["b"], Exception)
     assert n["dl"] == 1, "跟随者不得重复回源"
@@ -163,15 +179,22 @@ def test_takeover_registers_fresh_waiter_event(dl, monkeypatch):
     dead = threading.Event()
     d._flight[cp] = dead
     seen = {}
+    started = threading.Event()
+    joined = _waiter_entered(dl, monkeypatch)
 
     def _slow_download(*a, **k):
         seen["waiter"] = d._flight.get(cp)
-        time.sleep(0.3)
+        started.set()
+        assert joined.wait(5), 'No follower waited on the replacement flight'
+        # The production transfer commits its page before signalling completion.
+        # Returning bytes without writing it made this fake violate that contract.
+        with open(cp, 'wb') as output:
+            output.write(JPEG)
         return JPEG, cp
 
     monkeypatch.setattr(d, "_download", _slow_download)
     out = _run_pair(lambda: d.get("https://cdn.example/a.jpg", "c1", "ch1", 0,
-                                  timeout=0.1))
+                                  timeout=0.1), started)
     assert isinstance(out["a"], tuple) and isinstance(out["b"], tuple), out
     assert seen["waiter"] is not None and seen["waiter"] is not dead, \
         "接管者登记的事件必须与挂死事件不同"

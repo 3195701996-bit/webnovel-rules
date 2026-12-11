@@ -231,8 +231,10 @@ def running_shelf(sandbox, password):
     root = Path(__file__).resolve().parents[1]
     env = dict(os.environ, WR_DATA_DIR=str(sandbox / "data"), WR_SOURCES_DIR=str(sandbox / "sources"),
                WR_DISABLE_BACKGROUND="1", WR_AUTH_PASSWORD=password)
-    with subprocess.Popen([sys.executable, "app.py", "--host", "127.0.0.1", "--port", str(port)],
-                          cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT) as process:
+    env['PYTHONUNBUFFERED'] = '1'
+    with (sandbox / 'calendar-server.log').open('ab') as log, subprocess.Popen(
+            [sys.executable, "app.py", "--host", "127.0.0.1", "--port", str(port)],
+            cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT) as process:
         try:
             with requests.Session() as http:
                 http.trust_env = False
@@ -246,7 +248,7 @@ def running_shelf(sandbox, password):
                         pass
                     time.sleep(.05)
                 else:
-                    pytest.fail("isolated app did not start")
+                    pytest.fail("isolated app did not start:\n" + (sandbox / 'calendar-server.log').read_text(errors='replace'))
                 yield http, base
         finally:
             process.terminate()

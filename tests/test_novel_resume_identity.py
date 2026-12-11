@@ -99,13 +99,13 @@ def test_reader_typography_survives_reload_and_keeps_paragraph(library, reader_b
     paragraph = paper.locator(".body > p").nth(65)
     paragraph.wait_for()
     reveal_reader_tools(page)
-    page.locator("#m-settings" if width == 390 else "#desktop-settings").click()
     # Put the same paragraph through a reflow as a reader far into a chapter.
     paragraph.evaluate("""p => {
         p.scrollIntoView({block:'start',behavior:'instant'});
         const edge = Math.max(0,document.querySelector('.topbar').getBoundingClientRect().bottom);
         window.scrollBy({top:p.getBoundingClientRect().top-edge+4,behavior:'instant'})
     }""")
+    page.locator("#m-settings" if width == 390 else "#desktop-settings").click()
     for key, value in [('gap', '2em'), ('margin', '40px'), ('weight', '700'), ('align', 'start')]:
         page.locator('#novel-' + key).select_option(value)
     def check_styles():

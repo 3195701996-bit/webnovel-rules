@@ -13,6 +13,12 @@ def local_only(event, args):
 
 
 def main():
+    # If the CI host stalls before HTTP readiness, retain its actual stack in
+    # the owned server log instead of reporting only a health-poll timeout.
+    import faulthandler
+    import signal
+    if hasattr(signal, 'SIGUSR1'):
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
     sys.addaudithook(local_only)
     from PIL import Image
 

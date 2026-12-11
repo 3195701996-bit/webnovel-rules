@@ -65,7 +65,7 @@ def start(page):
 
 
 def panel(page, number, index, color=None):
-    expect(page.locator(".page-ind")).to_have_text(f"原第 {number} 页 · 第 {index} / 4 格")
+    expect(page.locator(".page-ind")).to_have_text(f"原第 {number} 页 · 第 {index} / 4 格", timeout=20000)
     image = page.locator(".guided-crop img")
     expect(image).to_have_id(f"manga-page-{number - 1}")
     if color:
@@ -185,13 +185,16 @@ def test_pending_page_conflict_empty_and_direction_change(open_comic):
     settings(page)
     page.get_by_role("button", name="右开", exact=True).click()
     page.keyboard.press("Escape")
+    # Direction changes rebuild the real page and analyze the new ordering.
+    # Wait for that result before requesting a panel rather than a whole page.
+    panel(page, 2, 1, COLORS[1])
     edge(page, "left")
     panel(page, 2, 2, COLORS[0])
     # A native range change seeks a physical page, regardless of the current panel.
     controls(page)
     page.locator("#reader-progress").focus()
     page.keyboard.press("End")
-    expect(page.locator(".page-ind")).to_have_text("原第 3 页 · 未识别到分镜，显示整页")
+    expect(page.locator(".page-ind")).to_have_text("原第 3 页 · 未识别到分镜，显示整页", timeout=20000)
     expect(page.locator(".guided-crop")).to_have_count(0)
     expect(page.locator("#reader-next-page")).to_be_disabled()
     edge(page, "right")

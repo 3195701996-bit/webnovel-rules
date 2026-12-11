@@ -197,10 +197,11 @@ function bindNovelReadingGuide(layout, onNavigate) {
   });
 
   function syncScroll() {
-    if (!current?.isConnected || frame) return;
+    const covered = () => document.querySelector('dialog[open], #m-sheet.open, .reader-side.open');
+    if (!current?.isConnected || frame || covered()) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      if (!current?.isConnected) return;
+      if (!current?.isConnected || covered()) return;
       if (visibleCurrent(bounds())) paint();
       else resume();
     });

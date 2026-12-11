@@ -1,5 +1,6 @@
 """Real Chrome with an isolated downloaded novel, entered from its work catalog."""
 import pytest
+from novel_reader_controls import reveal_reader_tools
 from test_short_chapters_web import write_book
 
 expect = pytest.importorskip("playwright.sync_api").expect
@@ -28,6 +29,39 @@ def novel(reader_browser, tmp_path, monkeypatch):
         return page
     yield open_reader
     assert not errors
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_settings_focus_scroll_does_not_replace_reading_position(novel, width, tmp_path):
+    page = novel(width)
+    paragraph = page.locator("#paper .body > p").nth(25)
+    with page.expect_response(lambda r: r.url.endswith('/progress') and r.request.method == 'POST'
+                              and r.request.post_data_json.get('pct', 0) > 0):
+        paragraph.evaluate("p => p.scrollIntoView({block:'center',behavior:'instant'})")
+    before = paragraph.bounding_box()['y']
+    progress = page.request.get(page.url.split('?')[0].replace('/reader/', '/api/books/') + '/progress').json()
+    reveal_reader_tools(page)
+    page.get_by_role('button', name='阅读设置', exact=True).click()
+    expect(page.locator('#m-sheet')).to_be_visible()
+    writes = []
+    page.on('request', lambda r: writes.append(r.post_data_json)
+            if r.url.endswith('/progress') and r.request.method == 'POST' else None)
+    # Some native focus/scroll combinations move the background document while
+    # this fixed panel is open. Reproduce that movement independently of fonts.
+    page.evaluate('window.scrollBy({top:innerHeight,behavior:"instant"})')
+    page.wait_for_timeout(750)
+    assert not writes
+    page.get_by_role('button', name='A+').click()
+    page.keyboard.press('Escape')
+    expect(page.locator('#m-sheet')).to_be_hidden()
+    # The same source passage returns after the font changes; percentages and
+    # absolute paragraph y positions can change when earlier text rewraps.
+    box = paragraph.bounding_box()
+    assert box['y'] < 780 and box['y'] + box['height'] > 0
+    assert abs(box['y'] - before) < box['height']
+    current = page.request.get(page.url.split('?')[0].replace('/reader/', '/api/books/') + '/progress').json()
+    assert current['chapter_url'] == progress['chapter_url']
+    page.screenshot(path=tmp_path / f'settings-return-{width}.png')
 
 
 @pytest.mark.parametrize("width", [320, 390, 1280])

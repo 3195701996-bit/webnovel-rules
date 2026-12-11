@@ -107,5 +107,5 @@ function bindNovelChapterSeek(layout, generation, savePosition) {
   }).observe(bar);
   new MutationObserver(schedule).observe(paper, {childList:true, attributes:true, attributeFilter:['class','data-guide']});
   paint();
-  return {previewing:() => edit !== null};
+  return {previewing:() => edit !== null, refresh:paint};
 }

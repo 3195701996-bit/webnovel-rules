@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-import wave
+from pcm_wave import read_pcm
 
 import pytest
 
@@ -97,6 +97,7 @@ def test_selection_explains_missing_or_ambiguous_local_chapters(library, reader_
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Requires an installed macOS offline speech voice")
+@pytest.mark.timeout(300)
 def test_chrome_cancel_mid_speech_resume_and_play_files(library, reader_browser, tmp_path):
     from playwright.sync_api import expect
     from mutagen.mp4 import MP4
@@ -153,7 +154,7 @@ def test_chrome_cancel_mid_speech_resume_and_play_files(library, reader_browser,
         assert tags["\xa9nam"] == [title] and tags["trkn"] == [(index, 0)] and tags["\xa9alb"] == ["同名的书"]
         wav = tmp_path / f"{index}.wav"
         subprocess.run(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16", str(path), str(wav)], check=True)
-        with wave.open(str(wav)) as pcm:
+        with read_pcm(wav) as pcm:
             samples = array.array("h", pcm.readframes(pcm.getframerate() * 3))
             assert pcm.getsampwidth() == 2 and max(samples) - min(samples) > 1024
         began = time.monotonic()
@@ -181,16 +182,18 @@ def test_missing_voice_is_visible_without_starting_job(library, reader_browser, 
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Requires the native desktop speech exporter")
+@pytest.mark.timeout(300)
 def test_service_killed_between_tracks_resumes_in_a_new_process(library, tmp_path):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     url = f"http://127.0.0.1:{port}" + API
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def call(path="", body=None):
+    def call(path="", body=None, timeout=90):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url + path, data, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=90) as response:
+        with local.open(req, timeout=timeout) as response:
             return json.load(response)
 
     def kill(process):
@@ -209,10 +212,10 @@ def test_service_killed_between_tracks_resumes_in_a_new_process(library, tmp_pat
                 until = time.monotonic() + 30
                 while True:
                     try:
-                        call()
+                        call(timeout=1)
                         break
                     except OSError:
-                        assert time.monotonic() < until and process.poll() is None
+                        assert time.monotonic() < until and process.poll() is None, (tmp_path / 'server.log').read_text(errors='replace')
                         time.sleep(.1)
                 yield process
             finally:

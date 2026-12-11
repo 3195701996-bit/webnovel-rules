@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import shutil
+import signal
 import socket
 import socketserver
 import ssl
@@ -134,7 +135,14 @@ def host(tmp_path):
                             return json.load(res)["ok"]
                     except OSError:
                         return False
-                wait_for(live)
+                try:
+                    wait_for(live)
+                except BaseException:
+                    if proc.poll() is None and hasattr(signal, 'SIGUSR1'):
+                        proc.send_signal(signal.SIGUSR1)
+                        time.sleep(.1)
+                    print('Isolated mail server startup output:\n' + (tmp_path / 'server.log').read_text(errors='replace'))
+                    raise
                 yield
             finally:
                 proc.kill()

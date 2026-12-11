@@ -28,6 +28,8 @@ def reader(dictionary_libraries, reader_browser):
 
 
 def select_word(page, text, shortcut=False):
+    page.bring_to_front()
+    page.wait_for_function('document.hasFocus()')
     # Find the actual glyph, not the middle of the full-width paragraph box.
     p = page.locator("#paper .body p").filter(has_text=text).first
     p.scroll_into_view_if_needed()
