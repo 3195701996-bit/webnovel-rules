@@ -14,7 +14,17 @@ venv/bin/python app.py --host 127.0.0.1 --port 8766
 
 打开 `http://127.0.0.1:8766`。核心小说能力不必安装漫画可选依赖；浏览器渲染来源还需按实际能力安装 Playwright Chromium。来源是否可用仍取决于依赖、网络和站点响应，不由依赖安装成功保证。
 
-普通命令行启动使用核心依赖中的 Waitress，避免开发服务器在绑定本地端口时等待反向 DNS。机主鉴权、Host 与原始转发头检查仍由应用执行。仅显式传入 `--debug` 时使用 Flask 开发服务器。
+普通命令行启动使用基于 Werkzeug 的有界流式 HTTP 服务，直接绑定数字地址，不依赖反向 DNS。它保留大文件边传边处理，限制同时处理的请求数，并在停止时先等待正在完成的请求，再取消未完成的读取。机主鉴权、Host 与原始转发头检查仍由应用执行。显式 `--debug` 启用调试包装，仅用于开发。
+
+Windows PowerShell 使用同一启动入口：
+
+```powershell
+py -3.12 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-manga.txt
+.\venv\Scripts\python.exe app.py --host 127.0.0.1 --port 8766
+```
+
+在原终端按 `Ctrl+C` 正常停止。Windows 与 macOS 都需要保留原数据目录；`--port 0` 会显示实际分配的端口。
 
 升级已有 Web 时沿用原数据目录和启动配置；不要覆盖 `data/` 或复制别人的运行状态。安装 APK 不会替电脑重启 Web 服务。
 

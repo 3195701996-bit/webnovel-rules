@@ -154,5 +154,23 @@
       "seconds": 17.57
     },
     "product_behavior_changed": false
+  },
+  "detail_accent_followup": {
+    "revision": "3e8685f0",
+    "cause_reproduced": "reduced-motion 0.01ms transition could expose old text and transparent background on first style calculation; same RGBA as CI reproduced",
+    "fix": "disable cover-color transitions under prefers-reduced-motion; capture matching edition and scheme in same renderer task",
+    "assertions_retained": [
+      "opaque alpha=255",
+      "contrast >=4.5",
+      "original timeouts"
+    ],
+    "new_regression": "first computed cover frame after real decode; fails old CSS",
+    "combined_main_tree": {
+      "tests": 47,
+      "passed": 47,
+      "failed": 0,
+      "seconds": 24.75
+    },
+    "remote_python_3_11": "pending final source CI"
   }
 }
