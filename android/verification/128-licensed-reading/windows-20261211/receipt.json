@@ -1,0 +1,33 @@
+{
+  "commit": "583b57ae4af21502a5ca9a02100b900968cecfab",
+  "run_url": "https://github.com/3195701996-bit/webnovel-rules/actions/runs/48787176238",
+  "job_id": 149990444100,
+  "artifact_id": 16523182513,
+  "actual_result": "success",
+  "window_size": [
+    1024,
+    720
+  ],
+  "body_rectangle": [
+    122,
+    158,
+    901,
+    590
+  ],
+  "independent_body_rms": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "reader_payload_unchanged": true,
+  "license_unchanged": true,
+  "network_blocked": false,
+  "owned_runner_ephemeral": true,
+  "files": {
+    "reader-second.png": "6f6ea83ee743d3802f50c4d49473aa26cd69e4dd1c0ca1d7d30d5e50d4169e7e",
+    "result.json": "7be271c1351b9d6807baed41516154e34559b24bf119717bc986a5f85851149e",
+    "reader-resumed.png": "b067f2ddc8fe564ee581c282dbd48faa1cc590732e00972607b889acbf2ed102",
+    "reader-first.png": "dc9faeeb56400abea33001cc122c3ee9e57ff70cda38805dbf8dd31ff9533356",
+    "shelf-handoff.png": "f12814e6ced2e19ea22f186a613e57d700a35ba76ba92655bed6c33cb1f9c0e6"
+  }
+}

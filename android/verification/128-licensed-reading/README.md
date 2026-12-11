@@ -44,3 +44,9 @@ Windows 增加[独立原生验收脚本](../../../tools/verify_licensed_windows.
 - Android instrumentation：`com.webnovel.mobile.LicensedReadingDeviceTest`。第二项需单独安装能接收 EPUB 的 FBReader。书库选书、口令、翻页及冷启动另走完整发行版流程。
 
 本次定向测试结果为 Python/Chrome 31 项、Android instrumentation 2 项，均通过。请求契约检查发现问题 0 个。Android 冷启动复读前后，显示页文字的 SHA-256 均为 `9d8d24843062937e253d8be5ed7fca647a8c5f0d858173bd9b82e90797fe2f6c`；Thorium 两次显示页的 OCR 文本逐字相同。
+
+## Windows 原生补验完成（2026-12-11）
+
+真实 Windows 系统选书框与官方 Thorium 3.5.1 已完整通过取消、过期拒绝、缺许可、中文文件名交接、生产配置样书解锁翻页及新进程原位恢复。回下载后独立核对完整正文区域，像素差为 0，locator 与恢复前相同。[步骤、截图与回下载回执](windows-20261211/README.md)。本轮未阻断 Windows 网络，不能当作 Windows 离线验收。
+
+上文“Windows 实际交接待补”及“三组未决”保留历史过程，当前未决为两组：macOS 从书架交接及离线复读、生产签名的过期整书。有效 154 项、153 项已有阶段操作结果的功能计数不变，128 尚未整项完成。

@@ -1,0 +1,53 @@
+{
+  "platform": "win32",
+  "reader_version": "3.5.1",
+  "release_sha256": "ad33003c0648b8f8f91cb9368b457701f23b1ed9443b01c94934f756f7ed98fd",
+  "licensed_book_sha256": "1b1ca79601af98d3ccd869796969a1fc5695b89ca0293c254c825c90960a9b90",
+  "license_altered": false,
+  "steps": [
+    "已取消",
+    "已经到期",
+    "缺少内嵌许可",
+    "native Unicode filename selected and accepted by shelf",
+    "production license unlocked; actual page displayed and advanced",
+    "new process reopened the same local publication at the saved locator"
+  ],
+  "success": true,
+  "first_locator": {
+    "href": "EPUB/wasteland-content.xhtml",
+    "locations": {
+      "caretInfo": {
+        "rangeInfo": {
+          "cfi": "/4/2[frontmatter]/2[titlepage]/2/1,:0,:1",
+          "endContainerChildTextNodeIndex": 0,
+          "endContainerElementXPath": "/html[1]/body[1]/section[1][@id=\"frontmatter\"]/section[1][@id=\"titlepage\"]/h1[1]",
+          "endContainerElementCssSelector": "h1",
+          "endOffset": 1,
+          "startContainerChildTextNodeIndex": 0,
+          "startContainerElementXPath": "/html[1]/body[1]/section[1][@id=\"frontmatter\"]/section[1][@id=\"titlepage\"]/h1[1]",
+          "startContainerElementCssSelector": "h1",
+          "startOffset": 0
+        },
+        "cleanBefore": " ",
+        "cleanText": "T",
+        "cleanAfter": "he Waste Land T.S. Eliot \"Nam ",
+        "rawBefore": "\t",
+        "rawText": "T",
+        "rawAfter": "he Waste Land\n\t\t\t\tT.S. Eliot\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\t\"Nam "
+      },
+      "cfi": "/4/2[frontmatter]/2[titlepage]/2",
+      "cssSelector": "h1",
+      "progression": 0.0022584205362982343
+    },
+    "title": "The Waste Land"
+  },
+  "resumed_locator": {
+    "href": "EPUB/wasteland-content.xhtml",
+    "locations": {
+      "cfi": "/4/4[bodymatter]/2[ch1]/2",
+      "cssSelector": "#ch1 > h2",
+      "progression": 0.022727272727272728
+    },
+    "title": "The Waste Land"
+  }
+}
