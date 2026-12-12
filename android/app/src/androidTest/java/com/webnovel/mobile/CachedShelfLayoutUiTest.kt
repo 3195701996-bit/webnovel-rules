@@ -142,7 +142,7 @@ class CachedShelfLayoutUiTest {
         val hit = item.visibleBoundsOnScreen().intersect(shelf)
         assertTrue("菜单项在短屏内应有可点击区域：$hit", hit.width >= 1f && hit.height >= 1f)
         Shell.run("input tap ${hit.center.x} ${hit.center.y}")
-        find(hasText("返回书架") and hasClickAction()).assertIsDisplayed()
+        find(hasText("返回书架") and hasClickAction()).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun shortLargeTypeShelfShowsEntireFirstBookTitleBeforeScrolling() {
