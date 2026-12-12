@@ -86,6 +86,8 @@ def test_novel_search_editions_detail_notes_and_saved_copy(library, tmp_path):
     groups = [dict(name=TITLE, author="航测工程组", tags=[TOPIC], sources=[west, east]),
               dict(name="基准面复核手册", sources=[dict(source_uid=SOURCE, book_url=URL+"/base", tags=[TOPIC])]),
               dict(name=TOPIC+"现场日志", intro=TOPIC, sources=[dict(source_uid=SOURCE, book_url=URL+"/log")])]
+    toc_path = "/api/search-toc-count"
+    page.route(base + toc_path, lambda r: r.fulfill(json=dict(ok=True, chapter_count=17)))
     # Advisory rows start hidden and the evaluator sends its batch on a later timer.
     with page.expect_response(base + API + "evaluate") as initial:
         cards = search(base, page, "novel", groups)
@@ -93,6 +95,14 @@ def test_novel_search_editions_detail_notes_and_saved_copy(library, tmp_path):
     assert [result["status"] for result in initial.value.json()["results"]] == ["off"] * 3
     assert [len(batch) for batch in evaluated(traffic)] == [3]
     expect(cards.locator(".topic-advisory:visible")).to_have_count(0)
+    # Search rows lazy-load their selected edition's count as they enter the viewport.
+    # Wait for each response to render before attributing traffic to the preference edit.
+    for card in cards.all():
+        card.scroll_into_view_if_needed()
+        expect(card.locator(".src-detail-line")).to_have_text("共 17 章")
+    assert sorted((method, data["source_uid"], data["book_url"])
+                  for method, path, data in traffic if path == toc_path) == sorted(
+        ("POST", g["sources"][0]["source_uid"], g["sources"][0]["book_url"]) for g in groups)
     cutoff = len(traffic)
     dialog = edit(page, PREFS)
     dialog.get_by_role("textbox").fill(TOPIC + "\n" + CHART)
