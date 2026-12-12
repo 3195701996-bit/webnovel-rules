@@ -1,0 +1,74 @@
+{
+  "candidate_revision": "c41c157d4e966a3c8cb1773591a9295b6032885f",
+  "candidate_version": "4.0.0/182",
+  "status": "pre-freeze stages only; not a public release",
+  "android_native_groups": {
+    "reader_browse_gallery": {
+      "passed": 71,
+      "failed": 0,
+      "skipped": 0
+    },
+    "cached_shelf": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 8.807
+    },
+    "actual_mcp_sdk": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    "additional_12_initial": {
+      "passed": 11,
+      "failed": 1,
+      "failure": "old exact chapter-name assertion omitted the MangaDex release-label line"
+    },
+    "manga_journey_followup": {
+      "harness_revision": "7878321b",
+      "subject_apk_revision": "c41c157d",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 32.212,
+      "changes": "scroll actual catalog and assert the complete chapter label including its release notice"
+    }
+  },
+  "physical_retained_data": {
+    "chain": [
+      "3.0.0/179",
+      "4.0.0/181",
+      "4.0.0/182"
+    ],
+    "uninstalled": false,
+    "data_cleared": false,
+    "before_after_exact": {
+      "novel_progress": 3,
+      "manga_history": 159,
+      "manga_library_entries": 57
+    },
+    "favorite_identities_retained": 62,
+    "favorite_update_fields": "startup check legitimately refreshed update metadata",
+    "private_reading": "novel progress and manga history exactly match before after choosing different chapters",
+    "delete_selection": "selected all 74 local units and cleared selection; no deletion",
+    "new_chapter_content": "one missing chapter downloaded; embedded first-page headings verified distinct for chapters 41 and 42",
+    "legacy_disk_data": "original same-name units preserved; no title-only automatic deletion",
+    "first_screen": "three actual novel cards and manga section visible; low-frequency import controls moved to app-bar menu",
+    "network_security_settings_changed": false,
+    "private_artifacts": "kept outside repository; no real-user screenshots, IDs, backup or content included"
+  },
+  "web_gallery": {
+    "real_isolated_server": true,
+    "synthetic_only": true,
+    "widths": [
+      1440,
+      390
+    ],
+    "catalog_chapters": 120,
+    "downloaded": 80,
+    "exact_search_and_clear": true,
+    "horizontal_overflow": false,
+    "page_errors": 0
+  },
+  "final_gate": "new frozen source, full CI, exact APK/native groups, retained-data state, draft redownload and publication still required"
+}

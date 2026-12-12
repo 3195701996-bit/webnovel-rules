@@ -1,0 +1,12 @@
+{
+  "device": "dedicated empty Android 16 emulator",
+  "class": "AssistantMcpDeviceTest",
+  "tests": 1,
+  "passed": 1,
+  "skipped": 0,
+  "production_app_uid": true,
+  "transport": "unmodified Node MCP SDK over owned same-port adb forward",
+  "scope": "one selected synthetic edition only; unselected edition invisible",
+  "revocation": "real owner WebView form; prior client rejected",
+  "markers_cleaned": true
+}
