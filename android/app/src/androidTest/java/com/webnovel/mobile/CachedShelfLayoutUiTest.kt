@@ -231,7 +231,10 @@ class CachedShelfLayoutUiTest {
             val result = ArrayBlockingQueue<String>(1)
             val requested = ui.runOnUiThread {
                 root.descendants.filterIsInstance<WebView>().singleOrNull()?.takeIf {
-                    it.url?.endsWith("/library?view=bulk-metadata") == true
+                    it.url?.let(android.net.Uri::parse)?.let { url ->
+                        url.scheme == "http" && url.host == "127.0.0.1" && url.path == "/library" &&
+                            url.getQueryParameter("view") == "bulk-metadata"
+                    } == true
                 }?.also {
                     it.evaluateJavascript("document.querySelector('#editions') !== null") { value -> result.offer(value) }
                 } != null
