@@ -138,7 +138,8 @@ class MangaUiAcceptanceTest {
         rule.onNodeWithTag("manga_cached:${comic.sourceKey}:${comic.comicIdValue}")
             .performClick()
         waitReaderEntry()
-        rule.onNodeWithText("第 1 话 起").assertExists()
+        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasText(SelfTestComic.CH1_NAME))
+        rule.onNodeWithText(SelfTestComic.CH1_NAME).assertIsDisplayed()
         assertTrue("本地目录必须呈现其余已下载状态；当前阅读话单独标注为在读",
             rule.onAllNodesWithText("已下载").fetchSemanticsNodes().isNotEmpty())
         ev("详情：本地目录单元统计节点在位")
@@ -154,7 +155,8 @@ class MangaUiAcceptanceTest {
         // than silently reopening this comic's full online catalog.
         rule.activityRule.scenario.recreate()
         waitReaderEntry()
-        rule.onNodeWithTag("manga_detail_list").assertExists()
+        rule.onNodeWithTag("manga_detail_list").performScrollToNode(hasText(SelfTestComic.CH1_NAME))
+        rule.onNodeWithText(SelfTestComic.CH1_NAME).assertIsDisplayed()
         rule.onNodeWithText(SelfTestComic.CH3_NAME, substring = true).assertDoesNotExist()
         rule.onNodeWithText(SelfTestComic.GROUP_A).assertExists()
         rule.onNodeWithText(SelfTestComic.GROUP_B).assertDoesNotExist()
