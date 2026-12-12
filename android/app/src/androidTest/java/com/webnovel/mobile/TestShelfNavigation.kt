@@ -3,6 +3,7 @@ package com.webnovel.mobile
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
@@ -38,6 +39,23 @@ internal fun ComposeTestRule.openCachedShelf() {
     onAllNodesWithText("书架")[shelfLabels.lastIndex].performClick()
     waitUntil(30_000) { onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithText("已缓存").performClick()
+}
+
+/** Open the visible empty-shelf shortcut or the toolbar entry above the cached books. */
+internal fun ComposeTestRule.openShelfImportTools() {
+    waitUntil(60_000) { onAllNodesWithTag("nav_shelf").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+    onNodeWithTag("nav_shelf").performClick()
+    val tabs = onAllNodesWithTag("shelf_tab_1")
+    waitUntil(30_000) {
+        tabs.fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodesWithText("书架还是空的").fetchSemanticsNodes().isNotEmpty()
+    }
+    if (tabs.fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithTag("shelf_tab_1").performClick()
+        rootShelfAction("shelf_import_tools").performScrollTo().assertIsDisplayed().performClick()
+    } else {
+        onNodeWithTag("empty_shelf_import").performScrollTo().assertIsDisplayed().performClick()
+    }
 }
 
 /** Shelf tools are behind the app bar menu on compact native layouts. */

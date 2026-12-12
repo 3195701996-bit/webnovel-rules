@@ -28,11 +28,7 @@ class IiifScanDeviceTest {
     private fun see(s: String) = node(hasText(s))
     private fun click(s: String) = node(hasText(s) and hasClickAction()).performClick()
     private fun enterCatalog() {
-        node(hasTestTag("nav_shelf")).performClick()
-        ui.waitUntil("书架已显示在线书目或已缓存分栏", 30_000) {
-            ui.onAllNodes(hasText("在线书目") or hasText("已缓存")).fetchSemanticsNodes().isNotEmpty()
-        }
-        if (ui.onAllNodesWithText("在线书目").fetchSemanticsNodes().isEmpty()) click("已缓存")
+        ui.openShelfImportTools()
         node(hasText("在线书目") and hasClickAction()).performScrollTo().performClick()
     }
     private fun enter() {

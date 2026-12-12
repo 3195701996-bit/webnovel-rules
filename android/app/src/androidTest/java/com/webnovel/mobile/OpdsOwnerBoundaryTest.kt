@@ -22,16 +22,7 @@ class OpdsOwnerBoundaryTest {
     }
 
     @Test fun settingsAndShelfKeepPersonalFilesAndPublicCatalog() {
-        ui.waitUntil(60_000) { ui.onAllNodesWithTag("nav_shelf").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("nav_shelf").performClick()
-        ui.waitUntil(30_000) {
-            ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() ||
-                ui.onAllNodesWithText("在线书目").fetchSemanticsNodes().isNotEmpty()
-        }
-        if (ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()) {
-            ui.onNodeWithText("已缓存").performClick()
-        }
-        ui.waitUntil(15_000) { ui.onAllNodesWithText("在线书目").fetchSemanticsNodes().isNotEmpty() }
+        ui.openShelfImportTools()
         for (label in listOf("导入 TXT、EPUB 或 CBZ / CBR、PDF", "导入单书转移包", "在线书目")) {
             ui.onNodeWithText(label).performScrollTo().assertIsEnabled()
         }

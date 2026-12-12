@@ -64,7 +64,8 @@ class ChapterAudioExportDeviceTest {
                 try {
                     requireNotNull(r.openOutputStream(uri)).use { it.write(bytes) }
                     r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                    shelf(hasTestTag("import_audiobook")).performClick()
+                    ui.openShelfImportTools()
+                    ui.onNodeWithTag("import_audiobook").performScrollTo().assertIsDisplayed().performClick()
                     val system = inst.uiAutomation
                     ui.waitUntil(15_000) { system.rootInActiveWindow?.packageName?.toString()?.endsWith("documentsui") == true }
                     system.waitForIdle(200, 5000)

@@ -28,10 +28,8 @@ class BulkMetadataDeviceTest {
     }
     private fun until(script: String) = ui.waitUntil(script, 40_000) { js(script) == "true" }
     private fun open() {
-        ui.openCachedShelf()
-        ui.waitUntil(30_000) { ui.onAllNodesWithTag("shelf_cached_list").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("shelf_cached_list").performScrollToNode(hasTestTag("bulk_metadata_entry"))
-        ui.onNodeWithTag("bulk_metadata_entry").performClick()
+        ui.openShelfImportTools()
+        ui.onNodeWithTag("bulk_metadata_entry").performScrollTo().assertIsDisplayed().performClick()
         ui.waitUntil("批量改书目页面", 40_000) {
             ui.runOnUiThread {
                 WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()

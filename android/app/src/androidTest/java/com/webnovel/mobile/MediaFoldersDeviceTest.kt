@@ -58,9 +58,8 @@ class MediaFoldersDeviceTest {
     }
     private fun tap(label: String) = at(hasText(label) and hasClickAction() and isEnabled()).performClick()
     private fun opener() {
-        ui.openCachedShelf()
-        ui.onNodeWithTag("shelf_cached_list").performScrollToNode(hasTestTag("media_folder_entry"))
-        at(hasTestTag("media_folder_entry")).performClick()
+        ui.openShelfImportTools()
+        at(hasTestTag("media_folder_entry")).performScrollTo().assertIsDisplayed().performClick()
     }
     private fun rootAction(tree: Uri, label: String) {
         val row = hasTestTag("media_root:$tree")

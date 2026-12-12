@@ -23,8 +23,8 @@ class OpdsCatalogUiTest {
         val ctx = rule.activity.applicationContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
-        rule.openCachedShelf()
-        find("在线书目").performClick()
+        rule.openShelfImportTools()
+        find("在线书目").performScrollTo().assertIsDisplayed().performClick()
         find("textos.info 西语书库").performClick()
         find("Textos más populares").performClick()
         find("西班牙语").assertExists()
@@ -42,8 +42,8 @@ class OpdsCatalogUiTest {
         val ctx = rule.activity.applicationContext
         assumeTrue(ctx.packageName.endsWith(".inboxqa") && Shell.run("getprop ro.kernel.qemu").trim() == "1")
         assumeTrue(InstrumentationRegistry.getArguments().getString("catalogLive") == "true")
-        rule.openCachedShelf()
-        find("在线书目").performClick()
+        rule.openShelfImportTools()
+        find("在线书目").performScrollTo().assertIsDisplayed().performClick()
         find("古登堡计划").performClick()
         find("搜索书目")
         rule.onNode(hasSetTextAction() and hasText("检索此书目")).performTextInput("紅樓夢")

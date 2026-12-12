@@ -149,11 +149,8 @@ class ImportTagDeviceTest {
     }
     private fun openFile(doc: Document) {
         root()
-        tag("nav_shelf").performClick()
-        val importButton = hasText("导入 TXT、EPUB 或 CBZ / CBR、PDF") and hasClickAction()
-        wait(importButton or hasText("已缓存"))
-        if (!visible(importButton)) tap("已缓存")
-        wait(importButton).performClick()
+        ui.openShelfImportTools()
+        ui.onNodeWithText("导入 TXT、EPUB 或 CBZ / CBR、PDF").performScrollTo().assertIsDisplayed().performClick()
         ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots","显示根目录","显示根文件夹") }
         ui.pickDocumentNode { n -> n.text?.toString() in setOf("Downloads","下载","下载内容") &&
             generateSequence(n) { it.parent }.any { it.viewIdResourceName?.substringAfterLast('/') == "roots_list" } }

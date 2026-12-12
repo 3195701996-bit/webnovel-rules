@@ -44,13 +44,8 @@ class SingleBookTransferUiTest {
             rule.closeNovelTools()
             click("← 返回")
             assertTrue(dir.deleteRecursively())
-            // Returning to a populated shelf can select Recents; removing its only book opens the empty shelf.
-            rule.waitUntil(30_000) {
-                rule.onAllNodesWithText("导入单书转移包").fetchSemanticsNodes().isNotEmpty() ||
-                    rule.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()
-            }
-            if (rule.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()) click("已缓存")
-            click("导入单书转移包")
+            rule.openShelfImportTools()
+            rule.onNodeWithText("导入单书转移包").performScrollTo().assertIsDisplayed().performClick()
             rule.pickDocumentNode { it.text?.toString() == name }
             rule.waitUntil(30_000) { rule.onAllNodesWithText("确认后加入本机书库。").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
             assertFalse(dir.exists())

@@ -22,6 +22,7 @@ internal fun ShelfToolbarActions(
     shelves: () -> Unit,
     topics: () -> Unit,
     shortChapters: () -> Unit,
+    imports: () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     if (online) {
@@ -40,6 +41,8 @@ internal fun ShelfToolbarActions(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             fun choose(action: () -> Unit) { expanded = false; action() }
             if (online) {
+                DropdownMenuItem(text = { Text("导入与工具") }, onClick = { choose(imports) },
+                    modifier = Modifier.testTag("shelf_import_tools"))
                 DropdownMenuItem(text = { Text("阅读页") }, onClick = { choose(pages) },
                     modifier = Modifier.testTag("shelf_pages"))
                 DropdownMenuItem(text = { Text("阅读状态") }, onClick = { choose(status) },

@@ -92,8 +92,8 @@ class LocalFormatColdDeviceTest {
             assertTrue(it.moveToFirst()); it.getString(0)
         }
         root()
-        ui.openCachedShelf()
-        wait(hasText("导入 TXT、EPUB 或 CBZ / CBR、PDF") and hasClickAction()).performClick()
+        ui.openShelfImportTools()
+        wait(hasText("导入 TXT、EPUB 或 CBZ / CBR、PDF") and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
         ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots", "显示根目录", "显示根文件夹") }
         ui.pickDownloadsRoot()
         ui.pickDocumentNode { it.text?.toString() == name }

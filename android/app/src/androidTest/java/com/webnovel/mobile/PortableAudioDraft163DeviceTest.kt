@@ -194,10 +194,8 @@ class PortableAudioDraft163DeviceTest {
             val previousId = digest(previousAudio)
             assertNotEquals(TRACK_ID, previousId)
             documents += publish("prior-harbour.mp3", "audio/mpeg", previousAudio)
-            ui.waitUntil("空书架的本地导入按钮", 45_000) {
-                ui.onAllNodesWithText("导入 TXT、EPUB 或 CBZ / CBR、PDF").fetchSemanticsNodes().isNotEmpty()
-            }
-            ui.onNodeWithText("导入 TXT、EPUB 或 CBZ / CBR、PDF").performClick()
+            ui.openShelfImportTools()
+            ui.onNodeWithText("导入 TXT、EPUB 或 CBZ / CBR、PDF").performScrollTo().assertIsDisplayed().performClick()
             choose(BOOK)
             ui.novelInfoNode(hasTestTag("novel_detail_read")).performClick()
             ui.waitUntil(25_000) { ui.onAllNodesWithTag("novel_chapter_body").fetchSemanticsNodes().isNotEmpty() }

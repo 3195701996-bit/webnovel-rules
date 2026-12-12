@@ -123,12 +123,8 @@ class PdfColumnDeviceTest {
             assertTrue(it.moveToFirst()); it.getString(0)
         }
         try {
-            ui.waitUntil(50_000) { ui.onAllNodesWithTag("nav_shelf").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithTag("nav_shelf").performClick()
+            ui.openShelfImportTools()
             val label = "导入 TXT、EPUB 或 CBZ / CBR、PDF"
-            ui.waitUntil(30_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() ||
-                ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() }
-            if (ui.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty()) ui.onNodeWithText("已缓存").performClick()
             ui.onNodeWithText(label).performScrollTo().performClick()
             ui.pickDocumentNode { it.contentDescription?.toString() in setOf("Show roots","显示根目录","显示根文件夹") }
             ui.pickDownloadsRoot()

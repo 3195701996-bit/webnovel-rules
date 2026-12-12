@@ -129,17 +129,9 @@ class PrivateOpdsDeviceTest {
         } } finally { image.recycle() }
     }
     private fun catalog() {
-        root(); wait(hasTestTag("nav_shelf")).performClick()
-        // An empty shelf has its import/catalog actions directly, without cache tabs.
-        ui.waitUntil("Shelf data ready before choosing its pane",30_000) {
-            ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() ||
-                ui.onAllNodesWithText("书架还是空的").fetchSemanticsNodes().isNotEmpty()
-        }
-        if (ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty()) {
-            click("已缓存")
-            wait(hasTestTag("shelf_cached_list")).performScrollToNode(hasText("在线书目"))
-        }
-        click("在线书目")
+        root()
+        ui.openShelfImportTools()
+        wait(hasText("在线书目") and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
         // Returning to the shelf may restore the previous catalog location.
         // Navigate its visible back stack instead of clicking a background shelf action.
         repeat(5) {

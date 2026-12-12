@@ -36,7 +36,7 @@ class ShelfToolbarUiTest {
                         MaterialTheme(colorScheme=wnColorScheme(),typography=wnTypography()) {
                             ReaderRootScaffold(0,{},actions={
                                 ShelfToolbarActions(online,{chosen="阅读页"},{chosen="搜索"},
-                                    {chosen="阅读状态"},{chosen="书架分组"},{chosen="摘录主题"},{chosen="按时长选章"})
+                                    {chosen="阅读状态"},{chosen="书架分组"},{chosen="摘录主题"},{chosen="按时长选章"},{chosen="导入与工具"})
                             }) { padding -> Text("已打开：$chosen",Modifier.padding(padding)) }
                         }
                     }
@@ -81,8 +81,8 @@ class ShelfToolbarUiTest {
             assertTrue(bounds.width>=48f && bounds.height>=48f)
             search.performClick()
             ui.onNodeWithText("已打开：搜索").assertIsDisplayed()
-            for((tag,label) in listOf("shelf_pages" to "阅读页","open_reading_status" to "阅读状态","open_personal_shelves" to "书架分组")) {
-                ui.rootShelfAction(tag).assertIsDisplayed().performClick()
+            for((tag,label) in listOf("shelf_import_tools" to "导入与工具","shelf_pages" to "阅读页","open_reading_status" to "阅读状态","open_personal_shelves" to "书架分组")) {
+                ui.rootShelfAction(tag).performScrollTo().assertIsDisplayed().performClick()
                 ui.onNodeWithText("已打开：$label").assertIsDisplayed()
                 ui.onNodeWithTag(tag).assertDoesNotExist()
             }

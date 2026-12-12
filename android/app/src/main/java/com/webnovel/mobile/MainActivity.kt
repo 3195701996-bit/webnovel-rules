@@ -624,6 +624,7 @@ private fun HomeScaffold(
     val stack = rememberSaveable(saver = DestStackSaver) {
         mutableStateListOf<Dest>().also { routes -> readingPages.launchPage(context)?.let(routes::add) }
     }
+    var shelfImportsOpen by rememberSaveable { mutableStateOf(false) }
     var pageListOpen by remember { mutableStateOf(false) }
     val foreground = stack.lastOrNull()
     DisposableEffect(foreground) {
@@ -657,6 +658,7 @@ private fun HomeScaffold(
         onDispose { releaseEngineImageLoader(loader) }
     }
     val push: (Dest) -> Unit = { d ->
+        shelfImportsOpen = false
         val returningToSubscriptions = (d == Dest.DiscoveryFeed || d == Dest.SavedSearches) &&
             stack.size > 1 && stack[stack.lastIndex - 1] == d
         if (returningToSubscriptions) stack.removeAt(stack.lastIndex) else stack.add(d.startBookSession())
@@ -904,12 +906,12 @@ private fun HomeScaffold(
         return
     }
 
-    ReaderRootScaffold(tab, onSelectTab = { tab = it }, actions = {
+    ReaderRootScaffold(tab, onSelectTab = { shelfImportsOpen = false; tab = it }, actions = {
         if (tab == 0) ShelfToolbarActions(
             online = ep != null, pages = { pageListOpen = true },
             search = { push(Dest.ShelfSearch()) }, status = { push(Dest.ReadingStatus()) },
             shelves = { push(Dest.Shelves()) }, topics = { push(Dest.ExcerptTopics) },
-            shortChapters = { push(Dest.ShortChapters) },
+            shortChapters = { push(Dest.ShortChapters) }, imports = { shelfImportsOpen = true },
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -929,7 +931,7 @@ private fun HomeScaffold(
                                 },
                             )
                         } else {
-                            ShelfScreen(gateway, ep, loader, push)
+                            ShelfScreen(gateway, ep, loader, push, shelfImportsOpen) { shelfImportsOpen = it }
                         }
                         1 -> if (ep == null) {
                             Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center) {
@@ -1132,7 +1134,7 @@ private fun readShelfSort(sp: android.content.SharedPreferences, key: String): S
 
 @Composable
 private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: ImageLoader,
-                        onOpen: (Dest) -> Unit) {
+                        onOpen: (Dest) -> Unit, importsOpen: Boolean, setImportsOpen: (Boolean) -> Unit) {
     val audioShelf = rememberAudioShelf(gateway, ep)
     var novels by remember { mutableStateOf<List<NovelItem>>(emptyList()) }
     var manga by remember { mutableStateOf<List<MangaItem>>(emptyList()) }
@@ -1335,6 +1337,26 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
     var anthologyOpen by rememberSaveable { mutableStateOf(false) }
     if (anthologyOpen) NovelAnthologyDialog(ep, sortedNovels) { anthologyOpen = false }
 
+    val shelfPages = rememberSaveableStateHolder()
+    if (importsOpen) {
+        BackHandler { setImportsOpen(false) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(WnSpace.md),
+            verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+            TextButton(onClick = { setImportsOpen(false) }) { Text("返回书架") }
+            Text("导入与工具", style = MaterialTheme.typography.titleMedium)
+            LocalBookImportButton(ep, gateway, onOpen) { audioShelf.refresh(); refresh() }
+            AudioImportButton {
+                setImportsOpen(false)
+                audioShelf.choose()
+            }
+            TextButton(onClick = { anthologyOpen = true }, enabled = !loading && error == null) { Text("合订 EPUB") }
+            ShortChapterEntry { onOpen(Dest.ShortChapters) }
+            TextButton(onClick = { onOpen(Dest.Web("/library?view=bulk-metadata", "批量改书目")) },
+                modifier = Modifier.testTag("bulk_metadata_entry")) { Text("批量改书目") }
+        }
+        return
+    }
+
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = { audioShelf.refresh(); refresh() },
@@ -1355,15 +1377,13 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                 onSearchManga = { onOpen(Dest.MangaSearch()) },
                 onBrowseMangaSources = { onOpen(Dest.MangaSources) },
                 onSearchNovel = { onOpen(Dest.NovelSearch) },
-                onShortChapters = { onOpen(Dest.ShortChapters) },
                 onOpen = onOpen,
                 importBook = {
-                    LocalBookImportButton(ep, gateway, onOpen) { audioShelf.refresh(); refresh() }
-                    AudioImportButton(audioShelf.choose)
+                    EmptyShelfImportButton { setImportsOpen(true) }
                     AudioShelfError(audioShelf)
                 },
             )
-            else -> {
+            else -> shelfPages.SaveableStateProvider("pages") {
                 // 书架双页：「最近阅读」在前、「已缓存」在后，两个平行且独立的页面；
                 // 分段页签 + 左右滑动切换，页位随状态保存恢复。
                 var page by rememberSaveable {
@@ -1444,15 +1464,12 @@ private fun ShelfScreen(gateway: EngineGateway, ep: EngineEndpoint, loader: Imag
                             LazyColumn(Modifier.fillMaxSize().testTag("shelf_cached_list"),
                                        contentPadding = PaddingValues(WnSpace.md),
                                        verticalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
-                                item { LocalBookImportButton(ep, gateway, onOpen) { audioShelf.refresh(); refresh() } }
-                                item {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow {
-                                        TextButton(onClick = { anthologyOpen = true }) { Text("合订 EPUB") }
-                                        ShortChapterEntry { onOpen(Dest.ShortChapters) }
-                                        TextButton(onClick = { onOpen(Dest.Web("/library?view=bulk-metadata", "批量改书目")) },
-                                            modifier = Modifier.testTag("bulk_metadata_entry")) { Text("批量改书目") }
-                                        AudioImportButton(audioShelf.choose)
+                                if (sortedNovels.isEmpty() && sortedManga.isEmpty() && audioShelf.books.isEmpty()) {
+                                    item {
+                                        Column(verticalArrangement = Arrangement.spacedBy(WnSpace.xs)) {
+                                            if (audioShelf.error.isEmpty()) Text("还没有已缓存的书")
+                                            EmptyShelfImportButton { setImportsOpen(true) }
+                                        }
                                     }
                                 }
                                 if (sortedNovels.isNotEmpty()) {
@@ -1724,6 +1741,11 @@ private fun ShelfBar(ratio: Int, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun EmptyShelfImportButton(onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.testTag("empty_shelf_import")) { Text("导入与工具") }
+}
+
 /**
  * 空书架的首用入口：**全部原生**，且以漫画为默认内容类型（方向基线 §3.1 / P0-B）。
  *
@@ -1733,7 +1755,7 @@ private fun ShelfBar(ratio: Int, color: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Unit,
-                       onSearchNovel: () -> Unit, onShortChapters: () -> Unit, onOpen: (Dest) -> Unit,
+                       onSearchNovel: () -> Unit, onOpen: (Dest) -> Unit,
                        importBook: @Composable () -> Unit) =
     WnEmptyState(
         icon = Icons.AutoMirrored.Filled.MenuBook,
@@ -1741,11 +1763,11 @@ private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Un
         title = "书架还是空的",
         body = "内置漫画源与书源已随应用提供，无需导入规则，也不用连接电脑。",
     ) {
+        importBook()
         ReadingStatsEntries(onOpen)
         OutlinedButton({ onOpen(Dest.MangaInbox) }, modifier = Modifier.testTag("open_manga_inbox")) {
             Text("追更收件箱")
         }
-        importBook()
         Button(onClick = onSearchManga, modifier = Modifier.testTag("empty_shelf_search_manga")) {
             Text("搜漫画")
         }
@@ -1753,11 +1775,8 @@ private fun EmptyShelf(onSearchManga: () -> Unit, onBrowseMangaSources: () -> Un
             modifier = Modifier.testTag("empty_shelf_browse_manga")) {
             Text("浏览内置漫画源")
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onSearchNovel, modifier = Modifier.testTag("empty_shelf_search_novel")) {
-                Text("搜小说（另一种内容类型）")
-            }
-            ShortChapterEntry(onShortChapters)
+        TextButton(onClick = onSearchNovel, modifier = Modifier.testTag("empty_shelf_search_novel")) {
+            Text("搜小说（另一种内容类型）")
         }
     }
 

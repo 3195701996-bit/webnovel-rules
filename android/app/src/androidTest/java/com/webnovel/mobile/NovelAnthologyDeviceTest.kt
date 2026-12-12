@@ -47,7 +47,7 @@ class NovelAnthologyDeviceTest {
             Shell.run("svc wifi disable")
             Shell.run("svc data disable")
             ui.activityRule.scenario.recreate()
-            ui.openCachedShelf()
+            ui.openShelfImportTools()
             node(hasText("合订 EPUB") and hasClickAction()).performScrollTo().performClick()
             val dialog = hasAnyAncestor(isDialog())
             for (title in listOf("甲卷灯记", "乙卷灯记")) {

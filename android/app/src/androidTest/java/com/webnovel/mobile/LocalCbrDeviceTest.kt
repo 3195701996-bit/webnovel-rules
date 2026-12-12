@@ -53,15 +53,6 @@ class LocalCbrDeviceTest {
         ui.pickDocumentNode { it.text?.toString() == name }
     }
 
-    private fun openShelf() {
-        ui.waitUntil(45_000) { ui.onAllNodesWithTag("nav_shelf").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("nav_shelf").performClick()
-        val importLabel = "导入 TXT、EPUB 或 CBZ / CBR、PDF"
-        ui.waitUntil(30_000) { ui.onAllNodesWithText(importLabel).fetchSemanticsNodes().isNotEmpty() ||
-            ui.onAllNodesWithText("已缓存").fetchSemanticsNodes().isNotEmpty() }
-        if (ui.onAllNodesWithText(importLabel).fetchSemanticsNodes().isEmpty()) ui.onNodeWithText("已缓存").performClick()
-    }
-
     private fun read(label: String) {
         ui.waitUntil(35_000) { ui.onAllNodesWithTag("manga_detail_list").fetchSemanticsNodes().isNotEmpty() }
         val button = hasText(label, substring = true) and hasClickAction()
@@ -92,7 +83,7 @@ class LocalCbrDeviceTest {
         val bad = document("cbr063-bad.cbr", corrupt)
         val good = document("cbr063-harbor.cbr", bytes)
         try {
-            openShelf()
+            ui.openShelfImportTools()
             pick(bad)
             ui.waitUntil(25_000) { ui.onAllNodesWithText("导入失败", substring = true).fetchSemanticsNodes().isNotEmpty() }
             assertArrayEquals(corrupt, resolver.openInputStream(bad)!!.use { it.readBytes() })
@@ -131,7 +122,7 @@ class LocalCbrDeviceTest {
         val cold = InstrumentationRegistry.getArguments().getString("cbrCold") == "true"
         // The default startup preference restores the last reading page on a cold launch.
         if (!cold) {
-            openShelf()
+            ui.openShelfImportTools()
             ReaderPrefs.save(ctx, ReaderPrefs.load(ctx).copy(horizontalPaging = true, wideSpreads = false))
             val bytes = inst.context.assets.open("cbr063/atlas-solid-rar4.cbr").use { it.readBytes() }
             val uri = document("cbr063-atlas.cbr", bytes)

@@ -152,11 +152,8 @@ class ShortChapterShelfUiTest {
             .joinToString("\n\n"))
         if (MangaFavoriteStartupCheck.claim(ready.endpoint.instanceId)) claimedCheck = ready.endpoint.instanceId
         openShell(ready, context.filesDir)
-        find(hasTestTag("shelf_tab_1")).performClick()
-        val cachedList = hasTestTag("shelf_cached_list")
-        val entryButton = hasTestTag("open_short_chapters")
-        find(cachedList).performScrollToNode(entryButton)
-        find(entryButton and hasAnyAncestor(cachedList)).performClick()
+        ui.openShelfImportTools()
+        find(hasTestTag("open_short_chapters")).performScrollTo().assertIsDisplayed().performClick()
         click("2 分钟")
 
         val stale = findOnPages(target, 2)
@@ -202,7 +199,7 @@ class ShortChapterShelfUiTest {
         val all = quick + listOf(two, over, five, twenty, english)
         seed(files, all)
         openShell(EngineState.Failed("离线验收", "引擎未就绪"), files)
-        find(hasTestTag("open_short_chapters")).performClick()
+        ui.rootShelfAction("open_short_chapters").performScrollTo().assertIsDisplayed().performClick()
         find(hasText("预计 5 分钟内 · 共 34 章"))
         click("20 分钟")
         find(hasText("预计 20 分钟内 · 共 35 章"))
