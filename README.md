@@ -7,7 +7,7 @@
 
 支持 legado 格式小说书源、多来源漫画适配器、离线书库、章节级追更，以及可预览和恢复的小说清洗。Web 适合电脑管理和阅读，Android 内嵌同一套 Python 引擎，不依赖电脑服务或云端账号。
 
-每位读者管理自己的书库、进度和笔记。Web 自托管按人使用独立数据目录。4.0.0 开发版远程访问须设置机主密码，手机与电脑之间可由本人主动备份和迁移。
+每位读者管理自己的书库、进度和笔记。Web 自托管按人使用独立数据目录。远程访问须设置机主密码，手机与电脑之间可由本人主动备份和迁移。
 
 小说使用规则引擎及专属适配器，漫画按来源处理目录、图片与站点协议。在线功能受来源、依赖与网络影响，不保证所有来源持续可用。
 
@@ -20,25 +20,34 @@
 
 4.0.0 的平台范围为 Android APK，以及 macOS、Windows 上运行的 Web 服务。Linux 不再作为发布、适配或验收平台。
 
-4.0.0 开发版已支持从书架导入 TXT、EPUB、CBZ 与单卷 CBR，查看追更收件箱，为指定收藏开启新章自动下载，用页书签或段落书签找回原处，并将一本书连同本地下载与个人阅读记录转移到另一台设备。开发分支支持自建来源分组、保存检索条件和订阅分类更新。在「发现订阅」中添加自己的 RSS 或 Atom 地址后，两端都可以离线阅读订阅提供的正文，也可把选中订阅按日期、篇数和未读状态编成一期 EPUB。个人书架也可按作者、标签和阅读状态检索，保存成智能分组后会随书目和进度自动更新。小说与漫画搜索均可多选具体版本加入书架。漫画可自定显示名、简介和封面，转移单书时可一起带走。漫画阅读器可调节本章预读页数、自动滚动或定时翻页，本地 CBZ 可导出带跨页标记的副本。也可把已下载的整册、单卷或单话导出为带作者、系列和卷号的 CBZ。小说阅读可开启行标尺或逐段聚焦，查看本章还要读多久，也可按手头的空闲时间从本地书架选一章。搜索、分类或订阅列表中可就地收藏漫画或把小说加入稍后读。从目录、书签或正文查找跳走后，小说阅读器支持返回刚才读到的位置。两端都可以复制段落引用，之后从自己保存的引用回到本地书中的原句。Android 可将最近读的书和页码放到桌面，点小组件续读，也可长按应用图标搜小说。内置书目面向一般小说与漫画读者，按出版受众筛选。青空文库的一般日本小说和中文维基文库的古典原著均可按作品版本检索。[功能与实测记录](docs/4.0.0-development.md)
+4.0.0 将搜索、追更、离线阅读和个人资料整理接到同一条阅读流程中：
 
-> 当前稳定版本：**3.0.0（Android versionCode 179）**。
-> [发布页与下载](https://github.com/3195701996-bit/webnovel-rules/releases/tag/v3.0.0) · [更新说明](docs/3.0.0-release-notes.md)。
-> 同签名保留数据升级、准确源码 CI、141 项客户端单测、63 项界面验收及完整后端回归已通过；验证范围和限制见验收记录。电脑 Web 通过同版源码交付，安装 APK 不会自动更新电脑服务。
+- **找书与追更**：自建来源分组、保存检索条件、订阅分类或 RSS，按实际已读章节查漏读，为指定收藏自动补取新章。
+- **阅读与续读**：小中央区唤出工具栏、进度条定位、双页和逐格漫画、PDF 分栏与原页检索；小说支持逐段聚焦、段落书签、查找和跳转后返回原处。
+- **清洗与导出**：预览推广和跨章重复段落，保留原文与清洗例外；导出含缺章占位的 EPUB，补取后原位更新，或按实际目录导出 TXT、CBZ。
+- **自己的书库**：TXT、EPUB、PDF、CBZ、单卷 CBR 导入，智能分组与书目整理；批注、生词、私人备份及本人设备间转移，各人数据独立。
+
+[功能与实测记录](docs/4.0.0-development.md) · [支持范围与验收矩阵](docs/4.0.0-acceptance-matrix.md)
+
+> 当前版本：**4.0.0（Android versionCode 182）**。
+> [发布页与下载](https://github.com/3195701996-bit/webnovel-rules/releases/tag/v4.0.0) · [更新说明](docs/4.0.0-release-notes.md)。
+> Android 与电脑 Web 使用同版共享引擎。手机已验证同签名保留数据升级；安装 APK 不会自动更新电脑服务。完整源码、产物校验与已验／未验范围见发布附件。
+
+电脑端可下载[同版源码 tar 包](https://github.com/3195701996-bit/webnovel-rules/releases/download/v4.0.0/webnovel_rules-4.0.0-source.tar.gz)，或检出 `v4.0.0` 标签；请沿用自己的数据目录。
 
 **快速入口：** [下载 Android](https://github.com/3195701996-bit/webnovel-rules/releases/latest) · [文档导航](docs/README.md) · [开发与验证](docs/development.md) · [版本记录](docs/releases/README.md) · [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/3195701996-bit/webnovel-rules/issues/new/choose)
 
 ## 界面预览
 
-以下为 3.0.0 实际运行界面，使用隔离演示数据；不是设计稿，不展示真实用户书库或阅读记录。书目与统计仅用于展示，不代表源站实时结果。
+以下为 4.0.0 实际运行界面，使用隔离演示数据；不是设计稿，不展示真实用户书库或阅读记录。书目与统计仅用于展示，不代表源站实时结果。
 
 | Android · 浏览入口 | Android · 小说详情 |
 |---|---|
-| <img src="docs/screenshots/v3-android-browse.png" alt="Android 浏览页，漫画搜索、来源与探索入口" width="280"> | <img src="docs/screenshots/v3-android-novel.png" alt="Android 小说详情，目录与下载状态" width="280"> |
+| <img src="docs/screenshots/v4-android-browse.png" alt="Android 浏览页，漫画搜索、来源与探索入口" width="280"> | <img src="docs/screenshots/v4-android-novel.png" alt="Android 小说详情，目录与下载状态" width="280"> |
 
-![Web 小说详情与章节查找](docs/screenshots/v3-web-desktop.png)
+![Web 小说详情与章节查找](docs/screenshots/v4-web-desktop.png)
 
-[手机宽度 Web 预览](docs/screenshots/v3-web-mobile.png) · [截图环境与复现边界](docs/screenshots/README.md)
+[手机宽度 Web 预览](docs/screenshots/v4-web-mobile.png) · [截图环境与复现边界](docs/screenshots/README.md)
 
 ---
 
@@ -60,7 +69,7 @@
 ```
 
 APK 的独立性：引擎运行在 App 私有服务进程里，UI 通过本机回环 HTTP（带令牌）调用；
-**不需要电脑、不需要云端账号、不经过任何第三方服务器**（除目标书源站点本身）。
+核心阅读不依赖电脑或云端账号。联网内容来自机主选择的书源；邮件和本人服务连接等可选功能由机主配置。
 
 ---
 
@@ -72,7 +81,7 @@ APK 的独立性：引擎运行在 App 私有服务进程里，UI 通过本机�
 - **搜索**：按书名/作者跨源搜索（流式逐源上屏），结果按书名+作者分组合并，卡片内切换来源
 - **爬取任务**：整书爬取、暂停/恢复/取消/删除、失败章节优先重试、断点续爬
 - **阅读器**：三套阅读主题（白 / 护眼 / 夜间）、字号行距可调、进度实时记忆、净化规则
-  （L7 补段落 / L8 整块去重 / L9 章尾清理，均有测试钉住）
+  （推广与跨章重复识别、逐章预览、保留例外及原文恢复）
 
 ### 漫画
 - **内置漫画源**：拷贝漫画（copymanga）、JM 等多个适配器，逐源能力/分类/实测结论可查
@@ -172,7 +181,7 @@ Web 服务端可使用 Python 3.11 或 3.12。完整环境、签名与升级边�
 # ① 客户端逻辑单测（无需设备）
 cd android && ./gradlew :app:testDebugUnitTest
 
-# ② 桌面全量（引擎/服务端/契约/净化，约 2 分钟）
+# ② 桌面全量（引擎/服务端/契约/净化；耗时随浏览器与外部能力变化）
 PYTHONDONTWRITEBYTECODE=1 WR_TEST=1 WR_DISABLE_BACKGROUND=1 \
   venv/bin/python -m pytest tests/ -o addopts='' -q -p no:cacheprovider
 # 结果数量以当前提交的 CI 输出为准
@@ -189,7 +198,7 @@ venv/bin/python tools/probe_local_counts.py             # API 数字 vs 磁盘
 
 # ⑤ 正式发布前 APK 验收（只读；候选必须来自指定的干净提交）
 EXPECTED_GIT_REVISION=<本次发布完整40位Git SHA> \
-  tools/verify_android_release.sh <上一版-release.apk> <候选-release.apk> 3.0.0 <递增后的versionCode>
+  tools/verify_android_release.sh <上一版-release.apk> <候选-release.apk> 4.0.0 <递增后的versionCode>
 ```
 
 发布验收器还会核对包名、版本、v2/v3 签名证书连续性和 APK 完整性，并输出候选 APK 的 SHA-256；未提供准确的 `EXPECTED_GIT_REVISION` 会直接拒绝验收。构建、验收、覆盖升级和发布均需在本地与目标设备验证门全部关闭后进行。

@@ -4,13 +4,13 @@
 
 ## 当前稳定版
 
-- [3.0.0 发布与下载](https://github.com/3195701996-bit/webnovel-rules/releases/tag/v3.0.0)
-- [3.0.0 更新说明](../3.0.0-release-notes.md)：Android code179；Web/引擎使用同版源码。
-- [验收记录](../next-version-acceptance.md)：准确源码、签名、测试及真机升级证据。
+- [4.0.0 发布与下载](https://github.com/3195701996-bit/webnovel-rules/releases/tag/v4.0.0)
+- [4.0.0 更新说明](../4.0.0-release-notes.md)：Android code 182；Web／引擎使用同版源码。
+- [冻结与发布验收](../4.0.0-verification.md)：准确源码、产物、完整 CI、真机升级及范围。
 
 ## 历史稳定版说明
 
-[2.0.4](../2.0.4-release-notes.md) · [2.0.3](../2.0.3-release-notes.md) · [2.0.2](../2.0.2-release-notes.md) · [2.0.1](../2.0.1-release-notes.md) · [2.0.0](../2.0.0-release-notes.md)
+[3.0.0](../3.0.0-release-notes.md) · [2.0.4](../2.0.4-release-notes.md) · [2.0.3](../2.0.3-release-notes.md) · [2.0.2](../2.0.2-release-notes.md) · [2.0.1](../2.0.1-release-notes.md) · [2.0.0](../2.0.0-release-notes.md)
 
 ## 历史候选说明
 
