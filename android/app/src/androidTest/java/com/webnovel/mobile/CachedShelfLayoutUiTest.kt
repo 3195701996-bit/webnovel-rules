@@ -4,13 +4,17 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.Configuration
+import android.util.DisplayMetrics
 import android.view.ViewGroup
 import android.webkit.WebView
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
@@ -25,14 +29,22 @@ import androidx.test.runner.intent.IntentMonitorRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 class CachedShelfLayoutUiTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private companion object {
+        const val WIDTH_DP = 320
+        const val HEIGHT_DP = 480
+        const val FONT_SCALE = 1.8f
+    }
+
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val id = UUID.randomUUID().toString()
     private val title = "潮汐"
@@ -40,6 +52,11 @@ class CachedShelfLayoutUiTest {
     private val tools = listOf(localFile, "打开本地授权书", "从文件夹导入", "在线书目", "导入单书转移包",
         "导入有声书（MP3、M4B、DAISY）", "合订 EPUB", "按时长选章", "批量改书目")
     private lateinit var gateway: EngineGateway
+
+    @Before fun prepareHost() {
+        assertEquals("仅在测试模拟器运行", "1", Shell.run("getprop ro.kernel.qemu").trim())
+        ui.prepareEmptyReleaseHost()
+    }
 
     // Control the shelf inventory without clearing any books. Child screens and WebView use the real engine.
     private fun render(hasBook: Boolean = true, hasHistory: Boolean = false) {
@@ -67,10 +84,19 @@ class CachedShelfLayoutUiTest {
         val endpoint = (runBlocking { gateway.connect() } as EngineState.Ready).endpoint.copy(instanceId = id)
         MangaFavoriteStartupCheck.claim(id)
         ui.setContent {
-            CompositionLocalProvider(LocalContext provides context, LocalDensity provides Density(1f, 1.8f)) {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.size(320.dp, 480.dp).consumeWindowInsets(WindowInsets.safeDrawing)
-                        .testTag("shelf_window")) {
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopEnd) {
+                val scale = minOf(constraints.maxWidth.toFloat() / WIDTH_DP, constraints.maxHeight.toFloat() / HEIGHT_DP)
+                val config = Configuration(LocalConfiguration.current).apply {
+                    screenWidthDp = WIDTH_DP
+                    screenHeightDp = HEIGHT_DP
+                    smallestScreenWidthDp = WIDTH_DP
+                    orientation = Configuration.ORIENTATION_PORTRAIT
+                    densityDpi = (scale * DisplayMetrics.DENSITY_DEFAULT).roundToInt()
+                    fontScale = FONT_SCALE
+                }
+                CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides config,
+                    LocalDensity provides Density(scale, FONT_SCALE)) {
+                    Box(Modifier.size(WIDTH_DP.dp, HEIGHT_DP.dp).testTag("shelf_window")) {
                         MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                             AppShell(gateway, EngineState.Ready(endpoint), "", {})
                         }
@@ -103,15 +129,26 @@ class CachedShelfLayoutUiTest {
         find(hasTestTag("shelf_cached_list")).assertIsDisplayed()
     }
 
+    private fun SemanticsNodeInteraction.visibleBoundsOnScreen(): Rect {
+        val node = assertIsDisplayed().fetchSemanticsNode()
+        return ui.runOnIdle { node.boundsInWindow.translate(node.positionOnScreen - node.positionInWindow) }
+    }
+
     private fun menu() {
-        find(hasContentDescription("书架工具") and hasClickAction()).assertIsDisplayed().performClick()
-        clickTool("导入与工具")
+        val shelf = ui.onNodeWithTag("shelf_window").visibleBoundsOnScreen()
+        find(hasContentDescription("书架工具") and hasClickAction()).assertIsDisplayed().performTouchInput { click() }
+        val item = find(hasText("导入与工具") and hasClickAction() and hasAnyAncestor(isPopup())).performScrollTo()
+        // The dropdown has its own Android window. Tap a visible point shared with the compact shelf on screen.
+        val hit = item.visibleBoundsOnScreen().intersect(shelf)
+        assertTrue("菜单项在短屏内应有可点击区域：$hit", hit.width >= 1f && hit.height >= 1f)
+        Shell.run("input tap ${hit.center.x} ${hit.center.y}")
+        find(hasText("返回书架") and hasClickAction()).assertIsDisplayed()
     }
 
     @Test fun shortLargeTypeShelfShowsEntireFirstBookTitleBeforeScrolling() {
         render()
         cached()
-        ui.onNodeWithTag("shelf_window").assertWidthIsEqualTo(320.dp).assertHeightIsEqualTo(480.dp)
+        ui.onNodeWithTag("shelf_window").assertWidthIsEqualTo(WIDTH_DP.dp).assertHeightIsEqualTo(HEIGHT_DP.dp)
         val shelf = hasTestTag("shelf_cached_list")
         val name = ui.onNode(hasText(title) and hasAnyAncestor(shelf), useUnmergedTree = true)
         val bounds = name.assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -172,14 +209,14 @@ class CachedShelfLayoutUiTest {
 
         clickTool("从文件夹导入")
         find(hasText("授权文件夹")).assertIsDisplayed()
-        find(hasText("返回") and hasAnyAncestor(isDialog())).performClick()
+        find(hasText("返回") and hasAnyAncestor(isDialog())).assertIsDisplayed().performTouchInput { click() }
         clickTool("在线书目")
         find(hasTestTag("opds_catalog_list")).assertIsDisplayed()
-        find(hasText("← 返回") and hasAnyAncestor(isDialog())).performClick()
+        find(hasText("← 返回") and hasAnyAncestor(isDialog())).assertIsDisplayed().performTouchInput { click() }
 
         clickTool("合订 EPUB")
         find(hasText("保存 EPUB") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        find(hasText("关闭") and hasAnyAncestor(isDialog())).assertIsDisplayed().performClick()
+        find(hasText("关闭") and hasAnyAncestor(isDialog())).assertIsDisplayed().performTouchInput { click() }
         clickTool("按时长选章")
         find(hasText("阅读速度") and hasClickAction()).assertIsDisplayed()
         ui.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }

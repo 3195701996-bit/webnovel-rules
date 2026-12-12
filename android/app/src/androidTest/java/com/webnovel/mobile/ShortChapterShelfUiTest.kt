@@ -3,7 +3,6 @@ package com.webnovel.mobile
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
-import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
@@ -24,7 +23,7 @@ import java.util.UUID
 
 @SdkSuppress(minSdkVersion = 36)
 class ShortChapterShelfUiTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val runId = UUID.randomUUID().toString()
     private val key = "survey_$runId"
     private val title = "航道断面测量手册-$runId"
@@ -42,6 +41,7 @@ class ShortChapterShelfUiTest {
 
     @Before fun setUp() {
         assertEquals("仅在测试模拟器运行", "1", Shell.run("getprop ro.kernel.qemu").trim())
+        ui.prepareEmptyReleaseHost()
         context = ui.activity.applicationContext
         gateway = EngineGateway(context)
     }
