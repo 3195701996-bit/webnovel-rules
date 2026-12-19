@@ -219,11 +219,13 @@ internal fun EngineBanner(stage: String, detail: String, onRetry: () -> Unit,
     WnHairlineCard(modifier = Modifier.padding(horizontal = WnSpace.md, vertical = 6.dp)
         .testTag("engine_banner")) {
         Column(Modifier.padding(WnSpace.md)) {
-            Text("本机引擎未就绪", style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
-            Text("阶段：$stage", style = MaterialTheme.typography.labelSmall,
+            val stopped = stage == "stopped"
+            Text(if (stopped) detail else "本机引擎未就绪", style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (stopped) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+            if (!stopped) Text("阶段：$stage", style = MaterialTheme.typography.labelSmall,
                 color = WnColors.inkDim)
-            if (detail.isNotBlank()) {
+            if (!stopped && detail.isNotBlank()) {
                 Text(detail, style = MaterialTheme.typography.labelSmall,
                     color = WnColors.inkDim, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
@@ -235,9 +237,9 @@ internal fun EngineBanner(stage: String, detail: String, onRetry: () -> Unit,
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(WnSpace.sm)) {
                 Button(onClick = onRetry, modifier = Modifier.testTag("engine_banner_retry")) {
-                    Text("重试")
+                    Text(if (stopped) "启动引擎" else "重试")
                 }
-                OutlinedButton(onClick = onDiag,
+                if (!stopped) OutlinedButton(onClick = onDiag,
                     modifier = Modifier.testTag("engine_banner_diag")) { Text("诊断信息") }
             }
         }

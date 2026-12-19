@@ -54,12 +54,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.flowWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -104,8 +108,6 @@ class MainActivity : ReaderLockActivity() {
     }
 
 
-    companion object { private const val TAG = "MobileServerUI" }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingShortcut = when {
@@ -124,7 +126,7 @@ class MainActivity : ReaderLockActivity() {
         if (savedInstanceState == null) MangaFavoriteStartupCheck.beginAppLaunch()
         gateway = EngineGateway(applicationContext)
         // 前台服务先行：引擎不依赖界面是否成功渲染
-        startEngineService()
+        gateway.startEngineService()
         readerContent {
             MaterialTheme(colorScheme = wnColorScheme(), typography = wnTypography()) {
                 LaunchedEffect(Unit) { publishReaderShortcuts(applicationContext) }
@@ -132,17 +134,6 @@ class MainActivity : ReaderLockActivity() {
                     if (pendingShortcut === request) pendingShortcut = null
                 }
             }
-        }
-    }
-
-    private fun startEngineService() {
-        val svc = android.content.Intent(this, LocalServerService::class.java)
-            .setAction(LocalServerService.ACTION_START)
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
-                startForegroundService(svc) else startService(svc)
-        } catch (t: Throwable) {
-            Log.w(TAG, "前台服务启动失败（引擎仍可由绑定启动）: ${t.javaClass.simpleName}")
         }
     }
 }
@@ -159,15 +150,19 @@ internal fun ReaderApp(gateway: EngineGateway, shortcut: ReaderShortcutRequest? 
     fun reconnect() {
         engine = EngineState.Starting
         stage = "正在重新连接引擎"
-        scope.launch { engine = gateway.connect { stage = it } }
+        scope.launch { engine = gateway.reconnectFromUi { stage = it } }
     }
 
     LaunchedEffect(gateway) {
-        gateway.restoreReconnects.collect { engine = it }
+        gateway.engineChanges.collect { engine = it }
     }
     LaunchedEffect(Unit) {
         engine = try {
-            gateway.connect { stage = it }
+            when (gateway.interruptions()?.value) {
+                "fgs_timeout" -> gateway.reconnectFromUi { stage = it }
+                "user_notification" -> gateway.stoppedFromNotification()
+                else -> gateway.connect { stage = it }
+            }
         } catch (c: kotlinx.coroutines.CancellationException) { engine }
     }
 
@@ -181,6 +176,22 @@ internal fun ReaderApp(gateway: EngineGateway, shortcut: ReaderShortcutRequest? 
         catch (e: Exception) { Log.w("AutoBackup", "无法恢复系统备份计划", e) }
     }
     val endpoint = (engine as? EngineState.Ready)?.endpoint
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(gateway, engine, lifecycle) {
+        // 首次启动时快速退到后台也可能在界面拿到端点前超时。
+        if (endpoint == null && (engine as? EngineState.Failed)?.stage != "interrupted")
+            return@LaunchedEffect
+        // stopSelf 后仍可持有原绑定。只在界面可交互时恢复超时的会话，用户主动停止则等待重试。
+        val reason = gateway.interruptions()?.flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED)
+            ?.firstOrNull { it != null } ?: return@LaunchedEffect
+        if (gateway.currentEndpoint() !== endpoint) return@LaunchedEffect
+        if (reason == "fgs_timeout") {
+            val next = gateway.reconnectFromUi()
+            if (next != EngineState.Idle) engine = next
+        } else {
+            engine = gateway.stoppedFromNotification()
+        }
+    }
     LaunchedEffect(endpoint) {
         if (endpoint != null) {
             try {
@@ -2248,16 +2259,13 @@ private fun SettingsScreen(gateway: EngineGateway, ep: EngineEndpoint,
             Button(onClick = {
                 busy = true
                 scope.launch {
-                    gateway.stopEngine(); busy = false
+                    try { gateway.changeEngine(restart = false) } finally { busy = false }
                 }
             }, enabled = !busy) { Text("停止引擎") }
             OutlinedButton(onClick = {
                 busy = true
                 scope.launch {
-                    withContext(Dispatchers.IO) {
-                        gateway.httpText(ep.port, "/__mobile/stop")
-                    }
-                    busy = false
+                    try { gateway.changeEngine(restart = true) } finally { busy = false }
                 }
             }, enabled = !busy) { Text("重启引擎") }
         }

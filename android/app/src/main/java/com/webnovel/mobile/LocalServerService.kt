@@ -9,15 +9,20 @@ import android.content.Context
 import android.content.Intent
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 本机服务器：在私有 :server 进程里跑内嵌 Python（Chaquopy）+ WSGI(Waitress)。
+ * 本机服务器：在应用进程里跑内嵌 Python（Chaquopy）+ WSGI(Waitress)。
  *
  * 设计对齐点：
  *  - 前台服务类型按用户发起的下载/数据传输评估为 dataSync（§6.2）；
@@ -39,12 +44,30 @@ class LocalServerService : Service() {
         const val KEY_PORT = "port"
         const val KEY_LAST_REASON = "last_stop_reason"
         const val DEFAULT_PORT = 8766
+
+        // get_runtime() 是进程单例。即使旧 Service 被销毁，新实例也必须排在旧实例清理之后。
+        private val worker = Executors.newSingleThreadExecutor { Thread(it, "mobile-engine") }
     }
 
     inner class LocalBinder : Binder() {
-        fun ensureStarted(): Map<String, Any?> = startServerIfNeeded()
+        // 只有 IO 调用方等待结果。备份恢复必须收到真正的 stopped 才能写入文件。
+        fun ensureStarted(): Map<String, Any?> =
+            worker.submit<Map<String, Any?>> {
+                check(interrupted.value == null) { "本机服务已停止，等待用户重新启动" }
+                startServerIfNeeded()
+            }.get()
         fun status(): Map<String, Any?> = currentStatus()
-        fun stop(reason: String): Map<String, Any?> = stopServer(reason)
+        fun stop(reason: String): Map<String, Any?> {
+            val id = lastStartId
+            val result = worker.submit<Map<String, Any?>> { stopServer(reason) }.get()
+            if (result["state"] == "stopped") main.post {
+                if (id > 0 && lastStartId == id && !destroyed && stopSelfResult(id)) {
+                    stopForegroundCompat()
+                }
+            }
+            return result
+        }
+        val interruptions: StateFlow<String?> get() = interrupted
         fun sessionToken(): String = token
         fun port(): Int = port
         fun lastReason(): String = lastStopReason
@@ -58,7 +81,10 @@ class LocalServerService : Service() {
     @Volatile private var stateDesc: String = "stopped"
     @Volatile private var lastStopReason: String = ""
     @Volatile private var restoreRecoveryBlocked: Boolean = false
-    private var starting = false
+    private val main = Handler(Looper.getMainLooper())
+    private val interrupted = MutableStateFlow<String?>(null)
+    @Volatile private var lastStartId = 0
+    @Volatile private var destroyed = false
     @Volatile private var foreground = false
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -72,44 +98,68 @@ class LocalServerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
-            ACTION_STOP -> stopServer("user_notification")
+            ACTION_STOP -> interrupt("user_notification")
             else -> {
                 // 同一个 Service 实例可能在 stopForeground() 后尚未销毁时再次收到
                 // startForegroundService()。此时不会重跑 onCreate；若只在 onCreate
                 // 前台化，新的 FGS startId 会一直 pending，最终触发系统 ANR。
-                FavoriteScheduleWake.foreground(this)
-                promoteToForeground()
-                ensureForegroundAndStart()
+                interrupted.value = null
+                try {
+                    promoteToForeground()
+                } catch (e: IllegalStateException) {
+                    // 系统拒绝后台前台化时保留界面绑定能力，不再尝试自行拉起。
+                    Log.w(TAG, "无法进入前台服务", e)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                worker.execute {
+                    if (destroyed || lastStartId != startId || interrupted.value != null) return@execute
+                    try {
+                        FavoriteScheduleWake.foreground(this)
+                        startServerIfNeeded()
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "启动失败", t)
+                        recordReason("start_failed:${t.javaClass.simpleName}")
+                    }
+                }
             }
         }
         return START_NOT_STICKY   // 不自动复活（设计 §6.2）
     }
 
     override fun onDestroy() {
-        chapterNotices?.close()
-        // 有界清理；Activity 重建或系统回收时都不留孤儿线程/端口
-        try { runtime?.stop("service_destroy") } catch (t: Throwable) { Log.w(TAG, "stop on destroy: $t") }
+        destroyed = true
+        foreground = false
+        worker.execute {
+            chapterNotices?.close()
+            chapterNotices = null
+            if (runtime != null) stopServer(interrupted.value ?: "service_destroy")
+        }
         super.onDestroy()
     }
 
     /** Android 15+：dataSync 前台服务后台配额耗尽回调（设计 §6.2） */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "前台服务超时（fgsType=$fgsType），停止派发并做有界清理")
-        recordReason("fgs_timeout")
-        stopServer("fgs_timeout")
+        interrupt("fgs_timeout")
     }
 
-    private fun ensureForegroundAndStart() {
-        if (starting) return
-        starting = true
-        Thread({
-            try { startServerIfNeeded() } catch (t: Throwable) {
-                Log.e(TAG, "启动失败: ${t.javaClass.name}: ${t.message}")
-                t.stackTrace.take(12).forEach { Log.e(TAG, "   at $it") }
-                recordReason("start_failed:${t.javaClass.simpleName}")
-            } finally { starting = false }
-        }, "python-boot").start()
+    // Android 的停止宽限期短于 Python 下载线程和两个 HTTP 监听器的退出时限。
+    // 先排入清理任务再通知界面，任何重连都排在其后。主线程始终立即交还前台服务。
+    private fun interrupt(reason: String) {
+        worker.execute { stopServer(reason) }
+        interrupted.value = reason
+        releaseService()
+    }
+
+    private fun releaseService() {
+        try {
+            stopForegroundCompat()
+        } finally {
+            stopSelf()
+        }
     }
 
     private fun promoteToForeground() {
@@ -121,8 +171,8 @@ class LocalServerService : Service() {
         foreground = true
     }
 
-    @Synchronized
     private fun startServerIfNeeded(): Map<String, Any?> {
+        check(!destroyed) { "本机服务已销毁" }
         runtime?.let { rt ->
             val st = rt.status()
             if (st["state"] == "ready") return st
@@ -137,6 +187,11 @@ class LocalServerService : Service() {
         val mod = py.getModule("server.mobile_entry")
         Log.i(TAG, "步骤3 入口模块已加载")
         val rt = PythonRuntime(mod.callAttr("get_runtime"))
+        if (rt.status()["state"] != "stopped") {
+            // 上次清理可能因工作线程仍在运行而失败。保留原句柄直到真正停止。
+            val closed = rt.stop("before_restart")
+            if (closed["state"] != "stopped") return closed
+        }
         runtime = rt
 
         // 会话凭据：每次启动随机生成，只在本应用内部传递（不进 URL/日志）
@@ -184,7 +239,6 @@ class LocalServerService : Service() {
         return st
     }
 
-    @Synchronized
     private fun stopServer(reason: String): Map<String, Any?> {
         if (restoreRecoveryBlocked) {
             return mapOf("state" to "failed",
@@ -199,13 +253,16 @@ class LocalServerService : Service() {
         }
         stateDesc = st["state"] as? String ?: "stopped"
         recordReason(reason)
-        if (reason in setOf("ui", "user_notification", "fgs_timeout")) FavoriteScheduleWake.pause(this)
+        if (reason in setOf("ui", "user_notification", "fgs_timeout")) {
+            runCatching { FavoriteScheduleWake.pause(this) }
+                .onFailure { Log.w(TAG, "无法暂停收藏检查", it) }
+        }
         if (stateDesc == "stopped") {
             chapterNotices?.close()
             chapterNotices = null
             runtime = null
-            stopForegroundCompat()
-            stopSelf()
+            port = 0
+            token = ""
         }
         return st
     }
@@ -218,8 +275,6 @@ class LocalServerService : Service() {
         lastStopReason = reason
         prefs().edit().putString(KEY_LAST_REASON, reason).apply()
     }
-
-    /** 把 assets 里 sources 目录下的书源 json 解到私有目录；已存在不覆盖 */
 
     private fun prefs() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -258,9 +313,10 @@ class LocalServerService : Service() {
     }
 
     private fun updateNotification(text: String) {
-        if (!foreground) return
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIF_ID, buildNotification(text))
+        main.post {
+            if (foreground) getSystemService(NotificationManager::class.java)
+                .notify(NOTIF_ID, buildNotification(text))
+        }
     }
 
     private fun stopForegroundCompat() {

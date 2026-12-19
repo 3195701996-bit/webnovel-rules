@@ -55,7 +55,7 @@ private suspend fun restoreArchive(ctx: Context, gateway: EngineGateway, uri: Ur
         } catch (e: Exception) {
             EngineState.Failed("restore", e.localizedMessage ?: "重连失败")
         }
-        gateway.restoreReconnects.emit(state)
+        gateway.engineChanges.emit(state)
         if (state !is EngineState.Ready) return "请回到书架重新连接本机引擎"
         FavoriteScheduleWake.foreground(ctx)
         return "本机引擎已重启"

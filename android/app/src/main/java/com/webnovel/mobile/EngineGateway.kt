@@ -12,10 +12,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -85,7 +87,46 @@ open class EngineGateway private constructor(private val appContext: Context, pr
             EngineGateway(context.applicationContext, privateReading).also { it.endpoint = ep }
     }
 
-    internal val restoreReconnects = MutableSharedFlow<EngineState>(extraBufferCapacity = 1)
+    internal val engineChanges = MutableSharedFlow<EngineState>(extraBufferCapacity = 1)
+    internal fun interruptions() = binder?.interruptions
+
+    /** 只由用户进入界面、重试或主动重启触发。后台任务只绑定，不启动前台服务。 */
+    internal fun startEngineService() {
+        val svc = Intent(appContext, LocalServerService::class.java)
+            .setAction(LocalServerService.ACTION_START)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
+                appContext.startForegroundService(svc) else appContext.startService(svc)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "前台服务启动失败（引擎仍可由绑定启动）: ${e.javaClass.simpleName}")
+        }
+    }
+
+    internal suspend fun reconnectFromUi(onStage: ((String) -> Unit)? = null): EngineState {
+        startEngineService()
+        // 旧绑定仍在时，先等本次显式启动被系统交付，避免在通知停止后抢跑或反复重连。
+        val stops = interruptions()
+        if (stops?.value != null) {
+            withTimeoutOrNull(3_000) { stops.first { it == null } }
+            if (stops.value != null) return EngineState.Failed("start", "前台服务暂时无法启动，请重试")
+        }
+        return connect(onStage)
+    }
+
+    internal fun stoppedFromNotification(): EngineState {
+        gen.incrementAndGet()
+        endpoint = null
+        return EngineState.Failed("stopped", "已从通知栏停止引擎")
+    }
+
+    internal suspend fun changeEngine(restart: Boolean) {
+        val state = when {
+            !stopEngine() -> EngineState.Failed("stop", "引擎未能完全停止，请重试")
+            !restart -> EngineState.Failed("stopped", "已停止引擎")
+            else -> reconnectFromUi()
+        }
+        if (state != EngineState.Idle) engineChanges.emit(state)
+    }
     private val gen = AtomicInteger(0)
     @Volatile private var binder: LocalServerService.LocalBinder? = null
     private val connectionLock = Any()
@@ -202,8 +243,10 @@ open class EngineGateway private constructor(private val appContext: Context, pr
     }
 
     private fun fail(mine: Int, stage: String, detail: String): EngineState {
+        if (gen.get() != mine) return EngineState.Idle
+        if (interruptions()?.value != null) return EngineState.Failed("interrupted", "本机服务已停止")
         Log.w(TAG, "连接失败 stage=$stage detail=$detail")
-        return if (gen.get() == mine) EngineState.Failed(stage, detail) else EngineState.Idle
+        return EngineState.Failed(stage, detail)
     }
 
     private suspend fun ensureBound(mine: Int): LocalServerService.LocalBinder? {
