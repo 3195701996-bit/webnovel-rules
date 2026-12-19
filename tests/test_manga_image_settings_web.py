@@ -14,6 +14,10 @@ def viewport_pixel(page, xy):
 
 
 def sample(image, page):
+    # naturalWidth can be known while the scroll placeholder still hides the
+    # image. Wait for the reader to reveal it and Chrome to decode its pixels.
+    expect(image).to_be_visible()
+    image.evaluate("img => img.decode()")
     return viewport_pixel(page, point(image.bounding_box(), 360, 450))
 
 
@@ -65,7 +69,6 @@ def test_image_adjustments_change_only_art_and_survive_reopen(atlas, mode, width
     finally:
         page.mouse.up()
     page.reload()
-    image.evaluate("img => img.decode()")
     assert sample(image, page) == pytest.approx((255 - gray,) * 3, abs=2)
     open_image_settings(page)
     expect(invert).to_be_checked()
